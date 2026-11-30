@@ -22,9 +22,12 @@ test('the Windows matrix and the job name name the same number of shards', () =>
 // Owner decision (#4157): the harness's mutation checks run on Linux only. Windows runs the characterization tests (the `pr`
 // configuration) on every run, so a run on `main` costs it the same minute a pull request does.
 test('Windows runs the harness without its mutation checks, on every run', () => {
-  const step = /- name: reaper \(Lua\)\n[\s\S]*?(?=\n {6}- name: |\n {6}- uses: |$)/.exec(windows)?.[0] ?? '';
-  assert.match(step, /projects: reaper/, 'test-windows has no reaper (Lua) step');
-  assert.match(step, /configuration: pr$/m, 'the Windows harness step must run the `pr` configuration on every run, not only on a pull request');
+  const steps = windows.split(/\n {6}- /).filter((step) => /projects: reaper|--mutations|run_lua_tests/.test(step));
+  assert.ok(steps.length > 0, 'test-windows has no reaper (Lua) step');
+  for (const step of steps) {
+    assert.match(step, /configuration: pr$/m, `a Windows step that runs the harness must use the \`pr\` configuration on every run: ${step.split('\n')[0]}`);
+    assert.doesNotMatch(step, /--mutations/, 'a Windows step must not pass --mutations');
+  }
   assert.doesNotMatch(windows, /MUTATION_SHARD/, 'nothing splits the mutation checks any more');
 });
 

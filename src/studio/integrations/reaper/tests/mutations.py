@@ -7,7 +7,8 @@ updating this file in the same change instead of quietly losing a check.
 An entry may name the platforms (``sys.platform`` values) where it is ``equivalent_on``, with ``why``: a guard no input
 can reach there, so no test can catch its removal (the network-share guard on Windows, where a path that starts with
 two slashes never passes the drive-letter check after it). It is still checked on every other platform, and is
-reported, not counted, where it is equivalent.
+reported, not counted, where it is equivalent. CI runs the mutation checks on Linux only (#4157); the win32 entries matter to a
+run on a developer's Windows machine.
 """
 
 from __future__ import annotations
@@ -102,7 +103,7 @@ def run_mutations(tests_dir: Path, reaper_dir: Path, run_suite: SuiteRunner, job
     if workers == 1:
         results = [_check(tests_dir, reaper_dir, run_suite, entry) for entry in counted]
     else:
-        # spawn on every platform: Windows has only spawn, so the path CI checks on Linux is the one Windows runs.
+        # spawn on every platform, so a developer's run on Windows (which has only spawn) takes the path Linux CI checks.
         with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
             results = list(pool.map(_check, *zip(*[(tests_dir, reaper_dir, run_suite, entry) for entry in counted])))
     survivors = [entry["name"] for entry, (outcome, _) in zip(counted, results) if outcome == "survived"]
