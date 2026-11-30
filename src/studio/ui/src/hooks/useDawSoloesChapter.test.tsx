@@ -252,7 +252,7 @@ describe('a restore that did not reach the DAW', () => {
     return <Booth chapter={chapter} />;
   }
 
-  it('a DAW that goes and comes back while the Booth is on a chapter ends with the chapter soloed', async () => {
+  it('a DAW that goes and comes back while the Booth records a chapter ends with the chapter soloed', async () => {
     const d = await daw();
     const { restore } = await toasts();
     d.state.script.push('fail');

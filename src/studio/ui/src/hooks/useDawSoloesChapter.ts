@@ -15,7 +15,7 @@ const inOrder = (call: () => Promise<unknown>) => {
 /**
  * What this page knows of the solo, whichever page asked for it: `soloedFor` is the chapter a solo was answered as done for, cleared when a restore was; `owed`
  * when a restore that may have had something to take off failed; `told` once the narrator has been told (the host's sentence, said once per owed restore).
- * `held` is the chapter a Booth that is on a chapter wants soloed: the one owner of the order, so a restore sent late never takes off a solo in force.
+ * `held` is the chapter a Booth that is recording a take of the app wants soloed: the one owner of the order, so a restore sent late never takes off a solo in force.
  */
 let soloedFor: string | null = null;
 let dawName = 'the DAW';
