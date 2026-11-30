@@ -159,7 +159,7 @@ export function PickupsTable({
   onFine?: (pickup: PickupItem) => Promise<{ undo: RemoveUndo; entry: number } | undefined>;
   /** Show where for the selected line: its paragraph and the ones around it (research note A4). */
   where?: (pickup: PickupItem) => ReactNode;
-  /** The page's DAW connection chip, drawn at the header's right edge while the DAW is not answering (#2823). */
+  /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
   dawChip?: ReactNode;
 }) {
   const overlay = useOverlay();

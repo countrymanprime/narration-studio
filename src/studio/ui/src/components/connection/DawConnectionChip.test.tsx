@@ -63,7 +63,7 @@ describe('DawConnectionChip (#2823, #4060)', () => {
     expect(within(dialog).getByRole('heading', { name: 'REAPER is not connected' })).toBeTruthy();
     expect(within(dialog).getByText(/Changes wait until REAPER is running/)).toBeTruthy();
     // The dialog is up, so the toast says it without a button (the dialog is what offers the way forward).
-    expect(toasts().map((toast) => [toast.text, toast.action])).toEqual([['REAPER is not connected.', undefined]]);
+    await waitFor(() => expect(toasts().map((toast) => [toast.text, toast.action])).toEqual([['REAPER is not connected.', undefined]]));
     expect(screen.queryAllByRole('button', { name: /REAPER not connected\. Show details/, hidden: true })).toHaveLength(0);
   });
 
@@ -85,7 +85,7 @@ describe('DawConnectionChip (#2823, #4060)', () => {
     const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
     mount({ dawCapabilities }, 2);
     await screen.findByRole('dialog');
-    expect(toasts()).toHaveLength(1);
+    await waitFor(() => expect(toasts()).toHaveLength(1));
     answering = true;
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -193,7 +193,7 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       await waitFor(() => expect(toasts()[0]?.action?.label).toBe('Show details'));
     });
 
-    it('a toast about the DAW being off is taken away when it answers, wherever the narrator is, and the loss the narrator saw is said as over', async () => {
+    it('a toast about the DAW being off is taken away the moment it answers, wherever the narrator is, and nothing is said where no page shows the state', async () => {
       let answering = false;
       const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
       const page = harness(dawCapabilities);
@@ -201,10 +201,53 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       await screen.findByRole('dialog');
       await closeDialog();
       view.rerender(page(false));
-      expect(toasts().map((toast) => toast.text)).toContain('REAPER is not connected.');
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toContain('REAPER is not connected.'));
       answering = true;
       await focusAndRead();
-      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is connected.']));
+      await waitFor(() => expect(toasts()).toHaveLength(0));
+      // No page that says the state is up (Script, Settings): the header chip shows it, so nothing is said, whatever the settle time.
+      await new Promise((resolve) => setTimeout(resolve, 1_300));
+      expect(toasts()).toHaveLength(0);
+    });
+
+    it('one state, one toast: a new state replaces the last at once, and a blip says nothing', async () => {
+      vi.useFakeTimers();
+      try {
+        let answering = true;
+        const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
+        const page = harness(dawCapabilities);
+        render(page(true));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        // The DAW is off for 300 ms and answers: held less than the settle time, so no word is said for it, and none for the answer.
+        answering = false;
+        await act(async () => {
+          window.dispatchEvent(new Event('focus'));
+          await vi.advanceTimersByTimeAsync(300);
+        });
+        answering = true;
+        await act(async () => {
+          window.dispatchEvent(new Event('focus'));
+          await vi.advanceTimersByTimeAsync(3_000);
+        });
+        expect(toasts().map((toast) => toast.text)).toEqual([]);
+        // Off for good: said once it holds, and the word for "connected" replaces it, never queued beside it.
+        answering = false;
+        await act(async () => {
+          window.dispatchEvent(new Event('focus'));
+          await vi.advanceTimersByTimeAsync(2_000);
+        });
+        expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is not connected.']);
+        answering = true;
+        await act(async () => {
+          window.dispatchEvent(new Event('focus'));
+          await vi.advanceTimersByTimeAsync(2_000);
+        });
+        expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is connected.']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a state that flaps is said once for the first change and once for the one that holds, not every time', async () => {
@@ -288,6 +331,7 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       const page = harness(dawCapabilities);
       const view = render(page(true));
       await screen.findByRole('dialog');
+      await waitFor(() => expect(toasts()).toHaveLength(1));
       const before = toasts().map((toast) => toast.text);
       view.rerender(page(false));
       view.rerender(page(true));

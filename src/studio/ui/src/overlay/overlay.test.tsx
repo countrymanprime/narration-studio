@@ -756,7 +756,31 @@ describe('a standing notice yields its place (#4060)', () => {
     expect(texts()).toEqual(['Standing, newer']);
     service.toast('Plain');
     service.toast('Plain again', { topic: 'other' });
-    expect(texts()).toEqual(['Plain', 'Standing, newer', 'Plain again']);
+    expect(texts()).toEqual(['Plain', 'Plain again', 'Standing, newer']);
+  });
+
+  it("feedback queued behind a waiting standing notice shows before it: Undo is not held back by the DAW's state", () => {
+    service.toast('Saved.');
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    service.toast('Milestone added.', { action: { label: 'Undo', onAction: () => undefined } });
+    expect(texts()).toEqual(['Saved.', 'Milestone added.', 'Connecting to REAPER…']);
+  });
+
+  it('a new word of the standing notice replaces the old one in place, so it never queues behind itself', () => {
+    service.toast('Error one', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    service.toast('REAPER is not connected.', { topic: 'daw', yields: true });
+    service.toast('REAPER is connected.', { topic: 'daw', yields: true });
+    expect(texts()).toEqual(['Error one', 'REAPER is connected.']);
+  });
+
+  it('a standing notice does not wait out a toast that stays long: after five seconds that toast steps behind it', () => {
+    vi.useFakeTimers();
+    service.toast('The unsolo failed.', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    expect(texts()).toEqual(['The unsolo failed.', 'Connecting to REAPER…']);
+    vi.advanceTimersByTime(5_100);
+    expect(texts()).toEqual(['Connecting to REAPER…', 'The unsolo failed.']);
   });
 
   it('a toast action runs when pressed whatever raised it, even after the component that raised it is gone', () => {

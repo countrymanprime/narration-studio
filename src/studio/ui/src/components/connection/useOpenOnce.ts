@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { resetDawToast } from './useDawToast';
 
 /** Keys already opened by themselves. Module-wide, so leaving the page and coming back does not open a dialog the narrator already dismissed. */
 const opened = new Set<string>();
@@ -8,7 +7,6 @@ const opened = new Set<string>();
 export function resetOpenOnce(): void {
   opened.clear();
   toldProblem = null;
-  resetDawToast();
 }
 
 /** Forgets the keys that start with `prefix`, so the conditions they name open their dialog by themselves again when they next stand (the DAW answered while no page was looking). */

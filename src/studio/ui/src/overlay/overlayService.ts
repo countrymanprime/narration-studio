@@ -125,6 +125,9 @@ export type OverlayService = {
  * The overlay service: imperative calls, specs and callbacks as state, no drawing. `OverlayHost` reads the snapshot and renders
  * the existing primitives, so focus return, stacking and Escape order stay theirs. It imports primitives only (decision 3).
  */
+/** How long a standing notice waits behind a toast on screen before that toast steps behind it. */
+const STANDING_WAIT_MS = 5_000;
+
 export function createOverlayService(): OverlayService {
   let snapshot: OverlaySnapshot = { dialogs: [], toasts: [], announcement: '' };
   let lastId = 0;
@@ -155,6 +158,7 @@ export function createOverlayService(): OverlayService {
     return true;
   };
 
+  let starving: ReturnType<typeof setTimeout> | undefined;
   const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo']) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
@@ -181,11 +185,13 @@ export function createOverlayService(): OverlayService {
     // The same message again takes the place of the old one in the queue (its time starts again when it shows), so a repeated press never stacks the same sentence and the toast on screen is the one replaced, not skipped.
     const place = snapshot.toasts.findIndex(again);
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? message : old));
-    if (place < 0) queue.push(message);
-    // A standing notice that is said again with a new word goes behind what waits, so a notice that changes every few seconds never holds the slot from the feedback queued after it.
-    if (message.yields && place >= 0 && queue.length > 1) queue.push(...queue.splice(queue.indexOf(message), 1));
-    // A standing notice at the head gives way to feedback that arrives behind it: the narrator's action must not wait out the notice's time. The notice is not lost: it goes behind the feedback and shows after it (#4060).
-    if (!message.yields && queue.length > 1 && queue[0]!.yields && queue[0] !== message) queue.push(queue.shift()!);
+    // Feedback beats a standing notice (`yields`): a message that is not one goes in front of the standing notices, the one on screen included, which shows after it; a standing notice goes last, and said
+    // again with a new word it takes the place of the old one, so the DAW's state is one toast that is replaced, never one queued behind itself (#4060).
+    if (place < 0) {
+      const firstStanding = message.yields ? -1 : queue.findIndex((queued) => queued.yields);
+      if (firstStanding < 0) queue.push(message);
+      else queue.splice(firstStanding, 0, message);
+    }
     while (queue.length > OVERLAY_TOAST_LIMIT) {
       // Never the toast showing (the first) and never the newest. The oldest plain notice goes first; then the oldest information toast with a button that is not an Undo, then the oldest error, and an Undo last.
       const older = queue.slice(1, -1);
@@ -194,6 +200,14 @@ export function createOverlayService(): OverlayService {
       queue.splice(queue.indexOf(evict ?? queue[1]!), 1);
     }
     update({ toasts: queue });
+    // A standing notice behind a toast that stays long (an error stays 20 s) must not wait it out: after five seconds the one on screen steps behind it and shows again after it (never dropped).
+    if (queue.some((queued, index) => index > 0 && queued.yields) && !queue[0]!.yields && starving === undefined) {
+      starving = setTimeout(() => {
+        starving = undefined;
+        const [head, ...rest] = snapshot.toasts;
+        if (head && !head.yields && rest.some((queued) => queued.yields)) update({ toasts: [...rest, head] });
+      }, STANDING_WAIT_MS);
+    }
   };
 
   return {

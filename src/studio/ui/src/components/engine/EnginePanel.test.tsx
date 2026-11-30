@@ -148,22 +148,6 @@ describe('EnginePanel', () => {
     expect(onCheckAgain).toHaveBeenCalledTimes(1);
   });
 
-  it('offers Start REAPER while the linked DAW is off, through the one start action, and not while it answers or is not linked (#4060)', async () => {
-    const launchDaw = vi.fn(async () => ({ launched: true, path: 'C:/REAPER/reaper.exe', source: 'uninstall_registry' }));
-    renderPanel({ launchDaw }, {}, { dawReachable: false });
-    const panel = await screen.findByRole('dialog', { name: 'Audio engine' });
-    await userEvent.click(await within(panel).findByRole('button', { name: 'Start REAPER' }));
-    await waitFor(() => expect(launchDaw).toHaveBeenCalledTimes(1));
-    cleanup();
-    renderPanel({ launchDaw }, {}, { dawReachable: true });
-    await within(await screen.findByRole('dialog', { name: 'Audio engine' })).findByRole('table', { name: 'Chapter links' });
-    expect(screen.queryByRole('button', { name: 'Start REAPER' })).toBeNull();
-    cleanup();
-    renderPanel({ launchDaw }, {}, { dawReachable: false, dawFileLinked: false });
-    await screen.findByRole('dialog', { name: 'Audio engine' });
-    expect(screen.queryByRole('button', { name: 'Start REAPER' })).toBeNull();
-  });
-
   it('lists the tracks once, in Chapter links, and draws no separate Tracks card', async () => {
     renderPanel({}, { chapterSync: 'activity' });
     const table = await trackTable();

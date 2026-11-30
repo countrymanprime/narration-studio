@@ -10,7 +10,7 @@ import { IconButton } from '../primitives/IconButton';
 import { KeyChord } from '../primitives/KeyCap';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { useOverlay } from '../../overlay/OverlayProvider';
-import { dismissDawToasts } from '../connection/useDawToast';
+import { dismissDawToasts, useHoldDawToasts } from '../connection/useDawToast';
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
 import { navAvailability, type NavFacts } from '../../navigation/navAvailability';
@@ -161,6 +161,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // A word the DAW's toast has to say while the drawer is open waits for it to close: it would stand over the drawer's lowest items (#4060).
+  useHoldDawToasts(drawerOpen);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const overlay = useOverlay();
   const go = (next: string) => {

@@ -391,12 +391,13 @@ describe('daw-connect-grace', () => {
   it('shows Connecting while the app has just opened, then the mark and the dialog if it never connects', async () => {
     await renderPage({
       overrides: { dawCapabilities: vi.fn(async () => structuredClone(DAW_SETUPS['reaper-off'])) },
-      dawConnectGraceMs: 1500, // counted from when the DAW stopped answering, not from app start; long enough that a slow runner still sees it connecting
+      dawConnectGraceMs: 3000, // counted from when the DAW stopped answering, not from app start; the toast says it once it has held the settle time (1 s), so this is long enough for a slow runner
     });
     expect(await screen.findByText('Connecting to REAPER…')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toBeTruthy();
-    expect(screen.queryByText('Connecting to REAPER…')).toBeNull();
+    expect(await screen.findByRole('dialog', {}, { timeout: 8000 })).toBeTruthy();
+    // The word that replaces "Connecting…" is said once the new state has held the settle time.
+    await waitFor(() => expect(screen.queryByText('Connecting to REAPER…')).toBeNull(), { timeout: 4000 });
   });
 
   it('says the DAW is starting, and does not ask, while the host reports its own start, however long after the app opened (#3668)', async () => {

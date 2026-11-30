@@ -11,7 +11,8 @@ import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { ConnectionResolveDialog } from '../../connection/ConnectionResolveDialog';
 import { startedToast } from '../../../daw/dawSession';
 import { useDawConnecting, useReopenOnBridgeProblem } from '../../connection/useDawConnecting';
-import { connectSentence, useDawToast } from '../../connection/useDawToast';
+import { useDawToast } from '../../connection/useDawToast';
+import { connectSentence } from '../../../studio/dawNames';
 import { isolatedIfRtl } from '../../../visibleText';
 
 import { useOpenOnce, useReopenOnAsk } from '../../connection/useOpenOnce';
@@ -256,7 +257,7 @@ function Connect({
   // The DAW's connect state is a toast, as on every page (#4060), not a chip above the footer: its Show details opens this dialog.
   const sentence = connectSentence(name, { turnedAway: Boolean(turnedAway) });
   const label = turnedAway || !settling ? sentence : connecting.label(isolatedIfRtl(name));
-  useDawToast(label, dialog.reopen, dialog.open);
+  useDawToast(label, Boolean(turnedAway) || !settling, dialog.reopen, dialog.open);
   return (
     <>
       {dialog.open && (

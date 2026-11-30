@@ -50,7 +50,7 @@ When you move to another page (a sidebar item, **Jump to or run…**, `Alt+Left`
 Every page keeps a strip along the bottom of its area, one message high, for the messages that come and go (the toast with **Undo** or **Retry**). A message stands in that strip, so nothing on the page moves or is covered when one comes, and the strip is empty when there is none; a second message waits behind the first, with a small **+1** in it, and takes its place when the first goes, so the strip never changes size. A long message shows two lines and scrolls inside the message (Tab reaches it). A window 520 px tall or shorter has no strip: there a message floats at the bottom edge, above the bars along it.
 
 The header is short, and the same on every page. Left to right: the **Project** label (hidden on a narrow window), the project's name, a zoom chip when you are zoomed,
-**Jump to or run…** (`Ctrl+K`), and the engine chip. The zoom chip appears on the left of the jump button, in the header's empty middle, so the jump button and the engine chip do not move when it comes or goes. Below 860 px a hamburger button at the far left opens the sidebar as a drawer.
+the engine chip, and **Jump to or run…** (`Ctrl+K`) at the right end. The zoom chip appears on the left of the engine chip, in the header's empty middle, so nothing else moves when it comes or goes; the engine chip is just left of the jump button, so its width changing with the DAW's state ("REAPER", "REAPER: Not running") moves only the chip and the controls to its right keep their place. Below 860 px a hamburger button at the far left opens the sidebar as a drawer.
 The project's name is a button (**Switch project**): it opens the project picker over the project you have open, with **Back** to return to it (Escape does the same), and opening a
 recent project there switches to it. Like every other way out of a page, it asks first when the page holds something: unsaved changes in [Settings](settings.md) (**Unsaved changes**), text typed in an editor that has not been saved yet (**Unsaved changes**; each page's own guide says which of its editors do this), or a take recording in the Booth (**Stop recording?**, which names the page you are going to, by the name the rail gives it: "Leaving the Booth for Script stops it."; after **Stop and leave** stops the take, **Take saved** shows on that page, with its **Undo** unless the take marked pickups or added suspected lines to them, see [the Booth](booth.md)). **Save & continue** never drops anything: when a save fails it keeps you where you are, with what you typed, and says so; when a save does not answer within 15 seconds it stops waiting and gives you **Cancel** and **Discard & continue** back. When something typed cannot be saved from the question at all, the question says so in one sentence ("... still needs ...") and offers only **Keep editing** and **Discard & continue**; a page's guide names which of its editors can be in that state. A way out that is not a button saying it discards (going to another page) asks; where an editor holds text, its own Escape and closing its panel ask the same way (each page's guide says which editors do); a button that says it discards or deletes (**Discard changes**, **Delete**, **Discard**) does not. Only **Discard & continue** drops what you typed. Closing the app window asks the same question when unsaved changes or text in an editor are held (not for a take that is recording): **Cancel** keeps the window open with what you typed, **Save & continue** saves and then closes it, and **Discard & continue** closes it and drops what you typed. Closing the app to install an update does not ask: save or discard before you accept it.
 
@@ -127,7 +127,7 @@ A running [production stage timer](production.md#the-stage-timer) is not in the 
 
 Right-clicking empty space in a page opens a menu with a **Go to** submenu of the eleven pages (the one you are on is checked), **Jump menu…** (`Ctrl+K`), **Search this page** (`Ctrl+F`) and a **View** submenu of the zoom steps and the theme.
 
-The engine chip at the right of the header names the audio engine the project records with (REAPER, Audacity or Built-in), with a
+The engine chip, just left of **Jump to or run…**, names the audio engine the project records with (REAPER, Audacity or Built-in), with a
 dot for how it is doing, and says in words when something needs you. Hover it for the detail (the tooltip ends with where a press goes), and click it to open the
 [audio engine panel](#the-audio-engine-panel), where the project's `.rpp` file is linked or changed:
 
@@ -174,7 +174,7 @@ The jump menu has three zoom commands that make the whole app bigger or smaller:
 **Reset zoom to 100%** (`Ctrl+0`). They step through 100%, 110%, 125%, 150%, 175% and 200%; zoom out is off at 100%, zoom in at 200%, and reset at 100%, since there is
 nothing to reset. The numpad's `+`, `-` and `0` keys do the same as their main-row equivalents.
 
-While the zoom is anything but 100%, a **zoom chip** with the level ("125%") appears in the header, just left of **Jump to or run…**. Press it and the
+While the zoom is anything but 100%, a **zoom chip** with the level ("125%") appears in the header, left of the engine chip. Press it and the
 jump menu opens already on the Zoom commands. At 100% the chip is not there.
 
 ![The header at 125% zoom: the chip just left of the jump button](../../images/ui/nav-zoom-chip.webp)
@@ -195,9 +195,9 @@ follows you between projects rather than resetting when you switch.
 
 ## The audio engine panel
 
-Click the chip at the right of the header, or the recording-setup chip in the [Booth](booth.md), to open the audio engine panel over whatever page you are on: every chip that names the DAW leads here. Its gear button at the top (**Recording settings**) opens Settings > Recording & DAW, where the project's engine is chosen; **Show what each recording tool can do** (an icon button) opens the [capabilities list](settings.md#capabilities): what each recording tool can do, and what the linked one does now.
+Click the engine chip in the header (just left of **Jump to or run…**), or the recording-setup chip in the [Booth](booth.md), to open the audio engine panel over whatever page you are on: every chip that names the DAW leads here. Its gear button at the top (**Recording settings**) opens Settings > Recording & DAW, where the project's engine is chosen; **Show what each recording tool can do** (an icon button) opens the [capabilities list](settings.md#capabilities): what each recording tool can do, and what the linked one does now.
 It holds everything about the REAPER project itself rather than one stage of the work: the linked project
-file, the REAPER tools, chapter sync, the project's tracks and each chapter's link to its track. While REAPER is off and a project file is linked, a **Start REAPER** button at the top of the panel starts it on that project, as the not-connected dialog does. Close it
+file, the REAPER tools, chapter sync, the project's tracks and each chapter's link to its track. Close it
 with its close button, Escape or a click beside it. Every "Open the audio engine panel" pointer in the app, in a message or a dialog, opens it over the page you are on and closes the dialog it was in. (It replaced the Tracks page; an old link to that page
 opens [Proof](proof.md) with this panel open over it.)
 

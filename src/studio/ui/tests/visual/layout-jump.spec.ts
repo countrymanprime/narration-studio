@@ -253,12 +253,33 @@ test.describe('the bar keeps its controls where they were when the DAW drops and
   }
 });
 
-test.describe('the DAW toast covers no item of the open navigation drawer', () => {
+test.describe('the Booth frame keeps its place when the DAW drops and a toast joins the queue', () => {
+  for (const size of WINDOWS.filter((w) => ['1440', '1100', 'minimum'].includes(w.name))) {
+    test(`Record bar and reading column at ${size.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, 'Booth');
+      await page.waitForTimeout(1_000);
+      const record = page.locator('#brec');
+      const before = await record.boundingBox();
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+      // The drop raises the Booth's own error (the unsolo) and the DAW's state behind it: the strip the shell keeps for toasts holds both without growing.
+      await expect(toastText(page, 'Connecting to REAPER').or(page.locator('[data-toast-region] [data-toast-text]').first())).toBeVisible({ timeout: 15_000 });
+      // The Booth's own error does not starve the DAW's state: within a few seconds (settle time and the wait behind an error that stays) the state is said.
+      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 9_000 });
+      const after = await record.boundingBox();
+      expect(after?.y, 'Record keeps its place while toasts queue').toBe(before?.y);
+    });
+  }
+});
+
+test.describe('the DAW toast never stands over the open navigation drawer or engine panel', () => {
   for (const size of [
     { width: 390, height: 844 },
     { width: 360, height: 500 },
   ]) {
-    test(`at ${size.width}x${size.height}`, async ({ page }) => {
+    test(`a toast that is already up goes when the drawer opens, and one raised while it is open waits: ${size.width}x${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto('/');
       await settlePage(page);
@@ -269,19 +290,53 @@ test.describe('the DAW toast covers no item of the open navigation drawer', () =
       await page.getByRole('button', { name: 'Open navigation' }).click();
       const drawer = page.getByRole('dialog', { name: 'Navigation' });
       await expect(drawer).toBeVisible();
-      const covered = await page.evaluate(() => {
-        const drawerEl = document.querySelector('[role="dialog"][aria-label="Navigation"], [role="dialog"]');
-        const out: string[] = [];
-        for (const item of drawerEl?.querySelectorAll('button') ?? []) {
-          const box = item.getBoundingClientRect();
-          if (box.width === 0 || box.height === 0 || box.bottom < 0 || box.top > innerHeight) continue;
-          const hit = document.elementFromPoint(box.left + box.width / 2, Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1));
-          if (hit && !item.contains(hit) && !drawerEl?.contains(hit))
-            out.push(`${(item.textContent ?? '').trim().slice(0, 24)} is under ${hit.tagName.toLowerCase()}`);
-        }
-        return out;
-      });
-      expect(covered, 'what stands over the drawer items').toEqual([]);
+      // What stood is gone; and the next word (the grace runs out) is held while the drawer is open: nothing is drawn over a drawer item at any moment.
+      const covered = () =>
+        page.evaluate(() => {
+          const drawerEl = document.querySelector('[role="dialog"]');
+          const region = document.querySelector('[data-toast-region]');
+          const toast = region?.querySelector('[data-tone]');
+          if (!toast) return [];
+          const hit = toast.getBoundingClientRect();
+          const out: string[] = [];
+          for (const item of drawerEl?.querySelectorAll('button') ?? []) {
+            const box = item.getBoundingClientRect();
+            if (box.width === 0 || box.height === 0) continue;
+            if (box.left < hit.right && box.right > hit.left && box.top < hit.bottom && box.bottom > hit.top)
+              out.push((item.textContent ?? '').trim().slice(0, 24));
+          }
+          return out.length ? out : ['a toast is drawn'];
+        });
+      expect(await covered(), 'at once').toEqual([]);
+      await page.waitForTimeout(12_500);
+      expect(await covered(), 'after the grace ran out and the next word was due').toEqual([]);
+      // The not-connected dialog opened by itself over the drawer; closing it and then the drawer lets the held word through.
+      const connect = page.getByRole('dialog', { name: /is not connected/ });
+      if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect(toastText(page, 'REAPER is not connected.')).toBeVisible({ timeout: 5_000 });
     });
   }
+
+  test('a toast raised while the engine panel is open waits for it to close, and one that stands goes when it opens', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Production');
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+    await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-engine-chip] button').click();
+    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    await expect(panel).toBeVisible();
+    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+    await page.waitForTimeout(12_500);
+    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+    const connect = page.getByRole('dialog', { name: /is not connected/ });
+    if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(toastText(page, 'REAPER is not connected.')).toBeVisible({ timeout: 5_000 });
+  });
 });

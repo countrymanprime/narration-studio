@@ -1,6 +1,7 @@
 import { afterAll, afterEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
 import fc from 'fast-check';
+import { resetDawToast } from './components/connection/useDawToast';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
 import { clearToasts } from './fixtures/toasts';
@@ -36,6 +37,8 @@ afterEach(() => {
   forgetProofMemory();
   // Nor is a toast one test raised the next test's.
   clearToasts();
+  // Nor is what the DAW's toast remembers (what was said, which pages are up).
+  resetDawToast();
   forgetEchoClicks();
   // Nor is what the app kept in storage (the Booth's, Editing's and Proof's last chapter, the theme): a test that opened a chapter would otherwise leave the next
   // test's Booth opening on it and writing it into the address (crossPage.matrix, Open Booth).

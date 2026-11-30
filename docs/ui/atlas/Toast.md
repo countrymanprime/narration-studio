@@ -11,6 +11,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - Long Unbroken Message
 - Long Unbroken With Action
 - Queue
+- Standing Notice
 - With Action
 - Long Message
 - Unbreakable Word
