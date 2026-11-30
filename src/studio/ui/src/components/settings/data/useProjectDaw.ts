@@ -3,6 +3,7 @@ import type { DawChoice } from '../../../api/contracts/daw';
 import type { PortOf } from '../../../ports';
 import { useDawState } from '../../../daw/useDawSession';
 import { usePort } from '../../../ports/usePort';
+import { apiErrorMessage } from '../../../api/errorMessage';
 import { onEngineChanged } from './engineSignal';
 
 type Ports = { dawChoice: PortOf<'dawChoice'>; system: PortOf<'system'> };
@@ -15,36 +16,47 @@ type Ports = { dawChoice: PortOf<'dawChoice'>; system: PortOf<'system'> };
  * after it fails; a failed read keeps what was last read. A project attach forgets the previous project's choice until a read has succeeded, so
  * another project is never worded with the last one's tool. undefined until a read has succeeded.
  */
+type Held = { choice: DawChoice | undefined; error: string | undefined };
+
 function createStore({ dawChoice, system }: Ports) {
-  let choice: DawChoice | undefined;
+  let held: Held = { choice: undefined, error: undefined };
   let newest = 0;
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
   let caps = -1;
-  const set = (next: DawChoice | undefined) => {
-    if (next === choice) return;
-    choice = next;
+  const hold = (next: Held) => {
+    if (next.choice === held.choice && next.error === held.error) return;
+    held = next;
     listeners.forEach((listener) => listener());
   };
-  const read = () => {
+  const set = (next: DawChoice | undefined) => hold({ choice: next, error: undefined });
+  /** Reads the choice; resolves with the answer (undefined when the read failed), whether or not a newer read has made it stale. */
+  const read = (): Promise<DawChoice | undefined> => {
     const mine = ++newest;
-    void dawChoice.dawChoice().then(
-      (next) => mine === newest && set(next),
-      () => undefined,
+    return dawChoice.dawChoice().then(
+      (next) => {
+        if (mine === newest) set(next);
+        return next;
+      },
+      (failure: unknown) => {
+        // A failed read keeps what was last read and says why, for the screens that show the failure (Settings' Record with card).
+        if (mine === newest) hold({ choice: held.choice, error: `How this project records could not be read: ${apiErrorMessage(failure)}` });
+        return undefined;
+      },
     );
   };
   const start = () => {
-    read();
+    void read();
     const stopEngine = onEngineChanged((accepted) => {
       // The accepted answer is newer than any read still on its way: the read below makes those older, and it keeps the accepted answer if it fails.
       if (accepted) set(accepted);
-      read();
+      void read();
     });
     // A project switch changes the choice in place, without a remount: the new project's choice is read as soon as the host says it attached, and the last project's is not kept meanwhile.
     const stopAttach = system.subscribeProjectAttach(() => {
       newest += 1;
       set(undefined);
-      read();
+      void read();
     });
     return () => {
       newest += 1;
@@ -53,7 +65,8 @@ function createStore({ dawChoice, system }: Ports) {
     };
   };
   return {
-    get: () => choice,
+    get: () => held,
+    reread: read,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       if (listeners.size === 1) stop = start();
@@ -70,7 +83,7 @@ function createStore({ dawChoice, system }: Ports) {
       if (caps === version) return;
       const first = caps === -1;
       caps = version;
-      if (!first && listeners.size > 0) read();
+      if (!first && listeners.size > 0) void read();
     },
   };
 }
@@ -90,12 +103,21 @@ function storeFor(ports: Ports) {
  * answer. undefined until a read has succeeded.
  */
 export function useProjectDawChoice(): DawChoice | undefined {
+  return useProjectDawChoiceState().choice;
+}
+
+/**
+ * The same holder, with the reason the last read failed (kept until one succeeds) and `reread`, which asks the host now and resolves with the answer,
+ * undefined when it failed: Settings' Record with card and the connect dialog read again on their own events (Test connection, a check, a link).
+ */
+export function useProjectDawChoiceState(): { choice: DawChoice | undefined; error: string | undefined; reread: () => Promise<DawChoice | undefined> } {
   const dawChoice = usePort('dawChoice');
   const system = usePort('system');
   const store = storeFor({ dawChoice, system });
   const capsVersion = useDawState((state) => state.capsVersion);
   useEffect(() => store.capsChanged(capsVersion), [store, capsVersion]);
-  return useSyncExternalStore(store.subscribe, store.get, store.get);
+  const { choice, error } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return { choice, error, reread: store.reread };
 }
 
 /**

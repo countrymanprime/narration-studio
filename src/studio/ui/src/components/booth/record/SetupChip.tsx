@@ -84,7 +84,7 @@ export function SetupChip({
   capabilities: DawCapabilities;
   standaloneName: string;
   project?: DawProjectState | null;
-  choice?: DawChoice | null;
+  choice?: DawChoice;
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;

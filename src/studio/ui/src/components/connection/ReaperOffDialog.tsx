@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawCapabilities, DawChoice, DawKind } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
-import { usePort } from '../../ports/usePort';
+import { useProjectDawChoiceState } from '../settings/data/useProjectDaw';
 import { recorderName } from '../../studio/dawNames';
 import { useSecondsSince } from '../layout/CheckLine';
 import { ResolveShell } from './ResolveShell';
@@ -11,7 +11,7 @@ import { useLinkDawFile } from './linkDawFile';
 import { useReaperLaunch } from './useReaperLaunch';
 
 /** What the host knows about the project's DAW beyond "not answering": closed, open with no bridge, or answered once and went quiet. */
-function choiceSentence(choice: DawChoice | null | undefined, name: string): string | null {
+function choiceSentence(choice: DawChoice | undefined, name: string): string | null {
   switch (choice?.state) {
     case 'linked':
       return `The project is linked, but ${name} has not connected: it is closed, or its bridge has not started yet.`;
@@ -83,22 +83,14 @@ export function ReaperOffDialog({
   children,
 }: ReaperOffDialogProps) {
   const name = nameOverride ?? recorderName(daw);
-  const choiceApi = usePort('dawChoice');
-  const [ownChoice, setChoice] = useState<DawChoice | null>();
-  // The session's reading is what the chip and the page say, so it is what the dialog says too, the moment it opens; this dialog's own read is only for when the session has none.
+  // The session's reading (the "starting" episode of a DAW that is not answering) is what the chip and the page say, so it is what the dialog says first;
+  // otherwise the project's choice from the one holder, which is read again with every check, so "linked" turns into "connected" at once.
   const sessionChoice = useDawState((state) => state.choice);
-  const choice = sessionChoice ?? ownChoice;
-  // Read again with every check, so "linked" turns into "connected" at once and the sentence under the title stays true.
+  const { choice: heldChoice, reread } = useProjectDawChoiceState();
+  const choice: DawChoice | undefined = sessionChoice ?? heldChoice;
   useEffect(() => {
-    let live = true;
-    choiceApi.dawChoice().then(
-      (c) => live && setChoice(c),
-      () => live && setChoice(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [choiceApi, checkedAt]);
+    void reread();
+  }, [reread, checkedAt]);
   const launch = useReaperLaunch({ daw, name, onCaps, onLaunched, waitMs });
   const [checking, setChecking] = useState(false);
   // "Link project file…" is the app's one link action (the same one the engine panel and Settings press); the dialog follows it with a check, so the page

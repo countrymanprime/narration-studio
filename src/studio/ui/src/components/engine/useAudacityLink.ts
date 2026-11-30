@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AudacityLink } from '../../api/contracts/daw';
+import type { AudacityLink, DawKind } from '../../api/contracts/daw';
+import { useDawKind } from '../../useDawKind';
 import { readableFailure } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
 import { onEngineChanged } from '../settings/data/engineSignal';
@@ -110,6 +111,15 @@ export function useAudacityLink(enabled = true): AudacityLinkView {
  */
 export function useAudacityProject(view: AudacityLinkView): { forAudacity: boolean; known: boolean } {
   const choice = useProjectDawChoice();
-  const name = useProjectDaw(view.link?.chosen ? 'Audacity' : '');
-  return { forAudacity: name === 'Audacity', known: choice !== undefined || view.link !== undefined || view.error !== undefined };
+  return { forAudacity: useProjectTool(view) === 'Audacity', known: choice !== undefined || view.link !== undefined || view.error !== undefined };
+}
+
+/**
+ * The tool this project records with: the one projection the header chip, the chapter-sync dialog, the engine panel and the tools menu all use.
+ * The project's choice (the one holder) names it; until a read has succeeded, or with no project open, the Audacity link's `chosen` (the host's
+ * own project kind) stands in, and then the capability report's tool. So no two screens can call one project different tools.
+ */
+export function useProjectTool(view: AudacityLinkView): DawKind | '' {
+  const dawKind = useDawKind();
+  return useProjectDaw((view.link?.chosen ? 'Audacity' : dawKind) ?? '') as DawKind | '';
 }

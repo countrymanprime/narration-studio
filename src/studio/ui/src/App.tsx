@@ -36,7 +36,6 @@ import type { ContextMenuItem } from './components/primitives/ContextMenu';
 import type { ManuscriptChapter } from './api/contracts/manuscript';
 import { useDawKind } from './useDawKind';
 import { onEngineChanged } from './components/settings/data/engineSignal';
-import { useProjectDaw } from './components/settings/data/useProjectDaw';
 import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
@@ -82,7 +81,7 @@ import { EnginePanelProvider } from './components/engine/EnginePanelContext';
 import { VoiceLayoutContext } from './components/engine/voiceLayout';
 import { DawFileLinkedContext } from './components/connection/dawFileLinked';
 import { LinkDawFileContext, linkOutcome, type LinkOutcome } from './components/connection/linkDawFile';
-import { useAudacityLink } from './components/engine/useAudacityLink';
+import { useAudacityLink, useProjectTool } from './components/engine/useAudacityLink';
 import { RetiredTracksRoute } from './components/engine/RetiredTracksRoute';
 import { ProofChapterPage } from './components/proof/ProofChapterPage';
 import { ProofPage } from './components/proof/ProofPage';
@@ -350,11 +349,13 @@ function AppRoutes() {
   const journal = useJournal();
   const overlay = useOverlay();
   const dawKind = useDawKind();
-  // The tool the project records with. The capability report's `daw` stays REAPER until Audacity answers, so the header chip follows this instead, and falls back to the report only until a read has succeeded, or with no project open; a later failed read keeps the last answer (#3382 d).
-  const chosenDaw = useProjectDaw('');
-  const chipDaw = chosenDaw === 'Audacity' || chosenDaw === 'REAPER' ? chosenDaw : dawKind;
   // Audacity's link state (null-safe: `chosen` is false for a project that records elsewhere); the header chip reads it for an Audacity project.
   const audacityLink = useAudacityLink();
+  // The tool the project records with, by the one projection the engine panel and the tools menu use too (`useProjectTool`): the project's choice, and
+  // only until a read has succeeded (or with no project open) the link's own `chosen`, then the capability report's `daw`, which stays REAPER until
+  // Audacity answers; a later failed read keeps the last answer (#3382 d).
+  const projectTool = useProjectTool(audacityLink);
+  const chipDaw = projectTool === 'Audacity' || projectTool === 'REAPER' ? projectTool : dawKind;
   const theme = useTheme();
   const toggleTheme = () => theme.setPreference(theme.resolved === 'dark' ? 'light' : 'dark');
   const keymap = useUserKeymap();

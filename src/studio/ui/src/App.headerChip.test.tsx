@@ -219,6 +219,28 @@ describe('the header chip follows the tool the project records with', () => {
     expect(isLinkedTone(reaper)).toBe(false);
   });
 
+  it("no choice read has succeeded and the Audacity link says chosen: the chip, the panel it opens and the dialog all call the project Audacity's (B1)", async () => {
+    const seed = {
+      daw: { daw: 'Audacity' as const },
+      audacityLink: { module: 'on' as const, running: true, pipe: 'answering' as const, openProject: 'linked' as const, linkedFile: 'Book One.aup3' },
+    };
+    mount(
+      {
+        dawChoice: async () => {
+          throw new Error('no answer');
+        },
+        // The capability report names REAPER until Audacity answers; the link, read from the project's kind, says it is Audacity's.
+        dawCapabilities: async () => ({ ...(await createMockApi({}, { daw: { daw: 'REAPER' } }).dawCapabilities()) }),
+      },
+      seed,
+    );
+    await production();
+    const audacity = await chip(/^Audacity/);
+    expect(screen.queryByRole('button', { name: /^REAPER/ })).toBeNull();
+    fireEvent.click(audacity);
+    expect(await screen.findByLabelText('Audacity connection')).toBeTruthy();
+  });
+
   it('the header and the Booth name the same tool after a later choice read fails: the answer is held once (N4)', async () => {
     const base = createMockApi({}, { daw: { daw: 'Audacity' } });
     let failing = false;

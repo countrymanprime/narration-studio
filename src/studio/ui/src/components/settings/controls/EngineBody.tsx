@@ -1,9 +1,10 @@
 import { startingDetail, startingLabel, startingSentence, startingTitle } from '../../../daw/dawSession';
 import { isolatedIfRtl } from '../../../visibleText';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ChoosableDaw, DawChoice, DawChoiceOption } from '../../../api/contracts/daw';
 import { apiErrorMessage, describeApiError } from '../../../api/errorMessage';
-import { useDawSession, useDawState } from '../../../daw/useDawSession';
+import { useDawSession } from '../../../daw/useDawSession';
+import { useProjectDawChoiceState } from '../data/useProjectDaw';
 import { usePort } from '../../../ports/usePort';
 import { startDaw } from '../../connection/startDaw';
 import { Button } from '../../primitives/Button';
@@ -143,52 +144,33 @@ function BridgeLine({ choice }: { choice: DawChoice }) {
  */
 export function EngineBody() {
   const dawChoice = usePort('dawChoice');
-  const capsVersion = useDawState((state) => state.capsVersion);
   const session = useDawSession();
   const project = usePort('project');
   const system = usePort('system');
   const catalog = usePort('dawCatalog');
   const { data, notify, onLinkDawFile } = useSettingsHost();
   const audacity = useAudacityLink();
-  const [choice, setChoice] = useState<DawChoice>();
-  const [error, setError] = useState<string>();
+  // The one holder of the project's choice (the header chip's and the Booth's too): this card reads it, asks it again, and shows why a read failed.
+  const { choice, error: readError, reread: read } = useProjectDawChoiceState();
+  const [actionError, setError] = useState<string>();
+  const error = actionError ?? readError;
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [confirmBuiltIn, setConfirmBuiltIn] = useState(false);
   const [test, setTest] = useState<{ phase: 'idle' | 'testing' | 'ok' | 'bad'; text: string; file?: string | null; at?: number }>({ phase: 'idle', text: '' });
-  const live = useRef(true);
   const testedFor = useSecondsSince(test.at);
   const startedAt = choice?.starting ? Date.parse(choice.starting.since) : undefined;
   const startedFor = useSecondsSince(startedAt !== undefined && Number.isFinite(startedAt) ? startedAt : undefined);
 
-  const read = useCallback(
-    () =>
-      dawChoice.dawChoice().then(
-        (next) => {
-          if (live.current) setChoice(next);
-          return next;
-        },
-        (failure: unknown) => {
-          if (live.current) setError(`How this project records could not be read: ${apiErrorMessage(failure)}`);
-          return undefined;
-        },
-      ),
-    [dawChoice],
-  );
-
+  // The holder reads on mount, on a capability change, an attach and a Record-with change; the link of the project file moving is this card's own cause.
   useEffect(() => {
-    live.current = true;
     void read();
-    return () => {
-      live.current = false;
-    };
-  }, [read, capsVersion, data.dawFileLinked]);
+  }, [read, data.dawFileLinked]);
 
   const act = useCallback(async (call: () => Promise<DawChoice>) => {
     setBusy(true);
     try {
       const accepted = await call();
-      setChoice(accepted);
       engineChanged(accepted);
       setError(undefined);
       setTest({ phase: 'idle', text: '' });
