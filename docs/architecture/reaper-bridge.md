@@ -369,7 +369,7 @@ The cases the Go parser and the UI mock's parser (`src/studio/ui/src/api/dawLate
 
 ## The harness
 
-`src/studio/integrations/reaper/tests/` runs the bridge and the launcher under **Lua 5.4** with a **fake `reaper` table**, through the same file protocol the host uses. Run it with `pnpm exec nx run reaper:test` (it is also part of `pnpm check` and the `quality / lua` CI job on Linux and Windows).
+`src/studio/integrations/reaper/tests/` runs the bridge and the launcher under **Lua 5.4** with a **fake `reaper` table**, through the same file protocol the host uses. Run it with `pnpm exec nx run reaper:test` (it is also part of `pnpm check` and `reaper (Lua)` in Test (Linux quick) and Test (Windows 1/2); the mutation checks run on Linux only).
 
 | Piece | What it does |
 | --- | --- |
