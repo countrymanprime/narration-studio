@@ -12,6 +12,7 @@ available, or when a mutation check (``--mutations``) survives.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 import tempfile
@@ -112,6 +113,11 @@ def run_suite(reaper_dir: Path, verbose: bool = True, first: tuple[str, ...] = (
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mutations", action="store_true", help="also run the mutation checks (mutations.json)")
+    parser.add_argument(
+        "--mutation-shard",
+        default=os.environ.get("MUTATION_SHARD", ""),
+        help="check only shard INDEX of COUNT of the mutations, for example 1/2 (default: $MUTATION_SHARD, else all of them)",
+    )
     args = parser.parse_args()
 
     lua_version = LuaRuntime().eval("_VERSION")
@@ -124,9 +130,12 @@ def main() -> int:
     if not passed:
         print("No tests ran: the harness must find at least one *_test.lua that registers tests.")
     if args.mutations and not status:
-        from mutations import run_mutations
+        from mutations import parse_shard, run_mutations
 
-        status = run_mutations(TESTS_DIR, REAPER_DIR, run_suite)
+        if args.mutation_shard and os.environ.get("MUTATION_SHARD") == args.mutation_shard:
+            print(f"Mutation shard {args.mutation_shard} from $MUTATION_SHARD")
+
+        status = run_mutations(TESTS_DIR, REAPER_DIR, run_suite, shard=parse_shard(args.mutation_shard) if args.mutation_shard else None)
     return status
 
 
