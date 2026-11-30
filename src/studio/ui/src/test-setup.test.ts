@@ -27,3 +27,16 @@ describe('vi.useRealTimers after a test that left a focus fix-up pending under f
     expect(await frameFires()).toBe(true);
   });
 });
+
+describe('what the wrapper of vi.useRealTimers keeps and drops', () => {
+  it('runs what is due within 50 ms of fake time, drops later timers, and leaves the frames running, all in one test', async () => {
+    vi.useFakeTimers();
+    const ran: string[] = [];
+    setTimeout(() => ran.push('30'), 30);
+    setTimeout(() => ran.push('60'), 60);
+    vi.useRealTimers();
+    expect(ran).toEqual(['30']);
+    expect(vi.isFakeTimers()).toBe(false);
+    expect(await frameFires()).toBe(true);
+  });
+});

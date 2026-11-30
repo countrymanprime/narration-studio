@@ -145,6 +145,22 @@ describe('icon-takes-no-layout-space-and-opens-three-ways', () => {
       expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull();
     });
 
+    it('is not set when the icon already has focus at the close: the next Tab onto it opens the popover at once', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      mount();
+      await user.hover(icon());
+      await popup();
+      act(() => icon().focus());
+      await act(async () => void vi.advanceTimersByTime(50));
+      await user.unhover(icon());
+      await act(async () => void vi.advanceTimersByTime(400));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull());
+      act(() => icon().blur());
+      await user.tab();
+      expect(await popup()).toBeTruthy();
+    });
+
     it("is taken once: the narrator's own Tab onto the icon after it opens the popover", async () => {
       const user = await hoverClosed();
       await waitFor(() => expect(document.activeElement).toBe(icon()));

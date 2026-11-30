@@ -80,9 +80,12 @@ export function TargetInfoButton() {
         // Closing hands focus back to the icon, whose onFocus would open the popover again. A close the page asks for (this one) is handed back a frame or two
         // later than one Base UI asks for, so `closing` (onOpenChange's 0 ms) is too short: the next focus on the icon is that hand-back, whenever it comes,
         // and a narrator's own Tab after it opens the popover as ever. If no hand-back comes, the mark lapses after HAND_BACK_LAPSES_MS.
-        handBack.current = true;
-        clearTimeout(handBackTimer.current);
-        handBackTimer.current = setTimeout(() => (handBack.current = false), HAND_BACK_LAPSES_MS);
+        // Not when the icon already has focus: then no hand-back comes, and the narrator's next Tab onto it must open the popover.
+        if (document.activeElement !== trigger.current) {
+          handBack.current = true;
+          clearTimeout(handBackTimer.current);
+          handBackTimer.current = setTimeout(() => (handBack.current = false), HAND_BACK_LAPSES_MS);
+        }
         setOpen(false);
       }
     }, LEAVE_MS);
