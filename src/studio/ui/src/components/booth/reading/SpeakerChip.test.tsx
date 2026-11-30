@@ -110,6 +110,14 @@ describe("the speaker picker with the page's voice samples", () => {
     expect(screen.queryByRole('button', { name: /voice sample/, hidden: true })).toBeNull();
   });
 
+  it('with nobody known to be in the chapter, every speaker sits under Everyone else, as in the voice list (#3970)', async () => {
+    setup(stand({ inChapter: new Set() }));
+    await open();
+    const list = screen.getByRole('listbox', { name: 'Speakers' });
+    expect(list.textContent).toContain('Everyone else');
+    expect(list.textContent).not.toContain('In this chapter');
+  });
+
   it('speakers of the chapter come first under In this chapter, then Everyone else', async () => {
     setup(stand({ inChapter: new Set(['The Hatter', 'Alice']) }));
     await open();

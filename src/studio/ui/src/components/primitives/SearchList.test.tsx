@@ -66,4 +66,12 @@ describe('SearchList', () => {
     expect(onKey).toHaveBeenCalled();
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  it('holds the search box at the top of a scrolling popover, so the arrow keys never scroll it out of sight (#3970)', () => {
+    render(<Harness onPick={vi.fn()} />);
+    const field = screen.getByRole('combobox', { name: 'Search voices' }).closest('[data-search-list-field]');
+    expect(field).not.toBeNull();
+    expect(field?.className).toContain('sticky');
+    expect(field?.className).toContain('top-0');
+  });
 });
