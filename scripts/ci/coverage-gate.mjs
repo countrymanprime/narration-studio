@@ -44,7 +44,7 @@
  * before, so a floor missed on `main` turns main-health red. A directory with no coverage data always fails: that is a rename, not a drift.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedFiles, modeFor, under } from './pr-scope.mjs';
@@ -197,14 +197,45 @@ export function raceSkippedTests(folder, list = (dir) => readdirSync(dir), read 
  * its `!race` files were built into its plain run.
  */
 export function raceSkippedRuns(raced, projectRoot, modulePath, extra, list, read) {
-  // A caller who narrowed the run (-run, -skip, -list) or asked for a profile gets the raced run's own narrowing: this pass would override it.
-  if (extra.some((arg) => /^-(run|skip|list|coverprofile)\b/.test(arg))) return [];
+  // A caller who narrowed the run (-run, -skip, -list) gets the raced run's own narrowing: this pass would override it. A coverage profile of
+  // the raced run is the caller's too, and a profile of only these tests would overwrite it, so the flag stays out of this pass.
+  if (extra.some((arg) => /^-(run|skip|list)\b/.test(arg))) return [];
   const runs = [];
   for (const pkg of raced) {
     const names = raceSkippedTests(packageFolder(projectRoot, modulePath, pkg), list, read);
-    if (names.length) runs.push({ pkg, names, args: [...extra.filter((arg) => arg !== '-race'), '-run', `^(${names.join('|')})$`, pkg] });
+    if (names.length) runs.push({ pkg, names, args: [...withoutFlags(extra), '-run', `^(${names.join('|')})$`, pkg] });
   }
   return runs;
+}
+
+/** The arguments of a raced run without `-race` and without `-coverprofile` (either spelling, `=value` or the next argument). */
+function withoutFlags(args) {
+  const kept = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-race') continue;
+    if (/^-coverprofile=/.test(args[i])) continue;
+    if (args[i] === '-coverprofile') { i++; continue; }
+    kept.push(args[i]);
+  }
+  return kept;
+}
+
+/**
+ * The packages (as `./internal/x`, relative to the module folder) that hold a `_test.go` file whose first line is a `//go:build` constraint on
+ * `race`. `go-lint` lints them once more with the race tag, so a helper only a `!race` test uses cannot be left behind.
+ */
+export function racePackages(moduleDir, readEntries = (dir) => readdirSync(dir, { withFileTypes: true }), read = (path) => readFileSync(path, 'utf8')) {
+  const found = new Set();
+  const walk = (folder) => {
+    for (const entry of readEntries(folder)) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('_test.go') && /^\/\/go:build\b.*\brace\b/.test(read(path).split('\n', 1)[0])) found.add(`./${slash(relative(moduleDir, folder))}`);
+    }
+  };
+  walk(moduleDir);
+  return [...found].sort();
 }
 
 const GROUPS = ['root', 'race', 'plain'];
@@ -390,7 +421,7 @@ function listGoPackages(projectRoot) {
  * `-race` runs only on the packages splitRacePackages picks; every package is still tested and measured. With `groups`
  * only those groups' packages run, and `ran` names them (all of them when there are none).
  */
-function goTestRuns(projectRoot, modulePath, extra, groups, changed = changedFiles()) {
+export function goTestRuns(projectRoot, modulePath, extra, groups, changed = changedFiles(), io = { list: listGoPackages, read: undefined }) {
   if (!extra.includes('-race')) {
     if (groups) {
       console.error('coverage: --group needs -race, which is what divides the packages.');
@@ -398,8 +429,8 @@ function goTestRuns(projectRoot, modulePath, extra, groups, changed = changedFil
     }
     return { runs: [{ args: extra, packages: ['./...'] }], ran: null, raced: [], all: [] };
   }
-  const listed = listGoPackages(projectRoot);
-  const split = splitRacePackages(listed);
+  const listed = io.list(projectRoot);
+  const split = splitRacePackages(listed, io.read);
   const all = [...split.race, ...split.plain];
   const byGroup = groupPackages(split, modulePath);
   const wanted = groups ?? GROUPS;
