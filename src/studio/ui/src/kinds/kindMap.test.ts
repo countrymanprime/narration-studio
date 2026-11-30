@@ -60,10 +60,11 @@ describe('kindMarkStyle', () => {
   });
 
   it('draws each shape once', () => {
-    expect(kindMarkStyle('misread')?.textDecoration).toBe('underline wavy var(--danger)');
-    expect(kindMarkStyle('repeat')?.textDecoration).toBe('underline double var(--danger)');
-    expect(kindMarkStyle('low')).toMatchObject({ textDecoration: 'underline solid var(--warn)', textDecorationThickness: '1px', background: 'transparent' });
-    expect(kindMarkStyle('pron')?.textDecoration).toBe('underline dotted var(--info)');
+    const underline = (style: string, token: string) => ({ textDecorationLine: 'underline', textDecorationStyle: style, textDecorationColor: token });
+    expect(kindMarkStyle('misread')).toMatchObject(underline('wavy', 'var(--danger)'));
+    expect(kindMarkStyle('repeat')).toMatchObject(underline('double', 'var(--danger)'));
+    expect(kindMarkStyle('low')).toMatchObject({ ...underline('solid', 'var(--warn)'), textDecorationThickness: '1px', background: 'transparent' });
+    expect(kindMarkStyle('pron')).toMatchObject(underline('dotted', 'var(--info)'));
     expect(kindMarkStyle('missing')).toMatchObject({ outline: '1.5px dashed var(--danger)', color: 'var(--text-muted)', background: 'transparent' });
     expect(kindMarkStyle('extra')).toMatchObject({ fontStyle: 'italic', boxShadow: 'inset 0.14em 0 0 var(--danger)', background: 'var(--danger-soft)' });
   });

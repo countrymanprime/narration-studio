@@ -4,6 +4,7 @@ import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { useRealTimers } from '../../realTimers';
 import { Dialog } from './Dialog';
 import { tabInsideTrap } from './tabInsideTrap';
 import {
@@ -29,7 +30,7 @@ afterEach(() => {
   cleanup();
   // Nodes a test added to the page go here, so one failure cannot leave them to the next test.
   document.body.replaceChildren();
-  vi.useRealTimers();
+  useRealTimers();
 });
 
 const info = (id: number, text = `Message ${id}`): ToastMessage => ({ id, text, tone: 'info' });
@@ -458,7 +459,7 @@ describe('a toast text is measured without its scrollbar, and again when the fon
     act(() => observers.forEach((cb) => cb()));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss message' }));
     // The narrator's next fresh Space does not run the action they never chose.
-    vi.useRealTimers();
+    useRealTimers();
     await userEvent.setup().keyboard(' ');
     expect(onAction).not.toHaveBeenCalled();
   });
@@ -2188,7 +2189,7 @@ describe('ToastRegion text direction (issue 2957)', () => {
 });
 
 describe('ToastRegion inside a modal (issue 2949)', () => {
-  beforeEach(() => vi.useRealTimers());
+  beforeEach(() => useRealTimers());
   const open = () =>
     render(
       <>
