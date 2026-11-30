@@ -204,9 +204,7 @@ test('Ctrl+Alt+Space refused while a take runs leaves Record options its hand-ba
 // The engine panel (a SlideOver, the 'Recording setup' chip) leaves on --motion-base, longer than a popover: the same hand-back landed on the chip after Ctrl+Alt+Space
 // had started the take, and the Enter that should stop it reopened the panel with the take still recording.
 for (const lag of [20, 60, 120]) {
-  test(`Escape on the engine panel, ${lag} ms later Ctrl+Alt+Space starts the take, focus is on the page and Enter stops it instead of reopening the panel`, async ({
-    page,
-  }) => {
+  test(`Escape on the engine panel, ${lag} ms later Ctrl+Alt+Space starts the take and Enter stops it instead of reopening the panel`, async ({ page }) => {
     await openBoothWithMotion(page);
     await recordOptions(page).click();
     await page.getByRole('radio', { name: 'Cold read', exact: true }).click();
@@ -226,12 +224,12 @@ for (const lag of [20, 60, 120]) {
 }
 
 // The take keys themselves (#4181): Enter, the numpad's Enter and Space start the take (or the cold read) from inside the exit of Record options or the engine panel, and the
-// hand-back that then ended on the trigger left the next Enter to reopen it with the take running. Past the start, focus is on the page and the first Enter stops it.
+// hand-back that then ended on the trigger left the next Enter to reopen it with the take running. Past the start, the first Enter stops it wherever focus is.
 for (const surface of ['Record options', 'the engine panel'] as const) {
   for (const mode of ['Record', 'Cold read'] as const) {
     for (const lag of [20, 60]) {
       for (const key of ['Enter', 'NumpadEnter', 'Space'] as const) {
-        test(`Escape on ${surface} in ${mode}, ${lag} ms later ${key} starts it, focus is on the page and Enter stops it`, async ({ page }) => {
+        test(`Escape on ${surface} in ${mode}, ${lag} ms later ${key} starts it and Enter stops it`, async ({ page }) => {
           await openBoothWithMotion(page);
           if (surface === 'Record options' && mode === 'Record') {
             await recordOptions(page).click();
@@ -487,8 +485,12 @@ test('Escape twice, then Enter 20 ms later, stops the take, with motion on', asy
 });
 
 // The chapter list's items are menu items too: with a cold read running (the picker stays on) a footswitch Enter in its exit stops the cold read (a #4190 cell).
-for (const lag of [20, 60]) {
-  test(`Enter ${lag} ms into the exit of the chapter list during a cold read stops it, with motion on`, async ({ page }) => {
+for (const [lag, key] of [
+  [20, 'Enter'],
+  [60, 'Enter'],
+  [20, 'NumpadEnter'],
+] as const) {
+  test(`${key} ${lag} ms into the exit of the chapter list during a cold read stops it, with motion on`, async ({ page }) => {
     await openBoothWithMotion(page);
     await recordOptions(page).click();
     await page.getByRole('radio', { name: 'Cold read', exact: true }).click();
@@ -500,12 +502,106 @@ for (const lag of [20, 60]) {
     await expect(coldRunning(page)).toBeVisible();
     await pastStartGuard(page);
     const before = await leaveChapterListFromKeyboard(page, lag);
-    await page.keyboard.press('Enter');
+    await page.keyboard.press(key);
     await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
     // A pick of a chapter by that Enter would change the picker's label.
     await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
   });
 }
+
+// #4190's guard over its popups: a take key inside the exit of Text settings (its Font select), the speaker search or the voice search stops the running take or cold read at once, as the chapter
+// list's does above. A popup that cannot be opened while the mode runs (the chapter and speaker pickers during a take, the voice list during a cold read) has no case for that mode.
+type Running = 'take' | 'cold read';
+async function startRunning(page: Page, mode: Running): Promise<void> {
+  if (mode === 'take') {
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+  } else {
+    await recordOptions(page).click();
+    await page.getByRole('radio', { name: 'Cold read', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await endExits(page);
+    await expect(optionsDialog(page)).toHaveCount(0);
+    await page.getByRole('button', { name: /^Cold read$/ }).click();
+    await expect(coldRunning(page)).toBeVisible();
+  }
+  await pastStartGuard(page);
+}
+const isRunning = (page: Page, mode: Running) => (mode === 'take' ? stop(page) : coldRunning(page));
+
+const EXIT_SURFACES: { name: string; modes: Running[]; open: (page: Page) => Promise<void> }[] = [
+  {
+    name: 'Text settings (the Font select)',
+    modes: ['take', 'cold read'],
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Text settings' }).click();
+      const popup = page.getByRole('dialog', { name: /text settings/i });
+      await expect(popup).toBeVisible();
+      await popup.getByRole('combobox', { name: /^Font$/ }).focus();
+    },
+  },
+  {
+    name: 'the speaker search',
+    modes: ['cold read'],
+    open: async (page) => {
+      const trigger = page.getByRole('button', { name: /^Speaker Hatter\. Change speaker/ });
+      await showChapterTop(page, trigger);
+      await trigger.click();
+      const search = page.locator('[data-popover-popup]').last().getByRole('combobox');
+      await expect(search).toBeVisible();
+      await search.focus();
+    },
+  },
+  {
+    name: 'the voices search',
+    modes: ['take'],
+    open: async (page) => {
+      await page.getByRole('button', { name: /^Voice:.*Narrator/ }).click();
+      const search = page.getByRole('dialog', { name: 'Voices' }).getByRole('combobox', { name: 'Search voices' });
+      await expect(search).toBeVisible();
+      await search.focus();
+    },
+  },
+];
+for (const surface of EXIT_SURFACES) {
+  for (const mode of surface.modes) {
+    for (const key of ['Enter', 'NumpadEnter'] as const) {
+      test(`${key} in the exit of ${surface.name} stops the running ${mode} at once, with motion on`, async ({ page }) => {
+        await openBoothWithMotion(page);
+        await startRunning(page, mode);
+        await surface.open(page);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(20);
+        await expect(leavingNow(page)).toHaveCount(1);
+        await page.keyboard.press(key);
+        await expect(isRunning(page, mode)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
+        await endExits(page);
+        await quiet(page);
+        // Stopped once: nothing started again, nothing asked, no popup came back.
+        await expect(isRunning(page, mode)).toHaveCount(0);
+        await expect(alertQuestion(page)).toHaveCount(0);
+        await expect(leavingNow(page)).toHaveCount(0);
+      });
+    }
+  }
+}
+
+// The Booth half of #4200: a held Enter in the exit of the chapter list is one press. Its repeats are taken and run nothing, so the cold read stops once and is not started again, and no row is picked.
+test('a held Enter in the exit of the chapter list stops the cold read once and leaves the chapter, with motion on', async ({ page }) => {
+  await openBoothWithMotion(page);
+  await startRunning(page, 'cold read');
+  const before = await leaveChapterListFromKeyboard(page, 20);
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
+  await endExits(page);
+  await quiet(page);
+  await expect(coldRunning(page)).toHaveCount(0);
+  await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
+  await expect(alertQuestion(page)).toHaveCount(0);
+});
 
 // No take running (#4175): Enter on a highlighted item of the right-click menu is the take key, not a pick. It starts the take, closes the menu and bookmarks nothing; before, the pick's Enter and a
 // second Enter inside the exit were swallowed so that a double Enter could not record, and a pick by Enter was an Enter that did not start a take.

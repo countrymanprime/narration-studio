@@ -5,6 +5,7 @@
 // text-entry control for Space.
 import { enterHoldOver } from './helpers/enterHold';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { quiet } from './helpers/exitHold';
 import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { boothChapterReady, showChapterTop } from './helpers/viewTop';
@@ -493,11 +494,12 @@ test.describe('a toast button and the take key (#4094, #4175)', () => {
       await page.waitForTimeout(30);
       await page.keyboard.press(key);
       await expect(record(page)).toBeVisible();
-      await page.waitForTimeout(700);
+      await quiet(page);
       expect(await dawRecording(page)).toBe(false);
     });
   }
 
+  // The 700 ms is the thing under test here (the swallow lasts 600 ms), so this one waits on a clock.
   test("a take key 700 ms after a click on the toast's Dismiss starts the take", async ({ page }) => {
     await openBooth(page);
     await pastStartGuard(page);
