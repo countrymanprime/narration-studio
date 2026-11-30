@@ -3,7 +3,7 @@ import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
-import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useToastSideClearance } from '../../hooks/useToastClearance';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
@@ -280,13 +280,10 @@ export function ProofPage({
 
   const choose = useCallback(
     (next: string) => {
-      if (next !== ALL_CHAPTERS) {
-        setCurrent(next);
-        saveSharedChapter(projectFolder, next);
-      }
+      if (next !== ALL_CHAPTERS) setCurrent(next);
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
-    [setParams, projectFolder],
+    [setParams],
   );
   // From All chapters a step opens the chapter last looked at, as the mock's `stepChapter` does; then it moves along the book.
   const step = useCallback(

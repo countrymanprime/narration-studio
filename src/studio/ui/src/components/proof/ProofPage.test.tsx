@@ -24,7 +24,7 @@ import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
 import { noteAppMoved } from './proofMemory';
 import { ProofPage } from './ProofPage';
-import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { chaptersOf } from '../../api/chaptersOf';

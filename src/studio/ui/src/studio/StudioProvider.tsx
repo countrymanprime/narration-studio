@@ -6,6 +6,7 @@ import { DAW_ACTION_KINDS } from '../api/contracts/daw';
 import { createJournal, type Journal } from './journal/createJournal';
 import { createHostEvents, createKeyedSlots, createSlots, StudioStoreProvider, useStudio, type StudioRegistry } from './slots';
 import { createStudioStore, type StudioStore } from './store/createStudioStore';
+import { holdSharedChapter } from '../sharedChapter';
 
 export { useStudio };
 
@@ -73,6 +74,7 @@ export function StudioProvider({
     () =>
       system.subscribeProjectAttach((state) => {
         if (!state.attached) return;
+        holdSharedChapter(true);
         store.reset();
         journal.clear();
       }),

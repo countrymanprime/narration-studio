@@ -16,6 +16,8 @@ type Args = {
   returnTo?: LastPlace;
   /** The Booth was opened at a target of its own (the address's `from`, a pickup line), placed by its own code. */
   explicit: boolean;
+  /** The chapter on screen was chosen (an address, the kept one, the narrator's pick), not the Booth's fallback: only then is it written as the project's last chapter. */
+  keepChapter: boolean;
   recordedThrough: RecordedThrough | undefined;
   /** The reading's position now, kept as the last place once the chapter is placed. */
   position: { paragraphId: string; word: number } | undefined;
@@ -42,6 +44,7 @@ export function useChapterResume({
   projectFolder,
   returnTo,
   explicit,
+  keepChapter,
   recordedThrough,
   position,
   listening,
@@ -82,6 +85,6 @@ export function useChapterResume({
   const placeWord = position?.word;
   useEffect(() => {
     if (!projectFolder || !chapter || !back || placeParagraph === undefined || placeWord === undefined) return;
-    saveLastPlace(projectFolder, { chapterId: chapter.id, paragraphId: placeParagraph, word: placeWord });
-  }, [projectFolder, chapter, back, placeParagraph, placeWord]);
+    saveLastPlace(projectFolder, { chapterId: chapter.id, paragraphId: placeParagraph, word: placeWord }, keepChapter);
+  }, [projectFolder, chapter, back, placeParagraph, placeWord, keepChapter]);
 }

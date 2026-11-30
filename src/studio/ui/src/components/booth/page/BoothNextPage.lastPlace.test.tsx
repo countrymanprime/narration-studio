@@ -166,6 +166,8 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
     await waitFor(() => expect(address).toContain('chapter=c2'));
     await settle();
     expect(dawGoToChapter).not.toHaveBeenCalled();
+    // The chapter it fell back to is nobody's choice: the kept (gone) value is not overwritten by it.
+    expect(window.localStorage.getItem(KEY)).toBe('deleted');
   });
 
   it('garbage in the kept place is nothing remembered too', async () => {
@@ -175,6 +177,21 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
     await waitFor(() => expect(address).toContain('chapter=c2'));
     await settle();
     expect(dawGoToChapter).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(KEY)).toBe('');
+  });
+
+  it('opening with nothing kept writes no last chapter, so it does not move the other pages or end Proof\u2019s All chapters (#4099)', async () => {
+    renderPage({ search: '', api: { dawPlace: dawOn('c2') } });
+    await waitFor(() => expect(address).toContain('chapter=c2'));
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a chapter the narrator goes to is written, an address\u2019s chapter too', async () => {
+    renderPage({ search: '?chapter=c2' });
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
   });
 });
 

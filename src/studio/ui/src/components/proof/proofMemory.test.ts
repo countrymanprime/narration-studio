@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { saveSharedChapter } from '../../sharedChapter';
+import { chooseAll, chosenAll, forgetProofMemory, recordShownAll, showedAll } from './proofMemory';
+
+afterEach(() => {
+  window.localStorage.clear();
+  forgetProofMemory();
+});
+
+describe('the choice of All chapters (#4099)', () => {
+  it('holds while no other page writes the last chapter', () => {
+    chooseAll('/p', true);
+    expect(chosenAll('/p')).toBe(true);
+  });
+
+  it('ends on any write by another page, even one back to the same chapter', () => {
+    saveSharedChapter('/p', 'chapter-5');
+    chooseAll('/p', true);
+    saveSharedChapter('/p', 'chapter-3');
+    saveSharedChapter('/p', 'chapter-5'); // the value is the one it was chosen on: the choice still ended
+    expect(chosenAll('/p')).toBe(false);
+    saveSharedChapter('/p', 'chapter-5');
+    expect(chosenAll('/p')).toBe(false); // and stays ended
+  });
+
+  it('is per project, and a chapter chosen afterwards ends it', () => {
+    chooseAll('/p', true);
+    expect(chosenAll('/q')).toBe(false);
+    chooseAll('/p', false);
+    expect(chosenAll('/p')).toBe(false);
+  });
+});
+
+describe('the entries that drew All chapters (#4099)', () => {
+  it('are kept per project and entry, and a long session forgets the oldest instead of growing without end', () => {
+    recordShownAll('/p', 'k1');
+    expect(showedAll('/p', 'k1')).toBe(true);
+    expect(showedAll('/q', 'k1')).toBe(false);
+    for (let i = 0; i < 600; i += 1) recordShownAll('/p', `entry-${i}`);
+    expect(showedAll('/p', 'entry-599')).toBe(true);
+    expect(showedAll('/p', 'k1')).toBe(false);
+  });
+});

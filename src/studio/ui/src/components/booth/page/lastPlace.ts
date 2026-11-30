@@ -1,5 +1,5 @@
 // Where the narrator left the Booth, per project: the chapter and the place in it. Opening the Booth with no chapter asked for returns to it.
-// The chapter is the project's one last chapter (`masterqc/page/sharedChapter.ts`), shared by every page that works in a chapter; the Booth keeps only
+// The chapter is the project's one last chapter (`sharedChapter.ts`), shared by every page that works in a chapter; the Booth keeps only
 // the place in each chapter here (`loadChapterPlace`), so a chapter the narrator comes back to opens where they left that chapter, not at its top,
 // when nothing recorded says further (resume/resumeStart.ts).
 // A per-viewer convenience in browser storage, never a host field (docs/reference/data-files.md has no row for it, as for the Script reader's
@@ -7,7 +7,7 @@
 // would have without it.
 
 import { readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
-import { loadSharedChapter, saveSharedChapter } from '../../masterqc/page/sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../../sharedChapter';
 
 export type LastPlace = { chapterId: string; paragraphId: string; word: number };
 
@@ -54,8 +54,12 @@ export function keptChapterIn(place: LastPlace | null, chapterIds: readonly stri
   return place && chapterIds?.includes(place.chapterId) ? place : null;
 }
 
-export function saveLastPlace(projectFolder: string, place: LastPlace): void {
-  saveSharedChapter(projectFolder, place.chapterId); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
+/**
+ * Keeps the place in a chapter, and the chapter as the project's last when `keepChapter` says it was chosen (an address's or a link's, the kept one, the narrator's own pick). The chapter the
+ * Booth fell back to (the DAW's, the first) is nobody's choice and is not written: opening a page never overwrites the project's chapter (#4099).
+ */
+export function saveLastPlace(projectFolder: string, place: LastPlace, keepChapter = true): void {
+  if (keepChapter) saveSharedChapter(projectFolder, place.chapterId); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
   saveChapterPlace(projectFolder, place);
 }
 

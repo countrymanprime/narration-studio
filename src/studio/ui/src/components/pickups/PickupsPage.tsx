@@ -31,7 +31,7 @@ import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 import { useReadChapters } from '../../studio/useChapters';
-import { saveSharedChapter } from '../masterqc/page/sharedChapter';
+import { saveSharedChapter } from '../../sharedChapter';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
 /** How often a list that could not be read is tried again. */
@@ -155,11 +155,6 @@ export function PickupsPage({
   /* A chapter that has gone from the manuscript is not a scope: the page shows every chapter instead of an empty one that cannot be left. */
   const scope = scopeChoice === ALL_SCOPE || chapters.some((chapter) => chapter.id === scopeChoice) ? scopeChoice : ALL_SCOPE;
 
-  // The chapter the narrator works the pickups of is the project's last chapter, which Editing and the others open on (#4099).
-  useEffect(() => {
-    if (scope !== ALL_SCOPE) saveSharedChapter(projectFolder, scope);
-  }, [scope, projectFolder]);
-
   // Scoped to one chapter, the DAW goes to that chapter's tracks (Booth.follow_chapter_in_daw); "all" follows nothing.
   useDawGoesToChapter(scope === ALL_SCOPE ? undefined : scope);
   useDawPullBack(scope === ALL_SCOPE ? undefined : scope);
@@ -192,7 +187,12 @@ export function PickupsPage({
   const firstWithText = chapters.find((c) => !c.credits);
   const choose = (next: string) => {
     setScope(next);
-    if (next !== ALL_SCOPE) setCurrent(next);
+    if (next !== ALL_SCOPE) {
+      setCurrent(next);
+      // The chapter the narrator works the pickups of is the project's last chapter (#4099). Only their own pick writes it: a scope put back by a return from the Booth is
+      // what they left, and must not replace a chapter another page made the last since.
+      saveSharedChapter(projectFolder, next);
+    }
   };
   const step = (direction: -1 | 1) => {
     if (scope === ALL_SCOPE) {

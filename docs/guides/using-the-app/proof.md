@@ -288,7 +288,7 @@ why.
 | Key | Does |
 | --- | --- |
 | Up and Down, or K and J | Previous and next note |
-| Left and Right | Previous and next chapter (from All chapters, the last chapter you looked at) |
+| Left and Right | Previous and next chapter (from All chapters, the project's last chapter) |
 | Space | Hear the selected note, 3 s either side; again to stop |
 | P, E, W, D | Needs pickup, Fix in edit, Fine as read, Defer on the selected note |
 | Esc | Back to All chapters |

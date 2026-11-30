@@ -231,8 +231,12 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   }, [data.source, holding]);
   const measurements = usePort('measurements');
   // A chapter is changed in the address (replacing it, so Back leaves the Booth rather than stepping through chapters).
+  const narratorChose = useRef(false);
   const choose = useCallback(
-    (target: BoothChapterTarget) => setParams(new URLSearchParams(boothQuery(target, pickupIds).slice(1)), { replace: true }),
+    (target: BoothChapterTarget) => {
+      narratorChose.current = true;
+      setParams(new URLSearchParams(boothQuery(target, pickupIds).slice(1)), { replace: true });
+    },
     [setParams, pickupIds],
   );
 
@@ -290,6 +294,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         readDawFirst={readDawFirst}
         projectFolder={projectFolder}
         returnTo={goingBackTo ?? undefined}
+        keepsChapter={openedByAddress.current || kept?.chapterId === shownChapter || narratorChose.current}
         onReturned={() => {
           setReturning(null);
           setReloaded(null);
@@ -325,6 +330,8 @@ type SessionProps = {
   /** The project the place is kept under, and the place to go back to (the Booth opened on the chapter the narrator left). */
   projectFolder: string;
   returnTo?: LastPlace;
+  /** The chapter on screen was chosen (an address, the kept one, the narrator's pick), not the Booth's fallback: only then is it kept as the project's last chapter. */
+  keepsChapter: boolean;
   /** The place is back (or there was none): the page stops offering it, so a later visit to this chapter in the same Booth opens where it is. */
   onReturned: () => void;
   adopt: (target: BoothChapterTarget) => void;
@@ -349,6 +356,7 @@ function BoothSession({
   readDawFirst,
   projectFolder,
   returnTo,
+  keepsChapter,
   onReturned,
   adopt,
   data,
@@ -496,6 +504,7 @@ function BoothSession({
     projectFolder,
     returnTo,
     explicit: !!from || pickupIds.length > 0,
+    keepChapter: keepsChapter,
     recordedThrough,
     position: page.position,
     listening: session.active,

@@ -761,6 +761,18 @@ describe('the pipeline lists the credits as the mock does (issue 1705)', () => {
     await waitFor(() => expect(screen.getByText(new RegExp(`^${rows} chapters ·`))).toBeTruthy());
   });
 
+  it('the Master cell of a chapter row opens Master & QC on that chapter, never the bare page (#4099)', async () => {
+    const { go } = await renderPage();
+    const table = await pipeline();
+    const row = within(table).getAllByRole('row')[3];
+    const cell = within(row)
+      .getAllByRole('button')
+      .find((button) => /master/i.test(button.getAttribute('aria-label') ?? button.textContent ?? ''));
+    expect(cell).toBeTruthy();
+    fireEvent.click(cell!);
+    expect(go).toHaveBeenLastCalledWith(expect.stringMatching(/^\/master#file=chapter-/));
+  });
+
   it('opens a credits row in Proof like a chapter', async () => {
     const { go } = await renderPage();
     const table = await pipeline();

@@ -29,7 +29,7 @@ import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
-import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 
 /** At or below this window width the legend is short and the drawer lies over the text (the mock's `layout.medium`). */

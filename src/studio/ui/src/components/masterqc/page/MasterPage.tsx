@@ -30,7 +30,7 @@ import { Consistency, rangeOf } from './Consistency';
 import { hasMeasureProgress, MeasureControls, MeasureProgress, useMeasureErrors, useMeasureRun } from './MeasureRun';
 import { PackageChecks } from './PackageChecks';
 import { profileName } from './packageItems';
-import { loadSharedChapter, saveSharedChapter } from './sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../../sharedChapter';
 import { PAGE_COLUMN_CLASS } from '../../primitives/pageColumn';
 import { useFileActions } from './useFileActions';
 import { DawConnectionChip } from '../../connection/DawConnectionChip';
@@ -180,15 +180,15 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     [run.files, profile, chapters, openPickups, texts],
   );
   // With no file asked for, the page opens on the project's last chapter (the one every chapter page shares), once the book's chapters are read and still have it (#4099).
-  // Read when the page opens: only a narrator's pick, a link or a step writes it, never the table's own opening pick. Done once the first read ends, a failed one included, so a Retry
-  // never moves the page over what the narrator has picked since.
+  // Read when the page opens: only a narrator's pick, a link or a step writes it, never the table's own opening pick. Not used up by a failed read (a Retry that succeeds still restores), and never moves the page over what the
+  // narrator has picked since.
   const [keptChapter] = useState(() => loadSharedChapter(projectFolder));
   const restoredChapter = useRef(false);
   const narratorPicked = useRef(false);
   useEffect(() => {
-    if (restoredChapter.current || !chaptersRead) return;
+    if (restoredChapter.current || !chaptersRead || chaptersProblem) return;
     restoredChapter.current = true;
-    if (chaptersProblem || focusFile !== undefined || narratorPicked.current) return;
+    if (focusFile !== undefined || narratorPicked.current) return;
     if (keptChapter && chapters.some((candidate) => candidate.id === keptChapter)) setPicked(keptChapter);
   }, [chaptersRead, chaptersProblem, chapters, focusFile, keptChapter]);
   const opening = useCallback((id: string) => setPicked(id), []);

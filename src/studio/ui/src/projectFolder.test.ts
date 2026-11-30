@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { folderKey, isSameProject, projectStorageKey, readProjectStorage, writeProjectStorage } from './projectFolder';
 import { loadChapterPlace, saveLastPlace } from './components/booth/page/lastPlace';
-import { loadSharedChapter, saveSharedChapter } from './components/masterqc/page/sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from './sharedChapter';
 import { forgetProofMemory, recallSelection, rememberSelection } from './components/proof/proofMemory';
 
 afterEach(() => {

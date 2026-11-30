@@ -12,7 +12,7 @@ import { overlay } from './overlay/overlayService';
 import { ThemeProvider } from './theme/ThemeContext';
 import { loadChapterPlace, loadLastPlace } from './components/booth/page/lastPlace';
 import { boothSessionPath } from './components/pickups/PickupsPage';
-import { loadSharedChapter as loadEditingChapter } from './components/masterqc/page/sharedChapter';
+import { loadSharedChapter as loadEditingChapter } from './sharedChapter';
 
 configure({ asyncUtilTimeout: 12_000 });
 const OTHER = 'C:/Projects/Voltage-and-the-Undercroft';
@@ -287,6 +287,27 @@ describe('the chapter in the address is not carried into another project (#4059)
     await onChapter(new RegExp(`^Chapter: .*${title.replace(/[^A-Za-z ]/g, '.')}`));
     typeAddress('/editing');
     await onChapter(new RegExp(`^Chapter: .*${title.replace(/[^A-Za-z ]/g, '.')}`));
+  });
+
+  // The owner's rule: opening a page never overwrites the project's last chapter. With nothing usable kept, a page opens on its own fallback and writes nothing.
+  it.each([
+    ['Editing', '/editing'],
+    ['Booth', '/booth'],
+    ['Companion', '/companion'],
+    ['Proof', '/proof'],
+    ['Master & QC', '/master'],
+    ['Pickups', '/pickups'],
+  ])('%s: opening with nothing usable kept writes nothing', async (_page, path) => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'a-chapter-the-book-never-had');
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('a-chapter-the-book-never-had');
+    window.localStorage.removeItem(projectStorageKey('proof.lastChapter', alice));
+    cleanup();
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
   });
 
   it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {

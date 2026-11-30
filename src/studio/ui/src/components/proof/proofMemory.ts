@@ -1,18 +1,18 @@
 import { folderKey } from '../../projectFolder';
-import { loadSharedChapter } from '../masterqc/page/sharedChapter';
+import { sharedChapterWrites } from '../../sharedChapter';
 
 /**
  * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters) and the decision note typed
  * for a finding and not yet saved. Back from Booth, Script or Editing opens the page again, and without this it would start on the first note with an
  * empty box. It lives for the session only; the page's own state stays the truth while it is open.
  *
- * It also keeps, per project, whether the narrator chose All chapters. Proof otherwise opens on the chapter it last showed (`masterqc/page/sharedChapter.ts`, which holds a chapter
+ * It also keeps, per project, whether the narrator chose All chapters. Proof otherwise opens on the chapter it last showed (`sharedChapter.ts`, which holds a chapter
  * and cannot say "All"), so a narrator who stepped back to All chapters is not put back on a chapter (#4099).
  */
 const selected = new Map<string, string>();
 const drafts = new Map<string, string>();
-/** Per project: the project's last chapter at the time All chapters was chosen. Another page writing a different one ends the choice (see `chosenAll`). */
-const allChosen = new Map<string, string>();
+/** Per project: how many times the last chapter had been written when All chapters was chosen. Any write by another page ends the choice, even one back to the same chapter (see `chosenAll`). */
+const allChosen = new Map<string, number>();
 let moved = false;
 const shownAll = new Set<string>();
 
@@ -32,7 +32,12 @@ export const noteAppMoved = (): void => void (moved = true);
  * Notes that the history entry `entryKey` of this project drew All chapters (after the chapters were read). A Back onto a bare entry shows All only when it did: an entry left before
  * the chapters were read, or written under another project, never showed it, and opens on the kept chapter (#4099).
  */
-export const recordShownAll = (projectFolder: string, entryKey: string): void => void shownAll.add(`${folderKey(projectFolder)}\u0000${entryKey}`);
+/** The most entries kept: a session that walks further through history forgets the oldest bookkeeping and shows those entries by the normal restore. */
+const SHOWN_ALL_KEPT = 500;
+export function recordShownAll(projectFolder: string, entryKey: string): void {
+  if (shownAll.size >= SHOWN_ALL_KEPT) shownAll.clear();
+  shownAll.add(`${folderKey(projectFolder)}\u0000${entryKey}`);
+}
 export const showedAll = (projectFolder: string, entryKey: string): boolean => shownAll.has(`${folderKey(projectFolder)}\u0000${entryKey}`);
 
 /** Whether the narrator's last choice of scope in this project, this session, was All chapters. */
@@ -40,14 +45,14 @@ export function chosenAll(projectFolder: string): boolean {
   const key = folderKey(projectFolder);
   const at = allChosen.get(key);
   if (at === undefined) return false;
-  // The choice holds until another page makes a different chapter the project's last: then Proof opens on it.
-  if (at === loadSharedChapter(projectFolder)) return true;
+  // The choice holds until another page makes any chapter the project's last, the same one again included: then Proof opens on it.
+  if (at === sharedChapterWrites()) return true;
   allChosen.delete(key);
   return false;
 }
 /** Notes the scope the narrator chose: All chapters, or a chapter. */
 export function chooseAll(projectFolder: string, all: boolean): void {
-  if (all) allChosen.set(folderKey(projectFolder), loadSharedChapter(projectFolder));
+  if (all) allChosen.set(folderKey(projectFolder), sharedChapterWrites());
   else allChosen.delete(folderKey(projectFolder));
 }
 

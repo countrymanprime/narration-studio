@@ -22,6 +22,7 @@ import { onPickupListChanged } from './pickupListChanged';
 import { readBoothQuery, readPickupIds } from '../booth/page/boothQuery';
 import { CHAPTERS, MIXED, pickup } from './list/pickupFixtures';
 import { boothSessionPath, PickupsPage } from './PickupsPage';
+import { rememberSessionLeft } from './pickupReturn';
 import { chaptersOf } from '../../api/chaptersOf';
 
 afterEach(() => {
@@ -97,6 +98,18 @@ describe('pickups-route-draws-the-mock-page', () => {
     await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./q')).toBe(CHAPTERS[0].id));
     expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
     window.localStorage.clear();
+  });
+
+  it('a return from the Booth puts the scope back and writes nothing: the last chapter another page made since is not replaced', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);
+    rememberSessionLeft(CHAPTERS[0].id, '/p');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Chapter: / }).textContent).toContain(CHAPTERS[0].name));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[2].id);
+    window.localStorage.clear();
+    rememberSessionLeft('all', '/nobody'); // the return is used up: no later test is a return to it
   });
 
   it('"Open in Booth at this line" goes to the Booth with that pickup', async () => {

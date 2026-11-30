@@ -10,7 +10,7 @@ import type { DeliveryProfile, MeasureFileResult, NarrationApi } from '../../../
 import { findToast, pressToastAction, toastTexts } from '../../../fixtures/toasts';
 import { chapterStates } from '../../delivery/page/chapterStates';
 import { MasterPage } from './MasterPage';
-import { loadSharedChapter } from './sharedChapter';
+import { loadSharedChapter } from '../../../sharedChapter';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { ALL_PASS, CHAPTERS, CHAPTERS_WITH_CREDITS, PageHost, TWO_FAIL, acx, apiOf, failingTwo, jobOf, noRules, passing, withCredits } from './testPage';
 import { chaptersOf } from '../../../api/chaptersOf';
@@ -86,6 +86,20 @@ describe('Master & QC page body', () => {
     withChapters(TWO_FAIL);
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
     expect(loadSharedChapter('/p')).toBe('chapter-that-was-deleted');
+  });
+
+  it('a failed first read of the chapters does not use up the restore: the Retry that succeeds opens on the kept chapter, never over a pick made meanwhile', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
+    const manuscriptChapters = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('the chapters are locked'))
+      .mockImplementation(async () => chaptersOf(CHAPTERS_WITH_CREDITS));
+    mount(TWO_FAIL, acx, { manuscriptChapters } as Partial<NarrationApi>);
+    const toast = await findToast(/The chapters could not be read/);
+    act(() => pressToastAction(toast));
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    expect(loadSharedChapter('/p')).toBe('chapter-2');
   });
 
   it('opens with nothing kept on the first failing file and keeps nothing; a link that names a chapter wins over the kept one and becomes the last chapter', async () => {
