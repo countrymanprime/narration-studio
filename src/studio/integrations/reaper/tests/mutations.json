@@ -4538,5 +4538,17 @@
     "file": "narration_track_create.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == 0 then",
     "replace": "  if true then"
+  },
+  {
+    "name": "track_create leaves an earlier armed track armed",
+    "file": "narration_track_create.lua",
+    "find": "    if other ~= track and reaper.GetMediaTrackInfo_Value(other, 'I_RECARM') ~= 0 then",
+    "replace": "    if false then"
+  },
+  {
+    "name": "track_create arms the first child of a folder before its children exist",
+    "file": "narration_track_create.lua",
+    "find": "    arm_exclusively(children[1].track)\n",
+    "replace": "    arm_exclusively(folder)\n"
   }
 ]

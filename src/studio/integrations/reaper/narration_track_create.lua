@@ -31,6 +31,9 @@
 -- when more follow), or two names equal when compared without case (ASCII letters only), is refused with ERROR and nothing is added; more names
 -- with a parent GUID are refused like a child name with one. An older script ignores `more`.
 --
+-- The new track a narrator records on (the plain track, the voice inside a folder, the first child of a new chapter folder) is also the one armed track
+-- when the call ends: every other armed track is disarmed in the same undo block (#3670).
+--
 -- Every track a narrator records on (the plain track, the voice inside a folder, each child of a new chapter folder) is created with its input monitoring
 -- on (I_RECMON 1) when it reads off, so the narrator hears themself the moment it is armed, from any page that creates it (#3670, #3333; the owner:
 -- REAPER monitors only the armed track either way). A value of 1 or 2 is left as it is (what REAPER gives an inserted track is pending a recorded run).
@@ -45,6 +48,18 @@ local function monitor_on(track)
   if reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == 0 then
     reaper.SetMediaTrackInfo_Value(track, 'I_RECMON', 1)
   end
+end
+
+-- The new narration track is the one armed track (#3670, the owner's final answer: a new narration track is always armed), as arm_lane leaves a lane:
+-- every other armed track is disarmed, because record_start refuses while more than one track is armed.
+local function arm_exclusively(track)
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local other = reaper.GetTrack(0, i)
+    if other ~= track and reaper.GetMediaTrackInfo_Value(other, 'I_RECARM') ~= 0 then
+      reaper.SetMediaTrackInfo_Value(other, 'I_RECARM', 0)
+    end
+  end
+  reaper.SetMediaTrackInfo_Value(track, 'I_RECARM', 1)
 end
 
 local UNDO_ADD_TRACK = core.brand.name .. ': add track'
@@ -205,6 +220,7 @@ local function track_create(session_dir, run_id, name_text, parent_text, child_t
     end
     reaper.Undo_BeginBlock2(0)
     local folder, index, children = append_folder(name, child_names)
+    arm_exclusively(children[1].track)
     reaper.Undo_EndBlock2(0, UNDO_ADD_TRACK, -1)
     reaper.UpdateArrange()
     for position = 2, #children do
@@ -248,6 +264,7 @@ local function track_create(session_dir, run_id, name_text, parent_text, child_t
   end
   local track = reaper.GetTrack(0, index)
   monitor_on(track)
+  arm_exclusively(track)
   reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', name, true)
   reaper.Undo_EndBlock2(0, UNDO_ADD_TRACK, -1)
   reaper.UpdateArrange()
