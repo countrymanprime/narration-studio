@@ -69,7 +69,7 @@ describe('Who is in Num N?', () => {
     const rows = within(here).getAllByRole('checkbox');
     expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true']);
     expect(here.textContent).toMatch(/Alice.*on Num 1.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
-    expect(within(dialog).getByRole('group', { name: 'Elsewhere in the book' }).textContent).toContain('Duchess');
+    expect(within(dialog).getByRole('group', { name: 'Everyone else' }).textContent).toContain('Duchess');
     // The new track is the folder's last child: the next free key, not the key pressed.
     expect(within(dialog).getByRole('img', { name: 'Num 3' })).toBeTruthy();
     expect(nameField().value).toBe('Extras');

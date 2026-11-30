@@ -422,7 +422,7 @@ that key, and a key with a track is then simply chosen. Choose how to record the
 A new track is one undo point in REAPER, after the take's own, so undoing it never takes the recording with it. The app lists the track
 at once. Save the project in REAPER to keep it: until you do, the saved project does not have it, though the Booth records on it.
 
-The voice list shows every character of the story under the tracks, one list: those known to be in the chapter first, under **In this chapter** (each with the key of its track or its lines), then the rest under **Everyone else**. Choosing a character who has no track while stopped asks
+The voice list shows every character of the story under the tracks, one list: those known to be in the chapter first, under **In this chapter** (each with the key of its track or its lines), then the rest under **Everyone else**. The speaker picker on a line's chip, the side panel's **In this chapter** and the **Who is in** question list the same characters in the same order and under the same two headings. Choosing a character who has no track while stopped asks
 **Who records the King of Hearts?**, with the same three answers. During a take it asks nothing: the Narrator track records the
 character at once, and the voice control shows **King of Hearts → Narrator** with a warning sign. After the take, two buttons beside it
 add a track for the character or put it on an existing one. In the side panel, **In this chapter** shows each character's voice key, or

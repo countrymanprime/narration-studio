@@ -21,6 +21,10 @@ export const voiceChord = (voice: Pick<Voice, 'key' | 'shift'>): string[] =>
 /** A chord as text, the way `Kbd` names it to a screen reader ("Shift + Num 1"): the one spelling the badge, the track list and the voice control use. */
 export const chordText = (chord: readonly string[]): string => chord.join(' + ');
 
+/** The two groups of the one list of characters, wherever it is drawn (the voice list, the speaker picker, the Who-is-in dialog). */
+export const IN_CHAPTER = 'In this chapter';
+export const EVERYONE_ELSE = 'Everyone else';
+
 export type WhoCharacter = {
   id: string;
   name: string;
@@ -69,6 +73,12 @@ export function castOf({
     .sort((a, b) => a.name.localeCompare(b.name));
   const noTrack = inChapter.filter((character) => character.lines > 0 && character.key === undefined);
   return { inChapter, elsewhere, noTrack };
+}
+
+/** `items` (anything with a character `id`) in the order of the cast's chapter group: the one order the voice list, the speaker picker and the side panel all show. */
+export function inCastOrder<T extends { id: string }>(items: readonly T[], cast: Pick<Cast, 'inChapter'>): T[] {
+  const place = new Map(cast.inChapter.map((character, at) => [character.id, at]));
+  return [...items].sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
 }
 
 /** The key a track named `name` takes as the folder's last child: 0 when it is the first Narrator, else the next of 1 to 9, "" past nine. */

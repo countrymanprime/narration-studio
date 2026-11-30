@@ -10,7 +10,18 @@ import { SectionLabel } from '../../primitives/SectionLabel';
 import { Select } from '../../primitives/Select';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { CharacterBadge } from './CharacterBadge';
-import { chordForNewTrack, chordText, defaultTrackName, keyName, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
+import {
+  chordForNewTrack,
+  chordText,
+  defaultTrackName,
+  EVERYONE_ELSE,
+  IN_CHAPTER,
+  keyName,
+  voiceChord,
+  voiceName,
+  type Cast,
+  type WhoCharacter,
+} from './whoIsIn';
 import { hasVisibleText } from '../../../visibleText';
 
 /** What opened the dialog: a number key with no track behind it, or a character with no track (the voice list's row, the side list's +). */
@@ -219,8 +230,8 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
         ) : null}
         {!asked && choice !== 'narrator' ? (
           <>
-            <CharacterGroup label="In this chapter" characters={cast.inChapter} ticked={ticked} onTick={tick} />
-            <CharacterGroup label="Elsewhere in the book" characters={cast.elsewhere} ticked={ticked} onTick={tick} />
+            <CharacterGroup label={IN_CHAPTER} characters={cast.inChapter} ticked={ticked} onTick={tick} />
+            <CharacterGroup label={EVERYONE_ELSE} characters={cast.elsewhere} ticked={ticked} onTick={tick} />
           </>
         ) : null}
       </form>

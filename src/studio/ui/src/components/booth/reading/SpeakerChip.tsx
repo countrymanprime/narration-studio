@@ -8,6 +8,7 @@ import { Popover } from '../../primitives/Popover';
 import { badgeStyle } from '../../primitives/StatusBadge';
 import { SearchList } from '../../primitives/SearchList';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
+import { EVERYONE_ELSE, IN_CHAPTER } from '../voices/whoIsIn';
 import { UNKNOWN_SPEAKER } from './boothUnits';
 import { plural, pluralWord, formatCount } from '../../../plural';
 
@@ -41,7 +42,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
     const grouped = samples && samples.inChapter.size > 0;
     const ordered = grouped ? [...matches.filter((name) => samples.inChapter.has(name)), ...matches.filter((name) => !samples.inChapter.has(name))] : matches;
     const found = ordered.map<ListboxOption>((name) => {
-      const group = grouped ? { group: samples.inChapter.has(name) ? 'In this chapter' : 'Everyone else' } : {};
+      const group = grouped ? { group: samples.inChapter.has(name) ? IN_CHAPTER : EVERYONE_ELSE } : {};
       if (!samples?.loaded) return { id: `pick:${name}`, label: name, ...group };
       const mine = samples.samplesOf(name);
       const primary = samples.primaryOf(name);

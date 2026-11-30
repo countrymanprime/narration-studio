@@ -10,7 +10,7 @@ import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, EVERYONE_ELSE, IN_CHAPTER, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
 
 /** A character row's option id, never a track GUID. */
 const CHARACTER = 'character:';
@@ -115,8 +115,8 @@ export function VoiceControl({
   const characters = useMemo(() => {
     const named = (list: readonly WhoCharacter[]) => list.filter((character) => !needle || character.name.toLocaleLowerCase().includes(needle));
     return [
-      ...named(cast?.inChapter ?? []).map((character) => ({ character, group: 'In this chapter' })),
-      ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: 'Everyone else' })),
+      ...named(cast?.inChapter ?? []).map((character) => ({ character, group: IN_CHAPTER })),
+      ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: EVERYONE_ELSE })),
     ];
   }, [cast, needle]);
   const grouped = characters.length > 0;
@@ -147,7 +147,11 @@ export function VoiceControl({
       ...characters.map(({ character, group }) => ({
         id: `${CHARACTER}${character.id}`,
         group,
-        leading: <span className="inline-flex min-w-14 flex-none text-[var(--text-muted)]">{character.key === undefined ? <Icon name="add" /> : null}</span>,
+        leading: (
+          <span className="inline-flex min-w-6 flex-none justify-center text-[var(--text-muted)]">
+            {character.key === undefined ? <Icon name="add" /> : null}
+          </span>
+        ),
         label: (
           <span className="truncate" title={character.name}>
             <bdi>{character.name}</bdi>

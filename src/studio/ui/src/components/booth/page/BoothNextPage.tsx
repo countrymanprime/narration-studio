@@ -5,7 +5,7 @@ import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf } from '../voices/whoIsIn';
+import { castOf, inCastOrder } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -629,6 +629,8 @@ function BoothSession({
       }),
     [inThisChapter, characters, lines, voices.voices],
   );
+  // The side panel lists the chapter's characters in the one order the voice list and the speaker picker use.
+  const sideVoices = useMemo(() => inCastOrder(inThisChapter, cast), [inThisChapter, cast]);
   // Another chapter is another folder: a question about this one's voices goes.
   useEffect(() => setWhoAsk(null), [recordId]);
   const askFor = useCallback(
@@ -921,7 +923,7 @@ function BoothSession({
                   }}
                   onNote={(noteId) => referenced.show({ noteId })}
                   onBackground={referenced.clear}
-                  speakers={characters.map((entity) => entity.canonical_name)}
+                  speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
                   speakerColour={colourOf}
                   onSetSpeaker={setSpeaker}
                   decorations={textDecorations}
@@ -991,7 +993,7 @@ function BoothSession({
                   data={{
                     chapterId: recordId,
                     reference,
-                    voices: inThisChapter,
+                    voices: sideVoices,
                     comingUp: comingUpWords(units, at.cur, entities),
                     numbers: page.numbers,
                     flags: page.flags,

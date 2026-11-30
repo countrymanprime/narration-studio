@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { castOf, chordForNewTrack, defaultTrackName, keyForNewTrack, voiceChord, withAddedVoices } from './whoIsIn';
+import { EVERYONE_ELSE, IN_CHAPTER, castOf, inCastOrder, chordForNewTrack, defaultTrackName, keyForNewTrack, voiceChord, withAddedVoices } from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -163,5 +163,29 @@ describe('the keys of a voice past nine (#3989)', () => {
     expect(chordForNewTrack([...nine, tenth], 'X')).toEqual(['Shift', 'Num 1']);
     const twenty = Array.from({ length: 19 }, (_, i) => ({ ...tenth, guid: `{t${i}}` }));
     expect(chordForNewTrack(twenty, 'X')).toEqual([]);
+  });
+});
+
+describe('the one list of characters (#3970)', () => {
+  it('names its two groups once, for the voice list, the speaker picker and the dialog', () => {
+    expect([IN_CHAPTER, EVERYONE_ELSE]).toEqual(['In this chapter', 'Everyone else']);
+  });
+
+  it('puts the side panel in the order of the voice list: those with lines first, most lines first, then the ones only named', () => {
+    const named = [
+      { id: 'dormouse', name: 'Dormouse' },
+      { id: 'alice', name: 'Alice' },
+      { id: 'queen', name: 'Queen' },
+    ];
+    const cast = castOf({
+      inThisChapter: named,
+      characters: named,
+      lines: new Map([
+        ['queen', 5],
+        ['alice', 2],
+      ]),
+      voices: [],
+    });
+    expect(inCastOrder(named, cast).map((row) => row.name)).toEqual(['Queen', 'Alice', 'Dormouse']);
   });
 });
