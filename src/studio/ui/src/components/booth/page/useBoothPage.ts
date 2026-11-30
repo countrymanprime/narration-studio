@@ -1385,8 +1385,9 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [control]);
   const punchAndRoll = useCallback(() => {
     if (!latest.current.recording && control.gate) return blocked(control.gate);
-    // R before a take is Record (#3858): a take key, so a popup still leaving hands focus to the page as for Space (#4181). R always starts a take, never a cold read.
-    if (!latest.current.recording && !starting.current) claimFocusForPage();
+    // R before a take is Record (#3858) and during one it rolls again: either way a popup still leaving hands focus to the page, as for Space (#4181), not to its trigger (a ring and a tooltip over the text). R always
+    // starts a take, never a cold read; a start under way is refused, so it takes nothing.
+    if (latest.current.recording || !starting.current) claimFocusForPage();
     void roll.punchAndRoll();
   }, [control.gate, roll, blocked]);
   // Ctrl+Alt+Space (#3445, #3744): the main button's other mode, started at once by the same press Record and Cold read use (toggleTake, toggleColdRead):

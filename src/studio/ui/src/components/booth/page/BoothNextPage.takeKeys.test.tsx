@@ -249,6 +249,26 @@ describe('a take key with a popup already leaving', () => {
     expect(pageTookFocusFrom(popup)).toBe(true);
     popup.remove();
   });
+
+  // R before a take is Record, and during one it rolls again: both hand the page the focus (#4190, E1).
+  it.each(['before', 'during'] as const)('R %s a take marks the leaving popup', async (when) => {
+    const { recordStart } = renderPage();
+    await ready();
+    if (when === 'during') {
+      await press();
+      await waitFor(() => expect(recordStart).toHaveBeenCalled());
+      await waitFor(() => expect(main().textContent).toMatch(/Stop/));
+    }
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(true);
+    popup.remove();
+  });
 });
 
 describe('what keeps the key', () => {

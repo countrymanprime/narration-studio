@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimEvent } from './router';
 import { createKeyboardSource } from './KeyboardSource';
 
-// `takeKeys.ts` keeps when a toast's button was last pressed in module state: each test gets its own copy.
+// Each test gets its own copy of the module.
 type TakeKeys = typeof import('./takeKeys');
 let takeKeys: TakeKeys;
 

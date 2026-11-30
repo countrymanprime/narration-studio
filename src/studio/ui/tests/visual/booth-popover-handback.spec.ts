@@ -329,6 +329,24 @@ test.describe('the take key with a popup open, with motion on', () => {
   });
 });
 
+// R during a take rolls again (#4190, E1): with Record options leaving, the page keeps the focus, not the trigger (a ring and a tooltip over the text).
+test('R during a take while a popup leaves keeps focus on the page', async ({ page }) => {
+  await openBoothWithMotion(page);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(stop(page)).toBeVisible();
+  await pastStartGuard(page);
+  await recordOptions(page).click();
+  await expect(optionsDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(20);
+  await expect(leavingNow(page)).toHaveCount(1);
+  await page.keyboard.press('r');
+  await endExits(page);
+  await staysOnThePage(page);
+  await expect(recordOptions(page)).not.toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
 // R before a take is Record (#3858), so it is a take key too: Escape on Record options, R inside the exit.
 for (const lag of [20, 60]) {
   test(`Escape on Record options, ${lag} ms later R starts the take and Enter stops it instead of opening the options`, async ({ page }) => {
