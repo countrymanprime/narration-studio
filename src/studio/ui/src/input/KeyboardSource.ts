@@ -32,7 +32,7 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
       const onKeyDownEarly = (event: Event) => {
         const keyboardEvent = event as KeyboardEvent;
         // A key that is part of composing text (an IME's own Enter and Space) is the composition's, never a command's.
-        if (keyboardEvent.isComposing) return;
+        if (keyboardEvent.isComposing || keyboardEvent.keyCode === 229) return;
         onGesture({
           ...gestureOf(keyboardEvent),
           early: true,
@@ -50,10 +50,23 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
         keyboardEvent.preventDefault();
         keyboardEvent.stopImmediatePropagation();
       };
+      // A key up that never comes (the window lost focus while a claimed key was held) must not cancel the next, unclaimed press of that key.
+      const forgetHeld = () => swallowUp.clear();
+      const onVisibility = () => {
+        if (typeof document !== 'undefined' && document.hidden) forgetHeld();
+      };
       target.addEventListener('keydown', onKeyDownEarly, true);
       target.addEventListener('keydown', onKeyDown);
       target.addEventListener('keyup', onKeyUp, true);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('blur', forgetHeld);
+        document.addEventListener('visibilitychange', onVisibility);
+      }
       return () => {
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('blur', forgetHeld);
+          document.removeEventListener('visibilitychange', onVisibility);
+        }
         target.removeEventListener('keydown', onKeyDownEarly, true);
         target.removeEventListener('keydown', onKeyDown);
         target.removeEventListener('keyup', onKeyUp, true);

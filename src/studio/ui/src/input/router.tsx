@@ -14,7 +14,8 @@ type CommandHandler = (event: CommandHandlerEvent) => void;
 
 /** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), only swallows it (nothing runs), or leaves it to the page. */
 export type CommandClaim = 'take' | 'swallow' | null;
-export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; timeStamp: number };
+/** What a claim is asked about. `timeStamp` is the keyboard's `Event.timeStamp`; a device gesture (MIDI, HID) has none. */
+export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; timeStamp?: number };
 export type CommandClaims = (event: ClaimEvent) => CommandClaim;
 
 /** The keys a focused button presses (Space, Enter, the numpad's Enter) and nothing else: Escape, B or an arrow pressed with focus on a toolbar button still reach the page. */
@@ -149,15 +150,15 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
         if (!active.has(scope)) continue;
-        const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find(
-          (row) => row.beatsFocus && handlers.current.has(row.id) && claimers.current.has(row.id),
-        );
+        // As the ordinary pass: the first scope with a command registered for the gesture decides, so a row of a higher scope (a dialog's) is never skipped to reach the Booth's.
+        const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find((row) => handlers.current.has(row.id));
         if (!command) continue;
+        if (!command.beatsFocus || !claimers.current.has(command.id)) return false;
         const verdict = claimers.current.get(command.id)!({
           target: event.target,
           code: event.gesture.code,
           repeat: event.repeat ?? false,
-          timeStamp: event.timeStamp ?? 0,
+          ...(event.timeStamp === undefined ? {} : { timeStamp: event.timeStamp }),
         });
         if (!verdict) return false;
         event.stop?.();

@@ -53,6 +53,18 @@ describe('COMMAND_CATALOG metadata', () => {
 });
 
 // A row that sets `beatsFocus` is claimed in the capture phase, ahead of the control that has focus: outside the Booth that would take Space and Enter from every button and field.
+describe('the focused-control row', () => {
+  it('booth-focused-press: Shift+Enter and Shift+Space are listed in the Booth group on the keys sheet and Settings, and are no take key (#4175)', () => {
+    const row = findCommand('booth.focused.press');
+    expect(row).toMatchObject({ scope: 'booth', group: 'Booth', surfaces: ['help', 'settings'] });
+    expect(row?.beatsFocus).toBeUndefined();
+    expect(row?.defaults).toEqual([
+      expect.objectContaining({ code: 'Enter', modifiers: ['Shift'] }),
+      expect.objectContaining({ code: 'Space', modifiers: ['Shift'] }),
+    ]);
+  });
+});
+
 describe('COMMAND_CATALOG beatsFocus', () => {
   it('is set only on Booth rows, and on the two take keys', () => {
     const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus);
@@ -167,11 +179,12 @@ describe('the Booth rows', () => {
     expect(findConflicts(COMMAND_CATALOG, defaultKeymap(COMMAND_CATALOG, false))).toEqual([]);
   });
 
-  it('ctrl-alt-space-switches-the-mode: Ctrl+Alt+Space is the one booth row with a modified Space, the Record / Cold read switch (#3445)', () => {
+  it('ctrl-alt-space-switches-the-mode: Ctrl+Alt+Space is the one booth command with a modified Space, the Record / Cold read switch (#3445)', () => {
     const rows = COMMAND_CATALOG.filter(
       (row) => row.scope === 'booth' && row.defaults.some((gesture) => gesture.code === 'Space' && gesture.modifiers.length > 0),
     );
-    expect(rows.map((row) => row.id)).toEqual(['booth.mode.switch']);
+    // The other is the display-only row for Shift+Space (the focused control's own press, `booth.focused.press`), which is not a command.
+    expect(rows.map((row) => row.id)).toEqual(['booth.mode.switch', 'booth.focused.press']);
     expect(findCommand('booth.mode.switch')?.defaults).toEqual([expect.objectContaining({ code: 'Space', modifiers: ['Alt', 'Ctrl'] })]);
   });
 

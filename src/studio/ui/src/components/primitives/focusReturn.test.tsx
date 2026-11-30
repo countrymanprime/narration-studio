@@ -9,6 +9,7 @@ import {
   focusPageMain,
   forgetPageTookFocus,
   menuFinalFocus,
+  pageTakesFocusFromClosingPopup,
   pageTakesFocusFromLeavingPopups,
   pageTookFocusFrom,
   useReturnFocusTarget,
@@ -280,6 +281,23 @@ describe('anotherPopoverTakesFocus', () => {
     const dialog = page(`<button id="opener"></button>${LEAVING_OWN}<div role="dialog"><input id="other" /></div><div role="listbox"></div>`);
     dialog.other!.focus();
     expect(anotherPopoverTakesFocus(dialog.own, dialog.opener)).toBe(false);
+  });
+});
+
+describe('pageTakesFocusFromClosingPopup', () => {
+  it('marks every popup that is open, a menu, a popover and a slide-over alike: the take key closes them all', () => {
+    document.body.innerHTML =
+      '<div id="popover" data-popover-popup="" data-open=""><button id="inside">Pick</button></div><div id="menu" role="menu" data-open=""><button>Item</button></div><div id="panel" data-slide-over=""><button>Close</button></div>';
+    document.getElementById('inside')!.focus();
+    pageTakesFocusFromClosingPopup();
+    for (const id of ['popover', 'menu', 'panel']) expect(pageTookFocusFrom(document.getElementById(id)), id).toBe(true);
+  });
+
+  it('leaves a popup that is already leaving to the leaving mark, and marks nothing when no popup is open', () => {
+    document.body.innerHTML = '<div id="going" role="menu" data-ending-style=""></div><button id="outside">Outside</button>';
+    document.getElementById('outside')!.focus();
+    pageTakesFocusFromClosingPopup();
+    expect(pageTookFocusFrom(document.getElementById('going'))).toBe(false);
   });
 });
 

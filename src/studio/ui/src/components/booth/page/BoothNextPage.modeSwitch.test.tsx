@@ -186,6 +186,23 @@ describe('Ctrl+Alt+Space marks a leaving popup only when it switches the mode', 
     await act(async () => void fireEvent.keyDown(popup, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
     await settle();
     await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1));
-    expect(dispatched.mock.calls.filter(([event]) => (event as KeyboardEvent).code === 'Escape')).toHaveLength(1);
+    // The test's popup is static and never closes, so the take key's follow-up rounds (a layer still open a frame later gets another Escape) send more: at least the first one went out.
+    expect(dispatched.mock.calls.filter(([event]) => (event as KeyboardEvent).code === 'Escape').length).toBeGreaterThanOrEqual(1);
+  });
+
+  // The router claims the chord in the document's capture phase (`booth.mode.switch` registers a claim): a control that has focus never sees it, so it does not press (Base UI presses a focused item on the keydown of Space).
+  it('claims the chord before the focused control sees it', async () => {
+    const teleprompterStart = vi.fn(async () => ({ status: 'started' as const }));
+    renderPage({ teleprompterStart } as unknown as Partial<NarrationApi>);
+    await ready();
+    const caret = screen.getByRole('button', { name: 'Record options' });
+    caret.focus();
+    const seen = vi.fn();
+    caret.onkeydown = seen;
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(caret, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    await settle();
+    await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1));
+    expect(seen).not.toHaveBeenCalled();
   });
 });

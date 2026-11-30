@@ -185,6 +185,46 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     unsubscribe();
   });
 
+  it('offers no early gesture for the keyCode 229 an IME sends while composing, even when isComposing is not set', () => {
+    const source = createKeyboardSource(document);
+    const onGesture = vi.fn();
+    const unsubscribe = source.subscribe(onGesture);
+
+    document.dispatchEvent(keydown({ code: 'Space', keyCode: 229 }));
+
+    expect(early(onGesture)).toHaveLength(0);
+    unsubscribe();
+  });
+
+  it.each([
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+    [
+      'the page is hidden',
+      () => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      },
+    ],
+  ])('forgets a key up that never came when %s: the next key up of that key is not cancelled', (_name, lose) => {
+    const source = createKeyboardSource(document);
+    const unsubscribe = source.subscribe((event) => event.early && event.stop?.());
+    const button = document.createElement('button');
+    const reached = vi.fn();
+    button.addEventListener('keyup', reached);
+    document.body.appendChild(button);
+
+    button.dispatchEvent(keydown({ code: 'Space' }));
+    lose();
+    const up = keyup({ code: 'Space' });
+    button.dispatchEvent(up);
+
+    expect(up.defaultPrevented).toBe(false);
+    expect(reached).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    button.remove();
+  });
+
   it('carries the key time to the router', () => {
     const source = createKeyboardSource(document);
     const onGesture = vi.fn();

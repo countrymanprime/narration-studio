@@ -499,6 +499,28 @@ test.describe('a toast button and the take key (#4094, #4175)', () => {
     });
   }
 
+  // The keyboard's own double press: Shift+Enter or Shift+Space presses the toast's button (a click), and the Enter or Space right behind it is the same tap.
+  for (const [press, key] of [
+    ['Shift+Enter', 'Enter'],
+    ['Shift+Space', 'Space'],
+    ['Shift+Enter', 'NumpadEnter'],
+  ] as const) {
+    test(`a ${key} just after ${press} on the toast's Retry starts no take`, async ({ page }) => {
+      await openBooth(page);
+      await pastStartGuard(page);
+      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
+      const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await retry.focus();
+      await page.keyboard.press(press);
+      await page.waitForTimeout(30);
+      await page.keyboard.press(key);
+      await expect(record(page)).toBeVisible();
+      await quiet(page);
+      expect(await dawRecording(page)).toBe(false);
+    });
+  }
+
   // The 700 ms is the thing under test here (the swallow lasts 600 ms), so this one waits on a clock.
   test("a take key 700 ms after a click on the toast's Dismiss starts the take", async ({ page }) => {
     await openBooth(page);
@@ -542,6 +564,8 @@ test.describe('Space on a focused Booth control starts the take and the control 
       await page.keyboard.press('Space');
       await expect(page.getByText('REC', { exact: true })).toBeVisible();
       expect(await recording(page)).toBe(true);
+      // The control did not act: a popup it would open shows within the quiet period, and none does.
+      await quiet(page);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await pastStartGuard(page);
       await page.keyboard.press('Enter');

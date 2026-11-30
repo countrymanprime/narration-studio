@@ -171,4 +171,28 @@ describe('command listeners stay inside src/input/', () => {
     expect(judge(counts, allowlist)).toEqual({ offenders: ['src/components/feature/Feature.tsx'], stale: ['src/components/feature/Quiet.tsx'] });
     expect(judge(counts, { ...allowlist, 'src/components/feature/Feature.tsx': { note: 'a reason' } }).offenders).toEqual([]);
   });
+
+  // A take key closes a popup by sending it an Escape (`takeKeys.ts`), and an Escape listener in the capture phase runs before the popup's own: one that closes something under a popup would take the
+  // Escape meant for the popup (at 800 px the drawer closed and the Text settings popover stayed). Each such listener says how it yields.
+  test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
+    const YIELDS: Record<string, string> = {
+      'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
+      'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
+      'src/components/recordingcheck/CheckRecordingsDialog.tsx': 'a modal dialog: nothing is open above it that the take key could be closing',
+      'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
+    };
+    const found = sourceFiles(srcRoot)
+      .map((file) => relative(uiRoot, file).split(sep).join('/'))
+      .filter((file) => !/\.(test|stories)\./.test(file))
+      .filter((file) => {
+        const source = readFileSync(join(uiRoot, file), 'utf8');
+        return /addEventListener\(\s*'keydown'[^)]*,\s*true\s*\)/.test(source) && source.includes("'Escape'");
+      });
+    expect(
+      found.sort(),
+      'a capture-phase keydown listener that handles Escape: make it yield to an open popup (closableLayerOpen) and add it with its reason',
+    ).toEqual(Object.keys(YIELDS).sort());
+    const panel = readFileSync(join(uiRoot, 'src/components/booth/side/BoothSidePanel.tsx'), 'utf8');
+    expect(panel).toContain('closableLayerOpen()');
+  });
 });

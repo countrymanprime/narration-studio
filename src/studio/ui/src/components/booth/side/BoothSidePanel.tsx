@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { closableLayerOpen } from '../../../input/targets';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { IconButton } from '../../primitives/IconButton';
 import './builtinSections';
@@ -54,6 +55,8 @@ export function BoothSidePanel({
     if (!drawer || !open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // A menu or popover open over the drawer (Text settings, the chapter list) takes the Escape first, and the drawer takes the next: this listener runs in the capture phase, ahead of the popup's own.
+      if (closableLayerOpen()) return;
       event.preventDefault();
       event.stopPropagation();
       onOpenChange(false);

@@ -10,7 +10,8 @@ vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('
 import { createOverlayService } from '../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
-import type { NarrationApi } from '../../../types';
+import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
+import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
@@ -102,6 +103,8 @@ describe('a take key beats an open popup and the control it left focused (#4175)
           await pressOn(target, key);
           await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
           await waitFor(() => expect(openPopups()).toHaveLength(0));
+          // The popup hands the page its focus, not its trigger (a focus ring and a tooltip over the text for the whole take), and not <body> (the next Tab would start at the skip link).
+          await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
           await pressOn(document.body, key);
           await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
           expect(recordStart).toHaveBeenCalledTimes(1);
@@ -109,6 +112,125 @@ describe('a take key beats an open popup and the control it left focused (#4175)
       }
     }
   }
+});
+
+/** A host whose cold read starts and reports `running`, as the real one does. */
+function runningHost() {
+  let state = {
+    phase: 'idle',
+    message: '',
+    engine: null,
+    chapter: null,
+    paused: false,
+    coldRead: false,
+    script: null,
+    position: null,
+  } as unknown as TeleprompterState;
+  const listeners = new Set<(next: TeleprompterState) => void>();
+  const teleprompterStop = vi.fn(async () => ({ status: 'stopped' as const }));
+  const teleprompterStart = vi.fn(async (options: { coldRead?: boolean }) => {
+    state = { ...state, phase: 'running', chapter: 'c1', engine: 'whisper', coldRead: Boolean(options.coldRead) } as TeleprompterState;
+    listeners.forEach((listener) => listener(state));
+    return { status: 'started' as const };
+  });
+  const api = {
+    teleprompterStart,
+    teleprompterStop,
+    teleprompterState: async () => state,
+    subscribeTeleprompterState: (listener: (next: TeleprompterState) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    subscribeTeleprompterEvent: () => () => {},
+  } as unknown as Partial<NarrationApi>;
+  return { api, teleprompterStart, teleprompterStop };
+}
+const main = () => document.getElementById('brec') as HTMLButtonElement;
+const press = async () => {
+  skipStartGuard();
+  await act(async () => void fireEvent.click(main()));
+  await settle();
+};
+const chooseCold = async () => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+  const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+  await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
+  await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+  await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
+};
+
+// A take key that stops is never delayed: the DAW or the listening is asked to stop before the key's handler returns (no claim, no frame in between).
+describe('a take key that stops', () => {
+  it('a key that stops the take is not delayed: the DAW is asked to stop before the key returns (Record)', async () => {
+    const { recordStart, recordStop } = renderPage();
+    await ready();
+    await press();
+    await waitFor(() => expect(recordStart).toHaveBeenCalled());
+    await waitFor(() => expect(main().textContent).toMatch(/Stop/));
+    skipStartGuard();
+    // No settle and no waitFor: a stop that waited on anything (a claim, a frame) would not have reached the DAW yet.
+    fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' });
+    expect(recordStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key that stops a cold read is not delayed: the listening is asked to stop before the key returns (Cold read)', async () => {
+    const { api, teleprompterStop } = runningHost();
+    renderPage(api);
+    await ready();
+    await chooseCold();
+    await press();
+    await screen.findByText('Mic on · cold read');
+    skipStartGuard();
+    fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' });
+    expect(teleprompterStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key with a take the DAW started and no listening session stops it (Cold read)', async () => {
+    // The take is the DAW's (no listening session follows it: the host refuses one), so `recording` is true while the session is not active.
+    let recording = false;
+    const listeners = new Set<(next: DawTransport) => void>();
+    const base = dawFor('reaper');
+    const daw = {
+      ...base,
+      subscribeTransport: (listener: (next: DawTransport) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
+      projectState: async (): Promise<DawProjectState> => ({
+        savedAt: null,
+        unsavedChanges: false,
+        playState: recording ? 'recording' : 'stopped',
+        playPosition: 3,
+      }),
+    } as DawClient;
+    const teleprompterStart = vi.fn(async (_options: { coldRead?: boolean }) => ({ status: 'refused' as const }));
+    const { recordStart } = renderPage(
+      {
+        teleprompterStart,
+        readAloudReaperState: async () => ({
+          status: recording ? 'recording_here' : 'ready',
+          message: '',
+          trackGuid: '{T}',
+          armedCount: 1,
+          playing: recording,
+          recording,
+        }),
+        bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+      } as unknown as Partial<NarrationApi>,
+      daw,
+    );
+    await ready();
+    await chooseCold();
+    await act(async () => {
+      recording = true;
+      listeners.forEach((listener) => listener({ playing: true, recording: true, position: 3 }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await waitFor(() => expect(main().textContent).toMatch(/Stop/));
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
+    // The key neither starts a take nor a cold read over the DAW's own take: it is a stop.
+    expect(recordStart).not.toHaveBeenCalled();
+    expect(teleprompterStart.mock.calls.some(([options]) => options.coldRead === true)).toBe(false);
+  });
 });
 
 describe('what keeps the key', () => {

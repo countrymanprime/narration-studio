@@ -66,7 +66,7 @@ describe('the claim pass for a command that beats focus', () => {
     expect(event.stop).toHaveBeenCalledTimes(1);
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(onFire).toHaveBeenCalledTimes(1);
-    expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false, timeStamp: 0 });
+    expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false });
   });
 
   it('passes the key time and a repeat to the claim', () => {
@@ -193,5 +193,56 @@ describe('the claim pass for a command that beats focus', () => {
 
     expect(claims).not.toHaveBeenCalled();
     expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('a device gesture the claim declines goes on to the ordinary pass: it runs the command when no popup is open, and stays behind one that is', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => null);
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), context: { layerOpen: true, targetClosing: false } }));
+    expect(onFire).not.toHaveBeenCalled();
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), context: { layerOpen: false, targetClosing: false } }));
+    expect(onFire).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked when a command of a higher scope is registered for the gesture: the first scope with a command decides, as in the ordinary pass', () => {
+    const DIALOG_ROW: CommandDescriptor = { id: 'test.dialog', label: 'Answer', scope: 'dialog', defaults: [] };
+    const dialogKeymap: Keymap = { ...keymap, 'test.dialog': [gesture('keyboard', 'Enter')] };
+    const onTake = vi.fn();
+    const onAnswer = vi.fn();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const source = fakeSource();
+    render(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN, DIALOG_ROW]} keymap={dialogKeymap}>
+        <CommandScope kind="booth">
+          <TakeRegistrar onFire={onTake} claims={claims} />
+          <CommandScope kind="dialog">
+            <TakeRegistrar onFire={onAnswer} id="test.dialog" />
+          </CommandScope>
+        </CommandScope>
+      </CommandRouter>,
+    );
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), early: true, stop: vi.fn(), preventDefault: vi.fn() }));
+
+    expect(claims).not.toHaveBeenCalled();
+    expect(onTake).not.toHaveBeenCalled();
+  });
+
+  // A MIDI or HID gesture has no `timeStamp` (only the keyboard's event has): the toast same-tap rule compares times, so it must never apply to a device press (a pedal could never start a take after a toast was clicked).
+  it("a device gesture long after a click on a toast button starts the take: the same-tap swallow is the keyboard's", async () => {
+    const { takeKeyClaim, watchToastPresses } = await import('./takeKeys');
+    const stopWatching = watchToastPresses();
+    document.body.innerHTML = '<div data-toast-region=""><button id="retry">Retry</button></div>';
+    document.getElementById('retry')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const onFire = vi.fn();
+    const source = setup(onFire, (event) => takeKeyClaim(event, () => false));
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter') }));
+
+    expect(onFire).toHaveBeenCalledTimes(1);
+    stopWatching();
+    document.body.innerHTML = '';
   });
 });

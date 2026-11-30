@@ -109,13 +109,22 @@ export function anotherPopoverTakesFocus(own: Element | null, opener: Element | 
 const pageTookFocus = new WeakSet<Element>();
 
 /**
- * A key that moves focus to the page (a voice key, Ctrl+Alt+Space: `claimFocusForPage`) pressed while a popup is still leaving: its exit runs on the fast
+ * A key that leaves Enter and Space to the page (a voice key, Ctrl+Alt+Space, a take key that starts a take or a cold read, R before a take, a take key's Space: `claimFocusForPage`) pressed while a popup is still leaving: its exit runs on the fast
  * motion token and Base UI gives focus back to the trigger only when the exit has ended, so the hand-back would land after the key and put focus on the control the key
  * just released (Record options, the chapter list: a footswitch Enter then opens it while the take the key started keeps running). A popover, a menu or a slide-over
  * (the engine panel) asks `pageTookFocusFrom` as it closes and gives the page its focus instead.
  */
 export function pageTakesFocusFromLeavingPopups(): void {
   for (const popup of document.querySelectorAll(MARKABLE)) if (popup.closest(LEAVING)) pageTookFocus.add(popup);
+}
+
+/**
+ * `pageTakesFocusFromLeavingPopups` for the popups a take key is about to close with Escape, in the same tick (`takeKeys.ts`): a popup that is still open when this runs has no
+ * `data-ending-style` yet (its exit starts a frame later), so the leaving scan finds nothing. Every popup that is open is marked, not only the one that holds focus: the take key
+ * closes them all (a menu or a tree list opened from the engine panel, then the panel behind it), and whichever one ends last would hand focus to its trigger, with its ring and its tooltip over the text.
+ */
+export function pageTakesFocusFromClosingPopup(): void {
+  for (const popup of document.querySelectorAll(MARKABLE)) if (!popup.closest(LEAVING)) pageTookFocus.add(popup);
 }
 
 /** Whether a key handed focus to the page while `popup` was leaving (see `pageTakesFocusFromLeavingPopups`). */

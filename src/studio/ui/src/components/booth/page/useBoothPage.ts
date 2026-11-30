@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { DawResult } from '../../../api/contracts/daw';
 import { useTakeKey } from '../../../input/takeKeys';
 import { claimFocusForPage } from '../releaseFocusToPage';
+import { pageTakesFocusFromLeavingPopups } from '../../primitives/focusReturn';
 import { useCommand } from '../../../input/useCommand';
 import type { OverlayService } from '../../../overlay/overlayService';
 import type { DawClient, DawRecordStart } from '../../../ports/daw';
@@ -1384,6 +1385,8 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [control]);
   const punchAndRoll = useCallback(() => {
     if (!latest.current.recording && control.gate) return blocked(control.gate);
+    // R before a take is Record (#3858): a take key, so a popup still leaving hands focus to the page as for Space (#4181). R always starts a take, never a cold read.
+    if (!latest.current.recording && !starting.current) claimFocusForPage();
     void roll.punchAndRoll();
   }, [control.gate, roll, blocked]);
   // Ctrl+Alt+Space (#3445, #3744): the main button's other mode, started at once by the same press Record and Cold read use (toggleTake, toggleColdRead):
@@ -1400,9 +1403,16 @@ export function useBoothPage(options: BoothPageOptions) {
   // A take, a start the host has, or a cold read: the take keys stop it from anywhere, a toast's button included (#4094).
   const takeRunning = useCallback(() => latest.current.takeOut || latest.current.coldRead, []);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
-  const toggleKey = useTakeKey(pressMain, takeRunning);
+  // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
+  const closingPopup = useCallback(() => claimFocusForPage(true), []);
+  // A popup that is already leaving (Escape a moment ago) hands focus to its trigger once its exit ends, after the take has begun: told the page has focus, it hands it to <main>.
+  const pressMainByKey = useCallback(() => {
+    pageTakesFocusFromLeavingPopups();
+    return pressMain();
+  }, [pressMain]);
+  const toggleKey = useTakeKey(pressMainByKey, takeRunning, closingPopup);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, takeRunning);
+  const switchKey = useTakeKey(switchMode, takeRunning, closingPopup);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));

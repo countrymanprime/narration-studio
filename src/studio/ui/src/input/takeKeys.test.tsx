@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimEvent } from './router';
 import { createKeyboardSource } from './KeyboardSource';
@@ -101,9 +101,10 @@ describe('takeKeyClaim: the same tap as a press on a toast button (#4094)', () =
     return click.timeStamp;
   };
 
+  let stopWatching: () => void;
   beforeEach(() => {
     mount('<div data-toast-region=""><button id="retry">Retry</button></div><button id="page">Next chapter</button>');
-    takeKeys.watchToastPresses();
+    stopWatching = takeKeys.watchToastPresses();
   });
 
   it('swallows a take key within a moment of a press on a toast button, wherever focus went, and starts nothing', () => {
@@ -126,6 +127,23 @@ describe('takeKeyClaim: the same tap as a press on a toast button (#4094)', () =
     expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 100 }, true)).toBe('take');
   });
 
+  it('never takes a MIDI or HID press for the tap that pressed a toast button: a device gesture has no time to compare', () => {
+    press('#retry');
+    expect(takeKeys.takeKeyClaim({ target: null, code: 'midi:note:60', repeat: false }, () => false)).toBe('take');
+  });
+
+  it('forgets the press and stops listening when the last take key goes; another that is still mounted keeps the watch', () => {
+    const second = takeKeys.watchToastPresses();
+    const pressedAt = press('#retry');
+    stopWatching();
+    // One watcher is left: the press is kept, and a later one is still noted.
+    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 10 })).toBe('swallow');
+    second();
+    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 10 })).toBe('take');
+    const after = press('#retry');
+    expect(claim(at('#page'), 'Space', { timeStamp: after + 10 })).toBe('take');
+  });
+
   it('swallows nothing before any toast button was pressed, and a press on another button does not count', () => {
     expect(claim(at('#page'), 'Space', { timeStamp: 10 })).toBe('take');
     const pressedAt = press('#page');
@@ -133,8 +151,8 @@ describe('takeKeyClaim: the same tap as a press on a toast button (#4094)', () =
   });
 });
 
-function Harness({ act, running = false }: { act: () => void; running?: boolean }) {
-  const key = takeKeys.useTakeKey(act, () => running);
+function Harness({ act, running = false, closing }: { act: () => void; running?: boolean; closing?: () => void }) {
+  const key = takeKeys.useTakeKey(act, () => running, closing);
   return (
     <>
       <button type="button" onClick={key.run}>
@@ -184,6 +202,49 @@ describe('useTakeKey', () => {
     (holder.querySelector('#item') as HTMLElement).focus();
     getByText('run').click();
     expect(order).toEqual(['escape to item', 'take']);
+  });
+
+  it.each([
+    ['open', '<div role="menu"><button id="item">Item</button></div>', 1],
+    ['absent', '', 0],
+  ])('tells the page to take focus (before the Escape) when a popup is %s', (_name, html, calls) => {
+    const order: string[] = [];
+    const closing = vi.fn(() => order.push('closing'));
+    const { getByText } = render(<Harness act={() => order.push('take')} closing={closing} />);
+    document.addEventListener('keydown', (event) => event.code === 'Escape' && order.push('escape'));
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    document.body.append(holder);
+    getByText('run').click();
+    expect(closing).toHaveBeenCalledTimes(calls);
+    expect(order).toEqual(calls ? ['closing', 'escape', 'take'] : ['take']);
+  });
+
+  // A focused icon in the engine panel has a note open (a tooltip is a popover), and the menu of a row of the panel is open: the first Escape closes that one layer, the panel is still there a frame later.
+  it.each([
+    ['a note an icon opened', '<div role="dialog" data-popover-popup="" id="note">Note</div>'],
+    ['a row menu opened from the panel', '<div role="menu" id="rowmenu"><button id="menuitem">Rename</button></div>'],
+  ])('sends another Escape while the engine panel is still open behind %s, and runs the take once', async (_name, top) => {
+    const act = vi.fn();
+    const { getByText } = render(<Harness act={act} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = `<div role="dialog" data-slide-over="" id="panel"><button id="icon">i</button></div>${top}`;
+    document.body.append(holder);
+    (holder.querySelector('#icon') as HTMLElement).focus();
+    // Each Escape closes the topmost layer, as the library's own handlers do.
+    let escapes = 0;
+    const closeTopmost = (event: KeyboardEvent) => {
+      if (event.code !== 'Escape') return;
+      escapes++;
+      Array.from(document.querySelectorAll('[data-slide-over], [data-popover-popup], [role="menu"]')).at(-1)?.remove();
+    };
+    document.addEventListener('keydown', closeTopmost);
+    getByText('run').click();
+    expect(act).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.querySelector('#panel')).toBeNull());
+    document.removeEventListener('keydown', closeTopmost);
+    expect(escapes).toBe(2);
+    expect(act).toHaveBeenCalledTimes(1);
   });
 
   it('does not send Escape to a popup that has already begun to close', () => {

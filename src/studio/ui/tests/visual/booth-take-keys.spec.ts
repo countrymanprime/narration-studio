@@ -8,6 +8,7 @@ import { endExits, holdExits, quiet } from './helpers/exitHold';
 import { pastStartGuard } from './helpers/startGuard';
 import { boothChapterReady, showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
+import { raiseToast } from './helpers/raiseToast';
 
 const KEYS = ['Enter', 'NumpadEnter', 'Space'] as const;
 type Key = (typeof KEYS)[number];
@@ -126,6 +127,14 @@ test('every popup trigger of the Booth is swept', async ({ page }) => {
 
 const press = (page: Page, key: Key) => page.keyboard.press(key);
 
+/** Where focus is once the popup has gone: on the page's <main> (not the trigger, which would draw its focus ring and open its tooltip over the text, and not <body>, where the next Tab starts at the skip link). */
+async function expectFocusOnThePage(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // <main> itself matches :focus-visible and draws no ring; any other control that does is the trigger's ring over the text.
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll(':focus-visible')).filter((el) => el.tagName !== 'MAIN').length)).toBe(0);
+}
+
 for (const surface of SURFACES) {
   for (const where of ['inside the popup', 'on the control that opened it'] as const) {
     for (const key of KEYS) {
@@ -144,6 +153,7 @@ for (const surface of SURFACES) {
         await endExits(page);
         await expect(open(page)).toHaveCount(0);
         await quiet(page);
+        await expectFocusOnThePage(page);
         // Exactly one start: the take is running, no question and no second popup.
         expect(await dawRecording(page)).toBe(true);
         await expect(page.getByRole('alertdialog')).toHaveCount(0);
@@ -154,10 +164,70 @@ for (const surface of SURFACES) {
         expect(await dawRecording(page)).toBe(false);
         await quiet(page);
         await expect(open(page)).toHaveCount(0);
+        await expectFocusOnThePage(page);
       });
     }
   }
 }
+
+// The engine panel behind a note an icon opened (a focused icon shows its tooltip, a popover) or a row's "More actions" menu: an Escape closes one layer, so the take key's first Escape went to the note or
+// the menu and left the panel open over half the script. The take key closes every layer it found, a frame at a time.
+for (const how of ['an icon button with its note open', 'a row menu open'] as const) {
+  for (const key of KEYS) {
+    test(`${key} on the engine panel with ${how} starts the take and closes the panel`, async ({ page }) => {
+      await openBooth(page);
+      await engineChip(page).click();
+      await expect(page.locator('[data-slide-over]')).toBeVisible();
+      await page.evaluate(() => Promise.all((document.querySelector('[data-slide-over]')?.getAnimations() ?? []).map((animation) => animation.finished)));
+      const panel = page.locator('[data-slide-over]');
+      if (how === 'an icon button with its note open') {
+        // Tab walks to the icon, as a keyboard narrator does: its note opens on the keyboard focus.
+        const icon = panel.getByRole('button', { name: 'Change the linked file' });
+        await panel.getByRole('button', { name: 'Close the engine panel' }).focus();
+        for (let step = 0; step < 12 && !(await icon.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
+        await expect(icon).toBeFocused();
+        await expect(page.getByRole('tooltip')).toHaveCount(1);
+      } else {
+        const more = panel.getByRole('button', { name: /^More actions for / }).first();
+        await more.scrollIntoViewIfNeeded();
+        await more.click();
+        await expect(page.getByRole('menu')).toBeVisible();
+      }
+      await press(page, key);
+      await expect(stop(page)).toBeVisible();
+      await endExits(page);
+      await expect(panel).toHaveCount(0);
+      await expect(open(page)).toHaveCount(0);
+      await quiet(page);
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      expect(await dawRecording(page)).toBe(true);
+    });
+  }
+}
+
+// A track or folder picker opened inside the engine panel (a popover with a search box over the panel): Space types in the box (the exception), Enter closes both and starts the take, and focus lands on the
+// page, not on the engine chip (a ring and a tooltip over the text) or the picker's button.
+test('Enter in the picker opened inside the engine panel closes both, starts the take and leaves focus on the page; Space types', async ({ page }) => {
+  await openBooth(page);
+  await engineChip(page).click();
+  const panel = page.locator('[data-slide-over]');
+  await expect(panel).toBeVisible();
+  await panel
+    .getByRole('button', { name: /Choose a (track|folder)$/ })
+    .first()
+    .click();
+  const search = page.getByLabel(/^Search tracks$/);
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(search).toHaveValue(' ');
+  expect(await dawRecording(page)).toBeFalsy();
+  await page.keyboard.press('Enter');
+  await expect(stop(page)).toBeVisible();
+  await endExits(page);
+  await expect(open(page)).toHaveCount(0);
+  await quiet(page);
+  await expectFocusOnThePage(page);
+});
 
 test('a take key stops a running take from the open engine panel without leaving the Booth (the panel closes on one Escape, the Booth stays)', async ({
   page,
@@ -248,5 +318,72 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await quiet(page);
     await recordOptions(page).click();
     await expect(page.getByRole('textbox', { name: /Punch pre-roll/ }).or(page.getByRole('spinbutton', { name: /Punch pre-roll/ }))).toHaveValue(/^3/);
+  });
+});
+
+// At 800 px the side panel is a drawer over the text. A take key closes the popup that is open over it (Text settings) with its Escape, and the drawer stays: the drawer's own capture-phase Escape listener yields to a popup above it.
+test('at 800 px with the drawer open, a take key closes the popover on top and starts the take', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await openBooth(page);
+  await page.getByRole('button', { name: 'Toggle the side panel' }).click();
+  await expect(page.locator('#booth-side')).toBeVisible();
+  await page.getByRole('button', { name: 'Text settings' }).click();
+  const popup = page.getByRole('dialog', { name: /text settings/i });
+  await expect(popup).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(stop(page)).toBeVisible();
+  await endExits(page);
+  await expect(popup).toHaveCount(0);
+  await quiet(page);
+  expect(await dawRecording(page)).toBe(true);
+  await expect(page.locator('#booth-side')).toBeVisible();
+});
+
+// A MIDI pedal (Web MIDI stubbed): learned as another key for "Record or stop" in Settings. It has no time stamp, so the toast same-tap swallow (a keyboard rule) must never apply to it.
+const MIDI_STUB = `(() => { const ls = new Set(); const input = { addEventListener: (t, l) => ls.add(l), removeEventListener: (t, l) => ls.delete(l) };
+  const access = { inputs: new Map([['fake', input]]), outputs: new Map(), onstatechange: null };
+  navigator.requestMIDIAccess = async () => access;
+  window.__midiPress = (note = 64) => { const d = new Uint8Array([0x90, note, 100]); ls.forEach((l) => l({ data: d })); setTimeout(() => { const off = new Uint8Array([0x80, note, 0]); ls.forEach((l) => l({ data: off })); }, 50); return ls.size; };
+})();`;
+const pedal = (page: Page) => page.evaluate(() => (window as unknown as { __midiPress: () => number }).__midiPress());
+async function learnMidiPedal(page: Page): Promise<void> {
+  await page.addInitScript(MIDI_STUB);
+  await page.goto('/?mockVoiceFolders=1');
+  await page.waitForLoadState('networkidle');
+  await goToPage(page, 'Settings');
+  await page
+    .getByRole('button', { name: /^Appearance & keys/ })
+    .or(page.getByRole('tab', { name: /^Appearance & keys/ }))
+    .or(page.getByRole('link', { name: /^Appearance & keys/ }))
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Change the shortcut for Record or stop' }).click();
+  await expect.poll(() => pedal(page)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: /^Add as another key$/i }).click();
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+}
+
+test.describe('a MIDI pedal is a take key', () => {
+  test('with Record options open it closes the popup and starts the take, and stops it', async ({ page }) => {
+    await learnMidiPedal(page);
+    await recordOptions(page).click();
+    await expect(page.getByRole('dialog', { name: 'Record options' })).toBeVisible();
+    await pedal(page);
+    await expect(stop(page)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Record options' })).toHaveCount(0);
+    await pastStartGuard(page);
+    await pedal(page);
+    await expect(stop(page)).toHaveCount(0);
+  });
+
+  test("after a toast button was clicked it still starts the take (the same-tap swallow is the keyboard's)", async ({ page }) => {
+    await learnMidiPedal(page);
+    await raiseToast(page, 'One.');
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).click();
+    await page.waitForTimeout(700);
+    await pedal(page);
+    await expect(stop(page)).toBeVisible();
   });
 });
