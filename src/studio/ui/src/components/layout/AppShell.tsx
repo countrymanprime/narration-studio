@@ -9,6 +9,8 @@ import { NavDrawer } from '../primitives/NavDrawer';
 import { IconButton } from '../primitives/IconButton';
 import { KeyChord } from '../primitives/KeyCap';
 import { PageFooterProvider } from '../primitives/KeyHints';
+import { useOverlay } from '../../overlay/OverlayProvider';
+import { dismissDawToasts } from '../connection/useDawToast';
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
 import { navAvailability, type NavFacts } from '../../navigation/navAvailability';
@@ -160,6 +162,7 @@ export function AppShell({
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const overlay = useOverlay();
   const go = (next: string) => {
     viaDrawer.current = drawerOpen;
     setDrawerOpen(false);
@@ -308,7 +311,11 @@ export function AppShell({
               label="Open navigation"
               size="sm"
               aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => {
+                // The DAW's toast can stand over the drawer's lowest items at this width; the header's engine chip still says the state (#4060).
+                dismissDawToasts(overlay);
+                setDrawerOpen(true);
+              }}
               className={`${BAR_FIELD} flex-none min-[860px]:hidden`}
             >
               <FontAwesomeIcon icon={faBars} />
@@ -340,6 +347,19 @@ export function AppShell({
                 </HeaderChip>
               </TooltipTarget>
             )}
+            {/* Just left of Jump to or run…: the chip grows and shrinks with the DAW's state ("REAPER", "REAPER: Not running"), and the controls on its right keep their place (#4060). */}
+            {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when what opened it (a toast) is gone (#4060). */}
+            <span data-engine-chip className="contents">
+              <EngineChip
+                daw={daw}
+                audacity={audacity}
+                engine={engine}
+                dawFileLinked={dawFileLinked}
+                dawReachable={dawReachable}
+                dawProjectMatches={dawProjectMatches}
+                linkingDawFile={linkingDawFile}
+              />
+            </span>
             <TooltipTarget text="Jump to a page or chapter, or run a command (Ctrl+K)">
               <button
                 type="button"
@@ -360,18 +380,6 @@ export function AppShell({
             <div aria-live="polite" className="sr-only">
               {zoom.announcement}
             </div>
-            {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when what opened it (a toast) is gone (#4060). */}
-            <span data-engine-chip className="contents">
-              <EngineChip
-                daw={daw}
-                audacity={audacity}
-                engine={engine}
-                dawFileLinked={dawFileLinked}
-                dawReachable={dawReachable}
-                dawProjectMatches={dawProjectMatches}
-                linkingDawFile={linkingDawFile}
-              />
-            </span>
           </header>
           <PageFooterProvider value={footer}>
             <ContextMenuHost

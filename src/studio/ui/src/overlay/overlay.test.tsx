@@ -736,10 +736,10 @@ describe('overlay.dismissDialogs (a project attach, #4057)', () => {
 describe('a standing notice yields its place (#4060)', () => {
   const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
 
-  it('gives the slot to feedback that arrives behind it, instead of holding it for its own time', () => {
+  it('gives the slot to feedback that arrives behind it, instead of holding it for its own time, and shows after it: it is never dropped', () => {
     service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
     service.toast('REAPER is not answering. Delete is off.', { tone: 'error' });
-    expect(texts()).toEqual(['REAPER is not answering. Delete is off.']);
+    expect(texts()).toEqual(['REAPER is not answering. Delete is off.', 'Connecting to REAPER…']);
   });
 
   it('a notice that changes its word while others wait goes behind them, never first again', () => {
@@ -756,7 +756,7 @@ describe('a standing notice yields its place (#4060)', () => {
     expect(texts()).toEqual(['Standing, newer']);
     service.toast('Plain');
     service.toast('Plain again', { topic: 'other' });
-    expect(texts()).toEqual(['Plain', 'Plain again']);
+    expect(texts()).toEqual(['Plain', 'Standing, newer', 'Plain again']);
   });
 
   it('a toast action runs when pressed whatever raised it, even after the component that raised it is gone', () => {

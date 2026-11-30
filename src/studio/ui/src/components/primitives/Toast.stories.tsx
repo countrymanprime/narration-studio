@@ -62,6 +62,18 @@ export const Queue: Story = {
   },
 };
 
+// A standing notice (the DAW's connection state, `yields`) is drawn as any toast, with its one button. The overlay service is what makes it yield: feedback that arrives behind it shows first and the notice shows after it
+// (`overlay.test.tsx`); the region only draws what it is given.
+export const StandingNotice: Story = {
+  args: { messages: [{ ...info(1, 'REAPER is not connected.'), yields: true, action: { label: 'Show details', onAction: fn() }, durationMs: 12_000 }] },
+  play: async ({ canvasElement, args }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const button = body.getByRole('button', { name: 'Show details' });
+    await userEvent.click(button);
+    await expect(args.messages[0].action?.onAction).toHaveBeenCalledOnce();
+  },
+};
+
 // A toast can carry one action (for example Undo) before its dismiss button, and lead with the glyph of what it is about
 // (the chapter-sync toast: one per batch, with Undo).
 export const WithAction: Story = {

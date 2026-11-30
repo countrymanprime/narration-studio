@@ -4,7 +4,7 @@ import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawCapabilities, DawChoice, DawKind } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
 import { usePort } from '../../ports/usePort';
-import { recorderName } from '../../studio/dawNames';
+import { capitalised, recorderName } from '../../studio/dawNames';
 import { useSecondsSince } from '../layout/CheckLine';
 import { ResolveShell } from './ResolveShell';
 import { useLinkDawFile } from './linkDawFile';
@@ -26,8 +26,8 @@ function choiceSentence(choice: DawChoice | null | undefined, name: string): str
   }
 }
 
-/** The header's engine chip, where the dialog hands focus back when its opener is gone. */
-const engineChip = () => document.querySelector<HTMLElement>('[data-engine-chip] button');
+/** The header's engine chip, where the dialog hands focus back when its opener is gone; the Booth has no app header, so there it is Record, the control the dialog is about. */
+const engineChip = () => document.querySelector<HTMLElement>('[data-engine-chip] button') ?? document.getElementById('brec');
 
 export type ReaperOffDialogProps = {
   daw: DawKind;
@@ -150,7 +150,7 @@ export function ReaperOffDialog({
   return (
     <ResolveShell
       // While the host is starting the DAW the dialog says so and does not tell the narrator to open it: that is what the app is doing (#3668).
-      title={starting ? startingTitle(name) : `${name === 'the DAW' ? 'The DAW' : name} is not connected`}
+      title={starting ? startingTitle(name) : `${capitalised(name)} is not connected`}
       description={starting ? (detail ?? sentence) : sentence}
       onClose={onClose}
       // What opened it is often a toast, gone by the time it closes: focus goes to the header's engine chip, the one place that always says the DAW's state.

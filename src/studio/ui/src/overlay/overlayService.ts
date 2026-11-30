@@ -184,8 +184,8 @@ export function createOverlayService(): OverlayService {
     if (place < 0) queue.push(message);
     // A standing notice that is said again with a new word goes behind what waits, so a notice that changes every few seconds never holds the slot from the feedback queued after it.
     if (message.yields && place >= 0 && queue.length > 1) queue.push(...queue.splice(queue.indexOf(message), 1));
-    // A standing notice at the head gives way to feedback that arrives behind it: the narrator's action must not wait out the notice's time (#4060).
-    if (!message.yields && queue.length > 1 && queue[0]!.yields && queue[0] !== message) queue.shift();
+    // A standing notice at the head gives way to feedback that arrives behind it: the narrator's action must not wait out the notice's time. The notice is not lost: it goes behind the feedback and shows after it (#4060).
+    if (!message.yields && queue.length > 1 && queue[0]!.yields && queue[0] !== message) queue.push(queue.shift()!);
     while (queue.length > OVERLAY_TOAST_LIMIT) {
       // Never the toast showing (the first) and never the newest. The oldest plain notice goes first; then the oldest information toast with a button that is not an Undo, then the oldest error, and an Undo last.
       const older = queue.slice(1, -1);

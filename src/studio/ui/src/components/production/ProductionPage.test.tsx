@@ -446,7 +446,7 @@ describe('daw-connect-grace', () => {
     });
     await screen.findByText('Connecting to REAPER…');
     act(() => push(structuredClone(DAW_SETUPS['reaper'])));
-    await waitFor(() => expect(screen.queryByText('Connecting to REAPER…')).toBeNull());
+    // The standing toast is taken away by the app's tracker (useDawAwayTracker, tested in DawConnectionChip.test.tsx); this page only never opens its dialog.
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: /not connected/ })).toBeNull();
   });

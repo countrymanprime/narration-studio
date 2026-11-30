@@ -36,9 +36,11 @@ declare global {
 /** Starts recording the layout signature on every animation frame. Call `stopWatch` to read it. */
 async function startWatch(page: Page): Promise<void> {
   await page.evaluate((tolerance) => {
-    const selector = 'h1, h2, h3, section, nav, header, footer, table, [role="group"], [role="region"], [role="table"], [role="tablist"]';
+    const selector =
+      'h1, h2, h3, section, nav, header, footer, table, [role="group"], [role="region"], [role="table"], [role="tablist"], header button, header input, header a[href]';
     const key = (el: Element): string => {
-      const label = el.getAttribute('aria-label') ?? (el.matches('h1, h2, h3') ? (el.textContent ?? '') : '');
+      // The controls of the bar are followed by what they are called (the project switch, Jump to or run…, the zoom chip), as headings are by their text.
+      const label = el.getAttribute('aria-label') ?? (el.matches('h1, h2, h3, header button') ? (el.textContent ?? '') : '');
       return `${el.tagName.toLowerCase()}|${label.trim().slice(0, 40)}`;
     };
     // A fixed or sticky layer moves with the viewport, not with the page, and a toast or tooltip is not the page.
@@ -54,7 +56,7 @@ async function startWatch(page: Page): Promise<void> {
       for (const el of document.querySelectorAll(selector)) {
         const box = el.getBoundingClientRect();
         if (box.width === 0 || box.height === 0 || inFixedLayer(el)) continue;
-        // A landmark with no name cannot be told from its neighbours when one appears, so only named ones are followed.
+        // A landmark or control with no name cannot be told from its neighbours when one appears, so only named ones are followed.
         if (key(el).endsWith('|')) continue;
         // The nth landmark of the same name keeps its own entry, so two sections called alike are told apart by order.
         const base = key(el);
@@ -219,6 +221,67 @@ for (const size of WINDOWS) {
       await page.waitForTimeout(300);
       expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
       expectStill(await stopWatch(page));
+      // The transport stays reachable: Editing's Play is inside the window after the DAW drops (the 960x640 case cuts it, listed in KNOWN_DAW).
+      if (name === 'Editing') {
+        await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+        await expect(toastText(page, 'REAPER is not connected.').or(toastText(page, 'Connecting to REAPER'))).toBeVisible({ timeout: 15_000 });
+        const play = await page.getByRole('button', { name: /^Play/ }).first().boundingBox();
+        expect(play && play.y + play.height <= size.height, 'Play is inside the window while the DAW is off').toBe(true);
+      }
     });
   }
 }
+
+test.describe('the bar keeps its controls where they were when the DAW drops and answers', () => {
+  for (const size of WINDOWS.filter((w) => ['1440', '1100', '390'].includes(w.name))) {
+    test(`header controls keep their place at ${size.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, 'Production');
+      await page.waitForTimeout(800);
+      const jump = page.getByRole('button', { name: /^Jump to or run/ });
+      const before = await jump.boundingBox();
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+      await expect(page.getByRole('button', { name: /^REAPER: Not running/ })).toBeVisible({ timeout: 15_000 });
+      expect((await jump.boundingBox())?.x, 'Jump to or run… stays put when the chip says Not running').toBe(before?.x);
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
+      await expect(page.getByRole('button', { name: /^REAPER: Linked/ })).toBeVisible();
+      await page.waitForTimeout(400);
+      expect((await jump.boundingBox())?.x, 'and when it answers again').toBe(before?.x);
+    });
+  }
+});
+
+test.describe('the DAW toast covers no item of the open navigation drawer', () => {
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 360, height: 500 },
+  ]) {
+    test(`at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, 'Production');
+      await page.waitForTimeout(800);
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Open navigation' }).click();
+      const drawer = page.getByRole('dialog', { name: 'Navigation' });
+      await expect(drawer).toBeVisible();
+      const covered = await page.evaluate(() => {
+        const drawerEl = document.querySelector('[role="dialog"][aria-label="Navigation"], [role="dialog"]');
+        const out: string[] = [];
+        for (const item of drawerEl?.querySelectorAll('button') ?? []) {
+          const box = item.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0 || box.bottom < 0 || box.top > innerHeight) continue;
+          const hit = document.elementFromPoint(box.left + box.width / 2, Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1));
+          if (hit && !item.contains(hit) && !drawerEl?.contains(hit))
+            out.push(`${(item.textContent ?? '').trim().slice(0, 24)} is under ${hit.tagName.toLowerCase()}`);
+        }
+        return out;
+      });
+      expect(covered, 'what stands over the drawer items').toEqual([]);
+    });
+  }
+});

@@ -767,7 +767,6 @@ describe('EditingPage', () => {
       await act(async () => {
         window.dispatchEvent(new Event('focus'));
       });
-      await waitFor(() => expect(dawToast()?.text).toBe('REAPER is connected.'));
       // It is lost again: a new connection loss opens the dialog once more.
       current = quiet;
       await act(async () => {

@@ -11,7 +11,7 @@ import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { ConnectionResolveDialog } from '../../connection/ConnectionResolveDialog';
 import { startedToast } from '../../../daw/dawSession';
 import { useDawConnecting, useReopenOnBridgeProblem } from '../../connection/useDawConnecting';
-import { notConnectedSentence, useDawToast } from '../../connection/useDawToast';
+import { connectSentence, useDawToast } from '../../connection/useDawToast';
 import { isolatedIfRtl } from '../../../visibleText';
 
 import { useOpenOnce, useReopenOnAsk } from '../../connection/useOpenOnce';
@@ -254,12 +254,9 @@ function Connect({
     </li>
   );
   // The DAW's connect state is a toast, as on every page (#4060), not a chip above the footer: its Show details opens this dialog.
-  const label = turnedAway
-    ? `${name} started, but its project was turned away.`
-    : settling
-      ? connecting.label(isolatedIfRtl(name))
-      : notConnectedSentence(name, plan.notAnswering);
-  useDawToast(label, name, dialog.reopen, dialog.open);
+  const sentence = connectSentence(name, { turnedAway: Boolean(turnedAway) });
+  const label = turnedAway || !settling ? sentence : connecting.label(isolatedIfRtl(name));
+  useDawToast(label, dialog.reopen, dialog.open);
   return (
     <>
       {dialog.open && (
@@ -268,11 +265,7 @@ function Connect({
           daw={daw}
           name={name}
           waitingFor={plan.notAnswering ? 'answer' : 'connect'}
-          sentence={
-            turnedAway
-              ? `${name} started, but its project was turned away.`
-              : (message ?? `${name} is ${plan.notAnswering ? 'not answering' : 'not connected'}.`)
-          }
+          sentence={turnedAway ? sentence : (message ?? sentence)}
           stillWorks="You can still read the script and rehearse. Record turns on here once it connects."
           checkedAt={check.checkedAt ?? null}
           readFailed={check.readFailed}

@@ -112,9 +112,6 @@ export async function clickNav(page: Page, name: AppPage): Promise<void> {
   if (await menuButton.isVisible()) {
     await menuButton.click();
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
-    // A message on screen (the DAW's state is one, for twelve seconds) can stand over the drawer's lowest item at this width: the narrator dismisses it, as the driver does.
-    const dismiss = page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' });
-    if (await dismiss.isVisible()) await dismiss.click();
     await drawer.getByRole('button', { name: navItemName(name) }).click();
     await drawer.waitFor({ state: 'hidden' });
     return;

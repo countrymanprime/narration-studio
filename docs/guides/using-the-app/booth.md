@@ -215,7 +215,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
 
   ![Booth - the dialog closed: the Not linked to a track chip under the text, which reopens it](../../images/ui/booth-record-unlinked-closed.webp)
 
-- **REAPER not connected** (or **REAPER not answering**). The app records in REAPER through its bridge, a small script
+- **REAPER is not connected.** (the toast and the dialog's title say the same, whether REAPER is closed or has stopped answering). The app records in REAPER through its bridge, a small script
   that runs inside REAPER. You load nothing: the app puts the bridge in REAPER's Scripts folder by itself, and REAPER starts it
   each time it opens. When REAPER opens with the chapter's project, the app connects and Record turns on. When the project opens
   in the app and REAPER is not running, the app opens REAPER on the linked project by itself. Until it connects, a toast
@@ -229,7 +229,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
 
   ![Booth - the dialog closed: nothing is drawn for it above the footer; Record stays off, and the toast's Show details or a press of Record reopens it](../../images/ui/booth-record-connect-closed.webp)
 
-  ![Booth - the app opening REAPER on the linked project: the Starting REAPER mark above the footer, and no dialog](../../images/ui/booth-record-starting.webp)
+  ![Booth - the app opening REAPER on the linked project: a Starting REAPER toast with Show details, nothing above the footer, and no dialog](../../images/ui/booth-record-starting.webp)
 
   The dialog says what it is waiting for ("Waiting for REAPER to connect") and when the app last looked ("Last checked 4 s
   ago"). The Booth asks again by itself every few seconds while it waits, when you come back to its window, and when you press
@@ -661,7 +661,7 @@ If the stop does not go through, the question stays open with the DAW's sentence
 | --- | --- |
 | Record looks off and the footer says why | Press it anyway: it opens the dialog that fixes the problem, or a message with **Check again**. Nothing records. |
 | **Not linked to a track**, **Linked to several tracks** or **Track missing** (**Folder missing** and **Linked to several folders** in a Voice folders project) | The chapter has no track in the DAW project, several, or one the project no longer has. **Link track** or **Create a new track** ([Recording](#recording)). |
-| **REAPER not connected** or **REAPER not answering** | REAPER is closed or its bridge has not answered. **Open in REAPER and connect** starts it on the linked project. With no project linked yet, **Link project file…** is the main button and links one. |
+| **REAPER is not connected.** (a toast; the dialog has the same title) | REAPER is closed or its bridge has not answered. **Open in REAPER and connect** starts it on the linked project. With no project linked yet, **Link project file…** is the main button and links one. |
 | **REAPER has a different project open** | **Link the open project**, or open the linked project in REAPER and press **Check again**. **DAW settings** shows which file is linked. |
 | "REAPER is already recording on another track. Stop it there first." (or the same with several tracks armed or with no track armed; with no project file linked: "REAPER is already recording, and no project file is linked. Link one first.") | A take the Booth does not follow is running (another track armed, several or none, or another project open). Stop it there; Record is ready again at once. |
 | "REAPER started this take, so stop it in REAPER." | The Booth follows a take you started in REAPER. Stop it there. |

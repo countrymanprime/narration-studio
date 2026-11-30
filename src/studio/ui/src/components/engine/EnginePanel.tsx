@@ -1,4 +1,7 @@
-import { startingStatement } from '../../daw/dawSession';
+import { startedToast, startingStatement } from '../../daw/dawSession';
+import { usePort } from '../../ports/usePort';
+import { Button } from '../primitives/Button';
+import { startDaw } from '../connection/startDaw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -8,7 +11,7 @@ import { IconButton } from '../primitives/IconButton';
 import { InsetCard } from '../primitives/InsetCard';
 import { Panel } from '../primitives/Panel';
 import { SlideOver } from '../primitives/SlideOver';
-import type { Notify } from '../primitives/Toast';
+import { retryAction, type Notify } from '../primitives/Toast';
 import { useStageRecommendations } from '../stages/useStageRecommendations';
 import { AudacityLinkCard } from './AudacityLinkCard';
 import { CheckLine } from '../layout/CheckLine';
@@ -80,6 +83,30 @@ export function EnginePanel({
     <SlideOver open={open} title="Audio engine" closeLabel="Close the engine panel" size="wide" headingLevel={2} onClose={onClose}>
       <EnginePanelBody notify={notify} link={link} onOpenRecordingSettings={onOpenRecordingSettings} />
     </SlideOver>
+  );
+}
+
+/** Start REAPER, pending while the host starts it; the host's refusal is a toast, as in the dialog. */
+function StartDawButton({ notify }: { notify: Notify }) {
+  const project = usePort('project');
+  const system = usePort('system');
+  const [starting, setStarting] = useState(false);
+  async function start(): Promise<void> {
+    setStarting(true);
+    const started = await startDaw({ project, system }, 'REAPER');
+    if (started.ok) notify(startedToast('REAPER', started.path));
+    else
+      notify(
+        started.message,
+        'error',
+        retryAction(() => void start()),
+      );
+    setStarting(false);
+  }
+  return (
+    <Button variant="secondary" size="sm" pending={starting} onClick={() => void start()}>
+      Start REAPER
+    </Button>
   );
 }
 
@@ -180,6 +207,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
     <VoiceLayoutContext.Provider value={forAudacity ? 'flat' : null}>
       <div className="space-y-[1.1rem]">
         <div className="flex items-center justify-end gap-2">
+          {/* While REAPER is off the panel the header chip opens is where the narrator can start it: the one start action (`startDaw`), as the dialog and Settings use it (#4060). */}
+          {!forAudacity && link.dawFileLinked && !link.dawReachable && <StartDawButton notify={notify} />}
           <CapabilityReferenceButton />
           <IconButton action="gear" label="Recording settings" onClick={onOpenRecordingSettings} />
         </div>

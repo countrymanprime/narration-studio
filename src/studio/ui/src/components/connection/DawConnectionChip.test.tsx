@@ -12,7 +12,6 @@ import { TOAST_ACTION_MS } from '../primitives/Toast';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { DawConnectionChip } from './DawConnectionChip';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import type { DawCapabilities } from '../../api/contracts/daw';
 import { LinkDawFileContext } from './linkDawFile';
 import { resetOpenOnce } from './useOpenOnce';
@@ -28,9 +27,16 @@ const off = () => structuredClone(DAW_SETUPS['reaper-off']);
 const on = () => structuredClone(DAW_SETUPS['reaper']);
 const toasts = () => service.getSnapshot().toasts;
 
+/** The app's one tracker, always mounted (`App`): it takes the standing toast away and says "connected". */
+function Tracker() {
+  useDawAwayTracker();
+  return null;
+}
+
 function mount(api: Partial<NarrationApi> = {}, chips = 1, link?: () => Promise<{ kind: 'linked' }>) {
   const body = (
     <TooltipProvider>
+      <Tracker />
       {Array.from({ length: chips }, (_, index) => (
         <DawConnectionChip key={index} graceMs={0} stillWorks={(name) => `Takes can be read. Changes wait until ${name} is running.`} />
       ))}
@@ -162,20 +168,75 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       expect(await screen.findByRole('dialog')).toBeTruthy();
     });
 
-    it('Show details on a page that says nothing about the DAW opens the audio engine panel', async () => {
+    it('the toast loses its button when no page with a dialog is mounted: there is nothing to open', async () => {
       const dawCapabilities = vi.fn(async () => off());
       const page = harness(dawCapabilities);
       const view = render(page(true));
       await screen.findByRole('dialog');
       await closeDialog();
       await waitFor(() => expect(toasts()[0]?.action?.label).toBe('Show details'));
-      const raised = toasts()[0]!;
       view.rerender(page(false));
-      const open = vi.fn();
-      const provided = render(<EnginePanelProvider value={open}>{null}</EnginePanelProvider>);
-      act(() => raised.action!.onAction());
-      expect(open).toHaveBeenCalledTimes(1);
-      provided.unmount();
+      await waitFor(() => expect(toasts()[0]?.action).toBeUndefined());
+      expect(toasts()[0]?.text).toBe('REAPER is not connected.');
+    });
+
+    it('a page with a dialog reached while the toast stands gives its button back', async () => {
+      const dawCapabilities = vi.fn(async () => off());
+      const page = harness(dawCapabilities);
+      const view = render(page(true));
+      await screen.findByRole('dialog');
+      await closeDialog();
+      await waitFor(() => expect(toasts()[0]?.action?.label).toBe('Show details'));
+      view.rerender(page(false));
+      await waitFor(() => expect(toasts()[0]?.action).toBeUndefined());
+      view.rerender(page(true));
+      await waitFor(() => expect(toasts()[0]?.action?.label).toBe('Show details'));
+    });
+
+    it('a toast about the DAW being off is taken away when it answers, wherever the narrator is, and the loss the narrator saw is said as over', async () => {
+      let answering = false;
+      const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
+      const page = harness(dawCapabilities);
+      const view = render(page(true));
+      await screen.findByRole('dialog');
+      await closeDialog();
+      view.rerender(page(false));
+      expect(toasts().map((toast) => toast.text)).toContain('REAPER is not connected.');
+      answering = true;
+      await focusAndRead();
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is connected.']));
+    });
+
+    it('a state that flaps is said once for the first change and once for the one that holds, not every time', async () => {
+      vi.useFakeTimers();
+      try {
+        const names: string[] = [];
+        service.subscribe(() => {
+          const text = toasts()[0]?.text;
+          if (text && names.at(-1) !== text) names.push(text);
+        });
+        let answering = true;
+        const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
+        const page = harness(dawCapabilities);
+        render(page(true));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10);
+        });
+        for (let i = 0; i < 20; i++) {
+          answering = !answering;
+          await act(async () => {
+            window.dispatchEvent(new Event('focus'));
+            await vi.advanceTimersByTimeAsync(100);
+          });
+        }
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2_000);
+        });
+        // Twenty changes in two seconds: a handful of words at most, not twenty.
+        expect(names.length).toBeLessThanOrEqual(5);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('mount, off, unmount, the DAW answers, off again, mount: one toast and the dialog', async () => {
@@ -199,7 +260,8 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       expect(toasts()).toHaveLength(0);
       view.rerender(page(true));
       expect(await screen.findByRole('dialog')).toBeTruthy();
-      expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is not connected.']);
+      // A word that follows another within the settle time waits to see that it holds.
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is not connected.']), { timeout: 3_000 });
     });
 
     it('mount, off, unmount, the DAW answers, mount: no toast, and never "connected" for what was missed', async () => {
@@ -226,11 +288,12 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       const page = harness(dawCapabilities);
       const view = render(page(true));
       await screen.findByRole('dialog');
-      const before = toasts().map((toast) => toast.id);
+      const before = toasts().map((toast) => toast.text);
       view.rerender(page(false));
       view.rerender(page(true));
       await act(async () => {});
-      expect(toasts().map((toast) => toast.id)).toEqual(before);
+      // One toast, the same sentence: not said twice (its button may come back for the new page).
+      expect(toasts().map((toast) => toast.text)).toEqual(before);
     });
   });
 });

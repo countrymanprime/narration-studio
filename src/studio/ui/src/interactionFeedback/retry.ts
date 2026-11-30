@@ -46,6 +46,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/hooks/useDawSoloesChapter.ts#1': no(
     'The restore is sent again by itself on the next report from the DAW, the next page change and when the window gets focus, and the sentence says what to do by hand in the DAW; a button here would have nothing more to retry.',
   ),
+  'src/components/engine/EnginePanel.tsx#1': yes(
+    'Start REAPER is the one start action (`startDaw`); a refusal of the host carries Retry, which asks the host again.',
+  ),
   'src/components/production/report/ReportDialog.tsx#1': yes(
     'Opening the report folder again repeats the same open; the toast carries Retry (added by the report dialog).',
   ),

@@ -12,7 +12,7 @@ const EnginePanelContext = createContext<(() => void) | null>(null);
 // none anywhere (a component test) both pointers stay no-ops.
 type Mounted = { openEnginePanel: () => void; openRecordingSettings: (() => void) | null };
 const mounted: Mounted[] = [];
-export const openMountedEnginePanel = () => mounted.at(-1)?.openEnginePanel();
+const openMountedEnginePanel = () => mounted.at(-1)?.openEnginePanel();
 const openMountedRecordingSettings = () =>
   [...mounted]
     .reverse()

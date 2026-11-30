@@ -257,7 +257,7 @@ describe('RecordSetup', () => {
     act(() => view.rerender());
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(dawToast()?.action?.label).toBe('Show details'));
-    expect(dawToast()!.text).toBe('REAPER is not answering.');
+    expect(dawToast()!.text).toBe('REAPER is not connected.');
     act(() => dawToast()!.action!.onAction());
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
