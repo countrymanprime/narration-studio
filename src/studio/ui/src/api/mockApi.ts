@@ -176,7 +176,7 @@ export function createMockApi(
   );
   const manuscript = createManuscriptMock(s, initial, { withMeasurement: (chapter) => withMeasurement(chapter), projectFolder: () => project.projectFolder() });
   const { manuscriptReady: textReady, hasImported: manuscriptImported } = manuscript;
-  // A Voice folders project's Chapter 1 also has a line Alice speaks, and no voice records her: the Booth's "No track" row and the
+  // A Voice folders project's Chapter 1 also has a line Alice speaks, and no voice records her: the Booth's voice list row for her and the
   // speaker "Who is in Num N?" ticks (#2839). The cue is placed in the loaded text, so the manuscript is ready only once it is in.
   const manuscriptReady = textReady.then(() => {
     s.dialogueCues = placedInText(s.dialogueCues, s.paragraphs);

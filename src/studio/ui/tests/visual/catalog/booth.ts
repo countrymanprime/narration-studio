@@ -30,7 +30,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'voices-list',
     description:
-      "Booth's voice list open from the voice control (?mockVoiceFolders=1, Num . or a press): a search box over the folder's voices in REAPER's order with their keys, Narrator (checked, the voice the take records on), White Rabbit (its character by name) and Extras (Hatter and Cheshire Cat, assigned), then under No track the chapter's speakers no voice records, each with its lines (#2839)",
+      "Booth's voice list open from the voice control (?mockVoiceFolders=1, Num . or a press): a search box over the folder's voices in REAPER's order with their keys, Narrator (checked, the voice the take records on), White Rabbit (its character by name) and Extras (Hatter and Cheshire Cat, assigned), then every character, one list: under In this chapter those the chapter names or gives a line to (Alice, with her line and no track), under Everyone else the rest of the story (#2839, #3970)",
     ...POPUP_ANCHORED_AT_FIRST_WIDTH,
     ...REFLOW,
   },
@@ -45,7 +45,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'voices-who-records',
     description:
-      'Booth\'s "Who records …?" for a character with no track (?mockVoiceFolders=1, a "No track" row picked in the voice list while stopped): the same three answers for that one character, the new track named after it; Cancel and Add track',
+      'Booth\'s "Who records …?" for a character with no track (?mockVoiceFolders=1, a character with no track, Alice, picked in the voice list while stopped): the same three answers for that one character, the new track named after it; Cancel and Add track',
     ...REFLOW,
   },
   {

@@ -1068,7 +1068,6 @@ function BoothSession({
                   if (next) voices.reload();
                   setVoiceListOpen(next);
                 }}
-                noTrack={cast.noTrack}
                 cast={cast}
                 onAddLane={
                   control.recording ? undefined : (name) => askWho({ kind: 'key', key: voices.voices.filter((voice) => !voice.narrator).length + 1, name })

@@ -3,7 +3,7 @@ import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour } from '../../../kinds/entityColour';
 import { canSpeak } from '../../../storyBibleTypes';
 import type { GuideType } from '../../../types';
-import { UNKNOWN_SPEAKER, type BoothUnit } from '../reading/boothUnits';
+import type { BoothUnit } from '../reading/boothUnits';
 import { voicesInChapter } from '../side/nearby';
 
 type Args = {
@@ -21,11 +21,8 @@ type Args = {
 export function useBoothSpeakers({ paragraphs, units, entities, types, correctCue, toast }: Args) {
   const inThisChapter = useMemo(() => voicesInChapter(paragraphs, units, entities, types), [paragraphs, units, entities, types]);
   const characters = useMemo(() => entities.filter((entity) => canSpeak(types, entity.category)), [entities, types]);
-  // The speakers who speak in this chapter, for the picker's first group.
-  const inChapter = useMemo(
-    () => new Set(units.filter((unit) => unit.quoted && unit.speaker !== '' && unit.speaker !== UNKNOWN_SPEAKER).map((unit) => unit.speaker)),
-    [units],
-  );
+  // The picker's first group is the one list of who is in this chapter (the voice list's, the side panel's): a character the chapter only names is in it too.
+  const inChapter = useMemo(() => new Set(inThisChapter.map((voice) => voice.name)), [inThisChapter]);
   const colourOf = useMemo(() => {
     const byName = new Map(characters.map((entity) => [entity.canonical_name, entity]));
     return (speaker: string) => {

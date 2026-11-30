@@ -105,7 +105,7 @@ describe('the voice control', () => {
     expect(container.textContent).toBe('');
   });
 
-  describe('characters with no track (phase 5)', () => {
+  describe('characters with no track (phase 5), in the one list of characters', () => {
     const king = { id: 'king', name: 'King of Hearts', lines: 12 };
     const knave = { id: 'knave', name: 'Knave of Hearts', lines: 1 };
 
@@ -120,18 +120,18 @@ describe('the voice control', () => {
           onChoose={vi.fn()}
           open={open}
           onOpenChange={setOpen}
-          noTrack={[king, knave]}
+          cast={{ inChapter: [king, knave], elsewhere: [] }}
           {...props}
         />
       );
     }
 
-    it('lists them under "No track" after the tracks, with their lines; a pick hands the character on and closes the list', async () => {
+    it('lists them under "In this chapter" after the tracks, with their lines; a pick hands the character on and closes the list', async () => {
       const onPickCharacter = vi.fn();
       render(<NoTrack onPickCharacter={onPickCharacter} />);
       await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
       const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
-      expect(list.textContent).toMatch(/Tracks.*Narrator.*No track.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
+      expect(list.textContent).toMatch(/Tracks.*Narrator.*In this chapter.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
       await userEvent.click(within(list).getAllByRole('option')[3]);
       expect(onPickCharacter).toHaveBeenCalledWith(king);
       expect(screen.queryByRole('listbox')).toBeNull();
@@ -209,12 +209,15 @@ describe('the voice control', () => {
     expect(onPickCharacter).not.toHaveBeenCalled();
   });
 
-  it('with nothing typed, a chapter character who is only named and has no track is offered under No track', async () => {
-    render(<Harness onChoose={vi.fn()} extra={{ cast, noTrack: [] }} />);
+  // The owner's answer on #3970: every character can speak, so the list holds all of them, the chapter's first, then the rest, with nothing typed.
+  it('with nothing typed, lists every character: those in the chapter first, then the rest of the story, one list (#3970)', async () => {
+    render(<Harness onChoose={vi.fn()} extra={{ cast }} />);
     await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
     const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
-    expect(list.textContent).toMatch(/No track.*Mara/);
-    expect(list.textContent).not.toContain('Hatter');
+    expect(list.textContent).toMatch(/Tracks.*In this chapter.*Mara.*Everyone else.*Hatter/);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search voices' }), 'hat');
+    expect(list.textContent).toMatch(/Everyone else.*Hatter/);
+    expect(list.textContent).not.toContain('Mara');
   });
 
   it('a voice past nine is listed as Shift and its digit, which a screen reader hears as Shift + Num N (#3989)', async () => {

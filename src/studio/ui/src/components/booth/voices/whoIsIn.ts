@@ -1,6 +1,6 @@
-// What "Who is in Num N?" and the voice list's "No track" rows show (docs/prds/booth-voice-tracks.prd.md, phase 5): the chapter's
+// What "Who is in Num N?" and the voice list's character rows show (docs/prds/booth-voice-tracks.prd.md, phase 5): the chapter's
 // characters, those with lines first, each with the key of the voice that records it; the rest of the book; and the key and name a
-// new track gets.
+// new track gets. The voice list and the dialog read this one list.
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import type { Track } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
@@ -37,7 +37,7 @@ export type Cast = {
   inChapter: WhoCharacter[];
   /** The book's other characters, by name. */
   elsewhere: WhoCharacter[];
-  /** The chapter's speakers no voice records, most lines first: each is a "No track" row. */
+  /** The chapter's speakers no voice records, most lines first: the dialog ticks them for a new track. */
   noTrack: WhoCharacter[];
 };
 

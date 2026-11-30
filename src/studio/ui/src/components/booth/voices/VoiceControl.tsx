@@ -12,7 +12,7 @@ import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
 
-/** A "No track" row's option id: a character, never a track GUID. */
+/** A character row's option id, never a track GUID. */
 const CHARACTER = 'character:';
 /** The empty search's "add a track" row: no number to type, so the narrator need not know which lanes exist. */
 const ADD_LANE = 'add-lane';
@@ -78,7 +78,6 @@ export function VoiceControl({
   onChoose,
   open,
   onOpenChange,
-  noTrack = [],
   cast,
   onAddLane,
   onPickCharacter,
@@ -94,13 +93,11 @@ export function VoiceControl({
   onChoose: (voice: Voice) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The chapter's speakers no voice records: the list's "No track" rows (the mock's #list). */
-  noTrack?: readonly WhoCharacter[];
-  /** Everyone a search reaches: this chapter's characters first, then the rest of the story (#3970). */
+  /** Every character, one list: those known to be in this chapter first, then the rest of the story (#3970). Each row names the track that records it, or asks who does. */
   cast?: Pick<Cast, 'inChapter' | 'elsewhere'>;
   /** The "add a track" row of a search that matches nothing: asks who the next new track is for. */
   onAddLane?: (name: string) => void;
-  /** A "No track" row picked: while stopped the page asks who records it; during a take the Narrator voice records it (`standIn`). */
+  /** A character with no track picked: while stopped the page asks who records it; during a take the Narrator voice records it (`standIn`). */
   onPickCharacter?: (character: WhoCharacter) => void;
   /** The character with no track the Narrator voice records (decision 5): the control shows "King → Narrator" as a warning. */
   standIn?: WhoCharacter;
@@ -113,21 +110,16 @@ export function VoiceControl({
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
   const picked = useRef(false);
   const needle = query.trim().toLocaleLowerCase();
-  // A search reaches every character (the chapter's first, then the story's), so a wrong attribution never blocks a pick; with nothing typed
-  // the list shows only the chapter's speakers with no track.
-  const missing = useMemo(() => {
+  // Every character is a row, the chapter's first and the rest of the story after, so a wrong attribution or a gap in "In this chapter" never blocks a pick;
+  // typing narrows the same list by name.
+  const characters = useMemo(() => {
     const named = (list: readonly WhoCharacter[]) => list.filter((character) => !needle || character.name.toLocaleLowerCase().includes(needle));
-    if (!needle || !cast) {
-      // Nothing typed: the speakers with no track, then the chapter's characters only named (no line to speak) with none, so "Mara said" is offered too.
-      const named0 = cast ? cast.inChapter.filter((character) => character.key === undefined && !noTrack.some((each) => each.id === character.id)) : [];
-      return named([...noTrack, ...named0]).map((character) => ({ character, group: 'No track' }));
-    }
     return [
-      ...named(cast.inChapter).map((character) => ({ character, group: 'In this chapter' })),
-      ...named(cast.elsewhere).map((character) => ({ character, group: 'Everyone else' })),
+      ...named(cast?.inChapter ?? []).map((character) => ({ character, group: 'In this chapter' })),
+      ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: 'Everyone else' })),
     ];
-  }, [noTrack, cast, needle]);
-  const grouped = noTrack.length > 0 || (needle !== '' && missing.length > 0);
+  }, [cast, needle]);
+  const grouped = characters.length > 0;
   const options = useMemo<ListboxOption[]>(() => {
     const rows: ListboxOption[] = [
       ...voices
@@ -151,8 +143,8 @@ export function VoiceControl({
           // The characters on the row's second line: beside the name they crowd it out of a narrow window.
           description: voice.characters.length ? <Who voice={voice} /> : undefined,
         })),
-      // The chapter's speakers with no track: a pick asks who records them (the mock's "No track" section).
-      ...missing.map(({ character, group }) => ({
+      // The characters: a pick chooses the track that records one, or asks who records it.
+      ...characters.map(({ character, group }) => ({
         id: `${CHARACTER}${character.id}`,
         group,
         leading: <span className="inline-flex min-w-14 flex-none text-[var(--text-muted)]">{character.key === undefined ? <Icon name="add" /> : null}</span>,
@@ -177,7 +169,7 @@ export function VoiceControl({
         label: 'Add a track',
       });
     return rows;
-  }, [voices, needle, current, arm.state, missing, grouped, onAddLane]);
+  }, [voices, needle, current, arm.state, characters, grouped, onAddLane]);
   if (!current) return null;
 
   const several = arm.state === 'several';
@@ -203,7 +195,7 @@ export function VoiceControl({
       return;
     }
     if (guid.startsWith(CHARACTER)) {
-      const character = [...noTrack, ...(cast?.inChapter ?? []), ...(cast?.elsewhere ?? [])].find((each) => `${CHARACTER}${each.id}` === guid);
+      const character = [...(cast?.inChapter ?? []), ...(cast?.elsewhere ?? [])].find((each) => `${CHARACTER}${each.id}` === guid);
       picked.current = true;
       changeOpen(false);
       // A character a track already records is chosen by that track; the others are asked who records them.
