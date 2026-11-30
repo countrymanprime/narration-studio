@@ -13,6 +13,8 @@ import { TargetPopover } from './TargetPopover';
 
 /** How long the pointer may be off both the icon and the popover before a hover-opened popover closes (the mock's 250 ms). */
 const LEAVE_MS = 250;
+/** How long after a close by the pointer leaving the icon's focus event is the popover's own hand-back of focus, not a narrator's Tab (Base UI returns it within a frame or two). */
+const FOCUS_RETURN_MS = 300;
 
 const tagOf = (id: string, title: string): string => (/^\d+$/.test(id) ? `Ch ${id}` : title);
 
@@ -65,7 +67,13 @@ export function TargetInfoButton() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const overIcon = trigger.current?.matches(':hover') ?? false;
-      if (byHover.current && !overIcon && !document.querySelector(`${POPOVER_POPUP_SELECTOR}:hover`)) setOpen(false);
+      if (byHover.current && !overIcon && !document.querySelector(`${POPOVER_POPUP_SELECTOR}:hover`)) {
+        // Closing hands focus back to the icon, whose onFocus would open the popover again: say it is closing, as onOpenChange does. A close the
+        // page asks for (this one) is handed back a frame or two later than one Base UI asks for, so the window is longer than onOpenChange's 0 ms.
+        closing.current = true;
+        setTimeout(() => (closing.current = false), FOCUS_RETURN_MS);
+        setOpen(false);
+      }
     }, LEAVE_MS);
   };
   const choose = useCallback(
