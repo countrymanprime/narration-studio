@@ -465,27 +465,22 @@ jobs:
     #     go test-schedules (the teleprompter and shutdown tests on one and on four CPUs: an ordering bug between goroutines that hides on
     #     the default scheduler fails there on demand), then go lint (gofmt, go vet, golangci-lint and checklocks, the `ci` configuration
     #     of the lint target; here because it needs the Windows build tags); then reaper (Lua), the bridge harness under Lua 5.4 on
-    #     Windows, because the bridge builds paths from package.config and REAPER's own Lua writes CRLF. A pull request runs the harness's
-    #     `pr` configuration (the characterization tests, about a minute) here and in Test (Linux quick); every other run (main-health, a
-    #     manual run) run the mutation checks, split between the two shards (post-merge.yml runs them all in its own job). Those two steps were on shard 2, which then ran 17.4 min against
-    #     shard 1's 9.2 (run 44927109376, #3860); moving them gives about 14.2 and 12.4 on a pull request. On every other run the 756
-    #     mutation checks (18.4 min of shard 1's 32.5 on main-health run 46437606614) are split between the shards, each running half
-    #     (`MUTATION_SHARD`), and shard 2 sets up the harness's Python too; the lint and the characterization tests stay on shard 1.
+    #     Windows, because the bridge builds paths from package.config and REAPER's own Lua writes CRLF. Every run (a pull request,
+    #     main-health, a manual run) runs the harness's `pr` configuration there, the characterization tests (about a minute); its mutation
+    #     checks run on Linux only (owner decision, #4157: Test (Linux quick) on a run that is not a pull request, and post-merge.yml).
     #   - Shard 2: go test (rest), the other packages, the race detector on those with concurrency (`ci-rest`), then the guard that lists
-    #     the permission and link tests that skipped, then, on a run that is not a pull request, its half of the harness's mutation checks
-    #     (`MUTATION_SHARD`, the `test` target alone: the lint and StyLua stay on shard 1).
+    #     the permission and link tests that skipped.
     #   Each go test step checks the coverage floors of the packages it ran; together they run every package once.
     # Measured on one runner (run 42405595296): root 10.6, rest 10.7, schedules 2.7, lint 1.25, harness 0.6 min, 28.2 with setup, past
     # the shards of Test (Linux). Root and rest in one `go test` was faster but the root package slowed from 405 s to 539 s competing for
     # the CPUs and a timing test failed (run 42403486674), so each shard runs one group.
     # Each step runs even after a red one (`!cancelled()`), and the summary names every step's result. Windows is the only supported
     # platform and Linux's native libraries are not installed on the Linux runners, so Go is tested and linted here.
-    # Limit below: a main-health run's mutation checks take about 17 min (1,024 s in docs/research/test-speed-plan-2026-11.md) and sit on shard 1, which then runs about 34 min with the root tests, lint and test-schedules; they sat on shard 2 before, with about the same total.
     needs: lint
     if: needs.lint.outputs.shell == 'true'
     name: Test (Windows ${{ matrix.shard }}/2)
     # 60 min (was 40): shard 1 takes 22 min on a normal runner (run 45956899282) but the runner of run 45961364070 was about 2x slower
-    # (go test root 9 min against 4, the Lua mutation step still running at 24 min against 13) and shard 1 was cancelled at 40 min with every
+    # (go test root 9 min against 4) and shard 1 was cancelled at 40 min with every
     # step before it green (job 140390700103, #4154). Neither commit in that run touched Go or Lua. The job is a matrix, so shard 2 gets the limit too.
     timeout-minutes: 60
     runs-on: windows-latest
@@ -545,28 +540,25 @@ jobs:
           targets: lint
           projects: desktop
           configuration: ci
-      # The Lua harness: shard 1 on every run (a pull request runs its `pr` configuration there, the characterization tests); shard 2 only
-      # on a run that checks mutations, which are split between the shards (`MUTATION_SHARD`, tests/mutations.py shard_entries).
+      # The Lua harness's characterization tests (the `pr` configuration) and its lint, on shard 1 of every run. The mutation checks are
+      # not run here: Linux runs them all (#4157).
       - name: Python and StyLua for the Lua harness
-        if: ${{ !cancelled() && (matrix.shard == 1 || github.event_name != 'pull_request') }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         uses: ./.github/actions/setup-toolchain
         with:
           need-node: 'false'
           need-pnpm: 'false'
           need-go: 'false'
           need-wails-tools: 'false'
-          need-stylua: ${{ matrix.shard == 1 }}
           python-sync-args: --only-group lua
       - name: reaper (Lua)
         id: reaper
-        if: ${{ !cancelled() && (matrix.shard == 1 || github.event_name != 'pull_request') }}
-        env:
-          MUTATION_SHARD: ${{ github.event_name != 'pull_request' && format('{0}/2', matrix.shard) || '' }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         uses: ./.github/actions/nx-run
         with:
-          targets: ${{ matrix.shard == 1 && 'lint test' || 'test' }}
+          targets: lint test
           projects: reaper
-          configuration: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
+          configuration: pr
       - name: Summary
         if: always()
         shell: bash
