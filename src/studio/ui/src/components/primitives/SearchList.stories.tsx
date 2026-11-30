@@ -6,9 +6,9 @@ import { SearchList } from './SearchList';
 // A search box driving a list of choices, the body of a picker popover: the Booth's voice list and speaker picker.
 const VOICES = ['Narrator', 'White Rabbit', 'Extras', 'Queen of Hearts'];
 
-function Picker({ onPick }: { onPick: (id: string) => void }) {
+function Picker({ onPick, voices = VOICES, listClassName }: { onPick: (id: string) => void; voices?: readonly string[]; listClassName?: string }) {
   const [query, setQuery] = useState('');
-  const options = VOICES.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase())).map((name) => ({ id: name, label: name }));
+  const options = voices.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase())).map((name) => ({ id: name, label: name }));
   return (
     <div className="max-w-[22rem] p-2">
       <SearchList
@@ -20,6 +20,7 @@ function Picker({ onPick }: { onPick: (id: string) => void }) {
         options={options}
         onPick={onPick}
         selectedId="Narrator"
+        listClassName={listClassName}
         empty="No voice matches."
       />
     </div>
@@ -53,5 +54,30 @@ export const NoMatch: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole('combobox', { name: 'Search voices' }), 'zzz');
     await expect(canvas.getByText('No voice matches.')).toBeVisible();
+  },
+};
+
+// A second Enter while the picker is still closing picks nothing: one pick per open.
+export const OnePickPerEnter: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole('combobox', { name: 'Search voices' }), 'extras');
+    await userEvent.keyboard('{Enter}{Enter}');
+    await expect(args.onPick).toHaveBeenCalledTimes(1);
+  },
+};
+
+// A long list scrolls inside its own capped box while the search box stays outside it, in view.
+const MANY = Array.from({ length: 40 }, (_, at) => `Character ${at + 1}`);
+export const LongList: Story = {
+  args: { voices: MANY, listClassName: 'max-h-48 overflow-auto' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole('combobox', { name: 'Search voices' });
+    const before = box.getBoundingClientRect().top;
+    for (let at = 0; at < 20; at += 1) await userEvent.keyboard('{ArrowDown}');
+    await expect(box.getBoundingClientRect().top).toBe(before);
+    await expect(box.closest('[data-search-list-list]')).toBeNull();
+    await expect(box.getAttribute('aria-activedescendant')).toBe('story-voices-option-Character 21');
   },
 };
