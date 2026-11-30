@@ -273,7 +273,7 @@ export function VoiceControl({
         </Button>
       }
     >
-      <div className="max-h-[min(50vh,24rem)] min-w-[18rem] overflow-auto">
+      <div className="min-w-[18rem]">
         <SearchList
           id="booth-voices"
           label="Voices of this chapter"
@@ -283,6 +283,7 @@ export function VoiceControl({
           options={options}
           selectedId={current.guid}
           onPick={pick}
+          listClassName="max-h-[min(40vh,18rem)] overflow-auto"
           empty="No voice matches."
         />
       </div>

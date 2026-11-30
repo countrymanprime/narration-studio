@@ -67,11 +67,26 @@ describe('SearchList', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('holds the search box at the top of a scrolling popover, so the arrow keys never scroll it out of sight (#3970)', () => {
-    render(<Harness onPick={vi.fn()} />);
-    const field = screen.getByRole('combobox', { name: 'Search voices' }).closest('[data-search-list-field]');
-    expect(field).not.toBeNull();
-    expect(field?.className).toContain('sticky');
-    expect(field?.className).toContain('top-0');
+  it('a list box of its own lets the list scroll while the search box stays put (#3970)', () => {
+    function Capped() {
+      return (
+        <SearchList
+          id="t"
+          label="Voices"
+          searchLabel="Search voices"
+          query=""
+          onQueryChange={() => {}}
+          options={[{ id: 'a', label: 'A' }]}
+          onPick={() => {}}
+          listClassName="max-h-40 overflow-auto"
+        />
+      );
+    }
+    render(<Capped />);
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    const list = screen.getByRole('listbox', { name: 'Voices' }).closest('[data-search-list-list]');
+    expect(list?.className).toContain('overflow-auto');
+    // The search box is outside the box that scrolls.
+    expect(list?.contains(box)).toBe(false);
   });
 });

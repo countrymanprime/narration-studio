@@ -20,6 +20,7 @@ export function SearchList({
   selectedId,
   empty,
   onKey,
+  listClassName,
 }: {
   /** The listbox's DOM id, unique on the page. */
   id: string;
@@ -35,6 +36,8 @@ export function SearchList({
   /** Shown instead of the list when no option matches. */
   empty?: string;
   onKey?: (event: KeyboardEvent<HTMLInputElement>, active: ListboxOption | undefined) => boolean;
+  /** Classes of a box around the list alone, so a caller can cap its height and scroll it while the search box stays in view (the voice list). */
+  listClassName?: string;
 }) {
   const [active, setActive] = useState(0);
   const activeIndex = clamp(active, 0, options.length - 1);
@@ -54,28 +57,27 @@ export function SearchList({
 
   return (
     <div className="flex flex-col gap-2 text-base">
-      {/* Held at the top of a scrolling popover, so the box that has the focus is never scrolled out of sight by the arrow keys. */}
-      <div className="sticky top-0 z-10 bg-[var(--surface)]" data-search-list-field>
-        <SearchField
-          label={searchLabel}
-          placeholder={searchLabel}
-          value={query}
-          onChange={(value) => {
-            onQueryChange(value);
-            setActive(0);
-          }}
-          autoFocus
-          onKeyDown={onKeyDown}
-          combobox={{
-            role: 'combobox',
-            // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
-            'aria-controls': options.length > 0 ? id : undefined,
-            'aria-expanded': options.length > 0,
-            'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
-          }}
-        />
+      <SearchField
+        label={searchLabel}
+        placeholder={searchLabel}
+        value={query}
+        onChange={(value) => {
+          onQueryChange(value);
+          setActive(0);
+        }}
+        autoFocus
+        onKeyDown={onKeyDown}
+        combobox={{
+          role: 'combobox',
+          // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
+          'aria-controls': options.length > 0 ? id : undefined,
+          'aria-expanded': options.length > 0,
+          'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
+        }}
+      />
+      <div className={listClassName} data-search-list-list>
+        <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={onPick} empty={empty} />
       </div>
-      <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={onPick} empty={empty} />
     </div>
   );
 }
