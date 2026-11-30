@@ -119,6 +119,16 @@ describe('Recording left follows what is recorded', () => {
     }
   });
 
+  it('counts a host-complete chapter whole whatever audio is on its track, without marking anything done', () => {
+    const complete: ScheduleChapter = { words: WPH, status: 'recording', kind: 'narration', recordedSeconds: 0, recordedThrough: through(100, true) };
+    const k = calc([complete], TODAY, DUE);
+    expect(k.recLeft).toBe(0);
+    // The stage still says Recording: editing and proofing are all left, and the book is not finished.
+    expect(k.editLeft).toBeCloseTo(RATIO.edit);
+    expect(k.proofLeft).toBeCloseTo(RATIO.proof);
+    expect(k.finished).toBe(false);
+  });
+
   it('reaches the chapter list through scheduleChapters', () => {
     const [c] = scheduleChapters([{ status: 'recording', wordCount: WPH, contentKind: 'narration', recordedSeconds: 5, recordedThrough: through(40) }]);
     expect(c.recordedSeconds).toBe(5);

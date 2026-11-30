@@ -1,3 +1,4 @@
+import { timesLabel } from '../../timesLabel';
 import { HelpButton } from '../primitives/HelpButton';
 import { Panel } from '../primitives/Panel';
 import { SpokenFigure } from '../primitives/SpokenFigure';
@@ -18,7 +19,7 @@ export function WorkedOut({ k, wph = WPH }: { k: Calc; wph?: number }) {
       title="How this is worked out"
       actions={
         <HelpButton label="About these figures">
-          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${RATIO.rec}×, editing ${RATIO.edit}× and proofing ${RATIO.proof}× the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${PACE.toFixed(1)} h of work a day.`}
+          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${PACE.toFixed(1)} h of work a day.`}
         </HelpButton>
       }
     >

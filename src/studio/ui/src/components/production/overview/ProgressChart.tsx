@@ -38,7 +38,7 @@ type Props = {
   due: Date | null;
   /** The finished hours recorded so far: each chapter's share recorded, whole once recording is marked done (`recordedHoursOf`). */
   recordedHours: number;
-  /** Cumulative finished hours at the end of each recorded day, in days from `start`; the reason when there is no take log. */
+  /** The take log's cumulative seconds, as finished hours, at the end of each recorded day (retakes included), in days from `start`; the reason when there is no take log. */
   series: Measured<Array<[number, number]>>;
   /** The fixed height in px; the chart draws to the width it is given. */
   height?: number;
@@ -90,7 +90,10 @@ export function ProgressChart({
   const x = (d: Date): number => PAD.left + (diffDays(d, start) / span) * (width - PAD.left - PAD.right);
   const y = (v: number): number => height - PAD.bottom - (v / yMax) * (height - PAD.bottom - PAD.top);
   const nowDay = diffDays(today, start);
-  const actual: Array<[number, number]> = series.ok ? [...series.value.filter((p) => p[0] < nowDay), [nowDay, recordedHours]] : [];
+  const before = series.ok ? series.value.filter((p) => p[0] < nowDay) : [];
+  // The take log counts every take, retakes included, while today's point counts finished hours by share: the point never sits below the line's last value, so the line does not step down at today.
+  const nowHours = Math.max(recordedHours, before.at(-1)?.[1] ?? 0);
+  const actual: Array<[number, number]> = series.ok ? [...before, [nowDay, nowHours]] : [];
   const weeks: number[] = [];
   // A week apart, or wider when the labels would touch (a narrow card) or the plan runs for years: a due date far away must not draw a tick for every week of it.
   const pxPerDay = (width - PAD.left - PAD.right) / span;
@@ -99,7 +102,7 @@ export function ProgressChart({
   /* Over about a year the same month would label two ticks: name the year instead of the day. */
   const longSpan = span > 330;
   const planDays = due ? diffDays(due, start) : 0;
-  const aheadOfPlan = planDays > 0 && y(recordedHours) < y((finishedHours * nowDay) / planDays);
+  const aheadOfPlan = planDays > 0 && y(nowHours) < y((finishedHours * nowDay) / planDays);
   /* Each label goes beside its point on a side no line or other label crosses (chartLabels.ts): the due label first, where it is, then "today", then the estimated finish. */
   const bounds: Bounds = { left: PAD.left, right: width - 2, top: PAD.top, bottom: height - PAD.bottom };
   const lines: Seg[] = [];
@@ -107,7 +110,7 @@ export function ProgressChart({
     lines.push({ x1: x(due), y1: PAD.top, x2: x(due), y2: height - PAD.bottom });
     if (planDays > 0) lines.push({ x1: x(start), y1: y(0), x2: x(due), y2: y(finishedHours) });
   }
-  lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.finish), y2: y(finishedHours) });
+  lines.push({ x1: x(today), y1: y(nowHours), x2: x(k.finish), y2: y(finishedHours) });
   for (let i = 1; i < actual.length; i++) {
     lines.push({ x1: x(addDays(start, actual[i - 1][0])), y1: y(actual[i - 1][1]), x2: x(addDays(start, actual[i][0])), y2: y(actual[i][1]) });
   }
@@ -116,7 +119,7 @@ export function ProgressChart({
   const dueLabel: Placement | null = due
     ? keepInside({ x: x(due) + (x(due) < 96 ? 4 : -4), y: PAD.top + 10, anchor: x(due) < 96 ? 'start' : 'end' }, dueText, bounds)
     : null;
-  const todayDot = { x: x(today), y: y(recordedHours) };
+  const todayDot = { x: x(today), y: y(nowHours) };
   // The dot itself is taken too, so a label that slides along its row never lands on it.
   const taken = [{ x1: todayDot.x - 6, y1: todayDot.y - 6, x2: todayDot.x + 6, y2: todayDot.y + 6 }];
   if (dueLabel) taken.push(labelRect(dueLabel, dueText));
@@ -227,7 +230,7 @@ export function ProgressChart({
             )}
             <line
               x1={x(today)}
-              y1={y(recordedHours)}
+              y1={y(nowHours)}
               x2={x(k.finish)}
               y2={y(finishedHours)}
               stroke="var(--accent)"
@@ -236,7 +239,7 @@ export function ProgressChart({
               strokeLinecap="round"
               data-line="projection"
             />
-            <circle cx={x(today)} cy={y(recordedHours)} r="5" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" data-marker="today" />
+            <circle cx={x(today)} cy={y(nowHours)} r="5" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" data-marker="today" />
             {/* Beside the dot, on the side the plan line is not: above and left when the recording is ahead of the plan (the plan passes below), below and right otherwise. The projection runs up and right from the dot, so the right side is only taken below it. */}
             {todayLabel.leader && <Leader from={todayDot} to={leaderEnd(todayDot, todayLabel, 'today')} />}
             <text x={todayLabel.x} y={todayLabel.y} textAnchor={todayLabel.anchor} fontSize="11" fill="var(--text)" {...HALO}>

@@ -22,9 +22,6 @@ export const RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 export const DEFAULT_OUTPUT: OutputPrefs = { volume: 100, muted: false, rate: 1, device: '' };
 export const OUTPUT_STORAGE_KEY = 'narration-ui-editing-output';
 
-/** "1×", "1.25×". */
-export const rateLabel = (rate: number): string => `${rate}×`;
-
 /** What a stored value may be: anything else falls back to the default for that field, so a hand-edited or older entry cannot break the page. */
 export function readOutputPrefs(): OutputPrefs {
   try {

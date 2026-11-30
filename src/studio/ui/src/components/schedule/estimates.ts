@@ -18,6 +18,3 @@ export const PICKUP_HOURS = 0.06;
 export const CHECKPOINT_MINUTES = 15;
 /** Days left at or under which an unfinished deadline reads as a warning. */
 export const WARN_DAYS = 7;
-
-/** A work-hours-per-finished-hour multiple as every page writes it: "3×", "2.1×", "0.94×". */
-export const ratioText = (ratio: number): string => `${ratio}×`;

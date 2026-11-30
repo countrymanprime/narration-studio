@@ -36,8 +36,7 @@ describe('useScheduleReading follows the shared chapter list', () => {
     const first = result.current.reading.state;
     if (first.phase !== 'ready') throw new Error('not ready');
     expect(first.chapters).toHaveLength(2);
-    const firstHours = recordedHoursOf(first.chapters, WPH);
-    expect(firstHours).toBeGreaterThan(0);
+    expect(recordedHoursOf(first.chapters, WPH)).toBeCloseTo(1);
 
     // Another page's reader makes the store read a list with a chapter removed and the other one longer.
     list = [{ ...list[0]!, recordedSeconds: 7200 }];
@@ -48,8 +47,8 @@ describe('useScheduleReading follows the shared chapter list', () => {
     const next = result.current.reading.state;
     if (next.phase !== 'ready') throw new Error('not ready');
     expect(next.chapters).toHaveLength(1);
-    expect(recordedHoursOf(next.chapters, WPH)).toBeLessThan(firstHours + 1e-9);
-    expect(recordedHoursOf(next.chapters, WPH)).toBeGreaterThan(0);
+    // 7200 s on a one-hour chapter is capped at 99%: only the host says a chapter is done.
+    expect(recordedHoursOf(next.chapters, WPH)).toBeCloseTo(0.99);
     // One read, the store's own: the Schedule did not read the list a second time to catch up.
     expect(listReads - readsBefore).toBe(1);
   });

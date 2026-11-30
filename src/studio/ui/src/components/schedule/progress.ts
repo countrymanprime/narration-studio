@@ -8,7 +8,7 @@ import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { addDays, diffDays, fmtD, isIsoDate, num, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
-import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf } from './measures';
+import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
 
 /**
  * A chapter as the estimates see it: its words, the stage it is in, and how far it is recorded (`recordedThrough` and the measured length, as Production reads them).
@@ -67,12 +67,15 @@ const recordingLeft = (c: ScheduleChapter, wph: number): number =>
 export const recordedHoursOf = (chapters: readonly ScheduleChapter[], wph: number = WPH): number =>
   chapters.reduce((a, c) => a + c.words * (1 - recordingLeft(c, wph)), 0) / wph;
 
+/** The share of a chapter's words still to do in a stage, 0 to 1: the measured recording left for recording, else whole until the narrator marks the stage done. */
+const stageLeft = (c: ScheduleChapter, stage: keyof typeof DONE_AT, wph: number): number =>
+  stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1;
+
 /** The work-hours left in a chapter to reach the end of `through`: each stage up to it, because a later stage cannot finish before the earlier one it depends on. */
 function workLeft(c: ScheduleChapter, through: keyof typeof DONE_AT, wph: number): number {
   let hours = 0;
   for (const stage of STAGES) {
-    const share = stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1;
-    hours += share * (c.words / wph) * RATIO[stage];
+    hours += stageLeft(c, stage, wph) * (c.words / wph) * RATIO[stage];
     if (stage === through) break;
   }
   return hours;
@@ -110,8 +113,7 @@ export type Calc = {
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
 export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, wph: number = WPH): Calc {
   const words = chapters.reduce((a, c) => a + c.words, 0);
-  const left = (stage: keyof typeof DONE_AT): number =>
-    (chapters.reduce((a, c) => a + (stage === 'rec' ? c.words * recordingLeft(c, wph) : stageDone(c, stage) ? 0 : c.words), 0) / wph) * RATIO[stage];
+  const left = (stage: keyof typeof DONE_AT): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
   const recLeft = left('rec');
   const editLeft = left('edit');
   const proofLeft = left('proof');
@@ -182,8 +184,15 @@ export function remainFor(chapters: readonly ScheduleChapter[], stored: string, 
       return numbered <= n ? a + workLeft(c, 'proof', wph) : a;
     }, 0);
   }
-  const through: Record<string, keyof typeof DONE_AT> = { rec: 'rec', edit: 'edit', proof: 'proof', editproof: 'proof', all: 'proof' };
-  const last = through[measure];
+  // Every measure that is neither custom nor a window of the book names the last stage it reaches: a new measure id fails to compile until it is placed here.
+  const through: Record<Exclude<MeasureId, 'custom' | 'chN' | 'minN' | 'checkpoint'>, keyof typeof DONE_AT> = {
+    rec: 'rec',
+    edit: 'edit',
+    proof: 'proof',
+    editproof: 'proof',
+    all: 'proof',
+  };
+  const last = (through as Partial<Record<string, keyof typeof DONE_AT>>)[measure];
   return last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
 }
 

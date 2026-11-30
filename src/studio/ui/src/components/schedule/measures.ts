@@ -6,8 +6,11 @@ import type { PlatformCapability } from './profiles';
 /** What a milestone can measure. A custom milestone has no estimate and is marked done by hand. `needs` is a delivery-profile capability. */
 type MeasureDef = { id: string; label: string; needs?: PlatformCapability };
 
+/** Every measure id the dialog lists: a measure added to `MEASURES` needs its id here, and then a place in `remainFor`. */
+export type MeasureId = 'custom' | 'rec' | 'edit' | 'proof' | 'editproof' | 'chN' | 'minN' | 'checkpoint' | 'all';
+
 /** The measures the host accepts (src/studio/desktop/internal/project/manifest.go), in the order the dialog lists them. `chN` and `minN` stand for `ch<N>` and `min<N>`. */
-export const MEASURES: readonly MeasureDef[] = [
+export const MEASURES: readonly (MeasureDef & { id: MeasureId })[] = [
   { id: 'custom', label: 'Custom: no estimate' },
   { id: 'rec', label: 'All recorded' },
   { id: 'edit', label: 'All edited' },

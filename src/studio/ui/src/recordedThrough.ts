@@ -113,7 +113,8 @@ export function chapterRecordedShare(
 ): number {
   if (reached(chapter.status, 'editing')) return 1;
   const share = recordedShare(chapter, wph) ?? 0;
-  // Never more than the percent the Booth prints (`recordedPercent`: only the host says complete, so a length that has reached the estimate is 99%, and a host 0 with audio is 1%).
+  // Never more than the percent the Booth prints for the chapter (`recordedPercent`, whole percents, so it floors the share). It matters on the path with no host value: only the host says complete, so a
+  // measured length that has reached the estimate is 99%; a host 0 with audio prints 1%. A host-reported value is already that percent.
   const printed = recordedPercent(chapter, wph);
   return printed === null ? share : Math.min(share, printed / 100);
 }

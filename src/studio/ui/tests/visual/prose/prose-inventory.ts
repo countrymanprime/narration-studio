@@ -413,7 +413,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {
     file: 'components/schedule/WorkedOut.tsx',
-    text: 'Finished audio is words ÷ …. Recording takes …×, editing …× and proofing …× the finished hours. Your pace is an estimate, not measured from your sessions: it assumes … h of work a day.',
+    text: 'Finished audio is words ÷ …. Recording takes …, editing … and proofing … the finished hours. Your pace is an estimate, not measured from your sessions: it assumes … h of work a day.',
     class: 'overlay',
   },
   { file: 'components/script/page/rail/threads/ThreadsPanel.tsx', text: 'No notes in this chapter yet. Select text and choose Mark.', class: 'empty' },

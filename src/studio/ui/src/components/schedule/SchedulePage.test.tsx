@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // The Schedule page body end to end against the mock host: the verdict, the table, the dialog, and every change as one journal entry.
+import { calc } from './progress';
+import { verdictLabel } from './VerdictPill';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -92,11 +94,18 @@ describe('the verdict for each deadline', () => {
     expect(await verdict({ deadline: '2026-09-28' })).toMatch(/^✕.*Behind/);
   });
 
-  it('reads Finished when every chapter is delivered, whatever the date', async () => {
+  it('reads Finished when every chapter is finalized, whatever the date', async () => {
     expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+    expect(
+      verdictLabel(
+        calc([{ words: 9300, status: 'finalized', kind: 'narration' }], new Date(2026, 9, 1), new Date(2026, 8, 28)),
+        new Date(2026, 9, 1),
+        new Date(2026, 8, 28),
+      ),
+    ).toBe('Finished · every chapter finalized');
   });
 
-  it('counts the credits as narration: delivered chapters with the credits not started are not Finished', async () => {
+  it('counts the credits as narration: finalized chapters with the credits not started are not Finished', async () => {
     expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
     cleanup();
     await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true });

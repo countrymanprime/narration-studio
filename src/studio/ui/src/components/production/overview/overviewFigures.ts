@@ -6,9 +6,10 @@ import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
 import { chapterRecordedShare } from '../../../recordedThrough';
 import { fmtD, hm } from '../../schedule/dates';
-import { RATIO, ratioText } from '../../schedule/estimates';
+import { timesLabel } from '../../../timesLabel';
+import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
-import { deadlineTone, recordedHoursOf, scheduleChapters, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
+import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
 import { plural } from '../../../plural';
 
@@ -116,8 +117,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Recording',
       value: hm(k.recLeft),
       unit: 'left',
-      hint: `est. ${ratioText(RATIO.rec)} not recorded`,
-      tip: `Hours of work, estimated ${ratioText(RATIO.rec)} the book’s finished audio not yet recorded`,
+      hint: `est. ${timesLabel(RATIO.rec)} not recorded`,
+      tip: `Hours of work, estimated ${timesLabel(RATIO.rec)} the book’s finished audio not yet recorded`,
       tone: 'neutral',
     },
     {
@@ -126,8 +127,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Editing + proof',
       value: hm(k.editLeft + k.proofLeft),
       unit: 'left',
-      hint: `est. ${ratioText(RATIO.edit)} edit + ${ratioText(RATIO.proof)} proof`,
-      tip: `Hours of work, estimated ${ratioText(RATIO.edit)} the finished audio not yet edited plus ${ratioText(RATIO.proof)} the finished audio not yet proofed`,
+      hint: `est. ${timesLabel(RATIO.edit)} edit + ${timesLabel(RATIO.proof)} proof`,
+      tip: `Hours of work, estimated ${timesLabel(RATIO.edit)} the finished audio not yet edited plus ${timesLabel(RATIO.proof)} the finished audio not yet proofed`,
       tone: 'neutral',
     },
     {
@@ -165,12 +166,12 @@ export type StageSegment = {
 };
 
 /** The stages a status has finished, as a share of the chapter: a stage is done from the status after it. */
-const DONE_SHARE: Record<ChapterStatus, { rec: number; edit: number; proof: number }> = {
-  not_started: { rec: 0, edit: 0, proof: 0 },
-  recording: { rec: 0, edit: 0, proof: 0 },
-  editing: { rec: 1, edit: 0, proof: 0 },
-  proofing: { rec: 1, edit: 1, proof: 0 },
-  finalized: { rec: 1, edit: 1, proof: 1 },
+const DONE_SHARE: Record<ChapterStatus, { edit: number; proof: number }> = {
+  not_started: { edit: 0, proof: 0 },
+  recording: { edit: 0, proof: 0 },
+  editing: { edit: 0, proof: 0 },
+  proofing: { edit: 1, proof: 0 },
+  finalized: { edit: 1, proof: 1 },
 };
 
 /** The narrated book at each stage, in words: the running totals the stage bar and the figures strip both read (#2634). */
@@ -203,14 +204,15 @@ export function bookFigures(
     const delivered = review?.mastered && review.qc === 'PASS' ? done.proof : 0;
     const proofed = Math.max(delivered, done.proof);
     const edited = Math.max(proofed, done.edit);
-    const recorded = Math.max(edited, chapterRecordedShare(c, wph));
+    // Recording is done from Editing on, which `chapterRecordedShare` already counts whole, so the later stages never exceed it.
+    const recorded = chapterRecordedShare(c, wph);
     words.total += c.wordCount;
     words.delivered += c.wordCount * delivered;
     words.proofed += c.wordCount * proofed;
     words.edited += c.wordCount * edited;
     words.recorded += c.wordCount * recorded;
   }
-  return { finishedHours: words.total / wph, recordedHours: recordedHoursOf(scheduleChapters(chapters), wph), words, wph };
+  return { finishedHours: words.total / wph, recordedHours: words.recorded / wph, words, wph };
 }
 
 /** The stage bar's segments (the mock's five): the gaps between `bookFigures`' running totals, which sum to 100 over the narrated words, or the bar is empty. */

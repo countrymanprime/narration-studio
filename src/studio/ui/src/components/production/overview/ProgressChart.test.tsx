@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { addDays } from '../../schedule/dates';
 import { ProgressChart } from './ProgressChart';
 import { MID_BOOK, NO_TAKE_LOG, STORY_TODAY, overviewFor } from './overviewFixtures';
 
@@ -43,6 +44,20 @@ describe('ProgressChart', () => {
       expect(container.querySelector('.sr-only')!.textContent).not.toMatch(/\bare recorded\b/);
       unmount();
     }
+  });
+
+  it('never draws today below the take log line it joins: retakes can make the log exceed the finished hours', () => {
+    const o = overviewFor(MID_BOOK);
+    const series = { ok: true as const, value: [[0, 0] as [number, number], [3, 2] as [number, number]] };
+    const { container } = render(
+      <ProgressChart k={o.k} wph={9300} start={addDays(STORY_TODAY, -30)} today={STORY_TODAY} due={null} recordedHours={0.5} series={series} />,
+    );
+    const dot = container.querySelector('[data-marker="today"]')!;
+    const line = container.querySelector('[data-line="actual"]')!;
+    const ys = (line.getAttribute('points') ?? '').split(' ').map((p) => Number(p.split(',')[1]));
+    // SVG y grows downward: the last point (today) is at or above the previous one.
+    expect(ys.at(-1)!).toBeLessThanOrEqual(ys.at(-2)! + 1e-9);
+    expect(Number(dot.getAttribute('cy'))).toBeCloseTo(ys.at(-1)!);
   });
 
   it('draws no caption with a due date and a take log', () => {
