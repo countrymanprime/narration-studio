@@ -187,5 +187,7 @@ describe('the one list of characters (#3970)', () => {
       voices: [],
     });
     expect(inCastOrder(named, cast).map((row) => row.name)).toEqual(['Queen', 'Alice', 'Dormouse']);
+    // Someone the cast does not hold goes last, not first.
+    expect(inCastOrder([{ id: 'stranger' }, ...named], cast).map((row) => row.id)).toEqual(['queen', 'alice', 'dormouse', 'stranger']);
   });
 });

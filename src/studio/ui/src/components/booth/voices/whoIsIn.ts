@@ -78,7 +78,7 @@ export function castOf({
 /** `items` (anything with a character `id`) in the order of the cast's chapter group: the one order the voice list, the speaker picker and the side panel all show. */
 export function inCastOrder<T extends { id: string }>(items: readonly T[], cast: Pick<Cast, 'inChapter'>): T[] {
   const place = new Map(cast.inChapter.map((character, at) => [character.id, at]));
-  return [...items].sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
+  return [...items].sort((a, b) => (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity));
 }
 
 /** The key a track named `name` takes as the folder's last child: 0 when it is the first Narrator, else the next of 1 to 9, "" past nine. */
