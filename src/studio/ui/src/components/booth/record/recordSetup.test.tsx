@@ -136,9 +136,12 @@ describe('RecordSetup while a linked project connects on its own', () => {
 describe('RecordSetup when the app turns the launch away', () => {
   /** A mock api whose attach event the test sends by hand, as the host does when REAPER hands its project to a busy app. */
   function mountWithAttach() {
-    let send: (state: { attached: boolean; reason?: string }) => void = () => {};
+    // Every subscriber hears the event, as the host's does: the dialog and the one holder of the project's choice both listen for an attach.
+    type Attach = { attached: boolean; reason?: string };
+    const listeners = new Set<(state: Attach) => void>();
+    const send = (state: Attach) => listeners.forEach((listener) => listener(state));
     const api = createMockApi({
-      subscribeProjectAttach: (listener: (state: { attached: boolean; reason?: string }) => void) => ((send = listener), () => {}),
+      subscribeProjectAttach: (listener: (state: Attach) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
     } as Partial<NarrationApi>);
     render(
       <ApiProvider api={api}>
