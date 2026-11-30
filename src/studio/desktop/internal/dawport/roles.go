@@ -323,7 +323,7 @@ type TrackSelector interface {
 }
 
 // TrackCreator adds one track named name at the end of the project's track list and answers it: the engine's id for it (GUID),
-// the name it was given and its 0-based index among the project's tracks. It changes no other track, never saves the project,
+// the name it was given and its 0-based index among the project's tracks. In REAPER the new track is also armed, as the one armed track (#3670: every other arm is taken off); it changes no other track otherwise, never saves the project,
 // refuses while the engine records, and is not idempotent: each call adds a track.
 type TrackCreator interface {
 	CreateTrack(ctx context.Context, name string) (CreatedTrack, error)
@@ -344,7 +344,7 @@ type ChildTrackCreator interface {
 // FolderTrackCreator adds a chapter folder for a Voice folders project (#2840, #3748): a folder named name holding the children named children, in order, after
 // every other track, in one undo point, closing a folder left open at the end first so the new folder is not nested in the chapter before
 // it. Only an engine with folder tracks (REAPER) has it, on the same role as TrackCreator. A zero Child means the engine added Folder as a
-// plain track (a script older than the chapter folder). A script from before #3748 adds the first child only and answers no error: a caller that asks for several compares len(Children()) with what it asked for. Like CreateTrack, it changes no other track, never saves and refuses while recording.
+// plain track (a script older than the chapter folder). A script from before #3748 adds the first child only and answers no error: a caller that asks for several compares len(Children()) with what it asked for. Like CreateTrack, it arms the first child as the one armed track in REAPER and changes no other track otherwise, never saves and refuses while recording.
 type FolderTrackCreator interface {
 	CreateFolderTrack(ctx context.Context, name string, children ...string) (CreatedFolder, error)
 }

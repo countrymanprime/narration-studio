@@ -4,8 +4,8 @@
 -- track_create|run|name adds one track at the end of the track list (after every track the narrator has, never between
 -- them), at the top level, names it, and answers TRACK_CREATED|run|guid|index|name: the new track's GUID, its 0-based index and the name
 -- it was given, so the host can link the chapter to it. The name is trimmed and a line break or tab inside it becomes a
--- space (a track name is one line); a name that is empty after that is refused. It refuses while REAPER records, so no
--- track appears in the middle of a take, and changes nothing else: no other track's selection, arm, mute or name. It is one
+-- space (a track name is one line); a name that is empty after that is refused. It refuses while REAPER records or a record_start waits for REAPER to say so, so no
+-- track appears in the middle of a take, and changes nothing else but the arms (below): no other track's selection, mute or name. It is one
 -- undo point ("<app name>: add track") and never saves the project. It is not idempotent: each call adds a track. A project
 -- that ends inside a folder left open has that folder closed on its last track first (core.append_track), so the new track
 -- is never the open folder's last child; that is the only change to a track that was there, and no track changes parent.
@@ -32,7 +32,9 @@
 -- with a parent GUID are refused like a child name with one. An older script ignores `more`.
 --
 -- The new track a narrator records on (the plain track, the voice inside a folder, the first child of a new chapter folder) is also the one armed track
--- when the call ends: every other armed track is disarmed in the same undo block (#3670).
+-- when the call ends: every other armed track is disarmed, by the transport's arm (narration_transport.lua, the loop arm_only and arm_lane use), and the arms
+-- the transport remembered for a stop are forgotten. A track arm is not in REAPER's undo history (narration_transport.lua), so one Undo takes the new track
+-- away and does not put the earlier arm back (#3670).
 --
 -- Every track a narrator records on (the plain track, the voice inside a folder, each child of a new chapter folder) is created with its input monitoring
 -- on (I_RECMON 1) when it reads off, so the narrator hears themself the moment it is armed, from any page that creates it (#3670, #3333; the owner:
@@ -50,16 +52,11 @@ local function monitor_on(track)
   end
 end
 
--- The new narration track is the one armed track (#3670, the owner's final answer: a new narration track is always armed), as arm_lane leaves a lane:
--- every other armed track is disarmed, because record_start refuses while more than one track is armed.
-local function arm_exclusively(track)
-  for i = 0, reaper.CountTracks(0) - 1 do
-    local other = reaper.GetTrack(0, i)
-    if other ~= track and reaper.GetMediaTrackInfo_Value(other, 'I_RECARM') ~= 0 then
-      reaper.SetMediaTrackInfo_Value(other, 'I_RECARM', 0)
-    end
+-- The new narration track is the one armed track (#3670), by the transport's own arm (narration_transport.lua), which a bridge without a transport lacks.
+local function arm_created(registry, track)
+  if registry.transport_arm_created then
+    registry.transport_arm_created(track)
   end
-  reaper.SetMediaTrackInfo_Value(track, 'I_RECARM', 1)
 end
 
 local UNDO_ADD_TRACK = core.brand.name .. ': add track'
@@ -197,13 +194,13 @@ local function clean_children(child_text, more_text)
   return names
 end
 
-local function track_create(session_dir, run_id, name_text, parent_text, child_text, more_text)
+local function track_create(registry, session_dir, run_id, name_text, parent_text, child_text, more_text)
   local name = clean_name(name_text)
   if name == '' then
     event(session_dir, 'ERROR', run_id, NO_NAME)
     return
   end
-  if recording() then
+  if recording() or (registry.transport_arm_blocked and registry.transport_arm_blocked()) then
     event(session_dir, 'ERROR', run_id, RECORDING)
     return
   end
@@ -220,7 +217,7 @@ local function track_create(session_dir, run_id, name_text, parent_text, child_t
     end
     reaper.Undo_BeginBlock2(0)
     local folder, index, children = append_folder(name, child_names)
-    arm_exclusively(children[1].track)
+    arm_created(registry, children[1].track)
     reaper.Undo_EndBlock2(0, UNDO_ADD_TRACK, -1)
     reaper.UpdateArrange()
     for position = 2, #children do
@@ -264,7 +261,7 @@ local function track_create(session_dir, run_id, name_text, parent_text, child_t
   end
   local track = reaper.GetTrack(0, index)
   monitor_on(track)
-  arm_exclusively(track)
+  arm_created(registry, track)
   reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', name, true)
   reaper.Undo_EndBlock2(0, UNDO_ADD_TRACK, -1)
   reaper.UpdateArrange()
@@ -444,7 +441,7 @@ end
 
 return function(registry)
   registry.register('track_create', function(ctx, args)
-    track_create(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
+    track_create(registry, ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
   end)
   registry.register('chapter_folders', function(ctx, args)
     chapter_folders(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
