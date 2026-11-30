@@ -551,7 +551,9 @@ describe('a read that never answers does not freeze a slot (#3658)', () => {
     }
   });
 
-  it('an event that arrives while a load is merely slow is read after the load, whatever the refresh before it does', async () => {
+  // Behaviour changed (#4202): a load joins the read in flight instead of starting its own, so the event that arrives after it is read once more after that
+  // read, not after a read of the load's own.
+  it('an event that arrives while a load is waiting on a slow read is read after that read, whatever the refresh before it does', async () => {
     const gates: Array<ReturnType<typeof deferred<unknown>>> = [];
     const load = vi.fn(() => {
       const g = deferred<unknown>();
@@ -561,11 +563,12 @@ describe('a read that never answers does not freeze a slot (#3658)', () => {
     const { store, events } = make({ jobs: { schema: isCount, load, events: ['sync'] } });
     store.start();
     events.emit('sync'); // R1
-    void store.load('jobs').catch(() => undefined); // L
+    void store.load('jobs').catch(() => undefined); // L joins R1
     events.emit('sync');
-    gates[1]!.resolve({ count: 1 });
+    expect(load).toHaveBeenCalledTimes(1);
+    gates[0]!.resolve({ count: 1 });
     await flush();
-    expect(load).toHaveBeenCalledTimes(3);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('an ensure does not make a read joinable past the stuck age by joining it late', async () => {
@@ -1064,8 +1067,8 @@ describe('the host says which project a list was read from (#4040)', () => {
     }
   });
 
-  // The accepted cost: a read dropped by `reset()` is read again and `setProject` drops that second read once more, so an attach costs up to two reads.
-  it('ten same-folder attaches with setProject between them and reads slower than the bootstrap make at most 2 x attaches + 1 reads and serve A', async () => {
+  // Tightened by #4193 (was 2 x attaches + 1, the accepted cost of #4185): `reset()` drops the read in flight and the reader reads once; `setProject` keeps that read.
+  it('ten same-folder attaches with setProject between them and reads slower than the bootstrap make at most attaches + 1 reads and serve A', async () => {
     const { store, read } = await rig();
     const open: Array<() => void> = [];
     read.mockImplementation(() => new Promise((resolve) => open.push(() => resolve({ project: 'A', payload: { count: 1 } }))));
@@ -1078,7 +1081,7 @@ describe('the host says which project a list was read from (#4040)', () => {
       store.setProject('A'); // the bootstrap
       await flush();
     }
-    expect(read.mock.calls.length - 1).toBeLessThanOrEqual(2 * 10 + 1); // the rig's first read is not the reader's
+    expect(read.mock.calls.length - 1).toBeLessThanOrEqual(10 + 1); // the rig's first read is not the reader's
     for (let i = 0; i < 4; i += 1) {
       open.splice(0).forEach((f) => f());
       await flush();
@@ -1126,8 +1129,10 @@ describe('the host says which project a list was read from (#4040)', () => {
     expect(store.getState().slots.a).toEqual({ count: 1 });
   });
 
-  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time.
-  it('a stamped read started unconfirmed that never answers does not hold its readers once the news is heard', async () => {
+  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time. Behaviour changed (#4193): the gap read is not
+  // dropped by the news, so its readers wait for it until it is as old as the stuck age (5 s) and then read again (the read after the news is one more read,
+  // and the wait is the price of one read per attach when a read is only slow). The guard that stayed: they are served long before the give-up time.
+  it('a stamped read started unconfirmed that never answers does not hold its readers past the stuck age once the news is heard', async () => {
     vi.useFakeTimers();
     try {
       const { store, read } = await rig();
@@ -1137,7 +1142,9 @@ describe('the host says which project a list was read from (#4040)', () => {
       void store.ensure('a').then(() => (served = true));
       await vi.advanceTimersByTimeAsync(0);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(served).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
       expect(served).toBe(true);
       expect(store.getState().slots.a).toEqual({ count: 1 });
     } finally {
@@ -1164,7 +1171,7 @@ describe('the host says which project a list was read from (#4040)', () => {
     expect(store.getState().slots.a).toBeUndefined();
   });
 
-  it('setProject(A) five times in a row after a read started unconfirmed reads twice, not in a loop', async () => {
+  it('setProject(A) five times in a row after a read started unconfirmed reads once (#4193), not in a loop', async () => {
     const { store, read } = await rig();
     store.reset();
     const asked = store.ensure('a');
@@ -1173,7 +1180,7 @@ describe('the host says which project a list was read from (#4040)', () => {
       await flush();
     }
     await asked;
-    expect(read.mock.calls.length).toBeLessThanOrEqual(3); // the rig's first read, then at most two
+    expect(read.mock.calls.length).toBeLessThanOrEqual(2); // the rig's first read, then one
   });
 
   it('a named reader dropped on its third round by reset+setProject(other) rejects with the project-changed error, not an empty answer', async () => {
@@ -1465,5 +1472,339 @@ describe('the store hears the project and goes back to trusting what it reads (#
     slow.resolve({ count: 2 });
     await asked;
     expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+});
+
+// #4202 (the owner's decision): a record is locked while a read of it is out; a second read waits for the first and takes its answer.
+// #4193: an attach costs one read, and the three faults of #4185's reverted attempt (a stamped gap read's failure written under A, readers held by a gap
+// read that never answers, a settle bound that grew to 35 s) stay guarded below.
+describe('one host read per record at a time (#4202)', () => {
+  it('two loads and an ensure of one slot at once make one host call and all three take its answer', async () => {
+    const answer = deferred<unknown>();
+    const load = vi.fn(() => answer.promise);
+    const { store } = make({ a: { schema: isCount, load } });
+    const readers = [store.load('a'), store.load('a'), store.ensure('a')];
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    answer.resolve({ count: 5 });
+    await Promise.all(readers);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(store.getState().slots.a).toEqual({ count: 5 });
+  });
+
+  it('readers that name the project and readers that do not share one call too', async () => {
+    const answer = deferred<unknown>();
+    const load = vi.fn(() => answer.promise);
+    const { store } = make({ a: { schema: isCount, load } });
+    store.setProject('A');
+    const readers = [store.load('a', { project: 'A' }), store.ensure('a'), store.load('a')];
+    await flush();
+    answer.resolve({ count: 5 });
+    await Promise.all(readers);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a load asked after a change was announced does not take the older read: it reads once more, and later loads join that one', async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { store, events } = make({ a: { schema: isCount, load, events: ['job:ended'] } });
+    store.start();
+    const early = store.load('a');
+    events.emit('job:ended'); // what the first read returns may predate this
+    const late = store.load('a');
+    const later = store.load('a');
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    first.resolve({ count: 1 });
+    second.resolve({ count: 2 });
+    await Promise.all([early, late, later]);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(store.getState().slots.a).toEqual({ count: 2 });
+  });
+
+  it('a read that fails fails every reader that joined it, and the next read is its own call (the lock ends with the first read)', async () => {
+    const failing = deferred<unknown>();
+    const load = vi.fn().mockReturnValueOnce(failing.promise).mockResolvedValue({ count: 3 });
+    const { store } = make({ a: { schema: isCount, load } });
+    const readers = [store.load('a'), store.ensure('a')].map((r) => expect(r).rejects.toThrow('host down'));
+    failing.reject(new Error('host down'));
+    await Promise.all(readers);
+    expect(load).toHaveBeenCalledTimes(1);
+    await store.load('a');
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(store.getState().slots.a).toEqual({ count: 3 });
+  });
+
+  it('a read that never answers does not wedge the next one: a reader that joined it reads again once it is as old as the stuck age (5 s), not after 15 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined))
+        .mockResolvedValue({ count: 3 });
+      const { store } = make({ a: { schema: isCount, load } });
+      const hungOutcome = expect(store.load('a')).rejects.toThrow('did not answer');
+      await vi.advanceTimersByTimeAsync(1_000);
+      let served = false;
+      void store.load('a').then(() => (served = true)); // joins the read in flight
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(3_900); // 4.9 s
+      expect(served).toBe(false);
+      await vi.advanceTimersByTimeAsync(200); // 5.1 s: the read is no longer joined
+      expect(served).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(store.getState().slots.a).toEqual({ count: 3 });
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      await hungOutcome;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('three readers that outlive one hung read share the one read that replaces it', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined))
+        .mockResolvedValue({ count: 3 });
+      const { store } = make({ a: { schema: isCount, load } });
+      const hungOutcome = expect(store.load('a')).rejects.toThrow('did not answer');
+      await vi.advanceTimersByTimeAsync(500);
+      const readers = [store.load('a'), store.ensure('a'), store.load('a')];
+      await vi.advanceTimersByTimeAsync(5_000);
+      await Promise.all(readers);
+      expect(load).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      await hungOutcome;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a keyed text read asked twice at once is one host call, and one asked after a change was announced is read again', async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const events = fakeEvents();
+    const store = createStudioStore({
+      registry: {},
+      keyed: { text: { schema: isName, load, events: ['job:ended'] } },
+      subscribe: events.subscribe,
+      onError: vi.fn(),
+    });
+    store.start();
+    const cache = store.keyed('text');
+    const both = [cache.load('c1'), cache.load('c1'), cache.ensure('c1')];
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    events.emit('job:ended');
+    const after = cache.load('c1');
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    first.resolve('old');
+    second.resolve('new');
+    await Promise.all([...both, after]);
+    expect(cache.get('c1')).toBe('new');
+  });
+});
+
+describe('an attach costs one read of the chapter list (#4193)', () => {
+  type Answer = { project: string; payload: { count: number } };
+  const stamped = () => {
+    const gates: Array<ReturnType<typeof deferred<Answer>>> = [];
+    const read = vi.fn(() => {
+      const gate = deferred<Answer>();
+      gates.push(gate);
+      return gate.promise;
+    });
+    const { store, events, onError } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+    store.start();
+    const answerAll = (project = 'A') => gates.splice(0).forEach((g) => g.resolve({ project, payload: { count: project === 'A' ? 1 : 2 } }));
+    return { store, events, read, gates, answerAll, onError };
+  };
+
+  it('a same-folder attach whose read is slower than the bootstrap is one read, named and unnamed readers alike', async () => {
+    const { store, read, answerAll } = stamped();
+    store.setProject('A');
+    const first = store.ensure('a');
+    await flush();
+    answerAll();
+    await first;
+    expect(read).toHaveBeenCalledTimes(1);
+    store.reset(); // system:attached
+    const unnamed = store.ensure('a');
+    const named = store.ensure('a', { project: 'A', settled: true });
+    const refresh = store.load('a', { project: 'A' });
+    await flush();
+    store.setProject('A'); // the bootstrap, while the read is out
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    answerAll();
+    await Promise.all([unnamed, named, refresh]);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+    expect(store.projectOf('a')).toBe('A');
+    expect(store.getState().errors.a).toBeUndefined();
+  });
+
+  it('an attach whose read answers before the bootstrap is one read and the list is kept when the news comes', async () => {
+    const { store, read, answerAll } = stamped();
+    store.setProject('A');
+    store.reset();
+    const asked = store.ensure('a');
+    await flush();
+    answerAll();
+    await asked;
+    const generation = store.generation();
+    store.setProject('A');
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+    expect(store.generation()).toBe(generation);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('three same-folder attaches in a row with reads slower than the bootstrap make three reads, one per attach', async () => {
+    const { store, read, answerAll } = stamped();
+    store.setProject('A');
+    const asked = store.ensure('a', { project: 'A' });
+    for (let i = 0; i < 3; i += 1) {
+      store.reset();
+      await flush();
+      store.setProject('A');
+      await flush();
+    }
+    answerAll();
+    await asked;
+    expect(read).toHaveBeenCalledTimes(4); // the first ensure's read, then one per attach
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+
+  // qa-breaker U13 (#4185's reverted attempt wrote B's failure under A for every reader).
+  it('a gap read that fails after setProject(A) writes no error under A for any reader and is read again', async () => {
+    const { store, read, gates, answerAll, onError } = stamped();
+    store.setProject('A');
+    store.reset();
+    const unnamed = store.ensure('a');
+    const named = store.ensure('a', { project: 'A' });
+    await flush();
+    store.setProject('A');
+    gates.splice(0)[0]!.reject(new Error('B: no manuscript'));
+    await flush();
+    expect(store.getState().errors.a).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(2); // read again, once, for both readers
+    answerAll();
+    await Promise.all([unnamed, named]);
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+    expect(store.getState().errors.a).toBeUndefined();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('the read after a discarded gap failure is the news A: its own failure is recorded under A', async () => {
+    const { store, read, gates, onError } = stamped();
+    store.setProject('A');
+    store.reset();
+    const gapReader = store.ensure('a'); // starts the read in the gap
+    const asked = store.ensure('a', { project: 'A' });
+    const outcome = Promise.all([expect(asked).rejects.toThrow('A: no manuscript'), expect(gapReader).rejects.toThrow('A: no manuscript')]);
+    await flush();
+    store.setProject('A');
+    gates.splice(0)[0]!.reject(new Error('B: no manuscript'));
+    await flush();
+    gates.splice(0)[0]!.reject(new Error('A: no manuscript'));
+    await outcome;
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(store.getState().errors.a?.message).toBe('A: no manuscript');
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('a gap read that answers another project after the news is dropped and read again', async () => {
+    const { store, read, gates, answerAll } = stamped();
+    store.setProject('A');
+    store.reset();
+    const gapReader = store.ensure('a'); // starts the read in the gap
+    const asked = store.ensure('a', { project: 'A' });
+    await flush();
+    store.setProject('A');
+    gates.splice(0)[0]!.resolve({ project: 'B', payload: { count: 2 } });
+    await flush();
+    expect(store.getState().slots.a).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(2);
+    answerAll();
+    await Promise.all([asked, gapReader]);
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+
+  // qa-breaker U4/hangGap (#4185's reverted attempt held the readers of a gap read that never answers for the whole give-up time, about 24 s on Production).
+  it('a gap read that never answers holds its readers for the stuck age at most (5 s), not the give-up time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, read, answerAll } = stamped();
+      store.setProject('A');
+      store.reset();
+      let served = false;
+      void store.ensure('a').then(() => (served = true));
+      await vi.advanceTimersByTimeAsync(200);
+      store.setProject('A');
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(served).toBe(false);
+      expect(read).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000); // 5.2 s since the gap read began
+      expect(read).toHaveBeenCalledTimes(2);
+      answerAll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(served).toBe(true);
+      expect(store.getState().slots.a).toEqual({ count: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // qa-breaker U10 (the reverted attempt's unnamed reader settled about 35 s after it started when the host answered at 14.9 s).
+  it('an unnamed reader of a gap read that answers another project at 14.9 s is settled within 20 s of starting', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(
+        () =>
+          new Promise<{ project: string; payload: { count: number } }>((resolve) =>
+            setTimeout(() => resolve({ project: 'B', payload: { count: 2 } }), READ_GIVES_UP_MS - 100),
+          ),
+      );
+      const { store } = make({ a: { schema: isCount, read } });
+      store.setProject('A');
+      store.reset();
+      let outcome: unknown = 'pending';
+      void store.ensure('a').then(
+        () => (outcome = 'ok'),
+        (e: Error) => (outcome = e.message),
+      );
+      await vi.advanceTimersByTimeAsync(200);
+      store.setProject('A');
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS + 5_000 - 200 + 300); // 20.3 s after the reader started
+      expect(outcome).not.toBe('pending');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with no news, an unnamed reader settles 15 s after the attach event when the host never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(() => new Promise<never>(() => undefined));
+      const { store } = make({ a: { schema: isCount, read } });
+      store.reset();
+      let outcome: unknown = 'pending';
+      void store.ensure('a').then(
+        () => (outcome = 'ok'),
+        (e: Error) => (outcome = e.message),
+      );
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 1_000);
+      expect(outcome).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(outcome).toBe('The host did not answer.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

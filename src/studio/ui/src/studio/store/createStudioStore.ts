@@ -74,7 +74,9 @@ export type StudioStore<R extends SlotRegistry> = {
   getState(): StudioState<R>;
   subscribe(listener: () => void): () => void;
   /**
-   * Reads one slot now. Rejects when the loader fails or the payload has the wrong shape; the failure is also recorded. A read that a reset dropped
+   * Reads one slot now: one host read per slot at a time (#4202), so a load that arrives while a read of the slot is out (a mount, an event, an `ensure`, another
+   * load) waits for it and takes its answer; if something was announced since that read began (an event, a topic) the load reads once more and the loads after it
+   * join that read, and a read out as long as the stuck age (5 s) without an answer is no longer waited for. Rejects when the loader fails or the payload has the wrong shape; the failure is also recorded. A read that a reset dropped
    * is read again, whatever the number of resets (each drops the read in flight and the caller reads once more), so the caller's answer is the project it is on, never a dropped one; only an answer from another project counts against the reader, and three of them in all end it with the slot empty. `project` is the folder the reader is on.
    */
   load(slot: keyof R & string, options?: ReadOptions): Promise<void>;
@@ -123,6 +125,12 @@ export const READ_GIVES_UP_MS = 15_000;
 
 /** What a reader that waits on the store for its project is told when the app has not named that project in time (after `STUCK_READ_MS`, 5 s); a page that waits `READ_GIVES_UP_MS` for it says it too. */
 export const PROJECT_STILL_OPENING = 'The project is still being opened. Try again in a moment.';
+
+/** What a read ended with: its failure, nothing, or `DISCARDED`: it began before the news of the project and what it learned is not for the project the news named. */
+const DISCARDED = Symbol('discarded');
+type Outcome = Error | undefined | typeof DISCARDED;
+/** What a reader waiting on a read in flight gets when the read is as old as the stuck age without having answered. */
+const STALE = Symbol('stale');
 
 export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOptions<R>): StudioStore<R> {
   const {
@@ -198,14 +206,20 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   };
   /** The newest read of each slot whose answer or failure was written: an older read that answers later writes nothing, a read that was merely slower than a newer one's start still does. */
   const applied = new Map<string, number>();
-  const flights = new Map<string, { promise: Promise<Error | undefined>; at: number }>();
+  type Flight = {
+    promise: Promise<Outcome>;
+    at: number;
+    /** Whether the read began before the host's answer to an attach was heard. */ gap: boolean;
+    /** The read that replaced this one for the callers that stopped waiting for it, so they share it. */ next?: Flight;
+  };
+  const flights = new Map<string, Flight>();
   // Slots an event arrived for while a read was in flight: read once more when that read ends (whoever started it), so what the event announced is read.
   const again = new Set<string>();
-  function attempt(name: keyof R & string): Promise<Error | undefined> {
+  function attempt(name: keyof R & string): Promise<Outcome> {
     // Events that came before this read starts are read by it.
     again.delete(name);
     const flight = run(name);
-    flights.set(name, { promise: flight, at: Date.now() });
+    flights.set(name, { promise: flight, at: Date.now(), gap: !confirmed || unheard });
     void flight.finally(() => {
       if (flights.get(name)?.promise !== flight) return;
       flights.delete(name);
@@ -214,7 +228,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     return flight;
   }
 
-  async function run(name: keyof R & string): Promise<Error | undefined> {
+  async function run(name: keyof R & string): Promise<Outcome> {
     readSeq += 1;
     const seq = readSeq;
     try {
@@ -224,7 +238,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     }
   }
 
-  async function runRead(name: keyof R & string, seq: number): Promise<Error | undefined> {
+  async function runRead(name: keyof R & string, seq: number): Promise<Outcome> {
     const config = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (!config) return new Error(`studio: no slot named ${name}`);
     const { load, read } = config;
@@ -232,7 +246,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     // A value read while the host's answer to an attach is not heard belongs to no known project: named readers read again for theirs.
     const owner = confirmed ? onProject : undefined;
     const unconfirmedRead = !confirmed || unheard;
-    if (unconfirmedRead) unconfirmedReads.add(seq);
+    // A stamped read is judged on its answer, so the news does not drop it; one without a stamp may be another project's and `setProject` drops it (#4085).
+    if (unconfirmedRead && !read) unconfirmedReads.add(seq);
     const request = (requests.get(name) ?? 0) + 1;
     requests.set(name, request);
     // A reset or a newer load of the same slot makes this answer stale: it writes nothing, not even its failure.
@@ -249,6 +264,9 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       value = parseWire(config.schema, payload, { boundary: 'studio store', payload: name });
     } catch (e) {
       if (!current()) return undefined;
+      // A stamped read that began before the news and fails after it may be the other project's failure: it is not A's to show. The readers that joined it
+      // read again (`readOnce`), and that read, which began after the news, is judged as any failure is.
+      if (read && unconfirmedRead && confirmed && !unheard) return DISCARDED;
       applied.set(name, request);
       const error = toError(e);
       setError(name, error);
@@ -258,6 +276,9 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       return error;
     }
     if (current()) {
+      // A read that began before the news and answered from another project than the news named: the host was on it in the gap and says nothing about the
+      // host now. It is dropped, writes nothing, and its readers read again (`readOnce`); if the host is on that project still, that read sets `ahead`.
+      if (read && unconfirmedRead && confirmed && !unheard && stamp !== undefined && onProject !== undefined && onProject !== stamp) return DISCARDED;
       applied.set(name, request);
       if (stamp !== undefined && confirmed && onProject !== undefined && onProject !== stamp) {
         // The host answered from a project the window has not heard of (its folder changed before `system:attached`): holding it under the project the
@@ -355,9 +376,53 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     return waiting ? waiting.then(start) : start();
   }
 
+  /**
+   * One read of a slot for a caller, single-flight (#4202): the read in flight is the record's lock, and a caller that arrives while it is out waits for it
+   * and takes its answer, failure included. The lock ends with the read. A caller that joined a read stops waiting for it once it is as old as the stuck age
+   * without an answer, and so does the caller that started a gap read (one that began before the host's answer to an attach was heard: the readers of a gap
+   * read that never answers are not held for the give-up time); the callers that stopped share one read that replaces it, so a host that never answers
+   * does not wedge the next read. A caller that started a read of its own waits for it up to the give-up time, as before. A `fresh` caller (a `load`: it wants
+   * what the host holds now) does not take a read that began before a change was announced (`again`): it reads once more, and callers after it join that
+   * one. A read that was `DISCARDED` is read again. A reset ends the call (the caller reads again for the project it is on), and so does the give-up time.
+   */
+  async function readOnce(name: keyof R & string, fresh: boolean): Promise<Error | undefined> {
+    const mine = epoch;
+    const giveUp = Date.now() + READ_GIVES_UP_MS;
+    let waitsForever = false;
+    const begin = (): Flight => {
+      void attempt(name);
+      const flight = flights.get(name)!;
+      waitsForever = !flight.gap;
+      return flight;
+    };
+    const joinable = (): Flight | undefined => {
+      const flight = flights.get(name);
+      if (!flight || !young(flight.at) || (fresh && again.has(name))) return undefined;
+      waitsForever = false;
+      return flight;
+    };
+    let flight = joinable() ?? begin();
+    for (;;) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stale = waitsForever
+        ? []
+        : [new Promise<typeof STALE>((resolve) => (timer = setTimeout(() => resolve(STALE), Math.max(0, STUCK_READ_MS - (Date.now() - flight.at)))))];
+      const answer = await Promise.race([flight.promise, ...stale]);
+      clearTimeout(timer);
+      if (epoch !== mine) return undefined;
+      if (Date.now() >= giveUp) return new Error('The host did not answer.');
+      if (answer === STALE) {
+        waitsForever = false;
+        const newer = flights.get(name);
+        flight = flight.next ??= newer && newer !== flight && young(newer.at) ? newer : begin();
+      } else if (answer === DISCARDED) flight = joinable() ?? begin();
+      else return answer;
+    }
+  }
+
   function load(name: keyof R & string, options: ReadOptions = {}): Promise<void> {
     return readUntilKept(name, options, async () => {
-      const error = await attempt(name);
+      const error = await readOnce(name, true);
       if (error) throw error;
     });
   }
@@ -382,7 +447,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       if (!flight || !young(flight.at)) break;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const left = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), Math.max(0, STUCK_READ_MS - (Date.now() - flight.at)))));
-      failed = await Promise.race([flight.promise, left]);
+      const outcome = await Promise.race([flight.promise, left]);
+      failed = outcome === DISCARDED ? undefined : outcome;
       clearTimeout(timer);
       // The read an event queued behind this one starts as this one ends.
       await Promise.resolve();
@@ -397,15 +463,13 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     const running = ensuring.get(name);
     if (running && young(running.at)) return running.promise;
     // A read already in flight (a load, an event, a refresh) is joined, not repeated.
-    const flight = flights.get(name);
-    const joinable = flight && young(flight.at) ? flight.promise : undefined;
-    const read = (joinable ?? attempt(name)).then((error) => {
+    const read = readOnce(name, false).then((error) => {
       if (error) throw error;
     });
     const settled = read.finally(() => {
       if (ensuring.get(name)?.promise === settled) ensuring.delete(name);
     });
-    ensuring.set(name, { promise: settled, at: joinable && flight ? flight.at : Date.now() });
+    ensuring.set(name, { promise: settled, at: flights.get(name)?.at ?? Date.now() });
     return settled;
   }
   const ensure = (name: keyof R & string, options: ReadOptions & { settled?: boolean } = {}) => readUntilKept(name, options, () => ensureOnce(name, options));
