@@ -4194,14 +4194,14 @@
   {
     "name": "the solo is written while REAPER records",
     "file": "narration_solo_chapter.lua",
-    "find": "    if recording() then\n      return true\n    end\n    local take",
-    "replace": "    local take"
+    "find": "    if recording() then\n      return true\n    end\n    if start_waits() then",
+    "replace": "    if start_waits() then"
   },
   {
     "name": "the solo is written while a record_start waits for REAPER",
     "file": "narration_solo_chapter.lua",
-    "find": "    if take ~= nil and not take.started then\n      return true\n    end",
-    "replace": "    if false then\n      return true\n    end"
+    "find": "    return take ~= nil and not take.started",
+    "replace": "    return false"
   },
   {
     "name": "the solo is read and written under a play's isolation",
@@ -4266,14 +4266,14 @@
   {
     "name": "a solo does not drop a restore that is waiting",
     "file": "narration_solo_chapter.lua",
-    "find": "    state.waiting = false\n    if busy() then\n      state.pending = guid",
-    "replace": "    if busy() then\n      state.pending = guid"
+    "find": "    state.waiting = false\n    if busy() and not take_running() then\n      state.pending = guid",
+    "replace": "    if busy() and not take_running() then\n      state.pending = guid"
   },
   {
     "name": "the tick touches the solos while REAPER records",
     "file": "narration_solo_chapter.lua",
-    "find": "    if busy() then\n      return\n    end\n    state.in_tick = true",
-    "replace": "    state.in_tick = true"
+    "find": "      return\n    end\n    -- The take ended: the chapter soloed for it is put back",
+    "replace": "    end\n    -- The take ended: the chapter soloed for it is put back"
   },
   {
     "name": "a restore runs before a leftover ledger is read",
@@ -4538,5 +4538,23 @@
     "file": "narration_track_create.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == 0 then",
     "replace": "  if true then"
+  },
+  {
+    "name": "the chapter soloed for a take stays soloed after the stop",
+    "file": "narration_solo_chapter.lua",
+    "find": "    if state.in_take then\n      state.in_take = false\n      release()\n    end",
+    "replace": "    state.in_take = false"
+  },
+  {
+    "name": "solo_chapter waits for the stop although a take is running",
+    "file": "narration_solo_chapter.lua",
+    "find": "    if busy() and not take_running() then\n      state.pending = guid",
+    "replace": "    if busy() then\n      state.pending = guid"
+  },
+  {
+    "name": "a solo that waited for the take to begin is not applied while it runs",
+    "file": "narration_solo_chapter.lua",
+    "find": "      if take_running() and state.pending then",
+    "replace": "      if false then"
   }
 ]

@@ -114,16 +114,26 @@ return function(registry)
   -- rows are the chapters this bridge soloed, ghosts the rows whose track was not in the project in front when they were tried.
   local state = { rows = {}, ghosts = {} }
 
-  -- REAPER records, a record_start waits for REAPER to say so, or a play has isolated a track: the solos are not read or written.
+  -- A record_start waits for REAPER to say so.
+  local function start_waits()
+    local take = registry.transport_recording and registry.transport_recording()
+    return take ~= nil and not take.started
+  end
+
+  -- REAPER records, a record_start waits for REAPER to say so, or a play has isolated a track: a restore, a save and a solo that waits do not touch the solos.
   local function busy()
     if recording() then
       return true
     end
-    local take = registry.transport_recording and registry.transport_recording()
-    if take ~= nil and not take.started then
+    if start_waits() then
       return true
     end
     return registry.transport_isolated ~= nil and registry.transport_isolated()
+  end
+
+  -- A take is running (the chapter is soloed for it, #3670: solo only while recording): REAPER records and no start waits and no play isolates a track.
+  local function take_running()
+    return recording() and not start_waits() and not (registry.transport_isolated ~= nil and registry.transport_isolated())
   end
 
   -- Adds rows to the ghosts, the oldest dropped past MAX_ROWS (together with the chapters this bridge holds).
@@ -351,7 +361,7 @@ return function(registry)
     local guid = normalize_guid(guid_text)
     -- The newest request wins: one that waits replaces an earlier one that waits, and cancels a restore that waits.
     state.waiting = false
-    if busy() then
+    if busy() and not take_running() then
       state.pending = guid
       event(ctx.session_dir, 'CHAPTER_SOLOED', run, guid, 0, 1)
       return
@@ -362,6 +372,8 @@ return function(registry)
       event(ctx.session_dir, 'ERROR', run, NO_LEDGER)
       return
     end
+    -- Soloed for a take: it is taken off on the first tick after the stop, whether or not the host sends the restore (#3670).
+    state.in_take = take_running()
     event(ctx.session_dir, 'CHAPTER_SOLOED', run, guid, changed, 0)
   end)
 
@@ -382,7 +394,22 @@ return function(registry)
   -- restore that waited, and tries the ghosts again when the project in front or its track count has changed since they were last tried.
   registry.solo_chapter_tick = function()
     if busy() then
+      -- A solo that waited for the take to begin is applied as soon as the take runs.
+      if take_running() and state.pending then
+        local track = find_track(state.pending)
+        if track then
+          local _, kept = apply(track)
+          if kept then
+            state.pending, state.in_take = nil, true
+          end
+        end
+      end
       return
+    end
+    -- The take ended: the chapter soloed for it is put back (solo only while recording, #3670).
+    if state.in_take then
+      state.in_take = false
+      release()
     end
     state.in_tick = true
     state.tick_wrote = false
