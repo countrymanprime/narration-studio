@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { notAskedSentence } from '../../../studio/dawNames';
 import { previewPlayOwner } from '../../../playback/dawPlayOwner';
-import { stopAndSay } from '../../../playback/stopAndSay';
+import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
@@ -41,6 +41,8 @@ export interface TakeAudition {
   playingId: string | null;
   /** The take whose play is being asked, or that was asked and played nothing (the notice offers Retry), or null; a comparison holds on it. */
   waitingId: string | null;
+  /** How many times `stop` was called from outside the takes (the script's Play): a comparison run ends on a change; a take's own press or end does not change it. */
+  stops: number;
   /** Plays the take, or stops it when it is the one playing. */
   play: (take: LineTake) => void;
   stop: () => void;
@@ -64,6 +66,7 @@ export function useTakeAudition({
   const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output);
   const [playing, setPlaying] = useState<string | null>(null);
   const [inDaw, setInDaw] = useState(false);
+  const [stops, setStops] = useState(0);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [askingId, setAskingId] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -83,11 +86,7 @@ export function useTakeAudition({
   /** Stops the DAW's preview; a stop that fails says where to stop it (the one stop-and-say, `playback/stopAndSay.ts`). */
   const stopPreview = useCallback(
     (name: string): void => {
-      void stopAndSay(
-        name,
-        (text) => live.current.notify(text),
-        () => daw.stopPreview().then((result) => (result.ok ? null : result.message)),
-      );
+      void stopAndSay(name, stopFailedToast, () => daw.stopPreview().then((result) => (result.ok ? null : result.message)));
     },
     [daw],
   );
@@ -109,6 +108,12 @@ export function useTakeAudition({
     setFailedId(null);
     setAskingId(null);
   }, [player, stopPreview]);
+
+  /** `stop` for a caller outside the takes (the script's Play): it also counts, so a comparison run ends and does not start the next take over what stopped it. */
+  const stopFromOutside = useCallback(() => {
+    stop();
+    setStops((n) => n + 1);
+  }, [stop]);
 
   const play = useCallback(
     (take: LineTake) => {
@@ -134,6 +139,7 @@ export function useTakeAudition({
           setPlaying(t.id);
           setInDaw(true);
           let why: string;
+          let final = false;
           try {
             previewPlayOwner.claim(token);
             const result = await daw.previewTake(line.chapterId, line.firstToken, line.lastToken, t.id);
@@ -144,7 +150,7 @@ export function useTakeAudition({
                 previewPlayOwner.stopOrOrphan(token, dropPreview);
                 return { played: true };
               }
-              previewPlayOwner.settle(token);
+              previewPlayOwner.settle(token, dropPreview);
               // The DAW says nothing when a preview ends, so the take is shown playing for as long as it plays.
               timer.current = window.setTimeout(
                 () => {
@@ -159,6 +165,8 @@ export function useTakeAudition({
               return { played: true };
             }
             why = result.message;
+            // A DAW that is recording keeps the room quiet: the app does not play over it.
+            final = result.code === 'recording';
           } catch (error) {
             why = notAskedSentence(name, error);
           }
@@ -168,7 +176,7 @@ export function useTakeAudition({
             setPlaying(null);
             setInDaw(false);
           }
-          return { played: false, why };
+          return { played: false, why, ...(final ? { final } : {}) };
         },
       };
       const app: PlaybackProvider<LineTake> = {
@@ -231,5 +239,5 @@ export function useTakeAudition({
     [],
   );
 
-  return { playingId: inDaw || player.isPlaying ? playing : null, waitingId: askingId ?? failedId, play, stop };
+  return { playingId: inDaw || player.isPlaying ? playing : null, waitingId: askingId ?? failedId, stops, play, stop: stopFromOutside };
 }

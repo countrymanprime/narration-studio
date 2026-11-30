@@ -1,9 +1,11 @@
 import { TOAST_ROOM_EVENT } from '../../hooks/useToastClearance';
-import { openModalLayer } from '../../input/targets';
+import { activates, HeldKeys, KEY_LIVE_MS, keyOf } from '../../input/heldKeys';
+import { openModalLayer, takesTypedText } from '../../input/targets';
 import { HIT_AREA } from './hitArea';
 import { StatusBadge } from './StatusBadge';
 import { TooltipTarget } from './Tooltip';
 import { formatCount, plural } from '../../plural';
+import { textDirection } from '../../visibleText';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -65,14 +67,26 @@ export function toastLifetimeMs(message: Pick<ToastMessage, 'tone' | 'durationMs
 const TEXT_SCROLL_CUE =
   '[background:linear-gradient(var(--toast-bg)_30%,transparent)_center_top/100%_1rem_no-repeat_local,linear-gradient(to_top,var(--toast-bg)_30%,transparent)_center_bottom/100%_1rem_no-repeat_local,linear-gradient(color-mix(in_srgb,var(--toast-text)_40%,transparent),transparent)_center_top/100%_0.5rem_no-repeat_scroll,linear-gradient(to_top,color-mix(in_srgb,var(--toast-text)_40%,transparent),transparent)_center_bottom/100%_0.5rem_no-repeat_scroll]';
 
+/** One hand-back in progress: the keys it still waits for, what starts its timer once they are up, and whether focus has been taken meanwhile (then it will hand nothing, and holds no key). */
+type HandBackWait = { codes: Set<string>; run: () => void; taken: () => boolean };
+
 /**
- * What a press or a focused toast leaves waiting (a hand-back's timer and its wait for a key, the fallback for a toast removed with focus inside it) belongs to the region, not the module: it goes with the region (#4103).
+ * What a press or a focused toast leaves waiting (a hand-back's timer and its wait for a key, the fallback for a toast removed with focus inside it, the document listeners that swallow a held key's repeats)
+ * belongs to the region, not the module: it goes with the region (#4103).
  * A test's `cleanup()` unmounts the region but not a timer, and a timer left over moved focus in whatever ran next. A closed owner cancels what it is handed at once; React's development remount closes and reopens it
  * before anything is held.
  */
 class HandBacks {
   private cancels = new Set<() => void>();
   private open = true;
+  /** The keys held since a press on a toast's button: a window that loses focus leaves them held (`onBlur: 'keep'`). A key let go ends what waited for it. */
+  private keys = new HeldKeys({ onBlur: 'keep', onUp: (code) => this.keyUp(code) });
+  private waiting = new Set<HandBackWait>();
+  private keysCancel: (() => void) | null = null;
+  private pressKey: string | null = null;
+  private graceTimer: number | undefined;
+  /** Whether a keyboard dismissal is in progress or has just handed focus back: a fresh Enter or Space is consumed, so it presses neither what focus went to nor what the page does with the key (#4125). */
+  private grace = false;
   hold(cancel: () => void): void {
     if (this.open) this.cancels.add(cancel);
     else cancel();
@@ -82,12 +96,149 @@ class HandBacks {
   }
   close(): void {
     this.open = false;
+    window.clearTimeout(this.graceTimer);
+    this.grace = false;
+    this.waiting.clear();
     const all = [...this.cancels];
     this.cancels.clear();
     for (const cancel of all) cancel();
   }
   reopen(): void {
     this.open = true;
+  }
+  /**
+   * A key went down on a toast's button. Its repeats, and only its, must press nothing (they would press the button again, or what the press hands focus to) until it comes up (#4063).
+   */
+  keyDown(code: string, activating = false): void {
+    if (!this.open) return;
+    this.keys.hold(code);
+    if (activating) this.pressKey = code;
+    this.listen();
+  }
+  /** One set of document listeners for every key held at once and every hand-back in progress, ended when the last of them is over. */
+  private listen(): void {
+    if (this.keysCancel || !this.open) return;
+    const swallow = (event: KeyboardEvent) => {
+      const code = keyOf(event);
+      // A fresh Enter or Space from the moment a keyboard dismissal begins until a moment after it has handed focus back is not a press: it would press the control focus goes to (the next row's Remove) or run the page's
+      // own command (Space plays, Enter keeps a take). It is held, so its repeats are cancelled until its keyup, which (a button is clicked by Enter's keydown and by Space's keyup) a cancelled keydown never arms.
+      // Not a chord (Ctrl+Enter is a dialog's own), not a composition, and not a Space typed into a field (the space in the text).
+      if (
+        this.grace &&
+        !event.repeat &&
+        activates(event) &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.isComposing &&
+        !(event.code === 'Space' && takesTypedText(event.target))
+      ) {
+        // A code already held is a fresh press whose keyup was lost (the rule below): it is held again, with every hand-back that is not past it, which waits for the new press's keyup.
+        this.keys.hold(code);
+        for (const wait of this.waiting) if (!wait.taken()) wait.codes.add(code);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const own = this.keys.isHeld(code);
+      // A fresh press of a held code means its keyup was lost: it is let go, so its next repeats (an Enter held down in a field) are the field's own. A hand-back that was waiting for it is not let run under the new
+      // press: the next rule holds the code again for every hand-back whose focus is not taken, and a hand-back's timer waits for the keys then held (`waitsForKeys`).
+      if (own && !event.repeat) this.keys.release(code);
+      // An Enter or a Space that goes down while a hand-back is in progress (on <body>, where the press left focus) would press the control focus is handed to, by its repeats and its keyup: the hand-back waits for it
+      // too, and its repeats are cancelled. A hand-back whose focus has been taken (a field, a dialog: the key goes to what has focus) will hand nothing, so holds no key.
+      const live = [...this.waiting].filter((wait) => !wait.taken());
+      if (!event.repeat && live.length > 0 && activates(event)) {
+        this.keys.hold(code);
+        for (const wait of live) wait.codes.add(code);
+        return;
+      }
+      // Only the held key's repeats: another key's (a Backspace held in a field) are its own, even while a held key's keyup is lost.
+      this.keys.swallowRepeat(event);
+    };
+    // The window lost focus or the page was hidden: the keyup may never come, so the waits end and focus is handed back, but the keys stay held (`HeldKeys`).
+    const detach = this.keys.attach(swallow, () => this.endWaits());
+    const cancel = () => {
+      detach();
+      this.keysCancel = null;
+    };
+    this.keysCancel = cancel;
+    this.hold(cancel);
+  }
+  /**
+   * The key a press that has just been made is waiting for: the one that last activated a toast's button, if it is still held. Forgotten when the waits end (a window that lost focus), so a click that comes much
+   * later with no key (a screen reader's) does not wait for a keyup that has gone.
+   */
+  pressKeyHeld(): string | null {
+    const key = this.pressKey;
+    this.pressKey = null;
+    return key !== null && this.keys.isHeld(key) ? key : null;
+  }
+  /**
+   * A hand-back begins, from the press's key (`key`, if still held). `run` starts its timer, once, when the keys it waits for are up (at once when there are none); it is called again if a key goes down while that
+   * timer runs and comes up (`waitsForKeys` says whether the timer's end must wait). The listeners stay while it is in progress, so a key that goes down during the timer is seen. `stop` ends it.
+   */
+  beginHandBack(key: string | null, run: () => void, taken: () => boolean): { stop: () => void; waitsForKeys: () => boolean } {
+    const wait: HandBackWait = { codes: new Set(key === null ? [] : [key]), run, taken };
+    this.waiting.add(wait);
+    this.listen();
+    if (wait.codes.size === 0) run();
+    return {
+      stop: () => {
+        this.waiting.delete(wait);
+        this.endKeysIfIdle();
+      },
+      waitsForKeys: () => wait.codes.size > 0,
+    };
+  }
+  /**
+   * A keyboard dismissal begins: a fresh Enter, NumpadEnter or Space is consumed (`listen`) until `endGrace`, so a double press does not press what focus goes to (#4125). Not for ever: a dismissing key whose keyup never
+   * comes keeps the hand-back waiting, so the grace ends `KEY_LIVE_MS` after the dismissal at the latest (the time a key stays held with no repeat), and a fresh press is then the rule of a lost keyup.
+   */
+  startGrace(): void {
+    if (!this.open) return;
+    this.graceFor(KEY_LIVE_MS);
+  }
+  /** The dismissal has handed focus back (`handed`) or has nothing to hand: the grace runs `ACTION_FOCUS_MS` more, or ends now. */
+  endGrace(handed: boolean): void {
+    if (handed && this.open) this.graceFor(ACTION_FOCUS_MS);
+    else this.graceOver();
+  }
+  private graceFor(ms: number): void {
+    window.clearTimeout(this.graceTimer);
+    this.grace = true;
+    this.listen();
+    this.graceTimer = window.setTimeout(() => this.graceOver(), ms);
+  }
+  private graceOver(): void {
+    window.clearTimeout(this.graceTimer);
+    this.grace = false;
+    this.endKeysIfIdle();
+  }
+  /** A press with the pointer on a toast lets go of a held key that repeated and then went silent (its keyup was lost), see `HeldKeys.releaseLost`. */
+  endLost(): void {
+    this.keys.releaseLost();
+  }
+  /** A held key is up (let go): the hand-backs that waited for it start their timers once every key they waited for is up. */
+  private keyUp(code: string): void {
+    for (const wait of [...this.waiting]) {
+      if (wait.codes.delete(code) && wait.codes.size === 0) wait.run();
+    }
+    this.endKeysIfIdle();
+  }
+  private endWaits(): void {
+    this.pressKey = null;
+    for (const wait of [...this.waiting]) {
+      if (wait.codes.size === 0) continue;
+      wait.codes.clear();
+      wait.run();
+    }
+  }
+  private endKeysIfIdle(): void {
+    if (this.keys.size > 0 || this.waiting.size > 0 || this.grace) return;
+    const cancel = this.keysCancel;
+    if (!cancel) return;
+    this.release(cancel);
+    cancel();
   }
 }
 
@@ -103,11 +254,13 @@ function watchFocusTaken(): { taken: () => boolean; stop: () => void } {
 
 /**
  * Where focus goes when a toast hands it on: the control that had it before the toast took it, else the Dismiss of the toast now in the slot, else the page's <main> (the app's `#main-content`, the project picker's
- * too), the first of them that takes focus. When none does, or a dialog is open that they all lie behind, nothing is handed on and focus stays where it is, possibly <body> (see `settle`).
+ * too), the first of them that takes focus. A dialog that is open keeps what lies behind it: only a target inside it or among the toasts counts, so with an origin that is gone, `<main>` is left alone. When none takes focus,
+ * nothing is handed on and focus stays where it is, possibly <body>. Both ways a toast hands focus on, a press (`settle`) and a removal with focus inside it (the fallback), look here.
  */
-function focusCandidates(origin: HTMLElement | null): HTMLElement[] {
+function handBackTargets(origin: HTMLElement | null): HTMLElement[] {
+  const layer = openModalLayer();
   const found = [origin, document.querySelector<HTMLElement>('[data-toast-region] [aria-label="Dismiss message"]'), document.getElementById('main-content')];
-  return found.filter((el): el is HTMLElement => el !== null && el.isConnected);
+  return found.filter((el): el is HTMLElement => el !== null && el.isConnected && (!layer || layer.contains(el) || el.closest('[data-toast-region]') !== null));
 }
 
 /** Focuses the first candidate that takes it (a disabled or hidden one does not); false when none did. */
@@ -119,24 +272,6 @@ function focusFirst(candidates: HTMLElement[]): boolean {
   return false;
 }
 
-/**
- * A key pressed on a toast's button repeats while it is held, and the press may move focus (an Undo puts it on the control it restored): the repeats must press nothing, so every repeat of any key goes unheard until
- * a key comes up (#4063).
- */
-function swallowRepeatsUntilKeyUp(): void {
-  const swallow = (event: KeyboardEvent) => {
-    if (!event.repeat) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const stop = () => {
-    document.removeEventListener('keydown', swallow, true);
-    document.removeEventListener('keyup', stop, true);
-  };
-  document.addEventListener('keydown', swallow, true);
-  document.addEventListener('keyup', stop, true);
-}
-
 function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessage; dismiss: (id: number) => void; owner: HandBacks; more?: number }) {
   // A message of more than two lines is read by scrolling its text, which then needs the keyboard too: the text takes focus only while it overflows (#2793).
   const text = useRef<HTMLSpanElement>(null);
@@ -144,11 +279,46 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   useEffect(() => {
     const el = text.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
+    // Measured with the scrollbar's gutter out of the way: a box that scrolls loses the gutter's width to it, so its text wraps to one more line than it would without, and a box measured while it scrolls
+    // stays overflowing after the font it was first laid out in (a fallback, wider) has loaded (#4112). The gutter (`styles.css` keeps one on every auto-scrolling box, and it outlives `overflow: hidden`) is what
+    // matters; the overflow is switched off with it as a precaution (a browser that draws the gutter only for a scrolling box), and both are put back, even if the read throws.
+    const measure = () => {
+      const { overflowY, scrollbarGutter } = el.style;
+      // Toggling the gutter widens the box, which can clamp the scroll position: the narrator's place in the text is put back.
+      const top = el.scrollTop;
+      let overflows: boolean;
+      try {
+        el.style.overflowY = 'hidden';
+        el.style.scrollbarGutter = 'auto';
+        overflows = el.scrollHeight > el.clientHeight + 1;
+      } finally {
+        el.style.overflowY = overflowY;
+        el.style.scrollbarGutter = scrollbarGutter;
+        if (top !== 0) el.scrollTop = top;
+      }
+      // The text is a Tab stop only while it scrolls: if it had focus when it stops, focus goes to the toast's Dismiss, never to its action (the text owned the keys that page it, so the next Space the narrator
+      // presses would run an action they never chose), and never to <body> (focus is never left on <body>).
+      if (!overflows && document.activeElement === el)
+        el.closest<HTMLElement>('[data-tone]')?.querySelector<HTMLElement>('[aria-label="Dismiss message"]')?.focus();
+      setScrolls(overflows);
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
-    return () => watch.disconnect();
+    // A toast raised before the web font arrives is laid out in the fallback font; the text is measured again when the fonts have loaded.
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', measure);
+    let live = true;
+    // A rejected `ready` (it does not reject in a browser) leaves the listener and the observer to do the work.
+    fonts?.ready?.then(
+      () => live && measure(),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      fonts?.removeEventListener?.('loadingdone', measure);
+      watch.disconnect();
+    };
   }, [message.text]);
   const [leaving, setLeaving] = useState(false);
   const isError = message.tone === 'error';
@@ -161,18 +331,12 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   const hold = () => setHeld(hover.current || focused.current);
   // The second click of a double click (`detail` 2) is not a press: when the first click dismissed this toast's neighbour, the next toast took its place under the pointer and would take the second click (#4063).
   const tooSoon = (event: { detail: number }) => event.detail >= 2;
-  // A key held down on a toast's button repeats: the repeats must not press it again, nor press what focus is handed to (#4063).
-  const keyHeld = useRef(false);
-  useEffect(() => {
-    const up = () => (keyHeld.current = false);
-    window.addEventListener('keyup', up, true);
-    return () => window.removeEventListener('keyup', up, true);
-  }, []);
-  const onButtonKey = (event: { repeat: boolean; preventDefault: () => void }) => {
+  // A key held down repeats, and the repeats must not press the button again, nor press what focus is handed to (#4063). The owner knows which keys are held, and which one last activated a toast's button (Enter or
+  // Space): the hand-back after a press waits for that one to come up. Another key pressed on the button meanwhile (a Shift) is held and has its repeats cancelled, but is not what the press waits for.
+  const onButtonKey = (event: { repeat: boolean; code: string; key: string; preventDefault: () => void }) => {
     if (event.repeat) event.preventDefault();
     else {
-      keyHeld.current = true;
-      swallowRepeatsUntilKeyUp();
+      owner.keyDown(keyOf(event), activates(event));
     }
   };
   // A toast under a pointer that is not moving is not hovered, however it came there (it appeared under the button that raised it, another toast above it went, it came back after a
@@ -192,7 +356,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   }, [held, stays]);
   // The control that had focus before the toast took it: where focus goes back once the toast is gone and no other toast is to take it.
   const origin = useRef<HTMLElement | null>(null);
-  // A press (a click or a key on the toast's own buttons) hands focus on by itself (`settle`); a toast that goes any other way with focus inside it (the same message raised again, replacing it) hands it on here, so focus never falls to <body>.
+  // A press (a click or a key on the toast's own buttons) hands focus on by itself (`settle`); a toast that goes any other way with focus inside it (the same message raised again, replacing it) hands it on here the same way (`handBackTargets`), so focus does not fall to <body> unless a dialog keeps everything else behind it.
   const pressed = useRef(false);
   // Which of the toast's own buttons has focus (its action's label, or 'Dismiss message'): the toast that replaces this one in place has the same control, and focus stays on that.
   const focusedButton = useRef<string | null>(null);
@@ -211,46 +375,57 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
                 (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
               );
         if (same) same.focus();
-        else focusFirst(focusCandidates(origin.current));
+        else focusFirst(handBackTargets(origin.current));
       }, 0);
       const cancel = () => window.clearTimeout(timer);
       owner.hold(cancel);
     },
     [owner],
   );
-  const settle = (always: boolean) => {
-    // Where focus goes, looked up when it is handed over: where it was before the toast took it, else the Dismiss of the toast that has taken the slot by then, else <main>
-    // (an origin that is gone, a dialog that closed). Not into the page behind an open dialog: <main> there is left alone.
-    const resolve = () => focusCandidates(origin.current);
+  // `act` is the press's action, run once the watch for focus moving is up, so focus the action moves itself is seen by it.
+  const settle = (always: boolean, act?: () => void) => {
     pressed.current = true;
-    dismiss(id);
     // Focus that something took since the press (a dialog or menu opened, a field was reached, even if it has closed since) is theirs: nothing is handed back (#4103).
     const focus = watchFocusTaken();
+    try {
+      act?.();
+    } catch (error) {
+      // An action that throws leaves no watch behind (the toast stays, as when it threw before the watch existed).
+      focus.stop();
+      throw error;
+    }
+    dismiss(id);
+    // A dismissal's focus is handed at once, so an Enter or Space pressed again meanwhile would press what has it: they are consumed from now until a moment after (`HandBacks.startGrace`).
+    if (always) owner.startGrace();
     let timer: number | undefined;
     const cancel = () => {
       window.clearTimeout(timer);
-      window.removeEventListener('keyup', start, true);
+      wait.stop();
       focus.stop();
       owner.release(cancel);
     };
     // Only focus that is on nothing is handed back: an action that opened a dialog or moved focus keeps what it did.
     const hand = () => {
+      // A key that went down while the timer ran is waited for as the press's own key was: its keyup starts the timer again.
+      if (wait.waitsForKeys()) return;
       const active = document.activeElement;
       const taken = focus.taken();
       cancel();
-      if (taken) return;
-      // A dialog is open: a target outside it (the page's <main>, once the origin is gone) lies behind it. Only something inside the dialog or among the toasts takes focus.
-      const layer = openModalLayer();
-      const candidates = resolve().filter((target) => !layer || layer.contains(target) || target.closest('[data-toast-region]'));
-      if (always || !active || active === document.body || !active.isConnected) focusFirst(candidates);
+      if (taken) {
+        if (always) owner.endGrace(false);
+        return;
+      }
+      // Looked up when it is handed over: the Dismiss of the toast that has taken the slot by then, <main> once the origin is gone, none of them behind an open dialog.
+      const handed = (always || !active || active === document.body || !active.isConnected) && focusFirst(handBackTargets(origin.current));
+      if (always) owner.endGrace(handed);
     };
-    function start() {
-      window.removeEventListener('keyup', start, true);
+    const start = () => {
+      window.clearTimeout(timer);
       timer = window.setTimeout(hand, always ? 0 : ACTION_FOCUS_MS);
-    }
-    // A key still held down would repeat on whatever gets focus: wait for it to come up (main's behaviour, unchanged: a keyup that never comes is #4125).
-    if (keyHeld.current) window.addEventListener('keyup', start, true);
-    else start();
+    };
+    // The key that pressed, still held down, would repeat on whatever gets focus: wait for that key (not another) to come up. The wait ends too when the window loses focus or the page is hidden (`HandBacks`),
+    // where its keyup may never come.
+    const wait = owner.beginHandBack(owner.pressKeyHeld(), start, () => focus.taken());
     owner.hold(cancel);
   };
   useEffect(() => {
@@ -270,6 +445,8 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
     <div
       data-tone={message.tone}
       onPointerMove={pointerOn}
+      // A press with the pointer gives up on a held key whose keyup never came: its repeats are let through and any hand-back waiting for it goes ahead.
+      onPointerDown={() => owner.endLost()}
       onPointerLeave={() => ((hover.current = false), hold())}
       onFocus={(event) => {
         focused.current = true;
@@ -316,7 +493,10 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       <span
         ref={text}
         data-toast-text
-        dir="auto"
+        // The app's own sentences are English: `dir="auto"` took the direction of the first strong character, so a sentence that began with a right-to-left chapter or track name ("<Arabic> is linked
+        // to its track. Press Record…") turned the whole line around and sent the full stop to the start (#4113). `textDirection` reads it left to right when the app's own words outnumber (or equal)
+        // the right-to-left ones, outside the names the builders isolate, and leaves `auto` to a message that is mostly right to left (#2957).
+        dir={textDirection(message.text)}
         tabIndex={scrolls ? 0 : undefined}
         // The attribute is always set: the text keeps the keys that scroll it, so the page's shortcuts (Space starts a recording in the Booth) never fire from it (src/input/targets.ts). Only while the
         // text overflows is it a scroller (which Chromium makes a tab stop): a message that fits, even by a sub-pixel, is plain text and no tab stop.
@@ -344,9 +524,11 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
             const button = event.currentTarget;
             // Focus is handed back only when a key pressed the button (`detail` 0): a mouse press hands it nowhere, so focus the app moved is never a hold on a toast the narrator did not reach for (#4063).
             const had = event.detail === 0 && button.contains(document.activeElement);
-            message.action!.onAction();
-            if (had) settle(false);
-            else dismiss(id);
+            if (had) settle(false, () => message.action!.onAction());
+            else {
+              message.action!.onAction();
+              dismiss(id);
+            }
           }}
         >
           {message.action.label}
@@ -394,7 +576,7 @@ export function useToastsClearOfModal(active: boolean): void {
 function keepFocusInDialog(): void {
   // Only where the rule applies: in a taller window the room does not change with the toast, and a resize must not move a narrator's place in a long dialog.
   if (window.innerHeight > 400) return;
-  const popup = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].pop();
+  const popup = openModalLayer();
   const focused = document.activeElement;
   if (!popup || !(focused instanceof HTMLElement) || focused === popup || !popup.contains(focused)) return;
   for (let scroller = focused.parentElement; scroller && scroller !== popup; scroller = scroller.parentElement) {
@@ -520,8 +702,6 @@ export function routeTabAcrossToasts(event: { key: string; shiftKey: boolean; pr
   } else if (!event.shiftKey && (inside.length === 0 || active === inside[inside.length - 1])) go(toasts[0]);
   else if (event.shiftKey && (inside.length === 0 || active === inside[0] || active === popup)) go(toasts[toasts.length - 1]);
 }
-/** The dialog a toast's Tab wraps into: the newest one open. */
-const topModal = (): HTMLElement | null => [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].pop() ?? null;
 
 // The messages the app shows, in the order they were raised; the first shows. Neither region is atomic: a new message is read on its own, not every message again. Two live regions that are always mounted, so a screen reader hears a message that arrives
 // later: errors interrupt (alert), everything else waits its turn (status). Base UI hides everything outside an open dialog from
@@ -552,7 +732,7 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
     <div
       ref={region}
       data-toast-region
-      onKeyDown={(event) => routeTabAcrossToasts(event, topModal())}
+      onKeyDown={(event) => routeTabAcrossToasts(event, openModalLayer())}
       // While a modal is open, a press on a toast's plain text would take focus from the dialog's control to <body> (the toast is outside the dialog); a press on
       // the toast's own button or link is the browser's.
       onMouseDown={(event) => {

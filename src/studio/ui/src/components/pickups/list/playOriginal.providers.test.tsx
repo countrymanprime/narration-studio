@@ -129,7 +129,9 @@ const flush = () =>
     await vi.advanceTimersByTimeAsync(0);
   });
 
+let toast: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined) as unknown as ReturnType<typeof vi.fn>;
   dawPlayOwner.forget();
   vi.useFakeTimers();
   audio = new FakeAudio();
@@ -318,7 +320,22 @@ describe('a-daw-that-can-play-plays-the-original', () => {
       answer(ok);
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(refused).toContain(sentence);
+    expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error' });
+  });
+  // #4117: Pickups' Stop is bounded like a play: a stop the DAW never answers says where to stop it.
+  it('says where to stop it when the DAW does not answer the stop', async () => {
+    transport = vi.fn((action: string) => (action === 'stop' ? new Promise<DawResult>(() => {}) : Promise.resolve(ok)));
+    const { result } = await mountRead(DAW_SETUPS.reaper);
+    await act(async () => {
+      await result.current.play(pickup(15));
+    });
+    await act(async () => {
+      await result.current.play(pickup(15));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    });
+    expect(toast).toHaveBeenCalledWith('REAPER did not answer in time. Stop it in REAPER.', { tone: 'error' });
   });
   it('says a clip that failed once, however often the page draws again', async () => {
     const { result, rerender } = await mountRead(DAW_SETUPS['reaper-off']);
@@ -530,6 +547,28 @@ describe('the-app-plays-when-the-daw-cannot', () => {
 });
 
 describe('a-recording-daw-keeps-the-room-quiet', () => {
+  // #4117: the refusal carries its code, so the app stays quiet whatever the project-state read answers (idle, failing or never answering).
+  it.each([
+    ['idle', async () => ({ savedAt: null, unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 })],
+    ['failing', () => Promise.reject(new Error('read failed'))],
+    ['never answering', () => new Promise<never>(() => {})],
+  ])('a playRange refused with the recording code plays nothing when the project-state read is %s', async (_name, projectState) => {
+    transport = vi.fn(async () => ({
+      ...ok,
+      ok: false,
+      message: 'REAPER is recording. Stop recording first.',
+      refused: 'REAPER is recording. Stop recording first.',
+      code: 'recording' as const,
+    }));
+    const { result } = await mountRead(DAW_SETUPS.reaper, { projectState });
+    await act(async () => {
+      void result.current.play(pickup(15));
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS * 2);
+    });
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(refused.join(' ')).toMatch(/REAPER is recording/);
+  });
   it('plays nothing, in the DAW or the app, and says why', async () => {
     transport = vi.fn(async () => ({ ...ok, ok: false, message: 'REAPER is recording. Stop recording first.', refused: 'REAPER is recording.' }));
     const { result } = await mountRead(DAW_SETUPS.reaper, {

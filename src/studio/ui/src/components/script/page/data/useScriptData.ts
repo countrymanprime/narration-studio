@@ -4,6 +4,7 @@
 // the host's sentence in a toast and nothing is journalled. No other file of the page names a port.
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { isolatedIfRtl } from '../../../../visibleText';
 import type { ManuscriptChapter, ManuscriptParagraph, ManuscriptSearchResult } from '../../../../api/contracts/manuscript';
 import type { DictionaryLookupResult } from '../../../../api/contracts/dictionary';
 import type { Mark, Marks, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';
@@ -79,13 +80,16 @@ function useScriptHost(): ScriptHost {
         scriptPrep,
         storyBible,
         system,
+        generation: store ? () => store.generation() : undefined,
         pronunciation: { subscribe: subscribePronunciationChanged },
       }),
       view: createScriptView(),
     };
     hosts.set(marks, created);
     return created;
-  }, [manuscript, readChapters, followChapters, marks, scriptPrep, storyBible, system]);
+  }, [manuscript, readChapters, followChapters, marks, scriptPrep, storyBible, system, store]);
+  // A project switch made while no Script page was mounted left the old project's answers in the cache: they are dropped before this page reads (#4091).
+  host.data.syncProject();
   useEffect(() => host.data.start(), [host]);
   return host;
 }
@@ -401,7 +405,9 @@ export function useScriptCommands() {
         const done = said(await commands.addMark(env, range, type, text));
         if (!done) return null;
         const kind = data.getState().marks?.value?.types.find((row) => row.key === type);
-        overlay.toast(kind?.asks ? 'Note saved. Track the reply in the Notes tab.' : `Marked “${range.quote}” as ${kind?.name ?? type}.`);
+        overlay.toast(
+          kind?.asks ? 'Note saved. Track the reply in the Notes tab.' : `Marked “${isolatedIfRtl(range.quote)}” as ${isolatedIfRtl(kind?.name ?? type)}.`,
+        );
         return done.value;
       },
       removeMark: async (id: string) => said(await commands.removeMark(env, id)) !== null,
@@ -480,7 +486,9 @@ export function useScriptCommands() {
         const name = text.trim();
         const entry = data.getState().entries?.value?.find((row) => row.id === done.value);
         overlay.toast(
-          done.created ? `Added “${name}” to the Story Bible as ${category.toLowerCase()}.` : `Linked “${name}” to ${entry?.canonical_name ?? name}.`,
+          done.created
+            ? `Added “${isolatedIfRtl(name)}” to the Story Bible as ${category.toLowerCase()}.`
+            : `Linked “${isolatedIfRtl(name)}” to ${isolatedIfRtl(entry?.canonical_name ?? name)}.`,
         );
         return done.value;
       },

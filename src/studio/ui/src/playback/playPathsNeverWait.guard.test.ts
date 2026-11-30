@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 // Class guard for #4076 (owner rule on #4043, "no excuse for it to not be able to play the audio if it has [the track and timestamp]"): no play path
@@ -61,4 +62,107 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
       else expect(text).toMatch(/\bdeadlineMs:\s*PLAY_DEADLINE_MS\b/);
     },
   );
+
+  // #4124: for every pair of play paths on one page, starting one stops the other. The editing page's pair is the script and a take: each is handed the
+  // other's stop. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
+  // The Editing page's play paths and how they stop each other. Wired both ways: script <-> take (`stopChapter` / `stopTake` in EditingBody). One way only
+  // (a voice sample starting stops the others, `onSampleStart`: the script's `halt` and every `useRangePlayer`, so a take's app audio): a sample does not stop a
+  // take that plays in the DAW, and the script's or a take's Play does not stop a sample or the Effects tab's Compare. Those pairs are not covered here (#4139).
+  it.each([
+    ['components/editing/bar/useScriptPlayback.ts', /onSampleStart\(halt\)/],
+    ['components/engine/useRangePlayer.ts', /onSampleStart\(stop\)/],
+    ['components/editing/takes/useTakeAudition.ts', /stopChapter:\s*quiet|quiet\(\)|stopChapter\(\)/],
+  ])('%s is one end of a pair of play paths on its page (script <-> take both ways; samples one way, #4139)', (file, wired) => {
+    expect(all.find((s) => s.file === file)!.text).toMatch(wired);
+  });
+  it("the editing page hands the script and a take each other's stop", () => {
+    const text = all.find((s) => s.file === 'components/editing/page/EditingBody.tsx')!.text;
+    expect(text).toMatch(/stopChapter:\s*playback\.stop/);
+    expect(text).toMatch(/stopTake:\s*\(\)\s*=>\s*auditionRef\.current\?\.stop\(\)/);
+    expect(text).toMatch(/auditionRef\.current\s*=\s*audition/);
+  });
+  it.each(['components/primitives/IconButton.tsx'])('%s ignores a repeated Enter or Space keydown', (file) => {
+    expect(all.find((s) => s.file === file)!.text).toMatch(/\bignoreKeyRepeat\(event\)/);
+  });
+  // A `Button` (or native `button`) with an `onClick` whose element draws a play, stop or pause icon, or says Play, Stop, Hear, Preview, Compare or A then B,
+  // passes `ignoreKeyRepeat` as its `onKeyDown`: a held Enter would otherwise press it again with every repeat (`IconButton` does it itself). The walk reads every
+  // component's JSX by label and icon, so a play control with an unusual label, or a label held in a variable, is not seen (named in the PR). A dialog's own
+  // buttons keep `holdEnter`'s rule (none of them says Play).
+  it('every Button that plays passes ignoreKeyRepeat', () => {
+    const PLAYS = /name="(play|stop|pause)"|\bfa(Play|Stop|Pause)\b|\b(Play|Hear|Preview|Compare|A then B)\b|Stop (voice|hearing|take|preview)|'Stop'|'Play'/;
+    const missing: string[] = [];
+    for (const { file, text } of all) {
+      if (!file.endsWith('.tsx')) continue;
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const visit = (node: ts.Node): void => {
+        const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+        if (opening && ['Button', 'button'].includes(opening.tagName.getText())) {
+          const attr = (name: string) => opening.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText() === name);
+          if (attr('onClick') && PLAYS.test(node.getText()) && !attr('onKeyDown')?.getText().includes('ignoreKeyRepeat')) {
+            missing.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  // `repeats` lets a held key press an `IconButton` again with every repeat (stepping, zooming, scrolling): a control that plays, stops or pauses never takes it.
+  it('no IconButton that plays carries repeats', () => {
+    const PLAYS = /action="(play|stop|pause)"|\b(Play|Hear|Preview|Compare|A then B)\b/;
+    const found: string[] = [];
+    for (const { file, text } of all) {
+      if (!file.endsWith('.tsx')) continue;
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const visit = (node: ts.Node): void => {
+        const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+        if (
+          opening &&
+          opening.tagName.getText() === 'IconButton' &&
+          opening.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText() === 'repeats')
+        ) {
+          if (PLAYS.test(opening.getText())) found.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    expect(found).toEqual([]);
+  });
+
+  // #4117: a DAW that refuses a play because it records is final: the app stays quiet too, whatever the project-state read says. Each caller sets `final` from the
+  // refusal's code (`final = result.code === 'recording'`; Hear it reads its findings reason; the script's hook keeps the code and the playback hook reads it).
+  it.each([
+    ['components/editing/bar/useScriptPlayback.ts', /final = remoteRef\.current\?\.refusedForRecording\(\) === true/],
+    ['components/editing/follow/useDawTransportSync.ts', /recordingRefusal\.current = !result\.ok && result\.code === 'recording'/],
+    ['components/editing/takes/useTakeAudition.ts', /final = result\.code === 'recording'/],
+    ['components/pickups/list/usePlayOriginal.ts', /final = result\.code === 'recording'/],
+    ['components/proof/inspector/HearIt.tsx', /answer\.reason === 'recording'\) return \{ played: false, why: [^}]*final: true/],
+  ])('%s sets final from the recording refusal', (file, sets) => {
+    expect(all.find((s) => s.file === file)!.text).toMatch(sets);
+  });
+
+  // #4127: a path that falls back to the app after its DAW ask failed must not leave what the DAW was playing for that page running beside it. The shared
+  // owner stops the older settled play when a newer press is refused (`dawPlayOwner.test.ts`), so every path must hand it that stop when it settles.
+  it.each(CALLERS)('%s settles its play with the stop that ends it (so a refused newer play stops it before the app plays)', (file) => {
+    const text =
+      file === 'components/editing/bar/useScriptPlayback.ts'
+        ? all.find((s) => s.file === 'components/editing/follow/useDawTransportSync.ts')!.text
+        : all.find((s) => s.file === file)!.text;
+    const settles = [...text.matchAll(/PlayOwner\.settle\(([^)]*(?:\([^)]*\)[^)]*)*)\)/g)];
+    expect(settles.length).toBeGreaterThan(0);
+    for (const m of settles) expect(m[1]).toMatch(/,\s*\S/);
+  });
+
+  // One tone for a stop that failed (#4117): every surface says it through `stopFailedToast`, an error toast (the narrator must stop the DAW by hand).
+  it.each([
+    'components/proof/inspector/HearIt.tsx',
+    'components/editing/takes/useTakeAudition.ts',
+    'components/editing/follow/useDawTransportSync.ts',
+    'components/pickups/list/usePlayOriginal.ts',
+  ])('%s says a failed stop with stopFailedToast', (file) => {
+    expect(all.find((s) => s.file === file)!.text).toMatch(/stopAndSay\([^;]*\bstopFailedToast\b/s);
+  });
 });

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { racePackages } from './ci/coverage-gate.mjs';
 
 const mode = process.argv[2] ?? 'check';
 const root = process.cwd();
@@ -191,6 +192,10 @@ if (mode === 'go-lint') {
   if (process.platform !== 'win32') checkBindingsFresh(dir);
   // golangci-lint v2 (config: <dir>/.golangci.yml): errcheck, govet, staticcheck, unused, ineffassign and gosec.
   run('golangci-lint', ['run', './...'], { cwd: join(root, dir) });
+  // A package with a `//go:build !race` or `race` test file builds differently under -race: a helper only a `!race` test uses is dead
+  // code there. The same linters run once more with the race tag on those packages (scripts/ci/coverage-gate.mjs racePackages).
+  const raceTagged = racePackages(join(root, dir));
+  if (raceTagged.length) run('golangci-lint', ['run', '--build-tags', 'race', ...raceTagged], { cwd: join(root, dir) });
   // gVisor's checklocks: a field annotated `// +checklocks:mu` is only touched with mu held, and a field that is
   // always used under a lock but has no annotation is reported too, so a new guarded field gets one. Product code
   // only (-test=false): tests set seams on a Host no goroutine can see yet, and the race detector covers them.

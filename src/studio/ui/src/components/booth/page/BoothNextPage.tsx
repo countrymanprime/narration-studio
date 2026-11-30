@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -82,6 +83,7 @@ import { useBoothData, type BoothSource } from './useBoothData';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
+import { openingChapter } from '../openingChapter';
 import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
 import { useChapterResume } from './useChapterResume';
@@ -163,14 +165,17 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const [pickAt, setPickAt] = useState<string | null>(null);
   // What the page shows; it follows the address unless a take runs, when the session asks first (`BoothSession`).
   const [shown, setShown] = useState(asked);
-  const data = useBoothData(shown);
+  // True from the first commit of a session: until then the page reads what the address says, so a chapter chosen at open (the kept one, the DAW's) is the first one
+  // read, never the first chapter of the book drawn for a moment before `shown` catches up with the address.
+  const sessionUp = useRef(false);
+  // The chapter the narrator left the Booth on (browser storage, so it survives an app restart). Read once, when the Booth opens.
+  const [kept] = useState<LastPlace | null>(() => (projectFolder ? loadLastPlace(projectFolder) : null));
+  const data = useBoothData(sessionUp.current ? shown : asked, kept);
   // The Booth opens on the chapter the DAW is on when the address names none, and moves the DAW to the chapter the address names.
   const openedByAddress = useRef(asked !== null);
   // The chapters the Booth opened on by itself (the one it opened on with no address, the one it followed the DAW to): the DAW is already there, so
   // it is not moved. A chapter the narrator goes to is moved to (BoothSession is keyed by the chapter), and one left stops being exempt, so going
   // back to it moves the DAW.
-  // The chapter the narrator left the Booth on (browser storage, so it survives an app restart). Read once, when the Booth opens.
-  const [kept] = useState<LastPlace | null>(() => (projectFolder ? loadLastPlace(projectFolder) : null));
   const selfOpened = useRef(new Set<string>());
   const firstChapter = useRef(false);
   const shownChapter = data.source?.chapter.id ?? '';
@@ -194,8 +199,10 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const [returning, setReturning] = useState<LastPlace | null>(null);
   // A reload (or a link naming the chapter with no line) keeps the chapter in the address: the place kept for that chapter is still where it opens.
   const [reloaded, setReloaded] = useState<LastPlace | null>(() => (asked && !asked.from && kept?.chapterId === asked.chapter ? kept : null));
-  // Known once the chapters are read: the kept place, when its chapter is still in the book. Until then the Booth cannot say, and holds its save.
-  const planned = asked === null && kept && chapterIds?.includes(kept.chapterId) ? kept : null;
+  // The one order for the chapter to open on (`openingChapter`, the Companion's too): a running session, then the kept place, then the DAW's chapter, then the
+  // last read. Known once the chapters are read; until then the Booth cannot say, and holds its save.
+  const opening = openingChapter({ asked: asked?.chapter ?? null, host: data.host, kept, chapters: data.chapters, lastRead: data.lastRead, daw: 'unasked' });
+  const planned = asked === null && opening !== 'ask-daw' && opening.by === 'kept' ? kept : null;
   const undecided = asked === null && kept !== null && chapterIds === undefined;
   useEffect(() => {
     if (!planned) return;
@@ -203,9 +210,9 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     setParams(new URLSearchParams(boothQuery({ chapter: planned.chapterId }, pickupIds).slice(1)), { replace: true });
   }, [planned, pickupIds, setParams]);
   const goingBackTo = returning ?? reloaded ?? planned ?? (undecided ? kept : null);
-  useFollowDawOnOpen({
-    // A kept place wins over the DAW's chapter: the DAW is not asked where it is, it is taken to the kept chapter.
-    enabled: asked === null && planned === null,
+  const followingDaw = useFollowDawOnOpen({
+    // Asked only when the order reaches the DAW: a running session or a kept place before it means the DAW is not asked where it is.
+    enabled: opening === 'ask-daw',
     chapterIds,
     busy: () => takeBusy.current,
     onChapter: (chapterId) => {
@@ -216,8 +223,12 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   // With nothing to read there is no session, so no take to protect: the page follows the address (the panel's way back changes it).
   const nothingToRead = !data.source;
   useEffect(() => {
-    if (nothingToRead) setShown(asked);
+    if (nothingToRead || !sessionUp.current) setShown(asked);
   }, [nothingToRead, asked]);
+  const holding = followingDaw || (asked === null && planned !== null);
+  useEffect(() => {
+    if (data.source && !holding) sessionUp.current = true;
+  }, [data.source, holding]);
   const measurements = usePort('measurements');
   // A chapter is changed in the address (replacing it, so Back leaves the Booth rather than stepping through chapters).
   const choose = useCallback(
@@ -242,6 +253,13 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
       <BoothMessage title="This manuscript has no chapters to read">
         The Booth reads narration chapters. Import a manuscript with at least one narration chapter first.
       </BoothMessage>
+    );
+  // Nothing asked, nothing kept and the DAW's first answer not in: no chapter is drawn yet, so the narrator never sees one the Booth then leaves.
+  if (holding)
+    return (
+      <BoothExit onExit={leave}>
+        <BoothSkeleton status="Opening your chapter…" />
+      </BoothExit>
     );
   if (!source) {
     // Still reading the chapters (or the credits): the page's frame, drawn as blocks. A failed read is the alert above, never this.
@@ -816,7 +834,7 @@ function BoothSession({
           ? 'No microphone found. Plug one in, then press Record again.'
           : 'Choose the microphone in Record options, then press Record.'
         : listening.origin === 'chosen' && !listening.micNames.includes(listening.device)
-          ? `${listening.device} was not found. Choose another microphone in Record options, then press Record.`
+          ? `${isolatedIfRtl(listening.device)} was not found. Choose another microphone in Record options, then press Record.`
           : null;
 
   return (

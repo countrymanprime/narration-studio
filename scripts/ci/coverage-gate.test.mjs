@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -27,6 +27,12 @@ import {
   report,
   packageFolder,
   raceScope,
+  goCommands,
+  goTestPlan,
+  goTestRuns,
+  racePackages,
+  raceSkippedRuns,
+  raceSkippedTests,
   splitRacePackages,
   touchedPackages,
   TARGET,
@@ -476,4 +482,139 @@ test('no Go test reads a file under docs/ that the race scope treats as Go-free'
       assert.equal(touchedPackages(FOLDERS, ['src/app/internal/a/a.go', probe]), null, `a Go test reads ${read}, which the race scope treats as Go-free: take it out of GO_FREE in coverage-gate.mjs`);
     }
   }
+});
+
+test('raceSkippedTests names the tests of the files that start with the !race build line, and no other', () => {
+  const files = {
+    'a_test.go': 'package p\n\nfunc TestRaced(t *testing.T) {}\n',
+    'slow_test.go': '//go:build !race\n\npackage p\n\nfunc TestSlowOne(t *testing.T) {}\nfunc TestSlowTwo(t *testing.T) {}\nfunc helper() {}\n',
+    'race_off_test.go': '//go:build !race\n\npackage p\n\nconst raceSlowdown = 1\n',
+    'race_on_test.go': '//go:build race\n\npackage p\n\nfunc TestOnlyRaced(t *testing.T) {}\n',
+    'helper.go': '//go:build !race\n\npackage p\n\nfunc TestNotInATestFile(t *testing.T) {}\n',
+    'main_test.go': '//go:build !race\n\npackage p\n\nfunc TestMain(m *testing.M) {}\n',
+  };
+  const names = raceSkippedTests('dir', () => Object.keys(files), (path) => files[path.replace(/^dir[\\/]/, '')]);
+  assert.deepEqual(names, ['TestSlowOne', 'TestSlowTwo']);
+});
+
+test('the tests this repository keeps out of a raced run are the ones named in the Go tree today', () => {
+  const folder = fileURLToPath(new URL('../../src/studio/desktop/internal/guide', import.meta.url));
+  assert.deepEqual(raceSkippedTests(folder), ['TestBuildMatchesTheSidecar', 'TestCaseFoldingMatchesTheSidecarForEveryCasedCharacter']);
+});
+
+test('the extra plain run of the !race tests happens once for each raced package and for no other', () => {
+  const groups = groupPackages(layout, MODULE);
+  const folders = { 'src/app/internal/a': ['a_slow_test.go'], 'src/app/internal/b': ['b_test.go'], 'src/app': ['root_test.go'] };
+  const files = { 'a_slow_test.go': '//go:build !race\n\npackage a\n\nfunc TestSlow(tt *testing.T) {}\n', 'b_test.go': 'package b\n\nfunc TestB(t *testing.T) {}\n', 'root_test.go': 'package app\n' };
+  const list = (dir) => folders[dir];
+  const read = (path) => files[path.split(/[\\/]/).pop()];
+  const runs = (raced, extra = ['-race']) => raceSkippedRuns(raced, 'src/app', MODULE, extra, list, read);
+  const slow = `${MODULE}/internal/a`;
+  assert.deepEqual(runs(raceScope(groups, ['race', 'plain'], null).raced).map((r) => r.pkg), [slow], 'main-health: a raced package with a !race file runs it once');
+  assert.deepEqual(runs(raceScope(groups, ['race', 'plain'], new Set()).raced), [], 'a pull request that leaves it untouched ran the whole package plain already');
+  assert.deepEqual(runs(raceScope(groups, ['race', 'plain'], new Set([slow])).raced).map((r) => r.pkg), [slow], 'a pull request that touches it');
+  assert.deepEqual(runs(raceScope(groups, ['root'], null).raced), [], 'the root job holds only the root package');
+  for (const profile of [['-race', '-coverprofile=c.out'], ['-race', '-coverprofile', 'c.out'], ['-race', '--coverprofile=c.out'], ['-race', '-test.coverprofile=c.out'], ['-race', '--coverprofile', 'c.out'], ['-race', '-test.coverprofile', 'c.out']]) {
+    assert.deepEqual(runs([slow], profile).map((r) => r.args), [['-run', '^(TestSlow)$', slow]], `${profile.join(' ')}: the caller's profile is the raced run's, so the extra pass drops the flag and keeps the tests`);
+  }
+  const [run] = runs([slow], ['-race', '-timeout=20m']);
+  assert.deepEqual(run.args, ['-timeout=20m', '-run', '^(TestSlow)$', slow], 'no -race and no -cover, one anchored -run');
+  assert.deepEqual(run.names, ['TestSlow'], 'a test whose parameter is not named t is found');
+  for (const narrowed of [['-race', '-run', 'TestX'], ['-race', '-run=TestX'], ['-race', '-skip', 'TestX'], ['-race', '-list', '.'], ['-race', '--run', 'TestX'], ['-race', '--skip=TestX'], ['-race', '-test.run=TestX'], ['-race', '-test.skip', 'TestX'], ['-race', '-test.list=.']]) {
+    assert.deepEqual(runs([slow], narrowed), [], `${narrowed.join(' ')}: the extra pass would override the caller's own narrowing`);
+  }
+});
+
+test('every Go test file that mentions race in its build line is one the gate understands', () => {
+  const root = fileURLToPath(new URL('../../src/studio/desktop', import.meta.url));
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      if (entry.isDirectory()) walk(join(dir, entry.name));
+      else if (entry.name.endsWith('_test.go')) files.push(join(dir, entry.name));
+    }
+  };
+  walk(root);
+  assert.ok(files.length > 100, 'found the Go tests');
+  const found = [];
+  for (const file of files) {
+    const lines = readFileSync(file, 'utf8').split('\n');
+    const packageLine = lines.findIndex((line) => line.startsWith('package '));
+    assert.ok(packageLine >= 0, `${file}: has a package clause`);
+    const header = lines.slice(0, packageLine);
+    const build = header.map((line, index) => ({ line, index })).filter((entry) => /^\/\/go:build\b/.test(entry.line) && /\brace\b/.test(entry.line));
+    if (build.length === 0) continue;
+    found.push(file);
+    // A constraint the gate does not parse (a compound one, one after a comment, a second one) would leave a Test out of the raced run
+    // and out of the extra pass, with nothing reporting it.
+    assert.equal(build.length, 1, `${file}: one //go:build line`);
+    assert.ok(build[0].index === 0 && /^\/\/go:build (!race|race)\s*$/.test(build[0].line), `${file}: a race constraint is the first line and exactly //go:build race or //go:build !race (coverage-gate.mjs raceSkippedTests)`);
+    if (!build[0].line.includes('!race')) {
+      assert.equal([...lines.join('\n').matchAll(/^func Test\w*\(/gm)].length, 0, `${file}: a //go:build race file holds no Test (it would run nowhere in a package that runs plain)`);
+    }
+    if (build[0].line.includes('!race')) {
+      const tests = [...lines.join('\n').matchAll(/^func (Test\w+)\(/gm)].map((match) => match[1]);
+      assert.deepEqual(raceSkippedTests(dirname(file), () => [file.split(/[\\/]/).pop()]).sort(), tests.sort(), `${file}: every Test is found (a TestMain or a signature other than func TestX(t *testing.T) is not supported in a !race file)`);
+    }
+  }
+  assert.ok(found.length >= 2, 'found the race files that exist today');
+});
+
+// projectRoot is the real module folder: the gate checks its go.mod exists, and `node --test` runs from the repository root.
+test('goTestRuns hands the raced packages to the extra pass: the same ones the race scope picks, none without -race', () => {
+  const files = {
+    '/m/a/a.go': 'package a\nimport "sync"\nvar _ sync.Mutex\n',
+    '/m/a/a_test.go': 'package a\n',
+    '/m/b/b.go': 'package b\n',
+  };
+  const listed = [
+    { ImportPath: `${MODULE}/a`, Dir: '/m/a', GoFiles: ['a.go'], TestGoFiles: ['a_test.go'], Imports: ['sync'] },
+    { ImportPath: `${MODULE}/b`, Dir: '/m/b', GoFiles: ['b.go'] },
+  ];
+  const io = { list: () => listed, read: (path) => files[path.replaceAll('\\', '/')] ?? '' };
+  assert.deepEqual(goTestRuns('src/studio/desktop', MODULE, ['-race'], undefined, null, io).raced, [`${MODULE}/a`], 'main-health: the package with a mutex is raced and handed on');
+  assert.deepEqual(goTestRuns('src/studio/desktop', MODULE, ['-race'], undefined, ['docs/guides/x.md'], io).raced, [], 'a pull request that touches no Go package runs every package plain, so nothing is handed on');
+  assert.deepEqual(goTestRuns('src/studio/desktop', MODULE, ['-race'], undefined, ['src/studio/desktop/a/a.go'], io).raced, [`${MODULE}/a`], 'a pull request that touches it');
+  assert.deepEqual(goTestRuns('src/studio/desktop', MODULE, [], undefined, null, io).raced, [], 'no -race: ./... runs plain');
+});
+
+test('racePackages lists the packages whose test files carry a race build line, by module-relative path', () => {
+  const tree = {
+    m: [{ name: 'internal', dir: true }, { name: 'root_test.go' }],
+    'm/internal': [{ name: 'guide', dir: true }, { name: 'plain', dir: true }, { name: 'raceonly', dir: true }, { name: 'node_modules', dir: true }],
+    'm/internal/raceonly': [{ name: 'r_test.go' }],
+    'm/internal/guide': [{ name: 'slow_test.go' }, { name: 'a_test.go' }],
+    'm/internal/plain': [{ name: 'p_test.go' }],
+    'm/internal/node_modules': [{ name: 'x_test.go' }],
+  };
+  const text = { 'm/root_test.go': 'package m\n', 'm/internal/guide/slow_test.go': '//go:build !race\n', 'm/internal/guide/a_test.go': 'package guide\n', 'm/internal/plain/p_test.go': '//go:build windows\n', 'm/internal/raceonly/r_test.go': '//go:build race\n', 'm/internal/node_modules/x_test.go': '//go:build race\n' };
+  const entries = (dir) => tree[dir.replaceAll('\\', '/')].map((e) => ({ name: e.name, isDirectory: () => Boolean(e.dir) }));
+  assert.deepEqual(racePackages('m', entries, (path) => text[path.replaceAll('\\', '/')]), ['./internal/guide', './internal/raceonly'], 'a file that is only `//go:build race` counts too');
+  const real = fileURLToPath(new URL('../../src/studio/desktop', import.meta.url));
+  assert.deepEqual(racePackages(real), ['./internal/guide', './internal/scripttrack'], 'the packages that exist today');
+});
+
+test('goTestPlan runs the extra pass only for the packages that were raced, without -race and without a caller profile', () => {
+  const slow = { 'a/a.go': 'package a\nimport "sync"\nvar _ sync.Mutex\n', 'a/slow_test.go': '//go:build !race\n\npackage a\n\nfunc TestSlow(t *testing.T) {}\n', 'b/b.go': 'package b\n', 'b/b_test.go': '//go:build !race\n\npackage b\n\nfunc TestPlain(t *testing.T) {}\n' };
+  const listed = [
+    { ImportPath: `${MODULE}/a`, Dir: '/m/a', GoFiles: ['a.go'], TestGoFiles: ['slow_test.go'], Imports: ['sync'] },
+    { ImportPath: `${MODULE}/b`, Dir: '/m/b', GoFiles: ['b.go'], TestGoFiles: ['b_test.go'] },
+  ];
+  const io = {
+    list: () => listed,
+    read: (path) => slow[path.replaceAll('\\', '/').split('/').slice(-2).join('/')] ?? '',
+    listDir: (dir) => (dir.endsWith('/a') ? ['slow_test.go'] : ['b_test.go']),
+  };
+  const root = 'src/studio/desktop';
+  const plan = (extra, changed) => goTestPlan(root, MODULE, extra, undefined, changed, io);
+  const a = `${MODULE}/a`;
+  assert.deepEqual(plan(['-race'], null).extraRuns.map(({ pkg, args }) => [pkg, args]), [[a, ['-run', '^(TestSlow)$', a]]], 'main-health: the raced package only, the plain one ran whole');
+  assert.deepEqual(plan(['-race'], ['docs/guides/x.md']).extraRuns, [], 'a pull request touching no Go package: everything ran plain, nothing is run twice');
+  assert.deepEqual(plan([], null).extraRuns, [], 'no -race');
+  assert.deepEqual(plan(['-race', '-coverprofile=c.out'], null).extraRuns.map((run) => run.args), [['-run', '^(TestSlow)$', a]], "the caller's profile stays out of the extra pass");
+  const commands = goCommands(root, plan(['-race'], null));
+  assert.deepEqual(commands.extra.map((entry) => entry.argv), [['-C', root, 'test', '-run', '^(TestSlow)$', a]], 'what runGo spawns after the main runs: no -race, no -cover');
+  assert.ok(commands.main.every((argv) => argv.includes('-cover')), 'the main runs measure coverage');
+  assert.ok(commands.main.some((argv) => argv.includes('-race')), 'one main run races the raced packages');
 });

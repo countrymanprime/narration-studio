@@ -9,6 +9,7 @@ import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createMockDawClient } from '../../../ports/daw';
 import type { DawClient } from '../../../ports/index';
 import { PortOverrides } from '../../../ports/usePort';
+import { overlay } from '../../../overlay/overlayService';
 import { previewPlayOwner } from '../../../playback/dawPlayOwner';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
@@ -73,7 +74,9 @@ const flush = () =>
     await vi.advanceTimersByTimeAsync(0);
   });
 
+let toast: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined) as unknown as ReturnType<typeof vi.fn>;
   previewPlayOwner.forget();
   hidden = null;
   vi.useFakeTimers();
@@ -163,6 +166,28 @@ describe('a-linked-daw-plays-the-take', () => {
     expect(previewTake).not.toHaveBeenCalled();
     expect(audio.play).toHaveBeenCalled();
     expect(notices.join(' ')).toMatch(/line is not on the page any more\. Played in the app instead\./);
+  });
+  // #4117: the refusal carries its code, so the app stays quiet whatever the project-state read answers.
+  it.each([
+    ['idle', async () => ({ savedAt: null, unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 })],
+    ['failing', () => Promise.reject(new Error('read failed'))],
+  ])('a preview refused with the recording code plays nothing in the app when the project-state read is %s', async (_name, projectState) => {
+    const { result } = mount(DAW_SETUPS.reaper, {
+      previewTake: async () => ({
+        ok: false,
+        changed: false,
+        message: 'REAPER is recording.',
+        undoSteps: 0,
+        refused: 'REAPER is recording.',
+        code: 'recording',
+      }),
+      projectState,
+    });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(notices.join(' ')).toMatch(/REAPER is recording/);
   });
   it('plays nothing while the DAW records, in the DAW or the app', async () => {
     const { result } = mount(DAW_SETUPS.reaper, {
@@ -273,6 +298,45 @@ describe('before-the-daw-answers', () => {
   });
 });
 
+// #4124: the script's Play calls `stop`: a take that plays in the DAW, is being asked, or plays in the app is silenced.
+describe('stop silences a take wherever it plays', () => {
+  const ok = async (): Promise<DawResult> => ({ ok: true, changed: false, message: '', undoSteps: 0 });
+  it('in the DAW: the preview is stopped', async () => {
+    const stopPreview = vi.fn(ok);
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: ok, stopPreview });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    act(() => result.current.stop());
+    await flush();
+    expect(stopPreview).toHaveBeenCalledTimes(1);
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.stops).toBe(1);
+  });
+  it('while it is being asked: the preview that then lands is stopped, not left playing', async () => {
+    const stopPreview = vi.fn(ok);
+    let land: () => void = () => {};
+    const previewTake = () => new Promise<DawResult>((resolve) => (land = () => resolve({ ok: true, changed: false, message: '', undoSteps: 0 })));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake, stopPreview });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    act(() => result.current.stop());
+    await act(async () => land());
+    await flush();
+    expect(stopPreview).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+  });
+  it('in the app: the audio is paused', async () => {
+    const { result } = mount(DAW_SETUPS.builtin, {});
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(audio.play).toHaveBeenCalled();
+    audio.pause.mockClear();
+    act(() => result.current.stop());
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+  });
+});
+
 describe('without-a-daw-that-plays-the-app-plays-the-take', () => {
   it.each([
     ['the built-in recorder', DAW_SETUPS.builtin],
@@ -328,7 +392,7 @@ describe('a-daw-that-does-not-answer-the-preview', () => {
     });
     answer({ ok: true, changed: false, message: '', undoSteps: 0 });
     await flush();
-    expect(notices.at(-1)).toBe('REAPER was not asked to stop: bridge gone. Stop it in REAPER.');
+    expect(toast).toHaveBeenLastCalledWith('REAPER was not asked to stop: bridge gone. Stop it in REAPER.', { tone: 'error' });
   });
   it('a preview answered after a newer take was pressed does not stop the newer take', async () => {
     const answers: ((r: DawResult) => void)[] = [];
@@ -433,6 +497,17 @@ describe('a-daw-that-does-not-answer-the-preview', () => {
     });
     expect(result.current.playingId).toBe('take-1');
   });
+  it('a take Stop the DAW never answers is an error toast that says where to stop it', async () => {
+    const stopPreview = vi.fn(() => new Promise<DawResult>(() => {}));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: async () => ({ ok: true, changed: false, message: '', undoSteps: 0 }), stopPreview });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    act(() => result.current.stop());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    });
+    expect(toast).toHaveBeenLastCalledWith('REAPER did not answer in time. Stop it in REAPER.', { tone: 'error' });
+  });
   it('the take Stop that the DAW refuses says where to stop it', async () => {
     const stopPreview = vi
       .fn()
@@ -442,6 +517,6 @@ describe('a-daw-that-does-not-answer-the-preview', () => {
     await flush();
     act(() => result.current.stop());
     await flush();
-    expect(notices.at(-1)).toBe('REAPER would not stop. Stop it in REAPER.');
+    expect(toast).toHaveBeenLastCalledWith('REAPER would not stop. Stop it in REAPER.', { tone: 'error' });
   });
 });
