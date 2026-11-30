@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Resume: the Booth opened with no chapter named opens the chapter the narrator last left in this project, at the place they left.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +15,7 @@ import { loadLastPlace, saveLastPlace } from './lastPlace';
 import type { NarrationApi } from '../../../types';
 
 const KEY = 'narration.proof.lastChapter./proj';
-const keep = (place: { chapterId: string; paragraphId: string; word: number }) => saveLastPlace('/proj', place);
+const keep = (place: { chapterId: string; paragraphId: string; word: number }) => saveLastPlace('/proj', place, true);
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -30,10 +30,15 @@ function Address() {
   return null;
 }
 
-function renderPage({ search = '', projectFolder = '/proj', api = {} }: { search?: string; projectFolder?: string; api?: Partial<NarrationApi> } = {}) {
+function renderPage({
+  search = '',
+  projectFolder = '/proj',
+  api = {},
+  state,
+}: { search?: string; projectFolder?: string; api?: Partial<NarrationApi>; state?: unknown } = {}) {
   // BoothHost defaults to ?chapter=c1; an empty search is the Booth opened with no chapter named.
   return render(
-    <BoothHost api={pageApi(api as never)} daw={dawFor('reaper')} journal={newJournal()} overlay={createOverlayService()} search={search}>
+    <BoothHost api={pageApi(api as never)} daw={dawFor('reaper')} journal={newJournal()} overlay={createOverlayService()} search={search} state={state}>
       <BoothNextPage hasManuscript navigate={vi.fn()} projectFolder={projectFolder} />
       <Address />
     </BoothHost>,
@@ -188,9 +193,26 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 
-  it('a chapter the narrator goes to is written, an address\u2019s chapter too', async () => {
+  it('a chapter a link names is written as the last chapter', async () => {
     renderPage({ search: '?chapter=c2' });
     await waitFor(() => expect(reading()).toBeTruthy());
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
+  });
+
+  it('a chapter the Booth wrote into its own address is not a link: a reload or a Back onto that entry keeps nothing', async () => {
+    renderPage({ search: '?chapter=c2', api: { dawPlace: dawOn('c2') }, state: { appChosen: true } });
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('opening with nothing kept, then picking another chapter, keeps the picked chapter and not the one it opened on', async () => {
+    renderPage({ api: { dawPlace: dawOn('c1') } });
+    await waitFor(() => expect(address).toContain('chapter=c1'));
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(address).toContain('chapter=c2'));
     await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
   });
 });

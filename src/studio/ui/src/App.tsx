@@ -99,7 +99,6 @@ import { ErrorBoundary } from './components/primitives/ErrorBoundary';
 import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { noteAppMoved } from './components/proof/proofMemory';
-import { holdSharedChapter } from './sharedChapter';
 import { isSameProject } from './projectFolder';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -491,7 +490,6 @@ function AppRoutes() {
       setDiagnosticId(next.diagnosticId);
       setData((current) => keepFolderSpelling(current, next));
       setDataReadAt(Date.now());
-      holdSharedChapter(false); // the project is confirmed: pages writing the project's last chapter may again
     } catch (error) {
       if (mine !== bootstrapSeq.current) return;
       // Every caller runs this from an event or a `void`, so a failure has nowhere to go but the narrator.

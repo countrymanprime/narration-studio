@@ -6,7 +6,7 @@ import { DAW_ACTION_KINDS } from '../api/contracts/daw';
 import { createJournal, type Journal } from './journal/createJournal';
 import { createHostEvents, createKeyedSlots, createSlots, StudioStoreProvider, useStudio, type StudioRegistry } from './slots';
 import { createStudioStore, type StudioStore } from './store/createStudioStore';
-import { holdSharedChapter } from '../sharedChapter';
+import { bindProjectGate } from '../sharedChapter';
 
 export { useStudio };
 
@@ -70,11 +70,12 @@ export function StudioProvider({
   const journal = provided ?? created;
   const store = providedStore ?? createdStore;
   useEffect(() => store.start(), [store]);
+  // The last chapter's writes wait while the store has not heard which project the host attached (see `sharedChapter.ts`).
+  useEffect(() => bindProjectGate(store), [store]);
   useEffect(
     () =>
       system.subscribeProjectAttach((state) => {
         if (!state.attached) return;
-        holdSharedChapter(true);
         store.reset();
         journal.clear();
       }),

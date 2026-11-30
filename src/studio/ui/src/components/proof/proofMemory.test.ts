@@ -24,6 +24,13 @@ describe('the choice of All chapters (#4099)', () => {
     expect(chosenAll('/p')).toBe(false); // and stays ended
   });
 
+  it('is not ended by another project’s writes', () => {
+    chooseAll('/a', true);
+    saveSharedChapter('/v', 'chapter-1');
+    saveSharedChapter('/v', 'chapter-2');
+    expect(chosenAll('/a')).toBe(true);
+  });
+
   it('is per project, and a chapter chosen afterwards ends it', () => {
     chooseAll('/p', true);
     expect(chosenAll('/q')).toBe(false);
@@ -37,8 +44,9 @@ describe('the entries that drew All chapters (#4099)', () => {
     recordShownAll('/p', 'k1');
     expect(showedAll('/p', 'k1')).toBe(true);
     expect(showedAll('/q', 'k1')).toBe(false);
-    for (let i = 0; i < 600; i += 1) recordShownAll('/p', `entry-${i}`);
-    expect(showedAll('/p', 'entry-599')).toBe(true);
-    expect(showedAll('/p', 'k1')).toBe(false);
+    for (let i = 0; i < 520; i += 1) recordShownAll('/p', `entry-${i}`);
+    expect(showedAll('/p', 'entry-519')).toBe(true);
+    expect(showedAll('/p', 'k1')).toBe(false); // the oldest went first
+    expect(showedAll('/p', 'entry-100')).toBe(true);
   });
 });

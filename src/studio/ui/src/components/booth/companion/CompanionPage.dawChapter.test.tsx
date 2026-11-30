@@ -120,7 +120,7 @@ describe('the Companion with nothing remembered opens on the DAW chapter (#4087)
   });
 
   it('a remembered chapter wins over the DAW, and the DAW is not asked', async () => {
-    saveLastPlace('/proj', { chapterId: 'chapter-2', paragraphId: '', word: 0 });
+    saveLastPlace('/proj', { chapterId: 'chapter-2', paragraphId: '', word: 0 }, true);
     const dawPlace = vi.fn(dawOn('chapter-3'));
     render(tree(createMockApi({ dawPlace })));
     await waitFor(() => expect(shown()).toBe('chapter-2'));
@@ -128,7 +128,7 @@ describe('the Companion with nothing remembered opens on the DAW chapter (#4087)
   });
 
   it('a remembered chapter that is gone is nothing remembered: the DAW decides', async () => {
-    saveLastPlace('/proj', { chapterId: 'deleted', paragraphId: '', word: 0 });
+    saveLastPlace('/proj', { chapterId: 'deleted', paragraphId: '', word: 0 }, true);
     render(tree(createMockApi({ dawPlace: dawOn('chapter-3') })));
     await waitFor(() => expect(shown()).toBe('chapter-3'));
   });

@@ -143,7 +143,7 @@ describe('the Booth never draws a chapter it then leaves (#4087)', () => {
   }, 30_000);
 
   it('a remembered chapter changes nothing: it draws with no chapter 1 first, and the DAW does not choose', async () => {
-    saveLastPlace('/proj', { chapterId: 'c2', paragraphId: 'q1', word: 2 });
+    saveLastPlace('/proj', { chapterId: 'c2', paragraphId: 'q1', word: 2 }, true);
     const dawPlace = answer('c1', 10);
     const { seen, stop } = sampler();
     renderPage({ api: { dawPlace } });
@@ -166,7 +166,7 @@ describe('the Booth never draws a chapter it then leaves (#4087)', () => {
   });
 
   it('a project switch (the page is mounted again for project B, nothing kept there): the same, no chapter 1 hop', async () => {
-    saveLastPlace('/a', { chapterId: 'c1', paragraphId: 'p3', word: 3 });
+    saveLastPlace('/a', { chapterId: 'c1', paragraphId: 'p3', word: 3 }, true);
     const dawPlace = answer('c2');
     const first = renderPage({ projectFolder: '/a', api: { dawPlace } });
     await waitFor(() => expect(document.body.textContent).toContain(ONE));
@@ -244,7 +244,7 @@ describe('a chapter the Booth has drawn is never left without a narrator action 
   );
 
   it('(f) a project switch to a project with nothing kept, the DAW answers at 2.5 s: the DAW chapter only', async () => {
-    saveLastPlace('/a', { chapterId: 'c1', paragraphId: 'p3', word: 3 });
+    saveLastPlace('/a', { chapterId: 'c1', paragraphId: 'p3', word: 3 }, true);
     const first = renderPage({ projectFolder: '/a', api: { dawPlace: reads({ after: 2500, reply: place('c2') }) as never } });
     await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
     first.unmount();

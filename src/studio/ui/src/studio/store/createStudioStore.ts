@@ -110,6 +110,8 @@ export type StudioStore<R extends SlotRegistry> = {
   setProject(folder: string): void;
   /** The project the store was last told it is on (`setProject`, or the first reader that named one); undefined before. */
   project(): string | undefined;
+  /** True from `reset()` until `setProject` answers: the host attached a project and the app has not heard which, so nothing a page shows or writes has a known project yet. */
+  awaitingProject(): boolean;
   /** The project the held value of `slot` was read for: the host's stamp, or for a slot without one the project the store believed it was on; undefined when nothing is held (or, without a stamp, when the store was never told a project). */
   projectOf(slot: keyof R & string): string | undefined;
   /** How many times the store was reset: a read made under an earlier number belongs to the project before the switch. Subscribers hear each reset. */
@@ -491,6 +493,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       wake();
     },
     project: () => onProject,
+    awaitingProject: () => !confirmed || unheard,
     projectOf: (name) => (holds(name, undefined) ? owners.get(name) : undefined),
   };
 }

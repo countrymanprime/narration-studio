@@ -154,8 +154,8 @@ export function ProofPage({
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
   const all = scope === ALL_CHAPTERS;
-  // With no chapter and no note in the address, Proof opens on the chapter it last showed in this project (#4099): the shared chapter Master & QC also writes, unless the narrator
-  // chose All chapters this session (`proofMemory`). Once the chapters are read, a kept chapter the book still has is written into the address (replacing the entry, as the
+  // With no chapter and no note in the address, Proof opens on the chapter it last showed in this project (#4099): the project's last chapter every chapter page shares, unless the
+  // narrator chose All chapters this session and no other page of the project has made a chapter the last one since (`proofMemory`). Once the chapters are read, a kept chapter the book still has is written into the address (replacing the entry, as the
   // Booth does); one the book no longer has opens All chapters and is left kept (never erased from a list that may not be this project's). An address that names a chapter is kept as the last one.
   const navigationType = useNavigationType();
   const locationKey = useLocation().key;

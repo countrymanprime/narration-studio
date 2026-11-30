@@ -3,7 +3,7 @@
 // other project opens on its own remembered chapter and the first project's chapter is not written down as the other's (#4059).
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { projectStorageKey } from './projectFolder';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
@@ -310,6 +310,36 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
   });
 
+  it.each([
+    ['Editing', '/editing'],
+    ['Booth', '/booth'],
+    ['Companion', '/companion'],
+    ['Proof', '/proof'],
+    ['Master & QC', '/master'],
+    ['Pickups', '/pickups'],
+  ])('%s: opening on the kept chapter writes it zero times', async (_page, path) => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(setItem.mock.calls.filter(([key]) => String(key).includes('proof.lastChapter'))).toEqual([]);
+    setItem.mockRestore();
+  });
+
+  it('All chapters survives another page opening on the kept chapter', async () => {
+    await openAt('/proof?chapter=chapter-2');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    typeAddress('/booth');
+    await onChapter(/^Chapter: Chapter 2:/);
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(address()).toBe('/proof');
+  });
+
   it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {
     const { api } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
@@ -321,7 +351,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     await onChapter(/^Chapter: Chapter 1:/);
   });
 
-  it('Proof’s choice of All chapters holds only until another page makes a different chapter the last one', async () => {
+  it('Proof’s choice of All chapters holds only until another page of the project makes a chapter the last one (a choice, a link or a step)', async () => {
     const alice = await aliceFolder();
     await openAt('/proof?chapter=chapter-2');
     fireEvent.click(await onChapter(/^Chapter: /));

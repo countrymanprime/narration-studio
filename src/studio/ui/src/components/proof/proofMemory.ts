@@ -32,11 +32,13 @@ export const noteAppMoved = (): void => void (moved = true);
  * Notes that the history entry `entryKey` of this project drew All chapters (after the chapters were read). A Back onto a bare entry shows All only when it did: an entry left before
  * the chapters were read, or written under another project, never showed it, and opens on the kept chapter (#4099).
  */
-/** The most entries kept: a session that walks further through history forgets the oldest bookkeeping and shows those entries by the normal restore. */
+/** The most entries kept: a session that walks further through history forgets the oldest entry first and shows it by the normal restore. */
 const SHOWN_ALL_KEPT = 500;
 export function recordShownAll(projectFolder: string, entryKey: string): void {
-  if (shownAll.size >= SHOWN_ALL_KEPT) shownAll.clear();
-  shownAll.add(`${folderKey(projectFolder)}\u0000${entryKey}`);
+  const key = `${folderKey(projectFolder)}\u0000${entryKey}`;
+  shownAll.delete(key);
+  shownAll.add(key); // a Set keeps insertion order: the first is the oldest
+  if (shownAll.size > SHOWN_ALL_KEPT) shownAll.delete(shownAll.values().next().value as string);
 }
 export const showedAll = (projectFolder: string, entryKey: string): boolean => shownAll.has(`${folderKey(projectFolder)}\u0000${entryKey}`);
 
@@ -46,13 +48,13 @@ export function chosenAll(projectFolder: string): boolean {
   const at = allChosen.get(key);
   if (at === undefined) return false;
   // The choice holds until another page makes any chapter the project's last, the same one again included: then Proof opens on it.
-  if (at === sharedChapterWrites()) return true;
+  if (at === sharedChapterWrites(projectFolder)) return true;
   allChosen.delete(key);
   return false;
 }
 /** Notes the scope the narrator chose: All chapters, or a chapter. */
 export function chooseAll(projectFolder: string, all: boolean): void {
-  if (all) allChosen.set(folderKey(projectFolder), sharedChapterWrites());
+  if (all) allChosen.set(folderKey(projectFolder), sharedChapterWrites(projectFolder));
   else allChosen.delete(folderKey(projectFolder));
 }
 
