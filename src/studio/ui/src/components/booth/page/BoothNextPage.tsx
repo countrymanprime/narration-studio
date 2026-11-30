@@ -57,7 +57,7 @@ import { heldInDawSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
-import { useDawChoice } from '../record/useDawChoice';
+import { useProjectDawChoice } from '../../settings/data/useProjectDaw';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
@@ -739,7 +739,7 @@ function BoothSession({
   useEffect(() => {
     if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
   }, [trackMap, linkProject, recordId, dawReachable]);
-  const dawChoice = useDawChoice();
+  const dawChoice = useProjectDawChoice();
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);
   useStaleToasts(overlay, { ready: !!capabilities && !control.disabled, reason: control.reason, recording: control.recording });
   // Every press of Record that cannot start a take ends in front of the narrator: the dialog of the notice that fixes it (the chapter's track,

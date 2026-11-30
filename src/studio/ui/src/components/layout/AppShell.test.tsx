@@ -173,7 +173,7 @@ describe('AppShell nav gating', () => {
 });
 
 describe('AppShell engine chip', () => {
-  it('names the DAW the capabilities report and opens the engine panel on click', () => {
+  it('names the DAW the project records with and opens the engine panel on click', () => {
     const onOpenEnginePanel = vi.fn();
     renderShell({ daw: 'Audacity', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, audacity: audacityAnswering }, {}, onOpenEnginePanel);
     const chip = screen.getByRole('button', { name: /^Audacity: / });

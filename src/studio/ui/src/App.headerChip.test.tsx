@@ -224,6 +224,22 @@ describe("each signal that can change the project's tool is enough on its own", 
     expect(await chip(/^Audacity: Not running/)).toBeTruthy();
   });
 
+  it('Start Audacity moves the chip to Audacity\'s own state, never "REAPER: Not running" (the second symptom of #3382 d)', async () => {
+    mount({}, { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', linkedFile: 'Book One.aup3' } });
+    await production();
+    const idle = await chip(/^Audacity: Not running/);
+    expect(isLinkedTone(idle)).toBe(false);
+    fireEvent.click(idle);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start Audacity' }));
+    // The panel's card shows Audacity answering; the chip behind it is reachable once the panel is closed.
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Audacity connection' }).getAttribute('data-audacity-state')).toBe('answering'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the engine panel' }));
+    // Audacity answers a moment after the start: the chip is Audacity's green "linked" state, and no REAPER chip showed up on the way.
+    const linked = await chip(/^Audacity: (Linked|Connected)/);
+    expect(isLinkedTone(linked)).toBe(true);
+    expect(screen.queryByRole('button', { name: /^REAPER/ })).toBeNull();
+  });
+
   it("the Audacity link is read again on a Record-with change and on a project attach, so the chip and the panel never wait for the host's next poll", async () => {
     const base = createMockApi({}, { daw: { daw: 'REAPER' } });
     const reads = vi.fn(() => base.audacityLink());
