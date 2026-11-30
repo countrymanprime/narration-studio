@@ -110,6 +110,20 @@ describe("the speaker picker with the page's voice samples", () => {
     expect(screen.queryByRole('button', { name: /voice sample/, hidden: true })).toBeNull();
   });
 
+  it('Enter Enter sets the speaker once, to the picked name (qa-breaker, #3970)', async () => {
+    const { onSetSpeaker } = setup(stand());
+    const box = await open();
+    await userEvent.type(box, 'hatter{Enter}{Enter}');
+    expect(onSetSpeaker).toHaveBeenCalledTimes(1);
+    expect(onSetSpeaker).toHaveBeenCalledWith('p1:0', 'The Hatter');
+  });
+
+  it('a speaker whose name draws nothing is no row (zero-width, braille blank, spaces)', async () => {
+    setup(stand(), [...SPEAKERS, '\u200b', '\u2800', '   ']);
+    await open();
+    expect(optionNames()).toEqual(SPEAKERS);
+  });
+
   it('with nobody known to be in the chapter, every speaker sits under Everyone else, as in the voice list (#3970)', async () => {
     setup(stand({ inChapter: new Set() }));
     await open();

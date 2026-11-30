@@ -89,4 +89,39 @@ describe('SearchList', () => {
     // The search box is outside the box that scrolls.
     expect(list?.contains(box)).toBe(false);
   });
+
+  // qa-breaker, #3970: a pick closes the picker, but it stays on screen a moment, so a second Enter must not pick a second row.
+  it('one pick per Enter: a second Enter in a row picks nothing until a key moves the highlight or the query changes', () => {
+    const onPick = vi.fn();
+    render(<Harness onPick={onPick} />);
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(onPick).toHaveBeenLastCalledWith('White Rabbit');
+  });
+
+  it('a query the caller changes highlights the first row again, not the row the filtered list had', () => {
+    function Clearing() {
+      const [query, setQuery] = useState('e');
+      const options = NAMES.filter((name) => name.toLowerCase().includes(query.toLowerCase())).map((name) => ({ id: name, label: name }));
+      return (
+        <>
+          <button type="button" onClick={() => setQuery('')}>
+            Clear
+          </button>
+          <SearchList id="t" label="Voices" searchLabel="Search voices" query={query} onQueryChange={setQuery} options={options} onPick={() => {}} />
+        </>
+      );
+    }
+    render(<Clearing />);
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(box.getAttribute('aria-activedescendant')).toBe('t-option-Extras');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(box.getAttribute('aria-activedescendant')).toBe('t-option-Narrator');
+  });
 });

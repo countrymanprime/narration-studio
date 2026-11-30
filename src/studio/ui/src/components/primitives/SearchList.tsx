@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Listbox, listboxOptionId, type ListboxOption } from './Listbox';
 import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
@@ -40,6 +40,16 @@ export function SearchList({
   listClassName?: string;
 }) {
   const [active, setActive] = useState(0);
+  // One pick per open: a pick closes the picker, but it is on screen a moment longer, and a second Enter in that moment would pick the row the
+  // cleared search leaves highlighted. A new key press that moves the highlight, or a new query, allows a pick again.
+  const picked = useRef(false);
+  const pick = (optionId: string) => {
+    if (picked.current) return;
+    picked.current = true;
+    onPick(optionId);
+  };
+  // A caller that clears the search itself (a pick does) leaves the first row highlighted, not the row the filtered list had.
+  useEffect(() => setActive(0), [query]);
   const activeIndex = clamp(active, 0, options.length - 1);
   const activeOption = options[activeIndex];
 
@@ -48,10 +58,11 @@ export function SearchList({
     if (onKey?.(event, activeOption)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      picked.current = false;
       setActive(clamp(activeIndex + (event.key === 'ArrowDown' ? 1 : -1), 0, options.length - 1));
     } else if (event.key === 'Enter' && activeOption && !activeOption.disabled) {
       event.preventDefault();
-      onPick(activeOption.id);
+      pick(activeOption.id);
     }
   };
 
@@ -63,6 +74,7 @@ export function SearchList({
         value={query}
         onChange={(value) => {
           onQueryChange(value);
+          picked.current = false;
           setActive(0);
         }}
         autoFocus
@@ -76,7 +88,7 @@ export function SearchList({
         }}
       />
       <div className={listClassName} data-search-list-list>
-        <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={onPick} empty={empty} />
+        <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={pick} empty={empty} />
       </div>
     </div>
   );

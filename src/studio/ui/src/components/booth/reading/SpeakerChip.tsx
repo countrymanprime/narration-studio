@@ -8,6 +8,7 @@ import { Popover } from '../../primitives/Popover';
 import { badgeStyle } from '../../primitives/StatusBadge';
 import { SearchList } from '../../primitives/SearchList';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
+import { hasVisibleText } from '../../../visibleText';
 import { EVERYONE_ELSE, IN_CHAPTER } from '../voices/whoIsIn';
 import { UNKNOWN_SPEAKER } from './boothUnits';
 import { plural, pluralWord, formatCount } from '../../../plural';
@@ -37,7 +38,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
   const id = listId(phraseKey);
   const options = useMemo<ListboxOption[]>(() => {
     const needle = query.trim().toLowerCase();
-    const matches = speakers.filter((name) => name.toLowerCase().includes(needle));
+    const matches = speakers.filter((name) => hasVisibleText(name) && name.toLowerCase().includes(needle));
     // The chapter's characters come first, under their own heading, then everyone else: the voice list's two groups, whenever the page knows who is in the chapter.
     const inChapter = samples?.inChapter;
     const grouped = inChapter !== undefined;

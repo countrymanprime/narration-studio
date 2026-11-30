@@ -276,6 +276,7 @@ describe('the voice control', () => {
     const onChoose = vi.fn();
     const queen = { id: 'queen', name: 'Queen of Hearts', lines: 2, key: '1' };
     const blank = { id: 'blank', name: '   ', lines: 0 };
+    const hidden = { id: 'hidden', name: '\u200b\u2800', lines: 0 };
     // `onOpenChange` does nothing, so the list stays on screen as it does for the moment a closing list is still drawn.
     render(
       <VoiceControl
@@ -286,7 +287,7 @@ describe('the voice control', () => {
         onChoose={onChoose}
         open
         onOpenChange={vi.fn()}
-        cast={{ inChapter: [queen], elsewhere: [blank] }}
+        cast={{ inChapter: [queen], elsewhere: [blank, hidden] }}
       />,
     );
     const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
