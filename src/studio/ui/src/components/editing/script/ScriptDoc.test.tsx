@@ -93,10 +93,10 @@ describe('marks-are-not-colour-alone', () => {
     expect(miss.getAttribute('aria-description')).toBe('In the script, not read');
     const mis = document.querySelector<HTMLElement>('[data-mark="mis"]')!;
     expect(mis.getAttribute('aria-description')).toMatch(/^Heard “sitter”, \d+%$/);
-    expect(mis.style.textDecoration).toContain('wavy');
+    expect(mis.style.textDecorationStyle).toBe('wavy');
     const low = document.querySelector<HTMLElement>('[data-mark="low"]')!;
     expect(low.textContent).toBe('tired');
-    expect(low.style.textDecoration).toContain('solid');
+    expect(low.style.textDecorationStyle).toBe('solid');
     expect(low.getAttribute('aria-description')).toBe('Low confidence 50%');
   });
 });
@@ -111,7 +111,7 @@ describe('a-second-read-is-a-repeat', () => {
     expect(document.querySelector('[data-mark="extra"]')).toBeNull();
     const again = document.querySelector<HTMLElement>('[data-mark="dup"]')!;
     expect(again.textContent).toBe('um');
-    expect(again.style.textDecoration).toContain('double');
+    expect(again.style.textDecorationStyle).toBe('double');
     expect(again.getAttribute('aria-description')).toMatch(/^Read twice: said again, \d{2}:\d{2}:\d{2}\.\d{3}, 90%$/);
   });
 });

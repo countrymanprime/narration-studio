@@ -44,9 +44,9 @@ describe('KindMark', () => {
         <KindMark kind="repeat">r</KindMark>
       </>,
     );
-    expect(screen.getByText('m').style.textDecoration).toContain('wavy');
-    expect(screen.getByText('r').style.textDecoration).toContain('double');
-    for (const word of ['m', 'r']) expect(screen.getByText(word).style.textDecoration).toContain('var(--danger)');
+    expect(screen.getByText('m').style.textDecorationStyle).toBe('wavy');
+    expect(screen.getByText('r').style.textDecorationStyle).toBe('double');
+    for (const word of ['m', 'r']) expect(screen.getByText(word).style.textDecorationColor).toBe('var(--danger)');
   });
 
   it("draws an entity in its entry's colour and falls back to the neutral one", () => {
