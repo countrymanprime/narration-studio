@@ -199,7 +199,7 @@ export function raceSkippedTests(folder, list = (dir) => readdirSync(dir), read 
 export function raceSkippedRuns(raced, projectRoot, modulePath, extra, list, read) {
   // A caller who narrowed the run (-run, -skip, -list) gets the raced run's own narrowing: this pass would override it. A coverage profile of
   // the raced run is the caller's too, and a profile of only these tests would overwrite it, so the flag stays out of this pass.
-  if (extra.some((arg) => /^--?(run|skip|list)\b/.test(arg))) return [];
+  if (extra.some((arg) => /^--?(test\.)?(run|skip|list)\b/.test(arg))) return [];
   const runs = [];
   for (const pkg of raced) {
     const names = raceSkippedTests(packageFolder(projectRoot, modulePath, pkg), list, read);
@@ -467,24 +467,34 @@ export function goTestPlan(projectRoot, modulePath, extra, groups, changed = cha
   return { runs, ran, all, extraRuns: raceSkippedRuns(raced, projectRoot, modulePath, extra, io.listDir, io.read) };
 }
 
+/** The `go` argument lists `runGo` spawns for a plan: the main runs (with -cover), then the extra plain runs of the `!race` tests (without it). */
+export function goCommands(projectRoot, plan) {
+  return {
+    main: plan.runs.map(({ args, packages }) => ['-C', projectRoot, 'test', '-cover', ...args, ...packages]),
+    extra: plan.extraRuns.map(({ pkg, names, args }) => ({ pkg, names, argv: ['-C', projectRoot, 'test', ...args] })),
+  };
+}
+
 function runGo(projectRoot, extra, groups) {
   const goMod = readFileSync(join(projectRoot, 'go.mod'), 'utf8');
   const modulePath = /^module\s+(\S+)/m.exec(goMod)?.[1];
   let output = '';
   let failed = 0;
-  const { runs, ran, all, extraRuns } = goTestPlan(projectRoot, modulePath, extra, groups);
+  const plan = goTestPlan(projectRoot, modulePath, extra, groups);
+  const { ran, all } = plan;
+  const commands = goCommands(projectRoot, plan);
   // Every run happens even when an earlier one fails, so one failure does not hide another.
-  for (const { args, packages } of runs) {
-    const result = run('go', ['-C', projectRoot, 'test', '-cover', ...args, ...packages], { stdio: ['inherit', 'pipe', 'inherit'] });
+  for (const argv of commands.main) {
+    const result = run('go', argv, { stdio: ['inherit', 'pipe', 'inherit'] });
     process.stdout.write(result.stdout ?? '');
     output += result.stdout ?? '';
     if (result.status !== 0) failed = result.status ?? 1;
   }
   // The tests a raced package's `!race` files hold run here once, without the detector and without -cover (the raced run measured the
   // package; this pass would only lower it). They run after the others so a failure there is one more, not the first.
-  for (const { pkg, names, args } of extraRuns) {
+  for (const { pkg, names, argv } of commands.extra) {
     console.log(`coverage: ${pkg}: ${names.length} tests are out of the raced run and run here without -race: ${names.join(', ')}`);
-    const result = run('go', ['-C', projectRoot, 'test', ...args], { stdio: ['inherit', 'inherit', 'inherit'] });
+    const result = run('go', argv, { stdio: ['inherit', 'inherit', 'inherit'] });
     if (result.status !== 0) failed = result.status ?? 1;
   }
   if (failed) process.exit(failed);

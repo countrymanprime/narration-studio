@@ -27,6 +27,7 @@ import {
   report,
   packageFolder,
   raceScope,
+  goCommands,
   goTestPlan,
   goTestRuns,
   racePackages,
@@ -513,13 +514,13 @@ test('the extra plain run of the !race tests happens once for each raced package
   assert.deepEqual(runs(raceScope(groups, ['race', 'plain'], new Set()).raced), [], 'a pull request that leaves it untouched ran the whole package plain already');
   assert.deepEqual(runs(raceScope(groups, ['race', 'plain'], new Set([slow])).raced).map((r) => r.pkg), [slow], 'a pull request that touches it');
   assert.deepEqual(runs(raceScope(groups, ['root'], null).raced), [], 'the root job holds only the root package');
-  for (const profile of [['-race', '-coverprofile=c.out'], ['-race', '-coverprofile', 'c.out'], ['-race', '--coverprofile=c.out'], ['-race', '-test.coverprofile=c.out']]) {
+  for (const profile of [['-race', '-coverprofile=c.out'], ['-race', '-coverprofile', 'c.out'], ['-race', '--coverprofile=c.out'], ['-race', '-test.coverprofile=c.out'], ['-race', '--coverprofile', 'c.out'], ['-race', '-test.coverprofile', 'c.out']]) {
     assert.deepEqual(runs([slow], profile).map((r) => r.args), [['-run', '^(TestSlow)$', slow]], `${profile.join(' ')}: the caller's profile is the raced run's, so the extra pass drops the flag and keeps the tests`);
   }
   const [run] = runs([slow], ['-race', '-timeout=20m']);
   assert.deepEqual(run.args, ['-timeout=20m', '-run', '^(TestSlow)$', slow], 'no -race and no -cover, one anchored -run');
   assert.deepEqual(run.names, ['TestSlow'], 'a test whose parameter is not named t is found');
-  for (const narrowed of [['-race', '-run', 'TestX'], ['-race', '-run=TestX'], ['-race', '-skip', 'TestX'], ['-race', '-list', '.'], ['-race', '--run', 'TestX'], ['-race', '--skip=TestX']]) {
+  for (const narrowed of [['-race', '-run', 'TestX'], ['-race', '-run=TestX'], ['-race', '-skip', 'TestX'], ['-race', '-list', '.'], ['-race', '--run', 'TestX'], ['-race', '--skip=TestX'], ['-race', '-test.run=TestX'], ['-race', '-test.skip', 'TestX'], ['-race', '-test.list=.']]) {
     assert.deepEqual(runs([slow], narrowed), [], `${narrowed.join(' ')}: the extra pass would override the caller's own narrowing`);
   }
 });
@@ -612,4 +613,8 @@ test('goTestPlan runs the extra pass only for the packages that were raced, with
   assert.deepEqual(plan(['-race'], ['docs/guides/x.md']).extraRuns, [], 'a pull request touching no Go package: everything ran plain, nothing is run twice');
   assert.deepEqual(plan([], null).extraRuns, [], 'no -race');
   assert.deepEqual(plan(['-race', '-coverprofile=c.out'], null).extraRuns.map((run) => run.args), [['-run', '^(TestSlow)$', a]], "the caller's profile stays out of the extra pass");
+  const commands = goCommands(root, plan(['-race'], null));
+  assert.deepEqual(commands.extra.map((entry) => entry.argv), [['-C', root, 'test', '-run', '^(TestSlow)$', a]], 'what runGo spawns after the main runs: no -race, no -cover');
+  assert.ok(commands.main.every((argv) => argv.includes('-cover')), 'the main runs measure coverage');
+  assert.ok(commands.main.some((argv) => argv.includes('-race')), 'one main run races the raced packages');
 });
