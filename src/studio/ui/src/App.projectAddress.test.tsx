@@ -263,6 +263,30 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(loadEditingChapter(alice)).toBe('chapter-7');
   });
 
+  it('the chapter worked in Pickups is where Editing opens on a direct visit, and an address with a chapter still wins', async () => {
+    const alice = await aliceFolder();
+    await openAt('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 7/ }));
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe('chapter-7'));
+    typeAddress('/editing');
+    await onChapter(/^Chapter: Chapter 7:/);
+    typeAddress('/editing/chapter-3');
+    await onChapter(/^Chapter: Chapter 3:/);
+    typeAddress('/proof?chapter=chapter-2');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+  });
+
+  it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {
+    const { api } = await openAt('/editing/chapter-7');
+    await onChapter(/^Chapter: Chapter 7:/);
+    typeAddress('/companion');
+    expect((await screen.findAllByText(/Chapter 7/)).length).toBeGreaterThan(0);
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    typeAddress('/editing');
+    await onChapter(/^Chapter: Chapter 1:/);
+  });
+
   it('Proof: rapid A, V, A, V switches never forget either project’s kept chapter', async () => {
     const alice = await aliceFolder();
     window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
