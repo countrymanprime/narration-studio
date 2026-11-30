@@ -273,7 +273,7 @@
       "workflow": "_quality.yml",
       "job": "test-windows",
       "step": [
-        "targets: lint test",
+        "targets: ${{ matrix.shard == 1 && 'lint test' || 'test' }}",
         "projects: reaper",
         "configuration: ${{ github.event_name == 'pull_request' && 'pr' || '' }}"
       ],
@@ -289,14 +289,14 @@
       "workflow": "_quality.yml",
       "job": "test-windows",
       "step": [
-        "targets: lint test",
+        "targets: ${{ matrix.shard == 1 && 'lint test' || 'test' }}",
         "projects: reaper",
         "configuration: ${{ github.event_name == 'pull_request' && 'pr' || '' }}"
       ],
       "job_has": [
         "runs-on: windows-latest"
       ],
-      "safety_net": "Every run of ci.yml that is not a pull request runs the full harness with mutations on Windows: Main health every 3 hours when main moved, and a red run ticks HOLD on the train issue. The Linux harness runs every mutation check on each pull request (quick-ubuntu/reaper-linux)."
+      "safety_net": "Every run of ci.yml that is not a pull request runs the full harness with mutations on Windows, half of them in each of Test (Windows 1/2) and (2/2) (`MUTATION_SHARD`): Main health every 3 hours when main moved, and a red run ticks HOLD on the train issue. The Linux harness runs every mutation check on each pull request (quick-ubuntu/reaper-linux)."
     },
     {
       "id": "quick-windows/reaper-windows-mutations-on-push",

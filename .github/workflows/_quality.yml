@@ -468,7 +468,9 @@ jobs:
     #     Windows, because the bridge builds paths from package.config and REAPER's own Lua writes CRLF. A pull request runs the harness's
     #     `pr` configuration (the characterization tests, about a minute) here and in Test (Linux quick); every other run (main-health, a
     #     manual run) and post-merge.yml run the mutation checks on both. Those two steps were on shard 2, which then ran 17.4 min against
-    #     shard 1's 9.2 (run 44927109376, #3860); moving them gives about 14.2 and 12.4.
+    #     shard 1's 9.2 (run 44927109376, #3860); moving them gives about 14.2 and 12.4 on a pull request. On every other run the 756
+    #     mutation checks (18.4 min of shard 1's 32.5 on main-health run 46437606614) are split between the shards, each running half
+    #     (`MUTATION_SHARD`), and shard 2 sets up the harness's Python too; the lint and the characterization tests stay on shard 1.
     #   - Shard 2: go test (rest), the other packages, the race detector on those with concurrency (`ci-rest`), then the guard that lists
     #     the permission and link tests that skipped.
     #   Each go test step checks the coverage floors of the packages it ran; together they run every package once.
@@ -542,8 +544,10 @@ jobs:
           targets: lint
           projects: desktop
           configuration: ci
+      # The Lua harness: shard 1 on every run (a pull request runs its `pr` configuration there, the characterization tests); shard 2 only
+      # on a run that checks mutations, which are split between the shards (`MUTATION_SHARD`, tests/mutations.py shard_entries).
       - name: Python and StyLua for the Lua harness
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        if: ${{ !cancelled() && (matrix.shard == 1 || github.event_name != 'pull_request') }}
         uses: ./.github/actions/setup-toolchain
         with:
           need-node: 'false'
@@ -553,10 +557,12 @@ jobs:
           python-sync-args: --only-group lua
       - name: reaper (Lua)
         id: reaper
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        if: ${{ !cancelled() && (matrix.shard == 1 || github.event_name != 'pull_request') }}
+        env:
+          MUTATION_SHARD: ${{ github.event_name != 'pull_request' && format('{0}/2', matrix.shard) || '' }}
         uses: ./.github/actions/nx-run
         with:
-          targets: lint test
+          targets: ${{ matrix.shard == 1 && 'lint test' || 'test' }}
           projects: reaper
           configuration: ${{ github.event_name == 'pull_request' && 'pr' || '' }}
       - name: Summary
