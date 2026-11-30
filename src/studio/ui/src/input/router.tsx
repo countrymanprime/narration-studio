@@ -12,7 +12,18 @@ const KEY_ROLE_TARGET = ownsKeysByRole;
 export type CommandHandlerEvent = { target: EventTarget | null };
 type CommandHandler = (event: CommandHandlerEvent) => void;
 
-type Registry = { register(id: CommandId, handler: CommandHandler): () => void; catalog: readonly CommandDescriptor[] };
+/** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), only swallows it (nothing runs), or leaves it to the page. */
+export type CommandClaim = 'take' | 'swallow' | null;
+export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; timeStamp: number };
+export type CommandClaims = (event: ClaimEvent) => CommandClaim;
+
+/** The keys a focused button presses (Space, Enter, the numpad's Enter) and nothing else: Escape, B or an arrow pressed with focus on a toolbar button still reach the page. */
+const BUTTON_KEYS = ['Space', 'Enter', 'NumpadEnter'];
+
+type Registry = {
+  register(id: CommandId, handler: CommandHandler, claims?: CommandClaims): () => void;
+  catalog: readonly CommandDescriptor[];
+};
 const RegistryContext = createContext<Registry | undefined>(undefined);
 
 /** `useCommand.ts`'s access to the router it is mounted under. Not for features: they call `useCommand`. */
@@ -84,6 +95,9 @@ export type CommandRouterProps = {
  *    reacts to it) but the handler does not run. A suppressed press posts "Not while recording." to a status
  *    region instead (docs/architecture/studio-shell-and-registries.md), so a narrator who cannot see the screen still gets feedback.
  * 5. A gesture no command takes, and one whose catalog rows have nothing registered yet, are left untouched.
+ *
+ * Before all of that, a command whose catalogue row says `beatsFocus` (the Booth's take keys) may claim the gesture while it is still in the document's capture phase, ahead of the control that has
+ * focus (`claim` below, `takeKeys.ts`): a key that starts or stops a take is the take's, whatever is focused or open.
  */
 export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, keymap, isRecording = () => false }: CommandRouterProps) {
   const resolvedKeymap = useMemo(() => keymap ?? defaultKeymap(catalog), [keymap, catalog]);
@@ -95,6 +109,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   isRecordingRef.current = isRecording;
 
   const handlers = useRef(new Map<CommandId, CommandHandler>());
+  const claimers = useRef(new Map<CommandId, CommandClaims>());
   const scopeStack = useRef<Scope[]>([]);
 
   // A screen reader does not re-announce a live region whose text is unchanged, so two suppressed presses in a row
@@ -107,10 +122,14 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
     setAnnouncement(`Not while recording.${announcementParity.current ? '​' : ''}`);
   }, []);
 
-  const register = useCallback<Registry['register']>((id, handler) => {
+  const register = useCallback<Registry['register']>((id, handler, claims) => {
     handlers.current.set(id, handler);
+    if (claims) claimers.current.set(id, claims);
+    else claimers.current.delete(id);
     return () => {
-      if (handlers.current.get(id) === handler) handlers.current.delete(id);
+      if (handlers.current.get(id) !== handler) return;
+      handlers.current.delete(id);
+      claimers.current.delete(id);
     };
   }, []);
 
@@ -124,7 +143,40 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
 
   useEffect(() => {
     const activeSource = source ?? createKeyboardSource();
+    // The claim pass (`takeKeys.ts`): a command whose row says `beatsFocus` is asked, before anything else, whether it takes the gesture; a control that is focused, open or leaving
+    // does not get to act on it first. Answers whether the gesture was claimed (taken or swallowed), so the ordinary pass below must not see it.
+    const claim = (event: GestureEvent): boolean => {
+      const active = activeScopes(scopeStack.current);
+      for (const scope of SCOPE_PRIORITY) {
+        if (!active.has(scope)) continue;
+        const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find(
+          (row) => row.beatsFocus && handlers.current.has(row.id) && claimers.current.has(row.id),
+        );
+        if (!command) continue;
+        const verdict = claimers.current.get(command.id)!({
+          target: event.target,
+          code: event.gesture.code,
+          repeat: event.repeat ?? false,
+          timeStamp: event.timeStamp ?? 0,
+        });
+        if (!verdict) return false;
+        event.stop?.();
+        event.preventDefault();
+        // A held key never starts or stops a take again: it is taken so the focused control does not act on it either (#4200).
+        if (verdict === 'take' && !event.repeat) handlers.current.get(command.id)!({ target: event.target });
+        return true;
+      }
+      return false;
+    };
+
     return activeSource.subscribe((event: GestureEvent) => {
+      // The capture phase of a keyboard gesture is only for the claim pass; the same key is delivered again in the bubble phase if nothing took it.
+      if (event.early) {
+        claim(event);
+        return;
+      }
+      // A gesture from a device that is not the keyboard (a MIDI or HID pedal) has no control that holds focus and no capture phase: it is claimed here, ahead of an open popup.
+      if (!event.consumed && claim(event)) return;
       // A focused button owns Space, Enter and the numpad's Enter (they press it) and nothing else: Escape, B or an arrow pressed with focus on a toolbar button still
       // reach the page. Fields and widgets keep every plain key.
       const onlyButton =
@@ -132,10 +184,9 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         !event.target.closest(EDITABLE) &&
         !event.target.closest(OWNS_KEYS) &&
         !KEY_ROLE_TARGET(event.target) &&
-        !['Space', 'Enter', 'NumpadEnter'].includes(event.gesture.code);
+        !BUTTON_KEYS.includes(event.gesture.code);
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
-      // The chapter list's items are the exception: they are disabled while it leaves and press nothing (#4125), so this router's hold on those two keys is only for the buttons.
-      const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !['Space', 'Enter', 'NumpadEnter'].includes(event.gesture.code));
+      const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
       if (event.gesture.modifiers.length === 0 && guarded && !onlyButton) return;
       // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
       if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;

@@ -43,12 +43,13 @@ All paths are under `src/studio/ui/src/`.
 
 `CommandRouter` (`input/router.tsx`) subscribes to an `InputSource` (`input/KeyboardSource.ts`, `MidiSource.ts`, `HidSource.ts`). For a gesture it:
 
+0. **Claim pass.** `KeyboardSource` offers each key down to the router twice: first in the document's capture phase, marked `early`, then in the bubble phase (the steps below). A gesture bound to a row whose catalogue entry says `beatsFocus` (only `reading.toggle` and `booth.mode.switch`, in the `booth` scope) is offered to the claim its hook registered (`useCommand(id, run, enabled, claims)`; the Booth's is `takeKeyClaim` in `input/takeKeys.ts`) before the control that has focus has acted. The claim answers `take` (stop the event, run the handler once, swallow its key up), `swallow` (stop it and run nothing) or `null` (leave it to the ordinary pass). A pedal that is not the keyboard (MIDI, HID) is offered the same claim. This is why a focused button, a menu item or an open popover never takes the take key (#4175, owner rule); a row without `beatsFocus` is never claimed.
 1. Takes the active scopes from the mounted `CommandScope` boundaries (`activeScopes`). A dialog hides `global`; a dialog, the Booth or a page claims the surface and the others do not.
 2. Leaves a plain key to a focused field or widget (`input/targets.ts`).
 3. Walks `SCOPE_PRIORITY` (`input/scopes.ts`: dialog, booth, page, global) and runs the first row bound to the gesture that has a handler registered.
 4. For a `noisy` row while the DAW records, consumes the gesture, skips the handler and posts "Not while recording." to a polite live region.
 
-The keymap (`input/keymap.ts`) is the catalogue defaults with the narrator's overrides on top. `Mod` resolves to Cmd on macOS and Ctrl elsewhere. Tests: `input/router.test.tsx`, `input/keymap.test.ts`, `input/scopes.test.ts`.
+The keymap (`input/keymap.ts`) is the catalogue defaults with the narrator's overrides on top. `Mod` resolves to Cmd on macOS and Ctrl elsewhere. Tests: `input/router.test.tsx`, `input/routerClaim.test.tsx`, `input/takeKeys.test.tsx`, `input/KeyboardSource.test.ts`, `input/keymap.test.ts`, `input/scopes.test.ts`.
 
 ## Command providers and "Go to"
 

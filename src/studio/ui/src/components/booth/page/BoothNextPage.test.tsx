@@ -2717,37 +2717,58 @@ describe('enter-and-numpad-enter-record-and-stop-like-space', () => {
     expect(page.daw.recordStop).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('a focused button keeps %s: the button is pressed, the page does not also record', async (code) => {
+  // The owner's rule (#4175): the key that starts or stops a take always does, whatever has focus or is open (`takeKeys.ts`). Shift+Enter presses the focused control.
+  it.each(['Enter', 'NumpadEnter'] as const)('a focused button does not keep %s: the take starts and the button is not pressed', async (code) => {
     const page = renderPage();
     await ready();
     const caret = screen.getByRole('button', { name: 'Record options' });
     await enter(code, {}, caret);
-    await settle();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog', { name: 'Record options' })).toBeNull();
+  });
+
+  it('Shift+Enter presses the focused button, as it did: it is not the take key', async () => {
+    const page = renderPage();
+    await ready();
+    const caret = screen.getByRole('button', { name: 'Record options' });
+    caret.focus();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await screen.findByRole('dialog', { name: 'Record options' });
     expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('a text field keeps %s', async (code) => {
+  it.each(['Enter', 'NumpadEnter'] as const)('a text field does not keep %s: the take starts (it is never typed)', async (code) => {
     const page = renderPage();
     await ready();
     const field = document.createElement('input');
     document.body.append(field);
     await enter(code, {}, field);
+    field.remove();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it('a text field keeps Space: it types, and starts nothing', async () => {
+    const page = renderPage();
+    await ready();
+    const field = document.createElement('input');
+    document.body.append(field);
+    await press(' ', 'Space', {}, field);
     await settle();
     field.remove();
     expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('an open popover keeps %s: it is for the popover, not for the page behind it', async (code) => {
+  it.each(['Enter', 'NumpadEnter'] as const)('an open popover does not keep %s: it closes, as Escape would, and the take starts', async (code) => {
     const page = renderPage();
     await ready();
     await userEvent.click(screen.getByRole('button', { name: 'Text settings' }));
     await screen.findByRole('dialog', { name: 'Text settings' });
     await enter(code);
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Text settings' })).toBeNull());
   });
 
-  it("a pedal is still only Space: a USB pedal sends Space, and Enter is the keyboard's", async () => {
+  it("a pedal's Space records", async () => {
     const page = renderPage();
     await ready();
     await space();

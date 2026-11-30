@@ -1,7 +1,8 @@
-// Every popover, menu and dialog the Booth opens is opened and the keys the Booth owns (Space, B, R, N, the arrows, Tab, Enter) are pressed with it
-// open: the page behind must not act, focus must stay in the popup (or the popup must close), and Escape must close it and return focus to what
-// opened it. The one key that does reach the take is a pedal's Space (owner ruling): with a menu or popover open it closes the popup and records or
-// stops, unless focus is in a field that takes typed text; a dialog or question keeps Space like every other key.
+// Every popover, menu and dialog the Booth opens is opened and the keys the Booth owns (B, R, N, the arrows, Tab, PageDown, F11) are pressed with it
+// open: the page behind must not act, focus must stay in the popup (or the popup must close), and Escape must close it and return focus to what opened it.
+// The take keys (Space, Enter, the numpad's Enter) are not among them: they always start or stop the take and close the popup (owner rule, #4175), whatever
+// has focus, and `booth-take-keys.spec.ts` sweeps them over every popup. A dialog or question keeps them (it is answered with Enter and Space), as does a
+// text-entry control for Space.
 import { enterHoldOver } from './helpers/enterHold';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pastStartGuard } from './helpers/startGuard';
@@ -250,7 +251,8 @@ for (const overlay of OVERLAYS) {
       for (const focusBody of [false, true]) {
         if (focusBody) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         for (const key of KEYS) {
-          if (key === 'Space' && !overlay.keepsSpace) continue;
+          // The take keys beat an open popup (#4175): only a question or a dialog (the Jump menu) keeps them, and `booth-take-keys.spec.ts` judges the rest.
+          if ((key === 'Space' || key === 'Enter') && !overlay.keepsSpace) continue;
           // With focus on the question's safe button, Space and Enter press it (the next test); only the pass with focus on the page judges them.
           if (overlay.safeDefault && !focusBody && (key === 'Space' || key === 'Enter')) continue;
           await page.keyboard.press(key);
@@ -417,26 +419,33 @@ test.describe('a pedal Space with a popup open, by the control that has focus', 
   });
 });
 
-test.describe('a toast button keeps its Space (#4094)', () => {
+// The take key beats a toast's button too (#4175, owner): Space or Enter on a focused Retry or Dismiss starts or stops the take and presses nothing. What stays from #4094 is the same
+// tap: a take key within 600 ms of a press on a toast's button (a click, or Shift+Enter) is swallowed and starts nothing, so a double press does not start a take the narrator did not mean.
+test.describe('a toast button and the take key (#4094, #4175)', () => {
   const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 
-  for (const name of ['Retry', 'Dismiss message']) {
-    test(`Space on the toast's ${name} presses it and starts no take`, async ({ page }) => {
+  for (const [name, key] of [
+    ['Retry', 'Space'],
+    ['Dismiss message', 'Space'],
+    ['Retry', 'Enter'],
+    ['Dismiss message', 'NumpadEnter'],
+  ] as const) {
+    test(`${key} on the toast's ${name} starts the take and presses nothing`, async ({ page }) => {
       await openBooth(page);
       await pastStartGuard(page);
       await raiseToast(page, 'The save failed. Try again.');
       const button = page.locator('[data-toast-region]').getByRole('button', { name });
       await expect(button).toBeVisible();
       await button.focus();
-      await page.keyboard.press('Space');
-      // The button was pressed (the toast is gone) and the pedal's take never started: Record is still Record and the DAW is not recording.
-      await expect(page.getByText('The save failed. Try again.')).toHaveCount(0);
-      await expect(record(page)).toBeVisible();
-      expect(await dawRecording(page)).toBe(false);
+      await page.keyboard.press(key);
+      await expect(page.getByText('REC', { exact: true })).toBeVisible();
+      expect(await dawRecording(page)).toBe(true);
+      // The button was not pressed: its toast is still up.
+      await expect(page.getByText('The save failed. Try again.')).toBeVisible();
     });
   }
 
-  test("Space on the toast's Dismiss with Text settings open presses it and starts no take", async ({ page }) => {
+  test("Space on the toast's Dismiss with Text settings open starts the take, closes the popover and presses nothing", async ({ page }) => {
     await openBooth(page);
     await pastStartGuard(page);
     await page.getByRole('button', { name: 'Text settings' }).click();
@@ -447,9 +456,10 @@ test.describe('a toast button keeps its Space (#4094)', () => {
     await expect(dismiss).toBeVisible();
     await dismiss.focus();
     await page.keyboard.press('Space');
-    await expect(page.getByText('The save failed. Try again.')).toHaveCount(0);
-    await expect(record(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(false);
+    await expect(page.getByText('REC', { exact: true })).toBeVisible();
+    await expect(popup).toBeHidden();
+    expect(await dawRecording(page)).toBe(true);
+    await expect(page.getByText('The save failed. Try again.')).toBeVisible();
   });
 
   test("during a take, Space on the toast's Dismiss still stops the take", async ({ page }) => {
@@ -466,37 +476,37 @@ test.describe('a toast button keeps its Space (#4094)', () => {
     expect(await dawRecording(page)).toBe(false);
   });
 
-  for (const name of ['Retry', 'Dismiss message']) {
-    test(`a second Space just after one on the toast's ${name} starts no take`, async ({ page }) => {
+  // The same tap: a press on the button with the pointer, and a take key right behind it (a footswitch's double press, or a hand that pressed twice).
+  for (const [name, key] of [
+    ['Retry', 'Space'],
+    ['Dismiss message', 'Space'],
+    ['Retry', 'Enter'],
+    ['Retry', 'NumpadEnter'],
+  ] as const) {
+    test(`a ${key} just after a click on the toast's ${name} starts no take`, async ({ page }) => {
       await openBooth(page);
       await pastStartGuard(page);
       for (const text of ['One.', 'Two.']) await raiseToast(page, text);
       const button = page.locator('[data-toast-region]').getByRole('button', { name });
       await expect(button).toBeVisible();
-      await button.focus();
-      await page.keyboard.press('Space');
+      await button.click();
       await page.waitForTimeout(30);
-      await page.keyboard.press('Space');
+      await page.keyboard.press(key);
       await expect(record(page)).toBeVisible();
+      await page.waitForTimeout(700);
       expect(await dawRecording(page)).toBe(false);
     });
   }
 
-  for (const code of ['Enter', 'NumpadEnter']) {
-    test(`a second ${code} just after one on the toast's Retry starts no take`, async ({ page }) => {
-      await openBooth(page);
-      await pastStartGuard(page);
-      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
-      await expect(retry).toBeVisible();
-      await retry.focus();
-      await page.keyboard.press(code);
-      await page.waitForTimeout(30);
-      await page.keyboard.press(code);
-      await expect(record(page)).toBeVisible();
-      expect(await dawRecording(page)).toBe(false);
-    });
-  }
+  test("a take key 700 ms after a click on the toast's Dismiss starts the take", async ({ page }) => {
+    await openBooth(page);
+    await pastStartGuard(page);
+    await raiseToast(page, 'One.');
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).click();
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Space');
+    await expect(page.getByText('REC', { exact: true })).toBeVisible();
+  });
 
   for (const name of ['Retry', 'Dismiss message']) {
     test(`during a cold read, Space on the toast's ${name} stops the cold read`, async ({ page }) => {
@@ -517,27 +527,11 @@ test.describe('a toast button keeps its Space (#4094)', () => {
       await expect(page.getByText('Mic on · cold read', { exact: true })).toHaveCount(0);
     });
   }
-
-  test("a second Space just after one on a toast's Dismiss, with Record the control that had focus, starts no take", async ({ page }) => {
-    await openBooth(page);
-    await pastStartGuard(page);
-    await record(page).focus();
-    for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-    const dismiss = page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' });
-    await expect(dismiss).toBeVisible();
-    await dismiss.focus();
-    await page.keyboard.press('Space');
-    await page.waitForTimeout(30);
-    await page.keyboard.press('Space');
-    await expect(record(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(false);
-  });
 });
 
-// A pedal's Space on a Booth control that has focus (#4184, #4175 item 1): it starts the take, and focus leaves the control for the page's <main>, so the next footswitch Enter
-// stops the take instead of pressing the control (opening Record options, Text settings or the chapter list with the take recording, or doing nothing on Next chapter).
-test.describe('Space on a focused Booth control starts the take and leaves Enter to the page', () => {
-  const onThePage = (page: Page) => page.evaluate(() => document.activeElement?.tagName === 'MAIN');
+// A take key on a Booth control that has focus (#4184, #4175): it starts the take and the control does not act, then the next one stops it (opening Record options, Text settings or the
+// chapter list with the take recording, or doing nothing on Next chapter, was the bug). Where focus ends is not asserted: the take key beats it.
+test.describe('Space on a focused Booth control starts the take and the control does not act', () => {
   const recording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
   for (const name of ['Record options', 'Text settings', 'Next chapter']) {
     test(`${name}`, async ({ page }) => {
@@ -546,8 +540,7 @@ test.describe('Space on a focused Booth control starts the take and leaves Enter
       await page.keyboard.press('Space');
       await expect(page.getByText('REC', { exact: true })).toBeVisible();
       expect(await recording(page)).toBe(true);
-      await page.waitForTimeout(400);
-      expect(await onThePage(page)).toBe(true);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await pastStartGuard(page);
       await page.keyboard.press('Enter');
       await expect(page.getByText('REC', { exact: true })).toHaveCount(0);
@@ -566,8 +559,7 @@ test.describe('Space on a focused Booth control starts the take and leaves Enter
     await page.getByRole('button', { name: /^Chapter: .*Change chapter/ }).focus();
     await page.keyboard.press('Space');
     await expect(page.getByText('Mic on · cold read', { exact: true })).toBeVisible();
-    await page.waitForTimeout(400);
-    expect(await onThePage(page)).toBe(true);
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await pastStartGuard(page);
     await page.keyboard.press('Enter');
     await expect(page.getByText('Mic on · cold read', { exact: true })).toHaveCount(0);

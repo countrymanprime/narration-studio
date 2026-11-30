@@ -13,6 +13,15 @@ export type GestureEvent = {
   consumed?: () => boolean;
   /** What the key met when it began (`watchKeyContext`): a popup that was still closing when it was pressed owns no key. Keyboard only; without it the router asks the page as it is. */
   context?: KeyContext;
+  /**
+   * The gesture as the document's capture phase sees it, before any control has acted on the key. The router offers it only to a command whose catalogue row says `beatsFocus`
+   * (`takeKeys.ts`); if no command claims it, the same key arrives again in the bubble phase as before (without `early`). Keyboard only.
+   */
+  early?: boolean;
+  /** Takes the key from everything after the router: nothing else in the page sees it, and its key up is swallowed too, so a button does not press on it. `early` gestures only. */
+  stop?: () => void;
+  /** `KeyboardEvent.timeStamp`, to tell two presses apart in time. Keyboard only. */
+  timeStamp?: number;
 };
 
 /**

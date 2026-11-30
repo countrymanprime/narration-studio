@@ -1,11 +1,22 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import type { GestureEvent } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { gesture } from './gestures';
 
 function keydown(init: Partial<KeyboardEventInit> & { code: string }): KeyboardEvent {
   return new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
 }
+
+function keyup(init: Partial<KeyboardEventInit> & { code: string }): KeyboardEvent {
+  return new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...init });
+}
+
+/** The gestures of the ordinary pass (the bubble phase); the capture phase's `early` ones are asserted apart. */
+const ordinary = (onGesture: ReturnType<typeof vi.fn>): GestureEvent[] =>
+  onGesture.mock.calls.map((call) => call[0] as GestureEvent).filter((event) => !event.early);
+const early = (onGesture: ReturnType<typeof vi.fn>): GestureEvent[] =>
+  onGesture.mock.calls.map((call) => call[0] as GestureEvent).filter((event) => event.early);
 
 describe('createKeyboardSource', () => {
   it('emits a resolved gesture for a plain key', () => {
@@ -15,8 +26,8 @@ describe('createKeyboardSource', () => {
 
     document.dispatchEvent(keydown({ code: 'Space' }));
 
-    expect(onGesture).toHaveBeenCalledTimes(1);
-    expect(onGesture.mock.calls[0][0].gesture).toEqual(gesture('keyboard', 'Space'));
+    expect(ordinary(onGesture)).toHaveLength(1);
+    expect(ordinary(onGesture)[0].gesture).toEqual(gesture('keyboard', 'Space'));
     unsubscribe();
   });
 
@@ -27,7 +38,7 @@ describe('createKeyboardSource', () => {
 
     document.dispatchEvent(keydown({ code: 'ArrowLeft', altKey: true }));
 
-    expect(onGesture.mock.calls[0][0].gesture).toEqual(gesture('keyboard', 'ArrowLeft', ['Alt']));
+    expect(ordinary(onGesture)[0].gesture).toEqual(gesture('keyboard', 'ArrowLeft', ['Alt']));
     unsubscribe();
   });
 
@@ -39,9 +50,9 @@ describe('createKeyboardSource', () => {
     document.dispatchEvent(keydown({ code: 'Space' }));
     document.dispatchEvent(keydown({ code: 'Space', repeat: true }));
 
-    expect(onGesture).toHaveBeenCalledTimes(2);
-    expect(onGesture.mock.calls[0][0].repeat).toBeFalsy();
-    expect(onGesture.mock.calls[1][0].repeat).toBe(true);
+    expect(ordinary(onGesture)).toHaveLength(2);
+    expect(ordinary(onGesture)[0].repeat).toBeFalsy();
+    expect(ordinary(onGesture)[1].repeat).toBe(true);
     unsubscribe();
   });
 
@@ -55,8 +66,8 @@ describe('createKeyboardSource', () => {
     const event = keydown({ code: 'Space' });
     input.dispatchEvent(event);
 
-    expect(onGesture.mock.calls[0][0].target).toBe(input);
-    onGesture.mock.calls[0][0].preventDefault();
+    expect(ordinary(onGesture)[0].target).toBe(input);
+    ordinary(onGesture)[0].preventDefault();
     expect(event.defaultPrevented).toBe(true);
 
     unsubscribe();
@@ -70,7 +81,118 @@ describe('createKeyboardSource', () => {
     unsubscribe();
 
     document.dispatchEvent(keydown({ code: 'Space' }));
+    document.dispatchEvent(keyup({ code: 'Space' }));
 
     expect(onGesture).not.toHaveBeenCalled();
+  });
+});
+
+// The capture phase offers a key to the router before any control has acted on it (`takeKeys.ts`).
+describe('createKeyboardSource, the early (capture) pass', () => {
+  it('offers each key down once in the capture phase, before the page sees it, and once more in the ordinary pass', () => {
+    const source = createKeyboardSource(document);
+    const order: string[] = [];
+    const onGesture = vi.fn((event: GestureEvent) => order.push(event.early ? 'early' : 'ordinary'));
+    const unsubscribe = source.subscribe(onGesture);
+    const button = document.createElement('button');
+    button.addEventListener('keydown', () => order.push('button'));
+    document.body.appendChild(button);
+
+    button.dispatchEvent(keydown({ code: 'Enter' }));
+
+    expect(order).toEqual(['early', 'button', 'ordinary']);
+    expect(early(onGesture)[0].gesture).toEqual(gesture('keyboard', 'Enter'));
+    expect(early(onGesture)[0].target).toBe(button);
+    unsubscribe();
+    button.remove();
+  });
+
+  it('stop() keeps the key from the control and from the ordinary pass, and takes its default', () => {
+    const source = createKeyboardSource(document);
+    const onGesture = vi.fn((event: GestureEvent) => event.early && event.stop?.());
+    const unsubscribe = source.subscribe(onGesture);
+    const button = document.createElement('button');
+    const reached = vi.fn();
+    button.addEventListener('keydown', reached);
+    document.body.appendChild(button);
+
+    const event = keydown({ code: 'Enter' });
+    button.dispatchEvent(event);
+
+    expect(reached).not.toHaveBeenCalled();
+    expect(ordinary(onGesture)).toHaveLength(0);
+    expect(event.defaultPrevented).toBe(true);
+    unsubscribe();
+    button.remove();
+  });
+
+  it('stop() keeps a later document-capture listener from seeing the key too', () => {
+    const source = createKeyboardSource(document);
+    const unsubscribe = source.subscribe((event) => event.early && event.stop?.());
+    const later = vi.fn();
+    document.addEventListener('keydown', later, true);
+
+    document.dispatchEvent(keydown({ code: 'Space' }));
+
+    expect(later).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', later, true);
+    unsubscribe();
+  });
+
+  it('swallows the key up of a key that stop() took, once, and no other key up', () => {
+    const source = createKeyboardSource(document);
+    const unsubscribe = source.subscribe((event) => event.early && event.stop?.());
+    const button = document.createElement('button');
+    const reached = vi.fn();
+    button.addEventListener('keyup', reached);
+    document.body.appendChild(button);
+
+    button.dispatchEvent(keydown({ code: 'Space' }));
+    const taken = keyup({ code: 'Space' });
+    button.dispatchEvent(taken);
+    expect(taken.defaultPrevented).toBe(true);
+    expect(reached).not.toHaveBeenCalled();
+
+    const next = keyup({ code: 'Space' });
+    button.dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(false);
+    expect(reached).toHaveBeenCalledTimes(1);
+
+    const other = keyup({ code: 'KeyA' });
+    button.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(false);
+    unsubscribe();
+    button.remove();
+  });
+
+  it('leaves the key up alone when nothing took the key down', () => {
+    const source = createKeyboardSource(document);
+    const unsubscribe = source.subscribe(() => undefined);
+    const up = keyup({ code: 'Space' });
+    document.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(false);
+    unsubscribe();
+  });
+
+  it('offers no early gesture for a key pressed while composing text (an IME owns its Enter and Space)', () => {
+    const source = createKeyboardSource(document);
+    const onGesture = vi.fn();
+    const unsubscribe = source.subscribe(onGesture);
+
+    document.dispatchEvent(keydown({ code: 'Enter', isComposing: true }));
+
+    expect(early(onGesture)).toHaveLength(0);
+    unsubscribe();
+  });
+
+  it('carries the key time to the router', () => {
+    const source = createKeyboardSource(document);
+    const onGesture = vi.fn();
+    const unsubscribe = source.subscribe(onGesture);
+
+    document.dispatchEvent(keydown({ code: 'Enter' }));
+
+    expect(typeof early(onGesture)[0].timeStamp).toBe('number');
+    unsubscribe();
   });
 });

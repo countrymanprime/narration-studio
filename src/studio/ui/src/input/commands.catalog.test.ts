@@ -52,6 +52,15 @@ describe('COMMAND_CATALOG metadata', () => {
   });
 });
 
+// A row that sets `beatsFocus` is claimed in the capture phase, ahead of the control that has focus: outside the Booth that would take Space and Enter from every button and field.
+describe('COMMAND_CATALOG beatsFocus', () => {
+  it('is set only on Booth rows, and on the two take keys', () => {
+    const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus);
+    expect(rows.map((command) => command.id).sort()).toEqual(['booth.mode.switch', 'reading.toggle']);
+    for (const row of rows) expect(row.scope, `${row.id} scope`).toBe('booth');
+  });
+});
+
 describe('the jump menu row', () => {
   it('jump-open-row: Mod+K, global, on help and settings, not in the jump menu', () => {
     const row = findCommand('jump.open');

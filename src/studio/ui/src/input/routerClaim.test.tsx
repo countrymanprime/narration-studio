@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { act, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { CommandDescriptor } from './commands.catalog';
+import { gesture } from './gestures';
+import type { GestureEvent, InputSource } from './InputSource';
+import type { Keymap } from './keymap';
+import { CommandRouter, CommandScope, type CommandClaims } from './router';
+import { useCommand } from './useCommand';
+
+function fakeSource(): InputSource & { emit: (event: Partial<GestureEvent> & Pick<GestureEvent, 'gesture'>) => void } {
+  let listener: ((event: GestureEvent) => void) | undefined;
+  return {
+    subscribe(onGesture) {
+      listener = onGesture;
+      return () => {
+        listener = undefined;
+      };
+    },
+    emit(event) {
+      listener?.({ target: null, preventDefault: () => {}, ...event });
+    },
+  };
+}
+
+// A command whose row says `beatsFocus` (the Booth's take keys) is asked in the document's capture phase, before the control that has focus acts (`takeKeys.ts`).
+describe('the claim pass for a command that beats focus', () => {
+  const TAKE: CommandDescriptor = { id: 'test.take', label: 'Take', scope: 'booth', defaults: [], beatsFocus: true };
+  const PLAIN: CommandDescriptor = { id: 'test.plain', label: 'Plain', scope: 'booth', defaults: [] };
+  const keymap: Keymap = { 'test.take': [gesture('keyboard', 'Enter')], 'test.plain': [gesture('keyboard', 'KeyP')] };
+
+  function TakeRegistrar({ onFire, claims, id = 'test.take' }: { onFire: () => void; claims?: CommandClaims; id?: string }) {
+    useCommand(id, onFire, true, claims);
+    return null;
+  }
+
+  function setup(onFire: () => void, claims?: CommandClaims, id?: string) {
+    const source = fakeSource();
+    render(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN]} keymap={keymap}>
+        <CommandScope kind="booth">
+          <TakeRegistrar onFire={onFire} claims={claims} id={id} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    return source;
+  }
+
+  const early = (extra: Partial<GestureEvent> = {}) => ({
+    gesture: gesture('keyboard', 'Enter'),
+    early: true,
+    stop: vi.fn(),
+    preventDefault: vi.fn(),
+    ...extra,
+  });
+
+  it('takes a gesture the command claims: stops it, consumes it and runs the command once, whatever the target', () => {
+    const onFire = vi.fn();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const source = setup(onFire, claims);
+    const button = document.createElement('button');
+    const event = early({ target: button });
+
+    act(() => source.emit(event));
+
+    expect(event.stop).toHaveBeenCalledTimes(1);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(onFire).toHaveBeenCalledTimes(1);
+    expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false, timeStamp: 0 });
+  });
+
+  it('passes the key time and a repeat to the claim', () => {
+    const claims = vi.fn<CommandClaims>(() => null);
+    const source = setup(vi.fn(), claims);
+    act(() => source.emit(early({ repeat: true, timeStamp: 1234 })));
+    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true, timeStamp: 1234 });
+  });
+
+  it('swallows a gesture the command only swallows: it is stopped and nothing runs', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => 'swallow');
+    const event = early();
+
+    act(() => source.emit(event));
+
+    expect(event.stop).toHaveBeenCalledTimes(1);
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('leaves a gesture the command does not claim alone: not stopped, not consumed, nothing runs', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => null);
+    const event = early();
+
+    act(() => source.emit(event));
+
+    expect(event.stop).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('consumes a repeat of a claimed key and does not run the command again (a held Enter does not toggle twice, #4200)', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => 'take');
+    const event = early({ repeat: true });
+
+    act(() => source.emit(event));
+
+    expect(event.stop).toHaveBeenCalledTimes(1);
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it("asks only a row that says beatsFocus: another row's claims is never asked and its key is left alone", () => {
+    const onFire = vi.fn();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const source = setup(onFire, claims, 'test.plain');
+    const event = early({ gesture: gesture('keyboard', 'KeyP') });
+
+    act(() => source.emit(event));
+
+    expect(claims).not.toHaveBeenCalled();
+    expect(event.stop).not.toHaveBeenCalled();
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a command with no claims registered, and for a gesture bound to no command', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, undefined);
+    const bound = early();
+    const unbound = early({ gesture: gesture('keyboard', 'KeyZ') });
+
+    act(() => source.emit(bound));
+    act(() => source.emit(unbound));
+
+    expect(bound.stop).not.toHaveBeenCalled();
+    expect(unbound.stop).not.toHaveBeenCalled();
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('does not ask for a gesture with a modifier the row is not bound to (Shift+Enter presses the focused control)', () => {
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const source = setup(vi.fn(), claims);
+    const event = early({ gesture: gesture('keyboard', 'Enter', ['Shift']) });
+
+    act(() => source.emit(event));
+
+    expect(claims).not.toHaveBeenCalled();
+    expect(event.stop).not.toHaveBeenCalled();
+  });
+
+  it('is not asked while the Booth is not mounted: the row is in no active scope', () => {
+    const source = fakeSource();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const onFire = vi.fn();
+    render(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN]} keymap={keymap}>
+        <TakeRegistrar onFire={onFire} claims={claims} />
+      </CommandRouter>,
+    );
+    act(() => source.emit(early()));
+    expect(claims).not.toHaveBeenCalled();
+    expect(onFire).not.toHaveBeenCalled();
+  });
+
+  it('leaves a key the claim did not take to the ordinary pass: a field keeps it, the page itself runs the command', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => null);
+
+    const input = document.createElement('input');
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), target: input, consumed: () => false }));
+    expect(onFire).not.toHaveBeenCalled();
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), target: document.body, consumed: () => false }));
+    expect(onFire).toHaveBeenCalledTimes(1);
+  });
+
+  it('claims a gesture from a device that is not the keyboard (no capture phase) ahead of an open popup', () => {
+    const onFire = vi.fn();
+    const source = setup(onFire, () => 'take');
+
+    // A MIDI or HID pedal: no `consumed`, no `early`, and a menu is open that would keep a keyboard key from the page.
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), context: { layerOpen: true, targetClosing: false } }));
+
+    expect(onFire).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a keyboard gesture again in the ordinary pass: a popup that is open keeps it from the page as before', () => {
+    const onFire = vi.fn();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const source = setup(onFire, claims);
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'Enter'), consumed: () => false, context: { layerOpen: true, targetClosing: false } }));
+
+    expect(claims).not.toHaveBeenCalled();
+    expect(onFire).not.toHaveBeenCalled();
+  });
+});

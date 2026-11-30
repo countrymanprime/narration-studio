@@ -1,6 +1,6 @@
-// Escape on Record options, the chapter list or the engine panel, then a key that leaves Enter and Space to the page (Ctrl+Alt+Space, a voice key) before the popup has finished leaving. Base UI
-// gives focus back to the popup's trigger only when its exit ends (120 ms, --motion-fast; the engine panel's drawer, --motion-base); a key inside that window found focus on the leaving popup, moved nothing, started its
-// take, and the hand-back then put focus on Record options: a footswitch Enter opened the options and the take went on recording. The rest of the visual suite runs with reduced
+// Escape on Record options, the chapter list or the engine panel, then a take key (Enter, Space, Ctrl+Alt+Space, R, a voice key) before the popup has finished leaving. Base UI
+// gives focus back to the popup's trigger only when its exit ends (120 ms, --motion-fast; the engine panel's drawer, --motion-base). The take keys beat focus (#4175), so where that hand-back lands
+// no longer decides anything: the next footswitch Enter stops the take wherever focus is, and these cases assert that and that nothing opened, not where focus ended. The rest of the visual suite runs with reduced
 // motion (settlePage), where the exit is over within a frame, so these run with motion on: no settlePage. Every exit is held open until the case ends it (`holdExits`, `endExits`), so that every case
 // can assert the popup is still leaving when the key is pressed: the lag is a delay between two steps of the case, never a race with a clock (a fixed 600 ms hold was shorter than a
 // starved machine's round trips, and the popup was gone before the key: #4199).
@@ -8,57 +8,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { boothChapterReady, showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
 import { pastStartGuard } from './helpers/startGuard';
+import { endExits, holdExits, quiet } from './helpers/exitHold';
 
 /** How long a stop that no second key helps may take: far longer than any stop, and still short of a case's own timeout. */
 const STOP_WITHIN_MS = 5_000;
 
-/**
- * How long, after an exit has ended, a case watches for what must NOT happen (a pick, a dialog, a take, a hand-back to a trigger) before it says it did not. The effect of a key
- * the library should have ignored shows 30 to 200 ms after the popup goes (measured on a build without #4178's fix: the chapter changed up to 191 ms after `endExits` returned), and a
- * check that only proves an absence passes at once if it runs first. A wait here can only make such a check weaker on a slow machine, never fail a case that is right.
- */
-const QUIET_AFTER_EXIT_MS = 1_000;
-const quiet = (page: Page) => page.waitForTimeout(QUIET_AFTER_EXIT_MS);
-
-/** The popups whose exit is held: the menus, the popovers and the slide-over. A tooltip, a check mark or a backdrop that is leaving ends by itself. */
-const POPUPS = '[role="menu"], [data-popover-popup], [data-slide-over]';
-type ExitHold = { __releaseExits: () => void; __armExits: () => void };
-
-/**
- * An exit that ends when the case says so, not when a clock runs out. Base UI unmounts a popup once `getAnimations()` of it has finished, so a popup (`POPUPS`) that is leaving is
- * given one more animation that finishes only when the case releases it (the technique of the unit tests, `ChapterStepper.test.tsx`). Holding the exit with a long CSS duration
- * did not do it: on a starved machine the library reads the animations before the transition has started, finds none and unmounts at once (#4199). Entries are untouched.
- * While `endExits` releases, a popup that reads its animations late is not held either, and once nothing is leaving the next exit is held again.
- */
-async function holdExits(page: Page): Promise<void> {
-  await page.evaluate((popups) => {
-    const original = Element.prototype.getAnimations;
-    const state = { released: false, release: () => {}, finished: Promise.resolve() };
-    const arm = () => {
-      state.released = false;
-      state.finished = new Promise<void>((resolve) => (state.release = resolve));
-    };
-    arm();
-    Element.prototype.getAnimations = function (this: Element, options?: GetAnimationsOptions) {
-      const animations = original.call(this, options);
-      return !state.released && this.matches(`:is(${popups})[data-ending-style]`)
-        ? [...animations, { finished: state.finished } as unknown as Animation]
-        : animations;
-    };
-    const exits = window as unknown as ExitHold;
-    exits.__releaseExits = () => {
-      state.released = true;
-      state.release();
-    };
-    exits.__armExits = arm;
-  }, POPUPS);
-}
-/** Ends every exit that is held: the popups go and the library hands focus back, as it does when an exit runs out. The next exit is held again. */
-async function endExits(page: Page): Promise<void> {
-  await page.evaluate(() => (window as unknown as ExitHold).__releaseExits());
-  await expect(page.locator(`:is(${POPUPS})[data-ending-style]`)).toHaveCount(0);
-  await page.evaluate(() => (window as unknown as ExitHold).__armExits());
-}
 const stop = (page: Page) => page.getByText('REC', { exact: true });
 const recordOptions = (page: Page) => page.getByRole('button', { name: 'Record options' });
 const optionsDialog = (page: Page) => page.getByRole('dialog', { name: 'Record options' });
@@ -123,9 +77,7 @@ async function expectEnterStopsTheTake(page: Page, key: 'Enter' | 'NumpadEnter')
   expect(await dawRecording(page)).toBe(true);
   // Past the end of the exit, where the hand-back used to land.
   await endExits(page);
-  await staysOnThePage(page);
-  await expect(recordOptions(page)).not.toBeFocused();
-  await expect(chapterButton(page)).not.toBeFocused();
+  await quiet(page);
   await pastStartGuard(page);
   await page.keyboard.press(key);
   await expect(stop(page)).toHaveCount(0);
@@ -133,7 +85,6 @@ async function expectEnterStopsTheTake(page: Page, key: 'Enter' | 'NumpadEnter')
   await expect(optionsDialog(page)).toHaveCount(0);
   await expect(page.getByRole('alertdialog', { name: 'Stop recording?' })).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(engineChip(page)).not.toBeFocused();
   await expect(enginePanel(page)).toHaveCount(0);
 }
 
@@ -186,11 +137,11 @@ for (const lag of [20, 60]) {
 const alertQuestion = (page: Page) => page.getByRole('alertdialog', { name: 'Stop recording?' });
 const coldRunning = (page: Page) => page.getByText('Mic on · cold read', { exact: true });
 
-/** The chapter list opened from the keyboard (Enter on its button): the highlighted item keeps focus while the list leaves, so it is what a key pressed inside the exit lands on. */
+/** The chapter list opened from the keyboard (Shift+Enter on its button: a plain Enter is a take key now, #4175): the highlighted item keeps focus while the list leaves, so it is what a key pressed inside the exit lands on. */
 async function leaveChapterListFromKeyboard(page: Page, lag: number): Promise<string | null> {
   const label = await chapterButton(page).getAttribute('aria-label');
   await chapterButton(page).focus();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Enter');
   await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(lag);
@@ -318,9 +269,7 @@ for (const surface of ['Record options', 'the engine panel'] as const) {
           else {
             await expect(coldRunning(page)).toBeVisible();
             await endExits(page);
-            await staysOnThePage(page);
-            await expect(recordOptions(page)).not.toBeFocused();
-            await expect(engineChip(page)).not.toBeFocused();
+            await quiet(page);
             await pastStartGuard(page);
             await page.keyboard.press('Enter');
             await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
@@ -340,8 +289,8 @@ const focusInsidePopup = (page: Page) =>
 
 // The pedal's Space with a popup still OPEN (#4181): it sends Escape to the popup that has focus and starts the take in the same tick, before the popup has begun to leave, so there was
 // nothing to mark and the exit's hand-back put focus on the trigger: the next footswitch Enter reopened the popup with the take recording.
-test.describe('the pedal Space with a popup open, with motion on', () => {
-  test('pedal Space with Record options open starts the take and the first Enter stops it', async ({ page }) => {
+test.describe('the take key with a popup open, with motion on', () => {
+  test('Space with Record options open starts the take and the first Enter stops it', async ({ page }) => {
     await openBoothWithMotion(page);
     await recordOptions(page).click();
     await expect(optionsDialog(page)).toBeVisible();
@@ -350,17 +299,16 @@ test.describe('the pedal Space with a popup open, with motion on', () => {
     await expectEnterStopsTheTake(page, 'Enter');
   });
 
-  test('pedal Space with Text settings open starts the take and the first Enter stops it', async ({ page }) => {
+  test('Space with Text settings open starts the take and the first Enter stops it', async ({ page }) => {
     await openBoothWithMotion(page);
     await page.getByRole('button', { name: 'Text settings' }).click();
     await expect(page.locator('[data-popover-popup]')).toBeVisible();
     await focusInsidePopup(page);
     await page.keyboard.press('Space');
     await expectEnterStopsTheTake(page, 'Enter');
-    await expect(page.getByRole('button', { name: 'Text settings' })).not.toBeFocused();
   });
 
-  test('pedal Space with the chapter list open in Cold read starts the cold read and the first Enter stops it', async ({ page }) => {
+  test('Space with the chapter list open in Cold read starts the cold read and the first Enter stops it', async ({ page }) => {
     await openBoothWithMotion(page);
     await recordOptions(page).click();
     await page.getByRole('radio', { name: 'Cold read', exact: true }).click();
@@ -373,8 +321,7 @@ test.describe('the pedal Space with a popup open, with motion on', () => {
     await page.keyboard.press('Space');
     await expect(coldRunning(page)).toBeVisible();
     await endExits(page);
-    await staysOnThePage(page);
-    await expect(chapterButton(page)).not.toBeFocused();
+    await quiet(page);
     await pastStartGuard(page);
     await page.keyboard.press('Enter');
     await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
@@ -493,7 +440,7 @@ for (const lag of [20, 60]) {
       await expectThisKeyStoppedTheTake(page, key);
       // The exit ends with focus on the page, not on a control the next Enter would press.
       await endExits(page);
-      await staysOnThePage(page);
+      await quiet(page);
     });
   }
 }
@@ -516,23 +463,20 @@ for (const how of ['no arrow key', 'the pointer moved off the menu'] as const) {
         await expectThisKeyStoppedTheTake(page, key);
         // The exit ends with focus on the page, as it does after a key that went to an item.
         await endExits(page);
-        await staysOnThePage(page);
+        await quiet(page);
       });
     }
   }
 }
 
-// The menu left by a pick: "Bookmark here" by Enter or by a click, and the footswitch's Enter 20 ms into the exit.
-for (const how of ['Enter', 'click'] as const) {
-  test(`Enter 20 ms after picking Bookmark here by ${how} stops the take, with motion on`, async ({ page }) => {
-    await rightClickDuringTake(page, /^Bookmark here/);
-    if (how === 'Enter') await page.keyboard.press('Enter');
-    else await menuItem(page, /^Bookmark here/).click();
-    await page.waitForTimeout(20);
-    await expect(leavingNow(page)).toHaveCount(1);
-    await expectThisKeyStoppedTheTake(page, 'Enter');
-  });
-}
+// The menu left by a pick: "Bookmark here" by a click (an Enter on a menu item is the take key now, #4175, so it picks nothing: the case below), and the footswitch's Enter 20 ms into the exit.
+test('Enter 20 ms after picking Bookmark here by click stops the take, with motion on', async ({ page }) => {
+  await rightClickDuringTake(page, /^Bookmark here/);
+  await menuItem(page, /^Bookmark here/).click();
+  await page.waitForTimeout(20);
+  await expect(leavingNow(page)).toHaveCount(1);
+  await expectThisKeyStoppedTheTake(page, 'Enter');
+});
 
 test('Escape twice, then Enter 20 ms later, stops the take, with motion on', async ({ page }) => {
   await rightClickDuringTake(page, /^Roll again/);
@@ -563,25 +507,41 @@ for (const lag of [20, 60]) {
   });
 }
 
-// No take running: an Enter in the menu's exit stays swallowed. It presses no item and starts no take (a double Enter on a pick must not record).
+// No take running (#4175): Enter on a highlighted item of the right-click menu is the take key, not a pick. It starts the take, closes the menu and bookmarks nothing; before, the pick's Enter and a
+// second Enter inside the exit were swallowed so that a double Enter could not record, and a pick by Enter was an Enter that did not start a take.
+test('Enter on a highlighted item of the right-click menu starts the take, closes the menu and picks nothing, with motion on', async ({ page }) => {
+  await openBoothWithMotion(page);
+  await showChapterTop(page);
+  await page.locator('[data-word]').nth(40).click({ button: 'right' });
+  await expect(page.getByRole('menu')).toBeVisible();
+  await highlight(page, /^Bookmark here/);
+  await page.keyboard.press('Enter');
+  await expect(stop(page)).toBeVisible();
+  await endExits(page);
+  await quiet(page);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('[data-bookmark]')).toHaveCount(0);
+  expect(await dawRecording(page)).toBe(true);
+});
+
+// A pick by a click, then the footswitch's Enter 20 ms into the exit with no take running: the Enter is the take key and starts one.
 for (const lag of [20, 60]) {
-  test(`a double Enter on a pick, the second ${lag} ms into the right-click menu's exit with no take running, starts no take, with motion on`, async ({
+  test(`an Enter ${lag} ms into the right-click menu's exit after a click pick, with no take running, starts the take once, with motion on`, async ({
     page,
   }) => {
     await openBoothWithMotion(page);
     await showChapterTop(page);
     await page.locator('[data-word]').nth(40).click({ button: 'right' });
     await expect(page.getByRole('menu')).toBeVisible();
-    await highlight(page, /^Bookmark here/);
-    await page.keyboard.press('Enter');
+    await menuItem(page, /^Bookmark here/).click();
     await page.waitForTimeout(lag);
     await expect(leavingNow(page)).toHaveCount(1);
     await page.keyboard.press('Enter');
+    await expect(stop(page)).toBeVisible();
     await endExits(page);
     await quiet(page);
-    await expect(stop(page)).toHaveCount(0);
-    expect(await dawRecording(page)).toBeFalsy();
-    await staysOnThePage(page);
+    await expect(stop(page)).toBeVisible();
+    expect(await dawRecording(page)).toBe(true);
   });
 }
 
@@ -647,12 +607,14 @@ for (const lag of [20, 60]) {
   });
 }
 
-// A chord is the page's, not the item's, when the popup is still OPEN (#4195): Base UI presses a focused item on the keydown of Space whatever else is held, so Ctrl+Alt+Space picked the
-// highlighted chapter of an open list (and, with the list closed by that pick, asked "Stop recording?" with a take running), and pressed "Bookmark here" of the open right-click menu.
-// The popup stays open and nothing starts: the Booth says no to the chord while a popup has the keyboard.
+// A chord is the page's, not the item's, when the popup is still OPEN (#4195, #4175): Base UI presses a focused item on the keydown of Space whatever else is held, so Ctrl+Alt+Space picked the
+// highlighted chapter of an open list and pressed "Bookmark here" of the open right-click menu. The chord is a take key: it closes the popup, presses no item and switches the mode (Record starts the
+// cold read, Cold read starts the take).
 for (const mode of ['Record', 'Cold read'] as const) {
   for (const how of ['keyboard', 'click'] as const) {
-    test(`Ctrl+Alt+Space with the chapter list open (by the ${how}) in ${mode} picks no chapter and starts nothing, with motion on`, async ({ page }) => {
+    test(`Ctrl+Alt+Space with the chapter list open (by the ${how}) in ${mode} closes it, picks no chapter and switches the mode, with motion on`, async ({
+      page,
+    }) => {
       await openBoothWithMotion(page);
       if (mode === 'Cold read') {
         await recordOptions(page).click();
@@ -664,7 +626,7 @@ for (const mode of ['Record', 'Cold read'] as const) {
       const before = await chapterButton(page).getAttribute('aria-label');
       if (how === 'keyboard') {
         await chapterButton(page).focus();
-        await page.keyboard.press('Enter');
+        await page.keyboard.press('Shift+Enter');
         await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
       } else {
         await chapterButton(page).click();
@@ -677,54 +639,56 @@ for (const mode of ['Record', 'Cold read'] as const) {
       // The item the chord would press is not the current chapter: a pick would change the picker's label, so the label check below can fail.
       await expect(page.locator('[role="menuitemradio"]:focus')).toHaveAttribute('aria-checked', 'false');
       await page.keyboard.press('Control+Alt+Space');
-      // Past the time a pick would have shown itself: the list is still there, the chapter is the same, and nothing is recording or asking.
-      await quiet(page);
-      await expect(page.getByRole('menu')).toBeVisible();
-      // Visible is not enough: a menu that a pick had closed stays on screen while its exit is held. It is open, not leaving.
-      await expect(leavingNow(page)).toHaveCount(0);
-      await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
-      await expect(coldRunning(page)).toHaveCount(0);
-      await expect(stop(page)).toHaveCount(0);
-      await expect(alertQuestion(page)).toHaveCount(0);
-      expect(await dawRecording(page)).toBeFalsy();
-      // The list is still an ordinary open list: Escape closes it and focus goes back to its button.
-      await page.keyboard.press('Escape');
+      if (mode === 'Record') await expect(coldRunning(page)).toBeVisible();
+      else await expect(stop(page)).toBeVisible();
       await endExits(page);
-      await expect(chapterButton(page)).toBeFocused();
+      // Past the time a pick would have shown itself: the list is gone, the chapter is the same and nothing asked.
+      await quiet(page);
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
+      await expect(alertQuestion(page)).toHaveCount(0);
     });
   }
 }
 
-test('Ctrl+Alt+Space with the right-click menu open presses no item and starts nothing, with motion on', async ({ page }) => {
+test('Ctrl+Alt+Space with the right-click menu open closes it, presses no item and starts the cold read, with motion on', async ({ page }) => {
   await openBoothWithMotion(page);
   await showChapterTop(page);
   await page.locator('[data-word]').nth(40).click({ button: 'right' });
   await expect(page.getByRole('menu')).toBeVisible();
   await highlight(page, /^Read to here/);
   await page.keyboard.press('Control+Alt+Space');
+  await expect(coldRunning(page)).toBeVisible();
+  await endExits(page);
   await quiet(page);
-  await expect(page.getByRole('menu')).toBeVisible();
-  // Visible is not enough: a menu that a press had closed stays on screen while its exit is held. It is open, not leaving.
-  await expect(leavingNow(page)).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // "Read to here" would have marked the chapter's stopping place.
   await expect(page.getByRole('button', { name: /^Read to here/ })).toHaveCount(0);
-  await expect(coldRunning(page)).toHaveCount(0);
-  await expect(stop(page)).toHaveCount(0);
   expect(await dawRecording(page)).toBeFalsy();
 });
 
-// A button of the engine panel is a toolbar item: Base UI pressed it on the keydown of the chord's Space although the Booth had refused the chord.
-test('Ctrl+Alt+Space on a focused button of the open engine panel opens no dialog, and a plain Space still does, with motion on', async ({ page }) => {
+// A button of the engine panel is a toolbar item: Base UI pressed it on the keydown of the chord's Space. The take key wins there too, a plain Space included: it closes the panel and acts,
+// and the button is not pressed. Shift+Space presses the button.
+test('Ctrl+Alt+Space and Space on a focused button of the open engine panel open no dialog, and Shift+Space still does, with motion on', async ({ page }) => {
   await openBoothWithMotion(page);
   await engineChip(page).click();
   await openedFully(page);
   const cleanup = page.getByRole('button', { name: 'Open the cleanup tools', exact: true });
   await cleanup.focus();
   await page.keyboard.press('Control+Alt+Space');
+  await expect(coldRunning(page)).toBeVisible();
+  await endExits(page);
   await quiet(page);
   await expect(page.getByRole('dialog', { name: 'Cleanup tools' })).toHaveCount(0);
-  await expect(enginePanel(page)).toBeVisible();
-  expect(await dawRecording(page)).toBeFalsy();
-  await expect(coldRunning(page)).toHaveCount(0);
-  await page.keyboard.press('Space');
+  await expect(enginePanel(page)).toHaveCount(0);
+  await pastStartGuard(page);
+  await page.keyboard.press('Enter');
+  await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
+  // The panel again: Shift+Space is not the take, so it presses the button.
+  await engineChip(page).click();
+  await openedFully(page);
+  await cleanup.focus();
+  await page.keyboard.press('Shift+Space');
   await expect(page.getByRole('dialog', { name: 'Cleanup tools' })).toBeVisible();
+  expect(await dawRecording(page)).toBeFalsy();
 });
