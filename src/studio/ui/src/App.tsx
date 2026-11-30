@@ -36,6 +36,7 @@ import type { ContextMenuItem } from './components/primitives/ContextMenu';
 import type { ManuscriptChapter } from './api/contracts/manuscript';
 import { useDawKind } from './useDawKind';
 import { onEngineChanged } from './components/settings/data/engineSignal';
+import { useProjectDawChoice } from './components/settings/data/useProjectDaw';
 import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
@@ -81,7 +82,8 @@ import { EnginePanelProvider } from './components/engine/EnginePanelContext';
 import { VoiceLayoutContext } from './components/engine/voiceLayout';
 import { DawFileLinkedContext } from './components/connection/dawFileLinked';
 import { LinkDawFileContext, linkOutcome, type LinkOutcome } from './components/connection/linkDawFile';
-import { useAudacityLink, useProjectTool } from './components/engine/useAudacityLink';
+import { useAudacityLink } from './components/engine/useAudacityLink';
+import { useProjectTool } from './components/engine/useProjectTool';
 import { RetiredTracksRoute } from './components/engine/RetiredTracksRoute';
 import { ProofChapterPage } from './components/proof/ProofChapterPage';
 import { ProofPage } from './components/proof/ProofPage';
@@ -355,6 +357,7 @@ function AppRoutes() {
   // only until a read has succeeded (or with no project open) the link's own `chosen`, then the capability report's `daw`, which stays REAPER until
   // Audacity answers; a later failed read keeps the last answer (#3382 d).
   const projectTool = useProjectTool(audacityLink);
+  const projectChoice = useProjectDawChoice();
   const chipDaw = projectTool === 'Audacity' || projectTool === 'REAPER' ? projectTool : dawKind;
   const theme = useTheme();
   const toggleTheme = () => theme.setPreference(theme.resolved === 'dark' ? 'light' : 'dark');
@@ -489,6 +492,12 @@ function AppRoutes() {
   // the read after it answers (the host makes them Audacity's link's for an Audacity project and REAPER's for any other), so the chip draws its neutral
   // "Not running" meanwhile, and for good if that read fails (the failure is toasted), never one tool's name over the other's facts.
   const [dawFactsKnown, setDawFactsKnown] = useState(true);
+  // While they are not known (the read after the change is slow, failed or never answers) a REAPER project's chip reads what the project's choice says
+  // about REAPER, which is also what Settings' pill is made from, so the chip never keeps a placeholder that Settings contradicts.
+  const reaperFromChoice = !dawFactsKnown && projectChoice?.hasProject === true && projectChoice.daw === 'REAPER' ? projectChoice : undefined;
+  const chipFacts = reaperFromChoice
+    ? { linked: reaperFromChoice.linkedFile !== null, reachable: reaperFromChoice.reachable, matches: reaperFromChoice.state === 'connected' }
+    : { linked: data?.dawFileLinked ?? false, reachable: data?.dawReachable ?? false, matches: data?.dawProjectMatches ?? false };
   const refreshBootstrap = useCallback(async () => {
     const mine = ++bootstrapSeq.current;
     const generation = studio.generation();
@@ -546,8 +555,7 @@ function AppRoutes() {
     });
     // "Record with" changed: the three facts above are the new tool's (the host's Bootstrap makes them the Audacity link's for an Audacity project and REAPER's for any other), so the chip never words one tool's state with the other's facts.
     const unsubscribeEngine = onEngineChanged(() => {
-      // A read that started before the change answers with the previous tool's facts: it is made stale, and the facts are unknown until the next one lands.
-      bootstrapSeq.current += 1;
+      // A read that started before the change would answer with the previous tool's facts: the read `again` starts makes it stale, and the facts are unknown until that one lands.
       setDawFactsKnown(false);
       again();
     });
@@ -1566,10 +1574,10 @@ function AppRoutes() {
                     navigate={guardedNavigate}
                     projectName={data.projectName}
                     hasManuscript={Boolean(data.manuscript)}
-                    dawFileLinked={data.dawFileLinked}
-                    dawReachable={data.dawReachable}
-                    dawProjectMatches={data.dawProjectMatches}
-                    dawFactsKnown={dawFactsKnown}
+                    dawFileLinked={chipFacts.linked}
+                    dawReachable={chipFacts.reachable}
+                    dawProjectMatches={chipFacts.matches}
+                    dawFactsKnown={dawFactsKnown || reaperFromChoice !== undefined}
                     linkingDawFile={dawLink.isBusy}
                     engine={engine}
                     daw={chipDaw}

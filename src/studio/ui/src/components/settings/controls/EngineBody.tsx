@@ -13,7 +13,7 @@ import { InsetCard } from '../../primitives/InsetCard';
 import { RadioGroup, type RadioOption } from '../../primitives/RadioGroup';
 import { StatusBadge, type StatusTone } from '../../primitives/StatusBadge';
 import { useSecondsSince } from '../../layout/CheckLine';
-import { engineChanged } from '../data/engineSignal';
+import { engineChangeStarted } from '../data/engineSignal';
 import { AudacityLinkCard } from '../../engine/AudacityLinkCard';
 import { useAudacityLink } from '../../engine/useAudacityLink';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -170,8 +170,8 @@ export function EngineBody() {
   const act = useCallback(async (call: () => Promise<DawChoice>) => {
     setBusy(true);
     try {
-      const accepted = await call();
-      engineChanged(accepted);
+      const announce = engineChangeStarted();
+      announce(await call());
       setError(undefined);
       setTest({ phase: 'idle', text: '' });
     } catch (failure) {

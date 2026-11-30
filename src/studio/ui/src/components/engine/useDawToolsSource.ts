@@ -6,7 +6,8 @@ import { useDawState } from '../../daw/useDawSession';
 import { recorderName, wrongProjectReason } from '../../studio/dawNames';
 import { useDawStatus } from '../connection/useDawStatus';
 import type { Track } from '../../types';
-import { useAudacityLink, useAudacityProject } from './useAudacityLink';
+import { useAudacityLink } from './useAudacityLink';
+import { useAudacityProject } from './useProjectTool';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
 
 const NO_TRACKS: Track[] = [];

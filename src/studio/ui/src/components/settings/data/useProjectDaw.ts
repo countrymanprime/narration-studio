@@ -4,7 +4,7 @@ import type { PortOf } from '../../../ports';
 import { useDawState } from '../../../daw/useDawSession';
 import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { onEngineChanged } from './engineSignal';
+import { onEngineChanged, projectChanged } from './engineSignal';
 
 type Ports = { dawChoice: PortOf<'dawChoice'>; system: PortOf<'system'> };
 
@@ -54,7 +54,7 @@ function createStore({ dawChoice, system }: Ports) {
     });
     // A project switch changes the choice in place, without a remount: the new project's choice is read as soon as the host says it attached, and the last project's is not kept meanwhile.
     const stopAttach = system.subscribeProjectAttach(() => {
-      newest += 1;
+      projectChanged();
       set(undefined);
       void read();
     });
@@ -75,6 +75,9 @@ function createStore({ dawChoice, system }: Ports) {
         if (listeners.size === 0) {
           stop?.();
           stop = undefined;
+          // Nothing is listening for the project's changes any more, so what was held may be another project's by the next subscriber.
+          caps = -1;
+          held = { choice: undefined, error: undefined };
         }
       };
     },

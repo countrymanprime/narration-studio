@@ -575,6 +575,24 @@ describe("EnginePanel's live track list", () => {
     await waitFor(() => expect(tracksLive).toHaveBeenCalled());
   });
 
+  it('reads no REAPER tracks while neither the project’s choice nor the Audacity link has answered, and reads them once the choice says REAPER', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    const base = createMockApi();
+    let answerChoice: (choice: Awaited<ReturnType<typeof base.dawChoice>>) => void = () => {};
+    renderPanel(
+      {
+        tracksLive,
+        dawChoice: () => new Promise((resolve) => (answerChoice = resolve)),
+        audacityLink: () => new Promise(() => {}),
+      },
+      { daw: { daw: 'REAPER' } },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(tracksLive).not.toHaveBeenCalled();
+    answerChoice({ ...(await base.dawChoice()), daw: 'REAPER', hasProject: true });
+    await waitFor(() => expect(tracksLive).toHaveBeenCalled());
+  });
+
   it('never reads REAPER’s tracks for an Audacity project', async () => {
     const tracksLive = vi.fn(async () => live([]));
     renderPanel(

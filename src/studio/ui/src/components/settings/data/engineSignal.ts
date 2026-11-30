@@ -12,6 +12,22 @@ export function engineChanged(accepted?: DawChoice): void {
   for (const listener of [...listeners]) listener(accepted);
 }
 
+let projectEpoch = 0;
+
+/** Another project was attached: a choice still being saved for the one before is not the new project's. */
+export function projectChanged(): void {
+  projectEpoch += 1;
+}
+
+/**
+ * Starts a change of the project's recorder: call it before asking the host, and call the result with the host's answer. The answer is announced as
+ * accepted unless another project was attached meanwhile, when only the change is announced (readers read the new project's choice themselves).
+ */
+export function engineChangeStarted(): (accepted: DawChoice) => void {
+  const began = projectEpoch;
+  return (accepted) => engineChanged(projectEpoch === began ? accepted : undefined);
+}
+
 /** Calls `listener` whenever the engine changed; returns the way to stop. */
 export function onEngineChanged(listener: (accepted?: DawChoice) => void): () => void {
   listeners.add(listener);

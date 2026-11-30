@@ -131,6 +131,8 @@ export function createAudacityLinkMock(
   deps: {
     /** The tool the project records with (the DAW choice mock's answer), so `chosen` follows "Record with" at once, as the host's does from the project's kind. */
     chosenDaw: () => Promise<string | undefined>;
+    /** Whether a project folder is open, as the host sets `hasProject` from it. */
+    hasProject: () => boolean;
     launched?: () => void;
   },
 ): AudacityLinkApi & { launched(): void } {
@@ -152,7 +154,7 @@ export function createAudacityLinkMock(
     const chosen = (await deps.chosenDaw()) === 'Audacity';
     const verdict = classify(facts);
     return wireClone({
-      hasProject: true,
+      hasProject: deps.hasProject(),
       chosen,
       ...verdict,
       steps: stepsOf(facts),

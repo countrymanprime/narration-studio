@@ -57,7 +57,8 @@ import { heldInDawSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
-import { useProjectDawChoice } from '../../settings/data/useProjectDaw';
+import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
+import { useCurrentProjectTool } from '../../engine/useProjectTool';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
@@ -739,7 +740,11 @@ function BoothSession({
   useEffect(() => {
     if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
   }, [trackMap, linkProject, recordId, dawReachable]);
-  const dawChoice = useProjectDawChoice();
+  // The last re-read failed (a capability change, an attach): the choice's name stands (`projectTool` keeps it) but its state may be stale, so the chip takes the state from the capability report.
+  const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();
+  const dawChoice = choiceError ? undefined : heldChoice;
+  // The one projection of the project's tool (the header chip's too): it names the setup chip while no choice has been read.
+  const projectTool = useCurrentProjectTool();
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);
   useStaleToasts(overlay, { ready: !!capabilities && !control.disabled, reason: control.reason, recording: control.recording });
   // Every press of Record that cannot start a take ends in front of the narrator: the dialog of the notice that fixes it (the chapter's track,
@@ -877,6 +882,7 @@ function BoothSession({
                     standaloneName={dawShortName('none')}
                     project={control.project}
                     choice={dawChoice}
+                    tool={projectTool}
                     otherProject={setupPlan?.kind === 'other-project'}
                     problem={setupProblem}
                     notFollowed={control.notFollowed}

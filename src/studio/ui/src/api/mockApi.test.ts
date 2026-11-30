@@ -339,6 +339,9 @@ describe('the mock Audacity link follows the project kind as the host does (#338
     const audacity = createMockApi({}, { projectFolder: '', daw: { daw: 'Audacity' } });
     expect((await audacity.dawChoice()).hasProject).toBe(false);
     expect((await audacity.audacityLink()).chosen).toBe(true);
+    // And, as the host sets it from the project folder, the link says no project is open.
+    expect((await audacity.audacityLink()).hasProject).toBe(false);
+    expect((await createMockApi({}, { daw: { daw: 'Audacity' } }).audacityLink()).hasProject).toBe(true);
     const reaper = createMockApi({}, { projectFolder: '', daw: { daw: 'REAPER' } });
     expect((await reaper.audacityLink()).chosen).toBe(false);
   });

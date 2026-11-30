@@ -9,7 +9,7 @@ import { ApiProvider } from '../../../api/ApiContext';
 import type { DawChoice } from '../../../api/contracts/daw';
 import type { ProjectAttachState } from '../../../api/contracts/system';
 import { createMockApi } from '../../../api/mockApi';
-import { engineChanged } from './engineSignal';
+import { engineChanged, engineChangeStarted } from './engineSignal';
 import { useProjectDaw } from './useProjectDaw';
 
 afterEach(cleanup);
@@ -114,6 +114,22 @@ describe('useProjectDaw', () => {
     t.answer({ daw: 'Audacity' });
     await act(async () => engineChanged());
     await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+  });
+
+  it('an accepted choice that answers after a project attach is not adopted for the new project', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    // A slow "Record with" save is on its way for the project that was open; another project is attached before the host answers.
+    const announce = engineChangeStarted();
+    t.answer({ daw: 'REAPER' });
+    await t.attach();
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    // The read the announcement causes fails, so only what was adopted could show.
+    t.answer(new Error('no answer'));
+    await act(async () => announce(t.accepted('Audacity')));
+    // The old project's answer is only a reason to read again: the new project records with REAPER.
+    await waitFor(() => expect(t.reads()).toBeGreaterThan(2));
+    expect(t.hook.result.current).toBe('REAPER');
   });
 
   it('holds the answer once: a second reader mounted later sees the first reader’s answer, not a read of its own that failed', async () => {

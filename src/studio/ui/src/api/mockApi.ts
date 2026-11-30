@@ -152,6 +152,7 @@ export function createMockApi(
   const { launched: audacityLaunched, ...audacityLink } = createAudacityLinkMock(initial.audacityLink ?? {}, {
     // Whatever `hasProject` says: the host's `Chosen` is the project kind's, so a launch with `--daw Audacity` and no project open answers chosen too.
     chosenDaw: async () => (await dawChoice.dawChoice()).daw,
+    hasProject: () => project.projectFolder() !== '',
   });
   const project = createProjectMock(initial, {
     launch: async () => {

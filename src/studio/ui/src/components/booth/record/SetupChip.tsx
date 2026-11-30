@@ -77,6 +77,7 @@ export function SetupChip({
   standaloneName,
   project,
   choice,
+  tool,
   otherProject = false,
   problem,
   notFollowed,
@@ -85,6 +86,8 @@ export function SetupChip({
   standaloneName: string;
   project?: DawProjectState | null;
   choice?: DawChoice;
+  /** The project's tool by `useProjectTool`, for the name while `choice` is not read. */
+  tool?: string;
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;
@@ -93,7 +96,8 @@ export function SetupChip({
 }) {
   const dest = destinationFor(useVoiceLayout());
   const standalone = choice ? choice.state === 'app' || choice.state === 'none' : capabilities.daw === 'none' || recordsInApp(capabilities.daw);
-  const name = standalone ? standaloneName : (choice?.daw ?? capabilities.daw);
+  // The project's tool (`useProjectTool`, the header chip's projection) names it when no choice has been read; the capability report's `daw` is its last resort.
+  const name = standalone ? standaloneName : (choice?.daw ?? tool ?? capabilities.daw);
   // The app's own recorder has no track to link, no DAW to connect or arm.
   const issue = standalone ? undefined : problem;
   const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : capabilities.reachable);

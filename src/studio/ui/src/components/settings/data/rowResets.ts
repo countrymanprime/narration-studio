@@ -15,7 +15,7 @@ import { announceRateBasis } from '../../schedule/useEffectiveWph';
 import { DEFAULT_SORT, saveEntrySort } from '../../storybible/entryTableModel';
 import { refreshUserKeymap } from '../../../input/useUserKeymap';
 import { DELIVERY_PROFILES_CHANGED, optionValue } from '../DeliveryProfilesPanel';
-import { engineChanged } from './engineSignal';
+import { engineChangeStarted } from './engineSignal';
 import { projectDataChanged } from './projectDataSignal';
 import { changeReaderText } from '../controls/readerText';
 import { NEW_CHAPTER_DEFAULT_CHANGED } from '../controls/NewChapterTracksBody';
@@ -152,7 +152,8 @@ export function useRowResets(): Readonly<Record<(typeof RESETTABLE_ROWS)[number]
         refreshUserKeymap();
       },
       'daw.engine': async () => {
-        engineChanged(await dawChoice.dawChoose('REAPER'));
+        const announce = engineChangeStarted();
+        announce(await dawChoice.dawChoose('REAPER'));
       },
       'delivery.profile': () => deliveryProfileReset(delivery),
       ...Object.fromEntries(Object.entries(PANEL_ROWS).map(([id, panel]) => [id, () => clearPanel(store, id, panel)])),
