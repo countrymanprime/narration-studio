@@ -19,8 +19,8 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.value }}
-    # The system libraries' .deb files are cached too (keyed by runner image and Playwright version): a later run installs them from disk with no network, so a
-    # DNS blip on archive.ubuntu.com cannot fail it. The first run for a key, or one whose cached install fails, takes the network path below, as before.
+    # The system libraries' .deb files are cached too (keyed by runner image and Playwright version): a later run installs them from the cached files, so a
+    # DNS blip on archive.ubuntu.com cannot fail it as long as the files cover the set (a dependency they lack is fetched). The first run for a key, or one whose cached install fails, takes the network path below, as before.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/playwright-debs
@@ -43,12 +43,17 @@ runs:
           # An image (or an earlier step) that already has every library needs no packages at all, and no network.
           if ! all_installed; then
             ls "$debs"/*.deb > /dev/null 2>&1 || return 1
-            # The files themselves, not apt's index: no package lists and no version match are needed, and nothing is downloaded. `-G` never downgrades a
-            # library a step before this one brought up to date.
-            if ! sudo dpkg -i -G --skip-same-version "$debs"/*.deb; then
-              # A half-installed state must not reach the network path: finish what dpkg can, then let apt repair the rest if it can.
+            # The files themselves, in one apt transaction: apt solves the whole set before it runs dpkg (libasound2-data .2 `Breaks` the image's
+            # libasound2t64 .1 and must be unpacked after libasound2t64 .2, an order dpkg's one-by-one alphabetical pass cannot take), a set that
+            # would downgrade a library (no `--allow-downgrades`) or remove an installed package (`--no-remove`) is refused, and a refused set
+            # changes nothing. A dependency the cache lacks is fetched like any apt fetch (each stalled file took about 30 s under the timeouts set
+            # above, and nothing caps the total: the cache covers the set, so it needs none). No `timeout` around apt and never `apt-get -f install`
+            # after a failure (#4207): the old recovery planned to remove google-chrome-stable and libasound2t64, spent 1 min 46 s fetching and
+            # then sat in firefox's snap preinst until `timeout 120` killed it, which left its dpkg child holding the lock, and the network
+            # attempts below then failed on that lock and on an unsatisfiable libasound2-data.
+            if ! sudo apt-get install -y --no-install-recommends --no-remove "$debs"/*.deb; then
+              echo "::warning::the cached playwright libraries could not be installed (a downgrade, a removal or a missing dependency); taking the network path"
               sudo dpkg --configure -a || true
-              timeout 120 sudo apt-get -f install -y || true
               return 1
             fi
             # Installed means installed: only Playwright's own verdict counts, so a partial or stale set takes the network path.
