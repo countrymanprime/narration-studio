@@ -18,10 +18,10 @@ export type GestureEvent = {
    * (`takeKeys.ts`); if no command claims it, the same key arrives again in the bubble phase as before (without `early`). Keyboard only.
    */
   early?: boolean;
+  /** Whether the key would insert text (a single character, no Ctrl, Alt or Meta; Space does, Enter and F8 do not). Keyboard only: a device gesture types nothing. */
+  types?: boolean;
   /** Takes the key from everything after the router: nothing else in the page sees it, and its key up is swallowed too, so a button does not press on it. `early` gestures only. */
   stop?: () => void;
-  /** `KeyboardEvent.timeStamp`, to tell two presses apart in time. Keyboard only. */
-  timeStamp?: number;
 };
 
 /**

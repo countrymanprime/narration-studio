@@ -12,10 +12,10 @@ const KEY_ROLE_TARGET = ownsKeysByRole;
 export type CommandHandlerEvent = { target: EventTarget | null };
 type CommandHandler = (event: CommandHandlerEvent) => void;
 
-/** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), only swallows it (nothing runs), or leaves it to the page. */
-export type CommandClaim = 'take' | 'swallow' | null;
-/** What a claim is asked about. `timeStamp` is the keyboard's `Event.timeStamp`; a device gesture (MIDI, HID) has none. */
-export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; timeStamp?: number };
+/** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), or leaves it to the page. */
+export type CommandClaim = 'take' | null;
+/** What a claim is asked about. */
+export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; types?: boolean };
 export type CommandClaims = (event: ClaimEvent) => CommandClaim;
 
 /** The keys a focused button presses (Space, Enter, the numpad's Enter) and nothing else: Escape, B or an arrow pressed with focus on a toolbar button still reach the page. */
@@ -145,7 +145,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   useEffect(() => {
     const activeSource = source ?? createKeyboardSource();
     // The claim pass (`takeKeys.ts`): a command whose row says `beatsFocus` is asked, before anything else, whether it takes the gesture; a control that is focused, open or leaving
-    // does not get to act on it first. Answers whether the gesture was claimed (taken or swallowed), so the ordinary pass below must not see it.
+    // does not get to act on it first. Answers whether the gesture was claimed (taken), so the ordinary pass below must not see it.
     const claim = (event: GestureEvent): boolean => {
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
@@ -158,13 +158,13 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           target: event.target,
           code: event.gesture.code,
           repeat: event.repeat ?? false,
-          ...(event.timeStamp === undefined ? {} : { timeStamp: event.timeStamp }),
+          ...(event.types === undefined ? {} : { types: event.types }),
         });
         if (!verdict) return false;
         event.stop?.();
         event.preventDefault();
         // A held key never starts or stops a take again: it is taken so the focused control does not act on it either (#4200).
-        if (verdict === 'take' && !event.repeat) handlers.current.get(command.id)!({ target: event.target });
+        if (!event.repeat) handlers.current.get(command.id)!({ target: event.target });
         return true;
       }
       return false;

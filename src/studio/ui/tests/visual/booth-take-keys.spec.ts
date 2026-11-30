@@ -247,6 +247,44 @@ test('a take key stops a running take from the open engine panel without leaving
   await expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible();
 });
 
+// #4175 item 1: after Escape closes a popup, focus is back on its trigger, and a take key there starts the take instead of opening the popup again.
+for (const name of ['Text settings', 'the speaker list', 'the voice list'] as const) {
+  for (const key of ['Enter', 'Space'] as const) {
+    test(`${key} on the trigger of ${name} after Escape closed it starts the take and does not reopen it`, async ({ page }) => {
+      await openBooth(page);
+      const surface = SURFACES.find((candidate) => candidate.name === name)!;
+      const { trigger } = await surface.open(page);
+      await page.keyboard.press('Escape');
+      await endExits(page);
+      await expect(open(page)).toHaveCount(0);
+      await expect(trigger!).toBeFocused();
+      await press(page, key);
+      await expect(stop(page)).toBeVisible();
+      await quiet(page);
+      await expect(open(page)).toHaveCount(0);
+      expect(await dawRecording(page)).toBe(true);
+    });
+  }
+}
+
+// #4200, the Booth half: with the chapter list open and no take running, a held Enter starts the take once and picks nothing; its repeats do not reopen the list.
+test('a held Enter with the chapter list open starts the take once and leaves the chapter', async ({ page }) => {
+  await openBooth(page);
+  const before = await chapterButton(page).getAttribute('aria-label');
+  await chapterButton(page).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(stop(page)).toBeVisible();
+  await endExits(page);
+  await quiet(page);
+  await expect(open(page)).toHaveCount(0);
+  await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
+  expect(await dawRecording(page)).toBe(true);
+});
+
 test.describe('what keeps the key, and what does not count as the take', () => {
   test('Shift+Enter and Shift+Space press the focused control and start nothing', async ({ page }) => {
     await openBooth(page);
@@ -339,15 +377,15 @@ test('at 800 px with the drawer open, a take key closes the popover on top and s
   await expect(page.locator('#booth-side')).toBeVisible();
 });
 
-// A MIDI pedal (Web MIDI stubbed): learned as another key for "Record or stop" in Settings. It has no time stamp, so the toast same-tap swallow (a keyboard rule) must never apply to it.
+// A MIDI pedal (Web MIDI stubbed): learned as another key for "Record or stop" in Settings.
 const MIDI_STUB = `(() => { const ls = new Set(); const input = { addEventListener: (t, l) => ls.add(l), removeEventListener: (t, l) => ls.delete(l) };
   const access = { inputs: new Map([['fake', input]]), outputs: new Map(), onstatechange: null };
   navigator.requestMIDIAccess = async () => access;
   window.__midiPress = (note = 64) => { const d = new Uint8Array([0x90, note, 100]); ls.forEach((l) => l({ data: d })); setTimeout(() => { const off = new Uint8Array([0x80, note, 0]); ls.forEach((l) => l({ data: off })); }, 50); return ls.size; };
 })();`;
 const pedal = (page: Page) => page.evaluate(() => (window as unknown as { __midiPress: () => number }).__midiPress());
-async function learnMidiPedal(page: Page): Promise<void> {
-  await page.addInitScript(MIDI_STUB);
+/** Settings > Appearance & keys: "Record or stop" learns what `learn` presses, as another key; then the Booth. */
+async function learnAnotherKey(page: Page, learn: () => Promise<unknown>): Promise<void> {
   await page.goto('/?mockVoiceFolders=1');
   await page.waitForLoadState('networkidle');
   await goToPage(page, 'Settings');
@@ -358,11 +396,15 @@ async function learnMidiPedal(page: Page): Promise<void> {
     .first()
     .click();
   await page.getByRole('button', { name: 'Change the shortcut for Record or stop' }).click();
-  await expect.poll(() => pedal(page)).toBeGreaterThan(0);
+  await learn();
   await page.getByRole('button', { name: /^Add as another key$/i }).click();
   await goToPage(page, 'Booth');
   await boothChapterReady(page);
   await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+}
+async function learnMidiPedal(page: Page): Promise<void> {
+  await page.addInitScript(MIDI_STUB);
+  await learnAnotherKey(page, () => expect.poll(() => pedal(page)).toBeGreaterThan(0));
 }
 
 test.describe('a MIDI pedal is a take key', () => {
@@ -378,12 +420,24 @@ test.describe('a MIDI pedal is a take key', () => {
     await expect(stop(page)).toHaveCount(0);
   });
 
-  test("after a toast button was clicked it still starts the take (the same-tap swallow is the keyboard's)", async ({ page }) => {
+  test('right after a toast button was clicked it starts the take', async ({ page }) => {
     await learnMidiPedal(page);
     await raiseToast(page, 'One.');
     await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).click();
-    await page.waitForTimeout(700);
     await pedal(page);
     await expect(stop(page)).toBeVisible();
   });
+});
+
+// A footswitch bound to a key that types nothing (F8) takes from a search box too: only a key that would insert text stays with the box.
+test('a footswitch bound to F8 starts a take from the speaker search', async ({ page }) => {
+  await learnAnotherKey(page, () => page.keyboard.press('F8'));
+  await holdExits(page);
+  const surface = SURFACES.find((candidate) => candidate.name === 'the speaker list')!;
+  const { inside } = await surface.open(page);
+  await inside.focus();
+  await page.keyboard.press('F8');
+  await expect(stop(page)).toBeVisible();
+  await endExits(page);
+  await expect(open(page)).toHaveCount(0);
 });

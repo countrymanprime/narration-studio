@@ -22,8 +22,10 @@ const mount = (html: string): HTMLElement => {
   return document.body;
 };
 const at = (selector: string): HTMLElement => document.querySelector(selector) as HTMLElement;
-const claim = (target: EventTarget | null, code = 'Enter', extra: Partial<ClaimEvent> = {}, running = false) =>
-  takeKeys.takeKeyClaim({ target, code, repeat: false, timeStamp: 1000, ...extra }, () => running);
+// `types`: whether the key would insert text, as the keyboard source says it (a letter and Space do; Enter, F8 and PageDown do not).
+const types = (code: string) => code === 'Space' || /^(Key|Digit)/.test(code);
+const claim = (target: EventTarget | null, code = 'Enter', extra: Partial<ClaimEvent> = {}) =>
+  takeKeys.takeKeyClaim({ target, code, repeat: false, types: types(code), ...extra });
 
 describe('takeKeyClaim: the take keys beat what has focus', () => {
   it.each([
@@ -72,6 +74,28 @@ describe('takeKeyClaim: the take keys beat what has focus', () => {
   });
 });
 
+describe('takeKeyClaim: a field that takes typed text keeps only what would type', () => {
+  it.each(['F8', 'PageDown', 'Enter', 'NumpadEnter', 'Tab'])(
+    'a take key that types nothing (%s) is the take in a search field, a text area and an editable box',
+    (code) => {
+      mount('<input id="x" type="search" /><textarea id="y"></textarea><div id="z" contenteditable="true"></div>');
+      for (const id of ['#x', '#y', '#z']) expect(claim(at(id), code), `${code} ${id}`).toBe('take');
+    },
+  );
+
+  it('Space types a space in the field, and a take key rebound to a letter types too', () => {
+    mount('<input id="x" type="search" />');
+    expect(claim(at('#x'), 'Space')).toBeNull();
+    expect(claim(at('#x'), 'KeyP')).toBeNull();
+  });
+
+  it('a key that types nothing is the take on a control that is not a field, a letter too', () => {
+    mount('<button id="x">Next chapter</button>');
+    expect(claim(at('#x'), 'KeyP')).toBe('take');
+    expect(claim(at('#x'), 'F8')).toBe('take');
+  });
+});
+
 describe('takeKeyClaim: what keeps the key', () => {
   it.each([
     ['an alert dialog ("Stop recording?")', '<div role="alertdialog"><button id="x">Keep recording</button></div>'],
@@ -89,79 +113,32 @@ describe('takeKeyClaim: what keeps the key', () => {
 
   it('there is no gating: with nothing to start (a gated Booth, a start under way) the key is still the take, and the take says why', () => {
     mount('<button id="x">Record</button>');
-    expect(claim(at('#x'), 'Space', {}, false)).toBe('take');
-    expect(claim(at('#x'), 'Space', {}, true)).toBe('take');
+    // The claim is not told whether a take runs or can start: it does not ask.
+    expect(claim(at('#x'), 'Space')).toBe('take');
   });
 });
 
-describe('takeKeyClaim: the same tap as a press on a toast button (#4094)', () => {
-  const press = (selector: string): number => {
-    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    at(selector).dispatchEvent(click);
-    return click.timeStamp;
-  };
-
-  let stopWatching: () => void;
-  beforeEach(() => {
-    mount('<div data-toast-region=""><button id="retry">Retry</button></div><button id="page">Next chapter</button>');
-    stopWatching = takeKeys.watchToastPresses();
-  });
-
-  it('swallows a take key within a moment of a press on a toast button, wherever focus went, and starts nothing', () => {
-    const pressedAt = press('#retry');
-    for (const target of ['#page', '#retry']) {
-      for (const code of ['Space', 'Enter', 'NumpadEnter']) {
-        expect(claim(at(target), code, { timeStamp: pressedAt + 100 }), `${target} ${code}`).toBe('swallow');
-      }
-    }
-  });
-
-  it('takes a key a moment later: the swallow lasts 600 ms', () => {
-    const pressedAt = press('#retry');
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 599 })).toBe('swallow');
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 601 })).toBe('take');
-  });
-
-  it('stops a take that runs, tap or not: a stop that never happens leaves the microphone recording', () => {
-    const pressedAt = press('#retry');
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 100 }, true)).toBe('take');
-  });
-
-  it('never takes a MIDI or HID press for the tap that pressed a toast button: a device gesture has no time to compare', () => {
-    press('#retry');
-    expect(takeKeys.takeKeyClaim({ target: null, code: 'midi:note:60', repeat: false }, () => false)).toBe('take');
-  });
-
-  it('forgets the press and stops listening when the last take key goes; another that is still mounted keeps the watch', () => {
-    const second = takeKeys.watchToastPresses();
-    const pressedAt = press('#retry');
-    stopWatching();
-    // One watcher is left: the press is kept, and a later one is still noted.
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 10 })).toBe('swallow');
-    second();
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 10 })).toBe('take');
-    const after = press('#retry');
-    expect(claim(at('#page'), 'Space', { timeStamp: after + 10 })).toBe('take');
-  });
-
-  it('swallows nothing before any toast button was pressed, and a press on another button does not count', () => {
-    expect(claim(at('#page'), 'Space', { timeStamp: 10 })).toBe('take');
-    const pressedAt = press('#page');
-    expect(claim(at('#page'), 'Space', { timeStamp: pressedAt + 100 })).toBe('take');
-  });
+describe('takeKeyClaim: a toast button is no exception', () => {
+  it.each(['Space', 'Enter', 'NumpadEnter'])(
+    'takes %s right after a press on a toast button, wherever focus went: the take key does not press the button, so there is no double tap to guard',
+    (code) => {
+      mount('<div data-toast-region=""><button id="retry">Retry</button></div><button id="page">Next chapter</button>');
+      at('#retry').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(claim(at('#page'), code)).toBe('take');
+      expect(claim(at('#retry'), code)).toBe('take');
+      expect(takeKeys.takeKeyClaim({ target: null, code: 'midi:note:60', repeat: false })).toBe('take');
+    },
+  );
 });
 
-function Harness({ act, running = false, closing }: { act: () => void; running?: boolean; closing?: () => void }) {
-  const key = takeKeys.useTakeKey(act, () => running, closing);
+function Harness({ act, closing }: { act: () => unknown; closing?: () => void | (() => void) }) {
+  const key = takeKeys.useTakeKey(act, closing);
   return (
     <>
       <button type="button" onClick={key.run}>
         run
       </button>
-      <button
-        type="button"
-        onClick={() => document.body.setAttribute('data-claim', String(key.claims({ target: null, code: 'Enter', repeat: false, timeStamp: 1 })))}
-      >
+      <button type="button" onClick={() => document.body.setAttribute('data-claim', String(key.claims({ target: null, code: 'Enter', repeat: false })))}>
         ask
       </button>
     </>
@@ -209,7 +186,7 @@ describe('useTakeKey', () => {
     ['absent', '', 0],
   ])('tells the page to take focus (before the Escape) when a popup is %s', (_name, html, calls) => {
     const order: string[] = [];
-    const closing = vi.fn(() => order.push('closing'));
+    const closing = vi.fn((): void => void order.push('closing'));
     const { getByText } = render(<Harness act={() => order.push('take')} closing={closing} />);
     document.addEventListener('keydown', (event) => event.code === 'Escape' && order.push('escape'));
     const holder = document.createElement('div');
@@ -247,6 +224,52 @@ describe('useTakeKey', () => {
     expect(act).toHaveBeenCalledTimes(1);
   });
 
+  it('notes a rejected take in the run log and leaves no unhandled rejection', async () => {
+    const act = vi.fn(() => Promise.reject(new Error('the DAW went away')));
+    const { getByText } = render(<Harness act={act} />);
+    getByText('run').click();
+    await Promise.resolve();
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes a take that throws at once the same way', () => {
+    const act = vi.fn(() => {
+      throw new Error('nope');
+    });
+    const { getByText } = render(<Harness act={act} />);
+    expect(() => getByText('run').click()).not.toThrow();
+  });
+
+  it('sends no more Escapes once the take key is unmounted', async () => {
+    const act = vi.fn();
+    const { getByText, unmount } = render(<Harness act={act} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    document.removeEventListener('keydown', count);
+    expect(escapes).toBe(1);
+  });
+
+  it('takes back the closing marks when the popup is still open after the retries: a question came over it', async () => {
+    const undo = vi.fn();
+    const closing = vi.fn(() => undo);
+    const { getByText } = render(<Harness act={vi.fn()} closing={closing} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    getByText('run').click();
+    // The menu never closes in this test: the retries run out and the marks go back.
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1), { timeout: 2000 });
+  });
+
   it('does not send Escape to a popup that has already begun to close', () => {
     const act = vi.fn();
     const seen = escapes();
@@ -259,8 +282,8 @@ describe('useTakeKey', () => {
     expect(act).toHaveBeenCalledTimes(1);
   });
 
-  it('asks the claim with the running state it was given', () => {
-    const { getByText } = render(<Harness act={vi.fn()} running />);
+  it('asks the claim for a take key', () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
     getByText('ask').click();
     expect(document.body.getAttribute('data-claim')).toBe('take');
   });
@@ -283,10 +306,7 @@ describe('a toast that consumes a key in the document capture phase does not kee
     if (toastFirst) document.addEventListener('keydown', toastGrace, true);
     const unsubscribe = createKeyboardSource().subscribe((gesture) => {
       if (!gesture.early) return;
-      const answer = takeKeys.takeKeyClaim(
-        { target: gesture.target, code: 'Enter', repeat: gesture.repeat ?? false, timeStamp: gesture.timeStamp ?? 0 },
-        () => false,
-      );
+      const answer = takeKeys.takeKeyClaim({ target: gesture.target, code: 'Enter', repeat: gesture.repeat ?? false });
       if (answer === 'take') {
         gesture.stop?.();
         takes.push('take');

@@ -12,6 +12,7 @@ import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
 import type { NarrationApi, TeleprompterState } from '../../../types';
+import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
@@ -233,6 +234,23 @@ describe('a take key that stops', () => {
   });
 });
 
+// A popup that is already leaving when the take key arrives hands focus to the page, not to its trigger once its exit ends (`pageTakesFocusFromLeavingPopups`, #4181).
+describe('a take key with a popup already leaving', () => {
+  it.each(KEYS)('$code marks the leaving popup: the page has focus, not its trigger', async ({ key, code }) => {
+    renderPage();
+    await ready();
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key, code }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(true);
+    popup.remove();
+  });
+});
+
 describe('what keeps the key', () => {
   it('a question is answered with Enter: the leave question beats nothing and starts nothing', async () => {
     const { recordStart } = renderPage();
@@ -270,6 +288,26 @@ describe('what keeps the key', () => {
     await pressOn(caret, KEYS[0], { shiftKey: true });
     await pressOn(caret, KEYS[2], { shiftKey: true });
     expect(recordStart).not.toHaveBeenCalled();
+  });
+
+  // #4200: with the chapter list open and no take running, a held Enter: the first press is the take key (it closes the list and starts the take), and its repeats neither reopen the list through the
+  // trigger nor pick a row. (Outside the Booth the list's own Enter still picks, and #4200 stays open for that.)
+  it('a held Enter with the chapter list open starts the take once and picks no chapter: its repeats reopen nothing', async () => {
+    const { recordStart, recordStop } = renderPage();
+    await ready();
+    const trigger = document.querySelector<HTMLElement>('[aria-label^="Chapter:"]')!;
+    const before = trigger.getAttribute('aria-label');
+    await act(async () => void fireEvent.click(trigger));
+    await waitFor(() => expect(openPopups().length).toBeGreaterThan(0));
+    const item = openPopups()[0].querySelector<HTMLElement>('[role="menuitemradio"]')!;
+    item.focus();
+    await pressOn(item, KEYS[0]);
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(openPopups()).toHaveLength(0));
+    expect(recordStop).not.toHaveBeenCalled();
+    expect(document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label')).toBe(before);
   });
 
   it('a held Enter starts the take once: its repeats are taken and do nothing', async () => {

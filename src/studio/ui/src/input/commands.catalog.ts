@@ -477,14 +477,15 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     beatsFocus: true,
   },
   // Shift+Enter and Shift+Space are not the take keys: in the Booth they press the control that has focus (a button, a trigger, a list row), which the browser and the control do themselves. The row has no
-  // handler: it is here so the keys sheet tells a keyboard narrator how to open a popup trigger now that a plain Enter or Space is the take (#4175).
+  // handler: it is here so the keys sheet tells a keyboard narrator how to open a popup trigger now that a plain Enter or Space is the take (#4175). It is on the sheet only (`surfaces: ['help']`): a row
+  // in Settings offers a rebind button, and a key bound to nothing would be a control that does nothing.
   {
     id: 'booth.focused.press',
-    label: 'Activate the focused control, or pick in the speaker or voice search',
+    label: 'Press the focused control',
     scope: 'booth',
     defaults: [key('Enter', ['Shift']), key('Space', ['Shift'])],
     group: 'Booth',
-    surfaces: ['help', 'settings'],
+    surfaces: ['help'],
   },
   {
     id: 'booth.phrase.next',

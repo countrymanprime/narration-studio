@@ -54,9 +54,9 @@ describe('COMMAND_CATALOG metadata', () => {
 
 // A row that sets `beatsFocus` is claimed in the capture phase, ahead of the control that has focus: outside the Booth that would take Space and Enter from every button and field.
 describe('the focused-control row', () => {
-  it('booth-focused-press: Shift+Enter and Shift+Space are listed in the Booth group on the keys sheet and Settings, and are no take key (#4175)', () => {
+  it('booth-focused-press: Shift+Enter and Shift+Space are listed in the Booth group on the keys sheet only (no rebind button in Settings for a key that runs nothing), and are no take key (#4175)', () => {
     const row = findCommand('booth.focused.press');
-    expect(row).toMatchObject({ scope: 'booth', group: 'Booth', surfaces: ['help', 'settings'] });
+    expect(row).toMatchObject({ scope: 'booth', group: 'Booth', surfaces: ['help'] });
     expect(row?.beatsFocus).toBeUndefined();
     expect(row?.defaults).toEqual([
       expect.objectContaining({ code: 'Enter', modifiers: ['Shift'] }),

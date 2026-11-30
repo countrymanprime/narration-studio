@@ -18,8 +18,9 @@ export function releaseFocusToPage(): void {
  * `closing`: the key came with an Escape sent in the same tick to close the popup that has focus (a take key with a popup open, `takeKeys.ts`), which is not leaving yet: that one is
  * marked too, before focus moves off it.
  */
-export function claimFocusForPage(closing = false): void {
-  if (closing) pageTakesFocusFromClosingPopup();
+export function claimFocusForPage(closing = false): () => void {
+  const undo = closing ? pageTakesFocusFromClosingPopup() : () => {};
   releaseFocusToPage();
   pageTakesFocusFromLeavingPopups();
+  return undo;
 }

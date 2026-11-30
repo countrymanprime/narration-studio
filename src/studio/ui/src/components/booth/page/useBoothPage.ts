@@ -1400,8 +1400,6 @@ export function useBoothPage(options: BoothPageOptions) {
     if (cold) await toggleColdRead();
     else await toggleTake();
   }, [toggleColdRead, toggleTake]);
-  // A take, a start the host has, or a cold read: the take keys stop it from anywhere, a toast's button included (#4094).
-  const takeRunning = useCallback(() => latest.current.takeOut || latest.current.coldRead, []);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
@@ -1410,9 +1408,9 @@ export function useBoothPage(options: BoothPageOptions) {
     pageTakesFocusFromLeavingPopups();
     return pressMain();
   }, [pressMain]);
-  const toggleKey = useTakeKey(pressMainByKey, takeRunning, closingPopup);
+  const toggleKey = useTakeKey(pressMainByKey, closingPopup);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, takeRunning, closingPopup);
+  const switchKey = useTakeKey(switchMode, closingPopup);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));

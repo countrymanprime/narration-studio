@@ -420,9 +420,9 @@ test.describe('a pedal Space with a popup open, by the control that has focus', 
   });
 });
 
-// The take key beats a toast's button too (#4175, owner): Space or Enter on a focused Retry or Dismiss starts or stops the take and presses nothing. What stays from #4094 is the same
-// tap: a take key within 600 ms of a press on a toast's button (a click, or Shift+Enter) is swallowed and starts nothing, so a double press does not start a take the narrator did not mean.
-test.describe('a toast button and the take key (#4094, #4175)', () => {
+// The take key beats a toast's button too (#4175, owner): Space or Enter on a focused Retry or Dismiss starts or stops the take and presses nothing. There is no exception for a toast: the take key
+// never presses its button, so a take key right after a press on one (a click, Shift+Enter) is a take key like any other.
+test.describe('a toast button and the take key (#4175)', () => {
   const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 
   for (const [name, key] of [
@@ -477,60 +477,30 @@ test.describe('a toast button and the take key (#4094, #4175)', () => {
     expect(await dawRecording(page)).toBe(false);
   });
 
-  // The same tap: a press on the button with the pointer, and a take key right behind it (a footswitch's double press, or a hand that pressed twice).
-  for (const [name, key] of [
-    ['Retry', 'Space'],
-    ['Dismiss message', 'Space'],
-    ['Retry', 'Enter'],
-    ['Retry', 'NumpadEnter'],
-  ] as const) {
-    test(`a ${key} just after a click on the toast's ${name} starts no take`, async ({ page }) => {
-      await openBooth(page);
-      await pastStartGuard(page);
-      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      const button = page.locator('[data-toast-region]').getByRole('button', { name });
-      await expect(button).toBeVisible();
-      await button.click();
-      await page.waitForTimeout(30);
-      await page.keyboard.press(key);
-      await expect(record(page)).toBeVisible();
-      await quiet(page);
-      expect(await dawRecording(page)).toBe(false);
-    });
-  }
-
-  // The keyboard's own double press: Shift+Enter or Shift+Space presses the toast's button (a click), and the Enter or Space right behind it is the same tap.
-  for (const [press, key] of [
+  // A press on the button (a click, or Shift+Enter or Shift+Space with the button focused) and a take key right behind it: the key starts the take.
+  for (const [how, key] of [
+    ['a click', 'Space'],
+    ['a click', 'Enter'],
+    ['a click', 'NumpadEnter'],
     ['Shift+Enter', 'Enter'],
     ['Shift+Space', 'Space'],
-    ['Shift+Enter', 'NumpadEnter'],
   ] as const) {
-    test(`a ${key} just after ${press} on the toast's Retry starts no take`, async ({ page }) => {
+    test(`a ${key} right after ${how} on the toast's Retry starts the take`, async ({ page }) => {
       await openBooth(page);
       await pastStartGuard(page);
-      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
+      await raiseToast(page, 'One.');
       const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
       await expect(retry).toBeVisible();
-      await retry.focus();
-      await page.keyboard.press(press);
-      await page.waitForTimeout(30);
+      if (how === 'a click') await retry.click();
+      else {
+        await retry.focus();
+        await page.keyboard.press(how);
+      }
       await page.keyboard.press(key);
-      await expect(record(page)).toBeVisible();
-      await quiet(page);
-      expect(await dawRecording(page)).toBe(false);
+      await expect(page.getByText('REC', { exact: true })).toBeVisible();
+      expect(await dawRecording(page)).toBe(true);
     });
   }
-
-  // The 700 ms is the thing under test here (the swallow lasts 600 ms), so this one waits on a clock.
-  test("a take key 700 ms after a click on the toast's Dismiss starts the take", async ({ page }) => {
-    await openBooth(page);
-    await pastStartGuard(page);
-    await raiseToast(page, 'One.');
-    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).click();
-    await page.waitForTimeout(700);
-    await page.keyboard.press('Space');
-    await expect(page.getByText('REC', { exact: true })).toBeVisible();
-  });
 
   for (const name of ['Retry', 'Dismiss message']) {
     test(`during a cold read, Space on the toast's ${name} stops the cold read`, async ({ page }) => {

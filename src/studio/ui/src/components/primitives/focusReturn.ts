@@ -123,8 +123,13 @@ export function pageTakesFocusFromLeavingPopups(): void {
  * `data-ending-style` yet (its exit starts a frame later), so the leaving scan finds nothing. Every popup that is open is marked, not only the one that holds focus: the take key
  * closes them all (a menu or a tree list opened from the engine panel, then the panel behind it), and whichever one ends last would hand focus to its trigger, with its ring and its tooltip over the text.
  */
-export function pageTakesFocusFromClosingPopup(): void {
-  for (const popup of document.querySelectorAll(MARKABLE)) if (!popup.closest(LEAVING)) pageTookFocus.add(popup);
+export function pageTakesFocusFromClosingPopup(): () => void {
+  const marked = Array.from(document.querySelectorAll(MARKABLE)).filter((popup) => !popup.closest(LEAVING));
+  for (const popup of marked) pageTookFocus.add(popup);
+  // Takes back the marks of the popups that are still open when the close did not come (a question opened over them meanwhile): a later Escape of the narrator's own sends focus to its trigger as before.
+  return () => {
+    for (const popup of marked) if (popup.isConnected && !popup.closest(LEAVING)) pageTookFocus.delete(popup);
+  };
 }
 
 /** Whether a key handed focus to the page while `popup` was leaving (see `pageTakesFocusFromLeavingPopups`). */

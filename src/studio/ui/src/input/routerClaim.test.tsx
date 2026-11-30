@@ -69,22 +69,11 @@ describe('the claim pass for a command that beats focus', () => {
     expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false });
   });
 
-  it('passes the key time and a repeat to the claim', () => {
+  it('passes the target, the code and a repeat to the claim', () => {
     const claims = vi.fn<CommandClaims>(() => null);
     const source = setup(vi.fn(), claims);
-    act(() => source.emit(early({ repeat: true, timeStamp: 1234 })));
-    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true, timeStamp: 1234 });
-  });
-
-  it('swallows a gesture the command only swallows: it is stopped and nothing runs', () => {
-    const onFire = vi.fn();
-    const source = setup(onFire, () => 'swallow');
-    const event = early();
-
-    act(() => source.emit(event));
-
-    expect(event.stop).toHaveBeenCalledTimes(1);
-    expect(onFire).not.toHaveBeenCalled();
+    act(() => source.emit(early({ repeat: true })));
+    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true });
   });
 
   it('leaves a gesture the command does not claim alone: not stopped, not consumed, nothing runs', () => {
@@ -230,19 +219,58 @@ describe('the claim pass for a command that beats focus', () => {
     expect(onTake).not.toHaveBeenCalled();
   });
 
-  // A MIDI or HID gesture has no `timeStamp` (only the keyboard's event has): the toast same-tap rule compares times, so it must never apply to a device press (a pedal could never start a take after a toast was clicked).
-  it("a device gesture long after a click on a toast button starts the take: the same-tap swallow is the keyboard's", async () => {
-    const { takeKeyClaim, watchToastPresses } = await import('./takeKeys');
-    const stopWatching = watchToastPresses();
+  // A toast's button is no exception to the take key (#4175): right after a click on one, a gesture from a device that is not the keyboard starts the take like any other.
+  it('a device gesture right after a click on a toast button starts the take', async () => {
+    const { takeKeyClaim } = await import('./takeKeys');
     document.body.innerHTML = '<div data-toast-region=""><button id="retry">Retry</button></div>';
     document.getElementById('retry')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const onFire = vi.fn();
-    const source = setup(onFire, (event) => takeKeyClaim(event, () => false));
+    const source = setup(onFire, (event) => takeKeyClaim(event));
 
     act(() => source.emit({ gesture: gesture('keyboard', 'Enter') }));
 
     expect(onFire).toHaveBeenCalledTimes(1);
-    stopWatching();
     document.body.innerHTML = '';
+  });
+
+  // Registering again without claims drops the claim, and unregistering removes it: a take key whose component went away is not still claimed.
+  it('a command registered again without claims is no longer claimed, and one unregistered is gone', () => {
+    const source = fakeSource();
+    const claims = vi.fn<CommandClaims>(() => 'take');
+    const onFire = vi.fn();
+    function Toggle({ withClaims, mounted }: { withClaims: boolean; mounted: boolean }) {
+      return mounted ? <TakeRegistrar onFire={onFire} claims={withClaims ? claims : undefined} /> : null;
+    }
+    const view = render(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN]} keymap={keymap}>
+        <CommandScope kind="booth">
+          <Toggle withClaims mounted />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    act(() => source.emit(early()));
+    expect(claims).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN]} keymap={keymap}>
+        <CommandScope kind="booth">
+          <Toggle withClaims={false} mounted />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    act(() => source.emit(early()));
+    expect(claims).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <CommandRouter source={source} catalog={[TAKE, PLAIN]} keymap={keymap}>
+        <CommandScope kind="booth">
+          <Toggle withClaims mounted={false} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    const gone = early();
+    act(() => source.emit(gone));
+    expect(claims).toHaveBeenCalledTimes(1);
+    expect(gone.stop).not.toHaveBeenCalled();
   });
 });

@@ -185,6 +185,43 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     unsubscribe();
   });
 
+  it('a lost key up with no blur: a fresh press of that key is judged on its own, and its key up is not cancelled', () => {
+    const source = createKeyboardSource(document);
+    let claimIt = true;
+    const unsubscribe = source.subscribe((event) => event.early && claimIt && event.stop?.());
+    const button = document.createElement('button');
+    const reached = vi.fn();
+    button.addEventListener('keyup', reached);
+    document.body.appendChild(button);
+
+    button.dispatchEvent(keydown({ code: 'Space' }));
+    // No key up came. The next press is not claimed.
+    claimIt = false;
+    button.dispatchEvent(keydown({ code: 'Space' }));
+    const up = keyup({ code: 'Space' });
+    button.dispatchEvent(up);
+
+    expect(up.defaultPrevented).toBe(false);
+    expect(reached).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    button.remove();
+  });
+
+  it.each([
+    ['a letter', { code: 'KeyP', key: 'p' }, true],
+    ['Space', { code: 'Space', key: ' ' }, true],
+    ['Enter', { code: 'Enter', key: 'Enter' }, false],
+    ['F8', { code: 'F8', key: 'F8' }, false],
+    ['Ctrl+letter', { code: 'KeyP', key: 'p', ctrlKey: true }, false],
+  ])('says whether %s would insert text', (_name, init, expected) => {
+    const source = createKeyboardSource(document);
+    const onGesture = vi.fn();
+    const unsubscribe = source.subscribe(onGesture);
+    document.dispatchEvent(keydown(init));
+    expect(early(onGesture)[0].types).toBe(expected);
+    unsubscribe();
+  });
+
   it('offers no early gesture for the keyCode 229 an IME sends while composing, even when isComposing is not set', () => {
     const source = createKeyboardSource(document);
     const onGesture = vi.fn();
@@ -201,9 +238,9 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     [
       'the page is hidden',
       () => {
-        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
         document.dispatchEvent(new Event('visibilitychange'));
-        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
       },
     ],
   ])('forgets a key up that never came when %s: the next key up of that key is not cancelled', (_name, lose) => {
@@ -223,16 +260,5 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     expect(reached).toHaveBeenCalledTimes(1);
     unsubscribe();
     button.remove();
-  });
-
-  it('carries the key time to the router', () => {
-    const source = createKeyboardSource(document);
-    const onGesture = vi.fn();
-    const unsubscribe = source.subscribe(onGesture);
-
-    document.dispatchEvent(keydown({ code: 'Enter' }));
-
-    expect(typeof early(onGesture)[0].timeStamp).toBe('number');
-    unsubscribe();
   });
 });

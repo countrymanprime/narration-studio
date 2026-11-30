@@ -1,4 +1,5 @@
 import { gestureFromKeyboardEvent } from './gestures';
+import { HeldKeys } from './heldKeys';
 import type { GestureEvent, InputSource } from './InputSource';
 import { keyContextOf, watchKeyContext } from './targets';
 
@@ -18,13 +19,14 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
   return {
     subscribe(onGesture: (event: GestureEvent) => void): () => void {
       watchKeyContext();
-      // The codes whose key up a `stop()` took the key down of: the key up is swallowed too (a native button and a Base UI item press on it, not on the key down).
-      const swallowUp = new Set<string>();
+      // The keys whose key down a `stop()` took: their key up is swallowed too (a native button and a Base UI item press on it, not on the key down). `HeldKeys` lets every one go when the window loses focus or
+      // the page is hidden, so a key up that never came does not cancel the next, unclaimed press of that key.
+      const held = new HeldKeys({ onBlur: 'forget', onUp: () => {} });
       const gestureOf = (keyboardEvent: KeyboardEvent): GestureEvent => ({
         gesture: gestureFromKeyboardEvent(keyboardEvent),
         repeat: keyboardEvent.repeat,
+        types: keyboardEvent.key.length === 1 && !keyboardEvent.ctrlKey && !keyboardEvent.altKey && !keyboardEvent.metaKey,
         target: keyboardEvent.target,
-        timeStamp: keyboardEvent.timeStamp,
         preventDefault: () => keyboardEvent.preventDefault(),
         consumed: () => keyboardEvent.defaultPrevented,
         ...(keyContextOf(keyboardEvent) ? { context: keyContextOf(keyboardEvent)! } : {}),
@@ -33,40 +35,36 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
         const keyboardEvent = event as KeyboardEvent;
         // A key that is part of composing text (an IME's own Enter and Space) is the composition's, never a command's.
         if (keyboardEvent.isComposing || keyboardEvent.keyCode === 229) return;
+        // A fresh press of a key lets go of an entry its lost key up left: this press is judged on its own.
+        if (!keyboardEvent.repeat) held.release(keyboardEvent.code);
         onGesture({
           ...gestureOf(keyboardEvent),
           early: true,
           stop: () => {
             keyboardEvent.preventDefault();
             keyboardEvent.stopImmediatePropagation();
-            swallowUp.add(keyboardEvent.code);
+            held.hold(keyboardEvent.code);
           },
         });
       };
       const onKeyDown = (event: Event) => onGesture(gestureOf(event as KeyboardEvent));
       const onKeyUp = (event: Event) => {
         const keyboardEvent = event as KeyboardEvent;
-        if (!swallowUp.delete(keyboardEvent.code)) return;
+        if (!held.isHeld(keyboardEvent.code)) return;
+        held.release(keyboardEvent.code);
         keyboardEvent.preventDefault();
         keyboardEvent.stopImmediatePropagation();
-      };
-      // A key up that never comes (the window lost focus while a claimed key was held) must not cancel the next, unclaimed press of that key.
-      const forgetHeld = () => swallowUp.clear();
-      const onVisibility = () => {
-        if (typeof document !== 'undefined' && document.hidden) forgetHeld();
       };
       target.addEventListener('keydown', onKeyDownEarly, true);
       target.addEventListener('keydown', onKeyDown);
       target.addEventListener('keyup', onKeyUp, true);
-      if (typeof window !== 'undefined') {
-        window.addEventListener('blur', forgetHeld);
-        document.addEventListener('visibilitychange', onVisibility);
-      }
+      // Added after the key up above, so that one sees a held key before `HeldKeys`' own key up lets it go.
+      const detach = held.attach(
+        () => {},
+        () => {},
+      );
       return () => {
-        if (typeof window !== 'undefined') {
-          window.removeEventListener('blur', forgetHeld);
-          document.removeEventListener('visibilitychange', onVisibility);
-        }
+        detach();
         target.removeEventListener('keydown', onKeyDownEarly, true);
         target.removeEventListener('keydown', onKeyDown);
         target.removeEventListener('keyup', onKeyUp, true);
