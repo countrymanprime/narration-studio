@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG, findCommand } from './commands.catalog';
 import { findConflicts } from './findConflicts';
 import { defaultKeymap } from './keymap';
+import { scopesOverlap } from './scopes';
 import { commandsFor } from './surfaces';
 
 describe('COMMAND_CATALOG', () => {
@@ -62,6 +63,24 @@ describe('the focused-control row', () => {
       expect.objectContaining({ code: 'Enter', modifiers: ['Shift'] }),
       expect.objectContaining({ code: 'Space', modifiers: ['Shift'] }),
     ]);
+  });
+});
+
+describe('rows listed on the shortcut sheet only', () => {
+  it('every sheet-only row clashes with any Settings row in an overlapping scope that takes its keys, so the recorder cannot take them unasked', () => {
+    const sheetOnly = COMMAND_CATALOG.filter((row) => row.surfaces?.length === 1 && row.surfaces[0] === 'help');
+    expect(sheetOnly.length).toBeGreaterThan(0);
+    for (const row of sheetOnly) {
+      for (const other of COMMAND_CATALOG.filter(
+        (entry) => entry.id !== row.id && entry.surfaces?.includes('settings') && scopesOverlap(entry.scope, row.scope),
+      )) {
+        const keymap = defaultKeymap(COMMAND_CATALOG);
+        const gesture = keymap[row.id]![0]!;
+        const candidate = { ...keymap, [other.id]: [...(keymap[other.id] ?? []), gesture] };
+        const clash = findConflicts(COMMAND_CATALOG, candidate).find((conflict) => conflict.commands.includes(other.id));
+        expect(clash?.commands, `${other.id} would take ${row.id}'s key unasked`).toContain(row.id);
+      }
+    }
   });
 });
 

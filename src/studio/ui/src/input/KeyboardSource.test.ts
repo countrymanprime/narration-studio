@@ -213,6 +213,9 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     ['Enter', { code: 'Enter', key: 'Enter' }, false],
     ['F8', { code: 'F8', key: 'F8' }, false],
     ['Ctrl+letter', { code: 'KeyP', key: 'p', ctrlKey: true }, false],
+    ['Alt+letter', { code: 'KeyP', key: 'p', altKey: true }, false],
+    ['Meta+letter', { code: 'KeyP', key: 'p', metaKey: true }, false],
+    ['a dead key', { code: 'Quote', key: 'Dead' }, true],
   ])('says whether %s would insert text', (_name, init, expected) => {
     const source = createKeyboardSource(document);
     const onGesture = vi.fn();
@@ -260,5 +263,23 @@ describe('createKeyboardSource, the early (capture) pass', () => {
     expect(reached).toHaveBeenCalledTimes(1);
     unsubscribe();
     button.remove();
+  });
+
+  it('leaves no listener behind once unsubscribed: every one added to the window and the document is removed', () => {
+    const added: Array<[string, unknown]> = [];
+    const removed: Array<[string, unknown]> = [];
+    const spies = [
+      vi.spyOn(window, 'addEventListener').mockImplementation((type, listener) => void added.push([type, listener])),
+      vi.spyOn(window, 'removeEventListener').mockImplementation((type, listener) => void removed.push([type, listener])),
+      vi.spyOn(document, 'addEventListener').mockImplementation((type, listener) => void added.push([type, listener])),
+      vi.spyOn(document, 'removeEventListener').mockImplementation((type, listener) => void removed.push([type, listener])),
+    ];
+    try {
+      createKeyboardSource(document).subscribe(vi.fn())();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(added.length).toBeGreaterThan(3);
+    for (const entry of added) expect(removed, `${entry[0]} was left added`).toContainEqual(entry);
   });
 });

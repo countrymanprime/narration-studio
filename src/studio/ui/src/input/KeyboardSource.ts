@@ -1,4 +1,4 @@
-import { gestureFromKeyboardEvent } from './gestures';
+import { gestureFromKeyboardEvent, insertsText } from './gestures';
 import { HeldKeys } from './heldKeys';
 import type { GestureEvent, InputSource } from './InputSource';
 import { keyContextOf, watchKeyContext } from './targets';
@@ -25,7 +25,7 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
       const gestureOf = (keyboardEvent: KeyboardEvent): GestureEvent => ({
         gesture: gestureFromKeyboardEvent(keyboardEvent),
         repeat: keyboardEvent.repeat,
-        types: keyboardEvent.key.length === 1 && !keyboardEvent.ctrlKey && !keyboardEvent.altKey && !keyboardEvent.metaKey,
+        types: insertsText(keyboardEvent),
         target: keyboardEvent.target,
         preventDefault: () => keyboardEvent.preventDefault(),
         consumed: () => keyboardEvent.defaultPrevented,

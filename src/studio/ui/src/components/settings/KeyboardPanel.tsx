@@ -9,7 +9,7 @@ import { Kbd } from '../primitives/Kbd';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
-import type { CommandDescriptor, CommandId } from '../../input/commands.catalog';
+import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from '../../input/commands.catalog';
 import { findConflicts, type Conflict } from '../../input/findConflicts';
 import { serializeGesture, type Gesture } from '../../input/gestures';
 import { gestureKeys } from '../../input/hints';
@@ -290,7 +290,7 @@ export function KeyboardPanel({
                       command={command}
                       currentGestures={gestures}
                       scope={scope}
-                      catalog={commands}
+                      catalog={catalog ?? COMMAND_CATALOG}
                       keymap={keymap}
                       busy={busy}
                       onCancel={() => setRecordingId(undefined)}

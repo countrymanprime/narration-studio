@@ -164,6 +164,15 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
   });
 
+  // Shift+Enter is on the shortcut sheet only ("Press the focused control", no row in Settings): a recorder that checked just the Settings rows would take it away without a word.
+  it('capturing Shift+Enter for a Booth command reports the clash with Press the focused control', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Roll again');
+    keydown({ code: 'Enter', shiftKey: true });
+    expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+  });
+
   it('Replace during a conflict also removes the gesture from the command it steals it from', async () => {
     const { api } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');

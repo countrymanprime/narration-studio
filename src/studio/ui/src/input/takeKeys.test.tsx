@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimEvent } from './router';
 import { createKeyboardSource } from './KeyboardSource';
 
+vi.mock('../api/uiLog', () => ({ logUi: vi.fn() }));
+
 // Each test gets its own copy of the module.
 type TakeKeys = typeof import('./takeKeys');
 let takeKeys: TakeKeys;
@@ -225,19 +227,39 @@ describe('useTakeKey', () => {
   });
 
   it('notes a rejected take in the run log and leaves no unhandled rejection', async () => {
-    const act = vi.fn(() => Promise.reject(new Error('the DAW went away')));
+    const { logUi } = await import('../api/uiLog');
+    const act = vi.fn(() => Promise.reject(new TypeError('the DAW went away')));
     const { getByText } = render(<Harness act={act} />);
     getByText('run').click();
-    await Promise.resolve();
+    await waitFor(() => expect(logUi).toHaveBeenCalledWith('ui.take.fail', "A take key's action failed: TypeError."));
     expect(act).toHaveBeenCalledTimes(1);
   });
 
-  it('notes a take that throws at once the same way', () => {
+  it('notes a take that throws at once the same way', async () => {
+    const { logUi } = await import('../api/uiLog');
     const act = vi.fn(() => {
-      throw new Error('nope');
+      throw new RangeError('nope');
     });
     const { getByText } = render(<Harness act={act} />);
     expect(() => getByText('run').click()).not.toThrow();
+    expect(logUi).toHaveBeenCalledWith('ui.take.fail', "A take key's action failed: RangeError.");
+  });
+
+  it("a second close cancels the first one's follow-up Escapes", async () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    getByText('run').click();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    document.removeEventListener('keydown', count);
+    // The first press's Escape, then the second's and its three follow-ups (the menu never closes here): the first's follow-ups were cancelled.
+    expect(escapes).toBe(5);
   });
 
   it('sends no more Escapes once the take key is unmounted', async () => {
@@ -257,7 +279,7 @@ describe('useTakeKey', () => {
     expect(escapes).toBe(1);
   });
 
-  it('takes back the closing marks when the popup is still open after the retries: a question came over it', async () => {
+  it('takes back the closing marks when the popup is still open after the retries', async () => {
     const undo = vi.fn();
     const closing = vi.fn(() => undo);
     const { getByText } = render(<Harness act={vi.fn()} closing={closing} />);
@@ -268,6 +290,24 @@ describe('useTakeKey', () => {
     getByText('run').click();
     // The menu never closes in this test: the retries run out and the marks go back.
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1), { timeout: 2000 });
+  });
+
+  // The real marks, not a stand-in: a question opens over the popup the take key meant to close, the popup stays, and the hand-back it was promised is taken back.
+  it('a question that comes over the popup takes back its mark: the popup keeps its own hand-back', async () => {
+    const focusReturn = await import('../components/primitives/focusReturn');
+    const { getByText } = render(<Harness act={vi.fn()} closing={() => focusReturn.pageTakesFocusFromClosingPopup()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu" id="popup"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    const popup = holder.querySelector('#popup') as HTMLElement;
+    (holder.querySelector('#item') as HTMLElement).focus();
+    getByText('run').click();
+    expect(focusReturn.pageTookFocusFrom(popup)).toBe(true);
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    document.body.append(question);
+    await waitFor(() => expect(focusReturn.pageTookFocusFrom(popup)).toBe(false), { timeout: 2000 });
+    question.remove();
   });
 
   it('does not send Escape to a popup that has already begun to close', () => {
