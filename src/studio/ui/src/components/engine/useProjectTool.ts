@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
 import { useDawKind } from '../../useDawKind';
 import { useProjectDaw, useProjectDawChoice } from '../settings/data/useProjectDaw';
@@ -24,7 +25,15 @@ export function useProjectTool(view: AudacityLinkView): DawKind | '' {
   return useProjectDaw((view.link?.chosen ? 'Audacity' : dawKind) ?? '') as DawKind | '';
 }
 
-/** The same projection for a screen that has no link of its own: it reads the link itself for the fallback. */
+/** The app shell's Audacity link, shared with the screens under it: one reader of the link for the project's tool, so a page opened later starts from what the header knows. */
+export const SharedAudacityLinkContext = createContext<AudacityLinkView | undefined>(undefined);
+
+/**
+ * The same projection for a screen under the app shell: it uses the shell's link (`SharedAudacityLinkContext`) and starts no read of its own. Only a tree
+ * without the shell (a page rendered alone) reads the link itself.
+ */
 export function useCurrentProjectTool(): DawKind | '' {
-  return useProjectTool(useAudacityLink());
+  const shared = useContext(SharedAudacityLinkContext);
+  const own = useAudacityLink(shared === undefined);
+  return useProjectTool(shared ?? own);
 }

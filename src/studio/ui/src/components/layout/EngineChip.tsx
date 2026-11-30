@@ -14,8 +14,9 @@ import { useDawStarting } from '../../daw/useDawSession';
 // Its tooltip says more and ends with where a press goes: every DAW chip, this one and the Booth's, is an `EngineChipButton`, which opens the Audio engine panel. 'builtin' is the project's recorder choice and, like a DAW of 'none', has no link to open.
 export type EngineState = 'daw' | 'builtin';
 
+const NOT_RUNNING = 'Not running';
 // The word a state that needs the narrator draws after the DAW's name; a linked DAW draws its name alone, as the mock's chip does.
-const STATE_WORD: Partial<Record<StatusId, string>> = { not_linked: 'Not linked', not_running: 'Not running', wrong_project: 'Other project' };
+const STATE_WORD: Partial<Record<StatusId, string>> = { not_linked: 'Not linked', not_running: NOT_RUNNING, wrong_project: 'Other project' };
 
 export function EngineChip({
   daw,
@@ -78,14 +79,14 @@ export function EngineChip({
   let tooltip = !linked
     ? 'No project file is linked'
     : !reachable
-      ? 'Not running'
+      ? NOT_RUNNING
       : mismatch
         ? 'A different project is open than the one linked here. Link the open project, or switch to the linked file.'
         : followingChapter
           ? `Linked · following ${followingChapter}`
           : 'Linked';
   if (forAudacity && !reachable) tooltip = `${audacityTitle(forAudacity)}. The panel has the steps.`;
-  if (awaitingAudacity) tooltip = 'Not running';
+  if (awaitingAudacity) tooltip = NOT_RUNNING;
   if (forAudacity && reachable && !linked) tooltip = 'Audacity is answering. Link the open project.';
   const status: StatusId =
     (forAudacity || awaitingAudacity) && !reachable

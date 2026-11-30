@@ -740,9 +740,10 @@ function BoothSession({
   useEffect(() => {
     if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
   }, [trackMap, linkProject, recordId, dawReachable]);
-  // The last re-read failed (a capability change, an attach): the choice's name stands (`projectTool` keeps it) but its state may be stale, so the chip takes the state from the capability report.
+  // The held choice, with its tool and state. After a re-read that failed it may be a step behind, so when the capability report is about that same tool the chip
+  // takes the state from the report; for another tool the report says nothing (it is REAPER's until Audacity answers), so the held state stands.
   const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();
-  const dawChoice = choiceError ? undefined : heldChoice;
+  const dawChoice = choiceError && heldChoice && heldChoice.daw === control.capabilities?.daw ? undefined : heldChoice;
   // The one projection of the project's tool (the header chip's too): it names the setup chip while no choice has been read.
   const projectTool = useCurrentProjectTool();
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);

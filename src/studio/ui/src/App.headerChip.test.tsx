@@ -414,6 +414,61 @@ describe('the header chip follows the tool the project records with', () => {
     expect(await boothLabel()).toBe(withoutChoice);
   });
 
+  it("an Audacity project whose choice re-read fails after a capability change: the Booth's setup chip keeps Audacity's state (not running) and agrees with the header chip (P1)", async () => {
+    const base = createMockApi({}, { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', linkedFile: 'Book One.aup3' } });
+    const reaperReport = await createMockApi({}, { daw: { daw: 'REAPER' } }).dawCapabilities();
+    let failing = false;
+    mount(
+      {
+        // The report is REAPER's and says it is answering; Audacity is the project's tool and is not running.
+        dawCapabilities: async () => reaperReport,
+        dawChoice: async () => {
+          if (failing) throw new Error('no answer');
+          return base.dawChoice();
+        },
+      },
+      { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', linkedFile: 'Book One.aup3' } },
+    );
+    await production();
+    await chip(/^Audacity: Not running/);
+    failing = true;
+    await act(async () => {
+      engineChanged();
+    });
+    const label = await boothLabel();
+    expect(label).toMatch(/^Recording setup: Audacity/);
+    expect(label).toMatch(/not running/i);
+  });
+
+  it('no choice read has succeeded and the Audacity link answered once: opening the Booth names Audacity from its first frame even when the next link read is slow (P2)', async () => {
+    const real = createMockApi(
+      {},
+      { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', running: true, pipe: 'answering', openProject: 'linked', linkedFile: 'Book One.aup3' } },
+    );
+    const reaperReport = await createMockApi({}, { daw: { daw: 'REAPER' } }).dawCapabilities();
+    let reads = 0;
+    mount(
+      {
+        dawCapabilities: async () => reaperReport,
+        dawChoice: async () => {
+          throw new Error('no answer');
+        },
+        audacityLink: () => {
+          reads += 1;
+          // The first read answers; every later one is slow, as the host's can be.
+          return reads === 1 ? real.audacityLink() : new Promise(() => {});
+        },
+      },
+      { daw: { daw: 'Audacity' } },
+    );
+    await production();
+    await chip(/^Audacity/);
+    const readsBefore = reads;
+    expect(await boothLabel()).toMatch(/^Recording setup: Audacity/);
+    // The Booth started no reader of the link of its own.
+    expect(reads).toBe(readsBefore);
+  });
+
   it('the header and the Booth name the same tool after a later choice read fails: the answer is held once (N4)', async () => {
     const base = createMockApi({}, { daw: { daw: 'Audacity' } });
     let failing = false;

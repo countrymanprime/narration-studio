@@ -28,7 +28,27 @@ const STILL_ON_THE_REPORT = [
   'useDawKind.ts',
 ];
 
+// The readers of the Audacity link: the app shell's (shared with the pages under it), the panel's card, the tools menu's and Settings' card, which act on
+// it (Check again, link, unlink), and the standalone fallback in useProjectTool. A page that only names the tool takes the shell's through
+// `useCurrentProjectTool`; a new reader here is a second copy of the link that can disagree with the header.
+const LINK_READERS = [
+  'App.tsx',
+  'components/engine/EnginePanel.tsx',
+  'components/engine/useAudacityLink.ts',
+  'components/engine/useDawToolsSource.ts',
+  'components/engine/useProjectTool.ts',
+  'components/settings/controls/EngineBody.tsx',
+];
+
 describe('the project’s tool has one projection', () => {
+  it('no new screen starts a reader of the Audacity link of its own', () => {
+    const readers = sources(SRC)
+      .filter((file) => readFileSync(file, 'utf8').includes('useAudacityLink('))
+      .map((file) => relative(SRC, file).split('\\').join('/'))
+      .sort();
+    expect(readers).toEqual([...LINK_READERS].sort());
+  });
+
   it('no new screen reads the capability report’s tool to name the project’s', () => {
     const callers = sources(SRC)
       .filter((file) => readFileSync(file, 'utf8').includes('useDawKind()'))
