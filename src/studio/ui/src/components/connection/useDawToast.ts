@@ -39,10 +39,11 @@ function openDawDetails(): void {
 }
 
 /** "REAPER" or "The DAW", for the start of a sentence. */
-const sentenceName = (name: string): string => isolatedIfRtl(name === 'the DAW' ? 'The DAW' : name);
+const sentenceName = (name: string): string => (name === 'the DAW' ? 'The DAW' : name);
 
 /** The sentence for a DAW that is not answering, in the dialog's own words ("REAPER is not connected"), the name isolated for a right-to-left one. */
-export const notConnectedSentence = (name: string, answering = false): string => `${sentenceName(name)} is not ${answering ? 'answering' : 'connected'}.`;
+export const notConnectedSentence = (name: string, answering = false): string =>
+  `${isolatedIfRtl(sentenceName(name))} is not ${answering ? 'answering' : 'connected'}.`;
 
 /**
  * The DAW's connection state as a toast (#4060): `off` is the sentence for a DAW that is not answering (the connecting one from `useDawConnecting`, or `notConnectedSentence`), `null`
@@ -100,7 +101,7 @@ export function useDawToast(off: string | null, name: string, details: () => voi
     if (off !== null) say(off);
     else if (was) {
       offered.current = false;
-      overlay.toast(`${sentenceName(name)} is connected.`, { topic: DAW_TOPIC, yields: true });
+      overlay.toast(`${isolatedIfRtl(sentenceName(name))} is connected.`, { topic: DAW_TOPIC, yields: true });
     }
   }, [off, name, overlay]);
   // The dialog and the toast do not say the same thing twice: while the dialog is up the toast has no button, and when the narrator closes it the toast is said again with the way back.
