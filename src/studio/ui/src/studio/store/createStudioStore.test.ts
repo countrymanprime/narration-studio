@@ -1563,6 +1563,32 @@ describe('one host read per record at a time (#4202)', () => {
     }
   });
 
+  it('a read slower than the stuck age still serves the reader that stopped waiting for it, when it answers before the read that replaced it', async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = deferred<unknown>();
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(slow.promise)
+        .mockReturnValueOnce(new Promise(() => undefined));
+      const { store } = make({ a: { schema: isCount, load } });
+      const starter = store.load('a');
+      await vi.advanceTimersByTimeAsync(1_000);
+      let served = false;
+      void store.load('a').then(() => (served = true)); // joins the slow read
+      await vi.advanceTimersByTimeAsync(4_100); // 5.1 s: the joiner stopped waiting and the read that replaces it is out
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(served).toBe(false);
+      slow.resolve({ count: 4 }); // 6 s
+      await vi.advanceTimersByTimeAsync(0);
+      await starter;
+      expect(served).toBe(true);
+      expect(store.getState().slots.a).toEqual({ count: 4 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('three readers that outlive one hung read share the one read that replaces it', async () => {
     vi.useFakeTimers();
     try {

@@ -402,21 +402,26 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       return flight;
     };
     let flight = joinable() ?? begin();
+    // The reads this caller stopped waiting for stay in the race: one that answers before its replacement is taken (a read slower than the stuck age is not lost).
+    let older: Flight[] = [];
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const stale = waitsForever
         ? []
         : [new Promise<typeof STALE>((resolve) => (timer = setTimeout(() => resolve(STALE), Math.max(0, STUCK_READ_MS - (Date.now() - flight.at)))))];
-      const answer = await Promise.race([flight.promise, ...stale]);
+      const answer = await Promise.race([flight.promise, ...older.map((f) => f.promise), ...stale]);
       clearTimeout(timer);
       if (epoch !== mine) return undefined;
       if (Date.now() >= giveUp) return new Error('The host did not answer.');
       if (answer === STALE) {
         waitsForever = false;
         const newer = flights.get(name);
+        older = [...older, flight];
         flight = flight.next ??= newer && newer !== flight && young(newer.at) ? newer : begin();
-      } else if (answer === DISCARDED) flight = joinable() ?? begin();
-      else return answer;
+      } else if (answer === DISCARDED) {
+        older = [];
+        flight = joinable() ?? begin();
+      } else return answer;
     }
   }
 
