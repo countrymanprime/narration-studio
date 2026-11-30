@@ -20,6 +20,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 configure({ asyncUtilTimeout: 12_000 });
+// Each case mounts the whole app and some wait out an injected delay, so a loaded parallel run needs more than the 15 s default; no assertion is relaxed.
+vi.setConfig({ testTimeout: 60_000 });
 
 function mount(overrides: Parameters<typeof createMockApi>[0] = {}, initial: Parameters<typeof createMockApi>[1] = {}) {
   const api = createMockApi(overrides, initial);
@@ -107,6 +109,139 @@ describe('the header chip follows the tool the project records with', () => {
     expect(screen.queryByRole('button', { name: /^Audacity/ })).toBeNull();
   });
 
+  it('a slow link read of the tool before never overwrites a newer one: Audacity chosen again stays linked (N1)', async () => {
+    const real = createMockApi(
+      {},
+      { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', running: true, pipe: 'answering', openProject: 'linked', linkedFile: 'Book One.aup3' } },
+    );
+    const ref: { api?: ReturnType<typeof createMockApi> } = {};
+    const api = mount(
+      {
+        // The read taken while the project records with REAPER answers late with that tool's state; the one taken after Audacity is chosen again is at once.
+        audacityLink: async () => {
+          const link = await real.audacityLink();
+          if (ref.api && (await ref.api.dawChoice()).daw === 'REAPER') {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            return { ...link, chosen: false, linked: false, state: 'not_running' as const, openProject: 'unlabelled' as const };
+          }
+          return link;
+        },
+      },
+      { daw: { daw: 'Audacity' }, audacityLink: { module: 'on', running: true, pipe: 'answering', openProject: 'linked', linkedFile: 'Book One.aup3' } },
+    );
+    ref.api = api;
+    await production();
+    await chip(/^Audacity: Linked/);
+    await act(async () => {
+      engineChanged(await api.dawChoose('REAPER'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await act(async () => {
+      engineChanged(await api.dawChoose('Audacity'));
+    });
+    // The late answer lands after 1.5 s: the chip is still Audacity's linked state.
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    expect(await chip(/^Audacity: Linked/)).toBeTruthy();
+  });
+
+  it("an Audacity project whose link read fails is still Audacity's: the chip opens Audacity's panel, never REAPER's (N2)", async () => {
+    mount(
+      {
+        audacityLink: async () => {
+          throw new Error('Audacity did not answer');
+        },
+      },
+      { daw: { daw: 'Audacity' } },
+    );
+    await production();
+    fireEvent.click(await chip(/^Audacity/));
+    const panel = await screen.findByRole('dialog', { name: 'Audio engine' });
+    // Audacity's card says it could not read how Audacity is doing; REAPER's project section and tools are not there.
+    expect(await screen.findByText(/How Audacity is doing could not be read/)).toBeTruthy();
+    expect(panel.textContent).not.toMatch(/REAPER tools|\.rpp/);
+  });
+
+  it('switching an Audacity project to REAPER: until the bootstrap re-read answers the chip never reads "REAPER: Linked" (N3)', async () => {
+    const seed = {
+      daw: { daw: 'Audacity' as const },
+      audacityLink: { module: 'on' as const, running: true, pipe: 'answering' as const, openProject: 'linked' as const, linkedFile: 'Book One.aup3' },
+    };
+    const base = createMockApi({}, seed);
+    let slow = false;
+    const api = mount(
+      {
+        bootstrap: async () => {
+          if (slow) await new Promise((resolve) => setTimeout(resolve, 1500));
+          return base.bootstrap();
+        },
+      },
+      seed,
+    );
+    await production();
+    await chip(/^Audacity: Linked/);
+    slow = true;
+    await act(async () => {
+      engineChanged(await api.dawChoose('REAPER'));
+    });
+    // The facts are still Audacity's for 1.5 s: REAPER's name is not worded with them.
+    const reaper = await chip(/^REAPER/);
+    expect(reaper.getAttribute('aria-label')).not.toMatch(/Linked/);
+    expect(isLinkedTone(reaper)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect((await chip(/^REAPER/)).getAttribute('aria-label')).not.toMatch(/Linked/);
+  });
+
+  it('switching an Audacity project to REAPER: when the bootstrap re-read fails the chip still never reads "REAPER: Linked" (N3)', async () => {
+    const seed = {
+      daw: { daw: 'Audacity' as const },
+      audacityLink: { module: 'on' as const, running: true, pipe: 'answering' as const, openProject: 'linked' as const, linkedFile: 'Book One.aup3' },
+    };
+    const base = createMockApi({}, seed);
+    let failing = false;
+    const api = mount(
+      {
+        bootstrap: async () => {
+          if (failing) throw new Error('bootstrap failed');
+          return base.bootstrap();
+        },
+      },
+      seed,
+    );
+    await production();
+    await chip(/^Audacity: Linked/);
+    failing = true;
+    await act(async () => {
+      engineChanged(await api.dawChoose('REAPER'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const reaper = await chip(/^REAPER/);
+    expect(reaper.getAttribute('aria-label')).toMatch(/Not running/);
+    expect(isLinkedTone(reaper)).toBe(false);
+  });
+
+  it('the header and the Booth name the same tool after a later choice read fails: the answer is held once (N4)', async () => {
+    const base = createMockApi({}, { daw: { daw: 'Audacity' } });
+    let failing = false;
+    mount(
+      {
+        dawChoice: async () => {
+          if (failing) throw new Error('no answer');
+          return base.dawChoice();
+        },
+      },
+      { daw: { daw: 'REAPER' } },
+    );
+    await production();
+    await chip(/^Audacity/);
+    failing = true;
+    // The Booth mounts now; a read of its own would fail and word the capability report's tool (REAPER).
+    await act(async () => {
+      window.history.pushState(null, '', '/booth');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('button', { name: /^Recording setup: Audacity/ })).toBeTruthy();
+  });
+
   it('names an Audacity project that is attached after the app started with none read', async () => {
     const base = createMockApi({}, { daw: { daw: 'REAPER' } });
     const now = { daw: 'Audacity', hasProject: false };
@@ -124,7 +259,7 @@ describe('the header chip follows the tool the project records with', () => {
   it('keeps the answer it has when a later read fails, and uses the capability report only until a read has succeeded', async () => {
     const base = createMockApi({}, { daw: { daw: 'Audacity' } });
     let failing = true;
-    const api = mount(
+    mount(
       {
         dawChoice: async () => {
           if (failing) throw new Error('no answer');
@@ -144,7 +279,7 @@ describe('the header chip follows the tool the project records with', () => {
     // The next read fails: the chip keeps the tool it was told, it does not fall back to the report.
     failing = true;
     await act(async () => {
-      await api.switchProject('C:/Projects/Other', 'Other');
+      engineChanged();
     });
     expect(await chip(/^REAPER/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Audacity/ })).toBeNull();

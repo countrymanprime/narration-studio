@@ -15,6 +15,7 @@ import type { NarrationApi } from '../../../types';
 import type { Notify } from '../../primitives/Toast';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { SettingsPage } from '../page/SettingsPage';
+import { onEngineChanged } from '../data/engineSignal';
 import { brand } from '../../../brand.gen';
 
 afterEach(() => {
@@ -84,6 +85,19 @@ const foundSeed: MockApiSeed = { dawChoice: { linkedFile: null, foundFiles: ['Al
 const notRunningSeed: MockApiSeed = { dawChoice: { linkedFile: 'Alice.rpp', bridge: true, chosen: 'REAPER' }, daw: { connected: true, reachable: false } };
 
 describe('Recording & DAW: Record with', () => {
+  // The header chip adopts the host's answer to an accepted choice at once and keeps it when the read after it fails, so the answer has to travel with the signal.
+  it('hands the accepted choice to the header chip with the change, for the radio and for Reset to defaults', async () => {
+    const heard: Array<string | undefined> = [];
+    const stop = onEngineChanged((accepted) => heard.push(accepted?.daw));
+    const base = createMockApi({}, { dawChoice: { chosen: 'REAPER' }, daw: { daw: 'REAPER' } });
+    await renderPage({ api: base, category: 'Recording & DAW' });
+    fireEvent.click(await screen.findByRole('radio', { name: /^Audacity/ }));
+    await waitFor(() => expect(heard).toEqual(['Audacity']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    await waitFor(() => expect(heard).toEqual(['Audacity', 'REAPER']));
+    stop();
+  });
+
   it('chooses the recorder: REAPER, Audacity or built-in', async () => {
     const api = createMockApi({}, { daw: {} });
     const choose = vi.spyOn(api, 'dawChoose');

@@ -6,7 +6,7 @@ import { useDawState } from '../../daw/useDawSession';
 import { recorderName, wrongProjectReason } from '../../studio/dawNames';
 import { useDawStatus } from '../connection/useDawStatus';
 import type { Track } from '../../types';
-import { useAudacityLink } from './useAudacityLink';
+import { useAudacityLink, useAudacityProject } from './useAudacityLink';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
 
 const NO_TRACKS: Track[] = [];
@@ -33,7 +33,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const enabled = opened > 0;
   const system = usePort('system');
   const audacity = useAudacityLink(enabled);
-  const forAudacity = audacity.link?.chosen === true;
+  const { forAudacity } = useAudacityProject(audacity);
   const status = useDawStatus();
   const reachable = useDawState((state) => state.caps?.reachable);
   const [wrongProject, setWrongProject] = useState<string | null>(null);

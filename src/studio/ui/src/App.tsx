@@ -350,7 +350,7 @@ function AppRoutes() {
   const journal = useJournal();
   const overlay = useOverlay();
   const dawKind = useDawKind();
-  // The tool the project records with. The capability report's `daw` stays REAPER until Audacity answers, so the header chip follows this instead, and falls back to the report only until the first read, with no project open or when the read fails (#3382 d).
+  // The tool the project records with. The capability report's `daw` stays REAPER until Audacity answers, so the header chip follows this instead, and falls back to the report only until a read has succeeded, or with no project open; a later failed read keeps the last answer (#3382 d).
   const chosenDaw = useProjectDaw('');
   const chipDaw = chosenDaw === 'Audacity' || chosenDaw === 'REAPER' ? chosenDaw : dawKind;
   // Audacity's link state (null-safe: `chosen` is false for a project that records elsewhere); the header chip reads it for an Audacity project.
@@ -484,6 +484,10 @@ function AppRoutes() {
   const studio = useStoreHandle();
   const bootstrapSeq = useRef(0);
   const bootstrapNow = useRef<Bootstrap | undefined>(undefined);
+  // Whether the three DAW facts in `data` belong to the tool the project records with now. A "Record with" change makes them the previous tool's until
+  // the read after it answers (the host makes them Audacity's link's for an Audacity project and REAPER's for any other), so the chip draws its neutral
+  // "Not running" meanwhile, and for good if that read fails (the failure is toasted), never one tool's name over the other's facts.
+  const [dawFactsKnown, setDawFactsKnown] = useState(true);
   const refreshBootstrap = useCallback(async () => {
     const mine = ++bootstrapSeq.current;
     const generation = studio.generation();
@@ -494,6 +498,7 @@ function AppRoutes() {
       setDiagnosticId(next.diagnosticId);
       setData((current) => keepFolderSpelling(current, next));
       setDataReadAt(Date.now());
+      setDawFactsKnown(true);
     } catch (error) {
       if (mine !== bootstrapSeq.current) return;
       // Every caller runs this from an event or a `void`, so a failure has nowhere to go but the narrator.
@@ -539,7 +544,12 @@ function AppRoutes() {
         again();
     });
     // "Record with" changed: the three facts above are the new tool's (the host's Bootstrap makes them the Audacity link's for an Audacity project and REAPER's for any other), so the chip never words one tool's state with the other's facts.
-    const unsubscribeEngine = onEngineChanged(again);
+    const unsubscribeEngine = onEngineChanged(() => {
+      // A read that started before the change answers with the previous tool's facts: it is made stale, and the facts are unknown until the next one lands.
+      bootstrapSeq.current += 1;
+      setDawFactsKnown(false);
+      again();
+    });
     const onFocus = () => {
       if (bootstrapRef.current && Date.now() - lastRead > DAW_FACTS_FOCUS_MS) again();
     };
@@ -1558,6 +1568,7 @@ function AppRoutes() {
                     dawFileLinked={data.dawFileLinked}
                     dawReachable={data.dawReachable}
                     dawProjectMatches={data.dawProjectMatches}
+                    dawFactsKnown={dawFactsKnown}
                     linkingDawFile={dawLink.isBusy}
                     engine={engine}
                     daw={chipDaw}
@@ -1812,7 +1823,7 @@ function AppRoutes() {
                     {chapterSync?.ask && (
                       <ChapterSyncConsentDialog
                         projectFile={chapterSync.projectFile}
-                        daw={audacityLink.link?.chosen ? { daw: 'Audacity', linkedFile: audacityLink.link.linkedFile } : { daw: 'REAPER' }}
+                        daw={chipDaw === 'Audacity' ? { daw: 'Audacity', linkedFile: audacityLink.link?.linkedFile ?? null } : { daw: 'REAPER' }}
                         preview={syncPreview}
                         busy={syncBusy}
                         onSync={() => {

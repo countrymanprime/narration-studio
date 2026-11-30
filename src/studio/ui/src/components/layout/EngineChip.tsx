@@ -23,6 +23,7 @@ export function EngineChip({
   dawFileLinked,
   dawReachable = false,
   dawProjectMatches = false,
+  dawFactsKnown = true,
   audacity,
   followingChapter,
   linkingDawFile = false,
@@ -36,6 +37,8 @@ export function EngineChip({
   dawReachable?: boolean;
   /** Whether that heartbeat's open project is the linked file; only meaningful when dawReachable is true. */
   dawProjectMatches?: boolean;
+  /** False while the three facts above are the previous tool's (a "Record with" change whose facts have not been read yet): a REAPER chip words none of them. */
+  dawFactsKnown?: boolean;
   /** Audacity's link state. For an Audacity project the chip words it from this instead of REAPER's file link and heartbeat. */
   audacity?: AudacityLink;
   /** The chapter the DAW is following, when the host reports one. */
@@ -65,10 +68,12 @@ export function EngineChip({
   const forAudacity = daw === 'Audacity' && audacity?.chosen === true ? audacity : undefined;
   // Until the host has said how Audacity is doing (the choice was just made, or the read is still on its way) the chip says "Not running" under
   // Audacity's name, never REAPER's link and heartbeat.
-  const awaitingAudacity = daw === 'Audacity' && !forAudacity;
-  const linked = forAudacity ? forAudacity.linked : awaitingAudacity ? false : dawFileLinked;
+  // The same neutral state for a REAPER chip whose facts are still the previous tool's: never one tool's name over the other's link and heartbeat.
+  const awaitingAudacity = (daw === 'Audacity' && !forAudacity) || (daw !== 'Audacity' && !dawFactsKnown);
+  // Not reachable is what makes the waiting state "not running": the status and the tooltip below follow from it.
+  const linked = forAudacity ? forAudacity.linked : dawFileLinked;
   const reachable = forAudacity ? forAudacity.state === 'answering' : awaitingAudacity ? false : dawReachable;
-  const matches = forAudacity ? forAudacity.openProject === 'linked' : awaitingAudacity ? false : dawProjectMatches;
+  const matches = forAudacity ? forAudacity.openProject === 'linked' : dawProjectMatches;
   const mismatch = linked && reachable && !matches;
   let tooltip = !linked
     ? 'No project file is linked'

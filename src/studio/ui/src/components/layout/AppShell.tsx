@@ -112,6 +112,7 @@ export function AppShell({
   dawFileLinked,
   dawReachable = false,
   dawProjectMatches = false,
+  dawFactsKnown = true,
   linkingDawFile = false,
   engine = 'daw',
   daw,
@@ -134,6 +135,8 @@ export function AppShell({
   dawReachable?: boolean;
   /** Whether that heartbeat's open project is the linked file; only meaningful when dawReachable is true. */
   dawProjectMatches?: boolean;
+  /** False between a change of the project's tool and the read of that tool's facts: the chip then words none of the three above. */
+  dawFactsKnown?: boolean;
   /** True while the shared DAW-link binding is running for any of its three call sites (docs/architecture/interaction-feedback.md#the-standard's ref guard). */
   linkingDawFile?: boolean;
   /** Which engine the header's chip shows; UI-only until native recording picks 'builtin'. */
@@ -367,6 +370,7 @@ export function AppShell({
               dawFileLinked={dawFileLinked}
               dawReachable={dawReachable}
               dawProjectMatches={dawProjectMatches}
+              dawFactsKnown={dawFactsKnown}
               linkingDawFile={linkingDawFile}
             />
           </header>

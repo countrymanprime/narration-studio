@@ -34,6 +34,7 @@ function setup(first: Reading) {
   const hook = renderHook(() => useProjectDaw('Fallback'), { wrapper });
   return {
     hook,
+    api,
     reads: () => reads,
     answer: (reading: Reading) => (next = reading),
     attach: () => act(async () => void [...attach].forEach((listener) => listener({ attached: true }))),
@@ -79,7 +80,7 @@ describe('useProjectDaw', () => {
     const t = setup({ daw: 'REAPER' });
     await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
     t.answer(new Error('no answer'));
-    await t.attach();
+    await act(async () => engineChanged());
     expect(t.hook.result.current).toBe('REAPER');
     // The narrator chose Audacity and the host accepted it; the read that follows fails: the chip does not go back to REAPER.
     await act(async () => engineChanged(t.accepted('Audacity')));
@@ -93,12 +94,35 @@ describe('useProjectDaw', () => {
     await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
     let releaseOld: (value: { daw: string }) => void = () => {};
     t.answer(new Promise((resolve) => (releaseOld = resolve)));
-    await t.attach();
+    await act(async () => engineChanged());
     // The narrator chose Audacity before that read answered: its late answer (REAPER) must not undo the accepted choice.
     t.answer(new Error('no answer'));
     await act(async () => engineChanged(t.accepted('Audacity')));
     expect(t.hook.result.current).toBe('Audacity');
     await act(async () => releaseOld({ daw: 'REAPER' }));
+    expect(t.hook.result.current).toBe('Audacity');
+  });
+
+  it("a project attach forgets the previous project's choice until a read has succeeded", async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    // The next project's read fails: the previous project's tool is not kept for it, the fallback (the capability report) stands in.
+    t.answer(new Error('no answer'));
+    await t.attach();
+    await waitFor(() => expect(t.hook.result.current).toBe('Fallback'));
+    // A later read that succeeds names the new project's tool.
+    t.answer({ daw: 'Audacity' });
+    await act(async () => engineChanged());
+    await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+  });
+
+  it('holds the answer once: a second reader mounted later sees the first reader’s answer, not a read of its own that failed', async () => {
+    const t = setup({ daw: 'Audacity' });
+    await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+    t.answer(new Error('no answer'));
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={t.api}>{children}</ApiProvider>;
+    const second = renderHook(() => useProjectDaw('Fallback'), { wrapper });
+    await waitFor(() => expect(second.result.current).toBe('Audacity'));
     expect(t.hook.result.current).toBe('Audacity');
   });
 

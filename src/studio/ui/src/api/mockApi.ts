@@ -150,10 +150,8 @@ export function createMockApi(
   // Audacity's link state (audacityLinkMock.ts): Start Audacity moves it, REAPER's launch is the DAW mock's.
   // `chosen` follows the project's "Record with" choice (the DAW choice mock below), as the host's does from the project's kind (bindings_audacity_link.go), not the capability report's `daw`.
   const { launched: audacityLaunched, ...audacityLink } = createAudacityLinkMock(initial.audacityLink ?? {}, {
-    chosenDaw: async () => {
-      const choice = await dawChoice.dawChoice();
-      return choice.hasProject ? choice.daw : undefined;
-    },
+    // Whatever `hasProject` says: the host's `Chosen` is the project kind's, so a launch with `--daw Audacity` and no project open answers chosen too.
+    chosenDaw: async () => (await dawChoice.dawChoice()).daw,
   });
   const project = createProjectMock(initial, {
     launch: async () => {

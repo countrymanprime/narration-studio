@@ -332,3 +332,14 @@ describe('the mock overview totals agree with the chapter list under every produ
     expect(overview.totals.recordedSeconds).toBe(list.reduce((sum, chapter) => sum + (chapter.recordedSeconds ?? 0), 0));
   });
 });
+
+describe('the mock Audacity link follows the project kind as the host does (#3382 d)', () => {
+  it('answers chosen for an Audacity launch with no project open, and not for REAPER', async () => {
+    // The host sets `Chosen` from the project kind whatever `HasProject` says (bindings_audacity_link.go): a launch with --daw Audacity and no project is still Audacity's.
+    const audacity = createMockApi({}, { projectFolder: '', daw: { daw: 'Audacity' } });
+    expect((await audacity.dawChoice()).hasProject).toBe(false);
+    expect((await audacity.audacityLink()).chosen).toBe(true);
+    const reaper = createMockApi({}, { projectFolder: '', daw: { daw: 'REAPER' } });
+    expect((await reaper.audacityLink()).chosen).toBe(false);
+  });
+});

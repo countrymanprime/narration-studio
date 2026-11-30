@@ -193,14 +193,15 @@ describe('EngineChip for Audacity', () => {
   // The project records with Audacity but the host has not said how Audacity is doing (the choice was just made, the read is on its way, or the
   // link says the project is not on Audacity yet): the chip words its own tool as not running, never REAPER's link and heartbeat under Audacity's name.
   it.each([
-    ['an Audacity link that is not chosen yet', link({ chosen: false, state: 'not_running' })],
-    ['no Audacity link read yet', undefined],
-  ])("an Audacity chip never shows REAPER's facts: %s", (_name, audacity) => {
+    ['an Audacity link that is not chosen yet', link({ chosen: false, state: 'not_running' }), true],
+    ['no Audacity link read yet', undefined, true],
+    // The REAPER facts that stand in say "no project file is linked": the whole name is still the waiting state's, with no REAPER sentence after it.
+    ['no Audacity link read yet, REAPER not linked', undefined, false],
+  ])("an Audacity chip never shows REAPER's facts: %s", (_name, audacity, reaperLinked) => {
     cleanup();
-    renderChip({ daw: 'Audacity', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, audacity });
+    renderChip({ daw: 'Audacity', dawFileLinked: reaperLinked, dawReachable: reaperLinked, dawProjectMatches: reaperLinked, audacity });
     const chip = screen.getByRole('button');
-    expect(chip.getAttribute('aria-label')).toContain('Audacity: Not running');
-    expect(chip.getAttribute('aria-label')).not.toContain('Linked');
+    expect(chip.getAttribute('aria-label')).toBe('Audacity: Not running');
     expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
   });
 });

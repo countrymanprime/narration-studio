@@ -21,7 +21,7 @@ import { useVoiceTracks } from './useVoiceTracks';
 import { DAW_TOOL_GROUPS } from './dawTools';
 import { DawToolsMenu } from './DawToolsMenu';
 import { useChapterLinks } from './useChapterLinks';
-import { useAudacityLink } from './useAudacityLink';
+import { useAudacityLink, useAudacityProject } from './useAudacityLink';
 import { useDawStarting } from '../../daw/useDawSession';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
@@ -88,7 +88,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // An Audacity project has no .rpp: its card replaces the REAPER project section, the REAPER tools are not shown, and the tracks come
   // from the snapshot the host takes while Audacity answers.
   const audacity = useAudacityLink();
-  const forAudacity = audacity.link?.chosen === true;
+  // The tool is the project's choice (the header chip's), so a link read that failed or is late never turns an Audacity project into REAPER's panel.
+  const { forAudacity, known: toolKnown } = useAudacityProject(audacity);
   // The tracks are read again whenever the Audacity card hears from the host (a change, or Check again), since the snapshot they come
   // from is taken while Audacity answers.
   const audacityHeard = forAudacity ? audacity.receivedAt : undefined;
@@ -106,7 +107,6 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // The shared state reads them (one reader for every screen, #3269); this panel wants the reading as soon as a project file is selected,
   // because it is where the file gets linked, and asks for a fresh read when the linked file or the link facts change (Check again, a relink).
   // Not before the link has been read (or has failed to be): until then the panel cannot tell a REAPER project from an Audacity one, and an Audacity project must never be asked for REAPER's tracks.
-  const toolKnown = audacity.link !== undefined || audacity.error !== undefined;
   const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected });
   const live = trackState.live;
   // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
