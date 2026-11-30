@@ -46,7 +46,9 @@ function runScript({ apt }) {
       writeFileSync(join(bin, name), `#!${which('bash')}\n${text}\n`);
       chmodSync(join(bin, name), 0o755);
     };
-    fake('sudo', `if [ "$1" = tee ]; then cat > /dev/null; exit 0; fi\nexec "$@"`);
+    // sudo runs only what the fakes stand for: a wrapper (`env`, `sh -c`) or a path (`/usr/bin/apt-get`) is logged as refused, so a command that
+    // would run on the host cannot slip past the checks below, and a refusal fails the test.
+    fake('sudo', `echo "sudo $*" >> "${log}"\nif [ "$1" = tee ]; then cat > /dev/null; exit 0; fi\ncase "$1" in */*|env|sh|bash|command|nice|ionice|xargs|exec) echo "refused: sudo $*" >> "${log}"; exit 97 ;; esac\nexec "$@"`);
     // Every apt front end logs; `install` answers as the scenario says. `removal` plans a removal and only goes through without --no-remove.
     const aptFake = `echo "\${0##*/} $*" >> "${log}"
 case "$*" in
@@ -63,7 +65,7 @@ exit 0`;
     fake('dpkg', `echo "dpkg $*" >> "${log}"\nexit 0`);
     fake('getent', 'exit 0');
     fake('sleep', 'exit 0');
-    fake('timeout', 'shift\nexec "$@"');
+    fake('timeout', `echo "timeout $*" >> "${log}"\nshift\nexec "$@"`);
     fake('pnpm', `
 case "$*" in
   *install-deps*) if [ -e "${dir}/libraries" ]; then echo "All system dependencies are installed."; else echo "Missing system dependencies (1):"; fi ;;
@@ -94,6 +96,8 @@ function assertSafe(calls) {
   assert.ok(!calls.some((call) => /^dpkg( .*)? (-[a-zA-Z]*i[a-zA-Z]*|--install)( |$)/.test(call)), 'no dpkg -i over the cache');
   assert.ok(!calls.some((call) => /^(apt-get|apt|aptitude)( .*)? (-[a-zA-Z]*f[a-zA-Z]*|--fix-broken)( |$)/.test(call)), 'no apt -f / --fix-broken repair, which hung and left its dpkg holding the lock');
   assert.ok(!calls.some((call) => /allow-downgrades/i.test(call)), 'a cache older than the image must not downgrade it');
+  assert.ok(!calls.some((call) => /^timeout .*(sudo|apt|apt-get|aptitude|dpkg)\b/.test(call)), 'no timeout around apt or dpkg: a killed apt orphans its dpkg, which keeps the lock');
+  assert.ok(!calls.some((call) => call.startsWith('refused:')), 'sudo ran only the faked commands, by name');
 }
 
 test('the cached libraries go in as one apt transaction that cannot remove or downgrade a package', () => {
@@ -104,6 +108,7 @@ test('the cached libraries go in as one apt transaction that cannot remove or do
   assert.equal(installs.length, 1, 'one apt-get install for the whole cache');
   assert.match(installs[0], /libasound2-data_1\.2_all\.deb .*libasound2t64_1\.2_amd64\.deb/, 'every cached file in that one call');
   assert.ok(installs[0].includes('--no-remove'), 'apt may not remove an installed package to solve the set');
+  assert.ok(installs[0].includes('--no-install-recommends'), 'only the cached files and what they need');
   assertSafe(calls);
 });
 
@@ -115,6 +120,10 @@ test('a cache apt refuses (a downgrade, a removal, a failure) leaves the image a
     assert.match(stdout, /installing from the network/, apt);
     assert.ok(!stdout.includes('installed from the cached .deb files'), `${apt}: not taken for a cache install`);
     assert.ok(calls.some((call) => call.includes('playwright install --with-deps chromium')), `${apt}: the network install ran`);
+    // Between the refused install and the network install the script does one thing: finish what dpkg could (`dpkg --configure -a`).
+    const refused = calls.findIndex((call) => call.startsWith('apt-get install'));
+    const network = calls.findIndex((call) => call.includes('playwright install --with-deps chromium'));
+    assert.deepEqual(calls.slice(refused + 1, network).filter((call) => !call.startsWith('sudo ')), ['dpkg --configure -a'], `${apt}: the recovery is only dpkg --configure -a`);
     assertSafe(calls);
   }
 });
