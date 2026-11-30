@@ -17,7 +17,11 @@ export function kindMarkStyle(id: KindId, colour?: EntityColour): CSSProperties 
   if (mark.italic) base.fontStyle = 'italic';
   const decorated = (style: string, thickness: string): CSSProperties => ({
     ...base,
-    textDecoration: `underline ${style} ${lineColour}`,
+    // Longhands, not the `text-decoration` shorthand: a shorthand holding a `var()` cannot be split by jsdom 31's CSS engine and reads back as
+    // nothing in a test, and a browser draws the same line from either (the other mark recipes, narratorMark.ts and markStyles.ts, do this).
+    textDecorationLine: 'underline',
+    textDecorationStyle: style as CSSProperties['textDecorationStyle'],
+    textDecorationColor: lineColour,
     textDecorationThickness: thickness,
     textUnderlineOffset: UNDERLINE_OFFSET,
   });
