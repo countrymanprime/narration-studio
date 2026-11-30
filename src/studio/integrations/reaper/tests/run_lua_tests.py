@@ -132,6 +132,9 @@ def main() -> int:
     if args.mutations and not status:
         from mutations import parse_shard, run_mutations
 
+        if args.mutation_shard and os.environ.get("MUTATION_SHARD") == args.mutation_shard:
+            print(f"Mutation shard {args.mutation_shard} from $MUTATION_SHARD")
+
         status = run_mutations(TESTS_DIR, REAPER_DIR, run_suite, shard=parse_shard(args.mutation_shard) if args.mutation_shard else None)
     return status
 
