@@ -330,7 +330,8 @@ describe('EditingPage', () => {
       await act(async () => {});
       expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('a2');
       view.rerender(treeFor(api, '/b'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
+      await act(async () => {});
+      expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull(); // the first chapter it fell back to is not kept
       expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('a2');
       window.localStorage.clear();
     });
@@ -343,7 +344,8 @@ describe('EditingPage', () => {
       list = [chapterOf('b1', 'Beta One', 0), chapterOf('b2', 'Beta Two', 1)];
       host.folder = '/b';
       view.rerender(treeFor(api, '/b'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
+      await act(async () => {});
+      expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull(); // the first chapter it fell back to is not kept
       expect(window.localStorage.getItem('narration.proof.lastChapter./b')).not.toBe('a1');
       window.localStorage.clear();
     });
@@ -368,7 +370,8 @@ describe('EditingPage', () => {
       expect(screen.queryByText('Alpha One')).toBeNull();
       expect(screen.queryByText(/project changed/i)).toBeNull();
       await act(async () => releaseB());
-      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
+      await act(async () => {});
+      expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull(); // the first chapter it fell back to is not kept
       window.localStorage.clear();
     });
 
@@ -483,7 +486,8 @@ describe('EditingPage', () => {
   it('remembers the chapter it is on for the project', async () => {
     mount({ projectFolder: '/proj' });
     await script();
-    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('c1'));
+    // Opening on the first chapter, nobody's choice, keeps nothing: it would move every other page of the project.
+    expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('c2'));
     window.localStorage.clear();

@@ -73,7 +73,12 @@ type Open =
   | { kind: 'credits'; credits: CreditsKind; opener: Element | null };
 
 /** The pages a row menu item opens; the page maps them to its own navigation. */
-type RowGo = { script: (chapterId: string) => void; booth: (chapterId: string) => void; proof: (chapterId: string) => void; master: () => void };
+type RowGo = {
+  script: (chapterId: string) => void;
+  booth: (chapterId: string) => void;
+  proof: (chapterId: string) => void;
+  master: (chapterId: string) => void;
+};
 
 type Options = {
   /** The pipeline's rows in order, the credits chapters among them: the row menu reads a row by its index. */
@@ -276,7 +281,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
           { key: 'script', label: 'Open prep in Script', onSelect: () => open_.script(row.id) },
           { key: 'booth', label: 'Open in Booth', onSelect: () => open_.booth(row.id) },
           { key: 'proof', label: 'Open Proof', onSelect: () => open_.proof(row.id) },
-          { key: 'master', label: 'Open Master & QC', onSelect: () => open_.master() },
+          { key: 'master', label: 'Open Master & QC', onSelect: () => open_.master(row.id) },
           {
             key: 'goto',
             label: showInDawLabel(dawTarget.name),

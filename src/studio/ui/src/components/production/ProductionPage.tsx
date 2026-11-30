@@ -70,6 +70,8 @@ type Load = { status: 'loading' } | { status: 'ready'; overview: ProductionOverv
 
 /** Proof on one chapter's notes (`?chapter=`), or on all of them. */
 const proofAt = (chapterId?: string) => addressPath({ page: 'proof', chapter: chapterId });
+/** Master & QC at a chapter's file (a link names the chapter, so it opens there and keeps it as the project's last chapter); the page itself with no chapter. */
+const masterAt = (chapterId?: string) => (chapterId ? addressPath({ page: 'master', file: chapterId }) : '/master');
 
 /**
  * The stage timer's three figures, kept as built (SN0-Q4: the mock has no timer, PFH or effective rate, so they stay). Drawn only once
@@ -222,7 +224,7 @@ export function ProductionPage({
     if (target === 'editing') return chapterId ? tools.openEditingCheck(chapterId) : go('/editing');
     if (target === 'proof') return go(proofAt(chapterId));
     if (target === 'pickups') return go('/pickups');
-    if (target === 'master') return go('/master');
+    if (target === 'master') return go(masterAt(chapterId));
     return go('/schedule');
   };
 
@@ -237,7 +239,7 @@ export function ProductionPage({
     rows: pipelineRows,
     credits,
     notify,
-    go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: () => go('/master') },
+    go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: (id) => go(masterAt(id)) },
     active: found,
     refreshKey: manuscriptKey,
     onChanged,

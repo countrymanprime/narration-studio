@@ -115,7 +115,7 @@ describe('the Booth returns to where the narrator left it', () => {
     keep({ chapterId: 'c2', paragraphId: 'q1', word: 2 });
     renderPage({ projectFolder: '' });
     await waitFor(() => expect(document.body.textContent).toContain('The Garden was quiet'));
-    expect(window.localStorage.getItem('narration.booth.lastPlace.')).toBeNull();
+    expect(window.localStorage.getItem('narration.proof.lastChapter.')).toBeNull();
   });
 
   it('blocked-storage-opens-the-Booth-as-it-did', async () => {

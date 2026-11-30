@@ -144,6 +144,7 @@ export function FilesTable({
   notices = [],
   selected,
   onSelect,
+  onOpening,
   actions,
 }: {
   files: readonly MeasureFileResult[];
@@ -163,13 +164,15 @@ export function FilesTable({
   notices?: readonly ReactNode[];
   selected: string | undefined;
   onSelect: (fileId: string) => void;
+  /** The opening pick the table makes when nothing is selected, apart from the narrator's own (see `useMasterSelection`). */
+  onOpening?: (fileId: string) => void;
   actions: FileActions;
 }) {
   const rows = useMemo(() => {
     if (!profile) return [];
     return slots ? buildChapterRows(files, profile, slots, openPickups, texts) : buildRows(files, profile);
   }, [files, profile, slots, openPickups, texts]);
-  const { current, bind, onKeyDown } = useMasterSelection({ rows, selected, onSelect });
+  const { current, bind, onKeyDown } = useMasterSelection({ rows, selected, onSelect, onOpening });
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);
   const sharedTexts = useMemo(() => new Set(shared.map((group) => group.text)), [shared]);

@@ -358,11 +358,11 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     await waitFor(() => expect(kept()).toBe('chapter-1'));
   });
 
-  it('opens on All chapters when the kept chapter is no longer in the book, and forgets it', async () => {
+  it('opens on All chapters when the kept chapter is no longer in the book, and leaves it kept for the pages that check it against their own list', async () => {
     renderPage({ shared: 'chapter-that-was-deleted' });
     await noteRows();
     expect(where()).toBe('/proof');
-    await waitFor(() => expect(kept()).toBe(''));
+    expect(kept()).toBe('chapter-that-was-deleted');
   });
 
   it('keeps the chapter per project: another project’s is never opened', async () => {

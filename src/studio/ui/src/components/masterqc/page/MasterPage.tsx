@@ -180,15 +180,18 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     [run.files, profile, chapters, openPickups, texts],
   );
   // With no file asked for, the page opens on the project's last chapter (the one every chapter page shares), once the book's chapters are read and still have it (#4099).
-  // Read when the page opens: the table's own opening pick (the first failing file) writes the shared chapter before the chapters are read.
+  // Read when the page opens: only a narrator's pick, a link or a step writes it, never the table's own opening pick. Done once the first read ends, a failed one included, so a Retry
+  // never moves the page over what the narrator has picked since.
   const [keptChapter] = useState(() => loadSharedChapter(projectFolder));
   const restoredChapter = useRef(false);
+  const narratorPicked = useRef(false);
   useEffect(() => {
-    if (restoredChapter.current || !chaptersRead || chaptersProblem) return;
+    if (restoredChapter.current || !chaptersRead) return;
     restoredChapter.current = true;
-    if (focusFile !== undefined) return;
+    if (chaptersProblem || focusFile !== undefined || narratorPicked.current) return;
     if (keptChapter && chapters.some((candidate) => candidate.id === keptChapter)) setPicked(keptChapter);
-  }, [chaptersRead, chaptersProblem, chapters, focusFile, picked, keptChapter]);
+  }, [chaptersRead, chaptersProblem, chapters, focusFile, keptChapter]);
+  const opening = useCallback((id: string) => setPicked(id), []);
   // A link by chapter id lands on that chapter's file once the files are known.
   const selected = useMemo(() => {
     const chapter = chapters.find((candidate) => candidate.id === picked);
@@ -214,16 +217,25 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const remember = useCallback((chapter: ManuscriptChapter | undefined) => chapter && saveSharedChapter(projectFolder, chapter.id), [projectFolder]);
   const select = useCallback(
     (id: string) => {
+      narratorPicked.current = true;
       setPicked(id);
       const file = run.files.find((candidate) => candidate.path === id);
       remember(file ? chapterForFile(file, chapters) : chapters.find((candidate) => candidate.id === id));
     },
     [run.files, chapters, remember],
   );
+  // A link that names a file or a chapter makes that chapter the project's last, as the Proof and Booth links do.
+  const linkKept = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (focusFile === undefined || linkKept.current === focusFile || picked !== focusFile || !chapterOfSelection) return;
+    linkKept.current = focusFile;
+    remember(chapterOfSelection);
+  }, [focusFile, picked, chapterOfSelection, remember]);
   const bar = useMemo(() => chapters.filter(isNarrationChapter).map((chapter) => ({ id: chapter.id, name: headingName(chapter) })), [chapters]);
   const goToChapter = (id: string) => {
     const chapter = chapters.find((candidate) => candidate.id === id);
     if (!chapter) return;
+    narratorPicked.current = true;
     setPicked(fileOf(chapter, run.files, chapters)?.path ?? chapter.id);
     remember(chapter);
   };
@@ -306,6 +318,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                 notices={notices}
                 selected={selected}
                 onSelect={select}
+                onOpening={opening}
                 actions={actions}
               />
             );

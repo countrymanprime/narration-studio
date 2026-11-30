@@ -167,12 +167,9 @@ export function DiagnosticsSection({
   const [attempt, setAttempt] = useState(0);
   const [picking, setPicking] = useState(false);
   // The narrator's own choice for this project wins over the kind of the last check the host still holds, which only says what that check was.
-  const ownChoice = useRef(false);
-  const [sourceKind, setSourceKind] = useState<DiagnosticsSourceKind>(() => {
-    const kept = loadDiagnosticsSource(projectFolder);
-    ownChoice.current = kept !== undefined;
-    return kept ?? 'processed_render';
-  });
+  const [keptKind] = useState(() => loadDiagnosticsSource(projectFolder));
+  const ownChoice = useRef(keptKind !== undefined);
+  const [sourceKind, setSourceKind] = useState<DiagnosticsSourceKind>(keptKind ?? 'processed_render');
   const chooseSource = (kind: DiagnosticsSourceKind) => {
     setSourceKind(kind);
     ownChoice.current = true;

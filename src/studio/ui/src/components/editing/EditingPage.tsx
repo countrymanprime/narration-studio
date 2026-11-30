@@ -167,10 +167,13 @@ function EditingLoaded({
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
   const shownId = chapter?.id;
-  // Saved only for the project the chapters were read for: a project that changed under the page has not read its own chapters yet.
+  // Saved only for the project the chapters were read for (a project that changed under the page has not read its own chapters yet), and only a chapter that was chosen: the
+  // narrator's pick, an address's chapter or the one kept. The first chapter the page falls back to (nothing kept, a chapter that is gone) is nobody's choice and is not written,
+  // or it would move every other page of the project.
+  const explicit = list.some((c) => c.id === chosen) || (asked !== undefined ? list.some((c) => c.id === asked) : list.some((c) => c.id === remembered));
   useEffect(() => {
-    if (projectFolder && shownId && chaptersOf === folderId) saveSharedChapter(projectFolder, shownId);
-  }, [projectFolder, folderId, shownId, chaptersOf]);
+    if (projectFolder && shownId && explicit && chaptersOf === folderId) saveSharedChapter(projectFolder, shownId);
+  }, [projectFolder, folderId, shownId, chaptersOf, explicit]);
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
   usePrefetchPeaks(
     list.map((c) => c.id),

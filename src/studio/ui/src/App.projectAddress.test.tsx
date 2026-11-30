@@ -11,6 +11,7 @@ import { CommandRouter } from './input/router';
 import { overlay } from './overlay/overlayService';
 import { ThemeProvider } from './theme/ThemeContext';
 import { loadChapterPlace, loadLastPlace } from './components/booth/page/lastPlace';
+import { boothSessionPath } from './components/pickups/PickupsPage';
 import { loadSharedChapter as loadEditingChapter } from './components/masterqc/page/sharedChapter';
 
 configure({ asyncUtilTimeout: 12_000 });
@@ -157,7 +158,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await onChapter(/^Chapter: Chapter 1:/);
     await waitFor(() => expect(address()).toBe('/editing'));
-    await waitFor(() => expect(loadEditingChapter(OTHER)).toBe('chapter-1'));
+    expect(loadEditingChapter(OTHER)).toBe(''); // the first chapter it fell back to is nobody's choice, so nothing is kept
   });
 
   it('Back onto an entry written under the other project drops its chapter too: the Booth', async () => {
@@ -277,14 +278,40 @@ describe('the chapter in the address is not carried into another project (#4059)
     await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
   });
 
+  it('a pickup session worked in the Booth is where Editing opens on a direct visit (the owner’s flow)', async () => {
+    const source = createMockApi();
+    const pickup = (await source.pickupsList()).pickups.find((item) => item.chapterId !== 'chapter-1');
+    expect(pickup).toBeTruthy();
+    const title = (await source.manuscriptChapters()).chapters.find((chapter) => chapter.id === pickup!.chapterId)!.title;
+    await openAt(boothSessionPath([pickup!]));
+    await onChapter(new RegExp(`^Chapter: .*${title.replace(/[^A-Za-z ]/g, '.')}`));
+    typeAddress('/editing');
+    await onChapter(new RegExp(`^Chapter: .*${title.replace(/[^A-Za-z ]/g, '.')}`));
+  });
+
   it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {
     const { api } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
     typeAddress('/companion');
-    expect((await screen.findAllByText(/Chapter 7/)).length).toBeGreaterThan(0);
+    // The Companion draws the chapter's own heading line; the fallback chapters (the DAW's, the last read, the first) read Chapter 1.
+    expect(await screen.findByText('Chapter 7: A Mad Tea-Party')).toBeTruthy();
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     typeAddress('/editing');
     await onChapter(/^Chapter: Chapter 1:/);
+  });
+
+  it('Proof’s choice of All chapters holds only until another page makes a different chapter the last one', async () => {
+    const alice = await aliceFolder();
+    await openAt('/proof?chapter=chapter-2');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    expect(loadEditingChapter(alice)).toBe('chapter-2'); // choosing All does not erase the stored chapter
+    // Another page makes chapter 7 the last one: a link into Master & QC names it.
+    typeAddress('/master#file=chapter-7');
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe('chapter-7'));
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-7'));
   });
 
   it('Proof: rapid A, V, A, V switches never forget either project’s kept chapter', async () => {

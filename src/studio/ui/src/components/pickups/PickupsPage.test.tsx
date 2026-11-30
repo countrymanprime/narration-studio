@@ -36,6 +36,7 @@ function renderPage(
   chapters: readonly object[] = CHAPTERS.map((chapter, index) => ({ id: chapter.id, title: chapter.name, index, wordCount: 100, status: 'recording' })),
   journal: Journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' }),
   dawFileLinked = true,
+  projectFolder = '/p',
 ) {
   vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chaptersOf(chapters as never));
   const goTo = vi.fn();
@@ -47,7 +48,7 @@ function renderPage(
           <TooltipProvider>
             <CommandRouter>
               <DawFileLinkedContext.Provider value={dawFileLinked}>
-                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} projectFolder="/p" />
+                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} projectFolder={projectFolder} />
               </DawFileLinkedContext.Provider>
             </CommandRouter>
             <OverlayHost />
@@ -88,6 +89,13 @@ describe('pickups-route-draws-the-mock-page', () => {
     expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[0].id));
+    // Per project: the same pick in another project's page is kept under that project's key and leaves this one's alone.
+    cleanup();
+    window.localStorage.removeItem('narration.proof.lastChapter./p');
+    renderPage(undefined, undefined, undefined, true, '/q');
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./q')).toBe(CHAPTERS[0].id));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
     window.localStorage.clear();
   });
 

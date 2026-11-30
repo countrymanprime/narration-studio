@@ -78,10 +78,26 @@ describe('Master & QC page body', () => {
     window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
     withChapters(TWO_FAIL);
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    // What it opened on is what was kept: the opening pick of the table did not overwrite it with the first failing file's chapter.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(loadSharedChapter('/p')).toBe('chapter-2');
     cleanup();
     window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-that-was-deleted');
     withChapters(TWO_FAIL);
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
+    expect(loadSharedChapter('/p')).toBe('chapter-that-was-deleted');
+  });
+
+  it('opens with nothing kept on the first failing file and keeps nothing; a link that names a chapter wins over the kept one and becomes the last chapter', async () => {
+    window.localStorage.clear();
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4'));
+    expect(loadSharedChapter('/p')).toBe('');
+    cleanup();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-3');
+    withChapters(TWO_FAIL, { focusFile: 'chapter-2' });
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    await waitFor(() => expect(loadSharedChapter('/p')).toBe('chapter-2'));
   });
 
   it('selecting a file moves the shared chapter and the chapter bar follows', async () => {
@@ -90,7 +106,8 @@ describe('Master & QC page body', () => {
     withChapters(TWO_FAIL);
     // Opens on the first failing file, and the bar says so.
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
-    expect(loadSharedChapter('/p')).toBe('chapter-4');
+    // The table's own opening pick is not the narrator's: it keeps nothing.
+    expect(loadSharedChapter('/p')).toBe('');
     await user.click(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }));
     expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears');
     expect(loadSharedChapter('/p')).toBe('chapter-2');

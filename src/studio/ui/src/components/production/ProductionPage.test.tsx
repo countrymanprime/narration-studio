@@ -495,6 +495,19 @@ describe('the row menu keeps the features the mock has none for', () => {
     expect(labels.some((label) => label.startsWith('Set status: '))).toBe(true);
   });
 
+  it('opens Master & QC at the row’s chapter, so a link wins over the last chapter (#4099)', async () => {
+    const { go } = await renderPage();
+    const table = await pipeline();
+    const row = within(table).getAllByRole('row')[3];
+    await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'master')).toBeTruthy());
+    act(() =>
+      contextItemsFor(row)!
+        .find((item) => item.key === 'master')!
+        .onSelect(),
+    );
+    expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/master#file=chapter-/));
+  });
+
   it('says the manuscript changed after a chapter status is set, so other pages read the chapter list again', async () => {
     const onManuscriptChanged = vi.fn();
     await renderPage({ onManuscriptChanged });

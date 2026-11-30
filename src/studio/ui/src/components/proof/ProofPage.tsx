@@ -156,7 +156,7 @@ export function ProofPage({
   const all = scope === ALL_CHAPTERS;
   // With no chapter and no note in the address, Proof opens on the chapter it last showed in this project (#4099): the shared chapter Master & QC also writes, unless the narrator
   // chose All chapters this session (`proofMemory`). Once the chapters are read, a kept chapter the book still has is written into the address (replacing the entry, as the
-  // Booth does); one the book no longer has opens All chapters and is forgotten. An address that names a chapter is kept as the last one.
+  // Booth does); one the book no longer has opens All chapters and is left kept (never erased from a list that may not be this project's). An address that names a chapter is kept as the last one.
   const navigationType = useNavigationType();
   const locationKey = useLocation().key;
   const [restored, setRestored] = useState(false);
@@ -179,7 +179,9 @@ export function ProofPage({
       setSelectedId(recallSelection(projectFolder, kept));
       setLanding(kept);
       setParams({ chapter: kept }, { replace: true });
-    } else saveSharedChapter(projectFolder, '');
+    }
+    // A kept chapter this list does not have (gone from the book, or one Proof does not show) is left kept and never erased: the list may not be this project's yet, and every page checks the
+    // kept chapter against its own list and falls back when it is not there.
   }, [restored, firstRead.chapters, params, chapters, projectFolder, setParams, navigationType, locationKey]);
   const asked = params.get('chapter');
   // The restore has landed, or an address that names another chapter came while it was landing (a link, Back): nothing is held for it any more.

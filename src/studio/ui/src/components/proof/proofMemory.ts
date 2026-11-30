@@ -1,4 +1,5 @@
 import { folderKey } from '../../projectFolder';
+import { loadSharedChapter } from '../masterqc/page/sharedChapter';
 
 /**
  * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters) and the decision note typed
@@ -10,7 +11,8 @@ import { folderKey } from '../../projectFolder';
  */
 const selected = new Map<string, string>();
 const drafts = new Map<string, string>();
-const allChosen = new Set<string>();
+/** Per project: the project's last chapter at the time All chapters was chosen. Another page writing a different one ends the choice (see `chosenAll`). */
+const allChosen = new Map<string, string>();
 let moved = false;
 const shownAll = new Set<string>();
 
@@ -34,10 +36,18 @@ export const recordShownAll = (projectFolder: string, entryKey: string): void =>
 export const showedAll = (projectFolder: string, entryKey: string): boolean => shownAll.has(`${folderKey(projectFolder)}\u0000${entryKey}`);
 
 /** Whether the narrator's last choice of scope in this project, this session, was All chapters. */
-export const chosenAll = (projectFolder: string): boolean => allChosen.has(folderKey(projectFolder));
+export function chosenAll(projectFolder: string): boolean {
+  const key = folderKey(projectFolder);
+  const at = allChosen.get(key);
+  if (at === undefined) return false;
+  // The choice holds until another page makes a different chapter the project's last: then Proof opens on it.
+  if (at === loadSharedChapter(projectFolder)) return true;
+  allChosen.delete(key);
+  return false;
+}
 /** Notes the scope the narrator chose: All chapters, or a chapter. */
 export function chooseAll(projectFolder: string, all: boolean): void {
-  if (all) allChosen.add(folderKey(projectFolder));
+  if (all) allChosen.set(folderKey(projectFolder), loadSharedChapter(projectFolder));
   else allChosen.delete(folderKey(projectFolder));
 }
 

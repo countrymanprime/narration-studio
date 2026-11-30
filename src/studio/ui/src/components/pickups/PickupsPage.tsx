@@ -86,7 +86,7 @@ export function PickupsPage({
   const [list, setList] = useState<PickupList>({ pickups: [], leftOut: [] });
   const [read, setRead] = useState<PickupsRead>({ kind: 'loading' });
   /* Back from the Booth: the page returns to what the narrator left, the chapter the stepper was on included. */
-  const [back] = useState(pickupToReturnTo);
+  const [back] = useState(() => pickupToReturnTo(projectFolder));
   const [scopeChoice, setScope] = useState(back?.scope ?? ALL_SCOPE);
   const [current, setCurrent] = useState(back && back.scope !== ALL_SCOPE ? back.scope : '');
   /* The jump menu's pick of a line: the table selects it. `n` makes a second pick of the same line count. */
@@ -305,8 +305,8 @@ export function PickupsPage({
 
   /* One way into the Booth for the button, a row and the jump menu, so Back keeps the chapter and focus whichever was used. */
   const openInBooth = (picked: PickupItem[]) => {
-    if (picked.length === 1) rememberPickupLeft(picked[0].id, scope);
-    else rememberSessionLeft(scope);
+    if (picked.length === 1) rememberPickupLeft(picked[0].id, scope, projectFolder);
+    else rememberSessionLeft(scope, projectFolder);
     goTo(boothSessionPath(picked));
   };
 

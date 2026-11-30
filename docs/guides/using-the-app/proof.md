@@ -54,7 +54,7 @@ If the check runs again while you look and the evidence changes, the decision is
 ## All chapters or one chapter
 
 The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Choose a chapter from it, or step with its
-arrows or the Left and Right keys. From All chapters, a step opens the last chapter you looked at in this project (the
+arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the
 first chapter until you have looked at one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from. Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. If you chose All chapters, or went Back or Forward onto an All chapters entry, it opens on All chapters until you close the app (a link that names only a note does not count as choosing it), and a Back onto an entry shows that entry as you left it, and a project with no chapter looked at yet shows All chapters. A link that names a chapter opens that chapter instead.
