@@ -71,7 +71,16 @@ export function StudioProvider({
   const store = providedStore ?? createdStore;
   useEffect(() => store.start(), [store]);
   // The last chapter's writes wait while the store has not heard which project the host attached (see `sharedChapter.ts`).
-  useEffect(() => bindProjectGate(store), [store]);
+  useEffect(
+    () =>
+      bindProjectGate({
+        awaitingProject: () => store.awaitingProject(),
+        project: () => store.project(),
+        chapterIds: () => store.getState().slots.chapters?.map((chapter) => chapter.id),
+        subscribe: store.subscribe,
+      }),
+    [store],
+  );
   useEffect(
     () =>
       system.subscribeProjectAttach((state) => {

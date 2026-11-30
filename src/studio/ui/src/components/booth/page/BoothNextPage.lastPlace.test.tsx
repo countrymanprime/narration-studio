@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Resume: the Booth opened with no chapter named opens the chapter the narrator last left in this project, at the place they left.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
@@ -25,8 +25,13 @@ afterEach(() => {
 });
 
 let address = '';
+let entryState: unknown;
+let navigateTo: (to: string) => void = () => undefined;
 function Address() {
-  address = useLocation().search;
+  const location = useLocation();
+  address = location.search;
+  entryState = location.state;
+  navigateTo = useNavigate();
   return null;
 }
 
@@ -196,6 +201,26 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
   it('a chapter a link names is written as the last chapter', async () => {
     renderPage({ search: '?chapter=c2' });
     await waitFor(() => expect(reading()).toBeTruthy());
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
+  });
+
+  it('the Booth marks the entry it replaces itself, so a reload or a Back onto it, brought back as the router brings it, writes nothing', async () => {
+    renderPage({ api: { dawPlace: dawOn('c2') } });
+    await waitFor(() => expect(address).toContain('chapter=c2'));
+    expect(entryState).toMatchObject({ appChosen: true });
+    const marked = entryState;
+    cleanup();
+    window.localStorage.clear();
+    renderPage({ search: '?chapter=c2', api: { dawPlace: dawOn('c2') }, state: marked });
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a link pushed while the Booth is open is a link too: its chapter is written', async () => {
+    renderPage({ search: '?chapter=c1' });
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c1'));
+    act(() => navigateTo('/booth?chapter=c2'));
     await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
   });
 

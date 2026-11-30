@@ -171,9 +171,11 @@ function EditingLoaded({
   // narrator's pick, an address's chapter or the one kept. The first chapter the page falls back to (nothing kept, a chapter that is gone) is nobody's choice and is not written,
   // or it would move every other page of the project.
   const explicit = list.some((c) => c.id === chosen) || (asked !== undefined ? list.some((c) => c.id === asked) : list.some((c) => c.id === remembered));
+  // The narrator's pick or step and a link's chapter are choices (they count for Proof's All chapters even for the chapter already kept); the kept chapter it opened on is not.
+  const choice = list.some((c) => c.id === chosen) || (asked !== undefined && list.some((c) => c.id === asked));
   useEffect(() => {
-    if (projectFolder && shownId && explicit && chaptersOf === folderId) saveSharedChapter(projectFolder, shownId);
-  }, [projectFolder, folderId, shownId, chaptersOf, explicit]);
+    if (projectFolder && shownId && explicit && chaptersOf === folderId) saveSharedChapter(projectFolder, shownId, choice);
+  }, [projectFolder, folderId, shownId, chaptersOf, explicit, choice]);
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
   usePrefetchPeaks(
     list.map((c) => c.id),
@@ -181,11 +183,13 @@ function EditingLoaded({
   );
   const choose = useCallback(
     (id: string) => {
+      // Staying on the chapter shown (a leave question declined, the picker on its own value) is not choosing it: a fallback must not become the last chapter that way.
+      if (id === shownId) return;
       setChosen(id);
       setMoved(true);
       onChapter?.(id);
     },
-    [onChapter],
+    [onChapter, shownId],
   );
   const step = useCallback(
     (d: 1 | -1) => {

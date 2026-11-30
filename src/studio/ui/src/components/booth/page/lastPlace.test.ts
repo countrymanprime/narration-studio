@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHAPTER_PLACES_KEPT, keptChapterIn, loadChapterPlace, loadLastPlace, saveLastPlace } from './lastPlace';
+import { CHAPTER_PLACES_KEPT, chapterChoice, keptChapterIn, loadChapterPlace, loadLastPlace, saveLastPlace } from './lastPlace';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -102,5 +102,20 @@ describe('the one rule for the remembered chapter (#4087)', () => {
     ['the list is empty', place, []],
   ])('is null when %s', (_name, kept, ids) => {
     expect(keptChapterIn(kept, ids)).toBeNull();
+  });
+});
+
+describe('which chapter on screen is kept (#4099)', () => {
+  const base = { askedByLink: false, kept: undefined as string | undefined, narratorChose: null as string | null, shown: 'c1' };
+  it('keeps and counts a link’s chapter and the narrator’s pick by its id', () => {
+    expect(chapterChoice({ ...base, askedByLink: true })).toEqual({ keep: true, choice: true });
+    expect(chapterChoice({ ...base, narratorChose: 'c1' })).toEqual({ keep: true, choice: true });
+  });
+  it('keeps the kept chapter it opened on without counting it a choice', () => {
+    expect(chapterChoice({ ...base, kept: 'c1' })).toEqual({ keep: true, choice: false });
+  });
+  it('never keeps a fallback, nor a chapter other than the one the narrator picked, even while a pick is on its way', () => {
+    expect(chapterChoice({ ...base })).toEqual({ keep: false, choice: false });
+    expect(chapterChoice({ ...base, narratorChose: 'c2' })).toEqual({ keep: false, choice: false }); // the pick is c2; c1 is what is shown meanwhile
   });
 });

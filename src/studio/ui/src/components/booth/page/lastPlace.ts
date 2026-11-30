@@ -55,7 +55,19 @@ export function keptChapterIn(place: LastPlace | null, chapterIds: readonly stri
 }
 
 /**
- * Keeps the place in a chapter, and the chapter as the project's last when `keepChapter` says it was chosen (an address's or a link's, the kept one, the narrator's own pick). The chapter the
+ * Which chapter on screen is the project's last chapter, and which of those is a choice: a link's (an address without the Booth's own mark) or the narrator's own pick, by the id they picked, is
+ * a choice; the kept chapter is only opened on; anything else (the DAW's chapter, the first) is neither and is never written.
+ */
+export function chapterChoice(input: { askedByLink: boolean; kept: string | undefined; narratorChose: string | null; shown: string }): {
+  keep: boolean;
+  choice: boolean;
+} {
+  const choice = input.askedByLink || (input.narratorChose !== null && input.narratorChose === input.shown);
+  return { keep: choice || input.kept === input.shown, choice };
+}
+
+/**
+ * Keeps the place in a chapter, and the chapter as the project's last when `keepChapter` says it was chosen or kept (`chapterChoice`); the chapter is written as opened on, never as a choice (the Booth announces a choice once, in `useChapterResume`). The chapter the
  * Booth fell back to (the DAW's, the first) is nobody's choice and is not written: opening a page never overwrites the project's chapter (#4099).
  */
 export function saveLastPlace(projectFolder: string, place: LastPlace, keepChapter: boolean): void {

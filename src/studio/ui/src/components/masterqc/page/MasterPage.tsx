@@ -214,7 +214,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     const file = run.files.find((candidate) => candidate.path === selected);
     return (file && chapterForFile(file, chapters)) ?? chapters.find((candidate) => candidate.id === selected);
   }, [selected, run.files, chapters]);
-  const remember = useCallback((chapter: ManuscriptChapter | undefined) => chapter && saveSharedChapter(projectFolder, chapter.id), [projectFolder]);
+  const remember = useCallback((chapter: ManuscriptChapter | undefined) => chapter && saveSharedChapter(projectFolder, chapter.id, true), [projectFolder]);
   const select = useCallback(
     (id: string) => {
       narratorPicked.current = true;

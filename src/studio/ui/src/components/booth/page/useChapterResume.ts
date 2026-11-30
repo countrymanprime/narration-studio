@@ -3,6 +3,7 @@ import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { ReadingParagraph } from '../reading/boothUnits';
 import type { OpenedResume } from '../resume/resumeOfferModel';
 import { openedResume, resumeStart } from '../resume/resumeStart';
+import { saveSharedChapter } from '../../../sharedChapter';
 import { loadChapterPlace, saveLastPlace, type LastPlace } from './lastPlace';
 
 type Args = {
@@ -18,6 +19,8 @@ type Args = {
   explicit: boolean;
   /** The chapter on screen was chosen (an address, the kept one, the narrator's pick), not the Booth's fallback: only then is it written as the project's last chapter. */
   keepChapter: boolean;
+  /** And it is a choice (a link's chapter or the narrator's pick): written once for the chapter, so it counts for Proof's All chapters even when it is the one kept. */
+  chapterChoice: boolean;
   recordedThrough: RecordedThrough | undefined;
   /** The reading's position now, kept as the last place once the chapter is placed. */
   position: { paragraphId: string; word: number } | undefined;
@@ -45,6 +48,7 @@ export function useChapterResume({
   returnTo,
   explicit,
   keepChapter,
+  chapterChoice,
   recordedThrough,
   position,
   listening,
@@ -80,6 +84,11 @@ export function useChapterResume({
     if (wasListening.current && !listening) refreshRecorded();
     wasListening.current = listening;
   }, [listening, refreshRecorded]);
+
+  const chosenId = chapter?.id;
+  useEffect(() => {
+    if (projectFolder && chosenId && chapterChoice) saveSharedChapter(projectFolder, chosenId, true);
+  }, [projectFolder, chosenId, chapterChoice]);
 
   const placeParagraph = position?.paragraphId;
   const placeWord = position?.word;

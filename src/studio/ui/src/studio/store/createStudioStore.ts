@@ -479,6 +479,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     },
     setProject(raw) {
       const folder = folderKey(raw);
+      // Ending the wait for the host's answer is itself news (a write that waited for the project is applied then), even when nothing held has to be dropped.
+      const wasAwaiting = unheard || ahead !== undefined;
       const changed = onProject !== undefined && onProject !== folder;
       onProject = folder;
       confirmed = true;
@@ -490,10 +492,11 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       // So is a value read without a stamp while unconfirmed, a read in flight that started unconfirmed, and text read then: each may be another project's (#4085).
       const doubtful = unsure.size > 0 || unconfirmedReads.size > 0 || keyedUnsure;
       if (changed || foreign || doubtful) clearHeld();
+      else if (wasAwaiting) emit();
       wake();
     },
     project: () => onProject,
-    awaitingProject: () => !confirmed || unheard,
+    awaitingProject: () => unheard || ahead !== undefined,
     projectOf: (name) => (holds(name, undefined) ? owners.get(name) : undefined),
   };
 }

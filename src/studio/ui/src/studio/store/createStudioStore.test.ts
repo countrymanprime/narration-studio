@@ -645,6 +645,21 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
     expect(store.getState().slots.a).toBeUndefined();
   });
 
+  it('says it is awaiting a project from a reset until setProject answers, and tells subscribers when the answer ends the wait even with nothing held to drop (#4099)', async () => {
+    const { slot } = hostOn('A');
+    const { store } = make({ a: slot });
+    expect(store.awaitingProject()).toBe(false);
+    store.setProject('A');
+    expect(store.awaitingProject()).toBe(false);
+    store.reset();
+    expect(store.awaitingProject()).toBe(true);
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.setProject('A'); // the same project, no slot read meanwhile: nothing to drop, and still news
+    expect(store.awaitingProject()).toBe(false);
+    expect(heard).toHaveBeenCalled();
+  });
+
   it('the folder changes before the store resets: the store is told, empties, and reads fresh for the new folder (R10-10)', async () => {
     const { host, read, slot } = hostOn('A');
     const { store } = make({ a: slot });

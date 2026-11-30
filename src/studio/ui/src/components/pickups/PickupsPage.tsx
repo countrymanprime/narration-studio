@@ -191,7 +191,7 @@ export function PickupsPage({
       setCurrent(next);
       // The chapter the narrator works the pickups of is the project's last chapter (#4099). Only their own pick writes it: a scope put back by a return from the Booth is
       // what they left, and must not replace a chapter another page made the last since.
-      saveSharedChapter(projectFolder, next);
+      saveSharedChapter(projectFolder, next, true);
     }
   };
   const step = (direction: -1 | 1) => {

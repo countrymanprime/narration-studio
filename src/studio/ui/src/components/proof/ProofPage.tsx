@@ -195,10 +195,12 @@ export function ProofPage({
   const tracking = restored && landing === null;
   useEffect(() => {
     if (restored && asked && chapters.some((c) => c.id === asked)) {
-      saveSharedChapter(projectFolder, asked);
+      // A Back or Forward onto an entry is not a choice (opening writes nothing); the restore's own replace is the kept chapter again, not a choice either. A link, a pick, a step is.
+      const wentBack = navigationType === 'POP' && appHasMoved();
+      if (!wentBack) saveSharedChapter(projectFolder, asked, navigationType !== 'REPLACE');
       chooseAll(projectFolder, false);
     }
-  }, [restored, asked, chapters, projectFolder]);
+  }, [restored, asked, chapters, projectFolder, navigationType]);
   useEffect(() => {
     if (tracking && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
   }, [tracking, scope, params, projectFolder, locationKey]);

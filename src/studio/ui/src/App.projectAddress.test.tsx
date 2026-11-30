@@ -340,6 +340,46 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(address()).toBe('/proof');
   });
 
+  it('a link to the chapter already kept ends All chapters, and so does scoping Pickups to it; merely opening a page does not', async () => {
+    await openAt('/proof?chapter=chapter-2');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    typeAddress('/booth?chapter=chapter-2'); // a link (Production's "Open in Booth") to the kept chapter
+    await onChapter(/^Chapter: Chapter 2:/);
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    // And again with Pickups scoped to the kept chapter.
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    typeAddress('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+  });
+
+  it('a pick made in the gap after the host re-attaches the same project lands when the app confirms it, through the real store and bootstrap', async () => {
+    const alice = await aliceFolder();
+    const { api } = await openAt('/pickups');
+    await onChapter(/^Chapter: /);
+    const real = api.bootstrap.bind(api);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.bootstrap = async () => {
+      await held;
+      return real();
+    };
+    await api.switchProject(alice, 'Alice in Wonderland'); // the host attaches; the bootstrap has not answered
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 3/ }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull(); // unconfirmed: nothing written yet
+    release();
+    await waitFor(() => expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('chapter-3'));
+  });
+
   it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {
     const { api } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);

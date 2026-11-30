@@ -885,7 +885,8 @@ function AppRoutes() {
   const projectFolder = data?.projectFolder;
   // `refreshBootstrap` tells the store which project each answer names; the first bootstrap, read outside it, is told here.
   useEffect(() => {
-    if (data && studio.project() === undefined) studio.setProject(data.projectFolder);
+    // The startup bootstrap names the project the app is on: it confirms it even where a reader already named it (a project attached before the first answer).
+    if (data && (studio.project() === undefined || studio.awaitingProject())) studio.setProject(data.projectFolder);
   }, [studio, data]);
   useEffect(() => {
     if (hasManuscript) void studio.ensure('chapters').catch(() => {});

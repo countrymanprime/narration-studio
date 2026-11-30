@@ -8,7 +8,11 @@ import { createMockApi } from './api/mockApi';
 import type { ProjectAttachState } from './api/contracts/system';
 import { StudioProvider } from './studio/StudioProvider';
 import { forgetProofMemory } from './components/proof/proofMemory';
-import { bindProjectGate, forgetSharedChapter, loadSharedChapter, saveSharedChapter, sharedChapterWrites, type ProjectGate } from './sharedChapter';
+import { bindProjectGate, discardPendingSharedChapter, forgetSharedChapter, loadSharedChapter, saveSharedChapter, sharedChapterWrites } from './sharedChapter';
+import { createSlots } from './studio/slots';
+import { createStudioStore } from './studio/store/createStudioStore';
+import { chaptersOf } from './api/chaptersOf';
+import type { ManuscriptChapter } from './types';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -17,40 +21,76 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A store as the module sees it: which project it holds, whether it is waiting to hear one, and who listens. */
-function gateOf(project: string | undefined, awaiting: boolean) {
-  const listeners = new Set<() => void>();
-  const state = { project, awaiting };
-  const gate: ProjectGate = {
-    awaitingProject: () => state.awaiting,
-    project: () => state.project,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+const chapter = (id: string) => ({ id, title: id, number: 1, index: 1, wordCount: 10, status: 'not_started' }) as unknown as ManuscriptChapter;
+
+/** The REAL store, bound as the provider binds it, over a host whose book per project is `books`. */
+function realStore(books: Record<string, string[]>) {
+  let current = Object.keys(books)[0]!;
+  const store = createStudioStore({
+    registry: createSlots({ manuscriptChapters: async () => chaptersOf((books[current] ?? []).map(chapter), current) }, { bookmarksList: async () => [] }),
+    subscribe: () => () => undefined,
+  });
+  const unbind = bindProjectGate({
+    awaitingProject: () => store.awaitingProject(),
+    project: () => store.project(),
+    chapterIds: () => store.getState().slots.chapters?.map((c) => c.id),
+    subscribe: store.subscribe,
+  });
+  return {
+    store,
+    unbind,
+    /** The host attached a project and the app has not heard which. */
+    attach: () => store.reset(),
+    /** The bootstrap answers: the store is told the project, and its book is read. */
+    confirm: async (project: string) => {
+      current = project;
+      store.setProject(project);
+      await store.ensure('chapters', { project });
     },
   };
-  return { gate, state, confirm: (next: string) => ((state.project = next), (state.awaiting = false), listeners.forEach((listener) => listener())) };
 }
 
 describe('a write of the project’s last chapter', () => {
   it('of the value already kept does nothing: no write, and the count of changes does not move', () => {
-    saveSharedChapter('/a', 'c5');
+    saveSharedChapter('/a', 'c5', true);
     const before = sharedChapterWrites('/a');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     saveSharedChapter('/a', 'c5');
     expect(setItem).not.toHaveBeenCalled();
     expect(sharedChapterWrites('/a')).toBe(before);
-    saveSharedChapter('/a', 'c6');
+    saveSharedChapter('/a', 'c6', true);
     expect(sharedChapterWrites('/a')).toBe(before + 1);
   });
 
   it('is counted per project: another project’s write does not change this one’s count', () => {
-    saveSharedChapter('/a', 'c1');
+    saveSharedChapter('/a', 'c1', true);
     const a = sharedChapterWrites('/a');
-    saveSharedChapter('/v', 'c1');
-    saveSharedChapter('/v', 'c2');
+    saveSharedChapter('/v', 'c1', true);
+    saveSharedChapter('/v', 'c2', true);
     expect(sharedChapterWrites('/a')).toBe(a);
     expect(sharedChapterWrites('C:\\X')).toBe(0);
+  });
+
+  it('a choice of the chapter already kept changes nothing in storage but counts; opening on it counts for nothing', () => {
+    saveSharedChapter('/a', 'c5', true);
+    const before = sharedChapterWrites('/a');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    saveSharedChapter('/a', 'c5', false);
+    expect(sharedChapterWrites('/a')).toBe(before);
+    saveSharedChapter('/a', 'c5', true);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(sharedChapterWrites('/a')).toBe(before + 1);
+  });
+
+  it('is held in memory when the storage refuses it, and wins over an older stored value', () => {
+    window.localStorage.setItem('narration.proof.lastChapter./a', 'c9');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    saveSharedChapter('/a', 'c5');
+    expect(loadSharedChapter('/a')).toBe('c5');
+    saveSharedChapter('/a', 'c5');
+    expect(loadSharedChapter('/a')).toBe('c5');
   });
 
   it('is held in memory when the storage refuses it, so this visit still reads it', () => {
@@ -63,53 +103,97 @@ describe('a write of the project’s last chapter', () => {
   });
 });
 
-describe('a write while the project is unconfirmed (#4099)', () => {
-  it('waits, and is applied when the store confirms that same project: the latest one only', () => {
-    const { gate, confirm } = gateOf('/a', true);
-    const unbind = bindProjectGate(gate);
+describe('a write while the project is unconfirmed, through the real store (#4099)', () => {
+  it('is applied when the same project is confirmed, with no other event to wake it: the latest pick only', async () => {
+    const rig = realStore({ '/a': ['c1', 'c2', 'c4'] });
+    rig.store.setProject('/a');
+    rig.attach();
     saveSharedChapter('/a', 'c1');
     saveSharedChapter('/a', 'c4');
     expect(loadSharedChapter('/a')).toBe('');
-    confirm('/a');
+    await rig.confirm('/a');
     expect(loadSharedChapter('/a')).toBe('c4');
-    unbind();
+    rig.unbind();
   });
 
-  it('is dropped when the store confirms another project, and nothing is written for the old folder', () => {
-    const { gate, confirm } = gateOf('/a', true);
-    const unbind = bindProjectGate(gate);
-    saveSharedChapter('/a', 'c1'); // a page still on A, drawn with the new project's chapters
-    confirm('/v');
+  it('is dropped when the store confirms another project, and nothing is written for the old folder', async () => {
+    const rig = realStore({ '/a': ['c1', 'c9'], '/v': ['c1', 'c2'] });
+    rig.store.setProject('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c9'); // a page still on A, drawn with V's shorter book
+    await rig.confirm('/v');
     expect(loadSharedChapter('/a')).toBe('');
     expect(loadSharedChapter('/v')).toBe('');
-    unbind();
+    rig.unbind();
   });
 
-  it('is applied when the first project is confirmed after an attach before any bootstrap answered', () => {
-    const { gate, confirm } = gateOf(undefined, true);
-    const unbind = bindProjectGate(gate);
-    saveSharedChapter('/a', 'c3');
-    confirm('/a');
-    expect(loadSharedChapter('/a')).toBe('c3');
-    unbind();
-  });
-
-  it('stays pending, and writes nothing, while a failed bootstrap never confirms', () => {
-    const { gate } = gateOf('/a', true);
-    const unbind = bindProjectGate(gate);
+  it('is applied for the first project after an attach before any bootstrap answered', async () => {
+    const rig = realStore({ '/a': ['c1', 'c3'] });
+    rig.attach();
     saveSharedChapter('/a', 'c3');
     expect(loadSharedChapter('/a')).toBe('');
-    unbind();
+    await rig.confirm('/a');
+    expect(loadSharedChapter('/a')).toBe('c3');
+    rig.unbind();
   });
 
-  it('writes for a project the store has confirmed to be another one nothing at all', () => {
-    const { gate } = gateOf('/v', false);
-    const unbind = bindProjectGate(gate);
+  it('is applied only if the confirmed project’s book has the chapter, and waits for the book to be read', async () => {
+    const rig = realStore({ '/a': ['c1', 'c2'] });
+    rig.store.setProject('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c9');
+    rig.store.setProject('/a'); // confirmed, the book not read yet: the pick waits for it
+    expect(loadSharedChapter('/a')).toBe('');
+    await rig.store.ensure('chapters', { project: '/a' });
+    expect(loadSharedChapter('/a')).toBe(''); // the book has no c9: dropped
+    saveSharedChapter('/a', 'c2');
+    expect(loadSharedChapter('/a')).toBe('c2');
+    rig.unbind();
+  });
+
+  it('never lands over a later write or choice for the same project', async () => {
+    const rig = realStore({ '/a': ['c1', 'c3', 'c5'] });
+    rig.store.setProject('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c3'); // a pick in the gap
+    saveSharedChapter('/a', 'c5'); // and a later one: only this lands
+    await rig.confirm('/a');
+    expect(loadSharedChapter('/a')).toBe('c5');
+    rig.attach();
+    saveSharedChapter('/a', 'c3');
+    discardPendingSharedChapter('/a'); // Proof's All chapters, chosen after the pick
+    await rig.confirm('/a');
+    expect(loadSharedChapter('/a')).toBe('c5');
+    rig.unbind();
+  });
+
+  it('stays pending, and writes nothing, while a bootstrap never answers', () => {
+    const rig = realStore({ '/a': ['c1', 'c3'] });
+    rig.store.setProject('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c3');
+    expect(loadSharedChapter('/a')).toBe('');
+    rig.unbind();
+  });
+
+  it('is nothing at all for a project the store has confirmed to be another one', async () => {
+    const rig = realStore({ '/v': ['c1', 'c2'] });
+    await rig.confirm('/v');
     saveSharedChapter('/a', 'c1');
     saveSharedChapter('/v', 'c2');
     expect(loadSharedChapter('/a')).toBe('');
     expect(loadSharedChapter('/v')).toBe('c2');
-    unbind();
+    rig.unbind();
+  });
+
+  it('a later binder is not undone by an earlier one unbinding', () => {
+    const first = realStore({ '/a': ['c1'] });
+    const second = realStore({ '/a': ['c1'] });
+    first.unbind();
+    second.attach();
+    saveSharedChapter('/a', 'c1');
+    expect(loadSharedChapter('/a')).toBe(''); // the second store's gate is still the one in force
+    second.unbind();
   });
 
   it('is waiting once the host attaches a project, in the one provider every page sits under', () => {
@@ -147,7 +231,11 @@ describe('the key has one writer', () => {
       }
     };
     walk(root);
-    const named = files.filter((path) => /['"`]proof\.lastChapter['"`]/.test(readFileSync(path, 'utf8')));
+    // The key by its short name, its full storage name, or built by concatenation: anything that can reach it past the gate. Comments are not code.
+    const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const named = files.filter((path) =>
+      /proof\.lastChapter|narration\.proof\.|['"`]proof['"`]\s*\+|['"`]lastChapter['"`]/.test(code(readFileSync(path, 'utf8'))),
+    );
     expect(named.map((path) => path.slice(root.length + 1))).toEqual(['sharedChapter.ts']);
   });
 });

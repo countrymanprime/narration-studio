@@ -82,7 +82,7 @@ import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
-import { loadLastPlace, type LastPlace } from './lastPlace';
+import { chapterChoice, loadLastPlace, type LastPlace } from './lastPlace';
 import { openingChapter } from '../openingChapter';
 import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
@@ -179,7 +179,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   // The Booth writes its own chapter into the address (the kept one, the DAW's, a pick) and marks the entry it replaces; only an address without the mark is a link's. So a reload or a
   // Back onto an entry the Booth itself wrote is not taken for a chapter somebody asked for, and a fallback is never kept as the project's last chapter (#4099).
   const appWrote = (useLocation().state as { appChosen?: boolean } | null)?.appChosen === true;
-  const askedByLink = useRef(asked !== null && !appWrote);
+  // Per address entry, not per mount: a link pushed while the Booth is open is a link too.
+  const askedByLink = asked !== null && !appWrote;
   // The chapters the Booth opened on by itself (the one it opened on with no address, the one it followed the DAW to): the DAW is already there, so
   // it is not moved. A chapter the narrator goes to is moved to (BoothSession is keyed by the chapter), and one left stops being exempt, so going
   // back to it moves the DAW.
@@ -302,7 +303,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         readDawFirst={readDawFirst}
         projectFolder={projectFolder}
         returnTo={goingBackTo ?? undefined}
-        keepsChapter={askedByLink.current || kept?.chapterId === shownChapter || narratorChose.current === shownChapter}
+        chapterKept={chapterChoice({ askedByLink, kept: kept?.chapterId, narratorChose: narratorChose.current, shown: shownChapter })}
         onReturned={() => {
           setReturning(null);
           setReloaded(null);
@@ -339,7 +340,7 @@ type SessionProps = {
   projectFolder: string;
   returnTo?: LastPlace;
   /** The chapter on screen was chosen (an address, the kept one, the narrator's pick), not the Booth's fallback: only then is it kept as the project's last chapter. */
-  keepsChapter: boolean;
+  chapterKept: { keep: boolean; choice: boolean };
   /** The place is back (or there was none): the page stops offering it, so a later visit to this chapter in the same Booth opens where it is. */
   onReturned: () => void;
   adopt: (target: BoothChapterTarget) => void;
@@ -364,7 +365,7 @@ function BoothSession({
   readDawFirst,
   projectFolder,
   returnTo,
-  keepsChapter,
+  chapterKept,
   onReturned,
   adopt,
   data,
@@ -512,7 +513,8 @@ function BoothSession({
     projectFolder,
     returnTo,
     explicit: !!from || pickupIds.length > 0,
-    keepChapter: keepsChapter,
+    keepChapter: chapterKept.keep,
+    chapterChoice: chapterKept.choice,
     recordedThrough,
     position: page.position,
     listening: session.active,
