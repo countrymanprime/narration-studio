@@ -151,7 +151,7 @@ export function wordRangeOf(
   if (!paragraph) return null;
   const first = wordCount(paragraph.text.slice(0, unit.start));
   const to = first + Math.max(unit.words, 1) - 1;
-  return { paragraphId: paragraph.id, from: fromWord === undefined ? first : Math.min(Math.max(fromWord, first), to), to };
+  return { paragraphId: paragraph.id, from: fromWord === undefined ? first : clamp(fromWord, first, to), to };
 }
 
 /** The host's suspected flags placed in the paragraphs the Booth reads: the paragraph the flag starts in, and the words it covers there. */
