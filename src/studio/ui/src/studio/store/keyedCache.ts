@@ -30,7 +30,7 @@ export type KeyedCache<V = unknown> = {
    * joins a read of the key already in flight, and otherwise reads. Marks the key as the most recently used. Rejects when the read it started or joined fails.
    */
   ensure(key: string): Promise<void>;
-  /** Reads the key now, whatever is held; joins a read of the key already in flight unless something changed since it began. */
+  /** Reads the key now, whatever is held; joins a read of the key already in flight unless something changed since it began (with no release for a read that never answers: the store's slots have one, a keyed cache joins only the reads no page starts a second time today). */
   load(key: string): Promise<void>;
   /**
    * Marks a key as shown by a mounted reader: it is never dropped for the budget while pinned (the budget is a soft limit for what is on screen), so two

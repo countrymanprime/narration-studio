@@ -128,7 +128,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const loadChapters = useCallback(
     async (afterWrite = false) => {
       try {
-        setChapters(await readChapters(afterWrite));
+        setChapters(await readChapters(afterWrite ? 'afterWrite' : false));
       } catch (error) {
         setChapters([]);
         // A list that cannot be read on a mount is the page's error card (the shared list's error path); only a read after a write this page made says it here.

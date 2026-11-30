@@ -778,18 +778,19 @@ describe('the store keeps what a failed or slow read leaves (#3998)', () => {
     expect(store.getState().slots.a).toEqual({ count: 7 });
   });
 
+  // Behaviour changed (#4202): the reader that started a read the host never answers is served by the replacement read at the stuck age when that one answers
+  // (see "one host read per record at a time"); this is the host that answers none of them: the reader fails at the give-up time after at most three host calls.
   it('a read the host never answers gives way: the reader fails, and its Retry reads again (qa R-3)', async () => {
     vi.useFakeTimers();
     try {
-      const load = vi
-        .fn()
-        .mockReturnValueOnce(new Promise(() => undefined))
-        .mockResolvedValue({ count: 3 });
+      const never = () => new Promise(() => undefined);
+      const load = vi.fn().mockReturnValueOnce(never()).mockReturnValueOnce(never()).mockReturnValueOnce(never()).mockResolvedValue({ count: 3 });
       const { store } = make({ a: { schema: isCount, load } });
       const asked = store.ensure('a');
       const outcome = expect(asked).rejects.toThrow('did not answer');
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS + 1);
       await outcome;
+      expect(load).toHaveBeenCalledTimes(3); // at 0, 5 and 10 s; none at the give-up time
       await store.load('a');
       expect(store.getState().slots.a).toEqual({ count: 3 });
     } finally {
@@ -1129,10 +1130,10 @@ describe('the host says which project a list was read from (#4040)', () => {
     expect(store.getState().slots.a).toEqual({ count: 1 });
   });
 
-  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time. Behaviour changed (#4193): the gap read is not
-  // dropped by the news, so its readers wait for it until it is as old as the stuck age (5 s) and then read again (the read after the news is one more read,
-  // and the wait is the price of one read per attach when a read is only slow). The guard that stayed: they are served long before the give-up time.
-  it('a stamped read started unconfirmed that never answers does not hold its readers past the stuck age once the news is heard', async () => {
+  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time. Changed (#4193): the news no longer drops the gap
+  // read, so its readers are served `NEWS_GRACE_MS` (1 s) after the news, not at once: a read that is only slower than the bootstrap answers within that and is
+  // not read twice. The guard that stayed: they are served about a second after the news, not at the stuck age or the give-up time.
+  it('a stamped read started unconfirmed that never answers does not hold its readers past a second after the news', async () => {
     vi.useFakeTimers();
     try {
       const { store, read } = await rig();
@@ -1142,7 +1143,7 @@ describe('the host says which project a list was read from (#4040)', () => {
       void store.ensure('a').then(() => (served = true));
       await vi.advanceTimersByTimeAsync(0);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(4_900);
+      await vi.advanceTimersByTimeAsync(900);
       expect(served).toBe(false);
       await vi.advanceTimersByTimeAsync(200);
       expect(served).toBe(true);
@@ -1536,7 +1537,7 @@ describe('one host read per record at a time (#4202)', () => {
     expect(store.getState().slots.a).toEqual({ count: 3 });
   });
 
-  it('a read that never answers does not wedge the next one: a reader that joined it reads again once it is as old as the stuck age (5 s), not after 15 s', async () => {
+  it('a read that never answers does not wedge the next one: every reader, the one that started it too, is served by the read that replaces it at the stuck age', async () => {
     vi.useFakeTimers();
     try {
       const load = vi
@@ -1544,7 +1545,8 @@ describe('one host read per record at a time (#4202)', () => {
         .mockReturnValueOnce(new Promise(() => undefined))
         .mockResolvedValue({ count: 3 });
       const { store } = make({ a: { schema: isCount, load } });
-      const hungOutcome = expect(store.load('a')).rejects.toThrow('did not answer');
+      let starterServed = false;
+      void store.load('a').then(() => (starterServed = true));
       await vi.advanceTimersByTimeAsync(1_000);
       let served = false;
       void store.load('a').then(() => (served = true)); // joins the read in flight
@@ -1552,12 +1554,33 @@ describe('one host read per record at a time (#4202)', () => {
       expect(load).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(3_900); // 4.9 s
       expect(served).toBe(false);
-      await vi.advanceTimersByTimeAsync(200); // 5.1 s: the read is no longer joined
+      await vi.advanceTimersByTimeAsync(200); // 5.1 s: the read is no longer waited for
       expect(served).toBe(true);
+      expect(starterServed).toBe(true);
       expect(load).toHaveBeenCalledTimes(2);
       expect(store.getState().slots.a).toEqual({ count: 3 });
-      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
-      await hungOutcome;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('two ensures one second apart on a host that never answers: the second is served at about 5 s by the replacement read', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined))
+        .mockResolvedValue({ count: 3 });
+      const { store } = make({ a: { schema: isCount, load } });
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(1_000);
+      let served = false;
+      void store.ensure('a').then(() => (served = true));
+      await vi.advanceTimersByTimeAsync(3_900);
+      expect(served).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(served).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -1597,14 +1620,49 @@ describe('one host read per record at a time (#4202)', () => {
         .mockReturnValueOnce(new Promise(() => undefined))
         .mockResolvedValue({ count: 3 });
       const { store } = make({ a: { schema: isCount, load } });
-      const hungOutcome = expect(store.load('a')).rejects.toThrow('did not answer');
+      void store.load('a');
       await vi.advanceTimersByTimeAsync(500);
       const readers = [store.load('a'), store.ensure('a'), store.load('a')];
       await vi.advanceTimersByTimeAsync(5_000);
       await Promise.all(readers);
       expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Pins the cost of a host that never answers (a reset with three readers): one host call each time the read is as old as the stuck age, none after the give-up time.
+  it('a host that never answers costs three calls in the give-up time, however many readers wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn(() => new Promise<never>(() => undefined));
+      const { store } = make({ a: { schema: isCount, load } });
+      const readers = [store.load('a'), store.ensure('a'), store.load('a')].map((r) => r.catch((e: Error) => e.message));
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS + 1_000);
+      expect(await Promise.all(readers)).toEqual(Array(3).fill('The host did not answer.'));
+      expect(load).toHaveBeenCalledTimes(3);
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
-      await hungOutcome;
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a reader a reset released does not start a read of its own when the stuck age comes', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined))
+        .mockResolvedValue({ count: 3 });
+      const { store } = make({ a: { schema: isCount, load } });
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(1_000);
+      store.reset();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(2); // the reader reads again, once, and that read answers
+      await vi.advanceTimersByTimeAsync(4_500); // the abandoned wait on the first read comes due at 5 s
+      expect(load).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -1763,7 +1821,7 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
   });
 
   // qa-breaker U4/hangGap (#4185's reverted attempt held the readers of a gap read that never answers for the whole give-up time, about 24 s on Production).
-  it('a gap read that never answers holds its readers for the stuck age at most (5 s), not the give-up time', async () => {
+  it('a gap read that never answers holds its readers a second after the news at most, not the stuck age or the give-up time', async () => {
     vi.useFakeTimers();
     try {
       const { store, read, answerAll } = stamped();
@@ -1773,10 +1831,10 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       void store.ensure('a').then(() => (served = true));
       await vi.advanceTimersByTimeAsync(200);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(4_000);
+      await vi.advanceTimersByTimeAsync(900);
       expect(served).toBe(false);
       expect(read).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1_000); // 5.2 s since the gap read began
+      await vi.advanceTimersByTimeAsync(200); // 1.1 s after the news
       expect(read).toHaveBeenCalledTimes(2);
       answerAll();
       await vi.advanceTimersByTimeAsync(0);
@@ -1788,9 +1846,10 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
   });
 
   // qa-breaker U10 (the reverted attempt's unnamed reader settled about 35 s after it started when the host answered at 14.9 s).
-  it('an unnamed reader of a gap read that answers another project at 14.9 s is settled within 20 s of starting', async () => {
+  it('an unnamed reader of a gap read that answers another project at 14.9 s fails with the host-did-not-answer message at 15 s, not later', async () => {
     vi.useFakeTimers();
     try {
+      expect(READ_GIVES_UP_MS).toBe(15_000); // the test's clock is built on it: a missing export would make every timer below NaN
       const read = vi.fn(
         () =>
           new Promise<{ project: string; payload: { count: number } }>((resolve) =>
@@ -1807,8 +1866,10 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       );
       await vi.advanceTimersByTimeAsync(200);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS + 5_000 - 200 + 300); // 20.3 s after the reader started
-      expect(outcome).not.toBe('pending');
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 200 - 500); // 14.5 s after the reader started
+      expect(outcome).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1_000); // 15.5 s
+      expect(outcome).toBe('The host did not answer.');
     } finally {
       vi.useRealTimers();
     }
@@ -1829,6 +1890,154 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       expect(outcome).toBe('pending');
       await vi.advanceTimersByTimeAsync(1_500);
       expect(outcome).toBe('The host did not answer.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// The caller made a write that no event or topic announced (a bookmark added, a chapter's kind): a load after it must never be served by a read that began before it.
+describe('a load after a write is never served by a read that began before the write', () => {
+  const host = (stamped: boolean) => {
+    let held = 0; // what the host holds now
+    const gates: Array<{ at: number; resolve: () => void }> = [];
+    const ask = () => {
+      const at = held; // the read snapshots the host when it starts
+      let resolve!: () => void;
+      const done = new Promise<void>((r) => (resolve = r));
+      gates.push({ at, resolve });
+      return done.then(() => at);
+    };
+    const config: SlotConfig = stamped
+      ? { schema: isCount, read: async () => ({ project: 'A', payload: { count: await ask() } }) }
+      : { schema: isCount, load: async () => ({ count: await ask() }) };
+    return { config, write: () => (held += 1), answerAll: () => gates.splice(0).forEach((g) => g.resolve()), calls: () => gates.length };
+  };
+
+  it.each([false, true])('a focus read that began before the write is not the answer of the load that follows it (stamped: %s)', async (stamped) => {
+    const h = host(stamped);
+    const focus = fakeFocus();
+    const store = createStudioStore({
+      registry: { s: { ...h.config, refreshOnFocus: true } },
+      subscribe: fakeEvents().subscribe,
+      subscribeFocus: focus.subscribeFocus,
+      onError: vi.fn(),
+    });
+    store.start();
+    store.setProject('A');
+    const first = store.load('s');
+    await flush();
+    h.answerAll();
+    await first;
+    focus.focus(); // a read starts and snapshots the list before the write
+    await flush();
+    h.write();
+    const after = store.load('s', { afterWrite: true });
+    await flush();
+    expect(h.calls()).toBe(2); // the focus read and a new one: the load did not join
+    h.answerAll();
+    await after;
+    expect(store.getState().slots.s).toEqual({ count: 1 });
+  });
+
+  it('a mount load in flight does not answer the load after a write, and loads after that join the new read', async () => {
+    const h = host(false);
+    const { store } = make({ s: h.config });
+    store.setProject('A');
+    const mount = store.load('s');
+    await flush();
+    h.write();
+    const after = store.load('s', { afterWrite: true });
+    const later = store.load('s'); // nothing happened since the post-write read began: it is joined
+    await flush();
+    expect(h.calls()).toBe(2);
+    h.answerAll();
+    await Promise.all([mount, after, later]);
+    expect(store.getState().slots.s).toEqual({ count: 1 });
+  });
+
+  it('a load with nothing written joins the read in flight, as before', async () => {
+    const h = host(false);
+    const { store } = make({ s: h.config });
+    const first = store.load('s');
+    const second = store.load('s');
+    await flush();
+    expect(h.calls()).toBe(1);
+    h.answerAll();
+    await Promise.all([first, second]);
+  });
+
+  // The class: any interleaving of reads (mount, focus, ensure, plain loads) around writes, then a post-write load, ends holding the post-write value.
+  it('property: a post-write load that resolves holds a value read after the write, over random interleavings', async () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let run = 0; run < 200; run += 1) {
+      const h = host(run % 2 === 0);
+      const focus = fakeFocus();
+      const store = createStudioStore({
+        registry: { s: { ...h.config, refreshOnFocus: true } },
+        subscribe: fakeEvents().subscribe,
+        subscribeFocus: focus.subscribeFocus,
+        onError: vi.fn(),
+      });
+      store.start();
+      store.setProject('A');
+      const pending: Array<Promise<void>> = [];
+      for (let step = 0; step < 6; step += 1) {
+        const pick = rnd();
+        if (pick < 0.25) pending.push(store.load('s').catch(() => undefined));
+        else if (pick < 0.45) pending.push(store.ensure('s').catch(() => undefined));
+        else if (pick < 0.6) focus.focus();
+        else if (pick < 0.75) h.answerAll();
+        await flush();
+      }
+      h.write();
+      const written = store.getState();
+      const after = store.load('s', { afterWrite: true });
+      void written;
+      for (let i = 0; i < 4; i += 1) {
+        await flush();
+        h.answerAll();
+      }
+      await after;
+      await Promise.all(pending);
+      for (let i = 0; i < 4; i += 1) {
+        await flush();
+        h.answerAll();
+      }
+      expect(store.getState().slots.s).toEqual({ count: 1 });
+    }
+  });
+});
+
+// What a gap read is given after the news follows what a read of the slot takes: a host whose reads take 3 s is not read twice for every attach (the 1 s default would).
+describe('the time a gap read is given after the news', () => {
+  it('is twice what a read of the slot took last, at most the stuck age, so a slow host costs one read per attach', async () => {
+    vi.useFakeTimers();
+    try {
+      const gaps: Array<(project: string) => void> = [];
+      let slow = true;
+      const read = vi.fn(
+        () =>
+          new Promise<{ project: string; payload: { count: number } }>((resolve) => {
+            if (slow) setTimeout(() => resolve({ project: 'A', payload: { count: 1 } }), 3_000);
+            else gaps.push((project) => resolve({ project, payload: { count: 1 } }));
+          }),
+      );
+      const { store } = make({ a: { schema: isCount, read } });
+      store.setProject('A');
+      const first = store.ensure('a');
+      await vi.advanceTimersByTimeAsync(3_000);
+      await first; // a read of this slot took 3 s: the grace is now 5 s (twice that, capped at the stuck age)
+      slow = false;
+      store.reset();
+      void store.ensure('a');
+      await vi.advanceTimersByTimeAsync(200);
+      store.setProject('A');
+      await vi.advanceTimersByTimeAsync(1_500); // 1.7 s after the attach: past the one-second default
+      expect(read).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(3_400); // 5.1 s after the read began: as old as the stuck age
+      expect(read).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }

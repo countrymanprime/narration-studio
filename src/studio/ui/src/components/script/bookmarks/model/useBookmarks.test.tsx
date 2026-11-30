@@ -16,7 +16,7 @@ import { COMMAND_CATALOG } from '../../../../input/commands.catalog';
 import { defaultKeymap } from '../../../../input/keymap';
 import { searchAll } from '../../../../registries/search';
 import { overlay } from '../../../../overlay/overlayService';
-import { StudioProvider, useJournal } from '../../../../studio/StudioProvider';
+import { StudioProvider, useJournal, useStoreHandle } from '../../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../../types';
 import { useBookmarkCommands, type BookmarkCommandsOptions } from './useBookmarkCommands';
 import { useBookmarks } from './useBookmarks';
@@ -57,7 +57,7 @@ function setup(extra: Extra = {}) {
       const model = useBookmarks();
       const chapters = [{ id: chapter.id, name: 'Down the Rabbit-Hole' }];
       useBookmarkCommands({ bookmarks: model.bookmarks ?? [], chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
-      return { model, journal: useJournal() };
+      return { model, journal: useJournal(), store: useStoreHandle() };
     },
     { wrapper },
   );
@@ -107,6 +107,23 @@ describe('add-edit-remove-are-journal-entries', () => {
     await act(async () => void (await result.current.model.add({ ...spot(0, 0), offset: 99999 })));
     expect(toast).toHaveBeenCalledWith('that place is not in the line', { tone: 'error' });
     expect(await result.current.journal.entries()).toEqual([]);
+  });
+});
+
+describe('a bookmark added while a read of the list is out', () => {
+  // The store-level behaviour (a load after a write does not take a read that began before it) is pinned in createStudioStore.test.ts; this pins that the
+  // commands ask for it, since no event or topic announces a bookmark written by this page.
+  it('every command and undo reloads the bookmarks after the write, never taking a read that began before it', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    const load = vi.spyOn(result.current.store, 'load');
+    let added: Bookmark | null = null;
+    await act(async () => void (added = await result.current.model.add(spot(0, 4))));
+    await act(async () => void (await result.current.model.update(added!.id, 'Roses', 'Painting scene')));
+    await act(async () => void (await result.current.model.remove(added!.id)));
+    await act(async () => void (await result.current.journal.undoLast()));
+    expect(load.mock.calls.length).toBeGreaterThanOrEqual(4);
+    for (const call of load.mock.calls) expect(call).toEqual(['bookmarks', { afterWrite: true }]);
   });
 });
 
