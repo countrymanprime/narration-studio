@@ -44,7 +44,7 @@ function verdictKind(k: Calc, verdict: Verdict): Kind {
 
 /** The pill's words, which the page also says to a screen reader when the due date changes: "Behind · done Oct 27, due Oct 10 · 9 days overdue". */
 export function verdictLabel(k: Calc, today: Date, due: Date | null): string {
-  if (k.finished) return 'Finished · every chapter delivered';
+  if (k.finished) return 'Finished · every chapter finalized';
   if (!due || !k.verdict) return 'No due date set';
   return `${statusLabel(KIND[verdictKind(k, k.verdict)].status)} · ${detail(k, today, due)}`;
 }

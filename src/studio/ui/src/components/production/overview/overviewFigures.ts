@@ -6,9 +6,9 @@ import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
 import { chapterRecordedShare } from '../../../recordedThrough';
 import { fmtD, hm } from '../../schedule/dates';
-import { RATIO } from '../../schedule/estimates';
+import { RATIO, ratioText } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
-import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
+import { deadlineTone, recordedHoursOf, scheduleChapters, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
 import { plural } from '../../../plural';
 
@@ -106,7 +106,7 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Recorded audio',
       value: hm(book.recordedHours),
       unit: `/ ${hm(finished)}`,
-      hint: 'part-recorded counted by share',
+      hint: 'by share recorded',
       tip: 'The finished hours recorded, as Where the book stands counts them (a chapter counts for how far it is recorded, whole once recording is marked done), out of the book’s finished length estimated from its words',
       tone: 'neutral',
     },
@@ -116,8 +116,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Recording',
       value: hm(k.recLeft),
       unit: 'left',
-      hint: `est. ${RATIO.rec.toFixed(1)}× not recorded`,
-      tip: `Hours of work, estimated ${RATIO.rec.toFixed(1)}× the book’s finished audio not yet recorded`,
+      hint: `est. ${ratioText(RATIO.rec)} not recorded`,
+      tip: `Hours of work, estimated ${ratioText(RATIO.rec)} the book’s finished audio not yet recorded`,
       tone: 'neutral',
     },
     {
@@ -126,8 +126,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Editing + proof',
       value: hm(k.editLeft + k.proofLeft),
       unit: 'left',
-      hint: `est. ${RATIO.edit}× edit + ${RATIO.proof}× proof`,
-      tip: `Hours of work, estimated ${RATIO.edit}× the finished audio not yet edited plus ${RATIO.proof}× the finished audio not yet proofed`,
+      hint: `est. ${ratioText(RATIO.edit)} edit + ${ratioText(RATIO.proof)} proof`,
+      tip: `Hours of work, estimated ${ratioText(RATIO.edit)} the finished audio not yet edited plus ${ratioText(RATIO.proof)} the finished audio not yet proofed`,
       tone: 'neutral',
     },
     {
@@ -210,7 +210,7 @@ export function bookFigures(
     words.edited += c.wordCount * edited;
     words.recorded += c.wordCount * recorded;
   }
-  return { finishedHours: words.total / wph, recordedHours: words.recorded / wph, words, wph };
+  return { finishedHours: words.total / wph, recordedHours: recordedHoursOf(scheduleChapters(chapters), wph), words, wph };
 }
 
 /** The stage bar's segments (the mock's five): the gaps between `bookFigures`' running totals, which sum to 100 over the narrated words, or the bar is empty. */

@@ -36,7 +36,7 @@ type Props = {
   start: Date;
   today: Date;
   due: Date | null;
-  /** The finished hours recorded so far: each chapter's share recorded, whole once it is at Editing or later or delivered (`recordedHoursOf`, `bookFigures`). */
+  /** The finished hours recorded so far: each chapter's share recorded, whole once recording is marked done (`recordedHoursOf`). */
   recordedHours: number;
   /** Cumulative finished hours at the end of each recorded day, in days from `start`; the reason when there is no take log. */
   series: Measured<Array<[number, number]>>;
