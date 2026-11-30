@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { useDawKind } from '../../useDawKind';
 import { useProjectDaw, useProjectDawChoice } from '../settings/data/useProjectDaw';
+import { audacityChipStatus, type AudacityChipStatus } from './audacityLinkText';
 import { useAudacityLink, type AudacityLinkView } from './useAudacityLink';
 
 /**
@@ -38,8 +39,8 @@ export function useCurrentProjectTool(): { tool: string; facts: ToolFacts | unde
   const tool = useProjectTool(view);
   // The state of a tool the capability report is not about comes from facts about that tool: the link's, for the one that has a link.
   const link = view.link;
-  return { tool, facts: tool === 'Audacity' && link?.chosen ? { reachable: link.state === 'answering' } : undefined };
+  return { tool, facts: tool === 'Audacity' && link?.chosen ? { status: audacityChipStatus(link) } : undefined };
 }
 
 /** What is known about the project's tool when the capability report is about another one. */
-export type ToolFacts = { reachable: boolean };
+export type ToolFacts = { status: AudacityChipStatus };

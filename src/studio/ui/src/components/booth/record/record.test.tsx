@@ -162,11 +162,18 @@ describe('SetupChip', () => {
     expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
     expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
     // The tool's own facts word its state: not answering, then answering.
-    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ reachable: false }} />);
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_running' }} />);
     expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
-    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ reachable: true }} />);
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} />);
     expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
     expect(chip().getAttribute('style') ?? '').toContain('ok-soft');
+    // Answering is not linked: the words the header uses, never the green of a linked project.
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_linked' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, not linked');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'wrong_project' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, other project');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
   });
 
   it('unsaved-changes-chip-text', async () => {

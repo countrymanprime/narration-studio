@@ -29,6 +29,15 @@ export function audacityTone(link: AudacityLink): StatusTone {
   }
 }
 
+/** What the header chip says of an Audacity project from its link: the one judgment the header chip and the Booth's setup chip both use. */
+export type AudacityChipStatus = 'not_running' | 'not_linked' | 'wrong_project' | 'linked';
+
+export function audacityChipStatus(link: AudacityLink): AudacityChipStatus {
+  if (link.state !== 'answering') return 'not_running';
+  if (!link.linked) return 'not_linked';
+  return link.openProject === 'linked' ? 'linked' : 'wrong_project';
+}
+
 /** "last heard 12 s ago" from the answer's own age plus the time since it arrived; null when Audacity has not answered since the project opened. */
 export function heardText(link: AudacityLink, receivedAt: number | undefined, now: number): string | null {
   if (link.heardSecondsAgo === null) return null;

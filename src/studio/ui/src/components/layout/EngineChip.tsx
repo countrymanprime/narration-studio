@@ -1,6 +1,6 @@
 import { STARTING_TIP, STARTING_WORD } from '../../daw/dawSession';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
-import { audacityTitle } from '../engine/audacityLinkText';
+import { audacityChipStatus, audacityTitle } from '../engine/audacityLinkText';
 import { dawShortName } from '../../studio/StudioProvider';
 import { statusTone, type StatusId } from '../../kinds/statusTone';
 import type { HeaderChipTone } from '../primitives/HeaderChip';
@@ -88,8 +88,10 @@ export function EngineChip({
   if (forAudacity && !reachable) tooltip = `${audacityTitle(forAudacity)}. The panel has the steps.`;
   if (awaitingAudacity) tooltip = NOT_RUNNING;
   if (forAudacity && reachable && !linked) tooltip = 'Audacity is answering. Link the open project.';
-  const status: StatusId =
-    (forAudacity || awaitingAudacity) && !reachable
+  // An Audacity project's state is the one judgment of its link that the Booth's setup chip uses too.
+  const status: StatusId = forAudacity
+    ? audacityChipStatus(forAudacity)
+    : awaitingAudacity && !reachable
       ? 'not_running'
       : !linked
         ? 'not_linked'

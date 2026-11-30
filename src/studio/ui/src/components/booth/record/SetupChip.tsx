@@ -91,7 +91,7 @@ export function SetupChip({
   /** The project's tool by `useProjectTool`, for the name while `choice` is not read. */
   tool?: string;
   /** What is known about `tool` itself when the capability report is about another one (its link's state); absent, no state is worded. */
-  toolFacts?: { reachable: boolean };
+  toolFacts?: { status: 'not_running' | 'not_linked' | 'wrong_project' | 'linked' };
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;
@@ -105,21 +105,28 @@ export function SetupChip({
   // With no choice read, the capability report speaks for the project's tool only if it is about that tool (it names the first DAW until the project's own answers): otherwise it says nothing about it.
   const reportIsAbout = !tool || tool === capabilities.daw;
   // A tool's state is worded only from facts about that tool: the report's when it is about it, else `toolFacts` (the tool's own link), else nothing.
-  const reachable = reportIsAbout ? capabilities.reachable : toolFacts?.reachable === true;
-  const knownNotAnswering = reportIsAbout ? !capabilities.reachable : toolFacts?.reachable === false;
+  const reachable = reportIsAbout ? capabilities.reachable : toolFacts !== undefined && toolFacts.status !== 'not_running';
+  const knownNotAnswering = reportIsAbout ? !capabilities.reachable : toolFacts?.status === 'not_running';
+  // The tool answers but no project is linked to it: not a connected setup, and said as the header says it.
+  const notLinked = !reportIsAbout && toolFacts?.status === 'not_linked';
+  const otherProjectOpen = !reportIsAbout && toolFacts?.status === 'wrong_project';
   // The app's own recorder has no track to link, no DAW to connect or arm.
   const issue = standalone ? undefined : problem;
-  const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
+  const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable && !notLinked && !otherProjectOpen);
   const tone = !ready ? 'warning' : standalone ? 'neutral' : 'success';
   const detail = choice
     ? choiceDetail(choice)
-    : knownNotAnswering
-      ? ((reportIsAbout ? capabilities.capabilities.record?.message : undefined) ?? `${name} is not answering`)
-      : !reachable
-        ? name
-        : standalone
-          ? 'Recording happens in the app'
-          : `${name} linked`;
+    : notLinked
+      ? `${name} not linked`
+      : otherProjectOpen
+        ? `${name} has a different project open`
+        : knownNotAnswering
+          ? ((reportIsAbout ? capabilities.capabilities.record?.message : undefined) ?? `${name} is not answering`)
+          : !reachable
+            ? name
+            : standalone
+              ? 'Recording happens in the app'
+              : `${name} linked`;
   const unsaved = reportIsAbout && capabilities.reachable && !!project?.unsavedChanges;
   // With no project file linked here the detail would say "linked"; it says what is true.
   const noProject = issue === 'recording_elsewhere' && notFollowed === 'no_project';
@@ -132,7 +139,11 @@ export function SetupChip({
       : ''
     : !standalone && !reportIsAbout && knownNotAnswering
       ? NOT_RUNNING
-      : '';
+      : !standalone && notLinked
+        ? 'not linked'
+        : !standalone && otherProjectOpen
+          ? 'other project'
+          : '';
   const stateWords = otherProject ? 'other project' : dawShort || (issue ? problemOf(issue, dest).words : '');
   const state = stateWords ? `, ${stateWords}` : '';
   const problemText = otherProject

@@ -108,7 +108,13 @@ export function ReaperOffDialog({
   const heardFor = useSecondsSince(heardAt);
   // The held choice is dropped for its sentence only; that no project file is linked is a gate (Start stays off, Link project file stays primary) and is not forgotten with it.
   const gate = sessionChoice ?? heldChoice;
-  const unlinked = linked === undefined ? gate?.state === 'not_linked' : !linked;
+  // This dialog's own link succeeded: that is newer than any held answer, and stands until a read that succeeded says the project is not linked after all.
+  const [linkedHere, setLinkedHere] = useState(false);
+  const readSaysNotLinked = !choiceError && heldChoice?.state === 'not_linked';
+  useEffect(() => {
+    if (readSaysNotLinked) setLinkedHere(false);
+  }, [readSaysNotLinked]);
+  const unlinked = !linkedHere && (linked === undefined ? gate?.state === 'not_linked' : !linked);
   const detail = choiceSentence(choice, name);
   const starting = choice?.state === 'starting';
 
@@ -121,8 +127,10 @@ export function ReaperOffDialog({
     setLinkProblem('');
     void linkFile()
       .then((outcome) => {
-        if (outcome.kind === 'linked') check();
-        else if (outcome.kind === 'refused') setLinkProblem(outcome.message);
+        if (outcome.kind === 'linked') {
+          setLinkedHere(true);
+          check();
+        } else if (outcome.kind === 'refused') setLinkProblem(outcome.message);
         else if (outcome.kind === 'busy') setLinkProblem('The app is already choosing a project file. Finish or cancel that picker first.');
         else if (outcome.kind === 'failed') setLinkProblem(`The project file could not be linked: ${apiErrorMessage(outcome.error)}`);
       })
@@ -135,6 +143,8 @@ export function ReaperOffDialog({
     // The host is already starting the DAW: a second press would be a second launch, so Start waits with it (#3668).
     pending: busy || starting,
     disabled: unlinked,
+    // Said on the button too, not only in the sentence above it: the sentence may be gone (a re-read failed) and a button that does nothing explains itself.
+    disabledReason: `No ${name} project file is linked to this project yet, so it cannot be started from here.`,
   };
   const last = checkedFor === null ? 'Not checked yet.' : `Last checked ${checkedFor} s ago.`;
   const heard = heardFor === null ? '' : ` Last heard ${heardFor} s ago.`;

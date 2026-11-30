@@ -482,8 +482,47 @@ describe('RecordSetup when the DAW has a different project open', () => {
     await waitFor(() => expect(screen.queryByText(/No REAPER project file is linked/)).toBeNull());
     expect(screen.getByRole('button', { name: 'Link project file…' })).toBeTruthy();
     // Start is off (a button that is there is disabled), as it was before the re-read failed.
-    for (const start of screen.queryAllByRole('button', { name: /^Start REAPER/ }))
-      expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(true);
+    const starts = screen.queryAllByRole('button', { name: /^Start REAPER/ });
+    expect(starts.length).toBeGreaterThan(0);
+    for (const start of starts) expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(true);
+    // A button that does nothing says why, though the sentence that said it is gone.
+    for (const start of starts) {
+      await userEvent.hover(start);
+      expect((await screen.findByRole('tooltip')).textContent).toContain('No REAPER project file is linked to this project yet');
+      await userEvent.unhover(start);
+    }
+  });
+
+  it("the dialog's own successful link clears the held not-linked gate, though the next reads fail: Start is offered (P7)", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_linked' as const, linkedFile: null };
+      },
+      linkDawFile: async () => ({ selected: true, linked: true, message: '' }),
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    const link = await screen.findByRole('button', { name: 'Link project file…' });
+    failing = true;
+    await userEvent.click(link);
+    rerender(element(2000));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull());
+    const start = await screen.findByRole('button', { name: /^Start REAPER/ });
+    expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(false);
   });
 
   it('says it cannot tell, not the last answer, when the last read failed', () => {
