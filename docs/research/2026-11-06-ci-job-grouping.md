@@ -88,7 +88,7 @@ Expected, for a pull request that reaches everything: 10 jobs at the fan-out ins
 
 | Check | Pull request keeps | After the merge | Safety net |
 | --- | --- | --- | --- |
-| The Lua mutation checks on Windows | the harness on Windows without mutations (path and CRLF behaviour), the full harness with mutations on Linux | `post-merge.yml` on each push to `main` (one Windows job; a burst of merges is one run), and every `Main health` run | A red run on the `main` commit within about 20 minutes of the merge; `Main health` ticks `HOLD` within 3 hours; the coordinator fixes forward or reverts the merge that turned it red |
+| The Lua mutation checks on Windows (superseded by #4157: they now run on Linux only) | the harness on Windows without mutations (path and CRLF behaviour), the full harness with mutations on Linux | `post-merge.yml` on each push to `main` (one Windows job until #4157; a burst of merges is one run), and every `Main health` run | A red run on the `main` commit within about 20 minutes of the merge; `Main health` ticks `HOLD` within 3 hours; the coordinator fixes forward or reverts the merge that turned it red |
 | `govulncheck` on a pull request that does not change `go.mod`, `go.sum` or `scripts/toolchain.json` | `govulncheck` when those change; dependency review on every dependency change | `security.yml` on each push to `main` that touches the module, and daily | The finding is a Code scanning alert on `main` within minutes of the merge. The pull-request run never failed: its findings were advisory there too |
 
 No other check moves. `CodeQL` stays on the pull request: it is what shows a new alert on the pull request, and its jobs end in the first five minutes.

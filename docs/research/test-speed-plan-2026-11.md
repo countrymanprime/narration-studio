@@ -137,7 +137,7 @@ A change to shared UI code (`primitives/`, `styles.css`, `App.tsx`, `api/`) runs
 
 The blocking issue is pull request 2. The release gate changes the release path, so it is its own pull request and waits for the owner. `HOLD` exists.
 
-`post-merge.yml` stays as it is: on a push to `main` that touches the bridge it runs the Lua mutation checks on Windows and Linux, ahead of the `Main health` run that also holds them. The real-REAPER and real-Audacity workflows are manual runs that gate nothing, before a release as at any other time.
+`post-merge.yml` stays as it is: on a push to `main` that touches the bridge it runs the Lua mutation checks on Linux only (#4157; Windows ran them too until then), ahead of the `Main health` run that also holds them. The real-REAPER and real-Audacity workflows are manual runs that gate nothing, before a release as at any other time.
 
 `scripts/ci/check-manifest.json` records each moved check with `tier: post-merge` and its `safety_net`; `check-manifest.test.mjs` fails when a check leaves the pull request without one.
 
