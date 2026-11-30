@@ -2688,7 +2688,7 @@
   {
     "name": "track_create adds a track while REAPER is recording",
     "file": "narration_track_create.lua",
-    "find": "    event(session_dir, 'ERROR', run_id, NO_NAME)\n    return\n  end\n  if recording() then",
+    "find": "    event(session_dir, 'ERROR', run_id, NO_NAME)\n    return\n  end\n  if recording() or (registry.transport_arm_blocked and registry.transport_arm_blocked()) then",
     "replace": "    event(session_dir, 'ERROR', run_id, NO_NAME)\n    return\n  end\n  if false then"
   },
   {
@@ -4538,6 +4538,30 @@
     "file": "narration_track_create.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == 0 then",
     "replace": "  if true then"
+  },
+  {
+    "name": "the one armed track a create leaves keeps an earlier armed track armed",
+    "file": "narration_transport.lua",
+    "find": "    elseif armed(track) then\n      set_armed(track, false)\n      disarmed, changed = disarmed + 1, true\n    end\n  end\n  return disarmed, changed",
+    "replace": "    end\n  end\n  return disarmed, changed"
+  },
+  {
+    "name": "track_create arms the first child of a folder before its children exist",
+    "file": "narration_track_create.lua",
+    "find": "    arm_created(registry, children[1].track)\n",
+    "replace": "    arm_created(registry, folder)\n"
+  },
+  {
+    "name": "track_create runs while a record_start waits for REAPER to report recording",
+    "file": "narration_transport.lua",
+    "find": "    return recording() or (state.recording ~= nil and not state.recording.started)",
+    "replace": "    return recording()"
+  },
+  {
+    "name": "track_create keeps the arms arm_only remembered for a stop",
+    "file": "narration_transport.lua",
+    "find": "    state.saved_arms = nil\n    arm_exclusively(track)",
+    "replace": "    arm_exclusively(track)"
   },
   {
     "name": "the chapter soloed for a take stays soloed after the stop",
