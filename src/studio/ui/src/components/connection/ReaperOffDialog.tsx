@@ -106,7 +106,9 @@ export function ReaperOffDialog({
   }, [linkProblem]);
   const checkedFor = useSecondsSince(checkedAt);
   const heardFor = useSecondsSince(heardAt);
-  const unlinked = linked === undefined ? choice?.state === 'not_linked' : !linked;
+  // The held choice is dropped for its sentence only; that no project file is linked is a gate (Start stays off, Link project file stays primary) and is not forgotten with it.
+  const gate = sessionChoice ?? heldChoice;
+  const unlinked = linked === undefined ? gate?.state === 'not_linked' : !linked;
   const detail = choiceSentence(choice, name);
   const starting = choice?.state === 'starting';
 

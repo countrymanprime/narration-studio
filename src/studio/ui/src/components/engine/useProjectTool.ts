@@ -31,8 +31,15 @@ export const SharedAudacityLinkContext = createContext<AudacityLinkView | undefi
  * The same projection for a screen under the app shell: it uses the shell's link (`SharedAudacityLinkContext`) and starts no read of its own. Only a tree
  * without the shell (a page rendered alone) reads the link itself.
  */
-export function useCurrentProjectTool(): string {
+export function useCurrentProjectTool(): { tool: string; facts: ToolFacts | undefined } {
   const shared = useContext(SharedAudacityLinkContext);
   const own = useAudacityLink(shared === undefined);
-  return useProjectTool(shared ?? own);
+  const view = shared ?? own;
+  const tool = useProjectTool(view);
+  // The state of a tool the capability report is not about comes from facts about that tool: the link's, for the one that has a link.
+  const link = view.link;
+  return { tool, facts: tool === 'Audacity' && link?.chosen ? { reachable: link.state === 'answering' } : undefined };
 }
+
+/** What is known about the project's tool when the capability report is about another one. */
+export type ToolFacts = { reachable: boolean };

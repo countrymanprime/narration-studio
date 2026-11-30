@@ -745,7 +745,7 @@ function BoothSession({
   const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();
   const dawChoice = choiceError && heldChoice && heldChoice.daw === control.capabilities?.daw ? undefined : heldChoice;
   // The one projection of the project's tool (the header chip's too): it names the setup chip while no choice has been read.
-  const projectTool = useCurrentProjectTool();
+  const { tool: projectTool, facts: toolFacts } = useCurrentProjectTool();
   const modelState = useListeningModelState(session.engine, session.model, session.modelInstall.job?.phase);
   useStaleToasts(overlay, { ready: !!capabilities && !control.disabled, reason: control.reason, recording: control.recording });
   // Every press of Record that cannot start a take ends in front of the narrator: the dialog of the notice that fixes it (the chapter's track,
@@ -884,6 +884,7 @@ function BoothSession({
                     project={control.project}
                     choice={dawChoice}
                     tool={projectTool}
+                    toolFacts={toolFacts}
                     otherProject={setupPlan?.kind === 'other-project'}
                     problem={setupProblem}
                     notFollowed={control.notFollowed}

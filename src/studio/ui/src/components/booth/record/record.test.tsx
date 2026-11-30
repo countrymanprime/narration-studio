@@ -156,11 +156,17 @@ describe('SetupChip', () => {
   });
 
   it('a tool the capability report is not about is not ready, whatever the report says of its own DAW', () => {
-    // The report is the first DAW's and answering; the project's tool is another one: the report says nothing about that one.
-    render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" />);
-    const chip = screen.getByRole('button');
-    expect(chip.getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
-    expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
+    // The report is the first DAW's and answering; the project's tool is another one: the report says nothing about that one, so no state is worded from it.
+    const { rerender } = render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" />);
+    const chip = () => screen.getByRole('button');
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
+    // The tool's own facts word its state: not answering, then answering.
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ reachable: false }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ reachable: true }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
+    expect(chip().getAttribute('style') ?? '').toContain('ok-soft');
   });
 
   it('unsaved-changes-chip-text', async () => {

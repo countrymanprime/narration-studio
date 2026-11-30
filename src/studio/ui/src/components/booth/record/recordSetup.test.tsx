@@ -13,6 +13,7 @@ import type { DawClient } from '../../../ports/daw';
 import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
+import { ReaperOffDialog } from '../../connection/ReaperOffDialog';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor, type RecordSetupFacts } from './recordSetupModel';
 import { TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
@@ -450,6 +451,39 @@ describe('RecordSetup when the DAW has a different project open', () => {
     failing = true;
     rerender(element(2000));
     await waitFor(() => expect(screen.queryByText(/connected before and has stopped answering/)).toBeNull());
+  });
+
+  it("keeps the not-linked gate from the held choice after a failed re-read: 'Link project file…' stays and Start stays off (P5)", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_linked' as const, linkedFile: null };
+      },
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    expect(await screen.findByRole('button', { name: 'Link project file…' })).toBeTruthy();
+    failing = true;
+    rerender(element(2000));
+    // The sentence from the held choice may go; the gate does not.
+    await waitFor(() => expect(screen.queryByText(/No REAPER project file is linked/)).toBeNull());
+    expect(screen.getByRole('button', { name: 'Link project file…' })).toBeTruthy();
+    // Start is off (a button that is there is disabled), as it was before the re-read failed.
+    for (const start of screen.queryAllByRole('button', { name: /^Start REAPER/ }))
+      expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
   it('says it cannot tell, not the last answer, when the last read failed', () => {

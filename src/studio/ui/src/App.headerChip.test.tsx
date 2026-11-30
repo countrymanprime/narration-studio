@@ -478,6 +478,27 @@ describe('the header chip follows the tool the project records with', () => {
     expect(label).toMatch(/not running/i);
   });
 
+  it.each([
+    ['rejects', () => Promise.reject(new Error('no answer'))],
+    ['never settles', () => new Promise<never>(() => {})],
+  ])(
+    "the choice read %s, the report is REAPER's and the Audacity link says answering and linked: the Booth words Audacity by the link, with no 'not running' (P4)",
+    async (_name, choiceRead) => {
+      const seed = {
+        daw: { daw: 'Audacity' as const },
+        audacityLink: { module: 'on' as const, running: true, pipe: 'answering' as const, openProject: 'linked' as const, linkedFile: 'Book One.aup3' },
+      };
+      const reaperReport = await createMockApi({}, { daw: { daw: 'REAPER' } }).dawCapabilities();
+      mount({ dawCapabilities: async () => reaperReport, dawChoice: choiceRead }, seed);
+      await production();
+      await chip(/^Audacity: Linked/);
+      const label = await boothLabel();
+      expect(label).toMatch(/^Recording setup: Audacity$/);
+      fireEvent.focus(screen.getByRole('button', { name: /^Recording setup:/ }));
+      expect(document.body.textContent).not.toMatch(/Audacity is not answering/);
+    },
+  );
+
   it('no choice read has succeeded and the Audacity link answered once: opening the Booth names Audacity from its first frame even when the next link read is slow (P2)', async () => {
     const real = createMockApi(
       {},
