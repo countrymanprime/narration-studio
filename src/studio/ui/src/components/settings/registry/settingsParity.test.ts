@@ -98,7 +98,11 @@ const BINDINGS: Parity = {
 
 // ---- Keys the window keeps in localStorage.
 const KEY = /['"`](narration(?:\.[A-Za-z.]+|-ui-[A-Za-z-]+))(?:['"`]|\$\{)/g;
-const storageKeys = [...new Set(ALL.flatMap((path) => [...text(path).matchAll(KEY)].map((m) => m[1]!)))].sort();
+// A per-project key is built by `projectStorageKey(name, folder)` (projectFolder.ts) from a `PROJECT_KEY… = 'page.what'` constant, so the scan reads those
+// as the prefix `narration.<name>.` the helper puts the folder after.
+const PROJECT_KEY = /\bPROJECT_KEY\w*\s*=\s*'([A-Za-z.]+)'/g;
+const projectKeys = ALL.flatMap((path) => [...text(path).matchAll(PROJECT_KEY)].map((m) => `narration.${m[1]!}.`));
+const storageKeys = [...new Set([...ALL.flatMap((path) => [...text(path).matchAll(KEY)].map((m) => m[1]!)), ...projectKeys])].sort();
 
 const STORAGE: Parity = {
   covered: {
@@ -115,7 +119,7 @@ const STORAGE: Parity = {
     'narration-ui-demo-play-motion': 'A development switch for recorded demos, not offered to a narrator.',
     'narration.script.definitions': 'The old home of the definition source, read once and moved to the host (voice.dict); nothing writes it.',
     'narration.teleprompter.device': 'The old home of the microphone, read once and moved to the host (daw.mic); nothing writes it.',
-    'narration.script.reader.position': 'Where the reader was scrolled to: view state remembered across opens, not a preference.',
+    'narration.script.reader.position.': 'Where the Script reader was scrolled to in each project: remembered position, not a preference.',
     'narration.booth.lastPlace.': 'The chapter and place the Booth was last at: remembered position, not a preference.',
     'narration.booth.chapterPlaces.': 'Where the Booth was in each chapter: remembered position, not a preference.',
     'narration.proof.lastChapter.': 'The chapter Proof and Master & QC were last on: remembered position, not a preference.',

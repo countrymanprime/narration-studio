@@ -7,6 +7,12 @@
  * records with it), or 'none' for a standalone launch (dawport.Kind.String() in Go). */
 export type DawKind = 'REAPER' | 'Audacity' | 'Built-in' | 'none';
 
+/** Every `DawKind`, once: the wire schema's list and the Booth's sentence guard read it. */
+export const DAW_KINDS = ['REAPER', 'Audacity', 'Built-in', 'none'] as const satisfies readonly DawKind[];
+/** A new `DawKind` is a type error here until it is in the list above. */
+const allKindsListed: Exclude<DawKind, (typeof DAW_KINDS)[number]> extends never ? true : never = true;
+void allKindsListed;
+
 /** How far the launch's DAW supports a capability (port.Level.String() in Go). */
 export type DawCapabilityLevel = 'unsupported' | 'not_yet_available' | 'experimental' | 'supported';
 
@@ -33,9 +39,10 @@ export type DawCapabilitySupport = {
 /** The most undo points one DawResult reports (dawport.MaxUndoSteps in Go). */
 export const DAW_RESULT_MAX_UNDO_STEPS = 12;
 
-/** The refusal codes a page branches on (dawport.CodeStale in Go). `stale`: the call named an item, track or finding
- * the DAW no longer has where the app read it, so read the project again. A later ADR adds a value. */
-export const DAW_REFUSAL_CODES = ['stale'] as const;
+/** The refusal codes a page branches on (dawport.CodeStale and CodeRecording in Go). `stale`: the call named an item, track or finding
+ * the DAW no longer has where the app read it, so read the project again. `recording`: the DAW is recording, so a play is final and the
+ * app stays quiet too. */
+export const DAW_REFUSAL_CODES = ['stale', 'recording'] as const;
 export type DawRefusalCode = (typeof DAW_REFUSAL_CODES)[number];
 
 /** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing: `refused` holds the

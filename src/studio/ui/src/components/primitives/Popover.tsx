@@ -1,7 +1,8 @@
-import { anotherPopoverTakesFocus, handFocusToPage } from './focusReturn';
+import { anotherPopoverTakesFocus, forgetPageTookFocus, handFocusToPage, pageTookFocusFrom } from './focusReturn';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
+import { clamp } from '../../clamp';
 
 // A layer above a dialog carries this attribute on its popup, so Dialog.tsx's Escape handler can tell that a key is
 // meant for the popover that is showing (device pickers, a settings panel) and not for the dialog it sits in - the
@@ -16,7 +17,7 @@ const POPUP_GUTTER = 16;
 const MIN_POPUP_ROOM = 120;
 /** How much of the window's bottom the bars fixed along it keep from a popup: all of them, unless that would leave the popup under `MIN_POPUP_ROOM` to read in. */
 export function popupBottomReserve(bars: number, windowHeight: number): number {
-  return Math.max(0, Math.min(bars, windowHeight - 2 * POPUP_GUTTER - MIN_POPUP_ROOM));
+  return clamp(bars, 0, windowHeight - 2 * POPUP_GUTTER - MIN_POPUP_ROOM);
 }
 /** The window's inner height, kept current: a popover open while the window is resized (or its bars change) is placed again for the new size. */
 export function useWindowHeight(): number {
@@ -92,6 +93,14 @@ export function Popover({
     }
 )) {
   const popup = useRef<HTMLDivElement>(null);
+  // Opened again while it was still leaving, it is the same popup: what a key did to its focus hand-back (`pageTookFocusFrom`) was for the exit before.
+  const opening = (next: boolean) => {
+    if (next) forgetPageTookFocus(popup.current);
+    onOpenChange?.(next);
+  };
+  useEffect(() => {
+    if (open) forgetPageTookFocus(popup.current);
+  }, [open]);
   const windowHeight = useWindowHeight();
   const at = useMemo(() => anchor && { getBoundingClientRect: () => anchor }, [anchor]);
   // With no trigger, Base UI hands focus back to the last control any popup remembered (the navigation button of a narrow window, #3823). So the
@@ -101,15 +110,15 @@ export function Popover({
   if (opened.open !== isOpen) setOpened({ open: isOpen, by: isOpen ? document.activeElement : opened.by });
   const backToOpener = () => (opened.by instanceof HTMLElement && opened.by.isConnected ? opened.by : true);
   // The bars fixed along the bottom of the page (the Booth's footer and its setup notice) count as the window's edge: a popup opened above them
-  // stops short of them and scrolls inside itself rather than covering Record and the timer (alignment audit XBO-8). Their height is the one the
-  // toasts keep clear of, `--toast-clear` on <html> (useToastClearance).
+  // stops short of them and scrolls inside itself rather than covering Record and the timer (alignment audit XBO-8). Their height, and the slot kept for a message under the page, is
+  // `--toast-clear` on <html> (useToastClearance).
   // In a window so short that the bars would leave the popup a strip of a few lines (320x300: 210 px of bars, 58 px left), the reserve is cut so the
   // popup keeps `MIN_POPUP_ROOM` to read in, and it may then lie over the top of the bars while it is open.
   const bars = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-clear')) || 0;
   const bottomBars = popupBottomReserve(bars, windowHeight);
   return (
     // Focus stays inside while it is open (Tab cycles, it never walks out to a page that would keep the popover up); the page behind stays clickable.
-    <BasePopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal="trap-focus">
+    <BasePopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={opening} modal="trap-focus">
       {trigger && <BasePopover.Trigger render={trigger} />}
       <BasePopover.Portal>
         {/* Measured on read-aloud-control-bar/03 and 04: 12 px from the trigger, 16 px padding, radius 8, at least 336 px wide. */}
@@ -135,6 +144,8 @@ export function Popover({
               // Another popover or menu that opened while this one was leaving has the focus, or is about to take it (its exit waits a frame). Giving focus back to this one's
               // trigger would take it from the new popup, which closes when focus leaves it (#3949). Base UI's own check for this is off while `finalFocus` is a function.
               if (anotherPopoverTakesFocus(popup.current, opened.by)) return false;
+              // A key that leaves Enter and Space to the page (a voice key, Ctrl+Alt+Space) came while this was leaving: the page has focus, and the trigger would take it back.
+              if (pageTookFocusFrom(popup.current)) return handFocusToPage();
               return toPage ? handFocusToPage() : backToOpener();
             }}
             aria-label={label}

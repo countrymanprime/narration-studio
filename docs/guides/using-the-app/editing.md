@@ -7,7 +7,9 @@ shows how it was heard, each line has its takes under it, and what you select is
 effect on. Open it from **Editing** in the sidebar's Edit group, from a linked chapter's **Open in Editing** in the
 [audio engine panel](navigation.md#linking-chapters-to-tracks), from a recording check finding's **Open in Editing** on
 [Proof](proof.md#one-chapter), or from **Manage takes in Editing** on a note in
-[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the chapter you were last on, or the first chapter with text when none is remembered.
+[Proof](proof.md#a-note-and-your-decision). Its address is `/editing/<chapter>`; `/editing` opens the chapter you were last on in
+this project ([switching project](navigation.md#the-header-and-the-footer) opens it on that project's own remembered chapter), or
+the first chapter with text when none is remembered.
 
 With no manuscript imported yet, the page says so and offers **Import manuscript**, which goes to
 [Production](production.md#importing-the-manuscript).
@@ -31,7 +33,7 @@ This page is a reference to everything Editing shows. To do one thing, start her
 
 The header sits inside the one bordered card that holds the script, so the title, the chapter step (the previous and
 next chapter buttons, Alt+↑ and Alt+↓, and the chapter list), a legend of the marks in the text with how many of each,
-the recogniser that heard the words (**Flagged by**, written out when the card is wide enough and always in the legend's name and hint), the timeline strip button (a timeline icon, on a window 1360 px
+the recogniser that heard the words (**Flagged by**, written out when the card is wide enough and always in the legend's name and hint), the **Check recordings** icon (off, with its reason, while the chapter has no audio or the DAW cannot check), the timeline strip button (a timeline icon, on a window 1360 px
 wide or more) and the button that opens the drawer are all in it. Where the header is too narrow for the whole legend, the kinds with nothing marked are the ones left out.
 While the chapters and the chapter's lines are being read, the header stays and the script is drawn as grey blocks; if the chapters cannot be read, the page says "This page could not be loaded" with the reason and **Retry**, and if one chapter cannot be read, the same appears under the header and the chapter stepper. Retry shows the grey blocks again while it reads, then the page or the reason again. When the host's answer is in a shape the app cannot read, the reason is the plain sentence "The app received data it could not read."; the technical text is behind **Details** on the card, with a copy button, and in the host log. A link to a chapter the list does not have shows the title and the same blocks with **Checking this link…** while the chapter list is read once more.
 
@@ -87,8 +89,8 @@ your keyboard settings ([Settings](settings.md)), so a key you rebound shows its
 Beside the clock, the **Output** group sets what you hear, not what is recorded. **Silence output** mutes the app's sound; it is not the
 **Mute** that silences the selected words in the recording. **Show volume and output device** opens a popover with the speed (0.75× to 2×, with the pitch of the voice kept), the volume and the output device: the system
 default, or one of this computer's outputs. A speed other than 1× is also written beside the buttons. The choices apply to the chapter and to a take you play on this page, and are kept for this
-computer, not for the project. A saved output that is not connected stays chosen with "(not connected)", the sound plays on the system default meanwhile, and **Check again** reads the list; a
-computer that names no outputs turns the choice off and says so. With REAPER connected and **Set the monitor level** on in [Settings](settings.md), the popover also has REAPER's monitor level,
+computer, not for the project. A saved output that is not connected stays chosen as "Not connected: <name>" ("Could not check: <name>" when the computer would not list its outputs; the state comes first so a long name cut off by a narrow window never hides it), the sound plays on the system default meanwhile, and **Check again** reads the list; opening the page with that output saved and unusable says so once in a message, and nothing else is said until you press **Check again**; an
+output the computer gives no name is listed as Output 1, Output 2 in the order the computer gives them, and a computer that will not list its outputs says so in a message when you press **Check again**, and leaves the system default. With REAPER connected and **Set the monitor level** on in [Settings](settings.md), the popover also has REAPER's monitor level,
 which sets REAPER's own output when REAPER plays and does not change the app's sound.
 
 ![Editing - the Output popover open over the bar: the speed, the volume, the output device and REAPER's monitor level](../../images/ui/editing-output.webp)
@@ -96,7 +98,7 @@ which sets REAPER's own output when REAPER plays and does not change the app's s
 The word playing is lit, and the text scrolls to keep it in sight until you scroll by hand; the next play scrolls it
 again. When you play the project in the DAW instead, the lit word follows the DAW's play position, as long as the DAW
 reports one and the app is not playing its own audio. When the DAW stops, its last word stays lit until you move the
-cursor.
+cursor, and the bar reads **Play** again: Space plays from the cursor, not from the lit word.
 
 A chapter has to be linked to a track (see [Linking chapters to tracks](navigation.md#linking-chapters-to-tracks)) for
 its words to carry the times they were heard at. A chapter with no audio to edit shows the script plain, with no word marked
@@ -109,9 +111,9 @@ so the page can read the new track. When the Booth has already read this chapter
 to its window, so a link made in REAPER or the audio engine panel shows without a reload. The editing check's own panel, opened from the audio engine panel for a chapter with no link, offers the same kind of track picker and refuses a track another chapter holds, naming that chapter. When the track is empty, or with the
 built-in recorder (which has no track to link), a note over the script says to record the chapter, with **Read again**.
 A chapter
-that was never checked has no heard words: the page shows its script plain, with a **Not transcribed yet** note and a
-**Check recordings** icon beside it that opens [Check recordings](production.md#checking-a-chapters-recording), the one recording
-check every page opens, with this chapter ticked. When the dialog closes the page reads the chapter again, so
+that was never checked has no heard words: the page shows its script plain, with a **Not transcribed yet** note. The
+**Check recordings** icon in the page's header, once the chapter has loaded, whether or not it was checked (off, with its reason, while the chapter has no audio), opens [Check recordings](production.md#checking-a-chapters-recording), the one recording
+check every page opens, with this chapter ticked: run it again after a new take or a pickup. When the dialog closes the page reads the chapter again (and draws its waveform again), so
 what the check found shows without a reload. Opening Editing never starts a check.
 
 A chapter you recorded since its last check may be checked in the background, whatever page is open
@@ -205,7 +207,7 @@ is a hairline. A chapter recorded quietly draws as tall as one that was normalis
 click or plosive does not make the rest small. Each bar is two layers, as in REAPER: a faint bar for the peak (the highest and lowest sample in each 20 ms) and a solid core inside it for the RMS (the average loudness of that 20 ms), on the same scale. The core is always shorter than the peak, and it shows how loud a word is as against how sharp its loudest sample is.
 While the chapter plays, the bars already played are in the accent colour and the rest grey, and a swell travels with the playhead, like a
 stadium wave: the bars just ahead of it rise, the ones under it stand up to half again their own height and the ones behind settle back, so
-the shape of the audio stays the same under it. While the waveform is still being read, a low row of grey bars stands in its place with a
+the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. While the waveform is still being read, a low row of grey bars stands in its place with a
 swell crossing it from left to right about every second and a half. With **Motion** set to reduce in Settings (or Windows asking for
 it), nothing moves.
 
@@ -470,9 +472,10 @@ With REAPER linked and open on this book's project, the page and REAPER's transp
 - Clicking a word, or moving the cursor to it, puts REAPER's edit cursor at that word. Moving REAPER's edit cursor puts the page's cursor on the word there.
 - **Play** (Space) starts REAPER from the cursor and the app stays silent: the sound comes through REAPER's output and level. The lit word and the waveform follow REAPER's play head, about four times a second. **Stop** stops both.
 - Pressing Play or Stop in REAPER lights the word it is on, or stops the page, the same way.
+- One sound at a time: playing from a word stops a take that plays under a line (in REAPER, being asked, or in the app), and playing a take stops the script. A held Enter on a take's Play button presses it once, not with every key repeat.
 - A word with no place in the project (the audio before a trim, a stretch after a cut, a gap between paragraphs) moves nothing, and REAPER's cursor on such a place moves nothing on the page.
 
-While REAPER can play, the page plays the chapter through REAPER and never through the computer's output, so what you hear has REAPER's FX and level. The same holds for a take under a line and for the Voice sample dialog's **Play range**. If REAPER cannot play now (it is not connected, it has another project open, the switch is off, the word is not in its project, or it refuses), the app plays the same words itself and a message says why, for example "REAPER is not answering. Played in the app instead." While REAPER is recording nothing plays, so the room stays quiet. Until REAPER first answers, Play waits and says it is checking. If REAPER stops answering while it plays for the page, playback stops and says so. With the built-in recorder, or Audacity, the app plays the audio itself, with no message.
+While REAPER can play, the page plays the chapter through REAPER and never through the computer's output, so what you hear has REAPER's FX and level. The same holds for a take under a line and for the Voice sample dialog's **Play range**. If REAPER cannot play now (it is not connected, it has another project open, the switch is off, the word is not in its project, or it refuses), the app plays the same words itself and a message says why, for example "REAPER is not answering. Played in the app instead." While REAPER is recording nothing plays, so the room stays quiet. Playing from a word, or a take under a line, never waits on a check: it asks REAPER at once. A take that REAPER has not answered after 3 seconds plays in the app, with a message that REAPER did not answer. Playing from a word stops and says REAPER could not be followed, with **Retry**, when REAPER goes quiet for 3 seconds while the page follows it (10 seconds when the page is not yet following it, because a slow REAPER may still start the play). If REAPER answers after the app took over, the app stops REAPER's play so the two do not sound together. The same holds when a newer press is refused, or when its word has no place in REAPER's project: REAPER's older play is stopped before the app plays. While a Play is still waiting for REAPER's answer, a Stop pressed in REAPER at that moment ends the play about half a second after the answer (if the answer takes 3 seconds or more, the page says REAPER stopped answering), and a Play pressed in REAPER within 2 seconds after the app stopped a late answer, or within 10 seconds after a Stop while a Play was still waiting for REAPER, is not followed. After the app has given up a Play that REAPER never answered (REAPER stopped answering), a Play pressed in REAPER is not shown for about 20 seconds. A play that did nothing says why, with **Retry**. If REAPER stops answering while it plays for the page, playback stops and says so. With the built-in recorder, or Audacity, the app plays the audio itself, with no message.
 
 ## When the DAW is not connected
 

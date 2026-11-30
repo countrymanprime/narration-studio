@@ -17,10 +17,12 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import { AddPickup } from './AddPickup';
-import { clock, groupByChapter, reasonSentence, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
+import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
+import { reasonSentence } from '../../../api/errorMessage';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
+import { clamp } from '../../../clamp';
 
 /** What a removal gives back to undo it: the page's journal entry. */
 export type RemoveUndo = () => Promise<{ ok: true } | { ok: false; refusal: { reason: string } }>;
@@ -65,6 +67,8 @@ const NARROW_SPAN_ROW = '@max-[46rem]:col-span-full @max-[46rem]:block @max-[46r
 /** The page's player for the original recording around a line: the line playing now, play or stop, and why a line cannot be heard. */
 export type OriginalPlayer = {
   playingId: string | null;
+  /** The line whose play the DAW has not answered yet: its button is busy. */
+  pendingId?: string | null;
   play: (pickup: PickupItem) => void;
   unavailable: (pickup: PickupItem) => string | undefined;
 };
@@ -205,7 +209,8 @@ export function PickupsTable({
         await onSetDone(id, done);
         changed = true;
       });
-      if (changed && pickup) overlay.announce(done ? `${clock(pickup.time)} marked recorded. It leaves the session.` : `${clock(pickup.time)} is open again.`);
+      if (changed && pickup)
+        overlay.announce(done ? `${pickupTime(pickup.time)} marked recorded. It leaves the session.` : `${pickupTime(pickup.time)} is open again.`);
     });
   /* A double click on Remove is one removal: its second click (`detail` 2) lands on the line that moved up into the first one's place, so
      it is ignored, and so is any removal while another is being answered. */
@@ -230,7 +235,7 @@ export function PickupsTable({
         removed = true;
       });
       if (!removed) return;
-      if (undo) overlay.toastUndo(`Removed ${clock(pickup.time)} from pickups.`, undo.undo, { entry: undo.entry });
+      if (undo) overlay.toastUndo(`Removed ${pickupTime(pickup.time)} from pickups.`, undo.undo, { entry: undo.entry });
       else {
         /* Removals in a row are one message that counts them, so the no-Undo sentence is said once, not on a stack of toasts (R3PK-2, XPK-11). */
         const now = Date.now();
@@ -238,7 +243,7 @@ export function PickupsTable({
         removedRun.current = { count: run, at: now };
         overlay.toast(
           run === 1
-            ? `Removed ${clock(pickup.time)} from pickups. A line from a check or a note stays off the list, so there is no Undo.`
+            ? `Removed ${pickupTime(pickup.time)} from pickups. A line from a check or a note stays off the list, so there is no Undo.`
             : `Removed ${run} lines from pickups. A line from a check or a note stays off the list, so there is no Undo.`,
           { topic: REMOVED_TOPIC },
         );
@@ -262,7 +267,7 @@ export function PickupsTable({
         done = true;
       });
       if (!done) return;
-      const text = `${clock(pickup.time)} is fine as read: its note on Proof is cleared and it is off the list.`;
+      const text = `${pickupTime(pickup.time)} is fine as read: its note on Proof is cleared and it is off the list.`;
       if (answer) overlay.toastUndo(text, answer.undo, { entry: answer.entry });
       else overlay.toast(text);
       region.current?.focus();
@@ -290,7 +295,7 @@ export function PickupsTable({
     const at = rows.indexOf(event.currentTarget);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const next = rows[Math.max(0, Math.min(rows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
+      const next = rows[clamp(at + (event.key === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)];
       setSelected(next.getAttribute(PICKUP_ROW));
       next.focus();
     } else if (event.key === ' ') {
@@ -427,12 +432,12 @@ export function PickupsTable({
                         <TableCell valign="top" className={CELL_TOP}>
                           <span className={LINE_BOX}>
                             <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} onChange={(checked) => setIncluded(pickup.id, checked)}>
-                              <span className="sr-only">Include {clock(pickup.time)} in the session</span>
+                              <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
                             </Checkbox>
                           </span>
                         </TableCell>
                         <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
-                          {clock(pickup.time)}
+                          {pickupTime(pickup.time)}
                         </TableCell>
                         <TableCell valign="top" className={CELL_TOP}>
                           <span className={`${LINE_BOX} whitespace-nowrap`}>
@@ -462,6 +467,7 @@ export function PickupsTable({
                             <IconButton
                               action={original?.playingId === pickup.id ? 'stop' : 'play'}
                               label={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
+                              pending={original?.pendingId === pickup.id}
                               disabledReason={original ? original.unavailable(pickup) : PLAY_OFF}
                               aria-describedby={(original ? original.unavailable(pickup) : PLAY_OFF) ? `${playOffId}-${pickup.id}` : undefined}
                               onClick={() => original?.play(pickup)}
@@ -473,7 +479,7 @@ export function PickupsTable({
                             )}
                             <IconButton action="openInBooth" label="Open in Booth at this line" onClick={() => onOpenInBooth([pickup])} />
                             {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
-                            <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} />
+                            <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
                             <IconButton
                               action={pickup.done ? 'markedDone' : 'markDone'}
                               label={pickup.done ? 'Mark open again' : 'Mark recorded'}
@@ -540,7 +546,7 @@ function ShowWhere({
   return (
     <TableRow data={{ 'data-show-where': pickup.id }} className={NARROW_SPAN_ROW}>
       <TableCell colSpan={7} className="bg-[var(--surface-2)]">
-        <section aria-label={`Where ${clock(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
+        <section aria-label={`Where ${pickupTime(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
           {where?.(pickup)}
           <div className="flex flex-wrap items-center gap-2">
             {canFine && (

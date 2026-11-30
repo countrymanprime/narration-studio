@@ -5,49 +5,21 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
-import type { ProductionMilestone, ProductionOverview } from '../../api/contracts/production';
+import type { ProductionMilestone } from '../../api/contracts/production';
 import { createMockApi } from '../../api/mockApi';
 import type { ProductionSeed } from '../../api/productionMock';
 import { OverlayHost } from '../../overlay/OverlayHost';
 import { overlay } from '../../overlay/overlayService';
 import { createJournal, type Journal } from '../../studio/journal/createJournal';
 import type { NarrationApi } from '../../types';
-import { WPH } from './estimates';
 import { SchedulePage } from './SchedulePage';
+import { chapterList, reasonOf, slotText } from './scheduleKit.test';
+import { chaptersOf } from '../../api/chaptersOf';
 
 const TODAY = new Date(2026, 9, 1);
 const REC: ProductionMilestone = { name: 'All chapters recorded', dueDate: '2026-10-06', measure: 'rec' };
 const CUSTOM_DONE: ProductionMilestone = { name: 'Contract signed', dueDate: '2026-09-20', done: true };
 const CUSTOM: ProductionMilestone = { name: 'Retail sample', dueDate: '2026-10-12', note: 'Proofer wants the sample first' };
-
-const overview = (statuses: ChapterStatus[]): ProductionOverview => ({
-  chapters: statuses.map((status, i) => ({
-    id: `c${i + 1}`,
-    title: `Chapter ${i + 1}`,
-    contentKind: 'narration',
-    status,
-    wordCount: WPH,
-    recordedSeconds: null,
-    hoursLogged: 0,
-    pfh: null,
-    readiness: null,
-  })),
-  totals: {
-    chapters: statuses.length,
-    finalizedChapters: 0,
-    wordCount: statuses.length * WPH,
-    recordedSeconds: 0,
-    measuredChapters: 0,
-    hoursLogged: 0,
-    hoursByStage: {},
-    bookPfh: null,
-    contractedAmount: null,
-    effectiveRate: null,
-  },
-  deadline: null,
-  running: null,
-  nextUp: [],
-});
 
 let journal: Journal;
 let api: NarrationApi;
@@ -58,14 +30,22 @@ afterEach(() => {
   cleanup();
   // Layers the overlay singleton still holds belong to the test that opened them.
   act(() => overlay.getSnapshot().dialogs.forEach((entry) => ('close' in entry ? entry.close() : entry.answer(false))));
+  // So do the toasts: one left up would be on screen, with its Undo, in the next test (#4103).
+  act(() => overlay.getSnapshot().toasts.forEach((message) => overlay.dismissToast(message.id)));
 });
 
-type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string };
+type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string; credits?: boolean };
 
-async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09' }: Setup = {}) {
+async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09', credits = false }: Setup = {}) {
   api = createMockApi(
     {
-      productionOverview: async () => overview(statuses),
+      manuscriptChapters: async () => {
+        const list = chapterList(statuses);
+        if (!credits) return chaptersOf(list);
+        // The opening and closing credits are chapters of the list like any other (owner rule), here not started.
+        const credit = (id: string, index: number) => ({ ...list[0]!, id, title: id, index, status: 'not_started' as const, isCredits: true as const });
+        return chaptersOf([credit('credits-opening', 0), ...list, credit('credits-closing', list.length + 1)]);
+      },
       deliveryProfiles: async () => ({
         profiles: [],
         globalDefault: { id: 'acx' },
@@ -114,6 +94,14 @@ describe('the verdict for each deadline', () => {
 
   it('reads Finished when every chapter is delivered, whatever the date', async () => {
     expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+  });
+
+  it('counts the credits as narration: delivered chapters with the credits not started are not Finished', async () => {
+    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+    cleanup();
+    await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true });
+    await screen.findByText(/Due Sep 28/);
+    await waitFor(() => expect(document.querySelector('[data-verdict]')?.textContent ?? '').toMatch(/Behind/));
   });
 
   it('says there is no due date when none is set', async () => {
@@ -231,7 +219,7 @@ describe('the milestone dialog', () => {
     expect((d.getByLabelText('Name') as HTMLInputElement).value).toBe('All chapters recorded');
     fireEvent.change(d.getByLabelText('Name'), { target: { value: '  ' } });
     fireEvent.click(d.getByRole('button', { name: 'Save' }));
-    expect((await d.findByRole('alert')).textContent).toContain('Give the milestone a name.');
+    expect(await slotText()).toContain('Give the milestone a name.');
     expect((await stored())[0].name).toBe('All chapters recorded');
     fireEvent.change(d.getByLabelText('Name'), { target: { value: 'Everything recorded' } });
     fireEvent.change(d.getByLabelText('Due'), { target: { value: '2026-10-09' } });
@@ -252,13 +240,14 @@ describe('the milestone dialog', () => {
     expect(await entries()).toEqual(['Edit milestone']);
   });
 
-  it('clamps the chapter count to the book, and Cancel changes nothing', async () => {
+  it('refuses a chapter count above the book, and Cancel changes nothing', async () => {
     await mount();
     let d = await open('All chapters recorded');
     await userEvent.selectOptions(d.getByRole('combobox', { name: 'What the milestone measures' }), 'chN');
     fireEvent.change(d.getByLabelText('How many chapters'), { target: { value: '99' } });
-    fireEvent.blur(d.getByLabelText('How many chapters'));
-    expect((d.getByLabelText('How many chapters') as HTMLInputElement).value).toBe('2');
+    fireEvent.click(d.getByRole('button', { name: 'Save' }));
+    expect((await reasonOf(d)).textContent).toBe('The book has 2 chapters. Write a whole number from 1 to 2.');
+    fireEvent.change(d.getByLabelText('How many chapters'), { target: { value: '2' } });
     fireEvent.click(d.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect((await stored())[0].measure).toBe('ch2');
@@ -276,7 +265,7 @@ describe('the milestone dialog', () => {
     await screen.findByText('Retail sample');
     fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Add milestone' }));
-    expect((await within(dialog()).findByRole('alert')).textContent).toContain('Give the milestone a name.');
+    expect(await slotText()).toContain('Give the milestone a name.');
     fireEvent.change(within(dialog()).getByLabelText('Name'), { target: { value: 'Second sample' } });
     fireEvent.change(within(dialog()).getByLabelText('Due'), { target: { value: '2026-10-02' } });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Add milestone' }));
@@ -296,6 +285,27 @@ describe('the milestone dialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(async () => expect((await stored()).map((m) => m.name)).toContain('Retail sample'));
     await screen.findByText('Retail sample');
+  });
+
+  it('names a right-to-left milestone isolated in the entry and in the Undo toast (#4129)', async () => {
+    // An Arabic name, written with escapes so no right-to-left character sits in the source.
+    const name = '\u0645\u0631\u062D\u0644\u0629';
+    await mount({ seed: { milestones: [REC, { name, dueDate: '2026-10-12' }] } });
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: `Remove ${name}` }));
+    await waitFor(async () => expect(await entries()).toEqual([`Remove \u2068${name}\u2069`]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect((await stored()).map((m) => m.name)).toContain(name));
+  });
+
+  it('names a right-to-left milestone isolated in Mark done and Mark open again (#4129)', async () => {
+    // An Arabic name, written with escapes so no right-to-left character sits in the source.
+    const name = '\u0645\u0631\u062D\u0644\u0629';
+    await mount({ seed: { milestones: [REC, { name, dueDate: '2026-10-12' }] } });
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: `Mark ${name} complete` }));
+    await waitFor(async () => expect(await entries()).toEqual([`Mark \u2068${name}\u2069 done`]));
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: `Mark ${name} complete` }));
+    // The newest entry is first.
+    await waitFor(async () => expect(await entries()).toEqual([`Mark \u2068${name}\u2069 open again`, `Mark \u2068${name}\u2069 done`]));
   });
 
   it('gives focus to the milestone that came back after Undo, instead of dropping it on the page', async () => {

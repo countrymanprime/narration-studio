@@ -1,6 +1,6 @@
 // The mock host (mockApi.ts): the system bindings.
 import { parseWire } from '../wire/parseWire';
-import { chaptersSchema } from '../schemas/manuscript';
+import { chapterListSchema } from '../schemas/manuscript';
 import { productionOverviewSchema } from '../schemas/production';
 import { guideEntitiesSchema } from '../schemas/storyBible';
 import { bootstrapSchema } from '../schemas/system';
@@ -11,6 +11,7 @@ import type { AssetInstallState } from '../contracts/assets';
 import { mockDictionaryLookup } from '../dictionaryMock';
 import { type MockApiSeed, type MockState, wireContext } from './state';
 import type { ProjectMock } from './project';
+import { clamp } from '../../clamp';
 
 const MOCK_AUDIO_SECONDS = 600;
 let mockAudioUrl: string | undefined;
@@ -53,7 +54,12 @@ function invalidPayloadOverrides(which: 'bootstrap' | 'manuscript' | 'storybible
       return { bootstrap: async () => parseWire(bootstrapSchema, { ...(await base.bootstrap()), projectName: null }, wireContext('Bootstrap')) };
     case 'manuscript':
       return {
-        manuscriptChapters: async () => parseWire(chaptersSchema, [{ id: 'c-0001', title: 'Chapter One', index: 'first' }], wireContext('ManuscriptChapters')),
+        manuscriptChapters: async () =>
+          parseWire(
+            chapterListSchema,
+            { project: (await base.bootstrap()).projectFolder, chapters: [{ id: 'c-0001', title: 'Chapter One', index: 'first' }] },
+            wireContext('ManuscriptChapters'),
+          ),
       };
     case 'production':
       return { productionOverview: async () => parseWire(productionOverviewSchema, { chapters: 'none' }, wireContext('ProductionOverview')) };
@@ -158,7 +164,7 @@ export function createSystemMock(
     // sees the exact values the UI's own hook computes.
     windowZoom: async () => ({ level: zoom }),
     windowSetZoom: async (factor) => {
-      zoom = Math.min(2, Math.max(1, factor));
+      zoom = clamp(factor, 1, 2);
       return { level: zoom };
     },
     // The mock has no disk to persist to: it only proves the UI

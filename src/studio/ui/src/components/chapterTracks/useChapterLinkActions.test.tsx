@@ -6,6 +6,8 @@ import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { TrackMapping } from '../../types';
 import { displacedSentence, keptTitle, useChapterLinkActions } from './useChapterLinkActions';
+import { chaptersOf } from '../../api/chaptersOf';
+import { textDirection } from '../../visibleText';
 
 const mapping = (chapterId: string, chapterTitle: string): TrackMapping => ({ trackGuid: 'T', chapterId, chapterTitle, confirmedAt: '' });
 const setAnswer = (displaced: TrackMapping | null) => ({ documentId: 'd', link: mapping('c1', 'One'), displaced, mappings: [mapping('c1', 'One')] });
@@ -21,6 +23,20 @@ describe('displacedSentence', () => {
     expect(displacedSentence(mapping('c2', 'Two'), () => 'Chapter 2')).toBe('Chapter 2 was linked to that track and is now not linked.');
     expect(displacedSentence(mapping('c2', ' Kept '), () => undefined)).toBe('Kept was linked to that track and is now not linked.');
     expect(displacedSentence(mapping('c2', '  '))).toBe('A chapter no longer in the manuscript was linked to that track and is now not linked.');
+  });
+});
+
+describe('displacedSentence with a long right-to-left name (#4113)', () => {
+  // 78 Arabic letters, more than the Latin letters of the sentence around them.
+  const AR = '\u0627\u0644\u0641'.repeat(26);
+  const isolated = `${'\u2068'}${AR}${'\u2069'}`;
+  it.each([
+    ['the manuscript name', () => displacedSentence(mapping('c2', 'Two'), () => AR)],
+    ['the stored title', () => displacedSentence(mapping('c2', AR))],
+  ])('isolates %s and reads left to right', (_label, make) => {
+    const text = make();
+    expect(text).toBe(`${isolated} was linked to that track and is now not linked.`);
+    expect(textDirection(text)).toBe('ltr');
   });
 });
 
@@ -49,7 +65,10 @@ describe('useChapterLinkActions', () => {
   });
   it('names the displaced chapter as the manuscript names it now, and keeps the kept title when the manuscript cannot be read', async () => {
     const chapters = [{ id: 'c2', title: 'Two', subtitle: 'The Pool' }];
-    const named = actionsWith({ chapterTrackSet: async () => setAnswer(mapping('c2', 'Old title')), manuscriptChapters: async () => chapters as never });
+    const named = actionsWith({
+      chapterTrackSet: async () => setAnswer(mapping('c2', 'Old title')),
+      manuscriptChapters: async () => chaptersOf(chapters as never),
+    });
     expect((await named.set('c1', 'T')).displacedNotice).toContain('Two');
     expect((await named.set('c1', 'T')).displacedNotice).not.toContain('Old title');
     const unread = actionsWith({

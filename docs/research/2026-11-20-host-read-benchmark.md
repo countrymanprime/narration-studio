@@ -131,6 +131,29 @@ Measured at `4c362abbb`, the head of PR #3986 after its review fixes (the first 
 
 What goes at 10,000 is mostly the size caps (80 MB of blobs of each kind against caps of 8 and 64 MB) and the entries past 24 hours and 7 days. A real cache holds far fewer, larger entries (a peaks entry is about 0.9 MB an hour of audio, a take evidence entry about 0.45 KB), so the first pass of a real project is the 100 to 1,000 row at most. The pass asks to stop every 256 entries while it reads and before each removal, so a check starting waits for at most 256 header reads (not timed on their own).
 
+### The previews, the Transcript Compare files and the shared prune helper (#3816)
+
+`node scripts/dev/host-read-bench.mjs retention <book> --files N` adds N TTS previews (64 KB each, none used in the last ten minutes) and N Transcript Compare runs (a diff of 4 KB and two text files of 4 KB, run i being 25+i hours old: past the day a run is left alone) to the copy and runs the two folder steps twice each. The previews are held to 64 MB (1,024 files of 64 KB), the runs to the newest 20 and 7 days. Two runs each, 44 chapter book, milliseconds; files and MB are the whole folder.
+
+| N | Previews: first pass, ms | Files | MB | Removed | Compare runs: first pass, ms | Files | MB | Removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 0, 0 | 10 → 10 | 0.66 → 0.66 | 0 | 0, 0 | 30 → 30 | 0.12 → 0.12 | 0 |
+| 100 | 0, 1 | 100 → 100 | 6.55 → 6.55 | 0 | 6, 9 | 300 → 60 | 1.23 → 0.25 | 240 |
+| 1,000 | 3, 6 | 1,000 → 1,000 | 65.54 → 65.54 | 0 | 63, 62 | 3,000 → 60 | 12.29 → 0.25 | 2,940 |
+| 10,000 | 299, 279 | 10,000 → 1,024 | 655.36 → 67.11 | 8,976 | 735, 720 | 30,000 → 60 | 122.88 → 0.25 | 29,940 |
+
+The second pass takes 0 to 5 ms for the previews and 0 to 1 ms for the runs at every size. Under 20 runs and under 64 MiB (67.11 MB; the table's MB are decimal) nothing is removed (the 10, 100 and 1,000 preview rows: 1,000 previews of 64 KB are 65.54 MB, 1,024 fit the cap). A real project holds a few dozen previews and as many runs as the narrator has compared: the 10 and 100 rows.
+
+`runlog.Begin` prunes `logs/runs` as every run starts, and now does it with the same helper (`persist.PruneFolder`) in place of its own loop. Cost of one `Begin` with N files in `logs/runs`, `main` against this change, 5 runs of 200 calls each (a folder held at its 20-file cap, the steady state), and the first `Begin` over N stale files (5 runs of one call each); every file is past the hour a written file is left alone, so both versions prune to 20; microseconds and milliseconds:
+
+| Folder | `main` | This change |
+| --- | --- | --- |
+| 20 files, steady state, µs | 31 to 48 | 43 to 51 |
+| 200 stale files, first `Begin`, ms | 1.0 to 1.7 | 2.0 to 2.7 |
+| 2,000 stale files, first `Begin`, ms | 10.3 to 16.6 | 25.7 to 35.0 |
+
+The helper costs about 5 to 12 µs more per run start at the cap, and about twice the old loop for the one-time prune of a folder far over it (it removes through an `os.Root`, with a look at each file before it goes). The benchmark is committed: `go -C src/studio/desktop test ./internal/runlog -run xxx -bench BenchmarkBegin -benchtime=200x -count=5` (`-benchtime=1x` for the first `Begin`). After that prune the folder is held at 20 files (a file written in the last hour is never removed, so a burst of more than 20 runs within an hour keeps them until the hour has passed), so the one-time cost is paid on the first run after the upgrade.
+
 ## The real app
 
 Seconds after the launch command, per launch.
@@ -218,6 +241,47 @@ Host calls and answer size (calls / KB, `--runs 3`) of the Production page befor
 
 The saved call is one `ManuscriptChapters` read, whose warm cost on the real host is in the [host read table](#host-reads): 9.5 ms at 1 h, 653 ms at 17 h, 1,514 ms at 40 h and 2,257 ms at 300 chapters. The mock answers from memory, so its milliseconds say nothing about that; the calls and KB do.
 
+Booth and Editing then took the same list (the Editor, the Booth and the Production pipeline through `useReadChapters`; #3994 and #3934 revived on the project record of #3998). Calls / KB on the same rig, built from `main` at 00a3bfc and from the branch, `--runs 5`, run one after the other (the first three-run table had both builds running at once). Nodes are 3,983 (Booth) and 4,098 (Editing) before and after.
+
+| Booth | 1 h | 5 h | 17 h | 40 h |
+| --- | --- | --- | --- | --- |
+| Cold, before | 63 / 145 | 63 / 155 | 63 / 178 | 64 / 221 |
+| Cold, after | 63 / 145 | 63 / 155 | 63 / 178 | 64 / 221 |
+| Warm, before | 52 / 107 | 53 / 112 | 53 / 122 | 53 / 140 |
+| Warm, after | 52 / 106 | 52 / 109 | 51 / 113 | 51 / 123 |
+
+| Editing | 1 h | 5 h | 17 h | 40 h |
+| --- | --- | --- | --- | --- |
+| Cold, before | 56 / 260 | 56 / 271 | 56 / 293 | 56 / 337 |
+| Cold, after | 56 / 260 | 56 / 271 | 56 / 293 | 56 / 337 |
+| Warm, before | 41 / 212 | 41 / 217 | 42 / 342 | 42 / 360 |
+| Warm, after | 40 / 211 | 41 / 328 | 41 / 333 | 41 / 342 |
+
+A cold start reads the list once either way. A warm visit makes one fewer call at 17 and 40 h (Booth 53 to 51, Editing 42 to 41). The Editing warm KB cells jump between about 217 and 330 in both builds: a store refresh of the list (an event or a focus, 100 to 150 KB at 17 to 40 h) lands inside the quiet window in some runs and not in others, so the KB of those cells says nothing about the change. The Production pipeline already read the store (#3910); its calls are unchanged (34 warm at every size), and what changed is that its own copy of the read (the generation and refresh-key bookkeeping around `ensure`/`load`) is one call of the shared hook. The goal of these moves is one list for every page, not the call count; the count is reported so a regression would show.
+Production's rows, header, pace and Next up then took their chapters from the shared list too (#4058; the host's overview supplies only the per-chapter numbers), and the target popover took its chapters from it. Calls / KB for 1, 5, 17 and 40 h, `--runs 5`, current `main` against this head, run one after the other:
+
+| Production | Calls | KB at 1, 5, 17, 40 h |
+| --- | --- | --- |
+| Cold, `main` | 52 | 122, 164, 254, 423 |
+| Cold, this head | 52 | 122, 164, 254, 423 |
+| Warm, `main` | 34 | 63, 96, 168, 303 |
+| Warm, this head | 34 | 63, 96, 168, 303 |
+
+Nodes are unchanged, and the call sets of a cold start are the same names and counts in both builds (`?mockCallLog=1`, 17 h). A first version of the change read the list once more on a cold start (53 calls, 441 KB at 40 h): the page's reader started the read before App's `load` of the same list, and `load` does not join a read in flight. App now asks for the list with `ensure`, which joins it. This was done for consistency, not speed: the page has one source of chapter names, order and statuses, so a rename or a failed list read shows on Production as on every other page.
+
+The other readers then moved (Script, Story Bible, Proof, Pickups, Master & QC, Settings, with the rail's Master & QC badge, the Companion and the dialogs). Calls / KB, `--runs 5`, `main` at 00a3bfc against the head of that change, one build after the other; 1, 5, 17 and 40 hours. Nodes are unchanged on every page.
+
+| Page | Cold, before | Cold, after | Warm, before | Warm, after |
+| --- | --- | --- | --- | --- |
+| Script | 36 / 173, 183, 207, 253 | 35 / 171, 180, 199, 235 | 22 / 124, 130, 141, 162 | 21 / 123, 126, 132, 144 |
+| Story Bible | 35 / 90, 100, 123, 166 | 34 / 88, 96, 114, 148 | 21 / 41, 46, 56, 74 | 19 / 39, 39, 39, 39 |
+| Proof | 41 / 129, 140, 163, 206 | 40 / 129, 137, 155, 189 | 23 / 77, 82, 92, 110 | 21 / 75, 75, 75, 75 |
+| Pickups | 30 / 76, 87, 109, 153 | 29 / 75, 83, 101, 135 | 12 / 22, 27, 36, 55 | 10 / 19, 19, 19, 19 |
+| Master & QC | 29 / 89, 100, 123, 166 | 28 / 88, 96, 114, 148 | 15 / 41, 46, 56, 74 | 13 / 39, 39, 39, 39 |
+| Settings | 47 / 104, 118, 152, 217 | 47 / 104, 118, 152, 217 | 33 / 56, 64, 86, 126 | 32 / 55, 61, 77, 108 |
+
+(Calls are the same at every size; the four KB figures are 1, 5, 17 and 40 h.) A cold start makes one call fewer on five pages and a warm visit one or two fewer: the pages no longer read the list the store already holds, so after the first read their warm KB no longer grows with the book (Pickups 55 KB at 40 h before, 19 after; Proof 110 to 75). Settings' cold start is unchanged (47 calls); why was not traced. The real-host cost of each saved read is the `ManuscriptChapters` row of the [host read table](#host-reads) (653 ms at 17 h, 1,514 ms at 40 h).
+
 ## The track list: a 5 s poll against REAPER's change event
 
 [#3880](https://github.com/countrymanprime/narration-studio/issues/3880), slice 1. Before it, every page that shows the project's tracks (`useLiveTracks`, behind the engine panel, Link chapters, Editing, Proof, Pickups and the Booth's voices) read `TracksLive`, `ChapterTrackLinks` and `VoiceTracksGet` every 5 s while the window was visible. With a revision from REAPER's heartbeat it reads on `daw_tracks_changed`, on focus and on Refresh, and every 30 s for a save in REAPER, which sends no event. Same rig and method as [above](#host-reads): `host-read-bench.mjs seed` then `reads --runs 3` (three processes, medians), here with `--tracks N` for the extra empty tracks. The three reads' warm medians are one tick; the poll is 12 ticks a minute, the event idle 2 (the 30 s read), a change 1.
@@ -253,6 +317,17 @@ The saved call is one `ManuscriptChapters` read, whose warm cost on the real hos
 - `ReadAloudReaperState` is the cost that grows (60 ms at 300 chapters, with no DAW: it reads the chapter's link and the manuscript); with a live REAPER it also reads the track state through the bridge, which this rig cannot time.
 - A track armed or disarmed in REAPER has no event that is known to carry it (the recorded runs say arming through the bridge leaves REAPER's change counter alone; a narrator's click on the arm button is not recorded: [recording and undo](reaper-recording-undo-2026-10-23.md), [arms and monitors](2026-11-16-booth-arms-and-monitors.md)), so the 60 s timer, focus and a press are how the Booth learns of it while idle; the script's `record_start` refuses a wrong arming whatever the page showed. A take started in the DAW is heard from the transport at once, as before.
 
+## The REAPER start wait: one read a second against the host's event
+
+[#3880](https://github.com/countrymanprime/narration-studio/issues/3880), slice 3. After Start REAPER the dialog read `DawCapabilities` every second for up to 10 s until the bridge answered. The host already announces the picture (`daw_capabilities_changed`, from its own tick), so the dialog now listens from before the launcher runs, reads once when the launcher returns (a REAPER already open can answer during the launch, and an unchanged picture is not announced again), then waits for the event, reading once more at the 10 s deadline in case the event was lost. The cost of the read is the `DawCapabilities` row already on the rig ([above](#the-booths-idle-read-every-15-s-against-once-a-minute)): 0.1 ms warm at every book size (3, 44, 300 chapters, 2,003 tracks), 8.8 KB across the four reads of a tick, so the saving is a count, not a size.
+
+| Case | Reads before | Reads after |
+| --- | --- | --- |
+| REAPER answers within 10 s | up to 10 (one every second until it answers) | 1 (after the launcher), then the event |
+| REAPER never answers | 10 | 2 (after the launcher, at the deadline) |
+
+Not measured: the time a live REAPER takes to answer, and a live bridge round trip (the rig has no DAW). The counts are arithmetic from the code, covered by `connection.test.tsx` (`hands each read to the page until it answers` asserts no read between events; `takes the answer of its one read at the end`; `hears the DAW answer while the launcher is still running`; Playwright `reaper-start-wait.spec.ts`).
+
 ## The Booth's follow on open: asked every 2 s against once
 
 [#3880](https://github.com/countrymanprime/narration-studio/issues/3880), slice 3. A Booth opened with no chapter in the address asks the DAW where the narrator is (`DawPlace`) and opens on that chapter. While the DAW had not answered it asked again every 2 s for 20 s (up to 10 asks); it now asks once and again when the DAW says it is reachable (its capabilities event, which the app's session also sends on a focus or a Check again), for the same 20 s, one ask at a time, and, only while a DAW that says it is reachable still refuses (REAPER loading its project: no event says it is ready), again after 2 s and then 10 s (a third retry is pulled in to just before the 20 s end, so at most 4 asks in all). Same rig and method (`reads --runs 3`, medians): `DawPlace` joins its list.
@@ -266,6 +341,108 @@ The saved call is one `ManuscriptChapters` read, whose warm cost on the real hos
 - With no DAW the host answers at once that it is not running, so the host's cost is the same at every size and too small to show here: the saving is the count of asks (9 fewer in the 20 s a DAW takes to connect), each of which is a request through the bridge to REAPER when one is running. A DAW that connects at second 7 is followed within a tick of its event, where the timer found it up to 2 s later.
 - **Not measured:** the round trip to a live REAPER (what an ask costs there), which this rig cannot time.
 
+## The Proof comparison's "may have changed" check: every 30 s against the edit event
+
+[#3880](https://github.com/countrymanprime/narration-studio/issues/3880), slice 3. While a comparison's results were shown, `CompareRun` asked the host for REAPER's edit counter (`ProjectStateCheck`) every 30 s and compared it with the count the comparison started from. The host already announces every change of that counter (`daw_project_edited`), so the results now ask once when they open, hear each edit from the event (compared at once with `ProjectStateChangedSince`, a pure comparison that reads nothing), and ask again only every 5 minutes as a backstop for a lost event. Same rig and method (`reads --runs 3`, medians, books of 3, 44 and 300 chapters), one row added (`ProjectStateCheck`). The rig has no DAW, so the row times the host's immediate refusal (no bridge): `0.0` ms warm at every size, a 32-byte answer, 0 files decoded. That is the host's work, not the round trip to a live REAPER, which this rig cannot time.
+
+| Results shown for | Asks of REAPER before | After (once, then a backstop every 5 min) | Edits heard |
+| --- | --- | --- | --- |
+| 1 minute | 3 | 1 | each, at once, no read |
+| 10 minutes | 21 | 3 | each, at once, no read |
+| 1 hour | 121 | 13 | each, at once, no read |
+
+- The saving is the count of asks (each a request through the bridge to REAPER while it runs): 9 in 10 fewer over an hour. The label also appears at the edit instead of up to 30 s later.
+- **Not measured:** the round trip of a check to a live REAPER, the label's delay after a real edit, and a comparison left open for hours.
+
+## Editing's heartbeat follow of the DAW's play: four reads a second against the transport event
+
+[#3880](https://github.com/countrymanprime/narration-studio/issues/3880), slice 3. When the transport sync is not usable (the `transport_sync` capability is unavailable, for instance an older bridge script) but the heartbeat is, the Editing page lights the word REAPER is playing from a fallback, `useDawPlayPosition`, which read `DawProjectState` four times a second whenever the DAW was reachable and the page visible, played or not. The read answers from the host's heartbeat cache, which the host refreshes about every 1.5 s, so most of those reads returned the value the one before had. The host already pushes the same position: `daw_transport_changed` carries `position` (project seconds, as of the last heartbeat) while the DAW plays and is pushed again each time it moves, and the app's DAW session holds it. The fallback now follows that event and reads `DawProjectState` only every 30 s, as the backstop for an event that was lost. Same rig and method, one existing row (`DawProjectState`): `0.0` ms warm at every size (3, 44, 300 chapters; the rig has no DAW, so it times the host's immediate answer from its cache), so the saving is a count of calls from the page to the host.
+
+| Editing page visible, DAW reachable | Reads a minute before | After |
+| --- | --- | --- |
+| DAW stopped | 240 | 2 |
+| DAW playing | 240 | 2 (the position comes on the event, about every 1.5 s) |
+
+- A hundred and twenty times fewer calls to the host, stopped or playing; the word is lit from the event as the heartbeat moves (every 1.5 s, the same steps the 4 Hz read saw).
+- **Not measured:** the delay between a real play and its transport event in a running app, and what the page costs while REAPER plays for hours.
+
+## The Editing waveform: time to the first peaks ([#4042](https://github.com/countrymanprime/narration-studio/issues/4042))
+
+`node scripts/dev/host-read-bench.mjs seed <folder> --chapters 3 --audio 60` gives each chapter its own recording (48 kHz, mono, 24-bit, a sparse silent file, so the disk reads are not measured), and the `WorkspacePeaks(c-0001)` row of `reads` is the host's whole answer for the chapter. `BenchmarkWaveformTimeToFirst` (`internal/measure/benchmark_test.go`) times the same read below the binding, a first read of a recording against a revisit that finds the cache entry (peaks have a 64 MB cap and no maximum age, so time alone never drops them).
+
+| Recording | First read, before | First read, after | Revisit |
+| --- | --- | --- | --- |
+| 10 min | 0.40 s | 0.20 s | 0.5 ms |
+| 30 min | 1.07 s | 0.71 s | 2 ms |
+| 60 min | 2.07 s | 1.40 s | 6 ms |
+
+Through the binding on the seeded rig, after: 315 ms (10 min) and 1,466 ms (60 min) on the first call, 4 and 7.5 ms on the next. The seeded rig has one source file a chapter, so the parallel read of a chapter's several files is not on the committed rig. An independent break round timed a chapter of six recordings (240 minutes together) outside it: 2.3 to 2.5 s after, 6.0 to 8.4 s before.
+
+- **Target (first change):** under 1 s for an hour of mono audio on a first read; **not met** by it alone: 1.4 s here; met by the segments change above. An independent re-run on a busier container of the same container size measured 3.75, 2.74 and 3.62 s before and 2.23, 2.57 and 2.45 s after for 60 min (about 25 to 30 % less), so the direction is firm and the absolute figure is not. A stereo hour took 3.8 s before the change.
+- **What the change does:** decodes 16 and 24-bit samples in a loop of their own, reads a chapter's separate source files together, and lets a read that outlives the call's 30 s finish in the background and fill the cache, so the item says "still being read" and the next call has it (before, every call timed out the same way and showed nothing).
+- **Not measured:** a real recording on a real disk, a stereo or multi-file chapter on the rig, the time from opening a chapter to a drawn waveform in the page, and the owner's own files.
+
+### One recording split into segments ([#4042](https://github.com/countrymanprime/narration-studio/issues/4042), second change)
+
+`measure.PeaksFile` reads a whole file of two minutes or more in segments of whole seconds, one per core up to four, each through its own slice of the file, and joins the peaks (`TestPeaksFileInSegmentsEqualsOneRead` pins that the result equals one read, at 8, 11.025 and 44.1 kHz, mono and stereo). A bucket never spans two seconds, so there is no seam.
+
+| Recording | First read, one read, #4089 (`BenchmarkWaveformTimeToFirst` then) | First read, in segments, #4096 (measured with the runner then in `measure`; idle run) | Through the binding, in segments (one run, not comparable to the column before) |
+| --- | --- | --- | --- |
+| 10 min | 0.20 s | 0.12 s | 95 ms |
+| 30 min | 0.71 s | 0.34 s | not run |
+| 60 min | 1.40 s | 0.70 s | 486 ms |
+
+The target (under 1 s for an hour of mono audio, first read) is **met on an idle 4-CPU container with a sparse mono file**: 0.60 to 0.70 s below the binding in an idle run. `internal/measure` holds no goroutine, so its own benchmark runs the segments one after the other (the one-read column); the concurrent runner is the host's (`runDecodes`), and its benchmark is in the host package (#4097): `BenchmarkWaveformSegmentedTimeToFirst` times `PeaksFile` alone (60 minutes: 0.54 to 0.60 s idle), while `BenchmarkWaveformTimeToFirst` times `CachedPeaksFile` with the cache write, one segment after another (1.36 to 1.50 s); the two are not the same work, and the table's figures are the ones #4089 and #4096 measured. Beside other work on the same container the same read took 0.9 to 1.2 s, and with one core it is the one-read time (about 1.1 s for 60 minutes): fewer cores, busy cores, stereo or a slow disk cost more, and the owner's host is not measured. The segments hold the host's shared decode slots (`sharedDecodeSlots`, one per core for the whole process), so they never add decodes beyond the cores. Not measured: stereo or 96 kHz at length on the rig, a real disk, two or more cores busy with other reads (each file may use up to four cores while the host's read slots bound the files).
+
+## Editing's click to the DAW's play call: no wait on the watch lease
+
+[#4043](https://github.com/countrymanprime/narration-studio/issues/4043), refs [#3880](https://github.com/countrymanprime/narration-studio/issues/3880). A click on a word and Play asked the DAW to play only once the page's watch lease had been answered (the lease is the page's first `dawTransportSync('watch')`), and, the first time, once the DAW's capabilities and the word table had been read; until then the press said "Checking whether the DAW can play this" and did nothing. The play now goes to the DAW in the same tick; a table or capabilities not yet read send the app's own audio in the same tick instead, with the reason (that case is shown by the tests, `a word table still being read does not stop the click ...`, not by the table below, which times only the DAW's `play` call).
+
+Method (the existing sync harness, `transportSync.test.tsx`; no second rig): the mock DAW's `watch` answers after a set time, the narrator presses Play at 0 ms and again every 100 ms, and the time of the first `play` call that reaches the DAW is read off the test's fake clock, on `main` and on the change (a throwaway test, not committed; the guard for the new behaviour is `plays at once with the link and the word time held, whatever the watch lease says ...`).
+
+| Watch answered after | First `play` call, before | After |
+| --- | --- | --- |
+| 0 ms | 100 ms (the first press was told to wait) | 0 ms |
+| 150 ms | 200 ms | 0 ms |
+| 1 s | 1,000 ms | 0 ms |
+| 5 s | 5,000 ms | 0 ms |
+
+- The "before" is the first press after the lease answered; with a lease that never answers there was no play call at all, one "checking" toast per press (read from the old test and code, not timed: there is no row for it).
+- The chapter's size does not enter the path: the press resolves the word's project time from the word table the page holds (a map lookup) and the DAW's play call is the only host call. **Not measured at several chapter sizes:** the harness chapter is the three-paragraph fixture; the table the real page holds is the read table's `WorkspaceWordTimes`, not timed here.
+- **Not measured:** the time from the DAW receiving `play` to sound (a defer cycle plus the audio device), the lease's real round trip on a live REAPER, and the real host's behaviour when its reads are slow (the owner's hang was not reproduced there).
+
+## Proof's Hear it and Pickups' play original: no wait on the DAW's capabilities
+
+[#4076](https://github.com/countrymanprime/narration-studio/issues/4076), refs [#4043](https://github.com/countrymanprime/narration-studio/issues/4043). Hear it waited for the Inspector's read of the DAW's capabilities (it said "Checking whether the DAW can play this" and played nothing until the read answered), and play original awaited `daw.capabilities()` before its play call, so a slow or hung read held the sound back. Both now ask the DAW in the press's own tick, whatever the read has answered, and the app plays, saying why in a toast, when the DAW refuses (a Retry only when nothing could play). A DAW that has not answered a play in 3 s (`PLAY_DEADLINE_MS`) is passed over.
+
+Method (the same fake-clock harness as above, no second rig; the tests that took these times were throwaway; the committed guards are `HearIt.test.tsx`, `playOriginal.providers.test.tsx` and `playPathsNeverWait.guard.test.ts`): the DAW's capabilities answer after a set time; the narrator presses at 0 ms (Hear it: and again every 100 ms, as the page cannot know when the read lands), and the time of the first `FindingsLoop` / `playRange` call is read off the fake clock. `main`'s code against this change.
+
+| Capabilities answered after | Hear it, first `FindingsLoop` before | After | Play original, first `playRange` before | After |
+| --- | --- | --- | --- | --- |
+| 0 ms | 0 ms | 0 ms | 0 ms | 0 ms |
+| 150 ms | 200 ms | 0 ms | 140 ms | 0 ms |
+| 1 s | 1,000 ms | 0 ms | 990 ms | 0 ms |
+| 5 s | 5,000 ms | 0 ms | 4,990 ms | 0 ms |
+
+- Play original's clock ticks every 10 ms, so its "before" is the read's time to within 10 ms. A read that never answers held both back for good before.
+- **Not measured:** a real REAPER's answer to a play asked before its capabilities were read (the host bounds its own call), the time from the DAW's `play` to sound.
+
+## A take's click to the DAW's preview call: no wait on the capabilities read
+
+[#4053](https://github.com/countrymanprime/narration-studio/issues/4053). Playing a take under a line said "Checking whether the DAW can play this" and played nothing until the DAW's capabilities had been read. The preview now goes to the DAW in the same tick; if the DAW refuses, the app plays the take and says why.
+
+Method (the same fake clock and mock DAW as the section above; the take's own harness, `useDawCapabilities` with `useTakeAudition` as `EditingBody` wires them, not `transportSync.test.tsx`, which drives the script's Play; a throwaway test, not committed; no second rig): the capabilities read answers after a set time, the narrator presses the take's Play at 0 ms and again every 100 ms, and the time of the first `previewTake` call that reaches the mock DAW is read off the fake clock, on `main` at `fbdc9a9` and on the change.
+
+| Capabilities answered after | First `previewTake` call, before | After |
+| --- | --- | --- |
+| 0 ms | 100 ms (the first press was told to wait) | 0 ms |
+| 250 ms | 300 ms | 0 ms |
+| 1 s | 1,000 ms | 0 ms |
+| never | none (one "checking" toast per press, 16 presses in 1.5 s) | 0 ms |
+
+- The "before" is the first press at or after the answer. With the mock DAW refusing the preview, the app's own audio plays in the same tick as the call, at every row, with one notice and no Retry.
+- **Not measured:** the time from the DAW receiving `previewTake` to sound (a defer cycle plus the audio device), a real REAPER's round trip for the capabilities read and for a refusal (the mock refuses in the same tick, so a real refusal puts the app's first sound later by the DAW's reply time), and other chapter or take counts (the fixture is one line with one take).
+
 ## Not measured
 
 - **Windows: pending.** `.github/workflows/host-read-bench-windows.yml` runs the seed and the read table on a Windows runner once it is on `main`; the counts of the budget test run on Windows in CI. Owner: one launch of the real book with debug logging on gives the same `ui.call.ok` lines as the launch table.
@@ -273,6 +450,44 @@ The saved call is one `ManuscriptChapters` read, whose warm cost on the real hos
 - **The split of a call's wait between the host and the bridge to the page.** The page logs the whole wait; the host's share is the read table's, measured alone and not under the page's concurrent calls.
 - **A real recogniser's result size.** The stand-in hears every word, so each result is the size of a clean read; a real run's result on real speech was not compared.
 - **300 chapters on the mock**, which sizes a book in hours only. The reader table above is the page's calls on the mock; the saved milliseconds on the real host are taken from the read table, not measured under the page's concurrent calls.
-- **A live DAW and audio:** `PickupsCount`, `WorkspacePeaks` on real audio, take evidence and delivery measurements.
-- **The three sections above (#3897, #3958, the cache pass):** Linux only, one cloud container, two or three processes each. Audio length per chapter was not varied: the seeded takes hold no audio and none of these changes decodes audio. What the narrator pays after an entry expires was not measured: an editing scan unused for 24 hours is decoded again the next time its item is scanned (the decode costs of `MeasureRange` and the editing scan are in the sections above). The passes were timed alone, not beside a recording check or editing writes. The cache entries are synthetic (equal 8 KB blobs, one age mix for every kind, no real peaks or words); the added stat of a cache hit was not timed. No real narrator's book. Windows: not measured.
-- **Run counts** are small (one to three), so differences under 10 % between cells are noise.
+- **A live DAW and audio:** `PickupsCount`, `WorkspacePeaks` on real recordings on a real disk (the sparse-file numbers are above), take evidence and delivery measurements.
+- **The four sections above (#3897, #3958, the cache pass, the folder passes):** Linux only, one cloud container, two or three processes each. Audio length per chapter was not varied: the seeded takes hold no audio and none of these changes decodes audio. What the narrator pays after an entry expires was not measured: an editing scan unused for 24 hours is decoded again the next time its item is scanned (the decode costs of `MeasureRange` and the editing scan are in the sections above). The passes were timed alone, not beside a recording check or editing writes. The cache entries are synthetic (equal 8 KB blobs, one age mix for every kind, no real peaks or words); the added stat of a cache hit was not timed. No real narrator's book. Windows: not measured.
+- **Run counts** are small (one to five), so differences under 10 % between cells are noise.
+- **The Editor, Booth and Production moves (#3658):** real-host timing under the pages' concurrent calls, Windows, 300 chapters on the mock (the mock sizes a book in hours), a cold OS file cache, and the pages' time to usable (the mock's milliseconds are fixtures).
+
+## Schedule, Companion and the pace on the shared list (#4062)
+
+The Schedule, the Companion's "This chapter" and the finished-hour pace no longer read the chapters from `productionOverview`: they take the chapter set, names, kinds, words and recorded seconds from the shared chapter list (the store's `chapters` slot), and the overview's `hoursLogged`, `pfh` and `readiness` stay on the overview, matched by id. The Schedule's first read serves the held list; its minute tick, focus and Retry read it fresh. The measurements port no longer has `chapterLengths`, so the pace is no longer a second overview read on every page that shows it.
+
+Mock host, `scripts/dev/page-bench.mjs`, 1, 5, 17 and 40 h, `--runs 5`, `main` (bf91de08f) against this change, one build after the other. Calls / answer KB, cold then warm:
+
+| Page | 1 h | 5 h | 17 h | 40 h |
+| - | - | - | - | - |
+| Production cold, main | 50 / 119 | 50 / 157 | 50 / 237 | 50 / 388 |
+| Production cold, this change | 46 / 111 | 46 / 136 | 46 / 187 | 46 / 285 |
+| Production warm, main | 32 / 61 | 32 / 88 | 32 / 151 | 32 / 268 |
+| Production warm, this change | 28 / 52 | 28 / 67 | 28 / 101 | 28 / 164 |
+| Schedule cold, main | 26 / 80 | 26 / 94 | 26 / 126 | 26 / 186 |
+| Schedule cold, this change | 24 / 75 | 24 / 81 | 24 / 93 | 24 / 118 |
+| Schedule warm, main | 12 / 32 | 12 / 40 | 12 / 59 | 12 / 95 |
+| Schedule warm, this change | 10 / 27 | 10 / 27 | 10 / 27 | 10 / 27 |
+| Booth cold and warm | unchanged: 60 / 142-186 cold, 49 / 105 warm | | | |
+
+Nodes are unchanged on all three pages. Time to usable moved by less than the run-to-run spread (Production cold at 40 h read 639 ms on main and 780 ms here; the other cells differ by under 10 %), so no time gain is claimed: the mock's milliseconds are fixtures. The saved calls are the overview reads the pace and the Schedule made beside the page's own, and the saved KB are their answers, which carried every chapter's title and numbers. This was done for consistency, not for speed.
+
+Not measured: the real host and Windows, 300 chapters on the mock, the Companion (it is not in the page list of the bench), the Schedule's minute tick (it now reads the chapter list, not the overview).
+
+## The overview without chapter fields (#4062 part 2)
+
+`ProductionOverview` now sends each chapter as `id`, `hoursLogged`, `pfh` and `readiness`, and no `nextUp` list: the Production page takes the chapter's name, status and recorded length from the shared chapter list and ranks Next up itself. Measured on this branch's parent (`c41a4414b`) and on the branch, with `node scripts/dev/host-read-bench.mjs reads <folder> --runs 1` over the same seeded 17 h (44 chapters) and 40 h (103 chapters) books, so each answer is the host's own JSON:
+
+| Book | Answer before | Answer after | Chapters |
+| --- | --- | --- | --- |
+| 17 h | 15,291 bytes | 4,173 bytes | 44 |
+| 40 h | 34,177 bytes | 9,249 bytes | 103 |
+
+That is 347 bytes a chapter before and 94 after at 17 h (332 and 90 at 40 h), about 73 % less. The decodes, listings and allocations of the read are the same as before (158 / 71 decodes at 17 h, 335 / 130 at 40 h), because the host still reads the chapter list to compute the figures. The warm medians of one run each (86.0 then 88.3 ms at 17 h, 151.3 then 165.5 ms at 40 h) are inside the run-to-run spread of one process, so no time gain is claimed; the saving is the answer's size and what the page decodes and validates with it.
+
+## The chapter list names its project (#4040)
+
+`ManuscriptChapters` now answers `{"project": ..., "chapters": [...]}` instead of the bare array: `project` is the folder text the service that read the list belongs to, the same text `Bootstrap` sends as `projectFolder`. The envelope adds 26 bytes plus the JSON-escaped folder. Measured on the 17 h book (`node scripts/dev/host-read-bench.mjs seed /tmp/claude-0/bench17 --size 17h`, then `reads --runs 1`) the answer is 64,172 bytes with a 21-character folder, 47 bytes more than the 64,125 the array alone was (64.1 KB, as in the [host reads table](#host-reads)); that is the answer of the branch, and the "before" size is the array it carried, computed by subtracting the envelope (the run on the parent was not repeated). At 40 h the same arithmetic gives about 149.6 KB plus the folder, 149.7 KB: computed, not measured. The host calls, decodes and listings do not change: it is the same read with a longer answer.

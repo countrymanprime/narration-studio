@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { DESKTOP_HOST_API_VERSION } from '../hostApi';
 import { AUDACITY_LINK_MOCK_SEEDS, type AudacityLinkMockName, type AudacityLinkMockSeed } from './audacityLinkMock';
 import { createMockApi } from './mockApi';
-import type { ManuscriptChapter } from './contracts/manuscript';
+import type { ManuscriptChapterList } from './contracts/manuscript';
 import {
   backedUpAnswer,
   backupRestoredAnswer,
@@ -101,6 +101,7 @@ import { diagnosticsJobSchema } from './schemas/diagnostics';
 import {
   chapterKindResultSchema,
   chapterSchema,
+  chapterListSchema,
   chaptersSchema,
   fileSelectionSchema,
   notesSchema,
@@ -275,8 +276,8 @@ function expectMatches(schema: z.ZodType, value: unknown, payload: string): void
 const readGolden = (file: string): unknown => JSON.parse(readFileSync(`${GOLDEN_DIR}${file}`, 'utf8'));
 
 /** The manuscript's own chapters: the mock's chapter list also holds the credits (opening first, closing last), which these cases are not about. */
-const ownChapters = async (api: { manuscriptChapters(): Promise<ManuscriptChapter[]> }) =>
-  (await api.manuscriptChapters()).filter((chapter) => !chapter.isCredits);
+const ownChapters = async (api: { manuscriptChapters(): Promise<ManuscriptChapterList> }) =>
+  (await api.manuscriptChapters()).chapters.filter((chapter) => !chapter.isCredits);
 
 describe('golden payloads written by the Go host and the Python sidecars', () => {
   it('every committed file has a schema, and every schema row has a file', () => {
@@ -564,6 +565,21 @@ describe('golden payloads written by the Go host and the Python sidecars', () =>
     expect(chapters.map((chapter) => chapter.recordedFraction)).toEqual([0.75, ...chapters.slice(1).map(() => undefined)]);
     const unmeasured = parseWire(chaptersSchema, readGolden('manuscript-chapters.json'), ctx('chapters'));
     expect(unmeasured.every((chapter) => chapter.recordedFraction === undefined)).toBe(true);
+  });
+
+  it('the chapter list answer names the project it was read from (#4040)', () => {
+    const answer = readGolden('manuscript-chapters-answer.json');
+    expectMatches(chapterListSchema, answer, 'chapter list answer');
+    const list = parseWire(chapterListSchema, answer, ctx('chapters'));
+    expect(list.project).toBe('C:/Projects/Alice');
+    expect(list.chapters.length).toBeGreaterThan(0);
+  });
+
+  it('the mock chapter list names the folder its bootstrap names', async () => {
+    const api = createMockApi();
+    const list = await api.manuscriptChapters();
+    expectMatches(chapterListSchema, list, 'mock chapter list');
+    expect(list.project).toBe((await api.bootstrap()).projectFolder);
   });
 
   it('the credits are chapters of the list: opening first, closing last, marked isCredits, with no paragraphs', () => {
@@ -2228,6 +2244,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
   it('dawResult parses the host goldens and rejects an undo count outside 0..12', () => {
     expectMatches(dawResultSchema, readGolden('daw-result-ok.json'), 'daw-result-ok.json');
     expectMatches(dawResultSchema, readGolden('daw-result-refused-stale.json'), 'daw-result-refused-stale.json');
+    expectMatches(dawResultSchema, readGolden('daw-result-refused-recording.json'), 'daw-result-refused-recording.json');
     expectMatches(dawResultSchema, readGolden('daw-result-multi-step.json'), 'daw-result-multi-step.json');
     const ok = { ok: true, changed: true, message: 'Marker added.', undoSteps: 1 };
     expect(dawResultSchema.safeParse({ ...ok, undoSteps: -1 }).success).toBe(false);
@@ -2235,16 +2252,17 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(dawResultSchema.safeParse({ ...ok, undoSteps: 1.5 }).success).toBe(false);
   });
 
-  // SN-D42: one refusal code, `stale`, beside the sentence.
-  it('schema-accepts-the-code-and-nothing-else: dawResult takes code "stale" and rejects any other code', () => {
+  // SN-D42: the refusal codes, `stale` and `recording`, beside the sentence.
+  it('schema-accepts-the-code-and-nothing-else: dawResult takes code "stale" or "recording" and rejects any other code', () => {
     const golden = dawResultSchema.parse(readGolden('daw-result-refused-stale.json'));
     expect(golden.code).toBe('stale');
     expect(golden.refused).toBe(golden.message);
     const sentence = 'The project changed in REAPER since this was read. Read it again, then try again.';
     const stale = { ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence, code: 'stale' };
     expect(dawResultSchema.safeParse(stale).success).toBe(true);
+    expect(dawResultSchema.parse(readGolden('daw-result-refused-recording.json')).code).toBe('recording');
     expect(dawResultSchema.parse({ ...stale, code: null }).code).toBeUndefined();
-    for (const code of ['Stale', 'track_missing', 'recording', '']) expect(dawResultSchema.safeParse({ ...stale, code }).success, code).toBe(false);
+    for (const code of ['Stale', 'track_missing', 'Recording', '']) expect(dawResultSchema.safeParse({ ...stale, code }).success, code).toBe(false);
     expect(dawResultSchema.safeParse({ ...stale, undoSteps: 13 }).success).toBe(false);
   });
 
@@ -3454,6 +3472,11 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const previewGone = await api.workspacePreviewTake(measured.id, 0, 1, 'take:{NOT-OFFERED}:{TAKE}');
     expectMatches(dawResultSchema, previewGone, 'mock preview take, not offered');
     expect(previewGone).toMatchObject({ ok: false, code: 'stale' });
+    // The bridge refuses a preview while the DAW records, so the mock does (a take shown as playing during a recording hid the Retry path).
+    const recordingApi = createMockApi({}, { ...linked, daw: { transport: { playing: false, recording: true } } });
+    const whileRecording = await recordingApi.workspacePreviewTake(measured.id, 0, 1, first.id);
+    expectMatches(dawResultSchema, whileRecording, 'mock preview take, recording');
+    expect(whileRecording).toMatchObject({ ok: false, code: 'recording', refused: expect.stringMatching(/is recording\. Stop recording first\.$/) });
     const notOffered = await api.workspaceUseTake(measured.id, 0, 1, 'take:{NOT-OFFERED}:{TAKE}');
     expectMatches(workspaceUseTakeResultSchema, notOffered, 'mock use take, not offered');
     expect(notOffered).toMatchObject({ outcome: 'refused', reason: 'not_offered', changed: false });
@@ -5329,10 +5352,11 @@ describe('the production tracking mock', () => {
     const { totals } = overview;
     expect(totals.bookPfh).toBeCloseTo(totals.hoursLogged / (totals.recordedSeconds / 3600));
     expect(totals.effectiveRate).toBeCloseTo((totals.contractedAmount ?? 0) / totals.hoursLogged);
-    // An unmeasured chapter has no PFH, whatever was logged on it.
-    for (const chapter of overview.chapters.filter((row) => row.recordedSeconds === null)) expect(chapter.pfh).toBeNull();
-    expect(overview.nextUp.length).toBeGreaterThan(0);
-    expect(overview.nextUp.every((item) => item.stage !== 'finalized')).toBe(true);
+    // An unmeasured chapter (the shared list's `recordedSeconds`, joined by id) has no PFH, whatever was logged on it.
+    const { chapters: list } = await createMockApi({}, { production: PRODUCTION_SCENARIOS[seed] }).manuscriptChapters();
+    const unmeasured = new Set(list.filter((row) => (row.recordedSeconds ?? null) === null).map((row) => row.id));
+    expect(unmeasured.size).toBeGreaterThan(0);
+    for (const chapter of overview.chapters.filter((row) => unmeasured.has(row.id))) expect(chapter.pfh).toBeNull();
   });
 });
 

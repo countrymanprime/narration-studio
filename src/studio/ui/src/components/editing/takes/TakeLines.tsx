@@ -20,6 +20,10 @@ export interface TakeLinesProps {
   keptId: string | null;
   /** The take playing now, or null. */
   playingId: string | null;
+  /** The take that was asked and played nothing, or null (a comparison waits on it for the Retry). */
+  waitingId?: string | null;
+  /** `TakeAudition.stops`: a change (a stop from outside) ends a comparison run that plays (the script's Play stops the take, and the run must not start the next). */
+  stops?: number;
   gate: TakesGate;
   onKeep: (take: LineTake) => void;
   /** Plays the take's own source range; called again for the take that plays, it stops. */
@@ -155,7 +159,14 @@ export function TakeLines(props: TakeLinesProps) {
           <TakeRow key={t.id} {...props} take={t} suggestedId={suggestion.take} />
         ))}
       </div>
-      <TakeCompare passage={passage} keptId={keptId} playingId={props.playingId} onPlay={props.onPlay} />
+      <TakeCompare
+        passage={passage}
+        keptId={keptId}
+        playingId={props.playingId}
+        waitingId={props.waitingId ?? null}
+        stops={props.stops ?? 0}
+        onPlay={props.onPlay}
+      />
       {rows.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2" data-takes-footer>
           {rows.map((r) => (

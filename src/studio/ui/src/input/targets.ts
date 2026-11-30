@@ -5,6 +5,8 @@
  * tests keep working unchanged.
  */
 export const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+/** An element that scrolls its own content and keeps every plain key for that: the toast's text while it overflows (arrows, Page Up/Down, Home/End and Space scroll it; none reaches the page's commands). */
+export const OWNS_KEYS = '[data-owns-keys]';
 export const SPACE_ACTIVATES = 'button, a[href], summary, [role="button"], [role="checkbox"], [role="switch"]';
 export const KEY_WIDGET_ROLES = new Set([
   'combobox',
@@ -45,7 +47,7 @@ export function ownsKeysByRole(element: Element): boolean {
  */
 export function isGuardedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest(EDITABLE) || target.closest(SPACE_ACTIVATES)) return true;
+  if (target.closest(EDITABLE) || target.closest(SPACE_ACTIVATES) || target.closest(OWNS_KEYS)) return true;
   return ownsKeysByRole(target);
 }
 
@@ -63,6 +65,18 @@ const CLOSING = '[data-ending-style]';
 // What the live checks below skip: hidden, or already closing. The pedal's Space (usePedalSpace) and the router must agree on whether a popup is still there:
 // the router reads what the key met when it began and ignores a closing popup, so a pedal that counted it would toggle the take and the router would too (#3976).
 const GONE = `${HIDDEN}, ${CLOSING}`;
+
+/**
+ * What a key lands on in a menu that has begun to close and that presses nothing: one of its items (`useLeaving` disables them for the exit), or the menu's own popup,
+ * which holds focus when the menu was opened by the pointer and no arrow moved it onto a row. With a take running, the Enter that lands on either is the pedal's
+ * (`usePedalSpace`): the router holds Enter for a control in a closing popup, so nothing else would stop the take (#4183).
+ * An item that is unavailable in a menu that is still open is `aria-disabled` too, but its popup is not closing (`CLOSING`) there; a button, a field and a popover's
+ * popup are not menu items or a menu.
+ */
+export function isInertLeavingMenuTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element) || target.closest(CLOSING) === null) return false;
+  return target.matches('[role="menu"]') || target.closest('[role^="menuitem"][aria-disabled="true"]') !== null;
+}
 
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
@@ -96,6 +110,7 @@ export function keyContextOf(event: Event): KeyContext | undefined {
 }
 
 const SOFT_LAYER = '[role="menu"], [data-popover-popup]';
+// Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
 
 /** Whether a menu or popover (a popup the page behind stays usable under, closed by Escape) is on screen. */
@@ -103,9 +118,18 @@ export function softLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(SOFT_LAYER)).some((layer) => !layer.closest(GONE));
 }
 
+/** The topmost dialog or alert dialog on screen (not hidden, inert, aria-hidden or closing), or null. */
+export function openModalLayer(root: ParentNode = document): HTMLElement | null {
+  return (
+    Array.from(root.querySelectorAll<HTMLElement>(MODAL_LAYER))
+      .filter((layer) => !layer.closest(GONE))
+      .pop() ?? null
+  );
+}
+
 /** Whether a dialog or an alert dialog, a question the narrator has to answer, is on screen. */
 export function modalLayerOpen(root: ParentNode = document): boolean {
-  return Array.from(root.querySelectorAll(MODAL_LAYER)).some((layer) => !layer.closest(GONE));
+  return openModalLayer(root) !== null;
 }
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);

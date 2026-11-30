@@ -71,7 +71,7 @@ import {
 import { Relationships, type RelationRow } from './Relationships';
 import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
-import { hasVisibleText, visibleKey } from '../../visibleText';
+import { hasVisibleText, isolatedIfRtl, visibleKey } from '../../visibleText';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
@@ -393,7 +393,7 @@ export function GuideDetail({
   // A name typed in "Add a name" and not added is held text, and nothing can add it from the question: it offers to keep editing or discard it (#3457).
   useUnsavedDraft('story-bible-alias-query', {
     dirty: Boolean(entity && editing && !entity.locked && !isNewDraft && hasVisibleText(aliasQuery)),
-    label: `the name “${shortName(aliasQuery, 18)}” you are adding`,
+    label: `the name “${isolatedIfRtl(shortName(aliasQuery, 18))}” you are adding`,
     brief: 'a name you are adding',
     needs: 'you to press Add name',
     discard: () => {
@@ -409,7 +409,7 @@ export function GuideDetail({
   const saveEntryShared = useSharedSave(() => saveEntryRef.current?.() ?? Promise.resolve(true));
   useUnsavedDraft('story-bible-entry', {
     dirty: Boolean(entity && editing && !entity.locked && !isNewDraft && JSON.stringify(draft) !== JSON.stringify(draftOf(entity, speaks))),
-    label: `your changes to ${shortName(entity?.canonical_name ?? 'this entry', 16)}`,
+    label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
     save: saveEntryShared,
     discard: () => setEditing(false),
@@ -418,7 +418,7 @@ export function GuideDetail({
   // A new entry has no record until a category is chosen, so its typed name has nothing to save: the question offers to keep editing or discard it.
   useUnsavedDraft('story-bible-new-entry', {
     dirty: Boolean(entity && isNewDraft && hasVisibleText(draft.name) && draft.name !== entity.canonical_name),
-    label: `the new entry “${shortName(draft.name, 18)}”`,
+    label: `the new entry “${isolatedIfRtl(shortName(draft.name, 18))}”`,
     brief: 'a new entry',
     needs: 'a category chosen',
     discard: () => onDiscardNewDraft?.(),
@@ -579,7 +579,7 @@ export function GuideDetail({
     mutation.run('speaker-colour', async () => {
       try {
         await api.guideSetSpeakerColor(entity.id, index);
-        notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${entity.canonical_name}.`);
+        notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${isolatedIfRtl(entity.canonical_name)}.`);
         await reloadFor(entity.id);
       } catch (error) {
         notify(describeApiError(error), 'error');
@@ -604,7 +604,7 @@ export function GuideDetail({
       });
       // Marking reviewed is one journal entry, so Ctrl+Z and History flag the entry back as the toast's Undo does.
       const done = await journal.act<null>({
-        label: `Reviewed “${named ?? entity.canonical_name}”`,
+        label: `Reviewed “${isolatedIfRtl(named ?? entity.canonical_name)}”`,
         touches: [`storyBible/entities/${id}`],
         run: async () => {
           try {
@@ -630,7 +630,7 @@ export function GuideDetail({
       }
       const entry = done.value.id;
       overlay.toastUndo(
-        `“${named ?? entity.canonical_name}” reviewed.`,
+        `“${isolatedIfRtl(named ?? entity.canonical_name)}” reviewed.`,
         async () => {
           const undone = await journal.undo(entry);
           return undone.ok ? { ok: true as const } : undone;
@@ -686,7 +686,7 @@ export function GuideDetail({
     mutation.run('delete', async () => {
       try {
         await api.guideDelete(entity.id);
-        notify(`Deleted “${entity.canonical_name}”.`);
+        notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
@@ -705,7 +705,7 @@ export function GuideDetail({
       });
       // The merge is one journal entry, so Ctrl+Z and History unmerge it as the toast's Undo does.
       const done = await journal.act<string>({
-        label: `Merged “${source.canonical_name}” into “${target.canonical_name}”`,
+        label: `Merged “${isolatedIfRtl(source.canonical_name)}” into “${isolatedIfRtl(target.canonical_name)}”`,
         touches: [`storyBible/entities/${source.id}`, `storyBible/entities/${target.id}`],
         run: async () => {
           try {
@@ -732,7 +732,7 @@ export function GuideDetail({
       clearAliasMatch();
       const entry = done.value.id;
       overlay.toastUndo(
-        `Merged “${source.canonical_name}” into “${target.canonical_name}”.`,
+        `Merged “${isolatedIfRtl(source.canonical_name)}” into “${isolatedIfRtl(target.canonical_name)}”.`,
         async () => {
           const undone = await journal.undo(entry);
           return undone.ok ? { ok: true as const } : undone;
@@ -830,7 +830,7 @@ export function GuideDetail({
                 leading: <Dot color={dotOf(label)} />,
                 onSelect: () => {
                   if (isNewDraft) void createNewEntity(label);
-                  else void save('category', { category: label }, `Category changed to ${label}.`);
+                  else void save('category', { category: label }, `Category changed to ${isolatedIfRtl(label)}.`);
                 },
               }))}
             >

@@ -12,7 +12,7 @@ import { createTeleprompterMock } from './teleprompterMock';
 import { createCoverageMock } from './coverageMock';
 import { createWorkspaceMock, mockMisreadFindingSource } from './workspaceMock';
 import { createPreviewMock } from './previewMock';
-import { createProductionMock } from './productionMock';
+import { createProductionMock, seededChapter } from './productionMock';
 import { createStagesMock } from './stagesMock';
 import { createProofingRenderMock } from './proofingRenderMock';
 import { createAudacityLinkMock } from './audacityLinkMock';
@@ -174,7 +174,7 @@ export function createMockApi(
     },
     initial.settings,
   );
-  const manuscript = createManuscriptMock(s, initial, { withMeasurement: (chapter) => withMeasurement(chapter) });
+  const manuscript = createManuscriptMock(s, initial, { withMeasurement: (chapter) => withMeasurement(chapter), projectFolder: () => project.projectFolder() });
   const { manuscriptReady: textReady, hasImported: manuscriptImported } = manuscript;
   // A Voice folders project's Chapter 1 also has a line Alice speaks, and no voice records her: the Booth's "No track" row and the
   // speaker "Who is in Num N?" ticks (#2839). The cue is placed in the loaded text, so the manuscript is ready only once it is in.
@@ -184,7 +184,11 @@ export function createMockApi(
   });
   const credits = createCreditsMock(s, initial, { settings: settings.settings, manuscriptReady });
   // Every read of the chapter list holds the credits (a credits file is a chapter): the Production overview, the pages and the host agree.
-  const chaptersWithCredits = async () => credits.withCreditsChapters(await manuscript.bindings.manuscriptChapters());
+  const listWithCredits = async () => {
+    const list = await manuscript.bindings.manuscriptChapters();
+    return { project: list.project, chapters: credits.withCreditsChapters(list.chapters) };
+  };
+  const chaptersWithCredits = async () => (await listWithCredits()).chapters;
   const assets = createAssetsMock(initial);
   const proofing = createProofingMock(s, assets);
   // The findings mock is built further down; the pickup list reads its accepted notes through this once it exists.
@@ -483,7 +487,10 @@ export function createMockApi(
     },
     ...system.bindings,
     ...manuscript.bindings,
-    manuscriptChapters: chaptersWithCredits,
+    manuscriptChapters: async () => {
+      const list = await listWithCredits();
+      return { project: list.project, chapters: list.chapters.map((chapter) => seededChapter(initial.production, chapter)) };
+    },
     // The host's ManuscriptSetChapterKind sends chaptersync:state after a successful change (bindings.go, via linksChanged), so the mock does too.
     manuscriptSetChapterKind: async (chapterId, kind) => {
       const result = await manuscript.bindings.manuscriptSetChapterKind(chapterId, kind);
@@ -636,7 +643,7 @@ export function createMockApi(
     ...createUndoLastMock(daw, undoHistory),
     ...createSaveProjectMock(daw, initial.daw?.neverSaved),
     ...createFilesMock(daw, filePreview),
-    workspacePreviewTake: previewTakeMock(daw, workspaceTakes.workspaceTakes, filePreview),
+    workspacePreviewTake: previewTakeMock(daw, workspaceTakes.workspaceTakes, filePreview, () => dawControl.recording()),
     ...createMasterFilesMock(daw, lastRunFiles, filePreview),
     ...createBackupsMock(daw, (chapterId) => manuscriptReady.then(() => s.chapters.some((chapter) => chapter.id === chapterId))),
     ...providers,
@@ -686,7 +693,10 @@ export function createMockApi(
       if (builtinTake) void recorderControl.stopTake();
     },
   };
-  if (typeof window !== 'undefined') window.__NARRATION_MOCK_DAW__ = control;
+  if (typeof window !== 'undefined') {
+    window.__NARRATION_MOCK_DAW__ = control;
+    window.__NARRATION_MOCK_BASE__ = api;
+  }
   return final;
 }
 
@@ -789,15 +799,23 @@ function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): Da
 }
 
 /** WorkspacePreviewTake as bindings_workspace_take_preview.go answers it: a take the passage no longer offers is refused stale, an
- * unusable or empty one with its sentence, then the file_preview capability's sentence; else the take's own first minute plays. */
-function previewTakeMock(daw: DawCapabilitiesApi, takes: WorkspaceApi['workspaceTakes'], playing: FilePreviewState): WorkspaceApi['workspacePreviewTake'] {
+ * unusable or empty one with its sentence, then the file_preview capability's sentence, then a recording DAW's; else the take's own first minute plays. */
+function previewTakeMock(
+  daw: DawCapabilitiesApi,
+  takes: WorkspaceApi['workspaceTakes'],
+  playing: FilePreviewState,
+  recording: () => boolean,
+): WorkspaceApi['workspacePreviewTake'] {
   return async (chapterId, firstToken, lastToken, candidateId) => {
     const take = (await takes(chapterId, firstToken, lastToken)).candidates.find((candidate) => candidate.id === candidateId);
     if (!take) return { ...refusedResult(DAW_ANSWERS.takePreviewNotOffered), code: 'stale' };
     if (!take.usable) return refusedResult(take.reason ?? '');
     if (take.sourceLength <= 0 || !take.sourceFile) return refusedResult(DAW_ANSWERS.takePreviewEmpty);
-    const preview = (await daw.dawCapabilities()).capabilities.file_preview;
+    const setup = await daw.dawCapabilities();
+    const preview = setup.capabilities.file_preview;
     if (!preview?.available) return refusedResult(preview?.message ?? '');
+    // The bridge refuses a preview while the DAW records (narration_media_file.lua, bindings_daw_files.go).
+    if (recording()) return { ...refusedResult(`${setup.daw} is recording. Stop recording first.`), code: 'recording' };
     const message = filePreviewAnswer(take.sourceFile, take.sourceStart, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
     playing.playing = true;
     return { ok: true, changed: false, message, undoSteps: 0 };

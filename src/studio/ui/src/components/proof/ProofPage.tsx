@@ -3,6 +3,7 @@ import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
+import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
 import { useToastSideClearance } from '../../hooks/useToastClearance';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
@@ -24,7 +25,7 @@ import { ALL_CHAPTERS, ChapterStepper } from '../primitives/ChapterStepper';
 import { KeyHints } from '../primitives/KeyHints';
 import { CheckRecordingsButton, useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
-import { isCreditsChapter, isNarrationChapter } from '../../chapterKinds';
+import { isCreditsChapter, isNarrationChapter, lastReadOrFirstTextChapter } from '../../chapterKinds';
 import { LoadError } from '../layout/LoadError';
 import { ProofSkeleton } from './frame/ProofSkeleton';
 import { NeedManuscript } from '../layout/NeedManuscript';
@@ -60,32 +61,13 @@ import { hasRecording } from './checkcard/cardSelectors';
 import { announcePickupListChanged } from '../pickups/pickupListChanged';
 import { DawConnectionChip } from '../connection/DawConnectionChip';
 import { DawToolsButton } from '../engine/DawToolsButton';
+import { useReadChapters } from '../../studio/useChapters';
 
 /** A pin's ink is its note type's kind colour (kinds/kindMap.ts); a take comparison has no hue, so it is muted. */
 const pinColour = (type: FindingNoteType): string => {
   const kind = NOTE_KIND[type];
   return kind ? `var(${kindColour(kind).line})` : 'var(--text-muted)';
 };
-
-// The last chapter the narrator looked at on Proof, per project: stepping out of All chapters opens it. A per-viewer
-// convenience in browser storage, never a host field; storage can be missing, full or blocked, so every access is guarded.
-const lastChapterKey = (projectFolder: string): string => `narration.proof.lastChapter.${projectFolder}`;
-
-function loadLastChapter(projectFolder: string): string {
-  try {
-    return window.localStorage.getItem(lastChapterKey(projectFolder)) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function saveLastChapter(projectFolder: string, chapterId: string): void {
-  try {
-    window.localStorage.setItem(lastChapterKey(projectFolder), chapterId);
-  } catch {
-    /* storage unavailable: the choice lasts for this visit only */
-  }
-}
 
 const isNarration = (chapter: ManuscriptChapter) => isCreditsChapter(chapter) || isNarrationChapter(chapter);
 const chapterOf = (finding: Finding) => finding.manuscript?.chapter_id ?? '';
@@ -126,6 +108,7 @@ export function ProofPage({
   const findingsApi = usePort('findings');
   const pickupsApi = usePort('pickups');
   const manuscriptApi = usePort('manuscript');
+  const readChapters = useReadChapters();
   const transcriptApi = usePort('transcript');
   const overlay = useOverlay();
   const journal = useJournal();
@@ -151,7 +134,7 @@ export function ProofPage({
   // The pickups list, for the open pickups no note stands for: while one is open the head never reads 100.
   const [pickups, setPickups] = useState<readonly PickupItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(params.get('finding') ?? recallSelection(projectFolder, params.get('chapter') ?? ALL_CHAPTERS));
-  const [current, setCurrent] = useState(() => loadLastChapter(projectFolder));
+  const [current, setCurrent] = useState(() => loadSharedChapter(projectFolder));
   const [win, setWin] = useState<TimeWindow>({ start: 0, len: FIRST_WINDOW });
   // The latest selection, set as it happens: the right-click menu reads it in the same event that selected the row.
   const selectedRef = useRef(selectedId);
@@ -183,13 +166,12 @@ export function ProofPage({
     [all, listed, chapters],
   );
   const chapter = all ? undefined : chapters.find((c) => c.id === scope);
-  const fallback = chapters.find((c) => c.id === current) ?? chapters.find((c) => !isCreditsChapter(c)) ?? chapters[0];
+  const fallback = lastReadOrFirstTextChapter(chapters, current);
 
   useEffect(() => {
     if (!hasManuscript) return;
     let live = true;
-    manuscriptApi
-      .manuscriptChapters()
+    readChapters(attempt > 0)
       .then((list) => {
         if (!live) return;
         read.current.chapters = true;
@@ -205,7 +187,7 @@ export function ProofPage({
     return () => {
       live = false;
     };
-  }, [manuscriptApi, hasManuscript, overlay, attempt]);
+  }, [readChapters, hasManuscript, overlay, attempt]);
 
   useEffect(() => {
     if (!hasManuscript) return;
@@ -246,7 +228,7 @@ export function ProofPage({
     (next: string) => {
       if (next !== ALL_CHAPTERS) {
         setCurrent(next);
-        saveLastChapter(projectFolder, next);
+        saveSharedChapter(projectFolder, next);
       }
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
@@ -435,6 +417,18 @@ export function ProofPage({
     requestAnimationFrame(() => inspectorPanel.current?.scrollIntoView?.({ block: 'start' }));
   }, [selectedId, chapter?.id]);
 
+  // The control that had focus can leave the page with the chapter view (Escape to All chapters, the chapter step, the jump menu, Back), which
+  // drops focus to <body>: once the view has changed, an empty focus goes to the chapter picker. A focus that is somewhere (a control that
+  // stays, a question about leaving the chapter) is left alone.
+  const view = all ? ALL_CHAPTERS : (chapter?.id ?? '');
+  const shownView = useRef(view);
+  useEffect(() => {
+    const before = shownView.current;
+    shownView.current = view;
+    // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
+    if (before === '' || before === view) return;
+    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-chapter-picker]')?.focus();
+  }, [view]);
   useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,

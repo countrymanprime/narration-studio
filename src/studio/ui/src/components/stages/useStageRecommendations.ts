@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chapterName } from '../../chapterName';
+import { isolatedIfRtl } from '../../visibleText';
 import { useApi } from '../../api/ApiContext';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError, reasonSentence } from '../../api/errorMessage';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import type { ChapterStatus, StageChapterRecommendation, StageDecisionResult } from '../../types';
 import type { Notify } from '../primitives/Toast';
@@ -19,10 +20,8 @@ export type StagesState = {
   error: string;
 };
 
-const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
-
-function decidedMessage(decision: StageDecision, chapter: StageChapterRecommendation, previous: StageChapterRecommendation): string {
-  const name = chapterName(chapter, 'short');
+export function decidedMessage(decision: StageDecision, chapter: StageChapterRecommendation, previous: StageChapterRecommendation): string {
+  const name = isolatedIfRtl(chapterName(chapter, 'short'));
   if (decision === 'confirm') return `${name} moved to ${stageLabel(chapter.from)}.`;
   if (decision === 'revert') return `${name} moved back to ${stageLabel(chapter.from)}.`;
   return `Suggestion to move ${name} to ${previous.target ? stageLabel(previous.target) : 'the next stage'} dismissed.`;
@@ -67,7 +66,7 @@ export function useStageRecommendations({
 
   const send = (decision: StageDecision, chapter: StageChapterRecommendation): Promise<StageDecisionResult> => {
     if (decision === 'revert') return api.stageRevert(chapter.chapterId);
-    if (!chapter.target || !chapter.basisKey) return Promise.reject(new Error(`${chapterName(chapter, 'short')} has no suggestion to act on.`));
+    if (!chapter.target || !chapter.basisKey) return Promise.reject(new Error(`${isolatedIfRtl(chapterName(chapter, 'short'))} has no suggestion to act on.`));
     return decision === 'confirm'
       ? api.stageConfirm(chapter.chapterId, chapter.target, chapter.basisKey)
       : api.stageDismiss(chapter.chapterId, chapter.target, chapter.basisKey);
@@ -78,7 +77,7 @@ export function useStageRecommendations({
       try {
         const result = await send(decision, chapter);
         if (result.status === 'refused') {
-          notify(sentence(result.message), 'error');
+          notify(reasonSentence(result.message), 'error');
           await refresh();
           return;
         }

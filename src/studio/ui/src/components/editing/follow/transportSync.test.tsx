@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { overlay } from '../../../overlay/overlayService';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DawCapabilities } from '../../../api/contracts/daw';
@@ -15,8 +16,10 @@ import { useDawPlayPosition } from './useDawPlayPosition';
 import { buildWordClock, type WordClock } from './wordClock';
 import { linear, wordTimesFor } from './wordTimesFixtures';
 import { ECHO_WINDOW_MS } from './echoGuard';
+import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
-import { CHECKING, READ_FAILED, type DawRead } from '../../../playback/providers';
+import { READ_FAILED, type DawRead } from '../../../playback/providers';
+import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 
 const FELL_BACK = 'Played in the app instead.';
 
@@ -44,10 +47,12 @@ class FakeAudio extends EventTarget {
   pause = vi.fn();
 }
 let audio: FakeAudio;
+const stopTake = vi.fn();
 let daw: DawMockControl;
 let playback: ScriptPlayback;
 let page: ReturnType<typeof useEditingPage>;
 const notices: string[] = [];
+const retries: Array<() => void> = [];
 
 function Harness({
   caps,
@@ -64,8 +69,12 @@ function Harness({
   playback = useScriptPlayback({
     playlist: PLAYLIST,
     mediaUrl: (f) => f,
-    notify: (text) => notices.push(text),
+    notify: (text, retry) => {
+      notices.push(text);
+      if (retry) retries.push(retry);
+    },
     sync: { clock, clockPending: pending, caps, chapterId: 'chapter-1', ...(read ? { read } : {}) },
+    stopTake,
   });
   useDawPlayPosition({ clock, caps: playback.syncActive ? null : caps, playback });
   return (
@@ -116,6 +125,9 @@ beforeEach(() => {
     return audio;
   });
   notices.length = 0;
+  retries.length = 0;
+  stopTake.mockClear();
+  dawPlayOwner.forget();
 });
 afterEach(() => {
   cleanup();
@@ -192,8 +204,20 @@ describe('daw-to-app', () => {
   it('lets the DAW stay lit after the narrator stops it there', async () => {
     await ready();
     act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    expect(state().playing).toBe(true);
     act(() => daw.moveInDaw({ playing: false }));
     expect(lit()).toBe('p-2:1');
+    // The word stays, but nothing plays: the bar reads Play. The DAW playing again reads Pause.
+    expect(state().playing).toBe(false);
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    expect(state().playing).toBe(true);
+  });
+  it('does not light the word of a DAW that plays another project, whatever its heartbeat says: the transport event carries no project', async () => {
+    // The lease is refused (another project is open), and the heartbeat transport still says the DAW plays at one word: it is the other project's play.
+    mount(DAW_SETUPS.reaper, { daw: { transport: { playing: true, recording: false, position: at(1.3) } } });
+    daw.openProject('other');
+    await wait(LEASE_RENEW_MS + 10);
+    expect(lit()).toBeNull();
   });
   it('ignores a DAW that has another project open', async () => {
     mount(DAW_SETUPS.reaper, { daw: {}, dawScript: 'different' });
@@ -201,6 +225,14 @@ describe('daw-to-app', () => {
     act(() => daw.moveInDaw({ cursor: at(1.3) }));
     expect(state().cursor).toBeNull();
     expect(calls('watch')).toHaveLength(0);
+  });
+  it('a play that turns into a recording ends the play: the bar reads Play and no new word lights', async () => {
+    await ready();
+    act(() => daw.moveInDaw({ playing: true, head: at(1.3) }));
+    expect(state().playing).toBe(true);
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2), recording: true }));
+    expect(state().playing).toBe(false);
+    expect(lit()).toBe('p-1:3');
   });
   it('does not follow a DAW that is recording', async () => {
     await ready();
@@ -219,6 +251,36 @@ describe('app-to-daw', () => {
     expect(state().cursor).toBe('p-2:1');
     await wait(ECHO_WINDOW_MS + 100);
     expect(calls('cursor')).toHaveLength(1);
+  });
+  it('puts the DAW cursor on the first word clicked after the DAW stopped, while its last word was still lit', async () => {
+    await ready();
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    act(() => daw.moveInDaw({ playing: false }));
+    expect(state().playing).toBe(false);
+    act(() => page.dispatch({ type: 'place', key: 'p-1:0' }));
+    await wait(300);
+    expect(lit()).toBeNull();
+    expect(calls('cursor')).toEqual([{ action: 'cursor', seconds: at(t0('p-1:0')) }]);
+  });
+  it('does not write the DAW cursor while the DAW plays again at a second no word covers, though the old word is still held', async () => {
+    await ready();
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    act(() => daw.moveInDaw({ playing: false }));
+    // Played again in the gap between two words: no word lights, so the hold stays.
+    act(() => daw.moveInDaw({ playing: true, head: at(3.6) }));
+    act(() => page.dispatch({ type: 'place', key: 'p-1:0' }));
+    await wait(300);
+    expect(calls('cursor')).toHaveLength(0);
+  });
+  it('selecting words while the DAW stopped with its last word lit does not start a play', async () => {
+    await ready();
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    act(() => daw.moveInDaw({ playing: false }));
+    const before = daw.syncCalls().length;
+    act(() => page.dispatch({ type: 'select', anchor: 'p-1:3', head: 'p-2:1' }));
+    await wait(300);
+    expect(daw.syncCalls().filter((c) => c.action !== 'cursor')).toHaveLength(before);
+    expect(state().playing).toBe(false);
   });
   it('does not write back a cursor the DAW put there', async () => {
     await ready();
@@ -387,6 +449,55 @@ describe('play-from-the-app-plays-through-the-daw', () => {
     expect(state().playing).toBe(false);
     expect(notices.join(' ')).toMatch(/REAPER is recording, so nothing plays/);
   });
+  // #4117: the refusal carries its code, so the app stays quiet although the project-state read says nothing records.
+  it('a play refused with the recording code plays nothing in the app when the project-state read says idle', async () => {
+    await ready();
+    daw.refuseNextSync('REAPER is recording. Stop recording first.', 'recording');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+    expect(notices.join(' ')).toMatch(/REAPER is recording/);
+  });
+  // The mock DAW refuses like the host while it records, with no seeded refusal: the code comes from the mock's own answer.
+  it('a DAW that records refuses a play with the recording code by itself, and the app plays nothing', async () => {
+    await ready();
+    act(() => daw.moveInDaw({ recording: true }));
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+    expect(notices.join(' ')).toMatch(/is recording/);
+  });
+  // The recording flag is per refusal: a play the DAW then could not be asked is not final, so the app plays.
+  it('a recording refusal does not make the next play final when that one cannot be asked', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    let plays = 0;
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      if (action === 'play') {
+        plays += 1;
+        if (plays === 2) return Promise.reject(new Error('bridge down'));
+      }
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.', 'recording');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(audio.play).toHaveBeenCalled();
+  });
   it('a stop while the DAW is asked plays nothing in the app when the DAW then refuses', async () => {
     await ready();
     daw.refuseNextSync('REAPER could not start.');
@@ -420,6 +531,255 @@ describe('play-from-the-app-plays-through-the-daw', () => {
   });
 });
 
+describe("the script's play stops a take (#4124)", () => {
+  it.each([
+    ['Play from here', () => playback.playFrom(t0('p-2:1'))],
+    ['a selection', () => playback.playFrom(t0('p-2:1'), t0('p-2:3'))],
+    ['Space', () => playback.toggle()],
+    ['a play the DAW refuses, so the app plays', () => playback.playFrom(t0('p-2:1'))],
+  ])('%s stops a take that plays in the DAW, is being asked or plays in the app, before it plays', async (name, press) => {
+    await ready();
+    if (name.startsWith('a play the DAW refuses')) act(() => daw.refuseNextSync('no'));
+    else if (name === 'Space') act(() => page.dispatch({ type: 'place', key: 'p-2:1' }));
+    act(() => press());
+    await wait(10);
+    expect(stopTake).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A DAW whose bridge answers in order and can be held: the held calls run, one after the other, when `release` is called (#4127). */
+function heldBridge() {
+  const api = createMockApi({}, { daw: {} });
+  const real = api.dawTransportSync.bind(api) as (...a: unknown[]) => Promise<never>;
+  const queue: Array<() => void> = [];
+  let tail: Promise<unknown> = Promise.resolve();
+  let holding = true;
+  const held = new Set(['play', 'playRange', 'stop']);
+  api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+    if (!holding || !held.has(action)) return real(action, ...rest);
+    return new Promise((resolve, reject) => {
+      queue.push(() => {
+        tail = tail.then(() => real(action, ...rest)).then(resolve, reject);
+      });
+    });
+  }) as typeof api.dawTransportSync;
+  daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+  render(
+    <ApiProvider api={api}>
+      <EditingPageProvider doc={doc}>
+        <Harness caps={DAW_SETUPS.reaper} />
+      </EditingPageProvider>
+    </ApiProvider>,
+  );
+  return {
+    /** Answers every held call, in the order asked, and the ones asked after. */
+    release: async () => {
+      holding = false;
+      for (const run of queue.splice(0)) run();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    },
+  };
+}
+
+describe('script-transport-races (#4127)', () => {
+  it('a newer play the DAW refuses stops the DAWs older play before the app plays', async () => {
+    await ready();
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(state().playing).toBe(true);
+    let stopsWhenAppPlayed = -1;
+    audio.play.mockImplementation(() => {
+      stopsWhenAppPlayed = calls('stop').length;
+      return Promise.resolve();
+    });
+    act(() => daw.refuseNextSync('REAPER would not play it'));
+    act(() => playback.playFrom(t0('p-2:3'), t0('p-2:5')));
+    await wait(10);
+    expect(audio.play).toHaveBeenCalled();
+    expect(calls('stop')).toHaveLength(1);
+    expect(stopsWhenAppPlayed).toBe(1);
+  });
+  it('a newer play that goes to the app because its word has no place in the DAW stops the DAWs older play first', async () => {
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    const tree = (clock: WordClock) => (
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} clock={clock} />
+        </EditingPageProvider>
+      </ApiProvider>
+    );
+    const view = render(tree(CLOCK));
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(state().playing).toBe(true);
+    let stopsWhenAppPlayed = -1;
+    audio.play.mockImplementation(() => {
+      stopsWhenAppPlayed = calls('stop').length;
+      return Promise.resolve();
+    });
+    // The word is no longer placed in the DAW's project: the DAW is never asked, and the app plays.
+    view.rerender(tree(NO_CLOCK));
+    act(() => playback.playFrom(t0('p-2:3')));
+    await wait(10);
+    expect(calls('play')).toHaveLength(1);
+    expect(audio.play).toHaveBeenCalled();
+    expect(stopsWhenAppPlayed).toBe(1);
+  });
+  it('a newer play that neither the DAW nor the app can play stops the DAWs older play', async () => {
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    const tree = (clock: WordClock) => (
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} clock={clock} />
+        </EditingPageProvider>
+      </ApiProvider>
+    );
+    const view = render(tree(CLOCK));
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    view.rerender(tree(NO_CLOCK));
+    // A second past the recorded files: no DAW place, no recording.
+    act(() => playback.playFrom(60));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(calls('stop')).toHaveLength(1);
+    expect(state().playing).toBe(false);
+  });
+  it.each([
+    ['every reading', false],
+    ['changes only, as the real script sends them while stopped', true],
+  ])('a narrator Stop in the DAW heard while a play is being answered ends that play soon after the answer, with %s', async (_name, changesOnly) => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api) as (...a: unknown[]) => Promise<never>;
+    let release: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      // The DAW plays at once; only its answer is held.
+      if (action === 'play' || action === 'playRange') return real(action, ...rest).then(async (result) => (await answered, result));
+      return real(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    daw.streamChangesOnly(changesOnly);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(300);
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(300);
+    release();
+    await wait(1000);
+    expect(state().playing).toBe(false);
+    // Ended as the narrator's stop: no "stopped answering" notice follows.
+    await wait(SILENT_MS + 1000);
+    expect(notices).toEqual([]);
+  });
+  it('a play the DAW refuses leaves nothing for the page Stop to stop', async () => {
+    await ready();
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    act(() => daw.refuseNextSync('no'));
+    // The stop the refusal sends is not read back (REAPER's reading of it may be dropped), so the page must not rely on it to know the DAW is silent.
+    act(() => daw.dropEvents(true));
+    act(() => playback.playFrom(t0('p-2:3')));
+    await wait(10);
+    const stops = calls('stop').length;
+    act(() => playback.stop());
+    await wait(10);
+    expect(calls('stop')).toHaveLength(stops);
+  });
+  it('a play the DAW has not answered, which the page stopped, does not hide a Play the narrator presses in REAPER', async () => {
+    const bridge = heldBridge();
+    await wait(10);
+    daw.streamChangesOnly(true);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    // The play stays unanswered; the narrator then presses Play in REAPER, well after the page's stop.
+    await wait(11_000);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(300);
+    expect(state().playT).not.toBeNull();
+    await bridge.release();
+  });
+  it('a play started in the DAW is ignored for 2 s after the page stopped a late answer, then followed', async () => {
+    const bridge = heldBridge();
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    await bridge.release();
+    await wait(10);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(300);
+    expect(state().playT).toBeNull();
+    await wait(2000);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) + 0.1 }));
+    await wait(300);
+    expect(state().playT).not.toBeNull();
+  });
+  it('a play the DAW ended by itself leaves nothing for a later refused play to stop', async () => {
+    await ready();
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:3')));
+    await wait(10);
+    // The DAW stops itself at the end of the stretch.
+    act(() => daw.moveInDaw({ head: at(t0('p-2:3')) + 1 }));
+    await wait(600);
+    expect(state().playing).toBe(false);
+    const stops = calls('stop').length;
+    act(() => daw.refuseNextSync('REAPER would not play it'));
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(audio.play).toHaveBeenCalled();
+    expect(calls('stop')).toHaveLength(stops);
+  });
+  it('a stop reading from the pages own earlier stop does not end a newer play still being asked', async () => {
+    await wait(0);
+    const bridge = heldBridge();
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    act(() => playback.playFrom(t0('p-2:3')));
+    await bridge.release();
+    await wait(10);
+    expect(state().playing).toBe(true);
+    expect(notices).toEqual([]);
+    expect(calls('stop')).toHaveLength(1);
+  });
+  it('a play stopped because it was answered after the page stopped leaves the bar on Play', async () => {
+    const bridge = heldBridge();
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    await bridge.release();
+    await wait(10);
+    expect(state().playT).toBeNull();
+    expect(state().playing).toBe(false);
+  });
+  it('a play stopped because it was answered after the page gave it up leaves the bar on Play', async () => {
+    const bridge = heldBridge();
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => daw.dropEvents(true));
+    await wait(15_000);
+    expect(notices.join(' ')).toMatch(/stopped answering/);
+    act(() => daw.dropEvents(false));
+    await bridge.release();
+    await wait(10);
+    expect(state().playT).toBeNull();
+    expect(state().playing).toBe(false);
+  });
+});
+
 describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
   // Changed by the owner's decision on #2251 item 32: a DAW that cannot play now no longer means silence; the app plays with a notice.
   it.each([
@@ -445,6 +805,26 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(notices.join(' ')).toMatch(why);
     expect(notices.join(' ')).toContain(FELL_BACK);
   });
+  // #4111: the "is the DAW recording" read in front of the app's play is bounded: one that never answers must not leave the click without sound or a word.
+  it('plays the app after 3 s when the DAW cannot play and its project-state read never answers', async () => {
+    const api = createMockApi({}, { daw: {} });
+    api.dawProjectState = (() => new Promise(() => {})) as typeof api.dawProjectState;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS['reaper-off']} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(1000);
+    expect(audio.play).not.toHaveBeenCalled();
+    await wait(PLAY_DEADLINE_MS);
+    expect(audio.play).toHaveBeenCalled();
+    expect(notices.join(' ')).toContain(FELL_BACK);
+  });
   it('plays the app when the DAW has another project open, and says so', async () => {
     mount();
     daw.openProject('other');
@@ -456,29 +836,473 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(notices.join(' ')).toMatch(/does not have this book's project open/);
     expect(notices.join(' ')).toContain(FELL_BACK);
   });
-  it('plays nothing before the DAW first answers, so a DAW that can play is never passed over', async () => {
-    await ready(null);
+  it('plays the app at once before the DAW has answered what it can do, and says the DAW has not answered: no capability read, no check (#4043)', async () => {
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    const reads = vi.spyOn(api, 'dawCapabilities');
+    // As in the app: with no capabilities there is no word table to place the words with.
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={null} clock={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    const before = reads.mock.calls.length;
     act(() => playback.playFrom(t0('p-2:1')));
     await wait(10);
-    expect(audio.play).not.toHaveBeenCalled();
-    expect(daw.syncCalls()).toHaveLength(0);
-    expect(notices).toEqual([CHECKING]);
+    expect(reads.mock.calls.length).toBe(before);
+    expect(audio.play).toHaveBeenCalled();
+    expect(notices.join(' ')).toMatch(/has not answered yet/);
+    expect(notices.join(' ')).not.toMatch(/checking/i);
   });
-  it('plays nothing before the watch lease is first answered', async () => {
-    mount();
+  it('plays at once with the link and the word time held, whatever the watch lease says: no check stands between the click and the play (#4043)', async () => {
+    // The lease is never answered, as a REAPER busy with another command leaves it.
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) =>
+      action === 'watch' ? new Promise(() => {}) : (real as (...a: unknown[]) => unknown)(action, ...rest)) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
     act(() => playback.playFrom(t0('p-2:1')));
-    expect(audio.play).not.toHaveBeenCalled();
     await wait(10);
-    expect(notices).toEqual([CHECKING]);
+    expect(calls('play')).toHaveLength(1);
+    expect(calls('play')[0]).toMatchObject({ seconds: at(t0('p-2:1')) });
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
   });
-  it('plays nothing while the host has not yet said where the words play, and says it is checking', async () => {
+  it('a play that did nothing says why and offers Retry, which plays once the DAW can (#4043)', async () => {
+    await ready();
+    act(() => daw.startInDaw());
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    // The DAW was asked and refused (it is recording), and the app stays quiet too: nothing plays.
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(notices.join(' ')).toMatch(/recording/i);
+    expect(retries).toHaveLength(1);
+    const asked = calls('play').length;
+    act(() => daw.endTakeInDaw());
+    await wait(10);
+    act(() => retries[0]!());
+    await wait(10);
+    expect(calls('play').length).toBe(asked + 1);
+    expect(calls('play').at(-1)).toMatchObject({ seconds: at(t0('p-2:1')) });
+  });
+  it('a Retry offered for an older play does nothing once a newer one was asked', async () => {
+    await ready();
+    act(() => daw.startInDaw());
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(retries).toHaveLength(1);
+    act(() => daw.endTakeInDaw());
+    await wait(10);
+    act(() => playback.playFrom(t0('p-1:3')));
+    await wait(10);
+    const asked = calls('play').length;
+    act(() => retries[0]!());
+    await wait(10);
+    expect(calls('play').length).toBe(asked);
+  });
+  it('a Retry pressed after the page was left plays nothing', async () => {
+    await ready();
+    act(() => daw.startInDaw());
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(retries).toHaveLength(1);
+    cleanup();
+    const asked = calls('play').length;
+    retries[0]!();
+    await wait(10);
+    expect(calls('play').length).toBe(asked);
+  });
+  it('a play asked before the watch lease was answered, never followed by a position, is stopped with the DAW and says so', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) =>
+      action === 'watch' ? new Promise(() => {}) : (real as (...a: unknown[]) => unknown)(action, ...rest)) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(state().playing).toBe(true);
+    await wait(12_000);
+    expect(state().playing).toBe(false);
+    expect(notices.join(' ')).toMatch(/could not follow the DAW/);
+    expect(calls('stop').length).toBeGreaterThan(0);
+  });
+  it('a play the page already reported lost never falls back to the app when its late refusal arrives, and the notice offers Retry', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    let answerPlay: (r: { ok: boolean; message: string }) => void = () => {};
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      // The watch is never answered and the play is held: the DAW link has stalled.
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'play') return new Promise((resolve) => (answerPlay = resolve as typeof answerPlay));
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(15_000);
+    expect(notices.join(' ')).toMatch(/could not follow the DAW/);
+    expect(retries.length).toBeGreaterThan(0);
+    // The DAW's refusal comes after the page gave the play up: the app does not take it over.
+    await act(async () => answerPlay({ ok: false, message: 'late refusal' }));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+  });
+  // #4111: the script keeps its own unwatched limits as its deadline (a play answered up to 9 s late still counts, a stalled DAW is said at 10 s with Retry); what a
+  // play answered after the page gave it up does is the shared rule: the DAW is stopped, and a stop that fails says where to stop it.
+  it.each([
+    ['is stopped', undefined, undefined],
+    ['is stopped, and a refused stop says where to stop it', { ok: false, message: 'REAPER would not stop' }, 'REAPER would not stop. Stop it in REAPER.'],
+  ] as const)('a play the page already reported lost whose answer then comes (ok) %s', async (_name, stopAnswer, sentence) => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    let answerPlay: (r: { ok: boolean; message: string }) => void = () => {};
+    const actions: string[] = [];
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      actions.push(action);
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'play') return new Promise((resolve) => (answerPlay = resolve as typeof answerPlay));
+      if (action === 'stop' && stopAnswer) return Promise.resolve(stopAnswer);
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(15_000);
+    expect(notices.join(' ')).toMatch(/could not follow the DAW/);
+    const stopsBefore = actions.filter((x) => x === 'stop').length;
+    await act(async () => answerPlay({ ok: true, message: '' }));
+    await wait(10);
+    expect(actions.filter((x) => x === 'stop').length).toBeGreaterThan(stopsBefore);
+    if (sentence) expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error' });
+  });
+  it('a script Stop the DAW never answers is an error toast that says where to stop it', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) =>
+      action === 'stop' ? new Promise(() => {}) : (real as (...a: unknown[]) => unknown)(action, ...rest)) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    act(() => playback.stop());
+    await wait(PLAY_DEADLINE_MS);
+    expect(toast).toHaveBeenLastCalledWith('REAPER did not answer in time. Stop it in REAPER.', { tone: 'error' });
+  });
+  it('a play answered while a newer play of the page is asked is stopped when that newer play is refused (the older one is not left beside the app)', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    const answers: ((r: { ok: boolean; message: string }) => void)[] = [];
+    const actions: string[] = [];
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      actions.push(action);
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'play') return new Promise((resolve) => answers.push(resolve as (r: { ok: boolean; message: string }) => void));
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[0]!({ ok: true, message: '' }));
+    await wait(10);
+    const stopsBefore = actions.filter((x) => x === 'stop').length;
+    await act(async () => answers[1]!({ ok: false, message: 'refused' }));
+    await wait(10);
+    expect(actions.filter((x) => x === 'stop').length).toBeGreaterThan(stopsBefore);
+  });
+  it('a stretch played before the watch lease was answered ends where the stretch does: the page does not say the DAW stopped answering', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) =>
+      action === 'watch' ? new Promise(() => {}) : (real as (...a: unknown[]) => unknown)(action, ...rest)) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:1') + 0.4));
+    await wait(10);
+    expect(calls('playRange')).toHaveLength(1);
+    expect(state().playing).toBe(true);
+    // The stretch is 0.4 s of the chapter: the page's play ends with it (length plus a second and a half), not at the ten-second limit, and the DAW is not stopped.
+    await wait(3_000);
+    expect(state().playing).toBe(false);
+    await wait(10_000);
+    expect(notices).toEqual([]);
+    expect(calls('stop')).toHaveLength(0);
+  });
+  it('a stretch whose play the DAW answers late is not ended before it was accepted', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'playRange')
+        return new Promise((resolve) => setTimeout(() => resolve((real as (...a: unknown[]) => unknown)(action, ...rest) as never), 3000));
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:1') + 0.4));
+    await wait(2_500);
+    // Not yet accepted: the page still shows the play, and nothing was stopped.
+    expect(state().playing).toBe(true);
+    expect(calls('stop')).toHaveLength(0);
+    await wait(500 + 3_000);
+    expect(state().playing).toBe(false);
+    expect(calls('stop')).toHaveLength(0);
+  });
+  it('an open play whose answer comes late is given the whole unwatched limit from the answer, not from the ask', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'play') return new Promise((resolve) => setTimeout(() => resolve((real as (...a: unknown[]) => unknown)(action, ...rest) as never), 9000));
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(12_000);
+    // Accepted at 9 s: the page has waited three seconds for a position, not twelve.
+    expect(state().playing).toBe(true);
+    expect(notices).toEqual([]);
+  });
+  it('a slow answer to an older stretch does not start the clock of a newer one that is still being asked', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    let asked = 0;
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
+      if (action === 'watch') return new Promise(() => {});
+      if (action === 'playRange') {
+        const delay = ++asked === 1 ? 3000 : 5000;
+        return new Promise((resolve) => setTimeout(() => resolve((real as (...a: unknown[]) => unknown)(action, ...rest) as never), delay));
+      }
+      return (real as (...a: unknown[]) => unknown)(action, ...rest);
+    }) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:1') + 0.4));
+    await wait(1_000);
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:1') + 0.4));
+    // The second stretch is asked at 1 s and answered at 6 s; the first is answered at 3 s, in between.
+    await wait(4_400);
+    expect(state().playing).toBe(true);
+    // The first stretch's late answer is not a stop of the newer one: no stop reaches the DAW behind the second play.
+    expect(calls('stop')).toHaveLength(0);
+  });
+  it('an error from the file of an earlier app play does not end the DAW play that took over from it', async () => {
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    const tree = (clock: WordClock | null) => (
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} clock={clock} />
+        </EditingPageProvider>
+      </ApiProvider>
+    );
+    const view = render(tree(null));
+    await wait(10);
+    act(() => playback.playFrom(t0('p-1:3')));
+    await wait(10);
+    expect(audio.play).toHaveBeenCalled();
+    // The word table arrives and the narrator skips: the DAW plays it, and the old file's late error comes after.
+    view.rerender(tree(CLOCK));
+    await wait(10);
+    act(() => playback.skip(1));
+    await wait(10);
+    expect(calls('play')).toHaveLength(1);
+    act(() => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    await wait(10);
+    expect(notices.join(' ')).not.toMatch(/couldn't be played/);
+    expect(state().playing).toBe(true);
+  });
+  it('an error from the audio element does not end a play the DAW plays', async () => {
+    await ready();
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(calls('play')).toHaveLength(1);
+    act(() => {
+      audio.dispatchEvent(new Event('error'));
+    });
+    await wait(10);
+    expect(notices).toEqual([]);
+    expect(state().playing).toBe(true);
+  });
+  it('a play still being asked of the DAW when the page is left is not handed to the app by its late refusal', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const real = api.dawTransportSync.bind(api);
+    let answerPlay: (r: { ok: boolean; message: string }) => void = () => {};
+    api.dawTransportSync = ((action: string, ...rest: unknown[]) =>
+      action === 'play'
+        ? new Promise((resolve) => (answerPlay = resolve as typeof answerPlay))
+        : (real as (...a: unknown[]) => unknown)(action, ...rest)) as typeof api.dawTransportSync;
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    const view = render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    view.unmount();
+    await act(async () => answerPlay({ ok: false, message: 'late refusal' }));
+    await wait(10);
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+  it('a Retry of a stretch plays the same stretch and turns following back on', async () => {
+    await ready();
+    act(() => daw.startInDaw());
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.');
+    act(() => playback.playFrom(t0('p-2:1'), t0('p-2:1') + 0.4));
+    await wait(10);
+    expect(retries).toHaveLength(1);
+    const asked = calls('playRange').length;
+    act(() => playback.setFollow(false));
+    act(() => daw.endTakeInDaw());
+    await wait(10);
+    act(() => retries[0]!());
+    await wait(10);
+    expect(calls('playRange')).toHaveLength(asked + 1);
+    // The same stretch: from the word's second to the end of its 0.4 s.
+    expect(calls('playRange').at(-1)).toMatchObject({ seconds: at(t0('p-2:1')) });
+    expect(calls('playRange').at(-1)).toMatchObject({ until: expect.closeTo(at(t0('p-2:1') + 0.4), 3) });
+    expect(state().follow).toBe(true);
+  });
+  it('the default notice offers Retry on the chapter-wide topic, and Retry plays the same second', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    function Plain() {
+      page = useEditingPage();
+      playback = useScriptPlayback({
+        playlist: PLAYLIST,
+        mediaUrl: (f) => f,
+        sync: { clock: CLOCK, clockPending: false, caps: DAW_SETUPS.reaper, chapterId: 'chapter-1' },
+      });
+      return <ScriptDoc />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Plain />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => daw.startInDaw());
+    await wait(10);
+    daw.refuseNextSync('REAPER is recording. Stop recording first.');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    const call = toast.mock.calls.find(([, options]) => options?.action?.label === 'Retry');
+    expect(call?.[1]).toMatchObject({ tone: 'error', topic: 'editing-play-retry' });
+    act(() => daw.endTakeInDaw());
+    await wait(10);
+    const asked = calls('play').length;
+    act(() => call![1]!.action!.onAction());
+    await wait(10);
+    expect(calls('play').length).toBe(asked + 1);
+  });
+  it('a newer play withdraws the Retry offered for an older one', async () => {
+    await ready();
+    const dismissed = vi.spyOn(overlay, 'dismissTopic');
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(dismissed).toHaveBeenCalledWith('editing-play-retry');
+  });
+  it('a word table still being read does not stop the click: the app plays at once and says the DAW has not yet said where the words sit (#4043)', async () => {
     mount(DAW_SETUPS.reaper, undefined, null, true);
     await wait(10);
     act(() => playback.playFrom(t0('p-2:1')));
     await wait(10);
-    expect(audio.play).not.toHaveBeenCalled();
     expect(calls('play')).toHaveLength(0);
-    expect(notices).toEqual([CHECKING]);
+    expect(audio.play).toHaveBeenCalled();
+    expect(notices.join(' ')).toMatch(/has not yet said where the words sit/);
+    expect(notices.join(' ')).not.toMatch(/checking/i);
   });
   it('says a failed read of the DAW, asks again, and plays the app rather than checking for ever', async () => {
     const retry = vi.fn().mockResolvedValue(undefined);

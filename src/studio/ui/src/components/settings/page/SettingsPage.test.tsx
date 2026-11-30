@@ -285,6 +285,27 @@ describe('Settings: row layout', () => {
     expect(hint.className).toContain('text-[0.8125rem]');
   });
 
+  it('draws Room tone per credits file as a number box from 0 to 10 s, not a list of eleven numbers (audit S14)', async () => {
+    const api = createMockApi();
+    const saved = vi.spyOn(api, 'saveSettings');
+    await renderPage({ api });
+    pick('Project');
+    await openAdvanced();
+    const box = await waitFor(() => within(row('project.roomTone')).getByRole('textbox', { name: /Room tone per credits file/ }));
+    expect(within(row('project.roomTone')).queryByRole('combobox')).toBeNull();
+    expect((box as HTMLInputElement).value).toBe('0');
+    expect(within(row('project.roomTone')).getByText('From 0 to 10 s')).toBeTruthy();
+    // CS-N1 (owner decision, this PR): a number is never refused by the box. Junk text reverts and saves
+    // nothing; a number between steps moves onto the step (this test pinned the old refusal of 2.5).
+    fireEvent.change(box, { target: { value: '1e1' } });
+    fireEvent.blur(box);
+    expect(saved).not.toHaveBeenCalled();
+    expect((box as HTMLInputElement).value).toBe('0');
+    fireEvent.change(box, { target: { value: '2.5' } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(saved).toHaveBeenCalledWith('General', 'global', { credits_room_tone_seconds: '3' }));
+  });
+
   it('says under Parallel processes what the value shown runs on this computer, and reads it again when the value changes', async () => {
     const api = createMockApi();
     const asked = vi.spyOn(api, 'coverageWorkerPlan');
@@ -304,55 +325,27 @@ describe('Settings: row layout', () => {
     expect(asked).toHaveBeenLastCalledWith({ workers: 3 });
   });
 
-  it('an invalid draft clears the Saved mark, whatever the motion preference (#2989)', async () => {
-    await renderPage();
+  // #2989 pinned a red refusal line under a number past its range, and that the row's Saved mark did not outlive it. The owner's rule CS-N1
+  // (#3681) replaced the refusal on purpose: the box saves the nearest allowed value, so there is no refusal for a Saved mark to outlive.
+  it('a number past the range is saved as the nearest limit and says Saved, with no refusal (#2989, #3681)', async () => {
+    const api = createMockApi();
+    const save = vi.spyOn(api, 'saveSettings');
+    await renderPage({ api });
     pick('Speech to text');
     await openAdvanced();
-    const box = await waitFor(() => within(row('stt.workers')).getByRole('textbox'));
-    fireEvent.change(box, { target: { value: '3' } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
+    const box = await waitFor(() => within(row('stt.workers')).getByRole('textbox') as HTMLInputElement);
+    const most = box.getAttribute('max')!;
+    expect(Number(most)).toBeGreaterThan(0);
+    save.mockClear();
     fireEvent.change(box, { target: { value: '999999' } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeTruthy());
-    // jsdom runs no animation, so a Saved mark that only a fade hides is still on screen here, as it is under reduced motion.
-    expect(within(row('stt.workers')).queryByText('Saved')).toBeNull();
-  });
-
-  it('Saved comes back after a refusal when the row is reset (#2989)', async () => {
-    await renderPage();
-    pick('Speech to text');
-    await openAdvanced();
-    const box = await waitFor(() => within(row('stt.workers')).getByRole('textbox'));
-    fireEvent.change(box, { target: { value: '3' } });
+    expect(save).not.toHaveBeenCalled();
     fireEvent.blur(box);
     await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
-    fireEvent.change(box, { target: { value: '999999' } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeTruthy());
-    expect(within(row('stt.workers')).queryByText('Saved')).toBeNull();
-    // A Reset settles no number box: it is a write of its own and says Saved, as it does with no refusal before it.
-    fireEvent.click(within(row('stt.workers')).getByRole('button', { name: /^Reset .* to / }));
-    await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
-  });
-
-  it('a project-box write does not show Saved while the computer box still shows a refusal (#2989)', async () => {
-    await renderPage();
-    pick('Speech to text');
-    await openAdvanced();
-    const box = await waitFor(() => within(row('stt.workers')).getByRole('textbox'));
-    fireEvent.change(box, { target: { value: '3' } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
-    fireEvent.change(box, { target: { value: '999999' } });
-    fireEvent.blur(box);
-    await waitFor(() => expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeTruthy());
-    // The row draws a second number box for the project; writing there is another write, and the computer box's reason is still on screen.
-    fireEvent.click(within(row('stt.workers')).getByRole('button', { name: /^Override for this project/ }));
-    await waitFor(() => expect(within(row('stt.workers')).getAllByRole('textbox').length).toBeGreaterThan(1));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeTruthy();
-    expect(within(row('stt.workers')).queryByText('Saved')).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(save.mock.calls[0])).toContain(`"${most}"`);
+    expect(box.value).toBe(most);
+    expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(within(row('stt.workers')).queryByRole('alert')).toBeNull();
   });
 
   it('a refused REAPER path (a rule of the row, not of a number) hides the Saved mark of the path before it (#2989)', async () => {
@@ -368,7 +361,8 @@ describe('Settings: row layout', () => {
     expect(within(row('daw.reaperPath')).queryByText('Saved')).toBeNull();
   });
 
-  it('a refusal in the project box hides Saved, and Use computer setting brings it back (#2989)', async () => {
+  // Was "a refusal in the project box hides Saved" (#2989): the project box has no refusal either since CS-N1 (#3681).
+  it('a number past the range in the project box is saved as the nearest limit too (#2989, #3681)', async () => {
     await renderPage();
     pick('Speech to text');
     await openAdvanced();
@@ -378,18 +372,19 @@ describe('Settings: row layout', () => {
     await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
     fireEvent.click(within(row('stt.workers')).getByRole('button', { name: /^Override for this project/ }));
     await waitFor(() => expect(within(row('stt.workers')).getAllByRole('textbox').length).toBe(2));
+    const most = computer.getAttribute('max')!;
     // The override's own write re-draws the row, so the box is looked up afresh on each try (a slow machine re-draws after the first look).
     await waitFor(() => {
-      const project = within(row('stt.workers')).getAllByRole('textbox')[1]!;
-      fireEvent.change(project, { target: { value: '999999' } });
-      fireEvent.blur(project);
-      expect(within(row('stt.workers')).getAllByRole('textbox')[1]!.getAttribute('aria-invalid')).toBe('true');
+      const project = within(row('stt.workers')).getAllByRole('textbox')[1]! as HTMLInputElement;
+      if (project.value !== most) {
+        fireEvent.change(project, { target: { value: '999999' } });
+        fireEvent.blur(project);
+      }
+      expect((within(row('stt.workers')).getAllByRole('textbox')[1]! as HTMLInputElement).value).toBe(most);
     });
-    expect(within(row('stt.workers')).queryByText('Saved')).toBeNull();
-    // Dropping the override writes again and replaces the refused box: Saved is for that write.
-    fireEvent.click(within(row('stt.workers')).getByRole('button', { name: /^Use computer setting for/ }));
     await waitFor(() => expect(within(row('stt.workers')).getByText('Saved')).toBeTruthy());
     expect(row('stt.workers').querySelector('[aria-invalid="true"]')).toBeNull();
+    expect((within(row('stt.workers')).getAllByRole('textbox')[0]! as HTMLInputElement).value).toBe('3');
   });
 
   it('says so under Parallel processes when the host cannot work the count out', async () => {
@@ -871,7 +866,7 @@ describe('Settings: search and filters', () => {
   });
 
   it('keeps the punch pre-roll and the Audacity backups editable here, each in its category with the page it is also set on', async () => {
-    await renderPage();
+    await renderPage({ api: createMockApi({}, { dawChoice: { chosen: 'Audacity' }, daw: { daw: 'Audacity' } }) });
     await userEvent.type(await screen.findByRole('textbox', { name: 'Search settings' }), 'preroll');
     const punch = await waitForRow('daw.punchPreroll');
     expect(within(punch).getByRole('button', { name: /Go to Booth/ })).toBeTruthy();
@@ -882,13 +877,18 @@ describe('Settings: search and filters', () => {
     expect(within(backups).getByText(/Also set in Editing/)).toBeTruthy();
   });
 
-  it('keeps the punch pre-roll in Settings with the built-in recorder, and says why Audacity backups have no control with a tool that keeps none', async () => {
+  it('does not draw the Audacity backups row while the project records with REAPER', async () => {
+    await renderPage();
+    expect(await waitForRow('daw.punchPreroll')).toBeTruthy();
+    expect(row('daw.backups')).toBeNull();
+  });
+
+  it('keeps the punch pre-roll in Settings with the built-in recorder, and does not draw the Audacity backups row for a tool that keeps none', async () => {
     const api = createMockApi({}, { dawChoice: { chosen: 'Built-in' }, daw: { daw: 'Built-in' }, recording: { engine: 'builtin' } });
     await renderPage({ api });
     // A computer-wide value: the Booth does not offer it with a recorder that does not punch, but Settings keeps it for every project.
     expect(await waitForRow('daw.punchPreroll')).toBeTruthy();
-    const backups = await waitForRow('daw.backups');
-    await waitFor(() => expect(within(backups).getByText('Backups are kept only when the project records with Audacity.')).toBeTruthy());
+    expect(row('daw.backups')).toBeNull();
   });
 
   it('a value saved through a panel row marks the row Changed and counts it', async () => {

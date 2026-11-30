@@ -9,10 +9,12 @@ Recent UI mistakes were the same few: a second copy of something that already ex
 
 ## Before adding an element
 
-1. Look in `src/studio/ui/src/components/primitives/` (list below). If one fits, use it; if it nearly fits, extend it with a prop and a story.
-2. Two screens drawing the same thing is the signal to extract one primitive, with a `<Name>.stories.tsx` and a test, in the same PR. Do not copy markup between pages.
-3. Choose the primitive by what the control does or the value it holds: [Component selection](../../../docs/design/component-selection.md) has the decision table and the rules (`CS-…`) a reviewer cites.
-4. Read the primitive's table row in [the design system](../../../docs/design/design-system.md#primitive-components) and the mock for the page ([ui-spec-and-screenshots](../../rules/ui-spec-and-screenshots.md)).
+0. [The design system is the only source of UI](../../rules/product-rules.md): primitives and tokens only, in the app and in a mock-up; hand-rolled elements, ad-hoc styles and one-off variants are a **FAIL**.
+1. [One thing per job](../../rules/product-rules.md): search the primitives, `docs/ui/inventory.json` and the atlas first. A new control, or a mock-up of one, that does what an existing primitive does is a **FAIL** unless it replaces that primitive and deletes it in the same PR, or the PR's `Builds new because:` names reason (a) or (b).
+2. Look in `src/studio/ui/src/components/primitives/` (list below). If one fits, use it; if it nearly fits, extend it with a prop and a story.
+3. Two screens drawing the same thing is the signal to extract one primitive, with a `<Name>.stories.tsx` and a test, in the same PR. Do not copy markup between pages.
+4. Choose the primitive by what the control does or the value it holds: [Component selection](../../../docs/design/component-selection.md) has the decision table and the rules (`CS-…`) a reviewer cites.
+5. Read the primitive's table row in [the design system](../../../docs/design/design-system.md#primitive-components) and the mock for the page ([ui-spec-and-screenshots](../../rules/ui-spec-and-screenshots.md)).
 
 ## Before writing text or logic a page already has
 
@@ -51,7 +53,7 @@ Guards that hold rules 1, 7, 8 and 9 over the whole app. All but `mixedButtons` 
 
 - `tests/visual/guards/toolbarButtons.test.ts` (rule 1: a `Button` with words inside a toolbar or ribbon).
 - `tests/visual/guards/mixedButtons.test.ts` (rule 1: one state of a control draws an `IconButton` and another draws a confirm-type word button, such as Confirm, Save, Apply or Cancel; no allowlist; it reads literal text in conditionals only: it does not see early returns (`if (editing) return`), a label held in a variable, sibling `{a && …}{!a && …}` pairs, or buttons other than `Button`, so check those by hand).
-- `tests/visual/guards/inlineErrors.test.ts` (rule 7: a `role="alert"` element outside a dialog, menu, popover or the toast).
+- `tests/visual/guards/inlineErrors.test.ts` (rule 7: an error-marked element drawn only in some states, outside an overlay and an always-drawn `min-h-` slot; what it counts is in [design-system.md#errors](../../../docs/design/design-system.md#errors)), and `tests/visual/error-shift.spec.ts`, which requires the page around a registered failing state not to move.
 - `tests/visual/inFlowProse.test.ts` (rule 8).
 - `src/colourControls.guard.test.ts` (a colour chosen without `ColourField`: a `type="color"` input, a `Select`, `RadioGroup`, `ToggleGroup` or `Listbox` of colour names, or a page's inline `background` filled from a token chosen at run time; it does not see a label held in a variable, a `Menu` of colour names or a swatch drawn with a class).
 - `src/truncatedText.guard.test.ts` (rule 1's tooltip: text that an element clips with `truncate`, `line-clamp-*` or `text-ellipsis` must be readable in full in a `title` or a `TooltipTarget` on it or around it; the `DEBT` list in it only shrinks, #3380).

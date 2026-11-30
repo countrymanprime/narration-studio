@@ -538,6 +538,17 @@ describe('CreditsPanel', () => {
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toMatch(/copy|\(/i);
   });
 
+  // The Name field is an input with no direction of its own, so it draws "<Arabic> copy" with the Arabic run first and "copy" to its right. A first-strong isolate in the toast would put "copy" on the other side (#4129).
+  it('the Duplicate toast names the copy left to right, as the Name field draws it, so the added word stays on the same side (#4129)', async () => {
+    const { api, notify } = renderPanel();
+    await editTemplate();
+    const real = api.duplicateCreditsTemplate.bind(api);
+    const arabic = '\u0627\u0641\u062A\u062A\u0627\u062D\u064A\u0629 \u0627\u0644\u0643\u062A\u0627\u0628';
+    vi.spyOn(api, 'duplicateCreditsTemplate').mockImplementation(async (id) => ({ ...(await real(id)), name: `${arabic} copy` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(`Duplicated as "\u2066${arabic} copy\u2069".`));
+  });
+
   it('a template list that fails to read says so with a Retry, in the notice and beside the hint, and the editor returns when a read lands (#3461 round 15 BR-K1)', async () => {
     let reads = 0;
     const real = createMockApi();
@@ -893,7 +904,7 @@ describe('Retail sample', () => {
 
   it('saves the range the narrator picks and shows its length, as a marker that adds no time', async () => {
     const { api } = renderPanel();
-    const chapter = withoutCredits(await api.manuscriptChapters())[1];
+    const chapter = withoutCredits((await api.manuscriptChapters()).chapters)[1];
     await screen.findByRole('combobox', { name: 'Sample starts in' });
     pick('Sample starts in', chapter.id);
     pick('Start line', '1');
@@ -906,6 +917,35 @@ describe('Retail sample', () => {
     expect((await api.creditsRetailSample()).sample).toMatchObject({ startLine: 1, endLine: 3 });
   });
 
+  it.each([
+    [1, '1 word, about'],
+    [1234, '1,234 words, about'],
+  ])('writes a %s word sample with its noun in the singular or plural (never "1 words")', async (words, expected) => {
+    const base = createMockApi({});
+    const chapter = withoutCredits((await base.manuscriptChapters()).chapters)[1];
+    const [first] = chapter.paragraphIds ?? [];
+    const sample = {
+      startParagraphId: first.id,
+      endParagraphId: first.id,
+      startChapterId: chapter.id,
+      startLine: 1,
+      endChapterId: chapter.id,
+      endLine: 1,
+      words,
+      seconds: 30,
+    };
+    const api = { ...base, creditsRetailSample: async () => ({ sample, problem: '' }) };
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <RegistryProbe />
+          <CreditsPanel notify={vi.fn()} />
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    expect(await screen.findByText(new RegExp(`\\(${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).toBeTruthy();
+  });
+
   it("offers only the book's own chapters to start and end in, never the credits", async () => {
     renderPanel();
     const starts = await screen.findByRole('combobox', { name: 'Sample starts in' });
@@ -916,7 +956,7 @@ describe('Retail sample', () => {
 
   it('shows the refusal for a range over 5 minutes and keeps nothing', async () => {
     const { api } = renderPanel();
-    const chapters = withoutCredits(await api.manuscriptChapters());
+    const chapters = withoutCredits((await api.manuscriptChapters()).chapters);
     await screen.findByRole('combobox', { name: 'Sample starts in' });
     pick('Sample starts in', chapters[0].id);
     pick('Start line', '1');
@@ -929,7 +969,7 @@ describe('Retail sample', () => {
 
   it('clears a saved sample', async () => {
     const plain = createMockApi();
-    const chapter = withoutCredits(await plain.manuscriptChapters())[1];
+    const chapter = withoutCredits((await plain.manuscriptChapters()).chapters)[1];
     const [first, second] = chapter.paragraphIds ?? [];
     const api = createMockApi({}, { retailSample: { startParagraphId: first.id, endParagraphId: second.id } });
     render(

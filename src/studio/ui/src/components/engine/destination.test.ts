@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createdSentence, destinationFor } from './destination';
+import { childNames, createdSentence, destinationFor } from './destination';
 
 // #3271: the project's layout (flat, or Voice folders) is one setting, so every sentence that names where a chapter records follows it. Each layout is
 // pinned over every message the function builds, so a flat sentence cannot show on a folders project or the other way round.
@@ -40,7 +40,7 @@ describe('destinationFor names where a chapter records from the project layout',
       'this chapter has no track to record on',
       'several tracks',
       'this chapter is linked to several tracks',
-      'This chapter records on one track. Voice keys choose a voice for a chapter linked to a folder of voices (the audio engine panel).',
+      'This chapter records on one track, so voice keys do nothing. Link a folder in the audio engine panel.',
       'Ch 1 is not linked to a track in REAPER, so there is no audio to edit.',
     ]);
   });
@@ -86,53 +86,80 @@ describe('destinationFor names where a chapter records from the project layout',
       'this chapter has no folder to record on',
       'several folders',
       'this chapter is linked to several folders',
-      'This chapter is not linked to a folder of voices yet, so there is no voice to choose. Link or create its folder first.',
-      'This chapter is linked to a single track, not a folder of voices, so there is no voice to choose. Link its folder in the audio engine panel.',
-      'This chapter’s folder has no voice tracks yet, so there is no voice to choose. Add a track inside it in REAPER.',
-      'Every track in this chapter’s folder is turned off as not a voice, so there is no voice to choose. Turn one back on in the Voices card.',
-      'The track linked to this chapter is no longer in the project, so there is no voice to choose. Link it again in the audio engine panel.',
+      'This chapter is not linked to a folder of voices. Link or create one in the audio engine panel.',
+      'This chapter has one track, not a folder of voices. Link a folder in the audio engine panel.',
+      'This chapter’s folder has no voice tracks yet, so there is no voice to choose. Add one in REAPER.',
+      'Every track in this chapter’s folder is turned off as not a voice. Turn one on in the Voices card.',
+      'This chapter’s track is gone from the project, so no voice is listed. Link it in the audio engine panel.',
       'Ch 1 is not linked to a folder in REAPER, so there is no audio to edit.',
     ]);
     expect(all.filter((sentence) => /records on one track/.test(sentence))).toEqual([]);
   });
 
-  it('a folder made with voices and Extras names every track, and a partly done create says what is left (#3748)', () => {
+  it('says what the DAW made, that it is linked here and not saved yet, and what is left of a partly done create (#3748, #4095)', () => {
     const made = (name: string, index: number) => ({ guid: `{${index}}`, name, index, notVoice: name === 'Extras' });
     const folder = {
       track: { name: 'Opening' },
       voice: { guid: '{4}', name: 'Narrator', index: 4 },
       children: [made('Narrator', 4), made('Alice', 5), made('Extras', 6)],
     };
-    expect(createdSentence(folder, 'Opening', 'REAPER')).toBe(
-      'Folder “Opening” with Narrator, Alice and Extras tracks added in REAPER and linked to Opening. Save the REAPER project to keep it.',
-    );
+    expect(createdSentence(folder, 'REAPER')).toBe('Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
     const partial = { ...folder, children: [made('Narrator', 4)], message: 'REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.' };
-    expect(createdSentence(partial, 'Opening', 'REAPER')).toBe(
-      'Folder “Opening” with a Narrator track added in REAPER and linked to Opening. Save the REAPER project to keep it. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.',
+    expect(createdSentence(partial, 'REAPER')).toBe(
+      'Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.',
     );
-  });
-
-  it('what the DAW made is named from its answer: a folder with its Narrator, or a plain track (an engine with no folders makes one in a folders project)', () => {
-    const folder = { track: { name: 'Opening' }, voice: { guid: '{N}', name: 'Narrator', index: 4 } };
-    const plain = { track: { name: 'Opening' } };
-    expect(createdSentence(folder, 'Opening', 'REAPER')).toBe(
-      'Folder “Opening” with a Narrator track added in REAPER and linked to Opening. Save the REAPER project to keep it.',
-    );
-    expect(createdSentence(plain, 'Opening', 'REAPER')).toBe('Track “Opening” added in REAPER and linked to Opening. Save the REAPER project to keep it.');
+    // Each voice name is isolated before the list is joined, so two right-to-left names keep their order (#4113).
+    const arabic = (name: string, index: number) => ({ guid: `{${index}}`, name, index, notVoice: false });
+    expect(
+      childNames({
+        track: { name: 'Opening' },
+        voice: { guid: '{4}', name: 'Narrator', index: 4 },
+        children: [arabic('\u0627\u0644\u0641', 4), arabic('\u0628\u0627\u0628', 5), arabic('Extras', 6)],
+      }),
+    ).toBe('\u2068' + '\u0627\u0644\u0641' + '\u2069, \u2068' + '\u0628\u0627\u0628' + '\u2069 and Extras');
+    expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
   });
 
   it('a folder whose every track is marked as not a voice names the switch in either layout, and in Flat the other fix (#3828)', () => {
     const flat = destinationFor('flat').noVoiceKeys('marked');
     const folders = destinationFor('folders').noVoiceKeys('marked');
-    expect(flat).toContain('Turn one back on in the Voices card');
-    expect(flat).toContain('link the chapter to a track of its own');
+    expect(flat).toContain('Turn one on in the Voices card');
+    expect(flat).toContain('link one in the audio engine panel');
     expect(flat).not.toMatch(/records on one track/);
-    expect(folders).toContain('Turn one back on in the Voices card');
-    expect(folders).not.toContain('link the chapter');
+    expect(folders).toContain('Turn one on in the Voices card');
+    expect(folders).not.toContain('link one');
   });
 
   it('a link to a track the project does not hold gets one sentence in either layout (#3269)', () => {
     expect(destinationFor('flat').noVoiceKeys('unknown')).toBe(destinationFor('folders').noVoiceKeys('unknown'));
     expect(destinationFor('flat').noVoiceKeys('unknown')).not.toMatch(/records on one track/);
+  });
+});
+
+// #4113: a chapter or track name the narrator wrote in a right-to-left script is isolated (U+2068 … U+2069) in the toast sentences that carry it, so it cannot turn the sentence around; an English name
+// is left as it is, and a name holding controls of its own cannot unbalance the pair.
+describe('the toast sentences that carry a name isolate a right-to-left one (#4113)', () => {
+  const FSI = '\u2068';
+  const PDI = '\u2069';
+  const arabic = '\u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u0623\u0648\u0644'; // "the first chapter", in Arabic
+  const isolates = (text: string) => text.match(/[\u2066-\u2069]/g)?.join('') ?? '';
+
+  it('the linked message isolates an Arabic chapter name once and leaves an English one bare', () => {
+    expect(destinationFor('flat').linkedToast(arabic)).toBe(`${FSI}${arabic}${PDI} is linked to its track. Press Record when you are ready.`);
+    expect(destinationFor('folders').linkedToast(arabic)).toBe(`${FSI}${arabic}${PDI} is linked to its folder. Press Record when you are ready.`);
+    expect(isolates(destinationFor('flat').linkedToast('Chapter 1'))).toBe('');
+  });
+
+  it('the created message isolates an Arabic track or folder name once', () => {
+    expect(createdSentence({ track: { name: arabic } }, 'REAPER')).toBe(
+      `Track “${FSI}${arabic}${PDI}” is in REAPER, linked here. Save the REAPER project to keep it.`,
+    );
+    expect(isolates(createdSentence({ track: { name: arabic }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
+  });
+
+  it('a name with controls of its own is isolated by exactly one balanced pair', () => {
+    const hostile = `\u202E${arabic}\u2069\u2066`;
+    expect(isolates(destinationFor('flat').linkedToast(hostile))).toBe(`${FSI}${PDI}`);
+    expect(isolates(createdSentence({ track: { name: hostile } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
   });
 });

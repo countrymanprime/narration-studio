@@ -1,13 +1,16 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { ProductionMilestone, ProductionPayment, ProductionPlan } from '../../api/contracts/production';
+import { openModalLayer } from '../../input/targets';
 import { overlay } from '../../overlay/overlayService';
+import { isolatedIfRtl } from '../../visibleText';
 import { useOpenPickups } from '../pickups/useOpenPickups';
 import { usePort } from '../../ports/usePort';
 import type { Command, Journal } from '../../studio/journal/createJournal';
 import { planStart, recordedSeries } from '../production/measured/measured.selectors';
 import { ProgressChart } from '../production/overview/ProgressChart';
 import { Button } from '../primitives/Button';
+import { LoadError } from '../layout/LoadError';
 import { NeedManuscript } from '../layout/NeedManuscript';
 import { ScheduleSkeleton } from './ScheduleSkeleton';
 import { SCHEDULE_GRID, SCHEDULE_SIDE } from './layout';
@@ -17,11 +20,12 @@ import { Panel } from '../primitives/Panel';
 import { ContractPanel } from './ContractPanel';
 import { agoText, daysText, dueDateProblem, fmtDY, isIsoDate, parseIso } from './dates';
 import { milestoneFromDraft } from './draft';
+import { createLiveBounds } from './liveBounds';
 import { maxMinutes } from './measures';
 import { MilestoneTable } from './MilestoneTable';
 import { openMilestoneDialog } from './openMilestoneDialog';
 import { useEffectiveWph } from './useEffectiveWph';
-import { calc } from './progress';
+import { calc, numberedCount } from './progress';
 import { useScheduleReading } from './useScheduleReading';
 import { saveMilestonesCommand, setAmountCommand, setDueDateCommand, setPaymentCommand } from './scheduleCommands';
 import { VerdictPill, verdictLabel } from './VerdictPill';
@@ -30,11 +34,14 @@ import { WorkedOut } from './WorkedOut';
 /** How long a write waits for the one before it to be answered, before it goes ahead anyway. */
 export const WRITE_WAIT_MS = 15_000;
 
-/** After the next paint, puts focus on the first selector that matches, if focus has fallen to the page (a button that was pressed has gone). */
+/**
+ * After the next paint, puts focus on the first selector that matches, if focus has fallen to the page (a button that was pressed has gone). Not while a modal layer is open (any dialog or alert
+ * dialog): the page is behind it, and a toast's Undo pressed over one (the Add milestone dialog, say) leaves focus to the toast's hand-back, which stays inside the layer.
+ */
 function focusSoon(...selectors: string[]): void {
   window.requestAnimationFrame(() => {
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if ((active && active !== document.body) || openModalLayer()) return;
     for (const selector of selectors) {
       const el = document.querySelector<HTMLElement>(selector);
       if (el) return el.focus();
@@ -72,17 +79,16 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The rows whose change is on its way to the host: a second press on the same row while one is pending is the same press.
   const pending = useRef(new Set<string>());
+  /** The close of the milestone dialog this page opened: it reads this page's chapters and saves through this page, so it goes when the page does. */
+  const closeDialog = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => closeDialog.current?.(), []);
+  /** The range of an N as the chapter list stands now: a dialog open while the list is read again checks the newest. */
+  const liveBounds = useRef(createLiveBounds({ chapters: 0, minutes: 0 })).current;
+  // Told after every draw, so a dialog open over the page follows the chapter list when it is read again.
+  useEffect(() => liveBounds.notify());
 
   if (state.phase === 'loading') return <ScheduleSkeleton />;
-  if (state.phase === 'error')
-    return (
-      <div role="alert" className="flex flex-col items-start gap-3">
-        <p style={{ color: 'var(--danger-text)' }}>{state.message}</p>
-        <Button variant="secondary" onClick={() => void reload()}>
-          Retry
-        </Button>
-      </div>
-    );
+  if (state.phase === 'error') return <LoadError title="Schedule" message={state.message} retry={() => void reload()} />;
   const { plan, chapters, profileId, recordedHours, takeLog, readAt } = state;
 
   if (!hasManuscript || chapters.length === 0) return <NeedManuscript title="Schedule" onImport={onImport} />;
@@ -151,7 +157,8 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
   // A plan edited by hand can hold a date that is not one; the page treats it as no due date and says so.
   const due = plan.deadline && isIsoDate(plan.deadline) ? parseIso(plan.deadline) : null;
   const k = calc(chapters, day, due, openLines?.length ?? 0, wph);
-  const bounds = { chapters: chapters.filter((c) => c.kind === 'narration').length, minutes: maxMinutes(k.words, wph) };
+  const bounds = { chapters: numberedCount(chapters), minutes: maxMinutes(k.words, wph) };
+  liveBounds.set(bounds);
   const same = (a: ProductionMilestone | undefined, b: ProductionMilestone | undefined) => JSON.stringify(a) === JSON.stringify(b);
   const sameList = (a: readonly ProductionMilestone[], b: readonly ProductionMilestone[]) => a.length === b.length && a.every((m, i) => same(m, b[i]));
   const CHANGED = 'The milestones changed since this was shown. Look at them again and redo it.';
@@ -160,13 +167,13 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
   const edit = (index: number | null, focus?: 'note') => {
     const opened = plan.milestones;
     const existing = index === null ? undefined : opened[index];
-    openMilestoneDialog({
+    closeDialog.current = openMilestoneDialog({
       existing,
       profileId,
-      bounds,
+      bounds: liveBounds,
       focusNote: focus === 'note',
       onSave: async (draft) => {
-        const made = milestoneFromDraft(draft, existing, bounds);
+        const made = milestoneFromDraft(draft, existing, liveBounds.get());
         if ('refusal' in made) return made.refusal;
         // An edit saves the whole list, so one that changed since the dialog opened would be overwritten: refuse it. An add only appends.
         const stale = index === null ? undefined : (latest: ProductionPlan) => (sameList(latest.milestones, opened) ? undefined : CHANGED);
@@ -191,7 +198,7 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
     const next: ProductionMilestone = { ...m, done: !m.done };
     if (!next.done) delete next.done;
     void saveList(
-      m.done ? `Mark ${m.name} open again` : `Mark ${m.name} done`,
+      m.done ? `Mark ${isolatedIfRtl(m.name)} open again` : `Mark ${isolatedIfRtl(m.name)} done`,
       (list) => list.map((x, i) => (i === index ? next : x)),
       undefined,
       rowMoved(index, m),
@@ -201,9 +208,9 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
     const m = plan.milestones[index];
     once(`remove:${index}`, () =>
       saveList(
-        `Remove ${m.name}`,
+        `Remove ${isolatedIfRtl(m.name)}`,
         (list) => list.filter((_, i) => i !== index),
-        `Removed ${m.name}.`,
+        `Removed ${isolatedIfRtl(m.name)}.`,
         rowMoved(index, m),
         // Undo takes its own button away, which drops focus on the page: the milestone that came back takes it, on its Edit button.
         () => focusSoon(`[data-edit="${index}"]`),
