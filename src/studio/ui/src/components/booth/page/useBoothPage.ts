@@ -714,9 +714,12 @@ export function useBoothPage(options: BoothPageOptions) {
       chosen: () => movedRef.current,
       paragraphOf: (phrase) => bodyParagraphIndex(paragraphs, units[phrase]?.paragraphIndex ?? 0),
       punchTarget: (phrase) => {
-        // The words of the phrase (a sentence) in its paragraph: where the host finds them in the last recording check.
-        const unit = latest.current.units[phrase];
-        const range = unit && wordRangeOf(latest.current.paragraphs, unit);
+        // The words from the one the narrator chose to the end of its phrase, in its paragraph: where the host finds them in the last recording check.
+        // The take records exactly where it was chosen, so the range starts at the cursor's word, not at the start of its sentence.
+        const { at, paragraphs: text, units: phrases } = latest.current;
+        const unit = phrases[phrase];
+        const here = at.cur === phrase ? positionOf(text, phrases, at) : null;
+        const range = unit && wordRangeOf(text, unit, here?.paragraphId === unit.paragraphId ? here.word : undefined);
         if (!range) return Promise.resolve({ outcome: 'refused' as const, message: 'That phrase is not in the chapter.' });
         return voiceTracks.boothPunchTarget(recordId, range.paragraphId, range.from, range.to);
       },

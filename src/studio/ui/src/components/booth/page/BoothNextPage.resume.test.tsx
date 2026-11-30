@@ -267,6 +267,18 @@ describe('where Record starts, by entry and by how much of the chapter is record
     expect(boothPunchTarget).toHaveBeenCalledTimes(1);
   });
 
+  it('a click in the middle of a sentence: Record looks up from that word, not from the start of the sentence (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi({ c1: through() });
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('said'));
+    act(() => void screen.getByText('walked').click()); // "She turned and walked away.": the fourth word of paragraph p3
+    await waitFor(() => expect(reading()).toBe('walked'));
+    await record();
+    const [chapter, paragraph, from, to] = (boothPunchTarget.mock.calls as unknown[][])[0] ?? [];
+    expect([chapter, paragraph, from]).toEqual(['c1', 'p3', 3]);
+    expect(to as number).toBeGreaterThanOrEqual(4);
+  });
+
   it('partly recorded, a click elsewhere and then back to the resume point: an explicit entry wins, so Record looks that place up (#3858)', async () => {
     const { api, boothPunchTarget } = punchApi({ c1: through() });
     renderPage({ api });

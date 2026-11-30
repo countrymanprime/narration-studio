@@ -156,6 +156,17 @@ describe('a-click-puts-the-reading-position-on-that-word', () => {
     expect(onSeek).toHaveBeenCalledWith('p1', 2);
     expect(onBrowse).toHaveBeenCalledWith(false);
   });
+
+  it('a click between words goes to the word nearest the click, not to the first word of the sentence (#3858)', () => {
+    const { onSeek } = setup();
+    // jsdom has no layout: put word i at x = 50 * i, 40 wide, on one line.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = Number(this.dataset.word ?? 0);
+      return { left: i * 50, right: i * 50 + 40, top: 0, bottom: 20, width: 40, height: 20, x: i * 50, y: 0, toJSON: () => ({}) };
+    });
+    fireEvent.click(document.querySelector<HTMLElement>('[data-unit="0"]')!, { clientX: 3 * 50 + 43, clientY: 10 });
+    expect(onSeek).toHaveBeenCalledWith('p1', 3);
+  });
 });
 
 describe('the-wheel-scrolls-by-pixels-and-never-moves-the-position', () => {

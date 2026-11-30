@@ -120,7 +120,22 @@ function wordLook(token: Token, now: boolean, said: boolean): CSSProperties | un
   return look;
 }
 
-// One sentence. A click on a word seeks to it; a click between words seeks to the sentence's first word.
+/** The word of a sentence nearest to a point (a click between words): the cursor goes to a word the narrator pointed at, never to the sentence's start. */
+function nearestWord(sentence: HTMLElement, x: number, y: number): number {
+  let best = 0;
+  let bestDistance = Infinity;
+  for (const element of sentence.querySelectorAll<HTMLElement>('[data-word]')) {
+    const box = element.getBoundingClientRect();
+    const distance = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = Number(element.dataset.word);
+    }
+  }
+  return best;
+}
+
+// One sentence. A click on a word seeks to it; a click between words seeks to the word nearest the click.
 const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words, paragraph, speakers, colour, onSeek, onSetSpeaker, seekWord }: UnitProps) {
   return (
     <>
@@ -133,7 +148,7 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
         className={`cursor-pointer rounded-md motion-ok:transition-colors ${MODE_TONE[mode]}`}
         onClick={(event) => {
           const word = (event.target as HTMLElement).closest<HTMLElement>('[data-word]');
-          onSeek(paragraph.id, seekWord(unit, word ? Number(word.dataset.word) : 0));
+          onSeek(paragraph.id, seekWord(unit, word ? Number(word.dataset.word) : nearestWord(event.currentTarget, event.clientX, event.clientY)));
         }}
       >
         {words.lead}
