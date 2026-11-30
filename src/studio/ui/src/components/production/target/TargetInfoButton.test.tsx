@@ -124,6 +124,36 @@ describe('icon-takes-no-layout-space-and-opens-three-ways', () => {
     expect(screen.getByRole('dialog', { name: 'Finished-hour target' })).toBeTruthy();
   });
 
+  // Closing by the pointer leaving hands focus back to the icon a frame or two later; that focus is not a narrator's Tab and must not open the popover again.
+  describe('the hand-back of focus after a hover close', () => {
+    const hoverClosed = async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      mount();
+      await user.hover(icon());
+      await popup();
+      await user.unhover(icon());
+      await act(async () => void vi.advanceTimersByTime(400));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull());
+      return user;
+    };
+
+    it('does not open the popover again when focus comes back to the icon', async () => {
+      await hoverClosed();
+      await waitFor(() => expect(document.activeElement).toBe(icon()));
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull();
+    });
+
+    it("is taken once: the narrator's own Tab onto the icon after it opens the popover", async () => {
+      const user = await hoverClosed();
+      await waitFor(() => expect(document.activeElement).toBe(icon()));
+      act(() => icon().blur());
+      await user.tab();
+      expect(await popup()).toBeTruthy();
+    });
+  });
+
   it('opens on keyboard focus and Escape closes it and returns focus to the icon', async () => {
     mount();
     await userEvent.tab();

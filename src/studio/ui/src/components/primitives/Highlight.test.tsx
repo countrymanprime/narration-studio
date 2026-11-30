@@ -48,11 +48,12 @@ describe('Highlight colours', () => {
   ] as const)('draws a %s flag as an underline %s in %s and nothing else', (kind, shape, token) => {
     render(<Highlight kind={kind}>word</Highlight>);
     const mark = screen.getByText('word');
-    // The decoration is three longhands: jsdom 31 cannot split a `text-decoration` shorthand holding a var() and would read it back empty.
+    // The decoration is three longhands: jsdom 31 empties a `text-decoration` shorthand once the thickness longhand is set after it.
     expect([mark.style.textDecorationLine, mark.style.textDecorationStyle, mark.style.textDecorationColor]).toEqual(['underline', shape, token]);
     expect(mark.style.color).toBe('');
     // `background: transparent` reads back as `none` in jsdom 31; the colour it sets is what the flag means.
     expect(mark.style.backgroundColor).toBe('transparent');
+    expect(mark.style.backgroundImage).not.toMatch(/gradient|url/);
   });
 
   it('draws an extra-words flag as a caret bar before its word', () => {

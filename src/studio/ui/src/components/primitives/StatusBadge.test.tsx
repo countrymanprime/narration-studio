@@ -34,6 +34,7 @@ describe('StatusBadge', () => {
       const chip = screen.getByText('Changed');
       // `background: transparent` reads back as `none` in jsdom 31; the colour it sets is what the outline look means.
       expect(chip.style.backgroundColor).toBe('transparent');
+      expect(chip.style.backgroundImage).not.toMatch(/gradient|url/);
       expect(chip.style.borderColor).toBe(line);
       expect(chip.style.color).toBe(text);
     });

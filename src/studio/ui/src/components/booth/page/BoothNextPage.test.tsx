@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
-import { useRealTimers } from '../../../realTimers';
 
 const host = vi.hoisted(() => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
 vi.mock('../../../api/hostWindow', () => host);
@@ -52,7 +51,7 @@ beforeEach(() => forgetAppTake());
 
 afterEach(() => {
   cleanup();
-  useRealTimers();
+  vi.useRealTimers();
   vi.clearAllMocks();
   window.localStorage.clear();
 });

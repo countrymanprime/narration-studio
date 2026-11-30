@@ -208,6 +208,9 @@ describe('each-take-is-a-sub-line-with-its-evidence', () => {
     expect(container.querySelector('del')!.style.outline).toContain('dashed');
     expect(container.querySelector('ins')!.style.fontStyle).toBe('italic');
     expect(container.querySelector('del')!.textContent).toBe('b c … (7 words)');
+    // The browser's own strike (del) and underline (ins) are switched off, so the registry's shape is the only mark.
+    expect(getComputedStyle(container.querySelector('del')!).textDecorationLine).toBe('none');
+    expect(getComputedStyle(container.querySelector('ins')!).textDecorationLine).toBe('none');
     expect(container.textContent).toContain('left out: ');
     expect(container.textContent).toContain('added: ');
   });

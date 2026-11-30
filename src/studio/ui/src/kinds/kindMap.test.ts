@@ -65,6 +65,8 @@ describe('kindMarkStyle', () => {
     expect(kindMarkStyle('repeat')).toMatchObject(underline('double', 'var(--danger)'));
     expect(kindMarkStyle('low')).toMatchObject({ ...underline('solid', 'var(--warn)'), textDecorationThickness: '1px', background: 'transparent' });
     expect(kindMarkStyle('pron')).toMatchObject(underline('dotted', 'var(--info)'));
+    // Never the shorthand beside the thickness longhand: jsdom 31 empties it (and a browser reads both the same).
+    for (const kind of ['misread', 'repeat', 'low', 'pron'] as const) expect(kindMarkStyle(kind)).not.toHaveProperty('textDecoration');
     expect(kindMarkStyle('missing')).toMatchObject({ outline: '1.5px dashed var(--danger)', color: 'var(--text-muted)', background: 'transparent' });
     expect(kindMarkStyle('extra')).toMatchObject({ fontStyle: 'italic', boxShadow: 'inset 0.14em 0 0 var(--danger)', background: 'var(--danger-soft)' });
   });
