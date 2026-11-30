@@ -120,16 +120,16 @@ function wordLook(token: Token, now: boolean, said: boolean): CSSProperties | un
   return look;
 }
 
-/** The word of a sentence nearest to a point (a click between words): the cursor goes to a word the narrator pointed at, never to the sentence's start. */
-function nearestWord(sentence: HTMLElement, x: number, y: number): number {
-  let best = 0;
+/** The word nearest to a point inside `root` (a sentence, or a paragraph for a click in the space between sentences): a click never lands on a word the narrator did not point at. */
+function nearestWord(root: HTMLElement, x: number, y: number): HTMLElement | null {
+  let best: HTMLElement | null = null;
   let bestDistance = Infinity;
-  for (const element of sentence.querySelectorAll<HTMLElement>('[data-word]')) {
+  for (const element of root.querySelectorAll<HTMLElement>('[data-word]')) {
     const box = element.getBoundingClientRect();
     const distance = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
     if (distance < bestDistance) {
       bestDistance = distance;
-      best = Number(element.dataset.word);
+      best = element;
     }
   }
   return best;
@@ -148,7 +148,7 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
         className={`cursor-pointer rounded-md motion-ok:transition-colors ${MODE_TONE[mode]}`}
         onClick={(event) => {
           const word = (event.target as HTMLElement).closest<HTMLElement>('[data-word]');
-          onSeek(paragraph.id, seekWord(unit, word ? Number(word.dataset.word) : nearestWord(event.currentTarget, event.clientX, event.clientY)));
+          onSeek(paragraph.id, seekWord(unit, Number((word ?? nearestWord(event.currentTarget, event.clientX, event.clientY))?.dataset.word ?? 0)));
         }}
       >
         {words.lead}
@@ -306,6 +306,13 @@ export function BoothText({
               style={{ '--est': `${estimatedEm(paragraph.text)}em` } as CSSProperties}
               data-pickup={pickup ? (pickup.done ? 'done' : 'open') : undefined}
               data-heading={paragraph.heading}
+              // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
+              onClick={(event) => {
+                if ((event.target as Element).closest('[data-unit],[data-note],button')) return;
+                const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
+                const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
+                if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
+              }}
               className={`${pageStarts?.has(paragraph.id) ? 'mt-[2em]' : ''} ${paragraph.heading && !paragraphs[paragraphIndex + 1]?.heading ? 'mb-[1em]' : 'mb-[0.5em]'} text-start ${HEADING_LOOK[paragraph.heading ?? 'none']} [contain-intrinsic-size:auto_var(--est)] ${paragraphIndex === readingParagraph || paragraphIndex === ghostParagraph ? '[content-visibility:visible]' : '[content-visibility:auto]'} ${pickup ? `border-l-4 pl-3 ${pickup.done ? 'border-[var(--ok)]' : 'border-[var(--accent)]'}` : ''}`}
             >
               {unitsOf[paragraphIndex].map((unit) => {

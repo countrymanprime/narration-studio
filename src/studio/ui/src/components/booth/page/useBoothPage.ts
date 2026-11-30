@@ -226,9 +226,12 @@ export function useBoothPage(options: BoothPageOptions) {
   // a take begins or ends (and by a move during a take).
   type Phrase = number | null;
   const movedRef = useRef<Phrase>(null);
+  // The word the start was chosen on (the cursor at the move), read by the lookup so a click and a Record pressed in the same task agree.
+  const chosenAt = useRef<UnitPosition | null>(null);
   const [movedTo, setMovedToState] = useState<Phrase>(null);
   const setMovedTo = useCallback((value: Phrase) => {
     movedRef.current = value;
+    if (value === null) chosenAt.current = null;
     setMovedToState(value);
   }, []);
   const text = useTextChoices();
@@ -714,19 +717,20 @@ export function useBoothPage(options: BoothPageOptions) {
       chosen: () => movedRef.current,
       paragraphOf: (phrase) => bodyParagraphIndex(paragraphs, units[phrase]?.paragraphIndex ?? 0),
       punchTarget: (phrase) => {
-        // The words from the one the narrator chose to the end of its phrase, in its paragraph: where the host finds them in the last recording check.
-        // The take records exactly where it was chosen, so the range starts at the cursor's word, not at the start of its sentence.
+        // The word the narrator chose, in its paragraph: the take records exactly there, not at the start of its sentence. The word is asked for alone, so
+        // where the host puts the end of a sentence never matters. `chosenAt` is read before `at`: a click and Record in one task see the click.
         const { at, paragraphs: text, units: phrases } = latest.current;
         const unit = phrases[phrase];
-        const here = at.cur === phrase ? positionOf(text, phrases, at) : null;
+        const word = chosenAt.current?.cur === phrase ? chosenAt.current : at.cur === phrase ? at : null;
+        const here = word && positionOf(text, phrases, word);
         const range = unit && wordRangeOf(text, unit, here?.paragraphId === unit.paragraphId ? here.word : undefined);
         if (!range) return Promise.resolve({ outcome: 'refused' as const, message: 'That phrase is not in the chapter.' });
         const ask = (from: number, to: number) => voiceTracks.boothPunchTarget(recordId, range.paragraphId, from, to);
-        const asked = ask(range.from, range.to);
+        const asked = ask(range.from, range.from);
         const first = wordRangeOf(text, unit)?.from ?? range.from;
         if (range.from <= first) return asked;
-        // Nothing from the chosen word to the sentence's end was ever heard (it was dropped): the take still goes where it was chosen, right after the
-        // last word heard before it, not at the end of the chapter's audio.
+        // The chosen word was never heard (it was dropped): the take still goes where it was chosen, right after the last word heard before it in its
+        // sentence, not at the end of the chapter's audio.
         return asked.then(async (answer) => {
           if (answer.outcome !== 'never_recorded') return answer;
           const before = await ask(first, range.from - 1);
@@ -865,7 +869,10 @@ export function useBoothPage(options: BoothPageOptions) {
       const retry = letGoPhrase.current === phrase;
       letGoPhrase.current = null;
       // A word of the sentence the reading is on is a choice too: the take records where the narrator pointed, not where the last one stopped.
-      if (phrase !== now.at.cur || next.wcur !== now.at.wcur || force || retry) setMovedTo(choose && !now.recording ? phrase : null);
+      if (phrase !== now.at.cur || next.wcur !== now.at.wcur || force || retry) {
+        setMovedTo(choose && !now.recording ? phrase : null);
+        chosenAt.current = choose && !now.recording ? { cur: phrase, wcur: next.wcur } : null;
+      }
       moveTo(next);
     },
     [moveBlocked, moveTo, setMovedTo],

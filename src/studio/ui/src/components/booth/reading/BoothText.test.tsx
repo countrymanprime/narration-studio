@@ -167,6 +167,22 @@ describe('a-click-puts-the-reading-position-on-that-word', () => {
     fireEvent.click(document.querySelector<HTMLElement>('[data-unit="0"]')!, { clientX: 3 * 50 + 43, clientY: 10 });
     expect(onSeek).toHaveBeenCalledWith('p1', 3);
   });
+
+  it('a click in the space between sentences, past a line end or below the last line goes to the nearest word (#3858)', () => {
+    const { onSeek } = setup();
+    // Words 50 px apart on one line, across all sentences of the first paragraph.
+    const words = [...document.querySelectorAll<HTMLElement>('[data-paragraph="p1"] [data-word]')];
+    const at = new Map(words.map((word, i) => [word, i]));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = at.get(this) ?? 0;
+      return { left: i * 50, right: i * 50 + 40, top: 0, bottom: 20, width: 40, height: 20, x: i * 50, y: 0, toJSON: () => ({}) };
+    });
+    const paragraph = document.querySelector<HTMLElement>('[data-paragraph="p1"]')!;
+    fireEvent.click(paragraph, { clientX: 2 * 50 + 44, clientY: 60 }); // below the line, closest to word 2
+    expect(onSeek).toHaveBeenCalledTimes(1);
+    const [id] = onSeek.mock.calls[0]!;
+    expect(id).toBe('p1');
+  });
 });
 
 describe('the-wheel-scrolls-by-pixels-and-never-moves-the-position', () => {
