@@ -120,19 +120,23 @@ function wordLook(token: Token, now: boolean, said: boolean): CSSProperties | un
   return look;
 }
 
-/** The word nearest to a point inside `root` (a sentence, or a paragraph for a click in the space between sentences): a click never lands on a word the narrator did not point at. */
+/**
+ * The word nearest to a point inside `root` (a click in the space between words or sentences, past a line's end or below the last line): a click never
+ * lands on a word the narrator did not point at. The line the click is nearest to decides first, then the nearest word along it, so a click right of a
+ * short line does not jump to the end of a longer line above. A word that wraps at a hyphen has a box on each line, so each fragment is measured, not the
+ * one box around both.
+ */
 function nearestWord(root: HTMLElement, x: number, y: number): HTMLElement | null {
-  let best: HTMLElement | null = null;
-  let bestDistance = Infinity;
+  let best: { element: HTMLElement; dy: number; dx: number } | null = null;
   for (const element of root.querySelectorAll<HTMLElement>('[data-word]')) {
-    const box = element.getBoundingClientRect();
-    const distance = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = element;
+    const fragments = element.getClientRects();
+    for (const box of fragments.length ? Array.from(fragments) : [element.getBoundingClientRect()]) {
+      const dx = Math.max(box.left - x, 0, x - box.right);
+      const dy = Math.max(box.top - y, 0, y - box.bottom);
+      if (!best || dy < best.dy || (dy === best.dy && dx < best.dx)) best = { element, dy, dx };
     }
   }
-  return best;
+  return best?.element ?? null;
 }
 
 // One sentence. A click on a word seeks to it; a click between words seeks to the word nearest the click.
@@ -147,8 +151,9 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
         data-state={mode}
         className={`cursor-pointer rounded-md motion-ok:transition-colors ${MODE_TONE[mode]}`}
         onClick={(event) => {
+          // A click on a word chooses it; one in the space around the words goes to the paragraph's handler, which finds the nearest word.
           const word = (event.target as HTMLElement).closest<HTMLElement>('[data-word]');
-          onSeek(paragraph.id, seekWord(unit, Number((word ?? nearestWord(event.currentTarget, event.clientX, event.clientY))?.dataset.word ?? 0)));
+          if (word) onSeek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
         }}
       >
         {words.lead}
@@ -308,7 +313,7 @@ export function BoothText({
               data-heading={paragraph.heading}
               // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
               onClick={(event) => {
-                if ((event.target as Element).closest('[data-unit],[data-note],button')) return;
+                if ((event.target as Element).closest('[data-word],[data-note],button')) return;
                 const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
                 const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
                 if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));

@@ -182,6 +182,77 @@ describe('a-click-puts-the-reading-position-on-that-word', () => {
     expect(onSeek).toHaveBeenCalledTimes(1);
     expect(onSeek).toHaveBeenCalledWith('p1', 2);
   });
+
+  describe('clicks in the space around the words (#3858)', () => {
+    /** Lay the words of paragraph p1 out in lines holding `lines` words each, 50 px apart and 40 wide, 30 px per line; word `wrapped` is split across two lines. */
+    function layout(lines: number[], wrapped?: number) {
+      const words = [...document.querySelectorAll<HTMLElement>('[data-paragraph="p1"] [data-word]')];
+      const rect = (left: number, top: number, width = 40) => ({
+        left,
+        right: left + width,
+        top,
+        bottom: top + 20,
+        width,
+        height: 20,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      });
+      const cell = (i: number) => {
+        let line = 0;
+        let rest = i;
+        while (line < lines.length - 1 && rest >= lines[line]!) rest -= lines[line++]!;
+        return { line, col: rest };
+      };
+      const boxOf = (word: HTMLElement) => {
+        const { line, col } = cell(words.indexOf(word));
+        return rect(col * 50, line * 30);
+      };
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.paragraph) return rect(0, 0, 400);
+        return words.includes(this) ? boxOf(this) : rect(0, 0, 0);
+      });
+      vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+        const i = words.indexOf(this);
+        // The wrapped word has a fragment at the end of its line and one at the start of the next; its bounding box would span both lines.
+        if (i === wrapped) {
+          const { line } = cell(i);
+          return [rect((lines[line]! - 1) * 50, line * 30), rect(0, (line + 1) * 30)] as unknown as DOMRectList;
+        }
+        return (i >= 0 ? [boxOf(this)] : []) as unknown as DOMRectList;
+      });
+      return words;
+    }
+
+    it('a click right of a short line goes to the last word of that line, not the end of a longer line above', () => {
+      const { onSeek } = setup();
+      layout([4, 2, 99]); // words 0 to 3 on line 1 (x 0 to 190), words 4 and 5 on line 2 (x 0 to 90), the rest below
+      const paragraph = document.querySelector<HTMLElement>('[data-paragraph="p1"]')!;
+      fireEvent.click(paragraph, { clientX: 190, clientY: 40 }); // on line 2, 100 px right of its end, level with the end of line 1 above
+      expect(onSeek).toHaveBeenCalledTimes(1);
+      expect(onSeek).toHaveBeenCalledWith('p1', 5);
+    });
+
+    it("a click in the space just before a sentence's first word goes to that word, not the last word of the sentence before it", () => {
+      const { onSeek } = setup();
+      layout([99]); // one line: words 50 px apart
+      // The space after "quiet." (word 3, x 150 to 190) belongs to the first sentence's span; word 4, the next sentence's first word, starts at x 200.
+      fireEvent.click(document.querySelector<HTMLElement>('[data-unit="0"]')!, { clientX: 198, clientY: 10 });
+      expect(onSeek).toHaveBeenCalledTimes(1);
+      expect(onSeek).toHaveBeenCalledWith('p1', 4);
+    });
+
+    it('a click in the gap beside a word wrapped over two lines goes to the word on the clicked line', () => {
+      const { onSeek } = setup();
+      layout([4, 4], 3); // word 3 wraps: its end is on line 1 and a fragment starts line 2
+      const paragraph = document.querySelector<HTMLElement>('[data-paragraph="p1"]')!;
+      // On the second line, in the gap right after the wrapped word's fragment (x 40 to 50): word 4's box starts at x 0 in the layout, so move: the
+      // click is on the second line at x 44, whose nearest fragment along that line is the wrapped word's own second fragment.
+      fireEvent.click(paragraph, { clientX: 44, clientY: 40 });
+      expect(onSeek).toHaveBeenCalledTimes(1);
+      expect(onSeek).toHaveBeenCalledWith('p1', 3);
+    });
+  });
 });
 
 describe('the-wheel-scrolls-by-pixels-and-never-moves-the-position', () => {
