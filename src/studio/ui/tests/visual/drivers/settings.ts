@@ -204,7 +204,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'recording-starting': async (page) => {
     await page.clock.setFixedTime(new Date('2026-10-23T09:30:00Z'));
     await openSettings(page, undefined, '?mockDawChoice=starting');
-    await page.getByText('Starting REAPER').waitFor();
+    await page.getByText('Starting REAPER', { exact: true }).waitFor();
     await page.getByText(/Opened 4 s ago\./).waitFor();
     await showConnection(page);
   },

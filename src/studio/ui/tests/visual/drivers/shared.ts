@@ -658,5 +658,9 @@ export async function closeDawDialogOnArrival(page: Page, name: AppPage): Promis
   await dialog.getByRole('button', { name: 'Close' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.getByRole('heading', { level: 1, name: PAGE_HEADING[name], exact: true }).waitFor();
-  await page.getByRole('button', { name: /not connected/ }).waitFor();
+  await page
+    .locator('[data-toast-region]')
+    .getByText(/not connected/)
+    .first()
+    .waitFor();
 }

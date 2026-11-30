@@ -51,10 +51,10 @@ describe('linking the project file from one page', () => {
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     expect((await api.bootstrap()).dawFileLinked).toBe(false);
-    // A DAW that is off is "connecting" for its grace; the chip says "not connected" once that has passed.
-    await screen.findByRole('button', { name: /Connecting to REAPER/, hidden: true });
+    // A DAW that is off is "connecting" for its grace; the toast says "not connected" once that has passed, and its Show details opens the dialog.
+    expect((await screen.findAllByText(/Connecting to REAPER/)).length).toBeGreaterThan(0);
     await act(() => vi.advanceTimersByTimeAsync(DAW_CONNECT_GRACE_MS));
-    await user.click(await screen.findByRole('button', { name: /REAPER not connected/, hidden: true }));
+    await user.click(await screen.findByRole('button', { name: 'Show details', hidden: true }));
     const dialog = await screen.findByRole('dialog');
     await user.click(await within(dialog).findByRole('button', { name: 'Link project file…' }));
     await waitFor(async () => expect((await api.bootstrap()).dawFileLinked).toBe(true));

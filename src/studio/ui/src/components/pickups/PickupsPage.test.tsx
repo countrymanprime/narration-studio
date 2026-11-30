@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { createJournal, type Journal } from '../../studio/journal/createJournal';
@@ -59,8 +60,9 @@ function renderPage(
   return { api, goTo, goToScript };
 }
 
-describe('the DAW connection chip (#2823)', () => {
-  it('shows the shared REAPER connection chip ("Connecting" while the app is still connecting) in the list header while the DAW is away', async () => {
+describe('the DAW connection toast (#2823, #4060)', () => {
+  beforeEach(resetOpenOnce);
+  it('says the DAW is connecting in a toast, drawing no chip, in the list header while the DAW is away', async () => {
     renderPage(
       createMockApi({
         pickupsList: () => Promise.resolve(LIST),
@@ -68,7 +70,7 @@ describe('the DAW connection chip (#2823)', () => {
         subscribeDawCapabilities: () => () => undefined,
       }),
     );
-    expect(await screen.findByRole('button', { name: /Connecting to REAPER/, hidden: true })).toBeTruthy();
+    expect((await screen.findAllByText(/Connecting to REAPER/)).length).toBeGreaterThan(0);
   });
 });
 

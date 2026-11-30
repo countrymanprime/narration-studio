@@ -7,7 +7,7 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'daw-off-closed',
     description:
-      'Proof with the DAW not connected (?mockDaw=Audacity), after the dialog that opens by itself was closed with its X - the quiet "not connected" mark in the head, before the DAW tools button, reopens it',
+      'Proof with the DAW not connected (?mockDaw=Audacity), after the dialog that opens by itself was closed with its X - the "not connected" toast, with its Show details, reopens it; nothing is drawn in the head',
     ...REFLOW,
   },
   {

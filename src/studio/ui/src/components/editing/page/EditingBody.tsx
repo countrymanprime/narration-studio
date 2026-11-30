@@ -148,7 +148,6 @@ export interface EditingBodyProps {
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
   /** The mark that reopens the DAW dialog, or null. */
-  dawIndicator: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
 }
@@ -580,7 +579,6 @@ export function EditingBody(props: EditingBodyProps) {
               legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} />}
               status={
                 <>
-                  {props.dawIndicator}
                   <SavedProjectChip />
                   {chapterLink.indicator}
                 </>

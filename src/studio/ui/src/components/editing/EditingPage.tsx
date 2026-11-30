@@ -200,7 +200,6 @@ function EditingLoaded({
     onDialogOpen: setDawDialogOpen,
     stillWorks: (name) => `You can look at takes, findings and effects. Changes wait until ${name} is running.`,
   });
-  const dawIndicator = connection.indicator;
   // A deep link applies to the chapter it was given for, until the narrator moves on.
   const link: DeepLink = !moved && chapter && chapter.id === (asked ?? landing?.id) ? { passageId, findingId, t } : {};
 
@@ -216,7 +215,6 @@ function EditingLoaded({
                 <EditingHeader
                   stepper={null}
                   legend={null}
-                  status={dawIndicator}
                   strip={panels.strip}
                   stripFits={width >= STRIP_MIN_WIDTH}
                   drawerOpen={panels.drawer.open}
@@ -234,7 +232,6 @@ function EditingLoaded({
               chapterName={chapter.name}
               link={link}
               stepper={stepper}
-              dawIndicator={dawIndicator}
               dawDialogOpen={dawDialogOpen}
               panels={panels}
               caps={daw.caps}
@@ -256,7 +253,6 @@ function EditingLoaded({
                 <EditingHeader
                   stepper={<Skeleton className="h-8 w-56 max-w-full" />}
                   legend={null}
-                  status={dawIndicator}
                   strip={panels.strip}
                   stripFits={width >= STRIP_MIN_WIDTH}
                   drawerOpen={panels.drawer.open}
@@ -277,7 +273,6 @@ type ChapterProps = {
   chapterName: string;
   link: DeepLink;
   stepper: ReactNode;
-  dawIndicator: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
   panels: PanelsState;
@@ -297,7 +292,6 @@ function EditingChapter({
   chapterName: name,
   link,
   stepper,
-  dawIndicator,
   dawDialogOpen,
   panels,
   caps,
@@ -320,7 +314,6 @@ function EditingChapter({
           <EditingHeader
             stepper={stepper}
             legend={null}
-            status={dawIndicator}
             strip={panels.strip}
             stripFits={stripFits}
             drawerOpen={panels.drawer.open}
@@ -362,7 +355,6 @@ function EditingChapter({
         chapterStep={step}
         link={link}
         stepper={stepper}
-        dawIndicator={dawIndicator}
         dawDialogOpen={dawDialogOpen}
       />
     </EditingPageProvider>

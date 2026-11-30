@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { overlay } from '../../../overlay/overlayService';
+import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
 import { makeChapters } from '../../../fixtures/chapters';
 import type { DeliveryProfile, MeasureFileResult, NarrationApi } from '../../../types';
@@ -31,10 +33,15 @@ const mount = (files: readonly MeasureFileResult[], profile: DeliveryProfile = a
   );
   return { api, onOpenDelivery };
 };
-describe('the DAW connection chip (#2823)', () => {
-  it('shows the shared REAPER connection chip ("Connecting" while the app is still connecting) when the DAW does not answer, and nothing while it does', async () => {
+describe('the DAW connection toast (#2823, #4060)', () => {
+  beforeEach(() => {
+    resetOpenOnce();
+    overlay.dismissTopic('daw-connection');
+  });
+  it('says the DAW is connecting in a toast, drawing no chip, when the DAW does not answer, and nothing while it does', async () => {
     mount(ALL_PASS, acx, { dawCapabilities: async () => DAW_SETUPS['reaper-off'], subscribeDawCapabilities: () => () => undefined });
-    expect(await screen.findByRole('button', { name: /Connecting to REAPER/, hidden: true })).toBeTruthy();
+    // The page has no host for the toasts here, so the toast is read from the service.
+    await waitFor(() => expect(overlay.getSnapshot().toasts.some((toast) => toast.text === 'Connecting to REAPER…')).toBe(true));
     cleanup();
     mount(ALL_PASS);
     await screen.findByRole('complementary', { name: /Delivery package/ });

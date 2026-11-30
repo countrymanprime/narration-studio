@@ -1,73 +1,85 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { DAW_SETUPS } from '../../fixtures/daw';
+import { OverlayProvider } from '../../overlay/OverlayProvider';
+import { createOverlayService } from '../../overlay/overlayService';
 import type { NarrationApi } from '../../types';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { DawConnectionChip } from './DawConnectionChip';
-import { HeaderStatusSlotContext } from './HeaderStatusSlot';
 import { LinkDawFileContext } from './linkDawFile';
 import { resetOpenOnce } from './useOpenOnce';
 
-beforeEach(resetOpenOnce);
+let service = createOverlayService();
+beforeEach(() => {
+  resetOpenOnce();
+  service = createOverlayService();
+});
 afterEach(cleanup);
 
 const off = () => structuredClone(DAW_SETUPS['reaper-off']);
 const on = () => structuredClone(DAW_SETUPS['reaper']);
+const toasts = () => service.getSnapshot().toasts;
 
 function mount(api: Partial<NarrationApi> = {}, chips = 1, link?: () => Promise<{ kind: 'linked' }>) {
   const body = (
     <TooltipProvider>
       {Array.from({ length: chips }, (_, index) => (
-        <DawConnectionChip key={index} id={`chip-${index}`} graceMs={0} stillWorks={(name) => `Takes can be read. Changes wait until ${name} is running.`} />
+        <DawConnectionChip key={index} graceMs={0} stillWorks={(name) => `Takes can be read. Changes wait until ${name} is running.`} />
       ))}
     </TooltipProvider>
   );
-  render(<ApiProvider api={createMockApi(api)}>{link ? <LinkDawFileContext.Provider value={link}>{body}</LinkDawFileContext.Provider> : body}</ApiProvider>);
+  render(
+    <ApiProvider api={createMockApi(api)}>
+      <OverlayProvider service={service}>{link ? <LinkDawFileContext.Provider value={link}>{body}</LinkDawFileContext.Provider> : body}</OverlayProvider>
+    </ApiProvider>,
+  );
 }
 
-describe('DawConnectionChip (#2823)', () => {
-  it('draws nothing while the DAW answers', async () => {
+describe('DawConnectionChip (#2823, #4060)', () => {
+  it('draws nothing and says nothing while the DAW answers', async () => {
     mount({ dawCapabilities: async () => on() });
     await waitFor(() => expect(screen.queryByRole('button', { name: /not connected/ })).toBeNull());
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toasts()).toHaveLength(0);
   });
 
-  it('draws the chip and opens the not-connected dialog by itself once, when the DAW does not answer', async () => {
+  it('opens the not-connected dialog by itself once and says so in one toast, drawing no chip in the page', async () => {
     mount({ dawCapabilities: async () => off() });
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'REAPER is not connected' })).toBeTruthy();
     expect(within(dialog).getByText(/Changes wait until REAPER is running/)).toBeTruthy();
-    // The page behind a modal dialog is hidden from the reader, so the chip is counted by its label.
-    expect(screen.getAllByRole('button', { name: /REAPER not connected\. Show details/, hidden: true })).toHaveLength(1);
+    expect(toasts().map((toast) => toast.text)).toEqual(['REAPER not connected']);
+    expect(screen.queryAllByRole('button', { name: /REAPER not connected\. Show details/, hidden: true })).toHaveLength(0);
   });
 
-  it('is reopened from the chip after the narrator closes the dialog', async () => {
+  it("reopens the dialog from the toast's Show details after the narrator closes it", async () => {
     const user = userEvent.setup();
     mount({ dawCapabilities: async () => off() });
     await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /REAPER not connected\. Show details/ }));
+    act(() => toasts()[0]!.action!.onAction());
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
-  it('is one chip and one connection state on every page: a Check again on one is the read the other shows', async () => {
+  it('is one connection state on every page: one toast for two mounts, and a Check again on one is the read the other shows', async () => {
     const user = userEvent.setup();
     let answering = false;
     const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
     mount({ dawCapabilities }, 2);
-    const chips = await screen.findAllByRole('button', { name: /REAPER not connected\. Show details/ });
-    expect(chips).toHaveLength(2);
+    await screen.findByRole('dialog');
+    expect(toasts()).toHaveLength(1);
     answering = true;
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: /REAPER not connected/ })).toHaveLength(0));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The DAW answering again after the narrator was told it was off is said once, in the same place, replacing the old word.
+    await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER connected.']));
   });
 
-  it('links the project file from the dialog, and every chip follows without a reload', async () => {
+  it('links the project file from the dialog, and every mount follows without a reload', async () => {
     const user = userEvent.setup();
     let linked = false;
     const dawChoice = async () =>
@@ -87,25 +99,6 @@ describe('DawConnectionChip (#2823)', () => {
     mount({ dawChoice, dawCapabilities }, 2, link);
     await user.click(await screen.findByRole('button', { name: 'Link project file…' }));
     await waitFor(() => expect(link).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: /REAPER not connected/ })).toHaveLength(0));
-  });
-
-  it("draws the chip in the shell's header slot when there is one, so the page takes no room for it (#4060)", async () => {
-    const slot = document.createElement('div');
-    document.body.append(slot);
-    render(
-      <ApiProvider api={createMockApi({ dawCapabilities: async () => off() })}>
-        <HeaderStatusSlotContext.Provider value={slot}>
-          <TooltipProvider>
-            <main data-page>
-              <DawConnectionChip graceMs={0} stillWorks={(name) => `Takes can be read. Changes wait until ${name} is running.`} />
-            </main>
-          </TooltipProvider>
-        </HeaderStatusSlotContext.Provider>
-      </ApiProvider>,
-    );
-    await within(slot).findByRole('button', { name: /not connected/ });
-    expect(within(document.querySelector('[data-page]') as HTMLElement).queryByRole('button', { name: /not connected/ })).toBeNull();
-    slot.remove();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

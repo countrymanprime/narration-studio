@@ -106,7 +106,7 @@ function expectStill(watched: Watched): void {
   expect(shown, `landmarks that moved:\n${shown.join('\n')}`).toEqual([]);
 }
 
-/** Opens a page of the app without a press (history push, as Back and Forward do), */
+/** Opens a page of the app without a press (a history push, as Back and Forward do). */
 async function arrive(page: Page, path: string): Promise<void> {
   await page.evaluate((to) => {
     window.history.pushState(null, '', to);
@@ -116,12 +116,15 @@ async function arrive(page: Page, path: string): Promise<void> {
 
 /**
  * Pages that still move on arrival, with what moves (measured 2026-11-27): an expected failure, so the change that fixes it has to take the entry out.
+ * Settings: the Recording tool section draws a one-line "Reading how this project records…" note until the host answers; the card that replaces it
+ * (and the Microphone row's answer) is as tall as its state, which differs from one DAW state to the next, so no one reserved height fits them all.
  * Story Bible: the entry's voice samples, reference clips and dialogue cues each read the host after the entry is drawn, and the Relationships table
  * below them moves down 207 px when they arrive (#4060, F6's second half). Each of the three is a self-fetching section that draws an empty or no
  * state first; the fix reserves their room or holds what is below them, and needs the three sections' loaded sizes, which depend on the entry.
  */
 const KNOWN: Partial<Record<string, string>> = {
   'Story Bible': 'Relationships moves 207 px when the voice samples, reference clips and dialogue cues arrive',
+  Settings: 'the "REAPER linked" card pushes the rows below it down 184 px, and the Microphone answer 2.6 px, when the host answers',
 };
 
 for (const { name, path } of [
@@ -141,21 +144,75 @@ for (const { name, path } of [
   });
 }
 
-for (const name of ['Production', 'Proof', 'Editing'] as const) {
-  test(`a DAW that drops and answers again moves nothing on ${name}`, async ({ page }) => {
-    await page.goto('/');
-    await settlePage(page);
-    await goToPage(page, name);
-    await page.waitForTimeout(800);
-    const connecting = page.getByRole('button', { name: /^Connecting to REAPER…/ });
-    await expect(connecting).toHaveCount(0);
-    await startWatch(page);
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-    await expect(connecting.first()).toBeVisible({ timeout: 15_000 });
-    await page.waitForTimeout(300);
-    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
-    await expect(connecting).toHaveCount(0, { timeout: 15_000 });
-    await page.waitForTimeout(300);
-    expectStill(await stopWatch(page));
+/** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, and a window 400 px tall (where the toast floats at the edge). */
+const KNOWN_DAW: Partial<Record<string, string>> = {
+  // The off-reason line under Start session ("REAPER is not answering…") wraps the page header, so everything below it moves (qa-breaker B3).
+  'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
+  // Below 520 px tall the shell keeps no toast slot (`SHORT_WINDOW_PX`, Toast.tsx), far under the product's minimum window: the toast floats over the page.
+  'Production at short': 'a 400 px tall window keeps no toast slot, so the toast covers the figures buttons',
+  'Proof at short': 'a 400 px tall window keeps no toast slot, so the toast covers the notes toolbar',
+  'Editing at short': 'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice and the toast)',
+};
+
+const WINDOWS = [
+  { name: '1440', width: 1440, height: 900 },
+  { name: '1100', width: 1100, height: 800 },
+  { name: '390', width: 390, height: 800 },
+  { name: 'short', width: 1024, height: 400 },
+] as const;
+
+/** The buttons, links and fields the toast covers any part of: it is drawn in a slot of its own and must cover none. */
+async function underTheToast(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const region = document.querySelector('[data-toast-region]');
+    const toast = region?.querySelector('[data-toast-text]')?.closest('[role="status"], [role="alert"]') ?? region;
+    if (!toast) return ['no toast on the page'];
+    const box = toast.getBoundingClientRect();
+    const covered: string[] = [];
+    for (const el of document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="tab"]')) {
+      if (region?.contains(el)) continue;
+      if (getComputedStyle(el).visibility === 'hidden') continue;
+      // Only the part of the control a narrator can see: what a scrolling area or the window clips is not under the toast.
+      let { left, right, top, bottom } = el.getBoundingClientRect();
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflow === 'visible') continue;
+        const clip = up.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+      if (right <= left || bottom <= top) continue;
+      if (left < box.right && right > box.left && top < box.bottom && bottom > box.top) {
+        covered.push(`${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}"`);
+      }
+    }
+    return covered;
   });
+}
+
+const toastText = (page: Page, text: string) => page.locator('[data-toast-region] [data-toast-text]', { hasText: text }).first();
+
+for (const size of WINDOWS) {
+  for (const name of ['Production', 'Proof', 'Editing'] as const) {
+    test(`a DAW that drops and answers again moves nothing on ${name} at ${size.name}, and its toast covers no button`, async ({ page }) => {
+      test.fail(KNOWN_DAW[`${name} at ${size.name}`] !== undefined, `#4060, known: ${KNOWN_DAW[`${name} at ${size.name}`]}`);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, name);
+      await page.waitForTimeout(800);
+      await startWatch(page);
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+      // The state is said in a toast (#4060): nothing is drawn in the page or its header.
+      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(300);
+      expect(await underTheToast(page), 'what the connecting toast covers').toEqual([]);
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
+      await expect(toastText(page, 'REAPER connected.')).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(300);
+      expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
+      expectStill(await stopWatch(page));
+    });
+  }
 }

@@ -324,7 +324,8 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'daw-off-closed',
-    description: 'Editing with the DAW not connected, after the dialog was closed with its X - the quiet "not connected" mark in the header reopens it',
+    description:
+      'Editing with the DAW not connected, after the dialog was closed with its X - the "not connected" toast, with its Show details, reopens it; nothing is drawn in the header',
   },
   {
     page: 'editing',

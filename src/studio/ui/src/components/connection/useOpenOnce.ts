@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { resetDawToast } from './useDawToast';
 
 /** Keys already opened by themselves. Module-wide, so leaving the page and coming back does not open a dialog the narrator already dismissed. */
 const opened = new Set<string>();
@@ -7,6 +8,7 @@ const opened = new Set<string>();
 export function resetOpenOnce(): void {
   opened.clear();
   toldProblem = null;
+  resetDawToast();
 }
 
 /** The host's bridge problem the narrator was already told about, module-wide so another page mounting does not tell them again (#3668). */

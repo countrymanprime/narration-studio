@@ -357,11 +357,11 @@ describe('daw-dialog-check-again', () => {
     expect(screen.queryByRole('button', { name: /REAPER not connected/ })).toBeNull();
   });
 
-  it('closes with the header X and stays closed; the mark reopens it', async () => {
+  it('closes with the header X and stays closed; Show details reopens it', async () => {
     await renderPage({ overrides: { dawCapabilities: vi.fn(async () => structuredClone(DAW_SETUPS['reaper-off'])) } });
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await userEvent.click(screen.getByRole('button', { name: /REAPER not connected/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
