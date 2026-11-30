@@ -360,15 +360,18 @@ export function AppShell({
             <div aria-live="polite" className="sr-only">
               {zoom.announcement}
             </div>
-            <EngineChip
-              daw={daw}
-              audacity={audacity}
-              engine={engine}
-              dawFileLinked={dawFileLinked}
-              dawReachable={dawReachable}
-              dawProjectMatches={dawProjectMatches}
-              linkingDawFile={linkingDawFile}
-            />
+            {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when what opened it (a toast) is gone (#4060). */}
+            <span data-engine-chip className="contents">
+              <EngineChip
+                daw={daw}
+                audacity={audacity}
+                engine={engine}
+                dawFileLinked={dawFileLinked}
+                dawReachable={dawReachable}
+                dawProjectMatches={dawProjectMatches}
+                linkingDawFile={linkingDawFile}
+              />
+            </span>
           </header>
           <PageFooterProvider value={footer}>
             <ContextMenuHost

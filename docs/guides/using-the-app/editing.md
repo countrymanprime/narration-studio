@@ -129,7 +129,7 @@ Opening a chapter on Editing selects that chapter's track, and the tracks inside
 
 ## The DAW tools menu
 
-When REAPER is not answering, a **REAPER not connected** toast says so (nothing is drawn in the header); its dialog has **Link project file…** while no REAPER project file is linked, then **Start REAPER** and **Check again** ([Production](production.md) describes it).
+When REAPER is not answering, a **REAPER is not connected.** toast says so (nothing is drawn in the header); its dialog has **Link project file…** while no REAPER project file is linked, then **Start REAPER** and **Check again** ([Production](production.md) describes it).
 
 The wrench icon button at the right end of the header (its tooltip is **DAW tools**) opens a menu headed **Structure** with **Prepare chapter render…** and **Create chapter regions…**. They are the same two dialogs as in the audio engine panel's REAPER tools: create the chapter regions REAPER renders one file per chapter from, then set up the render. When a tool cannot be used it stays in the menu, greyed, with the reason under its name: the DAW is not answering, the DAW has a different project open than the one linked here, the REAPER project has no tracks yet, no chapter is linked to a REAPER track yet (link one on [Production](production.md)), or the project records in Audacity, which has neither regions nor render setup to write. The menu reads the project the first time you open it, so for a moment both entries say **Reading the REAPER project…**.
 
@@ -485,7 +485,7 @@ A dialog says the DAW is not connected, in the app's own words: the DAW's reason
 knows (the project is linked but REAPER has not connected; it connected before and stopped answering; no project file is
 linked, so it cannot be started from here), what still works, and when the app last checked. **Start REAPER** runs the
 launcher, and **Check again** asks the DAW now. It opens by itself once per lost connection, only after the app has had its time to start REAPER (the toast reads "Connecting to REAPER…" for the first ten seconds and "Starting REAPER…" while the app opens it, for up to 90 seconds), so a DAW that connects on its own never shows it; the X closes it, and the toast's **Show details**
-opens it again. Every control that waits on the DAW (Delete, Mute, Add FX, Keep take, Clean up, Backups and the rest) follows the DAW's report as it changes: start the DAW with the page open and they turn on with the header, with no reload. A setting that keeps Delete, Mute and Add FX off is the line above the bar, never this dialog. You can still
+opens it again for as long as the toast stays (it is said again when you close the dialog); after that the engine chip in the header is what stays, and it opens the audio engine panel, not this dialog. Every control that waits on the DAW (Delete, Mute, Add FX, Keep take, Clean up, Backups and the rest) follows the DAW's report as it changes: start the DAW with the page open and they turn on with the header, with no reload. A setting that keeps Delete, Mute and Add FX off is the line above the bar, never this dialog. You can still
 read, select and play; the actions that change the DAW (delete, mute, effects, keeping a take) wait until it is back.
 
 ![Editing - the dialog when the DAW (here Audacity) is not connected, with Start Audacity and Check again](../../images/ui/editing-daw-off.webp)

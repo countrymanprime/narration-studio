@@ -118,6 +118,7 @@ async function arrive(page: Page, path: string): Promise<void> {
  * Pages that still move on arrival, with what moves (measured 2026-11-27): an expected failure, so the change that fixes it has to take the entry out.
  * Settings: the Recording tool section draws a one-line "Reading how this project records…" note until the host answers; the card that replaces it
  * (and the Microphone row's answer) is as tall as its state, which differs from one DAW state to the next, so no one reserved height fits them all.
+ * Settings also moves 26 to 45 px when the DAW DROPS (the in-flow "REAPER is not answering…" line under the REAPER radio); not in this change, not guarded here.
  * Story Bible: the entry's voice samples, reference clips and dialogue cues each read the host after the entry is drawn, and the Relationships table
  * below them moves down 207 px when they arrive (#4060, F6's second half). Each of the three is a self-fetching section that draws an empty or no
  * state first; the fix reserves their room or holds what is below them, and needs the three sections' loaded sizes, which depend on the entry.
@@ -144,20 +145,25 @@ for (const { name, path } of [
   });
 }
 
-/** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, and a window 400 px tall (where the toast floats at the edge). */
+/** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, the app's smallest window (960x640, desktop/main.go), and a window 400 px tall (where the toast floats at the edge). */
 const KNOWN_DAW: Partial<Record<string, string>> = {
   // The off-reason line under Start session ("REAPER is not answering…") wraps the page header, so everything below it moves (qa-breaker B3).
   'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
+  'Production at minimum': 'at 960x640 the off-reason line under Start session wraps the page header and moves the page 77.5 px (also at 1024x640)',
+  'Editing at minimum':
+    'at 960x640 the 57 px "Delete, Mute and Add FX are off" notice is inserted above the waveform, which moves 40 px (the script area is at its min-h-32 floor below about 640 px tall)',
   // Below 520 px tall the shell keeps no toast slot (`SHORT_WINDOW_PX`, Toast.tsx), far under the product's minimum window: the toast floats over the page.
   'Production at short': 'a 400 px tall window keeps no toast slot, so the toast covers the figures buttons',
   'Proof at short': 'a 400 px tall window keeps no toast slot, so the toast covers the notes toolbar',
-  'Editing at short': 'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice and the toast)',
+  'Pickups at short': "a 400 px tall window keeps no toast slot, so the toast covers the pickup rows' buttons",
+  'Editing at short': 'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice, 57 px, inserted above it)',
 };
 
 const WINDOWS = [
   { name: '1440', width: 1440, height: 900 },
   { name: '1100', width: 1100, height: 800 },
   { name: '390', width: 390, height: 800 },
+  { name: 'minimum', width: 960, height: 640 },
   { name: 'short', width: 1024, height: 400 },
 ] as const;
 
@@ -194,7 +200,7 @@ async function underTheToast(page: Page): Promise<string[]> {
 const toastText = (page: Page, text: string) => page.locator('[data-toast-region] [data-toast-text]', { hasText: text }).first();
 
 for (const size of WINDOWS) {
-  for (const name of ['Production', 'Proof', 'Editing'] as const) {
+  for (const name of ['Production', 'Proof', 'Editing', 'Pickups', 'Master & QC'] as const) {
     test(`a DAW that drops and answers again moves nothing on ${name} at ${size.name}, and its toast covers no button`, async ({ page }) => {
       test.fail(KNOWN_DAW[`${name} at ${size.name}`] !== undefined, `#4060, known: ${KNOWN_DAW[`${name} at ${size.name}`]}`);
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -209,7 +215,7 @@ for (const size of WINDOWS) {
       await page.waitForTimeout(300);
       expect(await underTheToast(page), 'what the connecting toast covers').toEqual([]);
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
-      await expect(toastText(page, 'REAPER connected.')).toBeVisible({ timeout: 15_000 });
+      await expect(toastText(page, 'REAPER is connected.')).toBeVisible({ timeout: 15_000 });
       await page.waitForTimeout(300);
       expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
       expectStill(await stopWatch(page));

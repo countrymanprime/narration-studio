@@ -147,7 +147,6 @@ export interface EditingBodyProps {
   link: DeepLink;
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
-  /** The mark that reopens the DAW dialog, or null. */
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
 }

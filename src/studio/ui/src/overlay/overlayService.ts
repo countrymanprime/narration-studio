@@ -57,6 +57,8 @@ type ToastOptions = {
   /** Leads an information message with the glyph of what it is about; an error always leads with its warning glyph. */
   icon?: ToastMessage['icon'];
   topic?: string;
+  /** A standing notice that gives the slot to the next message of another kind (see `ToastMessage.yields`). */
+  yields?: boolean;
   /** How long the message stays when it needs a different time than its tone's (an error is never shorter than its default; no toast outlasts `TOAST_MAX_MS`). */ durationMs?: number;
 };
 
@@ -166,6 +168,7 @@ export function createOverlayService(): OverlayService {
       action: options.action,
       icon: options.icon,
       topic: options.topic,
+      yields: options.yields,
       durationMs: options.durationMs,
       undo,
     };
@@ -179,6 +182,10 @@ export function createOverlayService(): OverlayService {
     const place = snapshot.toasts.findIndex(again);
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? message : old));
     if (place < 0) queue.push(message);
+    // A standing notice that is said again with a new word goes behind what waits, so a notice that changes every few seconds never holds the slot from the feedback queued after it.
+    if (message.yields && place >= 0 && queue.length > 1) queue.push(...queue.splice(queue.indexOf(message), 1));
+    // A standing notice at the head gives way to feedback that arrives behind it: the narrator's action must not wait out the notice's time (#4060).
+    if (!message.yields && queue.length > 1 && queue[0]!.yields && queue[0] !== message) queue.shift();
     while (queue.length > OVERLAY_TOAST_LIMIT) {
       // Never the toast showing (the first) and never the newest. The oldest plain notice goes first; then the oldest information toast with a button that is not an Undo, then the oldest error, and an Undo last.
       const older = queue.slice(1, -1);

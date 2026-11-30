@@ -25,6 +25,8 @@ export type ToastMessage = {
   action?: ToastAction;
   icon?: IconDefinition;
   topic?: string;
+  /** A standing notice (the DAW's state): it gives the slot to the next message that comes, instead of holding it for its whole time. */
+  yields?: boolean;
   durationMs?: number;
   /** Set on an Undo toast by the overlay service: the toast offers to take a change back, and goes when that change is no longer there to take back. */
   undo?: { entry?: number; /** How many more moves (a page or chapter change that dismisses Undo toasts) the toast outlives. */ survives?: number };

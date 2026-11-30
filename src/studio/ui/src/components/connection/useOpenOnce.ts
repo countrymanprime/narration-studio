@@ -11,6 +11,11 @@ export function resetOpenOnce(): void {
   resetDawToast();
 }
 
+/** Forgets the keys that start with `prefix`, so the conditions they name open their dialog by themselves again when they next stand (the DAW answered while no page was looking). */
+export function forgetOpenOnce(prefix: string): void {
+  for (const key of [...opened]) if (key.startsWith(prefix)) opened.delete(key);
+}
+
 /** The host's bridge problem the narrator was already told about, module-wide so another page mounting does not tell them again (#3668). */
 let toldProblem: string | null = null;
 

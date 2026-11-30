@@ -732,3 +732,47 @@ describe('overlay.dismissDialogs (a project attach, #4057)', () => {
     expect(() => service.dismissDialogs()).not.toThrow();
   });
 });
+
+describe('a standing notice yields its place (#4060)', () => {
+  const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
+
+  it('gives the slot to feedback that arrives behind it, instead of holding it for its own time', () => {
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    service.toast('REAPER is not answering. Delete is off.', { tone: 'error' });
+    expect(texts()).toEqual(['REAPER is not answering. Delete is off.']);
+  });
+
+  it('a notice that changes its word while others wait goes behind them, never first again', () => {
+    service.toast('First message');
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    service.toast('Delete refused', { tone: 'error' });
+    service.toast('REAPER is not connected.', { topic: 'daw', yields: true });
+    expect(texts()).toEqual(['First message', 'Delete refused', 'REAPER is not connected.']);
+  });
+
+  it('a notice replaced on its own topic while it shows stays where it is, and plain toasts are never dropped', () => {
+    service.toast('Standing', { topic: 'daw', yields: true });
+    service.toast('Standing, newer', { topic: 'daw', yields: true });
+    expect(texts()).toEqual(['Standing, newer']);
+    service.toast('Plain');
+    service.toast('Plain again', { topic: 'other' });
+    expect(texts()).toEqual(['Plain', 'Plain again']);
+  });
+
+  it('a toast action runs when pressed whatever raised it, even after the component that raised it is gone', () => {
+    const open = vi.fn();
+    function Raiser() {
+      const overlay = useOverlay();
+      return <button onClick={() => overlay.toast('Said', { action: { label: 'Do it', onAction: open } })}>say</button>;
+    }
+    const view = render(
+      <OverlayProvider service={service}>
+        <Raiser />
+      </OverlayProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'say' }));
+    view.rerender(<OverlayProvider service={service}>{null}</OverlayProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Do it' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});

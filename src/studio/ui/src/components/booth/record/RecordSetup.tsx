@@ -11,6 +11,8 @@ import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { ConnectionResolveDialog } from '../../connection/ConnectionResolveDialog';
 import { startedToast } from '../../../daw/dawSession';
 import { useDawConnecting, useReopenOnBridgeProblem } from '../../connection/useDawConnecting';
+import { notConnectedSentence, useDawToast } from '../../connection/useDawToast';
+import { isolatedIfRtl } from '../../../visibleText';
 
 import { useOpenOnce, useReopenOnAsk } from '../../connection/useOpenOnce';
 import { ResolveShell } from '../../connection/ResolveShell';
@@ -251,16 +253,15 @@ function Connect({
       <span className="mt-1 block">{guide.installAgain}</span>
     </li>
   );
+  // The DAW's connect state is a toast, as on every page (#4060), not a chip above the footer: its Show details opens this dialog.
   const label = turnedAway
-    ? `${name} started, project turned away`
+    ? `${name} started, but its project was turned away.`
     : settling
-      ? connecting.label(name)
-      : plan.notAnswering
-        ? `${name} not answering`
-        : `${name} not connected`;
+      ? connecting.label(isolatedIfRtl(name))
+      : notConnectedSentence(name, plan.notAnswering);
+  useDawToast(label, name, dialog.reopen, dialog.open);
   return (
     <>
-      <NoticeChip id="brec-setup" label={label} onOpen={dialog.reopen} />
       {dialog.open && (
         <ConnectionResolveDialog
           variant="reaper-off"

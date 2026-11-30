@@ -26,6 +26,9 @@ function choiceSentence(choice: DawChoice | null | undefined, name: string): str
   }
 }
 
+/** The header's engine chip, where the dialog hands focus back when its opener is gone. */
+const engineChip = () => document.querySelector<HTMLElement>('[data-engine-chip] button');
+
 export type ReaperOffDialogProps = {
   daw: DawKind;
   /** The host's own sentence for why the DAW is off (the record capability's message, or "<DAW> is not running."). */
@@ -85,7 +88,7 @@ export function ReaperOffDialog({
   const name = nameOverride ?? recorderName(daw);
   const choiceApi = usePort('dawChoice');
   const [ownChoice, setChoice] = useState<DawChoice | null>();
-  // The session's reading is what the chip and the page say, so it is what the dialog says too, the moment it opens; this dialog's own read is only for when the session has none.
+  // The session's reading is what the toast and the page say, so it is what the dialog says too, the moment it opens; this dialog's own read is only for when the session has none.
   const sessionChoice = useDawState((state) => state.choice);
   const choice = sessionChoice ?? ownChoice;
   // Read again with every check, so "linked" turns into "connected" at once and the sentence under the title stays true.
@@ -150,6 +153,8 @@ export function ReaperOffDialog({
       title={starting ? startingTitle(name) : `${name === 'the DAW' ? 'The DAW' : name} is not connected`}
       description={starting ? (detail ?? sentence) : sentence}
       onClose={onClose}
+      // What opened it is often a toast, gone by the time it closes: focus goes to the header's engine chip, the one place that always says the DAW's state.
+      returnFocus={engineChip}
       primary={unlinked ? { label: 'Link project file…', onPress: link, pending: linking } : start}
       extra={unlinked ? start : undefined}
       secondary={{ label: 'Check again', onPress: check, pending: checking }}

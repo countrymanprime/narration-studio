@@ -361,7 +361,7 @@ describe('daw-dialog-check-again', () => {
     await renderPage({ overrides: { dawCapabilities: vi.fn(async () => structuredClone(DAW_SETUPS['reaper-off'])) } });
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Show details' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 

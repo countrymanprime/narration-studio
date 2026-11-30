@@ -735,7 +735,8 @@ describe('EditingPage', () => {
       fireEvent.click(within(await dawDialog()).getByRole('button', { name: 'Close' }));
       expect(document.querySelector('#offbanner')).toBeNull();
       expect(document.querySelector('#dawoff')).toBeNull();
-      await waitFor(() => expect(dawToast()?.text).toBe('REAPER not connected'));
+      // Closing the dialog says the toast again, with the way back.
+      await waitFor(() => expect(dawToast()?.action?.label).toBe('Show details'));
       act(() => dawToast()!.action!.onAction());
       expect(await dawDialog()).toBeTruthy();
     });
@@ -766,7 +767,7 @@ describe('EditingPage', () => {
       await act(async () => {
         window.dispatchEvent(new Event('focus'));
       });
-      await waitFor(() => expect(dawToast()?.text).toBe('REAPER connected.'));
+      await waitFor(() => expect(dawToast()?.text).toBe('REAPER is connected.'));
       // It is lost again: a new connection loss opens the dialog once more.
       current = quiet;
       await act(async () => {

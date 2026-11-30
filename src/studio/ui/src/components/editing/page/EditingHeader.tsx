@@ -12,7 +12,7 @@ export interface EditingHeaderProps {
   stepper: ReactNode;
   /** What is marked (the legend), or the "Not transcribed yet" pill; nothing while the chapter loads. */
   legend: ReactNode;
-  /** The quiet marks that reopen a connection dialog (the DAW is not connected, the chapter is not linked); nothing when all is well. */
+  /** The quiet mark that reopens the chapter-not-linked dialog; nothing when all is well (the DAW's state is a toast, not a mark here). */
   status?: ReactNode;
   strip: { open: boolean; toggle: () => void };
   /** The strip fits beside the text: its button is offered (the button also hides itself below a 1360 px window). */

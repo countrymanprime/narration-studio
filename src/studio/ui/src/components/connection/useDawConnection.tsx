@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { ConnectionResolveDialog } from './ConnectionResolveDialog';
 import { DAW_CONNECT_GRACE_MS, useDawConnecting, useReopenOnBridgeProblem } from './useDawConnecting';
 import { useDawStatus } from './useDawStatus';
-import { useDawToast } from './useDawToast';
+import { notConnectedSentence, useDawToast } from './useDawToast';
+import { isolatedIfRtl } from '../../visibleText';
 import { useOpenOnce } from './useOpenOnce';
 
 const noop = () => undefined;
@@ -41,7 +42,12 @@ export function useDawConnection({ stillWorks, graceMs = DAW_CONNECT_GRACE_MS, o
     onDialogOpen?.(dialogOpen);
   }, [dialogOpen, onDialogOpen]);
   // The state is a toast, not a chip: nothing is drawn in the page or its header, so the DAW dropping and answering again moves nothing (#4060).
-  useDawToast(daw.off ? (connecting.connecting ? connecting.label(daw.dawName) : `${daw.dawName} not connected`) : null, daw.dawName, state.reopen);
+  useDawToast(
+    daw.off ? (connecting.connecting ? connecting.label(isolatedIfRtl(daw.dawName)) : notConnectedSentence(daw.dawName)) : null,
+    daw.dawName,
+    state.reopen,
+    dialogOpen,
+  );
   if (!daw.off) return { off: false, dialog: null, dialogOpen: false };
   return {
     off: true,

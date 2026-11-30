@@ -218,16 +218,16 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
 - **REAPER not connected** (or **REAPER not answering**). The app records in REAPER through its bridge, a small script
   that runs inside REAPER. You load nothing: the app puts the bridge in REAPER's Scripts folder by itself, and REAPER starts it
   each time it opens. When REAPER opens with the chapter's project, the app connects and Record turns on. When the project opens
-  in the app and REAPER is not running, the app opens REAPER on the linked project by itself. Until it connects, a quiet mark
-  above the footer says so ("Connecting to REAPER…" for the first few seconds, and "Starting REAPER…" while the app opens it, for up to 90 seconds), and a dialog opens by itself once, only if REAPER has not come up by then; the X
-  closes it, and the mark or a press of Record opens it again. The dialog gives the host's reason, what still works, and what
+  in the app and REAPER is not running, the app opens REAPER on the linked project by itself. Until it connects, a toast
+  says so ("Connecting to REAPER…" for the first few seconds, and "Starting REAPER…" while the app opens it, for up to 90 seconds), and a dialog opens by itself once, only if REAPER has not come up by then; the X
+  closes it, and the toast's **Show details** (said again when you close the dialog, for about twelve seconds) or a press of Record opens it again. Nothing is drawn above the footer for it. The dialog gives the host's reason, what still works, and what
   the app does. **Open in REAPER and connect** opens the linked project in REAPER, or connects the REAPER you already have open.
   If no REAPER project is linked yet, **Start REAPER** is off and **Link project file…** is the main button: it is the same link action as the one in [Settings > Recording & DAW](settings.md), and every page follows it without a reload. A refusal or a start that never
   answers is written in the dialog. The Booth never offers the built-in recorder while REAPER is linked.
 
   ![Booth - the REAPER not connected dialog, with the two steps, Open in REAPER and connect and Check again](../../images/ui/booth-record-setup.webp)
 
-  ![Booth - the dialog closed: the REAPER not connected mark above the footer, which reopens it](../../images/ui/booth-record-connect-closed.webp)
+  ![Booth - the dialog closed: nothing is drawn for it above the footer; Record stays off, and the toast's Show details or a press of Record reopens it](../../images/ui/booth-record-connect-closed.webp)
 
   ![Booth - the app opening REAPER on the linked project: the Starting REAPER mark above the footer, and no dialog](../../images/ui/booth-record-starting.webp)
 

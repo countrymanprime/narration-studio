@@ -10,12 +10,12 @@ import { boothChapterReady } from './helpers/viewTop';
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const notice = (page: Page) => page.locator('#brec-setup');
-// REAPER not connected is a quiet mark in the notice's place and a dialog that opens by itself once (after the connect grace for a linked project).
+// REAPER not connected is a toast and a dialog that opens by itself once (after the connect grace for a linked project); no mark is drawn above the footer for it (#4060).
 const dialog = (page: Page) => page.getByRole('dialog', { name: /is not connected/ });
 
-/** Opens the connect dialog from its mark when it is not open (a linked project waits for the grace before it opens by itself). */
+/** Opens the connect dialog with Space (what Record would do, were it on) when it is not open (a linked project waits for the grace before it opens by itself). */
 async function openConnect(page: Page): Promise<void> {
-  if (!(await dialog(page).isVisible())) await notice(page).getByRole('button').click();
+  if (!(await dialog(page).isVisible())) await page.keyboard.press('Space');
   await expect(dialog(page)).toBeVisible();
 }
 
@@ -187,8 +187,8 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(page.getByText(/The take ended there/)).toHaveCount(0);
     await expect(stop(page)).toHaveCount(0);
     await expect(record(page)).toBeDisabled();
-    // The project is linked, so the app first says it is connecting on its own; the dialog with the steps is one press away.
-    await expect(notice(page).getByRole('button', { name: /Connecting to REAPER…/ })).toBeVisible();
+    // The project is linked, so the app first says it is connecting on its own (a toast, queued behind the one above); the dialog with the steps is one press away.
+    await expect(notice(page)).toHaveCount(0);
     await openConnect(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
     await expect(record(page)).toBeEnabled();
@@ -207,7 +207,7 @@ test.describe('Booth with a moving mock DAW', () => {
   test('a REAPER that restarts mid-session is followed: quiet, then answering again', async ({ page }) => {
     await toRecordReady(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.restart(3000));
-    await expect(notice(page)).toBeVisible();
+    await expect(record(page)).toBeDisabled();
     await expect(record(page)).toBeEnabled({ timeout: 20_000 });
   });
 
@@ -326,41 +326,22 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(record(page)).toBeVisible();
   });
 
-  test('a toast never covers the setup notice, and Space while Record cannot start opens the dialog that fixes it', async ({ page }) => {
+  test('Space while Record cannot start opens the dialog that fixes it, and starts nothing', async ({ page }) => {
     await openLive(page, 'quiet');
     await connectStepsShown(page);
     await linkProject(page);
     await startReaper(page);
-    const toasts = page.getByRole('status').filter({ hasText: /./ });
     await expect(page.getByText(/REAPER is starting/).first()).toBeVisible();
-    // Close the dialog: what is under test is the mark and the messages that rise above it.
+    // Close the dialog: nothing is drawn above the footer for the DAW's state (#4060), only messages in the strip the shell keeps for them.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    // The notice is above the toasts' strip: neither covers the other, and the notice is topmost at its own points. Measured as soon as the
-    // dialog is gone (while it is open the toasts sit at the window's top), because an information toast leaves after TOAST_INFO_MS
-    // and a slow runner spent longer than that on the Space round trip below.
-    const box = await notice(page).boundingBox();
-    const toast = await page
-      .getByRole('status')
-      .getByText(/REAPER is starting/)
-      .first()
-      .boundingBox();
-    expect(box && toast).toBeTruthy();
-    expect(toast!.y, 'the toast stands under the notice, in the strip the shell keeps for it (#4063)').toBeGreaterThanOrEqual(box!.y + box!.height - 1);
-    const topmost = await page.evaluate(() => {
-      const el = document.querySelector('#brec-setup')!;
-      const r = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !!hit && el.contains(hit);
-    });
-    expect(topmost).toBe(true);
+    await expect(notice(page)).toHaveCount(0);
     // Space while Record cannot start opens the dialog that fixes it, every time, and starts nothing; Escape closes it again.
     await page.keyboard.press('Space');
     await expect(dialog(page)).toBeVisible();
     expect((await dawState(page))?.recording).toBe(false);
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    void toasts;
   });
 
   test('the "starting" message goes once REAPER answers', async ({ page }) => {

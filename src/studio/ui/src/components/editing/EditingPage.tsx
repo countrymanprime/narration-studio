@@ -102,7 +102,7 @@ function EditingLoaded({
   const readChapters = useReadChapters(projectFolder);
   const keymap = useUserKeymap();
   const daw = useDawStatus();
-  // The DAW dialog is the shared chip's (`DawConnectionChip`); the page is told when it is up, so the chapter-link dialog waits for it.
+  // The DAW dialog is `useDawConnection`'s, with the toast that says the state; the page is told when it is up, so the chapter-link dialog waits for it.
   const [dawDialogOpen, setDawDialogOpen] = useState(false);
   const panels = usePanels(drawer);
   const width = useWindowWidth();

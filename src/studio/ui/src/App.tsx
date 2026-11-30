@@ -47,6 +47,7 @@ import { attachRefusalClaimed } from './components/connection/attachRefusal';
 import { useChapterSync } from './hooks/useChapterSync';
 import { BackgroundChecks } from './components/recordingcheck/background/BackgroundChecks';
 import { useDawSession } from './daw/useDawSession';
+import { useDawAwayTracker } from './components/connection/useDawAwayTracker';
 import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
 import type { ChapterSyncPreview } from './api/contracts/chapterSync';
@@ -334,6 +335,8 @@ type PendingMove =
 function AppRoutes() {
   const api = useApi();
   const dawSession = useDawSession();
+  // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
+  useDawAwayTracker();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
