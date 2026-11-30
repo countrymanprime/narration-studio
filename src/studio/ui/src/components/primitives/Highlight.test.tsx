@@ -42,15 +42,18 @@ describe('Highlight colours', () => {
   // colour of the same kind (KIND_STYLES), no tint and no text colour, so the words keep the text colour's contrast and a
   // flag inside a story bible name still shows the name's tint.
   it.each([
-    ['Misread', 'underline wavy var(--danger)'],
-    ['Skipped', 'underline dotted var(--warn)'],
-    ['Restart', 'underline dashed var(--accent)'],
-  ] as const)('draws a %s flag as a %s and nothing else', (kind, decoration) => {
+    ['Misread', 'wavy', 'var(--danger)'],
+    ['Skipped', 'dotted', 'var(--warn)'],
+    ['Restart', 'dashed', 'var(--accent)'],
+  ] as const)('draws a %s flag as an underline %s in %s and nothing else', (kind, shape, token) => {
     render(<Highlight kind={kind}>word</Highlight>);
     const mark = screen.getByText('word');
-    expect(mark.style.textDecoration).toBe(decoration);
+    // The decoration is three longhands: jsdom 31 empties a `text-decoration` shorthand that holds a `var()` once the thickness longhand is set after it.
+    expect([mark.style.textDecorationLine, mark.style.textDecorationStyle, mark.style.textDecorationColor]).toEqual(['underline', shape, token]);
     expect(mark.style.color).toBe('');
-    expect(mark.style.background).toBe('transparent');
+    // `background: transparent` reads back as `none` in jsdom 31; the colour it sets is what the flag means.
+    expect(mark.style.backgroundColor).toBe('transparent');
+    expect(mark.style.backgroundImage).not.toMatch(/gradient|url/);
   });
 
   it('draws an extra-words flag as a caret bar before its word', () => {

@@ -14,6 +14,18 @@ import { trackIntervals } from './leakedIntervals';
 // hang still fails on the wait's own message rather than as a bare test timeout.
 configure({ asyncUtilTimeout: 5_000 });
 
+// `vi.useRealTimers()` after fake ones, with the fake clock ticked once first. jsdom 31 runs `requestAnimationFrame` (and the focus fix-up after a focused
+// element is removed) from one interval it starts with the global `setInterval` when the first frame is asked for, and stops it when nothing is pending.
+// Started while fake timers are on, it is a fake interval that never ticks unless the test advances time; its handle stays set, so once timers are real
+// jsdom never starts a real one, and no frame of any later test in the file runs (a Dialog's initial focus, a menu's open: Toast.test and
+// BoothNextPage.test on jsdom 31). One tick under the fake clock runs what is pending and stops it. It cannot stop a loop a still-mounted component
+// keeps asking frames for; such a test unmounts first. Every file gets this, so no test has to remember it.
+const restoreRealTimers = vi.useRealTimers.bind(vi);
+vi.useRealTimers = () => {
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(50);
+  return restoreRealTimers();
+};
+
 // Testing Library unmounts what a test rendered on its own only when the runner's `afterEach` is a global, and this one's is not (`globals`
 // is off). A file that forgot `afterEach(cleanup)` (useZoom.test.ts was one of 36) left its hooks mounted: a debounce timer then fired
 // after jsdom was torn down and failed an unrelated file with "window is not defined" (quality / js on a654df8a). Unmounting after every
