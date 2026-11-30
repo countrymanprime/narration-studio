@@ -54,24 +54,27 @@ export function SearchList({
 
   return (
     <div className="flex flex-col gap-2 text-base">
-      <SearchField
-        label={searchLabel}
-        placeholder={searchLabel}
-        value={query}
-        onChange={(value) => {
-          onQueryChange(value);
-          setActive(0);
-        }}
-        autoFocus
-        onKeyDown={onKeyDown}
-        combobox={{
-          role: 'combobox',
-          // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
-          'aria-controls': options.length > 0 ? id : undefined,
-          'aria-expanded': options.length > 0,
-          'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
-        }}
-      />
+      {/* Held at the top of a scrolling popover, so the box that has the focus is never scrolled out of sight by the arrow keys. */}
+      <div className="sticky top-0 z-10 bg-[var(--surface)]" data-search-list-field>
+        <SearchField
+          label={searchLabel}
+          placeholder={searchLabel}
+          value={query}
+          onChange={(value) => {
+            onQueryChange(value);
+            setActive(0);
+          }}
+          autoFocus
+          onKeyDown={onKeyDown}
+          combobox={{
+            role: 'combobox',
+            // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
+            'aria-controls': options.length > 0 ? id : undefined,
+            'aria-expanded': options.length > 0,
+            'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
+          }}
+        />
+      </div>
       <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={onPick} empty={empty} />
     </div>
   );

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
@@ -111,11 +111,18 @@ export function VoiceControl({
   const [query, setQuery] = useState('');
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
   const picked = useRef(false);
+  // A pick closes the list, but the list is on screen a moment longer: a second Enter in that moment must not pick again (it would pick the row the cleared search leaves highlighted).
+  const picking = useRef(false);
+  useEffect(() => {
+    if (open) picking.current = false;
+  }, [open]);
   const needle = query.trim().toLocaleLowerCase();
   // Every character is a row, the chapter's first and the rest of the story after, so a wrong attribution or a gap in "In this chapter" never blocks a pick;
   // typing narrows the same list by name.
   const characters = useMemo(() => {
-    const named = (list: readonly WhoCharacter[]) => list.filter((character) => !needle || character.name.toLocaleLowerCase().includes(needle));
+    // A character with no name is no row: there is nothing to read or to ask "Who records …?" about.
+    const named = (list: readonly WhoCharacter[]) =>
+      list.filter((character) => character.name.trim() !== '' && (!needle || character.name.toLocaleLowerCase().includes(needle)));
     return [
       ...named(cast?.inChapter ?? []).map((character) => ({ character, group: IN_CHAPTER })),
       ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: EVERYONE_ELSE })),
@@ -189,6 +196,8 @@ export function VoiceControl({
   };
   // A pick hands focus to the page, not back to this button: Enter or Space after a pick is Record's key, and on this button it would open the list again.
   const pick = (guid: string) => {
+    if (picking.current) return;
+    picking.current = true;
     if (guid === ADD_LANE) {
       // The dialog it opens takes focus, so the list does not hand it back to this button (Enter there would reopen the list over the dialog).
       picked.current = true;

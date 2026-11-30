@@ -271,4 +271,31 @@ describe('the voice control', () => {
     );
     expect(screen.getByRole('button', { name: /^Voice:\s*Shift \+ Num 1/ })).toBeTruthy();
   });
+
+  it('a second Enter while the list is still closing does not pick again, and a character with a blank name is no row (qa-breaker, #3970)', async () => {
+    const onChoose = vi.fn();
+    const queen = { id: 'queen', name: 'Queen of Hearts', lines: 2, key: '1' };
+    const blank = { id: 'blank', name: '   ', lines: 0 };
+    // `onOpenChange` does nothing, so the list stays on screen as it does for the moment a closing list is still drawn.
+    render(
+      <VoiceControl
+        voices={voices}
+        current={voices[0]}
+        choosing={false}
+        arm={{ state: 'unknown' }}
+        onChoose={onChoose}
+        open
+        onOpenChange={vi.fn()}
+        cast={{ inChapter: [queen], elsewhere: [blank] }}
+      />,
+    );
+    const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((row) => row.textContent),
+    ).toHaveLength(voices.length + 1);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search voices' }), 'queen{ArrowDown}{Enter}{Enter}');
+    expect(onChoose).toHaveBeenCalledTimes(1);
+  });
 });
