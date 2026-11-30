@@ -4586,5 +4586,17 @@
     "file": "narration_solo_chapter.lua",
     "find": "    if take_running() then\n      state.in_take = true\n    end\n",
     "replace": "    state.in_take = take_running()\n"
+  },
+  {
+    "name": "a solo that waited for a start is not marked as soloed for the take",
+    "file": "narration_solo_chapter.lua",
+    "find": "            state.pending, state.in_take = nil, true",
+    "replace": "            state.pending = nil"
+  },
+  {
+    "name": "a waiting solo whose track is gone leaves the chapter before soloed during the take",
+    "file": "narration_solo_chapter.lua",
+    "find": "          state.pending, state.pending_for_take = nil, nil\n          release()\n        else",
+    "replace": "          state.pending, state.pending_for_take = nil, nil\n        else"
   }
 ]

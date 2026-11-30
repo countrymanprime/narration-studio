@@ -302,7 +302,7 @@ H.test('a newer solo that waits for a take to begin replaces an earlier one that
   H.eq(solos(s), { 0, 0, 0, 2, 0, 0 }, 'the newest wins')
 end)
 
-H.test('a sole ledger that cannot be written during a take is not opened on every tick', function()
+H.test('a solo ledger that cannot be written during a take is not opened on every tick', function()
   local s, t = new_session()
   s.fake.record_delay_ticks = 3
   t.a.armed = true
@@ -1024,6 +1024,7 @@ H.test('a solo that waited and whose track is gone at the stop puts the previous
   for _ = 1, 4 do
     s:tick()
   end
+  H.eq(t.ch1.solo, 0, 'the earlier chapter is put back as soon as the take runs')
   s.fake.play_state = 0
   s:tick()
   s:tick()

@@ -4,7 +4,7 @@ import "context"
 
 // ChapterSoloed is what solo_chapter did (narration_solo_chapter.lua): the chapter's track REAPER holds solo in place now, whether this call changed it
 // (a track the narrator had soloed is left alone and reads false), and Waiting when a record_start was waiting for REAPER or REAPER was playing an isolated track:
-// nothing was touched and the solo is applied on REAPER's own first tick once a take runs (or REAPER is free). While a take runs it is applied at once.
+// nothing was touched and the solo is applied on REAPER's own first tick once a take runs (or the play ends; dropped when the start never began). While a take runs it is applied at once.
 type ChapterSoloed struct {
 	TrackGUID string
 	Changed   bool

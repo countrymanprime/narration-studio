@@ -24,7 +24,7 @@
 -- Layering with play_from (narration_transport.lua), which writes I_SOLO on every track for one play and puts back only what it set: this file never
 -- reads or writes while that isolation is in place (it waits for the tick after the play), and its recovery runs the transport's first, so the two
 -- never restore each other's state. While a record_start waits for REAPER to report recording, or a play isolates a track, it touches nothing: a solo request waits and is
--- applied once a take runs (or the play ends), and says waiting 1. While a take runs a solo_chapter is applied at once (recover() and the ledger write included,
+-- applied once a take runs (or the play ends; one that waited for a record_start that never began is dropped), and says waiting 1. While a take runs a solo_chapter is applied at once (recover() and the ledger write included,
 -- since the first command of a bridge can arrive mid-take); a solo_restore sent during it waits for the stop.
 --
 -- solo_chapter answers CHAPTER_SOLOED|run|guid|changed|waiting, or TRACK_STALE|run|guid for a track that is gone (nothing is soloed, and the chapter soloed before is put back).
@@ -408,7 +408,7 @@ return function(registry)
           -- The chapter that waited is gone by the time the take runs: the one soloed before is put back at once, as for a stale answer.
           state.pending, state.pending_for_take = nil, nil
           release()
-        elseif track then
+        else
           state.in_tick, state.tick_wrote = true, false
           local _, kept = apply(track)
           state.in_tick = false
