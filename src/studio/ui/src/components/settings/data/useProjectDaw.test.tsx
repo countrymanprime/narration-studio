@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+// The one reader of "which tool does this project record with" behind the header chip and Settings' sentences: each signal that can change the answer
+// re-reads on its own, the newest answer wins, the host's answer to an accepted choice is kept when the read after it fails, and the report's tool
+// stands in only until a read has succeeded and when no project is open.
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ApiProvider } from '../../../api/ApiContext';
+import type { DawChoice } from '../../../api/contracts/daw';
+import type { ProjectAttachState } from '../../../api/contracts/system';
+import { createMockApi } from '../../../api/mockApi';
+import { engineChanged } from './engineSignal';
+import { useProjectDaw } from './useProjectDaw';
+
+afterEach(cleanup);
+
+type Reading = { daw: string; hasProject?: boolean } | Error | Promise<{ daw: string; hasProject?: boolean }>;
+
+function setup(first: Reading) {
+  const base = createMockApi();
+  const attach = new Set<(state: ProjectAttachState) => void>();
+  let next: Reading = first;
+  let reads = 0;
+  const api = createMockApi({
+    dawChoice: async (): Promise<DawChoice> => {
+      reads += 1;
+      const now = await next;
+      if (now instanceof Error) throw now;
+      return { ...(await base.dawChoice()), daw: now.daw as DawChoice['daw'], hasProject: now.hasProject ?? true };
+    },
+    subscribeProjectAttach: (listener) => (attach.add(listener), () => void attach.delete(listener)),
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+  const hook = renderHook(() => useProjectDaw('Fallback'), { wrapper });
+  return {
+    hook,
+    reads: () => reads,
+    answer: (reading: Reading) => (next = reading),
+    attach: () => act(async () => void [...attach].forEach((listener) => listener({ attached: true }))),
+    accepted: (daw: string): DawChoice => ({ ...({} as DawChoice), daw: daw as DawChoice['daw'], hasProject: true }),
+    base,
+  };
+}
+
+describe('useProjectDaw', () => {
+  it("stands in with the fallback until a read has succeeded, then names the project's tool", async () => {
+    const t = setup({ daw: 'Audacity' });
+    expect(t.hook.result.current).toBe('Fallback');
+    await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+  });
+
+  it('uses the fallback with no project open and when the very first read fails', async () => {
+    const none = setup({ daw: 'Audacity', hasProject: false });
+    await waitFor(() => expect(none.reads()).toBeGreaterThan(0));
+    expect(none.hook.result.current).toBe('Fallback');
+    cleanup();
+    const failing = setup(new Error('no answer'));
+    await waitFor(() => expect(failing.reads()).toBeGreaterThan(0));
+    expect(failing.hook.result.current).toBe('Fallback');
+  });
+
+  it('reads again on a project attach alone', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    t.answer({ daw: 'Audacity' });
+    await t.attach();
+    await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+  });
+
+  it('reads again on a Record-with change alone', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    t.answer({ daw: 'Built-in' });
+    await act(async () => engineChanged());
+    await waitFor(() => expect(t.hook.result.current).toBe('Built-in'));
+  });
+
+  it("keeps the last answer when a later read fails, and the host's answer to an accepted choice when the read after it fails", async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    t.answer(new Error('no answer'));
+    await t.attach();
+    expect(t.hook.result.current).toBe('REAPER');
+    // The narrator chose Audacity and the host accepted it; the read that follows fails: the chip does not go back to REAPER.
+    await act(async () => engineChanged(t.accepted('Audacity')));
+    expect(t.hook.result.current).toBe('Audacity');
+    await waitFor(() => expect(t.reads()).toBeGreaterThan(3));
+    expect(t.hook.result.current).toBe('Audacity');
+  });
+
+  it("ignores a read still on its way when the host's answer to an accepted choice arrives", async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    let releaseOld: (value: { daw: string }) => void = () => {};
+    t.answer(new Promise((resolve) => (releaseOld = resolve)));
+    await t.attach();
+    // The narrator chose Audacity before that read answered: its late answer (REAPER) must not undo the accepted choice.
+    t.answer(new Error('no answer'));
+    await act(async () => engineChanged(t.accepted('Audacity')));
+    expect(t.hook.result.current).toBe('Audacity');
+    await act(async () => releaseOld({ daw: 'REAPER' }));
+    expect(t.hook.result.current).toBe('Audacity');
+  });
+
+  it('ignores an older read that answers after a newer one, however late', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    let releaseOld: (value: { daw: string }) => void = () => {};
+    t.answer(new Promise((resolve) => (releaseOld = resolve)));
+    await t.attach();
+    // A newer read answers first with the new project's tool; the older one then answers with the previous project's.
+    t.answer({ daw: 'Audacity' });
+    await t.attach();
+    await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));
+    await act(async () => releaseOld({ daw: 'REAPER' }));
+    expect(t.hook.result.current).toBe('Audacity');
+  });
+});

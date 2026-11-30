@@ -140,7 +140,7 @@ dot for how it is doing, and says in words when something needs you. Hover it fo
 
 On a narrow window the chip drops the DAW's name and keeps the words ("Other project").
 
-- **Audacity**: the dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
+- **Audacity**: the chip follows the project's choice the moment you change **Record with** in [Settings](settings.md) or open another project, and until Audacity has answered it reads "Audacity: Not running", never REAPER's state. The dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
 - **Built-in**: the project records in the app. Clicking this chip opens Settings > Recording & DAW, not the panel, since there is no DAW to link. Choose it with the **Recording** radios in [Settings](settings.md), where it can be chosen only when the app can capture audio.
 
 ## Moving around: Back and Forward

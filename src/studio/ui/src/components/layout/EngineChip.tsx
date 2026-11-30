@@ -63,9 +63,12 @@ export function EngineChip({
   const label = daw ? dawShortName(daw) : '';
   // An Audacity project has no .rpp and no REAPER heartbeat: its link is the label in the Audacity project, and "answering" is its pipe.
   const forAudacity = daw === 'Audacity' && audacity?.chosen === true ? audacity : undefined;
-  const linked = forAudacity ? forAudacity.linked : dawFileLinked;
-  const reachable = forAudacity ? forAudacity.state === 'answering' : dawReachable;
-  const matches = forAudacity ? forAudacity.openProject === 'linked' : dawProjectMatches;
+  // Until the host has said how Audacity is doing (the choice was just made, or the read is still on its way) the chip says "Not running" under
+  // Audacity's name, never REAPER's link and heartbeat.
+  const awaitingAudacity = daw === 'Audacity' && !forAudacity;
+  const linked = forAudacity ? forAudacity.linked : awaitingAudacity ? false : dawFileLinked;
+  const reachable = forAudacity ? forAudacity.state === 'answering' : awaitingAudacity ? false : dawReachable;
+  const matches = forAudacity ? forAudacity.openProject === 'linked' : awaitingAudacity ? false : dawProjectMatches;
   const mismatch = linked && reachable && !matches;
   let tooltip = !linked
     ? 'No project file is linked'
@@ -77,9 +80,18 @@ export function EngineChip({
           ? `Linked · following ${followingChapter}`
           : 'Linked';
   if (forAudacity && !reachable) tooltip = `${audacityTitle(forAudacity)}. The panel has the steps.`;
+  if (awaitingAudacity) tooltip = 'Not running';
   if (forAudacity && reachable && !linked) tooltip = 'Audacity is answering. Link the open project.';
   const status: StatusId =
-    forAudacity && !reachable ? 'not_running' : !linked ? 'not_linked' : mismatch ? 'wrong_project' : !reachable ? 'not_running' : 'linked';
+    (forAudacity || awaitingAudacity) && !reachable
+      ? 'not_running'
+      : !linked
+        ? 'not_linked'
+        : mismatch
+          ? 'wrong_project'
+          : !reachable
+            ? 'not_running'
+            : 'linked';
   // The host is starting the DAW: say that, not "Not running" (#3668).
   const startingNow = starting && status === 'not_running';
   if (startingNow) tooltip = STARTING_TIP;

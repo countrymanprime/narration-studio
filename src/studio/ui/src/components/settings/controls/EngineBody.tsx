@@ -187,8 +187,9 @@ export function EngineBody() {
   const act = useCallback(async (call: () => Promise<DawChoice>) => {
     setBusy(true);
     try {
-      setChoice(await call());
-      engineChanged();
+      const accepted = await call();
+      setChoice(accepted);
+      engineChanged(accepted);
       setError(undefined);
       setTest({ phase: 'idle', text: '' });
     } catch (failure) {

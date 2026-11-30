@@ -105,7 +105,9 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // facts change (Check again, a relink), on focus and on a timer, and by the Refresh in Chapter links and the Link chapters dialog.
   // The shared state reads them (one reader for every screen, #3269); this panel wants the reading as soon as a project file is selected,
   // because it is where the file gets linked, and asks for a fresh read when the linked file or the link facts change (Check again, a relink).
-  const trackState = useChapterTrackState({ enabled: !forAudacity && !!discovery?.selected });
+  // Not before the link has been read (or has failed to be): until then the panel cannot tell a REAPER project from an Audacity one, and an Audacity project must never be asked for REAPER's tracks.
+  const toolKnown = audacity.link !== undefined || audacity.error !== undefined;
+  const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected });
   const live = trackState.live;
   const readKey = `${discovery?.selected ?? ''}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
   const lastReadKey = useRef(readKey);

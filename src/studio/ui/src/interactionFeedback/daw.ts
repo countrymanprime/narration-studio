@@ -28,6 +28,9 @@ export const dawFeedback = {
     'ok',
     "Reads the link state on open and when the window gets focus back; the host answers its last heartbeat without asking Audacity. A failed read is the card's inline alert with the reason.",
   ),
+  'src/components/engine/useAudacityLink.ts::subscribeProjectAttach#1': subscription(
+    'A project attach reads the link state again, so the header chip and the engine panel say how Audacity stands for the new project (`chosen` follows that project, not the one before).',
+  ),
   'src/components/engine/useAudacityLink.ts::subscribeAudacityLink#1': subscription(
     'The host pushes the link state when it changes (it asks Audacity every 2 s while the project records with it), so the card, the header chip and the engine panel follow Audacity starting, stopping or waiting on a dialog.',
   ),

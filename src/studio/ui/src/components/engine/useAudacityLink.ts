@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudacityLink } from '../../api/contracts/daw';
 import { readableFailure } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
+import { onEngineChanged } from '../settings/data/engineSignal';
 
 export type AudacityLinkView = {
   /** The host's last answer; undefined until the first read, or when it failed. */
@@ -19,12 +20,14 @@ export type AudacityLinkView = {
 
 /**
  * The Audacity link state: read once on mount, pushed by the host's audacity_link_changed event, and read again when the window gets focus
- * back. The host asks Audacity every 2 s while the project records with it; nothing here polls. A project that does not record with
+ * back, when "Record with" is changed (`chosen` follows the project's choice at once, not at the host's next poll) and when another project
+ * is attached. The host asks Audacity every 2 s while the project records with it; nothing here polls. A project that does not record with
  * Audacity answers `chosen: false` and nothing else is read from Audacity. Not `enabled` (a page that reads it only once a menu opens), it reads and
  * listens to nothing.
  */
 export function useAudacityLink(enabled = true): AudacityLinkView {
   const port = usePort('audacityLink');
+  const system = usePort('system');
   const [link, setLink] = useState<AudacityLink>();
   const [error, setError] = useState<string>();
   const [receivedAt, setReceivedAt] = useState<number>();
@@ -63,12 +66,16 @@ export function useAudacityLink(enabled = true): AudacityLinkView {
     const unsubscribe = port.subscribeAudacityLink(adopt);
     const onFocus = () => void read();
     window.addEventListener('focus', onFocus);
+    const stopEngine = onEngineChanged(() => void read());
+    const stopAttach = system.subscribeProjectAttach(() => void read());
     return () => {
       live.current = false;
       unsubscribe();
+      stopEngine();
+      stopAttach();
       window.removeEventListener('focus', onFocus);
     };
-  }, [port, read, adopt, enabled]);
+  }, [port, system, read, adopt, enabled]);
 
   return { link, error, receivedAt, check, adopt };
 }

@@ -35,6 +35,7 @@ import { MANUSCRIPT_CHANGED } from './studio/slots';
 import type { ContextMenuItem } from './components/primitives/ContextMenu';
 import type { ManuscriptChapter } from './api/contracts/manuscript';
 import { useDawKind } from './useDawKind';
+import { onEngineChanged } from './components/settings/data/engineSignal';
 import { useProjectDaw } from './components/settings/data/useProjectDaw';
 import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
@@ -349,8 +350,8 @@ function AppRoutes() {
   const journal = useJournal();
   const overlay = useOverlay();
   const dawKind = useDawKind();
-  // The tool the project records with. The capability report's `daw` stays REAPER until Audacity answers, so the header chip follows this instead (#3382 d).
-  const chosenDaw = useProjectDaw(dawKind ?? '');
+  // The tool the project records with. The capability report's `daw` stays REAPER until Audacity answers, so the header chip follows this instead, and falls back to the report only until the first read, with no project open or when the read fails (#3382 d).
+  const chosenDaw = useProjectDaw('');
   const chipDaw = chosenDaw === 'Audacity' || chosenDaw === 'REAPER' ? chosenDaw : dawKind;
   // Audacity's link state (null-safe: `chosen` is false for a project that records elsewhere); the header chip reads it for an Audacity project.
   const audacityLink = useAudacityLink();
@@ -537,6 +538,8 @@ function AppRoutes() {
       )
         again();
     });
+    // "Record with" changed: the three facts above are the new tool's (the host's Bootstrap makes them the Audacity link's for an Audacity project and REAPER's for any other), so the chip never words one tool's state with the other's facts.
+    const unsubscribeEngine = onEngineChanged(again);
     const onFocus = () => {
       if (bootstrapRef.current && Date.now() - lastRead > DAW_FACTS_FOCUS_MS) again();
     };
@@ -544,6 +547,7 @@ function AppRoutes() {
     return () => {
       unsubscribe();
       unsubscribeAudacity();
+      unsubscribeEngine();
       window.removeEventListener('focus', onFocus);
     };
   }, [api, dawSession, refreshBootstrap]);

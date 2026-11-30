@@ -152,8 +152,7 @@ export function useRowResets(): Readonly<Record<(typeof RESETTABLE_ROWS)[number]
         refreshUserKeymap();
       },
       'daw.engine': async () => {
-        await dawChoice.dawChoose('REAPER');
-        engineChanged();
+        engineChanged(await dawChoice.dawChoose('REAPER'));
       },
       'delivery.profile': () => deliveryProfileReset(delivery),
       ...Object.fromEntries(Object.entries(PANEL_ROWS).map(([id, panel]) => [id, () => clearPanel(store, id, panel)])),
