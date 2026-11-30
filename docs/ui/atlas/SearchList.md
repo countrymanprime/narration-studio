@@ -6,6 +6,8 @@ Storybook title: `Primitives/SearchList`. Source: `src/components/primitives/Sea
 
 - Search
 - No Match
+- One Pick Per Enter
+- Long List
 
 ## Used by
 

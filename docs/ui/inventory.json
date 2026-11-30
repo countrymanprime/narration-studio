@@ -3189,7 +3189,9 @@
       "source": "src/components/primitives/SearchList.stories.tsx",
       "stories": [
         "Search",
-        "No Match"
+        "No Match",
+        "One Pick Per Enter",
+        "Long List"
       ],
       "consumers": [
         "src/components/booth/reading/SpeakerChip.tsx",

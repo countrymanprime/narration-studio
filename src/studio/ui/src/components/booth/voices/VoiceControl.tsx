@@ -267,7 +267,7 @@ export function VoiceControl({
         </Button>
       }
     >
-      <div className="min-w-[18rem]">
+      <div className="min-w-[min(18rem,100%)]">
         <SearchList
           id="booth-voices"
           label="Voices of this chapter"
