@@ -17,10 +17,10 @@ func hostWithArmingDAW(t *testing.T, host *Host, creator dawport.TrackCreator, r
 	})
 }
 
-// #3670, the owner's decision: a created track is armed and monitored only by the Booth, open on that chapter, with the follow switch on (the page's own
-// arm after the create). ChapterTrackCreate itself arms nothing, whichever screen asked, because arm_lane disarms the narrator's other tracks: creating
-// chapter B's track from the Engine panel must not move the arm off the chapter the Booth is on.
-func TestChapterTrackCreateNeverArmsAnything(t *testing.T) {
+// #3670, the owner's final answer: a new narration track is always armed. The bridge's track_create does that itself, as the one armed track (every other
+// arm is disarmed, since record_start refuses while more than one track is armed), so the host's ChapterTrackCreate sends no arm of its own, whichever screen
+// asked: an arm_lane after it would only repeat the bridge's.
+func TestChapterTrackCreateSendsNoArmOfItsOwn(t *testing.T) {
 	for name, layout := range map[string]string{"flat": "", "voice folders": "folders"} {
 		t.Run(name, func(t *testing.T) {
 			host, ids := newTestHostForChapterMatch(t)
