@@ -7,7 +7,8 @@ updating this file in the same change instead of quietly losing a check.
 An entry may name the platforms (``sys.platform`` values) where it is ``equivalent_on``, with ``why``: a guard no input
 can reach there, so no test can catch its removal (the network-share guard on Windows, where a path that starts with
 two slashes never passes the drive-letter check after it). It is still checked on every other platform, and is
-reported, not counted, where it is equivalent.
+reported, not counted, where it is equivalent. CI runs the mutation checks on Linux only (#4157); the win32 entries matter to a
+run on a developer's Windows machine.
 """
 
 from __future__ import annotations
@@ -81,33 +82,11 @@ def _check(tests_dir: Path, reaper_dir: Path, run_suite: SuiteRunner, entry: dic
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def parse_shard(text: str) -> tuple[int, int]:
-    """``2/3`` as (2, 3): the second of three shards. Anything else, or an index outside 1..count, raises ValueError."""
-    match = re.fullmatch(r"(\d+)/(\d+)", text.strip())
-    if match is None:
-        raise ValueError(f"mutation shard {text!r}: expected <index>/<count>, for example 1/2")
-    index, count = int(match[1]), int(match[2])
-    if not 1 <= index <= count:
-        raise ValueError(f"mutation shard {text!r}: the index must be from 1 to the count")
-    return index, count
-
-
-def shard_entries(entries: list[dict], shard: tuple[int, int] | None) -> list[dict]:
-    """The entries shard ``index`` of ``count`` checks: the k-th entry (counting from 0) goes to shard k mod count + 1, so the shards
-    together hold every entry once and none twice (tests/test_mutation_shards.py), and neighbouring entries, which tend to share a
-    Lua file and its cost, land on different shards. No shard means every entry."""
-    if shard is None:
-        return list(entries)
-    index, count = shard
-    return [entry for position, entry in enumerate(entries) if position % count == index - 1]
-
-
-def run_mutations(tests_dir: Path, reaper_dir: Path, run_suite: SuiteRunner, jobs: int | None = None, shard: tuple[int, int] | None = None) -> int:
+def run_mutations(tests_dir: Path, reaper_dir: Path, run_suite: SuiteRunner, jobs: int | None = None) -> int:
     """Checks every mutation, `jobs` at a time in worker processes (one per CPU by default): each has its own copy of the
     Lua source and its own Lua states, so they share nothing. The lines print in mutations.json order whatever order
-    they finish in. An entry whose `find` does not apply still fails the whole run. With a `shard`, only that shard's entries are
-    checked (shard_entries); the other shards check the rest, in other jobs."""
-    entries = shard_entries(json.loads((tests_dir / "mutations.json").read_text(encoding="utf-8")), shard)
+    they finish in. An entry whose `find` does not apply still fails the whole run."""
+    entries = json.loads((tests_dir / "mutations.json").read_text(encoding="utf-8"))
     counted: list[dict] = []
     equivalent = 0
     for entry in entries:
@@ -120,12 +99,11 @@ def run_mutations(tests_dir: Path, reaper_dir: Path, run_suite: SuiteRunner, job
         counted.append(entry)
     workers = max(1, jobs if jobs is not None else (os.cpu_count() or 1))
     started = time.monotonic()
-    where = f", shard {shard[0]}/{shard[1]}" if shard else ""
-    print(f"  checking {len(counted)} mutations on {workers} worker(s) ({sys.platform}, {os.cpu_count()} CPUs{where})", flush=True)
+    print(f"  checking {len(counted)} mutations on {workers} worker(s) ({sys.platform}, {os.cpu_count()} CPUs)", flush=True)
     if workers == 1:
         results = [_check(tests_dir, reaper_dir, run_suite, entry) for entry in counted]
     else:
-        # spawn on every platform: Windows has only spawn, so the path CI checks on Linux is the one Windows runs.
+        # spawn on every platform, so a developer's run on Windows (which has only spawn) takes the path Linux CI checks.
         with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
             results = list(pool.map(_check, *zip(*[(tests_dir, reaper_dir, run_suite, entry) for entry in counted])))
     survivors = [entry["name"] for entry, (outcome, _) in zip(counted, results) if outcome == "survived"]
