@@ -104,7 +104,7 @@ describe('the Companion opens on the chapter the Booth remembers', () => {
   });
 
   it('corrupt-storage-falls-through', async () => {
-    window.localStorage.setItem('narration.booth.lastPlace./proj', '{not json');
+    window.localStorage.setItem('narration.proof.lastChapter./proj', '');
     await open('/companion', { readerState: ON_CHAPTER_1 });
     await waitFor(() => expect(shown()).toBe('chapter-1'));
   });

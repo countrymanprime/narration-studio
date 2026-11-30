@@ -58,3 +58,7 @@ One owner per seam: the destination page owns reading the address; the source pa
 - S14: the Booth sends `/settings#daw`, which `SETTINGS_ANCHORS` does not list. Not changed here: which category it should open is the Settings owner's call.
 - T1: Booth, Editing and the other pages that call `manuscriptChapters()` directly do not use the slot.
 - Found by the independent walkthrough and left to the page owners (details in the PR #1759 body): Script shows "Opening credits" as the current chapter after a hand-off to Chapter 1; Escape in the Booth goes to Script at Chapter 1; the jump menu pushes a duplicate history entry per chapter jump; `/proof/<unknown id>` renders an empty body.
+
+## The project's last chapter
+
+One chapter per project (`narration.proof.lastChapter.<project>`, `masterqc/page/sharedChapter.ts`) is written by every page that works in a chapter (the Booth, Editing, Proof, Master & QC, and Pickups when scoped to a chapter) and read by each when it opens with no chapter asked for. An address that names a chapter, a running reading session, the Booth's DAW follow and a link such as Production's "Open Proof" still win; a chapter the book no longer has falls to each page's own fallback. The Booth keeps only its place inside each chapter beside it (`narration.booth.chapterPlaces.<project>`). The Script reader keeps its own paragraph position (#4174) and neither reads nor writes this chapter.

@@ -1,15 +1,16 @@
 // Where the narrator left the Booth, per project: the chapter and the place in it. Opening the Booth with no chapter asked for returns to it.
-// Every chapter's own place is kept beside it (`loadChapterPlace`), so a chapter the narrator comes back to opens where they left that
-// chapter, not at its top, when nothing recorded says further (resume/resumeStart.ts).
+// The chapter is the project's one last chapter (`masterqc/page/sharedChapter.ts`), shared by every page that works in a chapter; the Booth keeps only
+// the place in each chapter here (`loadChapterPlace`), so a chapter the narrator comes back to opens where they left that chapter, not at its top,
+// when nothing recorded says further (resume/resumeStart.ts).
 // A per-viewer convenience in browser storage, never a host field (docs/reference/data-files.md has no row for it, as for the Script reader's
 // position and Proof's last chapter). Storage can be missing, full or blocked, so every access is guarded and the Booth then opens as it
 // would have without it.
 
 import { readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
+import { loadSharedChapter, saveSharedChapter } from '../../masterqc/page/sharedChapter';
 
 export type LastPlace = { chapterId: string; paragraphId: string; word: number };
 
-const PROJECT_KEY_LAST_PLACE = 'booth.lastPlace';
 const PROJECT_KEY_CHAPTER_PLACES = 'booth.chapterPlaces';
 
 const parseObject = (raw: string | null): Record<string, unknown> | null => {
@@ -25,28 +26,6 @@ const atOf = (value: unknown): number => {
   return typeof at === 'number' && Number.isFinite(at) ? at : 0;
 };
 
-/** Two old spellings both hold a last place: the one whose chapter was left most recently wins, by the `at` its own chapter places carry; no `at` to tell them apart, the first. */
-function newestLastPlace(entries: LegacyEntry[]): string {
-  let best = entries[0]!;
-  let bestAt = -1;
-  for (const entry of entries) {
-    const chapterId = parseObject(entry.value)?.chapterId;
-    if (typeof chapterId !== 'string') continue;
-    const sibling = entry.key.replace(`narration.${PROJECT_KEY_LAST_PLACE}.`, `narration.${PROJECT_KEY_CHAPTER_PLACES}.`);
-    let at = -1;
-    try {
-      at = atOf(parseObject(window.localStorage.getItem(sibling))?.[chapterId]);
-    } catch {
-      /* storage unreadable: this one has no `at` */
-    }
-    if (at > bestAt) {
-      best = entry;
-      bestAt = at;
-    }
-  }
-  return best.value;
-}
-
 /** Two old spellings both hold chapter places: merged chapter by chapter, the place left most recently (the larger `at`) winning, the first spelling on a tie. */
 function mergedChapterPlaces(entries: LegacyEntry[]): string {
   const merged: Record<string, unknown> = {};
@@ -58,22 +37,12 @@ function mergedChapterPlaces(entries: LegacyEntry[]): string {
   return Object.keys(merged).length > 0 ? JSON.stringify(merged) : entries[0]!.value;
 }
 
+/** Where the narrator was last, in the project's last chapter: null when no chapter is kept. The paragraph is the one kept for that chapter, empty when none is. */
 export function loadLastPlace(projectFolder: string): LastPlace | null {
-  try {
-    const raw = readProjectStorage(PROJECT_KEY_LAST_PLACE, projectFolder, newestLastPlace);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const { chapterId, paragraphId, word } = parsed as Record<string, unknown>;
-    if (typeof chapterId !== 'string' || chapterId === '') return null;
-    return {
-      chapterId,
-      paragraphId: typeof paragraphId === 'string' ? paragraphId : '',
-      word: typeof word === 'number' && Number.isFinite(word) && word > 0 ? Math.floor(word) : 0,
-    };
-  } catch {
-    return null;
-  }
+  const chapterId = loadSharedChapter(projectFolder);
+  if (!chapterId) return null;
+  const kept = loadChapterPlace(projectFolder, chapterId);
+  return { chapterId, paragraphId: kept?.paragraphId ?? '', word: kept?.word ?? 0 };
 }
 
 /**
@@ -86,7 +55,7 @@ export function keptChapterIn(place: LastPlace | null, chapterIds: readonly stri
 }
 
 export function saveLastPlace(projectFolder: string, place: LastPlace): void {
-  writeProjectStorage(PROJECT_KEY_LAST_PLACE, projectFolder, JSON.stringify(place)); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
+  saveSharedChapter(projectFolder, place.chapterId); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
   saveChapterPlace(projectFolder, place);
 }
 
@@ -134,8 +103,5 @@ function saveChapterPlace(projectFolder: string, place: LastPlace): void {
 /** Where the narrator last was in `chapterId` of this project, or null when the Booth keeps nothing for it. */
 export function loadChapterPlace(projectFolder: string, chapterId: string): ChapterPlace | null {
   const kept = readChapterPlaces(projectFolder)[chapterId];
-  if (kept) return { paragraphId: kept.paragraphId, word: kept.word };
-  // A place saved before every chapter kept its own is the last chapter's.
-  const last = loadLastPlace(projectFolder);
-  return last && last.chapterId === chapterId && last.paragraphId ? { paragraphId: last.paragraphId, word: last.word } : null;
+  return kept ? { paragraphId: kept.paragraphId, word: kept.word } : null;
 }

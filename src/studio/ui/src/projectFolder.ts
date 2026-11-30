@@ -28,7 +28,7 @@ export const isSameProject = (a: string, b: string): boolean => folderKey(a) ===
 
 const prefixOf = (name: string): string => `narration.${name}.`;
 
-/** The browser-storage key of what `name` (for example `booth.lastPlace`) keeps for this project: the normalised folder, so one folder spelled two ways is one place. */
+/** The browser-storage key of what `name` (for example `proof.lastChapter`) keeps for this project: the normalised folder, so one folder spelled two ways is one place. */
 export const projectStorageKey = (name: string, folder: string): string => prefixOf(name) + folderKey(folder);
 
 /** How many storage keys a read looks through for an old spelling; a storage fuller than this is not searched past it. */

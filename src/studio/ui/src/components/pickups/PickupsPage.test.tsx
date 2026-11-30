@@ -47,7 +47,7 @@ function renderPage(
           <TooltipProvider>
             <CommandRouter>
               <DawFileLinkedContext.Provider value={dawFileLinked}>
-                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} />
+                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} projectFolder="/p" />
               </DawFileLinkedContext.Provider>
             </CommandRouter>
             <OverlayHost />
@@ -78,6 +78,17 @@ describe('pickups-route-draws-the-mock-page', () => {
     expect(await screen.findByRole('heading', { name: 'Pickups' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Pickup session' })).toBeTruthy();
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open in Booth at this line' }).length).toBeGreaterThan(0));
+  });
+
+  it('the chapter the narrator works the pickups of becomes the project\u2019s last chapter, which Editing and the others open on (#4099)', async () => {
+    window.localStorage.clear();
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[0].id));
+    window.localStorage.clear();
   });
 
   it('"Open in Booth at this line" goes to the Booth with that pickup', async () => {

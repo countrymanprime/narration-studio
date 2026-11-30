@@ -11,11 +11,11 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { loadLastPlace } from './lastPlace';
+import { loadLastPlace, saveLastPlace } from './lastPlace';
 import type { NarrationApi } from '../../../types';
 
-const KEY = 'narration.booth.lastPlace./proj';
-const keep = (place: object) => window.localStorage.setItem(KEY, JSON.stringify(place));
+const KEY = 'narration.proof.lastChapter./proj';
+const keep = (place: { chapterId: string; paragraphId: string; word: number }) => saveLastPlace('/proj', place);
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -169,7 +169,7 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
   });
 
   it('garbage in the kept place is nothing remembered too', async () => {
-    window.localStorage.setItem(KEY, '{"chapterId": 7}');
+    window.localStorage.setItem(KEY, '');
     const dawGoToChapter = goTo();
     renderPage({ api: { dawGoToChapter, dawPlace: dawOn('c2') } });
     await waitFor(() => expect(address).toContain('chapter=c2'));

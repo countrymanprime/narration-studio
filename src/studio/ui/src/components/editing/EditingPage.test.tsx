@@ -211,14 +211,14 @@ describe('EditingPage', () => {
   });
 
   it('opens on the chapter the narrator was last on in this project, and sends the DAW there (a restart, #3428 A12)', async () => {
-    window.localStorage.setItem('narration.editing.lastChapter./proj', 'c2');
+    window.localStorage.setItem('narration.proof.lastChapter./proj', 'c2');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     mount({ projectFolder: '/proj', api: { dawGoToChapter } });
     await screen.findByText('This chapter has no text yet.');
     await waitFor(() => expect(dawGoToChapter).toHaveBeenCalledExactlyOnceWith('c2', 'start', 0));
     cleanup();
     // A chapter the book no longer has, and another project, open the first chapter as before.
-    window.localStorage.setItem('narration.editing.lastChapter./proj', 'gone');
+    window.localStorage.setItem('narration.proof.lastChapter./proj', 'gone');
     const first = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     mount({ projectFolder: '/proj', api: { dawGoToChapter: first } });
     await script();
@@ -237,19 +237,18 @@ describe('EditingPage', () => {
     expect(dawGoToChapter).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps its own chapter: Proof's last chapter is neither read nor overwritten", async () => {
+  it("shares the project's last chapter with every chapter page: opens on the one Proof or the Booth left, and what it shows becomes it", async () => {
     window.localStorage.setItem('narration.proof.lastChapter./proj', 'c2');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     mount({ projectFolder: '/proj', api: { dawGoToChapter } });
-    await script();
-    await waitFor(() => expect(dawGoToChapter).toHaveBeenCalledExactlyOnceWith('c1', 'start', 0));
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./proj')).toBe('c1'));
+    await screen.findByText('This chapter has no text yet.');
+    await waitFor(() => expect(dawGoToChapter).toHaveBeenCalledExactlyOnceWith('c2', 'start', 0));
     expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('c2');
     window.localStorage.clear();
   });
 
   it('an address wins over the remembered chapter, and a bad address opens the first chapter and sends the DAW there', async () => {
-    window.localStorage.setItem('narration.editing.lastChapter./proj', 'c2');
+    window.localStorage.setItem('narration.proof.lastChapter./proj', 'c2');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     mount({ projectFolder: '/proj', chapterId: 'nope', api: { dawGoToChapter } });
     await script();
@@ -258,7 +257,7 @@ describe('EditingPage', () => {
   });
 
   it('a remembered value that is not a chapter of the book opens the first chapter', async () => {
-    window.localStorage.setItem('narration.editing.lastChapter./proj', '{"x":[1');
+    window.localStorage.setItem('narration.proof.lastChapter./proj', '{"x":[1');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     mount({ projectFolder: '/proj', api: { dawGoToChapter } });
     await script();
@@ -308,12 +307,12 @@ describe('EditingPage', () => {
       let list = [chapterOf('c1', 'Chapter One', 0), chapterOf('c2', 'Chapter Two', 1)];
       const api = pageApi({ projectFolder: '/p', manuscriptChapters: async () => chaptersOf(list) });
       render(treeFor(api, '/p', 'c1'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./p')).toBe('c1'));
+      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe('c1'));
       list = [chapterOf('c1a', 'Chapter One (part 1)', 0), chapterOf('c1b', 'Chapter One (part 2)', 1), chapterOf('c2', 'Chapter Two', 2)];
       await act(async () => storeRef.current!.load('chapters'));
       await act(async () => {});
       expect(screen.queryByText('Chapter One (part 1)')).toBeNull();
-      expect(window.localStorage.getItem('narration.editing.lastChapter./p')).toBe('c1');
+      expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe('c1');
       window.localStorage.clear();
     });
 
@@ -321,7 +320,7 @@ describe('EditingPage', () => {
       let list = [chapterOf('a1', 'Alpha One', 0), chapterOf('a2', 'Alpha Two', 1)];
       const read = vi.fn(async () => chaptersOf(list));
       const { api, host } = switchableApi('/a', { manuscriptChapters: read });
-      window.localStorage.setItem('narration.editing.lastChapter./a', 'a2');
+      window.localStorage.setItem('narration.proof.lastChapter./a', 'a2');
       const view = render(treeFor(api, '/a'));
       await screen.findByText('This chapter has no text yet.');
       list = [chapterOf('b1', 'Beta One', 0), chapterOf('b2', 'Beta Two', 1)];
@@ -329,10 +328,10 @@ describe('EditingPage', () => {
       // system:attached first: the store is emptied and waits for the bootstrap; nothing is read for the old folder.
       act(() => storeRef.current!.reset());
       await act(async () => {});
-      expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('a2');
+      expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('a2');
       view.rerender(treeFor(api, '/b'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('b1'));
-      expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('a2');
+      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
+      expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('a2');
       window.localStorage.clear();
     });
 
@@ -344,8 +343,8 @@ describe('EditingPage', () => {
       list = [chapterOf('b1', 'Beta One', 0), chapterOf('b2', 'Beta Two', 1)];
       host.folder = '/b';
       view.rerender(treeFor(api, '/b'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('b1'));
-      expect(window.localStorage.getItem('narration.editing.lastChapter./b')).not.toBe('a1');
+      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
+      expect(window.localStorage.getItem('narration.proof.lastChapter./b')).not.toBe('a1');
       window.localStorage.clear();
     });
 
@@ -369,7 +368,7 @@ describe('EditingPage', () => {
       expect(screen.queryByText('Alpha One')).toBeNull();
       expect(screen.queryByText(/project changed/i)).toBeNull();
       await act(async () => releaseB());
-      await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('b1'));
+      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('b1'));
       window.localStorage.clear();
     });
 
@@ -411,13 +410,13 @@ describe('EditingPage', () => {
     );
     const view = render(tree('/a'));
     await screen.findByText('This chapter has no text yet.');
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('c2'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('c2'));
     host.folder = '/b';
     view.rerender(tree('/b'));
     // The chapters are read again for the new project before anything is kept for it.
-    expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBeNull();
+    expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull();
     await act(async () => {});
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('c2'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('c2'));
     window.localStorage.clear();
   });
 
@@ -428,14 +427,14 @@ describe('EditingPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(dawGoToChapter.mock.calls.at(-1)?.[0]).toBe('s3'));
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./proj')).toBe('s3'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('s3'));
     expect(dawGoToChapter.mock.calls.map((call) => call[0])).not.toContain('s4');
     window.localStorage.clear();
   });
 
   it("a project switch opens the other project's own chapter, not the one the first project was on", async () => {
-    window.localStorage.setItem('narration.editing.lastChapter./a', 's2');
-    window.localStorage.setItem('narration.editing.lastChapter./b', 's4');
+    window.localStorage.setItem('narration.proof.lastChapter./a', 's2');
+    window.localStorage.setItem('narration.proof.lastChapter./b', 's4');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     const { api, host } = switchableApi('/a', { dawGoToChapter, manuscriptChapters: async () => chaptersOf(styledChapters('numbered', 5)) });
     const tree = (projectFolder: string) => (
@@ -451,13 +450,13 @@ describe('EditingPage', () => {
     host.folder = '/b';
     view.rerender(tree('/b'));
     await waitFor(() => expect(dawGoToChapter.mock.calls.at(-1)?.[0]).toBe('s4'));
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('s4'));
-    expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('s2');
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('s4'));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('s2');
     window.localStorage.clear();
   });
 
   it("a project switch after choosing a chapter opens the other project's remembered chapter and does not overwrite it", async () => {
-    window.localStorage.setItem('narration.editing.lastChapter./b', 's4');
+    window.localStorage.setItem('narration.proof.lastChapter./b', 's4');
     const dawGoToChapter = vi.fn(async (_chapterId: string) => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     const { api, host } = switchableApi('/a', { dawGoToChapter, manuscriptChapters: async () => chaptersOf(styledChapters('numbered', 5)) });
     const tree = (projectFolder: string) => (
@@ -471,22 +470,22 @@ describe('EditingPage', () => {
     const view = render(tree('/a'));
     await screen.findByRole('button', { name: /Change chapter/ });
     fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('s2'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('s2'));
     host.folder = '/b';
     view.rerender(tree('/b'));
     await waitFor(() => expect(dawGoToChapter.mock.calls.at(-1)?.[0]).toBe('s4'));
     await act(async () => {});
-    expect(window.localStorage.getItem('narration.editing.lastChapter./b')).toBe('s4');
-    expect(window.localStorage.getItem('narration.editing.lastChapter./a')).toBe('s2');
+    expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('s4');
+    expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('s2');
     window.localStorage.clear();
   });
 
   it('remembers the chapter it is on for the project', async () => {
     mount({ projectFolder: '/proj' });
     await script();
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./proj')).toBe('c1'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('c1'));
     fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
-    await waitFor(() => expect(window.localStorage.getItem('narration.editing.lastChapter./proj')).toBe('c2'));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./proj')).toBe('c2'));
     window.localStorage.clear();
   });
 

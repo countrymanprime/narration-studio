@@ -1,6 +1,6 @@
 import { isNarrationChapter } from '../../../chapterKinds';
 import { headingName } from '../../../chapterHeading';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
@@ -30,7 +30,7 @@ import { Consistency, rangeOf } from './Consistency';
 import { hasMeasureProgress, MeasureControls, MeasureProgress, useMeasureErrors, useMeasureRun } from './MeasureRun';
 import { PackageChecks } from './PackageChecks';
 import { profileName } from './packageItems';
-import { saveSharedChapter } from './sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from './sharedChapter';
 import { PAGE_COLUMN_CLASS } from '../../primitives/pageColumn';
 import { useFileActions } from './useFileActions';
 import { DawConnectionChip } from '../../connection/DawConnectionChip';
@@ -179,6 +179,16 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     () => (profile ? buildChapterRows(run.files, profile, chapters, openPickups, texts) : []),
     [run.files, profile, chapters, openPickups, texts],
   );
+  // With no file asked for, the page opens on the project's last chapter (the one every chapter page shares), once the book's chapters are read and still have it (#4099).
+  // Read when the page opens: the table's own opening pick (the first failing file) writes the shared chapter before the chapters are read.
+  const [keptChapter] = useState(() => loadSharedChapter(projectFolder));
+  const restoredChapter = useRef(false);
+  useEffect(() => {
+    if (restoredChapter.current || !chaptersRead || chaptersProblem) return;
+    restoredChapter.current = true;
+    if (focusFile !== undefined) return;
+    if (keptChapter && chapters.some((candidate) => candidate.id === keptChapter)) setPicked(keptChapter);
+  }, [chaptersRead, chaptersProblem, chapters, focusFile, picked, keptChapter]);
   // A link by chapter id lands on that chapter's file once the files are known.
   const selected = useMemo(() => {
     const chapter = chapters.find((candidate) => candidate.id === picked);

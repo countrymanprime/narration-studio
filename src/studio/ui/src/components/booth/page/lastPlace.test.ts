@@ -22,20 +22,20 @@ describe('the Booth remembers where the narrator left it, per project', () => {
     expect(loadLastPlace('/books/日本')).toBeNull();
   });
 
-  it.each([
-    ['not JSON', '{'],
-    ['a number', '5'],
-    ['null', 'null'],
-    ['an object with no chapter', '{"paragraphId":"p1","word":2}'],
-    ['an empty chapter', '{"chapterId":"","word":2}'],
-  ])('reads %s as nothing stored', (_, raw) => {
-    window.localStorage.setItem('narration.booth.lastPlace./p', raw);
-    expect(loadLastPlace('/p')).toBeNull();
+  it('takes the chapter from the project\u2019s one last chapter, and the place from what the Booth kept for it', () => {
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'c1');
+    expect(loadLastPlace('/p')).toEqual({ chapterId: 'c1', paragraphId: '', word: 0 });
+    saveLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 3 });
+    expect(loadLastPlace('/p')).toEqual({ chapterId: 'c1', paragraphId: 'p1', word: 3 });
+    // Another page moved the project to another chapter: the Booth opens there, at its own place in that chapter (none here).
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'c2');
+    expect(loadLastPlace('/p')).toEqual({ chapterId: 'c2', paragraphId: '', word: 0 });
   });
 
-  it('takes a bad word number as the start of the paragraph', () => {
-    window.localStorage.setItem('narration.booth.lastPlace./p', '{"chapterId":"c1","paragraphId":"p1","word":-3}');
-    expect(loadLastPlace('/p')).toEqual({ chapterId: 'c1', paragraphId: 'p1', word: 0 });
+  it('keeps a place in no key of its own: the old last-place key is never read', () => {
+    window.localStorage.setItem('narration.booth.lastPlace./p', '{"chapterId":"c1","paragraphId":"p1","word":3}');
+    expect(loadLastPlace('/p')).toBeNull();
+    expect(loadChapterPlace('/p', 'c1')).toBeNull();
   });
 
   it('survives storage that throws, on read and on write', () => {
@@ -60,12 +60,6 @@ describe('the Booth remembers the place in every chapter, not only the last one'
     expect(loadChapterPlace('/books/b', 'c1')).toBeNull();
     // The last chapter left is still the one the Booth opens on with no chapter asked for.
     expect(loadLastPlace('/books/a')?.chapterId).toBe('c2');
-  });
-
-  it('reads a place kept before places were kept per chapter as that chapter’s place', () => {
-    window.localStorage.setItem('narration.booth.lastPlace./p', '{"chapterId":"c1","paragraphId":"p1","word":3}');
-    expect(loadChapterPlace('/p', 'c1')).toEqual({ paragraphId: 'p1', word: 3 });
-    expect(loadChapterPlace('/p', 'c2')).toBeNull();
   });
 
   it.each([

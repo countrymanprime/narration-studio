@@ -73,6 +73,17 @@ describe('Master & QC page body', () => {
     expect(screen.queryByRole('button', { name: 'DAW tools' })).toBeNull();
   });
 
+  it('opens on the project’s last chapter when no file is asked for, and on the first failing file when none is kept or the kept one is gone (#4099)', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    cleanup();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-that-was-deleted');
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
+  });
+
   it('selecting a file moves the shared chapter and the chapter bar follows', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();

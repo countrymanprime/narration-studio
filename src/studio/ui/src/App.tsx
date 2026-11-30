@@ -1741,6 +1741,7 @@ function AppRoutes() {
                                   hasManuscript={Boolean(data.manuscript)}
                                   goTo={guardedNavigate}
                                   goToScript={(chapterId) => goToScript(chapterId)}
+                                  projectFolder={data.projectFolder}
                                 />
                               }
                             />
