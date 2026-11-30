@@ -103,6 +103,7 @@ describe('Recording left follows what is recorded', () => {
       { id: 'b', contentKind: 'narration', status: 'recording', wordCount: WPH * 2, recordedSeconds: null },
       { id: 'c', contentKind: 'narration', status: 'editing', wordCount: WPH, recordedSeconds: null },
       { id: 'd', contentKind: 'narration', status: 'proofing', wordCount: WPH, recordedSeconds: null },
+      { id: 'e', contentKind: 'narration', status: 'finalized', wordCount: WPH, recordedSeconds: null },
     ] as unknown as ProductionChapter[];
     const master = Object.fromEntries(rows.map((r) => [r.id, { mastered: true, qc: 'PASS' }]));
     const k = calc(scheduleChapters(rows), TODAY, DUE, 0, WPH);

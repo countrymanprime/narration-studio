@@ -10,8 +10,6 @@ import { bookFigures, checkCounts, kpiTiles, stageSegments, type DeliveryCounts,
 
 export { FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_TODAY };
 
-const hours = (chapters: readonly ProductionChapter[]): number => chapters.reduce((a, c) => a + (c.recordedSeconds ?? 0), 0);
-
 const TAKES: readonly TakeLogEntry[] = [
   { at: '2026-09-14T10:10', seconds: 3600 },
   { at: '2026-09-20T09:30', seconds: 3600 },
@@ -52,7 +50,7 @@ export function overviewFor(
     segments: stageSegments(chapters, WPH, master),
     week: weekFigures(log, STORY_TODAY, start, due, k.words / WPH),
     series: recordedSeries(log, start),
-    recordedHours: hours(chapters) / 3600,
+    recordedHours: book.recordedHours,
   };
 }
 

@@ -84,7 +84,7 @@ describe('the work left for a measure', () => {
     expect(remainFor(book, 'all')).toBeCloseTo(calc(book, TODAY, day(30)).remain);
   });
 
-  it('reaches the first N chapters edited and proofed, the opening credits included and Front Matter not', () => {
+  it('reaches the first N chapters recorded, edited and proofed, the opening credits included and Front Matter not', () => {
     const credits: ScheduleChapter = { ...ch('not_started'), credits: 'opening' };
     const withOpening = [credits, ...book];
     expect(remainFor(withOpening, 'ch1')).toBeCloseTo(ALL * 2);

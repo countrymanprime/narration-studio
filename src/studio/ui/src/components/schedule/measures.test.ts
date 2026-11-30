@@ -1,12 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { measOf, measureOptions, measureText, MEASURES } from './measures';
+import { isMeasureId, measOf, measureOptions, measureText, MEASURES } from './measures';
+
+describe('measure ids', () => {
+  it('every listed measure is an id, and a stored ch4 or min20 is not one until measOf reads it', () => {
+    for (const m of MEASURES) expect(isMeasureId(m.id)).toBe(true);
+    expect(isMeasureId('ch4')).toBe(false);
+    expect(isMeasureId(measOf('ch4'))).toBe(true);
+    expect(isMeasureId('delivered')).toBe(false);
+  });
+});
 
 describe('measures', () => {
   it('read as the value the narrator chose, never as an N', () => {
     expect(measureText('checkpoint')).toBe('First 15 finished minutes');
     expect(measureText('min20')).toBe('First 20 finished minutes');
-    expect(measureText('ch4')).toBe('First 4 chapters edited and proofed');
+    expect(measureText('ch4')).toBe('First 4 chapters recorded, edited and proofed');
     expect(measureText('all')).toBe('Whole book');
     expect(measureText('rec')).toBe('All recorded');
     expect(measureText(undefined)).toBe('Custom');

@@ -45,7 +45,7 @@ describe('KpiRow', () => {
     expect(screen.getByRole('button', { name: /Recorded audio/ }).textContent).toContain('3h 30m');
     expect(screen.getByRole('button', { name: /Recorded audio/ }).textContent).toContain('/ 5h 00m');
     expect(screen.getByRole('button', { name: /Recording/ }).textContent).toContain('est. 3× not recorded');
-    expect(screen.getByRole('button', { name: /Editing \+ proof/ }).textContent).toContain('est. 2.1× edit + 0.94× proof');
+    expect(screen.getByRole('button', { name: /Editing \+ proof/ }).textContent).toContain('est. 2.1× + 0.94×');
   });
 
   // Class guard (#2634): every figure on the strip is a function of one book, the one the stage bar draws.
@@ -64,7 +64,7 @@ describe('KpiRow', () => {
     expect(tile('recorded').value).toBe(hm(o.book.recordedHours));
     expect(tile('recorded').unit).toBe(`/ ${hm(book)}`);
     expect(tile('recording').hint).toBe(`est. ${timesLabel(RATIO.rec)} not recorded`);
-    expect(tile('editing').hint).toBe(`est. ${timesLabel(RATIO.edit)} edit + ${timesLabel(RATIO.proof)} proof`);
+    expect(tile('editing').hint).toBe(`est. ${timesLabel(RATIO.edit)} + ${timesLabel(RATIO.proof)}`);
     // One book length on the strip: no tile hint prints a total of its own (the 3× and 3.33× work totals were two more "lengths" beside the book's).
     for (const t of o.tiles) for (const m of (t.hint ?? '').match(/\d+:\d{2}/g) ?? []) expect(m).toBe(hm(book));
     // The chart's and the week's targets read the same book.
@@ -275,7 +275,8 @@ describe('ProgressChart', () => {
 
   it('chart-plan-actual-projection', () => {
     const { container } = chart();
-    for (const line of ['plan', 'actual', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
+    // The fixture's plan starts on today, so no day of the take log lies before today and the history line is not drawn (the retakes test in ProgressChart.test.tsx draws it).
+    for (const line of ['plan', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
     expect(container.querySelector('[data-marker="today"]')).toBeTruthy();
     expect(screen.getByText(/^done .* \(est\.\)$/)).toBeTruthy();
     const svg = screen.getByRole('img', { name: 'Recorded audio versus plan' });

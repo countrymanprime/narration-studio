@@ -182,7 +182,7 @@ describe('the milestones table', () => {
     for (const name of ['Sample', 'Early', 'Checkpoint', 'Whole', 'Plain']) expect(rowOf(name).querySelector('input, textarea, select')).toBeNull();
     const measure = (name: string) => rowOf(name).querySelector('[data-measure]')?.textContent;
     expect(measure('Sample')).toBe('First 20 finished minutes');
-    expect(measure('Early')).toBe('First 4 chapters edited and proofed');
+    expect(measure('Early')).toBe('First 4 chapters recorded, edited and proofed');
     expect(measure('Checkpoint')).toBe('First 15 finished minutes');
     expect(measure('Whole')).toBe('Whole book');
     expect(measure('Plain')).toBe('Custom');

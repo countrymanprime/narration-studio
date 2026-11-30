@@ -16,14 +16,17 @@ export const MEASURES: readonly (MeasureDef & { id: MeasureId })[] = [
   { id: 'edit', label: 'All edited' },
   { id: 'proof', label: 'All proofed' },
   { id: 'editproof', label: 'All edited and proofed' },
-  { id: 'chN', label: 'First N chapters edited and proofed' },
+  { id: 'chN', label: 'First N chapters recorded, edited and proofed' },
   { id: 'minN', label: 'First N finished minutes, recorded, edited and proofed' },
   { id: 'checkpoint', label: '15-minute checkpoint', needs: 'checkpoint15' },
   { id: 'all', label: 'Whole book' },
 ];
 
+/** Whether a string is one of the measure ids the dialog lists. */
+export const isMeasureId = (value: string): value is MeasureId => MEASURES.some((m) => m.id === value);
+
 /** The stored measure that reads as the first CHECKPOINT_MINUTES finished minutes. */
-export const CHECKPOINT_MEASURE = 'checkpoint';
+export const CHECKPOINT_MEASURE = 'checkpoint' satisfies MeasureId;
 
 /** The measure's id in the list: a missing one is custom, and `ch4` and `min20` are `chN` and `minN`. */
 export const measOf = (stored: string | undefined): string =>
@@ -58,7 +61,7 @@ export function measureOptions(
   return MEASURES.filter((m) => !m.needs || platformHas(profileId, m.needs, reported) || m.id === own).map((m) => ({ value: m.id, label: m.label }));
 }
 
-/** The measure as the narrator chose it, with its value filled in: "First 15 finished minutes", "First 4 chapters edited and proofed", "Whole book". */
+/** The measure as the narrator chose it, with its value filled in: "First 15 finished minutes", "First 4 chapters recorded, edited and proofed", "Whole book". */
 export function measureText(stored: string | undefined): string {
   const m = measOf(stored);
   if (m === 'chN') return `First ${pluralOrBare(chaptersOf(stored), 'chapter')} edited and proofed`;

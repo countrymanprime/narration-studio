@@ -1,14 +1,14 @@
 import type { ChapterStatus, ManuscriptContentKind, RecordedThrough } from '../../api/contracts/manuscript';
 import type { ProductionMilestone } from '../../api/contracts/production';
 import type { StatusId } from '../../kinds/statusTone';
-import { reached } from '../../chapterStatus';
+import { stageDone as statusDone, type DoneStage } from '../../chapterStatus';
 import { isNarrationChapter, isNumberedChapter } from '../../chapterKinds';
 import { chapterRecordedShare } from '../../recordedThrough';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { addDays, diffDays, fmtD, isIsoDate, num, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
-import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
+import { CHECKPOINT_MEASURE, chaptersOf, measOf, isMeasureId, minutesOf, type MeasureId } from './measures';
 
 /**
  * A chapter as the estimates see it: its words, the stage it is in, and how far it is recorded (`recordedThrough` and the measured length, as Production reads them).
@@ -53,10 +53,8 @@ const isNumbered = (c: ScheduleChapter): boolean => isNumberedChapter({ contentK
 /** How many chapters the book numbers: what "First N chapters" counts from. */
 export const numberedCount = (chapters: readonly ScheduleChapter[]): number => chapters.filter(isNumbered).length;
 
-/** The first status at which a stage is done. */
-const DONE_AT = { rec: 'editing', edit: 'proofing', proof: 'finalized' } as const;
 /** A stage is done only when the narrator has marked it: from the status after it. */
-const stageDone = (c: ScheduleChapter, stage: keyof typeof DONE_AT): boolean => reached(c.status, DONE_AT[stage]);
+const stageDone = (c: ScheduleChapter, stage: DoneStage): boolean => statusDone(c.status, stage);
 const STAGES = ['rec', 'edit', 'proof'] as const;
 
 /** The share of a chapter's words still to record, 0 to 1: what Production's "Not recorded yet" leaves of it (`chapterRecordedShare`, one rule for both pages). */
@@ -68,11 +66,10 @@ export const recordedHoursOf = (chapters: readonly ScheduleChapter[], wph: numbe
   chapters.reduce((a, c) => a + c.words * (1 - recordingLeft(c, wph)), 0) / wph;
 
 /** The share of a chapter's words still to do in a stage, 0 to 1: the measured recording left for recording, else whole until the narrator marks the stage done. */
-const stageLeft = (c: ScheduleChapter, stage: keyof typeof DONE_AT, wph: number): number =>
-  stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1;
+const stageLeft = (c: ScheduleChapter, stage: DoneStage, wph: number): number => (stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1);
 
 /** The work-hours left in a chapter to reach the end of `through`: each stage up to it, because a later stage cannot finish before the earlier one it depends on. */
-function workLeft(c: ScheduleChapter, through: keyof typeof DONE_AT, wph: number): number {
+function workLeft(c: ScheduleChapter, through: DoneStage, wph: number): number {
   let hours = 0;
   for (const stage of STAGES) {
     hours += stageLeft(c, stage, wph) * (c.words / wph) * RATIO[stage];
@@ -113,7 +110,7 @@ export type Calc = {
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
 export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, wph: number = WPH): Calc {
   const words = chapters.reduce((a, c) => a + c.words, 0);
-  const left = (stage: keyof typeof DONE_AT): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
+  const left = (stage: DoneStage): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
   const recLeft = left('rec');
   const editLeft = left('edit');
   const proofLeft = left('proof');
@@ -185,14 +182,14 @@ export function remainFor(chapters: readonly ScheduleChapter[], stored: string, 
     }, 0);
   }
   // Every measure that is neither custom nor a window of the book names the last stage it reaches: a new measure id fails to compile until it is placed here.
-  const through: Record<Exclude<MeasureId, 'custom' | 'chN' | 'minN' | 'checkpoint'>, keyof typeof DONE_AT> = {
+  const through: Record<Exclude<MeasureId, 'custom' | 'chN' | 'minN' | 'checkpoint'>, DoneStage> = {
     rec: 'rec',
     edit: 'edit',
     proof: 'proof',
     editproof: 'proof',
     all: 'proof',
   };
-  const last = (through as Partial<Record<string, keyof typeof DONE_AT>>)[measure];
+  const last = isMeasureId(measure) && measure in through ? through[measure as keyof typeof through] : undefined;
   return last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
 }
 
