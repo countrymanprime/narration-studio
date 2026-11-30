@@ -17,6 +17,8 @@ const CHARACTER = 'character:';
 /** The empty search's "add a track" row: no number to type, so the narrator need not know which lanes exist. */
 const ADD_LANE = 'add-lane';
 
+/** The leading cell of every row, a track's key or a character's mark, so the names start in one column. */
+const LEADING = 'inline-flex min-w-6 flex-none justify-center';
 const keyLabel = (voice: Voice) => chordText(voiceChord(voice));
 /** The number-pad key as the number alone ("2"); a screen reader still hears which key it is ("Num 2"). */
 function KeyNumber({ voice }: { voice: Voice }) {
@@ -128,7 +130,7 @@ export function VoiceControl({
           group: grouped ? 'Tracks' : undefined,
           id: voice.guid,
           leading: (
-            <span className="inline-flex min-w-6 flex-none justify-center">
+            <span className={LEADING}>
               <KeyNumber voice={voice} />
             </span>
           ),
@@ -147,11 +149,7 @@ export function VoiceControl({
       ...characters.map(({ character, group }) => ({
         id: `${CHARACTER}${character.id}`,
         group,
-        leading: (
-          <span className="inline-flex min-w-6 flex-none justify-center text-[var(--text-muted)]">
-            {character.key === undefined ? <Icon name="add" /> : null}
-          </span>
-        ),
+        leading: <span className={`${LEADING} text-[var(--text-muted)]`}>{character.key === undefined ? <Icon name="add" /> : null}</span>,
         label: (
           <span className="truncate" title={character.name}>
             <bdi>{character.name}</bdi>
@@ -166,7 +164,7 @@ export function VoiceControl({
       rows.push({
         id: ADD_LANE,
         leading: (
-          <span className="inline-flex min-w-6 flex-none justify-center text-[var(--text-muted)]">
+          <span className={`${LEADING} text-[var(--text-muted)]`}>
             <Icon name="add" />
           </span>
         ),

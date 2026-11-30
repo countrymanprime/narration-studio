@@ -12,7 +12,7 @@ import { sampleLength, clipProblem } from '../../storybible/voicesamples/voiceSa
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
 import type { BoothSamples } from '../samples/useBoothSamples';
 import type { ChapterVoice } from './nearby';
-import { chordText, voiceChord } from '../voices/whoIsIn';
+import { chordText, IN_CHAPTER, voiceChord } from '../voices/whoIsIn';
 import type { VoiceKeys } from './sections';
 import { DIM_CLASS, ROW_CLASS, SideSection } from './SideSection';
 import { plural } from '../../../plural';
@@ -24,7 +24,7 @@ export const NO_SAMPLE_NOTE = 'No voice sample yet. Mark one in Editing.';
 export function VoicesInChapter({ voices, voiceKeys }: { voices: readonly ChapterVoice[]; voiceKeys?: VoiceKeys }) {
   const samples = useBoothSamplesContext();
   return (
-    <SideSection title="In this chapter">
+    <SideSection title={IN_CHAPTER}>
       {samples?.cantTell ? <CantTell samples={samples} /> : null}
       {samples?.listeningPaused ? (
         <p role="status" className="m-0 flex flex-wrap items-center gap-2" data-listening-paused>

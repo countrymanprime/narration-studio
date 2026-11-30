@@ -38,11 +38,12 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
   const options = useMemo<ListboxOption[]>(() => {
     const needle = query.trim().toLowerCase();
     const matches = speakers.filter((name) => name.toLowerCase().includes(needle));
-    // The speakers who speak in this chapter come first, under their own heading, when the page knows who they are.
-    const grouped = samples && samples.inChapter.size > 0;
-    const ordered = grouped ? [...matches.filter((name) => samples.inChapter.has(name)), ...matches.filter((name) => !samples.inChapter.has(name))] : matches;
+    // The chapter's characters come first, under their own heading, then everyone else: the voice list's two groups, whenever the page knows who is in the chapter.
+    const inChapter = samples?.inChapter;
+    const grouped = inChapter !== undefined;
+    const ordered = grouped ? [...matches.filter((name) => inChapter.has(name)), ...matches.filter((name) => !inChapter.has(name))] : matches;
     const found = ordered.map<ListboxOption>((name) => {
-      const group = grouped ? { group: samples.inChapter.has(name) ? IN_CHAPTER : EVERYONE_ELSE } : {};
+      const group = grouped ? { group: inChapter.has(name) ? IN_CHAPTER : EVERYONE_ELSE } : {};
       if (!samples?.loaded) return { id: `pick:${name}`, label: name, ...group };
       const mine = samples.samplesOf(name);
       const primary = samples.primaryOf(name);
