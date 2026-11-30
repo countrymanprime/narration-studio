@@ -88,13 +88,17 @@ describe('ContextMenu', () => {
   it('moves with the arrow keys, chooses with Enter and closes on Escape', async () => {
     const user = userEvent.setup();
     const { area } = renderArea();
+    // Focus reaches the menu a frame after it opens (Base UI); a key pressed before that goes to the page, which jsdom 31's slower frames make likely.
+    const focusInMenu = () => waitFor(() => expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull());
     fireEvent.contextMenu(area);
     await screen.findAllByRole('menuitem');
+    await focusInMenu();
     await user.keyboard('{ArrowDown}');
     await user.keyboard('{Enter}');
     expect(select).toHaveBeenCalledOnce();
     fireEvent.contextMenu(area);
     await screen.findAllByRole('menuitem');
+    await focusInMenu();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
   });
