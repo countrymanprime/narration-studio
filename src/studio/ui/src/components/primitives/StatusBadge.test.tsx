@@ -32,7 +32,9 @@ describe('StatusBadge', () => {
     it("draws the outline look hollow, in the tone's line and text", () => {
       render(<StatusBadge tone={tone as StatusTone} label="Changed" look="outline" />);
       const chip = screen.getByText('Changed');
-      expect(chip.style.background).toBe('transparent');
+      // `background: transparent` reads back as `none` in jsdom 31; the colour it sets is what the outline look means.
+      expect(chip.style.backgroundColor).toBe('transparent');
+      expect(chip.style.backgroundImage).not.toMatch(/gradient|url/);
       expect(chip.style.borderColor).toBe(line);
       expect(chip.style.color).toBe(text);
     });

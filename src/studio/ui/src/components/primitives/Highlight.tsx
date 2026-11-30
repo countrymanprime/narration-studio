@@ -96,7 +96,14 @@ function highlightStyle(kind: HighlightKind, colorToken?: string): CSSProperties
   if (kind === 'Extra') return { background: 'transparent', boxShadow: `inset 0.14em 0 0 ${token}`, paddingLeft: '0.2em' };
   const decoration = FLAG_DECORATION[kind];
   if (decoration)
-    return { background: 'transparent', textDecoration: `underline ${decoration} ${token}`, textDecorationThickness: '1.5px', textUnderlineOffset: '0.25em' };
+    return {
+      background: 'transparent',
+      textDecorationLine: 'underline',
+      textDecorationStyle: decoration as CSSProperties['textDecorationStyle'],
+      textDecorationColor: token,
+      textDecorationThickness: '1.5px',
+      textUnderlineOffset: '0.25em',
+    };
   const textToken = colorToken ? `${colorToken}-text` : TEXT_TOKEN[kind];
   return {
     background: `color-mix(in srgb, ${token} 20%, transparent)`,

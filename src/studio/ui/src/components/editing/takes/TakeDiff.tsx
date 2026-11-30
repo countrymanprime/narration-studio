@@ -8,8 +8,8 @@ const LONG_RUN = 5;
 // Words the take left out are the script's missing words and words it added are extra words, drawn as those kinds are everywhere
 // (kinds/kindMap.ts). `del` and `ins` keep their meaning for assistive technology; the browser's strike and underline are switched off
 // so the registry's shape is the only mark.
-const LEFT_OUT = { ...kindMarkStyle('missing'), textDecoration: 'none' };
-const ADDED = { ...kindMarkStyle('extra'), textDecoration: 'none' };
+const LEFT_OUT = { ...kindMarkStyle('missing'), textDecorationLine: 'none' };
+const ADDED = { ...kindMarkStyle('extra'), textDecorationLine: 'none' };
 
 /**
  * What the take said against the script: said as written, left out (the missing mark) and added (the extra mark). The two marks differ in
