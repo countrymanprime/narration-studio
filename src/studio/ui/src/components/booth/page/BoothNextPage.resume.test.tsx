@@ -48,6 +48,11 @@ function renderPage({ search = '?chapter=c1', api = pageApi() }: { search?: stri
   );
 }
 const reading = () => document.querySelector('[data-current]')?.textContent;
+/** The word "Queen" of the sentence “Off with her head,” said the Queen. (the text has other Queens). */
+const queenOfP2 = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-word]')].find(
+    (el) => el.textContent?.startsWith('Queen') && el.closest('[data-unit]')?.textContent?.includes('said'),
+  )!;
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 
 describe('switching chapters and coming back', () => {
@@ -239,7 +244,7 @@ describe('a chapter with a recording', () => {
 describe('where Record starts, by entry and by how much of the chapter is recorded (#3858)', () => {
   const FOUND = { outcome: 'found' as const, start: 12, end: 20 };
   const punchApi = (recorded: Record<string, RecordedThrough> = {}) => {
-    const boothPunchTarget = vi.fn(async () => FOUND);
+    const boothPunchTarget = vi.fn(async (): Promise<{ outcome: 'found' | 'never_recorded'; start?: number; end?: number }> => FOUND);
     const boothVoiceSet = vi.fn(async () => ({ outcome: 'selected' as const }));
     const api = pageApi({ manuscriptChapters: async () => chaptersOf(withRecorded(recorded)), boothPunchTarget, boothVoiceSet } as Partial<NarrationApi>);
     return { api, boothPunchTarget };
@@ -277,6 +282,42 @@ describe('where Record starts, by entry and by how much of the chapter is record
     const [chapter, paragraph, from, to] = (boothPunchTarget.mock.calls as unknown[][])[0] ?? [];
     expect([chapter, paragraph, from]).toEqual(['c1', 'p3', 3]);
     expect(to as number).toBeGreaterThanOrEqual(4);
+  });
+
+  it('opened on the resume point, a click on a later word of the same sentence chooses it: Record looks up from that word (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi({ c1: through() });
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('said'));
+    act(() => void queenOfP2().click()); // “Off with her head,” said the Queen.: word 6 of paragraph p2
+    await waitFor(() => expect(reading()).toMatch(/^Queen/));
+    await record();
+    expect((boothPunchTarget.mock.calls as unknown[][])[0]?.slice(0, 3)).toEqual(['c1', 'p2', 6]);
+  });
+
+  it('a word step inside the sentence the reading opened on chooses that word too (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi({ c1: through() });
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('said'));
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(reading()).toBe('the'));
+    await record();
+    expect((boothPunchTarget.mock.calls as unknown[][])[0]?.slice(0, 3)).toEqual(['c1', 'p2', 5]);
+  });
+
+  it('a chosen word whose rest of the sentence was never heard goes right after the last word heard before it, not to the end of the chapter (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi({ c1: through() });
+    boothPunchTarget
+      .mockImplementationOnce(async () => ({ outcome: 'never_recorded' as const }))
+      .mockImplementationOnce(async () => ({ ...FOUND, start: 12, end: 15 }));
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('said'));
+    act(() => void queenOfP2().click());
+    await waitFor(() => expect(reading()).toMatch(/^Queen/));
+    await record();
+    const calls = boothPunchTarget.mock.calls as unknown[][];
+    expect(calls[0]?.slice(0, 4)).toEqual(['c1', 'p2', 6, 6]);
+    // The second ask is for the words before the chosen one in the same sentence.
+    expect(calls[1]?.slice(0, 4)).toEqual(['c1', 'p2', 0, 5]);
   });
 
   it('partly recorded, a click elsewhere and then back to the resume point: an explicit entry wins, so Record looks that place up (#3858)', async () => {

@@ -721,7 +721,16 @@ export function useBoothPage(options: BoothPageOptions) {
         const here = at.cur === phrase ? positionOf(text, phrases, at) : null;
         const range = unit && wordRangeOf(text, unit, here?.paragraphId === unit.paragraphId ? here.word : undefined);
         if (!range) return Promise.resolve({ outcome: 'refused' as const, message: 'That phrase is not in the chapter.' });
-        return voiceTracks.boothPunchTarget(recordId, range.paragraphId, range.from, range.to);
+        const asked = voiceTracks.boothPunchTarget(recordId, range.paragraphId, range.from, range.to);
+        const first = wordRangeOf(text, unit)?.from ?? range.from;
+        if (range.from <= first) return asked;
+        // Nothing from the chosen word to the sentence's end was ever heard (it was dropped): the take still goes where it was chosen, right after the
+        // last word heard before it, not at the end of the chapter's audio.
+        return asked.then(async (answer) => {
+          if (answer.outcome !== 'never_recorded') return answer;
+          const before = await voiceTracks.boothPunchTarget(recordId, range.paragraphId, first, range.from - 1);
+          return before.outcome === 'found' && before.end !== undefined ? { ...before, start: before.end } : answer;
+        });
       },
       takeSeconds: seconds,
     },
@@ -820,7 +829,8 @@ export function useBoothPage(options: BoothPageOptions) {
         const to = placeOf(now.paragraphs, now.units, { cur: phrase, wcur: 0 });
         const prev = placeOf(now.paragraphs, now.units, now.at);
         if (to && prev) writer.roll(to, prev, now.elapsed());
-        moveTo({ cur: phrase, wcur: 0 });
+        // The roll goes back in the DAW from the take's time; the cursor stays on the word the voice is on, it is not sent to the sentence's start.
+        moveTo({ cur: phrase, wcur: phrase === now.at.cur ? now.at.wcur : 0 });
       },
       logPunch: (punch) => setPunches((list) => [...list, punch]),
       notify,
@@ -853,7 +863,8 @@ export function useBoothPage(options: BoothPageOptions) {
       const phrase = clamp(next.cur, 0, now.units.length - 1);
       const retry = letGoPhrase.current === phrase;
       letGoPhrase.current = null;
-      if (phrase !== now.at.cur || force || retry) setMovedTo(choose && !now.recording ? phrase : null);
+      // A word of the sentence the reading is on is a choice too: the take records where the narrator pointed, not where the last one stopped.
+      if (phrase !== now.at.cur || next.wcur !== now.at.wcur || force || retry) setMovedTo(choose && !now.recording ? phrase : null);
       moveTo(next);
     },
     [moveBlocked, moveTo, setMovedTo],
