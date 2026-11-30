@@ -115,11 +115,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/editing/flags/FlagCard.tsx', text: 'reads the line twice. The second read starts at ….', class: 'state' },
   {
-    file: 'components/editing/output/OutputControls.tsx',
-    text: 'This computer would not list its outputs, so the choice is off. Sound plays on the system default.',
-    class: 'error',
-  },
-  {
     file: 'components/editing/range/replace/ReplaceDialog.tsx',
     text: 'Name the other narrator once for this project (a duet partner, a stand-in, or one of a cast). Their name is shown on the words their audio replaces.',
     class: 'overlay',
@@ -505,16 +500,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   {
-    file: 'components/settings/controls/SampleOutputBody.tsx',
-    text: 'is not connected. Voice samples play on the system default until it is back.',
-    class: 'error',
-  },
-  {
-    file: 'components/settings/controls/SampleOutputBody.tsx',
-    text: 'Last checked …. The list is read again when you open Settings, when the window gets focus, and while this notice is up.',
-    class: 'state',
-  },
-  {
     file: 'components/settings/page/ModelsPane.tsx',
     text: 'The app needs a transcription model to check recordings and a voice to preview names. The recommended pair is about 600 MB.',
     class: 'overlay',
@@ -663,7 +648,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   { file: 'components/production/RecordingCheckReport.tsx', text: 'Start not read: paragraphs 1 to … (…).', class: 'state' },
-  { file: 'components/production/target/TargetPopover.tsx', text: '… … a measured length: … words in ….', class: 'overlay' },
   { file: 'components/proof/CompareRun.tsx', text: 'Marker export is available only for results from this active … session', class: 'state' },
   {
     file: 'components/proof/PreviewPanel.tsx',

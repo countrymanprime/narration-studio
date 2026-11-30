@@ -1,6 +1,7 @@
+import { isolatedIfRtl } from '../../../visibleText';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
-import { releaseFocusToPage } from '../releaseFocusToPage';
+import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
@@ -382,6 +383,8 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      // Past the refusals the key acts: a popup still leaving (Escape on Record options a moment ago) must not give focus back to its trigger after it.
+      claimFocusForPage();
       // "Who is in Num N?" is open: it is answered first, and a key behind it neither asks again nor switches a voice.
       if (asking) return;
       // A stop is being answered: this key is the one acted on once it is (a held key repeats; a second key replaces the first).
@@ -389,7 +392,8 @@ export function useBoothVoices({
         stopFor.current = n;
         return;
       }
-      const voice = voices.find((each) => each.key === String(n));
+      // Past nine a voice has no key: Shift with a number reaches it by the digit `folderVoices` gave it (Shift+1 is the 11th, 1 the 1st).
+      const voice = n <= 9 ? voices.find((each) => each.key === String(n)) : voices.find((each) => each.shift === String(n - 10));
       if (voice) return choose(voice, true);
       // Decision C as the owner changed it (#2839): a key with no track asks who is in it, while stopped and during a take; a take
       // this app runs is stopped first, as the Stop press stops it, so nothing recorded is lost.
@@ -505,7 +509,7 @@ export function useBoothVoices({
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       const narrator = voices.find((voice) => voice.narrator);
       if (!narrator) {
-        notify(`${character.name} has no track, and this chapter has no Narrator track to record on.`, 'error');
+        notify(`${isolatedIfRtl(character.name)} has no track, and this chapter has no Narrator track to record on.`, 'error');
         return;
       }
       if (sending.current) queued.current = narrator;
@@ -525,6 +529,9 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      // A take the DAW runs refuses the choice with a notice (`choose`): a key the Booth refuses is not one that acts, so it takes no focus (`byKey` asks the same first).
+      if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
+      claimFocusForPage();
       // From the voice last pressed, so Num + twice while the host answers steps twice.
       const from = queued.current ?? sending.current ?? current;
       const at = Math.max(

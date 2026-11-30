@@ -2,8 +2,6 @@
 
 Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Tooltip.tsx`.
 
-![Tooltip, Info Icon, light theme](../images/tooltip.webp)
-
 ## Stories
 
 - Info Icon
@@ -30,7 +28,6 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/booth/bookmarks/BookmarkRibbons.tsx`
 - `src/components/booth/page/CreditsWarning.tsx`
 - `src/components/booth/resume/RecordedThroughChip.tsx`
-- `src/components/booth/resume/ResumeOffer.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/chapterTracks/SavedProjectChip.tsx`
 - `src/components/editing/bar/SelectionActionButton.tsx`
@@ -66,6 +63,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/primitives/Table.tsx`
 - `src/components/primitives/TagInput.tsx`
 - `src/components/primitives/TitleSubtitle.tsx`
+- `src/components/primitives/Toast.tsx`
 - `src/components/primitives/TreeCaret.tsx`
 - `src/components/primitives/TreeSelect.tsx`
 - `src/components/production/ImportReview.tsx`

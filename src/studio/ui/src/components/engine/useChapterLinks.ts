@@ -1,8 +1,8 @@
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { apiErrorMessage } from '../../api/errorMessage';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
-import { usePort } from '../../ports/usePort';
+import { useChapters } from '../../studio/useChapters';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { chapterTrackRows, type ChapterTrackRow } from './chapterTrackRows';
 import { chapterLink } from '../chapterTracks/chapterLink';
@@ -10,9 +10,7 @@ import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ManuscriptChapter, Track, TrackMapping } from '../../types';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
-
-/** A failed read of the chapter list on a job end or window focus keeps the list as it was; the mount read and the Refresh button say why they failed. */
-const recorded = (_failure: unknown): void => undefined;
+import { createQuietWindow } from '../../quietWindow';
 
 export type ChapterLinks = {
   /** The tracks in the project the links are read against, with any track `create` added that the track list does not have yet. */
@@ -35,23 +33,21 @@ export type ChapterLinks = {
   unlink: (chapterId: string) => void;
   /** Has the DAW add a track named after the chapter (a folder with a Narrator track in Voice folders) and link it (chapterTrackCreate), then
    * re-reads. Answers the host's result, or undefined when the press is ignored: another change or create is in flight (from this mount or
-   * another), or a create answered less than CREATE_QUIET_MS ago (a fast second click lands on the row that moved under the pointer). A failed
+   * another), or a create answered less than QUIET_MS ago (a fast second click lands on the row that moved under the pointer). A failed
    * call rejects. */
   create: (chapterId: string) => Promise<ChapterTrackCreateResult | undefined>;
 };
 
-/** How long after a create answers that a create press is ignored: the rows shift when one is linked, so a fast second click would land on
- * the next row's button (walkthrough F1, #2958). */
-export const CREATE_QUIET_MS = 600;
-
 /** The one create in flight, for every mount of this hook: the host serialises creates too (chapterTrackCreates), and a panel closed and
  * opened again while one runs must neither press again nor lose its busy state. */
-const createGuard: { pending: { chapterId: string; done: Promise<unknown> } | null; quietUntil: number } = { pending: null, quietUntil: 0 };
+const createGuard: { pending: { chapterId: string; done: Promise<unknown> } | null } = { pending: null };
+/** The rows shift when a create or an unlink answers, so a fast second click would land on the next row's button (walkthrough F1, #2958, #3272). */
+const createQuiet = createQuietWindow();
 
 /** Clears the create guard. Only for tests, where one test's create must not hold back the next test's press. */
 export function resetChapterTrackCreateGuard(): void {
   createGuard.pending = null;
-  createGuard.quietUntil = 0;
+  createQuiet.reset();
 }
 
 /** A track a create answered with, as the track list draws it, and when the answer came. */
@@ -76,9 +72,11 @@ function createdTracks(result: Extract<ChapterTrackCreateResult, { outcome: 'cre
  * (`chapterTrackRows`). `refreshKey` asks for a re-read after a change made elsewhere; `onChanged` tells the panel one was made here; not `enabled`, nothing is read yet.
  */
 export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: () => void, tracksReadAt: number | null = null, enabled = true): ChapterLinks {
-  const manuscript = usePort('manuscript');
   const actions = useChapterLinkActions();
-  const [chapters, setChapters] = useState<ManuscriptChapter[]>([]);
+  // The chapter list is the one every page shares (the store's slot): read on mount, read again by the store when a job ends, a chapter syncs or the window is
+  // used again,. A failed read keeps the list as it was.
+  const { chapters: held, error: chaptersError } = useChapters(enabled);
+  const chapters = useMemo(() => [...(held ?? [])], [held]);
   // A chapter the manuscript no longer lists is named by the title the host kept with its link (displacedSentence).
   const nameOf = chapterNameLookup(chapters);
   // The links are the shared state's (#3269): read once for every screen, so the table, the dialog and the Booth cannot disagree. This hook
@@ -101,24 +99,7 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
     setError('');
   }, [linksReadAt]);
 
-  const readChapters = useCallback(() => manuscript.manuscriptChapters().then(setChapters), [manuscript]);
-  const reload = useCallback(async () => {
-    await Promise.all([readChapters(), refreshLinks()]);
-  }, [readChapters, refreshLinks]);
-
-  // The chapter list is read on mount and not again by a link press (#3272), so a re-import (a job ending) or a return to the window reads it again:
-  // the rows show a renamed, added or removed chapter without waiting for the panel to be reopened. A failed read keeps the list as it was.
-  const system = usePort('system');
-  useEffect(() => {
-    if (!enabled) return;
-    const again = () => void readChapters().catch(recorded);
-    const stop = system.subscribeJobEnded(again);
-    window.addEventListener('focus', again);
-    return () => {
-      stop();
-      window.removeEventListener('focus', again);
-    };
-  }, [enabled, readChapters, system]);
+  const reload = refreshLinks;
 
   useEffect(() => {
     if (!enabled) return;
@@ -168,7 +149,7 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
         inFlight.current = false;
         setBusyChapterId('');
         // An Unlink puts "Create a track" where Clear was, so a fast second click would press it: same quiet window as after a create (#3272).
-        if (quietAfter) createGuard.quietUntil = Date.now() + CREATE_QUIET_MS;
+        if (quietAfter) createQuiet.start();
       });
   };
   // Set, not Confirm: it replaces the chapter's link rather than adding a second one beside it, so a Change never leaves it on two tracks.
@@ -212,7 +193,7 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
   }, []);
 
   const create = async (chapterId: string): Promise<ChapterTrackCreateResult | undefined> => {
-    if (inFlight.current || createGuard.pending || Date.now() < createGuard.quietUntil) return undefined;
+    if (inFlight.current || createGuard.pending || createQuiet.quiet()) return undefined;
     inFlight.current = true;
     setBusyChapterId(chapterId);
     setCreatingChapterId(chapterId);
@@ -229,7 +210,7 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
       return result;
     } finally {
       if (createGuard.pending?.done === request) createGuard.pending = null;
-      createGuard.quietUntil = Date.now() + CREATE_QUIET_MS;
+      createQuiet.start();
       inFlight.current = false;
       setBusyChapterId('');
       setCreatingChapterId('');
@@ -255,5 +236,16 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
   // The chapter list holds the credits, so they are rows like any chapter.
   const rows = useMemo(() => chapterTrackRows(chapters, shown, mappings), [chapters, shown, mappings]);
 
-  return { tracks: shown, chapters, mappings, rows, error, busyChapterId, creatingChapterId, set, unlink, create };
+  return {
+    tracks: shown,
+    chapters,
+    mappings,
+    rows,
+    error: error || (chaptersError ? apiErrorMessage(chaptersError) : ''),
+    busyChapterId,
+    creatingChapterId,
+    set,
+    unlink,
+    create,
+  };
 }

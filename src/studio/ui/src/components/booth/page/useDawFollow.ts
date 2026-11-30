@@ -1,16 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { usePort } from '../../../ports/usePort';
 
-/** How often the DAW is asked where the narrator is while it has not answered yet (it may still be connecting), and how long the Booth keeps asking. */
-const ASK_EVERY_MS = 2000;
+/** How long after the Booth opens a DAW that connects is still followed: one that connected later is not, since the narrator has been working by then. */
 const ASK_FOR_MS = 20_000;
+/**
+ * The most the Booth waits for the DAW's answer before it draws the chapter it opens on. It is above the host's own 3 s limit on a DAW call, so a DAW
+ * that answers decides before anything is drawn, and a host that never answers cannot hold the page.
+ */
+export const FIRST_ANSWER_MAX_MS = 3500;
 
 /**
- * Opening the Booth with no chapter asked for: it opens on the chapter whose track the narrator is on in the DAW. The DAW may not have
- * connected yet (the app connects on its own a few seconds after it opens), so an unanswered ask is repeated for a short while; an answer that names
- * no chapter (no track selected, several, or a track no chapter is linked to) leaves the Booth where it opens anyway. It is asked once per
- * Booth, never once the narrator or the address has chosen a chapter, and never while a take runs. Any DAW whose `follow_position`
- * capability answers is followed the same way.
+ * Keeps `latch` true from the first time `acted` is true: the narrator acted in the Booth (a take started or ran), and a take that has since ended does not
+ * undo that. Written in a layout effect, so a render React drops writes nothing.
+ */
+export function useLatchOnce(latch: MutableRefObject<boolean>, acted: boolean) {
+  useLayoutEffect(() => {
+    if (acted) latch.current = true;
+  }, [latch, acted]);
+}
+
+/**
+ * Opening the Booth with no chapter asked for: it opens on the chapter whose track the narrator is on in the DAW. The DAW is asked once, and the page
+ * draws no chapter until the answer is in (`deciding`), so a chapter that the DAW then replaces is never seen. The hold ends at the answer: a chapter
+ * (the page moves to it), no chapter (no track selected, several, or one no chapter is linked to), a refusal or a failure (no DAW linked, REAPER not
+ * answering), a take that is starting or running, or after `FIRST_ANSWER_MAX_MS`. Once the hold has ended without a chosen chapter a chapter is drawn, so a
+ * later answer does not move it, and nothing is asked again. Any DAW whose `follow_position` capability answers is followed the same way.
  *
  * `chapterIds` is the narration chapters, or undefined until they are read; `enabled` is false once something else chose the chapter.
  */
@@ -18,46 +32,64 @@ export function useFollowDawOnOpen({
   enabled,
   chapterIds,
   onChapter,
+  busy,
 }: {
   enabled: boolean;
   chapterIds: readonly string[] | undefined;
   onChapter: (chapterId: string) => void;
-}) {
+  /** A take is starting or running: an answer that comes then ends the follow without moving the Booth. */
+  busy?: () => boolean;
+}): boolean {
+  const [ended, setEnded] = useState(false);
   const place = usePort('dawPlace');
+  // Set with `ended`, but readable by an answer that lands in the same tick the cap runs out.
+  const drawn = useRef(false);
   const settled = useRef(false);
+  const end = () => {
+    drawn.current = true;
+    setEnded(true);
+  };
+  const endRef = useRef(end);
+  endRef.current = end;
   const onChapterRef = useRef(onChapter);
   onChapterRef.current = onChapter;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const ready = enabled && chapterIds !== undefined && chapterIds.length > 0;
   const ids = useRef(chapterIds);
   ids.current = chapterIds;
   useEffect(() => {
-    if (!ready || settled.current) return;
+    if (!ready || drawn.current) return;
+    const cap = setTimeout(() => endRef.current(), FIRST_ANSWER_MAX_MS);
+    return () => clearTimeout(cap);
+  }, [ready]);
+  useEffect(() => {
+    if (!ready || settled.current || drawn.current) return;
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = Date.now() + ASK_FOR_MS;
-    const ask = () => {
-      void place
-        .dawPlace()
-        .then((answer) => {
-          if (!live) return;
-          if (answer.ok) {
-            settled.current = true;
-            if (answer.chapterId !== '' && ids.current?.includes(answer.chapterId)) onChapterRef.current(answer.chapterId);
-            return;
-          }
-          if (Date.now() < deadline) timer = setTimeout(ask, ASK_EVERY_MS);
-        })
-        // A read that failed is the same as one the DAW has not answered: it is asked again until the time is up, and the Booth opens as it would have.
-        .catch(() => {
-          if (live && Date.now() < deadline) timer = setTimeout(ask, ASK_EVERY_MS);
-        });
-    };
-    ask();
+    void place
+      .dawPlace()
+      .then((answer) => {
+        if (!live) return;
+        settled.current = true;
+        // A chapter is already drawn (the cap ran out first): the narrator may be using it, so a late answer moves nothing.
+        if (drawn.current) return;
+        // A take that is starting or running keeps its chapter: the narrator acted in the Booth.
+        if (!answer.ok || busyRef.current?.()) return endRef.current();
+        // The chapter chosen ends the hold through the address (`enabled` goes false), so the page never draws between the two.
+        if (answer.chapterId !== '' && ids.current?.includes(answer.chapterId)) onChapterRef.current(answer.chapterId);
+        else endRef.current();
+      })
+      // A read that failed is the same as a refusal: the Booth opens as it would have.
+      .catch(() => {
+        if (!live) return;
+        settled.current = true;
+        endRef.current();
+      });
     return () => {
       live = false;
-      if (timer !== undefined) clearTimeout(timer);
     };
   }, [ready, place]);
+  return ready && !ended;
 }
 
 /**

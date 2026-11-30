@@ -6,6 +6,7 @@ import { pageNameFor } from '../../layout/railPages';
 import { noAnswerSentence } from '../../../studio/dawNames';
 import { PRESS_LIMITS_MS } from '../record/pressLimits';
 import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec } from './stopRecordingSpec';
+import { within } from '../../../within';
 
 /** The seam the Booth gives the guard: not a `DawClient`, only what leaving needs to know and do. */
 export type BoothLeaveSession = {
@@ -58,19 +59,6 @@ const STOPPING_TOAST_MS = LEAVE_WAIT_MS + 2 * LEAVE_STOP_WAIT_MS + 1000;
  * its reply (which writes the take's undo entry) is waited for this long before the end is believed on its own.
  */
 const END_GRACE_MS = 1500;
-
-/** `work`'s answer, or null when it has not come after `ms`: an answer that never comes must not hold the narrator in the Booth. */
-async function within<T>(work: Promise<T>, ms: number): Promise<{ value: T } | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  try {
-    return await Promise.race([work.then((value) => ({ value })), late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** The end check's answer, or false when it has not come after `LEAVE_WAIT_MS` or failed: an end not known to be with the DAW answering is not an end. */
 async function confirmedWithin(check: Promise<boolean> | undefined): Promise<boolean> {
@@ -225,13 +213,15 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           try {
             // A start still out when the question was answered lands first; if it did not start a take there is nothing to stop. A stop the page
             // already sent is out here too, and a slow DAW that has taken it is waited for as long as the stop itself (LEAVE_STOP_WAIT_MS).
-            const settleWait = now.startPending ? LEAVE_WAIT_MS : LEAVE_STOP_WAIT_MS;
+            // Read now, not when the question opened: a start that landed while the narrator read it leaves a stop, not a start, to wait for.
+            const startOut = !!sessionRef.current.startPending;
+            const settleWait = startOut ? LEAVE_WAIT_MS : LEAVE_STOP_WAIT_MS;
             const landed = sessionRef.current.settle ? await within(sessionRef.current.settle(), settleWait) : { value: true };
             if (gone.current) return false;
             if (!landed) sentence = noAnswerSentence(now.daw.name);
             // `landed.value` false is "no take is running now": for a start that was pending that is nothing to stop. For a take that was running when the
             // narrator was asked it is not enough, because a DAW that went quiet reads the same: that case goes on to the stop, which checks the end (below).
-            else if (!landed.value && now.startPending) {
+            else if (!landed.value && startOut) {
               answeredFor.current = mine;
               answered.current = true;
               return true;

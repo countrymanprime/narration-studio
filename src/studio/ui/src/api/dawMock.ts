@@ -19,6 +19,7 @@ import type {
   DawPlaceApi,
   DawPosition,
   DawTransportSyncApi,
+  DawRefusalCode,
   DawResult,
   DawMeters,
   DawMonitorLevel,
@@ -29,7 +30,7 @@ import type {
   DawGoToWhere,
 } from './contracts/daw';
 import { DAW_CAPABILITIES, DAW_LEVEL_MAX, DAW_METER_FLOOR_DB } from './contracts/daw';
-import { wireClone } from './mockFixtures';
+import { MOCK_PROJECT_CHANGE_COUNT, wireClone } from './mockFixtures';
 
 /** Mirrors dawport.Needs (capability.go): what a capability needs from the running engine before it can be used. */
 type DawMockNeeds = 'running' | 'bridge' | 'nothing';
@@ -455,9 +456,11 @@ export interface DawMockControl {
    * A stretch played with `playRange` stops itself when the head passes its end, as the DAW's own script does. */
   moveInDaw(change: { cursor?: number; head?: number; playing?: boolean; recording?: boolean }): void;
   /** The next transport action is refused with this sentence, as a recording or a stale REAPER would. */
-  refuseNextSync(sentence: string): void;
+  refuseNextSync(sentence: string, code?: DawRefusalCode): void;
   /** The word table the DAW answers (`workspaceWordTimes`); null (the start) is a DAW that cannot make one, so the page follows nothing in it. */
   setWordTimes(table: WordTimes | null): void;
+  /** The narrator added a track in the DAW: it is in the live track list at once and `daw_tracks_changed` is sent. Does nothing on a `createDawMock` used alone: mockApi.ts wires it to the tracks mock. */
+  addTrackInDaw(name: string): void;
   /** The narrator edited the project in the DAW: its change counter rises and `daw_project_edited` is sent. The table is the test's to replace (`setWordTimes`). */
   editInDaw(): void;
   /** `daw_project_edited` is sent with the counter as it is, not raised: it models the host's first poll after a start or a relink, a count the page already holds repeated. */
@@ -472,6 +475,8 @@ export interface DawMockControl {
   ownTake(): boolean;
   /** While true, events (capabilities, transport, project state) are not delivered; reads still answer. */
   dropEvents(on: boolean): void;
+  /** While on, a reading of a stopped DAW that repeats the last one is not sent, as the real script sends the transport on change only while it is stopped (every 0.25 s while it plays). */
+  streamChangesOnly(on: boolean): void;
   /** The next record start (or stop) is refused with this sentence, as a full disk or a locked file would. */
   refuseNextRecord(sentence: string, kind?: 'start' | 'stop'): void;
   /** What the mock DAW holds now, for a driver to assert on. */
@@ -497,8 +502,7 @@ export type DawMock = DawCapabilitiesApi & DawProjectStateApi & DawLevelsApi & D
 const HEARTBEAT_MS = 250;
 
 /** The host's sentence for a restore that could not take the solo off (bindings_daw_solo.go, soloLeftSentence; the golden daw-solo-restore-refused.json pins it). */
-export const SOLO_LEFT_SENTENCE =
-  "REAPER could not take the solo off the chapter's track, so the other chapters may stay silent. Unsolo it in REAPER if they are still silent.";
+export const SOLO_LEFT_SENTENCE = "REAPER could not unsolo the chapter's track, so others may stay silent. Unsolo it in REAPER.";
 
 const LAUNCH_MS: Record<DawMockScript, number> = { live: 1200, late: 8000, quiet: 0, different: 1200, refuse: 0, restart: 1200, busy: 0 };
 
@@ -544,7 +548,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     head: number;
     cursor: number;
     watching: boolean;
-    refuse: string | null;
+    refuse: { sentence: string; code?: DawRefusalCode } | null;
     /** The project second a `playRange` stops itself at, while it plays; null for an open play. */
     stopAt: number | null;
     wordTimes: WordTimes | null;
@@ -559,12 +563,14 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     refuse: null,
     stopAt: null,
     wordTimes: null,
-    changeCount: 0,
+    changeCount: MOCK_PROJECT_CHANGE_COUNT,
     calls: [],
   };
   const positionSubs = new Set<(position: DawPosition) => void>();
   const editSubs = new Set<(edit: DawProjectEdited) => void>();
   const endedSubs = new Set<(ended: DawRecordEnded) => void>();
+  let changesOnly = false;
+  let lastStreamed = '';
   const streamPosition = () => {
     if (!sync.watching || dropped) return;
     const position: DawPosition = {
@@ -574,6 +580,9 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       editCursor: sync.cursor,
       sameProject: open === 'linked',
     };
+    const key = JSON.stringify(position);
+    if (changesOnly && !position.playing && key === lastStreamed) return;
+    lastStreamed = key;
     positionSubs.forEach((fn) => fn(wireClone(position)));
   };
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -694,6 +703,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     setWordTimes: (table) => {
       sync.wordTimes = table === null ? null : wireClone(table);
     },
+    addTrackInDaw: () => {},
     editInDaw: () => {
       sync.changeCount += 1;
       for (const on of editSubs) on({ changeCount: sync.changeCount });
@@ -708,6 +718,9 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     },
     recording: () => isRecording() && !!currentCapabilities(live).reachable,
     ownTake: () => isRecording() && appTake !== null,
+    streamChangesOnly: (on) => {
+      changesOnly = on;
+    },
     dropEvents: (on) => {
       dropped = on;
     },
@@ -738,8 +751,8 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       }
       streamPosition();
     },
-    refuseNextSync: (sentence) => {
-      sync.refuse = sentence;
+    refuseNextSync: (sentence, code) => {
+      sync.refuse = { sentence, ...(code ? { code } : {}) };
     },
     setPlace: (chapterId, cursor) => {
       place = { chapterId, cursor };
@@ -923,10 +936,13 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
         return refusedMove('That place is not a usable number of seconds.');
       if (action === 'playRange' && (!Number.isFinite(until) || until <= seconds)) return refusedMove('That stretch is not a usable pair of times.');
       if (sync.refuse !== null) {
-        const sentence = sync.refuse;
+        const { sentence, code } = sync.refuse;
         sync.refuse = null;
-        return refusedMove(sentence);
+        return { ...refusedMove(sentence), ...(code ? { code } : {}) };
       }
+      // The bridge turns a play or a stop away while the DAW records, and answers with the recording code.
+      if ((action === 'play' || action === 'playRange' || action === 'stop') && (sync.recording || recordingNow()))
+        return { ...refusedMove(`${currentCapabilities(live).daw} is recording. Stop recording first.`), code: 'recording' };
       if (action !== 'stop' && open !== 'linked')
         return refusedMove("REAPER does not have this book's project open, so its transport was left alone. Open the project in REAPER, then try again.");
       sync.calls.push({ action, seconds, ...(action === 'playRange' ? { until } : {}), ...(chapterId ? { chapterId } : {}) });

@@ -128,6 +128,30 @@ describe('CommandRouter', () => {
     expect(preventDefault).toHaveBeenCalledTimes(2);
   });
 
+  // The Booth's Ctrl+Alt+Space reaches its handler with a menu open (a chord is not held behind a popup) and the key is consumed before the handler decides: when it
+  // refuses (a take running, a list open) the browser's own Space press of a focused control never also runs (#4195). What the chord does with a menu open is the handler's.
+  it('a Ctrl+Alt+Space chord with a menu open reaches its handler and the key is consumed once', () => {
+    const source = fakeSource();
+    const run = vi.fn();
+    const SWITCH: CommandDescriptor = { id: 'test.switch', label: 'Switch', scope: 'global', defaults: [] };
+    const keymap: Keymap = { 'test.switch': [gesture('keyboard', 'Space', ['Alt', 'Ctrl'])] };
+    const preventDefault = vi.fn();
+    const item = document.createElement('div');
+    item.setAttribute('role', 'menuitem');
+    document.body.append(item);
+    render(
+      <CommandRouter source={source} catalog={[SWITCH]} keymap={keymap}>
+        <Registrar id="test.switch" onFire={run} />
+      </CommandRouter>,
+    );
+    act(() =>
+      source.emit({ gesture: gesture('keyboard', 'Space', ['Alt', 'Ctrl']), preventDefault, target: item, context: { layerOpen: true, targetClosing: false } }),
+    );
+    item.remove();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves a gesture no command takes alone (no preventDefault)', () => {
     const source = fakeSource();
     const preventDefault = vi.fn();
@@ -211,6 +235,67 @@ describe('CommandRouter', () => {
 
     expect(onFire).not.toHaveBeenCalled();
     input.remove();
+  });
+
+  it('a control left in a popup that has begun to close no longer owns a plain key (#3906, #3931)', () => {
+    const source = fakeSource();
+    const onFire = vi.fn();
+    render(
+      <CommandRouter source={source} catalog={[PAGE_COMMAND]} keymap={keymapFor(PAGE_COMMAND)}>
+        <CommandScope kind="page">
+          <Registrar id="test.page" onFire={onFire} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    const radio = document.createElement('span');
+    radio.setAttribute('role', 'radio');
+    document.body.appendChild(radio);
+
+    act(() => source.emit({ gesture: gesture('keyboard', 'KeyP'), target: radio }));
+    expect(onFire).not.toHaveBeenCalled();
+    act(() => source.emit({ gesture: gesture('keyboard', 'KeyP'), target: radio, context: { layerOpen: false, targetClosing: true } }));
+    expect(onFire).toHaveBeenCalledTimes(1);
+    radio.remove();
+  });
+
+  it.each(['Space', 'Enter', 'NumpadEnter'])(
+    "%s on a control left in a popup that has begun to close is still the control's, not the page's (#3931)",
+    (code) => {
+      const source = fakeSource();
+      const onFire = vi.fn();
+      const keymap: Keymap = { 'test.page': [gesture('keyboard', code)] };
+      render(
+        <CommandRouter source={source} catalog={[PAGE_COMMAND]} keymap={keymap}>
+          <CommandScope kind="page">
+            <Registrar id="test.page" onFire={onFire} />
+          </CommandScope>
+        </CommandRouter>,
+      );
+      const radio = document.createElement('span');
+      radio.setAttribute('role', 'radio');
+      document.body.appendChild(radio);
+
+      act(() => source.emit({ gesture: gesture('keyboard', code), target: radio, context: { layerOpen: false, targetClosing: true } }));
+      expect(onFire).not.toHaveBeenCalled();
+      radio.remove();
+    },
+  );
+
+  it("a key that began while a popup was open stays behind it, whatever has closed it since (the pedal's Space closes the popup before the router reads the key)", () => {
+    const source = fakeSource();
+    const onFire = vi.fn();
+    render(
+      <CommandRouter source={source} catalog={[PAGE_COMMAND]} keymap={keymapFor(PAGE_COMMAND)}>
+        <CommandScope kind="page">
+          <Registrar id="test.page" onFire={onFire} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    // No popup is in the page now; the note says one was open when the key began.
+    act(() => source.emit({ gesture: gesture('keyboard', 'KeyP'), target: document.body, context: { layerOpen: true, targetClosing: false } }));
+    expect(onFire).not.toHaveBeenCalled();
+    act(() => source.emit({ gesture: gesture('keyboard', 'KeyP'), target: document.body, context: { layerOpen: false, targetClosing: false } }));
+    expect(onFire).toHaveBeenCalledTimes(1);
   });
 
   it('does not apply the target guard to a gesture with a modifier held', () => {

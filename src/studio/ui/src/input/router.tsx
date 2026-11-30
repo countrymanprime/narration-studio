@@ -5,7 +5,7 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, isGuardedTarget, keyLayerOpen, ownsKeysByRole } from './targets';
+import { EDITABLE, isGuardedTarget, keyLayerOpen, OWNS_KEYS, ownsKeysByRole } from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
@@ -130,15 +130,19 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       const onlyButton =
         event.target instanceof Element &&
         !event.target.closest(EDITABLE) &&
+        !event.target.closest(OWNS_KEYS) &&
         !KEY_ROLE_TARGET(event.target) &&
         !['Space', 'Enter', 'NumpadEnter'].includes(event.gesture.code);
-      if (event.gesture.modifiers.length === 0 && isGuardedTarget(event.target) && !onlyButton) return;
+      // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
+      // The chapter list's items are the exception: they are disabled while it leaves and press nothing (#4125), so this router's hold on those two keys is only for the buttons.
+      const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !['Space', 'Enter', 'NumpadEnter'].includes(event.gesture.code));
+      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton) return;
       // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
-      if (event.gesture.modifiers.length === 0 && isGuardedTarget(event.target) && event.consumed?.()) return;
+      if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;
 
       // A popup that owns the keyboard (a popover, a menu, a dialog) is on top of the page: a key meant for it, a foot pedal's Space
       // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs.
-      const behindLayer = keyLayerOpen() && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
+      const behindLayer = (event.context?.layerOpen ?? keyLayerOpen()) && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
         if (!active.has(scope)) continue;

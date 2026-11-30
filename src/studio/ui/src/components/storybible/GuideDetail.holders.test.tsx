@@ -79,6 +79,73 @@ describe('a name typed in "Add a name"', () => {
     expect((screen.getByRole('textbox', { name: 'Add a name' }) as HTMLInputElement).value).toBe('Mad H');
   });
 
+  it('Enter on an empty box says what to do and adds nothing (#3382 f)', async () => {
+    const { api } = mount();
+    const guideEdit = vi.spyOn(api, 'guideEdit');
+    const box = screen.getByRole('textbox', { name: 'Add a name' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect((await screen.findByRole('status')).textContent).toContain('Type a name to add first.');
+    expect(guideEdit).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: 'M' } });
+    expect(screen.queryByText('Type a name to add first.')).toBeNull();
+  });
+
+  it.each(['\u200B', '\u200D\u200B', ' \u2060 ', '\u3164', '\uFEFF'])(
+    'a name that draws nothing (%j) is refused like a blank one, with the button off and Enter answering (#3382 f)',
+    async (invisible) => {
+      const { api } = mount();
+      const guideEdit = vi.spyOn(api, 'guideEdit');
+      const box = screen.getByRole('textbox', { name: 'Add a name' });
+      fireEvent.change(box, { target: { value: invisible } });
+      expect(screen.getByRole('button', { name: 'Add name' }).getAttribute('aria-disabled')).toBe('true');
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect((await screen.findByRole('status')).textContent).toContain('Type a name to add first.');
+      expect(guideEdit).not.toHaveBeenCalled();
+      expect(registry.heldNow()).toEqual([]);
+    },
+  );
+
+  it('a second Enter right after an add is the same press, not a blank name (#3382 f)', async () => {
+    mount();
+    const box = screen.getByRole('textbox', { name: 'Add a name' }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'Hatta' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(screen.queryByText('Type a name to add first.')).toBeNull();
+    // A later Enter on the empty box is a new decision and answers, without typing first (found by the ux review).
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 5000);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect((await screen.findByRole('status')).textContent).toContain('Type a name to add first.');
+    clock.mockRestore();
+    // Typing and deleting again is a new decision: a blank Enter answers once more.
+    fireEvent.change(box, { target: { value: 'x' } });
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect((await screen.findByRole('status')).textContent).toContain('Type a name to add first.');
+  });
+
+  it('a name that looks like one the entry has, apart from characters that draw nothing, is refused as taken (#3382 f)', async () => {
+    const { api } = mount();
+    const guideEdit = vi.spyOn(api, 'guideEdit');
+    const box = screen.getByRole('textbox', { name: 'Add a name' });
+    fireEvent.change(box, { target: { value: `${hatter.canonical_name}${String.fromCodePoint(0x200b)}` } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect((await screen.findByRole('status')).textContent).toContain('already a name');
+    expect(guideEdit).not.toHaveBeenCalled();
+  });
+
+  it('Escape on a box holding only invisible characters clears it without the discard question (#3382 f)', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm');
+    mount();
+    const box = screen.getByRole('textbox', { name: 'Add a name' }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: String.fromCodePoint(0x200b) } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it("a relationship row half filled refuses the entry's Save in its own words (#3457)", async () => {
     const { notify } = mount();
     fireEvent.click(screen.getByRole('button', { name: 'Add a relationship' }));
@@ -101,5 +168,70 @@ describe('a name typed in "Add a name"', () => {
     await waitFor(() => expect(box.value).toBe(''));
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('right-to-left names in the held labels (#4129)', () => {
+  // An Arabic name, written with escapes so no right-to-left character sits in the source.
+  const NAME = '\u0625\u0631\u064A\u0643';
+  const isolated = `\u2068${NAME}\u2069`;
+
+  it('isolates the name typed in Add a name, in the held label and in the Save refusal', async () => {
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={createMockApi()}>
+        <UnsavedDraftsProvider>
+          <RegistryProbe />
+          <GuideDetail entity={hatter} entities={WIRE_ENTITIES} reload={vi.fn().mockResolvedValue(undefined)} notify={notify} goToManuscript={vi.fn()} />
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add a name' }), { target: { value: NAME } });
+    expect(registry.heldNow().map((held) => held.label)).toEqual([`the name \u201C${isolated}\u201D you are adding`]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(`The name \u201C${isolated}\u201D you are adding still needs you to press Add name, so the entry was not saved.`),
+    );
+  });
+
+  it('isolates the name typed over a new entry in "the new entry <name>"', () => {
+    render(
+      <ApiProvider api={createMockApi()}>
+        <UnsavedDraftsProvider>
+          <RegistryProbe />
+          <GuideDetail
+            isNewDraft
+            entity={{ ...hatter, canonical_name: 'New entry' }}
+            entities={WIRE_ENTITIES}
+            reload={vi.fn().mockResolvedValue(undefined)}
+            notify={vi.fn()}
+            goToManuscript={vi.fn()}
+          />
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: NAME } });
+    expect(registry.heldNow().map((held) => held.label)).toEqual([`the new entry \u201C${isolated}\u201D`]);
+  });
+
+  it('isolates the entry name in "your changes to <entry>"', () => {
+    render(
+      <ApiProvider api={createMockApi()}>
+        <UnsavedDraftsProvider>
+          <RegistryProbe />
+          <GuideDetail
+            entity={{ ...hatter, canonical_name: NAME }}
+            entities={WIRE_ENTITIES}
+            reload={vi.fn().mockResolvedValue(undefined)}
+            notify={vi.fn()}
+            goToManuscript={vi.fn()}
+          />
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: `${NAME} 2` } });
+    expect(registry.heldNow().map((held) => held.label)).toEqual([`your changes to ${isolated}`]);
   });
 });

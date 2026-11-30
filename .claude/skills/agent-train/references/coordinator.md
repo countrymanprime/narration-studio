@@ -38,7 +38,7 @@ A train is one goal, run by one coordinator, and it has one issue that lives as 
 
 The owner answers on a board. When a train starts, the coordinator publishes one private claude.ai Artifact for it, the owner board, and links it from the first line of the train issue. The board lists every open owner item, each with a way to answer:
 
-- a decision: the question, the options, the recommendation and the date it defaults to the recommendation (seven days, D-8);
+- a decision: the question, the options (never an alternative to an existing control: [one thing per job](../../../rules/product-rules.md)), the recommendation and the date it defaults to the recommendation (seven days, D-8);
 - an owner-only check (hardware, REAPER, the owner's own recordings, D65): what to run and what to report.
 
 It also shows what is in flight, merged and blocked. Answers are stored on the board. Each pass, the coordinator reads the new ones, acts on them, copies each to the train issue's Owner queue with its date, and marks the item answered on the board. The issue is the durable record; the board is the owner's view of it.
@@ -142,7 +142,7 @@ These checks run on their own and read the repo and CI, never a worker's report.
 | --- | --- | --- |
 | **Train health** | `.github/workflows/train-health.yml`, `scripts/ci/train-health.mjs` | Hourly. Warns on each open `agent-train` issue, once per stall, when its `Last pass:` line is more than two hours old and `HOLD` is not ticked |
 | **Post-merge checks** | `.github/workflows/post-merge.yml` | On each push to `main` that touches what they read, the checks a pull request leaves to `main` (the bridge harness's mutation checks on Windows and Linux). A red run shows on the `main` commit; `Main health` runs the same checks and ticks `HOLD`. Fix it forward in one PR, or revert the merge that turned it red when no fix is ready within a pass |
-| **Main health** | `.github/workflows/main-health.yml` | On each push to `main` (a run takes about 35 minutes; one at a time, at most one waiting) and every three hours as a backstop (the schedule alone ran 2 to 3 times a day, up to about ten hours apart). Runs the whole of `ci.yml` on `main` (lint, every Test (Linux) and Test (Windows) shard, the Windows build). On a red run (a failed job, or a job cancelled at its time limit), ticks `HOLD` on every open `agent-train` issue and says which. The owner or the coordinator clears it once `main` is green |
+| **Main health** | `.github/workflows/main-health.yml` | On each push to `main` (a run takes about 35 minutes; one at a time, at most one waiting) and every three hours as a backstop (the schedule alone ran 2 to 3 times a day, up to about ten hours apart). Runs the whole of `ci.yml` on `main` (lint, every Test (Linux) and Test (Windows) shard, the Windows build). On a red run (a failed job, or a job cancelled at its time limit), ticks `HOLD` on every open `agent-train` issue and says which, and opens the `main-red` issue (or comments on the open one) with the failed jobs and the commits since the last green run. The owner or the coordinator clears `HOLD` once `main` is green; the next green run closes the issue. While a `main-red` issue is open, merge only the fix or the revert |
 | **Test ratchet** | the `test ratchet` step of `quality / lint` (`.github/workflows/_quality.yml`), `scripts/ci/test-ratchet.mjs` | Advisory. Prints, and raises a warning for, a PR that deletes a test file, adds a skip or focus marker to one, or lowers a coverage floor in `scripts/ci/coverage-floors.json`; it never fails. Runs the base branch's copy of the script. The intent review judges its warnings; the owner never approves a test change |
 | **Intent review** | the coordinator, below | A fresh session, not the worker, traces each merge-ready PR back to its issue or PRD phase |
 | **Launch limit** | the coordinator, below | Stops a stream that keeps being relaunched without delivering |
@@ -177,7 +177,10 @@ The Routine fires every 30 minutes (two hourly Routines, 30 minutes apart; D50).
    - a Claude Approvals check, if present, passes;
    - a UI PR updates its pages' guide text and images, or carries a specific `No guide change:` reason, and states the real-app and Storybook results ([UI PRs update the how-to guide](worker.md#ui-prs-update-the-how-to-guide)).;
    - the `test ratchet` step of `quality / lint` has run on the head (its result is in the lint job's summary), and the intent review judged its warnings ([Safety net](#safety-net));
+   - the PR's Reuse section has `Existing thing searched:` with real searches, and every new thing has either `Replaces: <path>` with that path deleted in the diff or a `Builds new because:` (a) or (b), and a consolidation skipped for a small gain is refused; a PR that adds a parallel thing is refused ([one thing per job](../../../rules/product-rules.md)), with a comment naming the existing thing;
+   - every reviewer's report carries a `Design system:` line and none says hand-rolled ([rule](../../../rules/product-rules.md));
    - an independent intent review passed on the current head ([Safety net](#safety-net));
+   - no `main-red` issue is open (`list_issues` with the label), unless this PR is the fix or the revert that issue asks for ([Safety net](#safety-net)): a red `main` is closed to every other merge, `HOLD` or not;
    - for a UI PR, `ux-reviewer` returned `pass` after the last code commit; a later docs-only commit does not carry an earlier pass, so run it again;
    - `narrator-walkthrough` and `qa-breaker` ran on the head being merged, not on an earlier build;
    - a change that raises CI cost or runtime has its figure (job-minutes or wall time per run, before and after) in a comment to the owner before the merge, not after.
@@ -262,6 +265,8 @@ When a phase is otherwise ready (`Depends` complete, no file collision) but bloc
   - names the exact states the PRD's Phase Details and Visual Spec section describe;
   - points it at `docs/design/design-system.md` and the real tokens/primitives, never a generic style;
   - names any existing mock or page the coordinator chose as precedent for tone and format ([References for a job](#references-for-a-job));
+  - tells it to search first and never mock up an alternative to an existing control ([one thing per job](../../../rules/product-rules.md)); the owner board lists no option that does;
+  - tells it to build the mock-up from design-system primitives and tokens, never a new look ([rule](../../../rules/product-rules.md));
   - says explicitly: **drafts only**, no product code for the gated phase, and the PRD's Visual Spec section is updated to list the new files as drafts pending the owner's approval — the session never marks its own work owner-approved;
   - tells it to open its own tracking issue and a normal PR, same as any worker, and never merge itself.
 - **Record it on the train issue** as its own lane entry. It counts toward `TARGET` like any running session, but is tracked separately from the phase queue until the owner approves it.

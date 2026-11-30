@@ -8,6 +8,7 @@ import type { Track } from '../../api/contracts/tracks';
 import type { VoiceTracksState } from '../../api/contracts/voiceTracks';
 import { VoicesCard } from './VoicesCard';
 import { useIsRecording } from '../../daw/useIsRecording';
+import { isolatedIfRtl } from '../../visibleText';
 
 vi.mock('../../daw/useIsRecording', () => ({ useIsRecording: vi.fn(() => false) }));
 
@@ -213,7 +214,7 @@ describe('the Voices card', () => {
   // #3828 findings 4 and 6: marking a voice can move keys the page does not show, so the press says where the keys stand, worked out from the keys before
   // and after (never from a name), and every press says something so a notice never outlives the row it described.
   describe('the notice a Voice switch gives', () => {
-    const iso = (name: string) => `\u2068${name}\u2069`;
+    const iso = isolatedIfRtl;
     const drawFolder = (names: string[], notVoiceGuids: string[] = [], layout: 'folders' | 'flat' = 'folders', narratorGuids: string[] = []) => {
       cleanup();
       const list = [track('c8', 'Ch 8', 0, true), ...names.map((name, at) => track(`t${at}`, name, 1)), track('c9', 'Chapter 9', 0)];
@@ -313,6 +314,20 @@ describe('the Voices card', () => {
     expect(queen.getAttribute('aria-checked')).toBe('false');
     await userEvent.setup().click(queen);
     expect(handlers.onNotAVoice).toHaveBeenCalledWith('queen', false, expect.any(String));
+  });
+
+  // #3828 finding 7: nothing at the control said what it does.
+  it('the Voice column, the Not a voice badge and the disabled edit button each say what they mean on hover', async () => {
+    draw({ layout: 'folders', narratorCharacter: '', narratorGuids: [], notVoiceGuids: ['queen'], tracks: [] });
+    const user = userEvent.setup();
+    await user.hover(within(screen.getByRole('table')).getByText('Not a voice'));
+    expect(await screen.findByText(/Turned off as a voice: no key, no character/)).toBeTruthy();
+    await user.unhover(within(screen.getByRole('table')).getByText('Not a voice'));
+    await user.hover(screen.getByRole('button', { name: 'Choose who the Queen track records' }));
+    expect(await screen.findByText('Not a voice: it records no character. Turn it back on to choose one.')).toBeTruthy();
+    await user.unhover(screen.getByRole('button', { name: 'Choose who the Queen track records' }));
+    await user.hover(within(screen.getByRole('table')).getByRole('button', { name: 'About the Voice column' }));
+    expect(await screen.findByText('Counts as a voice. Turn off for a track that is not one (a music bed).')).toBeTruthy();
   });
 
   it('a marked Narrator has no key 0', () => {

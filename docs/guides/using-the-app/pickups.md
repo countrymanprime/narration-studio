@@ -52,7 +52,7 @@ title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by cha
   still to do, and **Recorded** is green;
 - **Hear the original in context**, which plays the recording at this line with 3 seconds either side (press it again to
   stop; it is off, with the reason in its tooltip, for a line that has no place in the recording yet and for a chapter that is not linked to a track, or to a folder in a Voice folders project). With REAPER linked it plays through
-  REAPER; when REAPER cannot play now, the app plays the line's recording and a message says why. While REAPER is recording
+  REAPER; when REAPER cannot play now, the app plays the line's recording and a message says why; when nothing can play, the message offers **Retry**. While REAPER is recording
   nothing plays;
 - **Open in Booth at this line** (Enter on a selected line), **Show in REAPER** (**Show in Audacity** with Audacity: the same button as on Editing, Proof and Production), which selects the note the line came from in your DAW and puts the edit cursor on its spot, **Mark recorded** (or **Mark open again**) and, set apart after a
   rule, **Remove from pickups**. With the built-in recorder there is no DAW, so **Show in** is not drawn. Otherwise it is off, with its reason in the hint, while the DAW cannot move to a place or when the line did not come from a note (a line you added by hand has no recording to show).
@@ -112,10 +112,10 @@ while it cannot read, and whenever you return to the window.
 **Check recordings** opens the recording check on the chapters whose check is not current, so their gaps can join the
 list. It is off when the DAW is not reachable. An off button stays in the Tab order: focus it and the reason appears, and
 a screen reader reads it as the button's description. **Add a pickup by hand** asks for the time in the
-recording (`05:12.0`, or `5:12`; seconds run 00 to 59) and the line to re-record (one line, up to 500 characters), and
+recording (`00:05:12`, or `5:12`; seconds run 00 to 59; a time typed with tenths or milliseconds, `5:12.5` or a position pasted from Proof, is kept to the nearest second, `00:05:13`; the longest is `99:59:59`) and the line to re-record (one line, up to 500 characters), and
 adds it to the chapter in view (with every chapter shown, a **Chapter** list under the title starts on the last chapter you
-stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. The time box shows the shape, `mm:ss.s`, in
-grey until you type, and `5:12` becomes `05:12.0` when you leave the box. A line over 500 characters is refused under its box. A time or line the app cannot use is said once, under its box, which is marked as wrong until you change
+stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. The time box shows the shape, `hh:mm:ss`, in
+grey until you type, and `5:12` becomes `00:05:12` when you leave the box. A line over 500 characters is refused under its box. A time or line the app cannot use is said once, under its box, which is marked as wrong until you change
 it; the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
 
 ![Pickups - Add a pickup by hand: the time in the recording and the line to re-record](../../images/ui/pickups-add.webp)

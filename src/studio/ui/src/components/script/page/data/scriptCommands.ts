@@ -17,6 +17,8 @@ import { chapterName, type ChapterNameInput } from '../../../../chapterName';
 import type { Command, Journal, Result } from '../../../../studio/journal/createJournal';
 import { attributeCueCommand } from '../../../../studio/commands/attributeCue';
 import type { ScriptData, ScriptList } from './scriptData';
+import { clamp } from '../../../../clamp';
+import { isolatedIfRtl } from '../../../../visibleText';
 
 export type ScriptCommandEnv = {
   journal: Pick<Journal, 'act'>;
@@ -244,7 +246,7 @@ export async function setPrep(env: ScriptCommandEnv, chapter: ChapterNameInput &
 /** Steps a chapter's prep state along none, progress, prepped, stopping at either end; a step that changes nothing journals nothing. */
 export async function stepPrep(env: ScriptCommandEnv, chapter: ChapterNameInput & { id: string }, delta: number): Promise<Result<Done<PrepState>>> {
   const current = await prepOf(env, chapter.id);
-  const next = PREP_ORDER[Math.max(0, Math.min(PREP_ORDER.length - 1, PREP_ORDER.indexOf(current) + delta))] ?? current;
+  const next = PREP_ORDER[clamp(PREP_ORDER.indexOf(current) + delta, 0, PREP_ORDER.length - 1)] ?? current;
   return next === current ? { ok: true, value: { value: current, entryId: null } } : setPrep(env, chapter, next);
 }
 
@@ -292,7 +294,7 @@ export async function createEntryFrom(env: ScriptCommandEnv, category: string, t
   const found = entries.find((entry) => entry.canonical_name.toLowerCase() === low || entry.aliases.some((alias) => alias.text.toLowerCase() === low));
   if (found) return { ok: true, value: { value: found.id, entryId: null, created: false } };
   const result = await journalled<string>(env, ['entries'], {
-    label: `Added “${name}” to the Story Bible`,
+    label: `Added “${isolatedIfRtl(name)}” to the Story Bible`,
     touches: ['storyBible/entities'],
     run: () => attempt(() => env.storyBible.guideCreate(name, category, [])),
     undo: (id) => attempt(() => env.storyBible.guideDelete(id)),

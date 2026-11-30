@@ -65,6 +65,23 @@ async function toRecordReady(page: Page): Promise<void> {
   await expect(record(page)).toBeEnabled();
 }
 
+/** One toast shows at a time and the rest wait behind it (#4063): dismiss what shows until the message asked for takes the slot, as a narrator would. */
+async function toastShows(page: Page, text: RegExp): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const hit = await page.getByText(text).first().isVisible();
+        if (!hit) {
+          const dismiss = page.locator('[data-toast-region] [data-tone]:not([hidden]) [aria-label="Dismiss message"]');
+          if ((await dismiss.count()) > 0) await dismiss.first().click();
+        }
+        return hit;
+      },
+      { message: `the message ${text} shows`, timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 test.describe('Booth with a moving mock DAW', () => {
   // A linked project holds the dialog back for the connect grace (20 s, RecordSetup); the mark opens it at once, but the default 30 s budget is
   // still a coin flip on a loaded runner once a DAW has to start and answer.
@@ -166,7 +183,7 @@ test.describe('Booth with a moving mock DAW', () => {
     // A DAW that stopped answering has no take any more: the Booth says so instead of keeping a REC pill it cannot vouch for,
     // and Record is off with the way forward.
     // It did not say the take ended: it went quiet, and the Booth says it cannot tell.
-    await expect(page.getByText(/REAPER stopped answering, so the Booth can't tell whether the take is still running/).first()).toBeVisible();
+    await toastShows(page, /REAPER stopped answering, so the Booth can't tell if the take still runs/);
     await expect(page.getByText(/The take ended there/)).toHaveCount(0);
     await expect(stop(page)).toHaveCount(0);
     await expect(record(page)).toBeDisabled();
@@ -257,7 +274,9 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(record(page)).toBeEnabled();
   });
 
-  test('the DAW opens another project while Record is ready and no event says so: focus, Check again and the timer find it', async ({ page }) => {
+  test('the DAW opens another project while Record is ready: focus and Check again find it too, and the notice clears by itself once it is the linked one again', async ({
+    page,
+  }) => {
     await toRecordReady(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -272,6 +291,25 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(differentNotice(page)).toBeVisible();
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('linked'));
     await expect(notice(page)).toHaveCount(0, { timeout: 12_000 });
+  });
+
+  // #3880 slice 2: the host tells the page that another project was opened (daw_tracks_changed), so the idle Booth no longer waits for a timer.
+  test('another project opened while Record is ready and idle is refused within seconds, with no focus and no press', async ({ page }) => {
+    await toRecordReady(page);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
+    await expect(differentNotice(page)).toBeVisible({ timeout: 4000 });
+    await expect(record(page)).toBeDisabled();
+  });
+
+  test('another project opened during a take that then ends in the DAW is refused within seconds of the end', async ({ page }) => {
+    await toRecordReady(page);
+    await record(page).click();
+    await expect(stop(page)).toBeVisible();
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.openProject('other'));
+    await pastStartGuard(page);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.endTakeInDaw(1));
+    await expect(differentNotice(page)).toBeVisible({ timeout: 8000 });
+    await expect(record(page)).toBeDisabled();
   });
 
   test('another project opened mid-take: the take goes on and the footer says what changed', async ({ page }) => {
@@ -298,7 +336,7 @@ test.describe('Booth with a moving mock DAW', () => {
     // Close the dialog: what is under test is the mark and the messages that rise above it.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    // The notice is above the toasts: neither covers the other, and the notice is topmost at its own points. Measured as soon as the
+    // The notice is above the toasts' strip: neither covers the other, and the notice is topmost at its own points. Measured as soon as the
     // dialog is gone (while it is open the toasts sit at the window's top), because an information toast leaves after TOAST_INFO_MS
     // and a slow runner spent longer than that on the Space round trip below.
     const box = await notice(page).boundingBox();
@@ -308,7 +346,7 @@ test.describe('Booth with a moving mock DAW', () => {
       .first()
       .boundingBox();
     expect(box && toast).toBeTruthy();
-    expect(toast!.y + toast!.height, 'the toast sits above the notice').toBeLessThanOrEqual(box!.y + 1);
+    expect(toast!.y, 'the toast stands under the notice, in the strip the shell keeps for it (#4063)').toBeGreaterThanOrEqual(box!.y + box!.height - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();
@@ -361,7 +399,7 @@ test.describe('Booth with a moving mock DAW', () => {
     // The DAW's next heartbeat reports the take running (HEARTBEAT_MS); REAPER goes quiet during the take, not before it was heard.
     await page.waitForTimeout(600);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.restart(3000));
-    await expect(page.getByText(/answers again\. This window ended its take when REAPER went quiet/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/answers again\. This window ended the take when it went quiet/).first()).toBeVisible({ timeout: 20_000 });
   });
 
   test('a take that ended without Stop is not still announced once the next take runs', async ({ page }) => {
@@ -369,7 +407,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await record(page).click();
     await expect(stop(page)).toBeVisible();
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
-    await expect(page.getByText(/stopped recording\. The take ended there/).first()).toBeVisible();
+    await toastShows(page, /stopped recording\. The take ended there/);
     await expect(record(page)).toBeEnabled();
     await record(page).click();
     await expect(stop(page)).toBeVisible();

@@ -1,5 +1,5 @@
 // The helpers the page drivers (drivers/<page>.ts) share: navigation, waits and the steps more than one state takes.
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { pinTheDay } from '../lib/pinnedDay';
 
@@ -250,6 +250,32 @@ export async function scrollToTop(page: Page, region: Locator): Promise<void> {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 }
 
+// scrollToTop for a panel the page lays out while it is being scrolled to (the rest of the measured page - the consistency card,
+// the package aside - draws after the rule list does): a scroll taken before that has settled is clamped and can leave the page where
+// `measured` left it, a capture identical to `measured`'s (CI, #3930). Scrolls again until the page has moved and the panel is at
+// the top of its scroller; it fails with what it saw, not with an identical capture.
+export async function scrollToTopHeld(page: Page, panel: Locator): Promise<void> {
+  const where = () =>
+    panel.evaluate((element) => {
+      let scroller: HTMLElement | null = element.parentElement;
+      while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight))
+        scroller = scroller.parentElement;
+      if (!scroller) return { moved: false, atTop: false, canMove: false };
+      const gap = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      return { moved: scroller.scrollTop > 0, atTop: gap <= 4, canMove: true };
+    });
+  await expect
+    .poll(
+      async () => {
+        await scrollToTop(page, panel);
+        const seen = await where();
+        return seen.canMove && seen.moved && seen.atTop;
+      },
+      { message: 'the rule list scrolled to the top of the page, and the page moved off where `measured` leaves it', timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
 // Picks the mock's five files (opening/closing credits, two chapters, a retail sample) with the Master to spec card's own
 // "Choose files to master…" (#2931; the -many and -long approval drivers use the header's icon), and assigns the three
 // non-chapter roles the mock picker cannot infer on its own.
@@ -309,15 +335,16 @@ export async function productionLoaded(page: Page): Promise<void> {
 
 // A chapter's row in the Production pipeline. A prefix match on the Chapter cell ("Chapter 1" and "Chapter 1 — Down the Rabbit-Hole"),
 // with a word boundary so "Chapter 1" never matches "Chapter 10".
-function boardRow(page: Page, chapter: string): Locator {
+// A string names an English chapter ("Chapter 4", ended by a `\b` word boundary); a RegExp is used as given, for a title that has no ASCII word boundary (an Arabic one).
+function boardRow(page: Page, chapter: string | RegExp): Locator {
   return page
     .getByRole('table', { name: 'Chapter pipeline' })
     .getByRole('row')
-    .filter({ has: page.getByRole('cell', { name: new RegExp(`^${chapter}\\b`) }) });
+    .filter({ has: page.getByRole('cell', { name: typeof chapter === 'string' ? new RegExp(`^${chapter}\\b`) : chapter }) });
 }
 
 // Opens a pipeline row's menu (the mock's row menu, useChapterTools) and picks one of its items: a right click on the row's Chapter cell.
-async function rowMenu(page: Page, chapter: string, item: string): Promise<void> {
+export async function rowMenu(page: Page, chapter: string | RegExp, item: string): Promise<void> {
   await boardRow(page, chapter).getByRole('cell').first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: item }).click();
 }
@@ -398,7 +425,7 @@ async function openStageSuggestions(page: Page, seed: 'mixed' | 'error') {
 }
 
 // A chapter's stage slide-over on the `mixed` seed. Returns the slide-over.
-export async function openStageEvidence(page: Page, chapter: string) {
+export async function openStageEvidence(page: Page, chapter: string | RegExp) {
   await openStageSuggestions(page, 'mixed');
   // The readiness chip on the chapter's current-stage cell opens the readiness slide-over (SN-P8; the old stage slide-over is gone).
   await boardRow(page, chapter)

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { clickCase, contextMenuCase, hoverCase, type OverlayCase } from '../helpers/overlayGuardFor';
+import { raiseToast } from '../helpers/raiseToast';
 
 // The overlays every page with the sidebar has, because the shell draws them (components/layout/AppShell.tsx). Two lists, because
 // they differ in what decides where they are drawn:
@@ -19,6 +20,17 @@ const atLeastMd = ({ width }: { width: number }) => width >= 860;
 
 export const shellPageCases: OverlayCase[] = [
   contextMenuCase('context menu on the page'),
+  {
+    // The error toast with Retry (the mock build's `window.__raiseToast`): the guard's topmost and on-screen rules hold for it on every page, at every
+    // window and over scrolled content; `tests/visual/toast-covers-no-button.spec.ts` holds the other side, that it covers no button of the page (#4063).
+    name: 'error toast with Retry',
+    kind: 'popover',
+    root: (page) => page.locator('[data-toast-region] [data-tone="error"]').last(),
+    open: async (page) => {
+      await raiseToast(page, "This chapter's audio couldn't be played. Check that its source files are still where the project expects them.");
+      await page.locator('[data-toast-region] [data-tone="error"]').last().waitFor();
+    },
+  },
   {
     name: 'navigation rail opened over the page',
     kind: 'rail',

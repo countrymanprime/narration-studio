@@ -16,11 +16,13 @@ import { useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton'
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
 import { NeedManuscript } from '../layout/NeedManuscript';
 import { reviewFinding } from '../../studio/commands/reviewFinding';
-import { ALL_SCOPE, clock, inScope, reasonSentence, type ChapterRef } from './list/pickupRows';
+import { ALL_SCOPE, pickupTime, inScope, type ChapterRef } from './list/pickupRows';
+import { reasonSentence } from '../../api/errorMessage';
 import { PickupWhere } from './list/PickupWhere';
 import { announcePickupListChanged } from './pickupListChanged';
 import { pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
-import { usePlayOriginal } from './list/usePlayOriginal';
+import { ORIGINAL_TOPIC, usePlayOriginal } from './list/usePlayOriginal';
+import { retryAction } from '../primitives/Toast';
 import { PickupsTable, type PickupsRead, type RemoveUndo } from './list/PickupsTable';
 import { addMarkers as addMarkersFor, useMarkersGate } from '../engine/AddMarkers';
 import { SessionPanel } from './list/SessionPanel';
@@ -28,6 +30,7 @@ import { PAGE_COLUMN_CLASS } from '../primitives/pageColumn';
 import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
+import { useReadChapters } from '../../studio/useChapters';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
 /** How often a list that could not be read is tried again. */
@@ -60,14 +63,15 @@ export function PickupsPage({
 }) {
   const pickupsApi = usePort('pickups');
   const manuscriptApi = usePort('manuscript');
+  const readChapters = useReadChapters();
   const findingsApi = usePort('findings');
   const journal = useJournal();
   const measurements = usePort('measurements');
   const daw = usePort('daw');
   const overlay = useOverlay();
   const original = usePlayOriginal(
-    (sentence) => overlay.toast(sentence, { tone: 'error' }),
-    (sentence) => overlay.toast(sentence),
+    (sentence, retry) => overlay.toast(sentence, { tone: 'error', ...(retry ? { action: retryAction(retry), topic: ORIGINAL_TOPIC } : {}) }),
+    (sentence) => overlay.toast(sentence, { topic: ORIGINAL_TOPIC }),
   );
   // The jump menu's Check recordings is off for the same reason the button is (#2833).
   const checkReason = useCheckRecordingsGate();
@@ -103,7 +107,7 @@ export function PickupsPage({
   const load = useCallback(async () => {
     const mine = ++started.current;
     try {
-      const [all, answer] = await Promise.all([manuscriptApi.manuscriptChapters(), pickupsApi.pickupsList()]);
+      const [all, answer] = await Promise.all([readChapters(), pickupsApi.pickupsList()]);
       if (!alive.current || mine < shown.current) return;
       shown.current = mine;
       showing.current = true;
@@ -120,7 +124,7 @@ export function PickupsPage({
       const message = reasonSentence(error);
       setRead((before) => (showing.current && before.kind === 'ready' ? { ...before, trouble: message } : { kind: 'failed', message }));
     }
-  }, [manuscriptApi, pickupsApi]);
+  }, [readChapters, pickupsApi]);
 
   useEffect(() => {
     if (!hasManuscript) return;
@@ -206,7 +210,7 @@ export function PickupsPage({
     const failed = (error: unknown) => ({ ok: false as const, refusal: { code: 'host_refused', reason: reasonSentence(error) } });
     // A line added by hand is a journal entry, so Ctrl+Z and History put it back as the toast's Undo does.
     const done = await journal.act<null>({
-      label: `Removed ${clock(time)} from pickups`,
+      label: `Removed ${pickupTime(time)} from pickups`,
       touches: ['pickups'],
       run: async () => {
         try {
@@ -252,7 +256,7 @@ export function PickupsPage({
       before,
       { id, evidenceVersion: before.evidence_version ?? '', status: 'dismissed', note: before.review.note ?? '' },
       {
-        label: `Fine, not a pickup at ${clock(pickup.time)}`,
+        label: `Fine, not a pickup at ${pickupTime(pickup.time)}`,
         touches: ['pickups'],
         describe: reasonSentence,
         afterUndo: () => changing(pickupsApi.pickupsList()),

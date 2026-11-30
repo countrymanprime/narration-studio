@@ -68,7 +68,8 @@ export const editingStates: StateEntry[] = [
   {
     page: 'editing',
     state: 'output-no-outputs',
-    description: 'Editing, the Output popover on a computer that names no outputs - the device choice is off with its reason and Check again',
+    description:
+      'Editing, the Output popover on a computer whose audio system will not list its outputs - only the system default, with Check again (it says why in a toast when pressed)',
     ...POPUP_ANCHORED_AT_FIRST_WIDTH,
   },
   {
@@ -220,12 +221,6 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'drawer-cleanup-levels',
     description: 'Editing, the drawer on Clean up scrolled to Match levels… under the findings, the action the editing check panel has too (#2827)',
-    sameAs: {
-      of: 'editing/drawer-cleanup',
-      reason:
-        'At the tablet width the drawer is tall enough to show the whole Clean up tab, Match levels… included, so there is nothing to scroll to and the picture is the one the unscrolled state draws.',
-      viewports: ['tablet'],
-    },
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

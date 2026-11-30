@@ -246,6 +246,29 @@ describe('Recording & DAW: Record with', () => {
     await waitFor(() => expect(row('daw.reaperPath')).toBeTruthy());
   });
 
+  it('keeps text typed in the Audacity backups row while the page reads which tool the project records with (the section is not rebuilt)', async () => {
+    const initial = {
+      dawChoice: { chosen: 'Audacity' as const },
+      daw: { daw: 'Audacity' as const, connected: true },
+      audacityLink: { module: 'on' as const, running: true, pipe: 'silent' as const },
+    };
+    const base = createMockApi({}, initial);
+    // The tool read answers late, as it does on a slow machine: the row is already drawn from the launch tool when it arrives.
+    const late = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return base.dawChoice();
+    };
+    const api = createMockApi({ dawChoice: late }, initial);
+    await renderPage({ api, category: 'Recording & DAW' });
+    const days = await screen.findByRole('textbox', { name: 'Keep backups for (days)' });
+    fireEvent.change(days, { target: { value: 'abc' } });
+    // Long enough for the tool read and the capability report to settle: a section rebuilt by either would be a new box with the old text gone.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(days.isConnected).toBe(true);
+    expect((screen.getByRole('textbox', { name: 'Keep backups for (days)' }) as HTMLInputElement).value).toBe('abc');
+    expect(registry.heldNow().map((held) => held.label)).toEqual(['a backups value that is not a number']);
+  });
+
   it('shows no launcher steps and no bridge line while the bridge is fine; the "?" on Record with says nothing needs setting up', async () => {
     const launcher = `C:\\Apps\\${brand.name}\\launcher.lua`;
     const base = await createMockApi().bootstrap();
@@ -672,6 +695,24 @@ describe('Delivery', () => {
     fireEvent.change(box, { target: { value: (custom as HTMLOptionElement).value } });
     await waitFor(() => expect(select).toHaveBeenCalledWith('global', expect.any(String), ''));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^The Global default is now /)));
+  });
+
+  // A profile named in Arabic and Latin: the toast draws it left to right, as the select's option and the list row do, so the Global default toast has the isolate the Duplicate, Saved and Deleted toasts have (#4129).
+  it('names a custom profile with an Arabic and Latin name left to right in the Global default toast', async () => {
+    const arabic = '\u0645\u0644\u0641 ACX \u0662 (September 2026)';
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const real = api.deliveryProfiles.bind(api);
+    vi.spyOn(api, 'deliveryProfiles').mockImplementation(async () => {
+      const state = await real();
+      return { ...state, profiles: state.profiles.map((profile) => (profile.builtIn ? profile : { ...profile, name: arabic })) };
+    });
+    const { notify } = await renderPage({ api, category: 'Delivery' });
+    const box = await within(row('delivery.default')).findByRole('combobox', { name: 'Default profile for new projects' });
+    const custom = within(box)
+      .getAllByRole('option')
+      .find((option) => option.textContent?.includes(arabic))!;
+    fireEvent.change(box, { target: { value: (custom as HTMLOptionElement).value } });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^The Global default is now \u2066[^\u2069]*\u2069\.$/)));
   });
 
   it('lists the custom profiles and duplicates, edits and deletes one', async () => {

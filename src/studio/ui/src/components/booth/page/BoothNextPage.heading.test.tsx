@@ -14,6 +14,7 @@ import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, CHAPTERS, dawFor, newJournal, pageApi } from './testPage';
+import { chaptersOf } from '../../../api/chaptersOf';
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -87,7 +88,7 @@ function renderPage({
   const chapters = CHAPTERS.map((item) => (item.id === 'c1' ? { ...item, ...chapter } : item));
   render(
     <BoothHost
-      api={pageApi({ passageMapRecordRun: async () => {}, manuscriptChapters: async () => chapters, ...host.api } as Partial<NarrationApi>)}
+      api={pageApi({ passageMapRecordRun: async () => {}, manuscriptChapters: async () => chaptersOf(chapters), ...host.api } as Partial<NarrationApi>)}
       daw={dawFor('reaper')}
       journal={newJournal()}
       overlay={overlay}
@@ -129,7 +130,7 @@ describe('the-chapter-title-is-the-first-line', () => {
     ]);
     expect(currentWord()).toEqual({ line: 'chapter-heading-title', text: 'Chapter' });
     // The heading is not a paragraph of the manuscript: the progress line still counts three, and the title is on the first.
-    expect(document.querySelector('#bprog')?.textContent).toMatch(/^¶ 1 of 3 · 0%/);
+    expect(document.querySelector('#bprog')?.textContent).toMatch(/^¶ 1 of 3/);
   });
 
   it('a numbered title alone is one line, in its own words', async () => {

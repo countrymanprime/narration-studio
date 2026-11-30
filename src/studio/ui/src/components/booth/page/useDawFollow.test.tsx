@@ -9,7 +9,7 @@ import { createDawMock } from '../../../api/dawMock';
 import { createMockApi } from '../../../api/mockApi';
 import type { NarrationApi } from '../../../types';
 import { useFollowChapterInDaw } from '../../../hooks/useDawGoesToChapter';
-import { forgetBoothMonitorAsked, useArmBoothOnOpen, useFollowDawOnOpen, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
+import { forgetBoothMonitorAsked, useArmBoothOnOpen, useFollowDawOnOpen, useLatchOnce, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 
 afterEach(() => {
@@ -27,82 +27,124 @@ function wrapperFor(overrides: Partial<NarrationApi>) {
   return ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
 }
 
+describe('useLatchOnce', () => {
+  it('stays true once the narrator acted, however the take goes on', () => {
+    const latch = { current: false };
+    const view = renderHook(({ acted }) => useLatchOnce(latch, acted), { initialProps: { acted: false } });
+    expect(latch.current).toBe(false);
+    view.rerender({ acted: true });
+    expect(latch.current).toBe(true);
+    view.rerender({ acted: false });
+    expect(latch.current).toBe(true);
+  });
+});
+
 describe('useFollowDawOnOpen', () => {
   const chapterIds = ['c-1', 'c-2'];
 
-  it('opens on the chapter whose track the narrator is on', async () => {
+  it('opens on the chapter whose track the narrator is on, and holds the page until it has answered', async () => {
     const onChapter = vi.fn();
     const dawPlace = vi.fn(async () => answer({ chapterId: 'c-2', selected: 1, cursor: 30 }));
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    expect(view.result.current).toBe(true);
     await waitFor(() => expect(onChapter).toHaveBeenCalledExactlyOnceWith('c-2'));
     expect(dawPlace).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ['no track selected', answer()],
+    ['several tracks selected', answer({ selected: 3 })],
     ['a track no chapter is linked to', answer({ selected: 1 })],
     ['a chapter the manuscript does not have', answer({ chapterId: 'c-9', selected: 1 })],
-  ])('leaves the Booth where it opens for %s, and asks only once', async (_name, place) => {
+    ['a refusal (no DAW linked, REAPER not answering)', refusal],
+  ])('leaves the Booth where it opens for %s, releases the hold, and asks only once', async (_name, place) => {
     const onChapter = vi.fn();
     const dawPlace = vi.fn(async () => place);
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    await waitFor(() => expect(dawPlace).toHaveBeenCalledTimes(1));
-    await act(async () => {});
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    await waitFor(() => expect(view.result.current).toBe(false));
     expect(onChapter).not.toHaveBeenCalled();
     expect(dawPlace).toHaveBeenCalledTimes(1);
   });
 
-  it('asks nothing while the address or the narrator has chosen a chapter, or the chapters are not read', async () => {
-    const dawPlace = vi.fn(async () => answer({ chapterId: 'c-2' }));
-    const onChapter = vi.fn();
-    renderHook(() => useFollowDawOnOpen({ enabled: false, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds: undefined, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds: [], onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    await act(async () => {});
-    expect(dawPlace).not.toHaveBeenCalled();
-  });
-
-  it('asks again while the DAW has not answered, then follows it once it does', async () => {
-    vi.useFakeTimers();
-    const onChapter = vi.fn();
-    let calls = 0;
-    const dawPlace = vi.fn(async () => (++calls < 3 ? refusal : answer({ chapterId: 'c-1', selected: 1 })));
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    await act(async () => {});
-    expect(onChapter).not.toHaveBeenCalled();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
-    expect(onChapter).toHaveBeenCalledExactlyOnceWith('c-1');
-    expect(dawPlace).toHaveBeenCalledTimes(3);
-  });
-
-  it('gives up silently when the DAW never answers, and treats a failed read as no answer', async () => {
-    vi.useFakeTimers();
+  it('a read that fails releases the hold at once', async () => {
     const onChapter = vi.fn();
     const dawPlace = vi.fn(async () => {
       throw new Error('boom');
     });
-    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
-    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    await waitFor(() => expect(view.result.current).toBe(false));
     expect(onChapter).not.toHaveBeenCalled();
-    const calls = dawPlace.mock.calls.length;
-    expect(calls).toBeGreaterThan(1);
-    expect(calls).toBeLessThanOrEqual(12);
   });
 
-  it('stops asking once the narrator or the address chooses a chapter', async () => {
-    vi.useFakeTimers();
-    const dawPlace = vi.fn(async () => refusal);
+  it('asks nothing while the address or the narrator has chosen a chapter, or the chapters are not read, and holds nothing', async () => {
+    const dawPlace = vi.fn(async () => answer({ chapterId: 'c-2' }));
     const onChapter = vi.fn();
-    const { rerender } = renderHook(({ enabled }) => useFollowDawOnOpen({ enabled, chapterIds, onChapter }), {
-      initialProps: { enabled: true },
-      wrapper: wrapperFor({ dawPlace }),
-    });
+    const off = renderHook(() => useFollowDawOnOpen({ enabled: false, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds: undefined, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds: [], onChapter }), { wrapper: wrapperFor({ dawPlace }) });
     await act(async () => {});
-    rerender({ enabled: false });
-    const before = dawPlace.mock.calls.length;
-    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
-    expect(dawPlace).toHaveBeenCalledTimes(before);
+    expect(dawPlace).not.toHaveBeenCalled();
+    expect(off.result.current).toBe(false);
+  });
+
+  it('an answer that arrives while a take is starting or running releases the hold without moving the Booth', async () => {
+    const onChapter = vi.fn();
+    const dawPlace = vi.fn(async () => answer({ chapterId: 'c-2', selected: 1 }));
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter, busy: () => true }), { wrapper: wrapperFor({ dawPlace }) });
+    await waitFor(() => expect(view.result.current).toBe(false));
+    expect(onChapter).not.toHaveBeenCalled();
+  });
+
+  it("an answer at the host's own 3 s limit is followed, and the hold lasts until it", async () => {
+    vi.useFakeTimers();
+    const onChapter = vi.fn();
+    const dawPlace = vi.fn(() => new Promise<DawPlace>((resolve) => setTimeout(() => resolve(answer({ chapterId: 'c-2', selected: 1 })), 3000)));
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2900)));
+    expect(view.result.current).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    expect(onChapter).toHaveBeenCalledExactlyOnceWith('c-2');
+  });
+
+  it('a DAW that does not answer within the cap releases the hold, and its late answer moves nothing and nothing is asked again', async () => {
+    vi.useFakeTimers();
+    const onChapter = vi.fn();
+    let release: (place: DawPlace) => void = () => {};
+    const dawPlace = vi.fn(() => new Promise<DawPlace>((resolve) => (release = resolve)));
+    const view = renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3400)));
+    expect(view.result.current).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    expect(view.result.current).toBe(false);
+    await act(async () => release(answer({ chapterId: 'c-2', selected: 1 })));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(onChapter).not.toHaveBeenCalled();
+    expect(dawPlace).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused ask is not repeated: nothing a DAW says later moves the Booth', async () => {
+    vi.useFakeTimers();
+    const onChapter = vi.fn();
+    const dawPlace = vi.fn(async () => refusal);
+    renderHook(() => useFollowDawOnOpen({ enabled: true, chapterIds, onChapter }), { wrapper: wrapperFor({ dawPlace }) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(dawPlace).toHaveBeenCalledTimes(1);
+    expect(onChapter).not.toHaveBeenCalled();
+  });
+
+  it('turning the follow off and on again after its answer asks nothing more', async () => {
+    const onChapter = vi.fn();
+    const dawPlace = vi.fn(async () => answer());
+    const view = renderHook(({ enabled }) => useFollowDawOnOpen({ enabled, chapterIds, onChapter }), {
+      wrapper: wrapperFor({ dawPlace }),
+      initialProps: { enabled: true },
+    });
+    await waitFor(() => expect(view.result.current).toBe(false));
+    view.rerender({ enabled: false });
+    view.rerender({ enabled: true });
+    await act(async () => {});
+    expect(dawPlace).toHaveBeenCalledTimes(1);
+    expect(view.result.current).toBe(false);
   });
 });
 

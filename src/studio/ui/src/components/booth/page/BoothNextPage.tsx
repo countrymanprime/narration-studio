@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -51,13 +52,12 @@ import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
-import { heldInDawSentence, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
+import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
+import { heldInDawSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useDawChoice } from '../record/useDawChoice';
-import { ResumeOfferLine } from '../resume/ResumeOffer';
-import { offerAwayFrom, saveNote } from '../resume/resumeOfferModel';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
@@ -75,7 +75,7 @@ import { CreditsWarning } from './CreditsWarning';
 import { bodyParagraphIndex, creditsParagraphs, entityAtWord, headingParagraphs, readingParagraphsOf } from './readingSource';
 import { useMoveTarget } from './useMoveTarget';
 import { useFollowChapterInDaw } from '../../../hooks/useDawGoesToChapter';
-import { useArmBoothOnOpen, useFollowDawOnOpen, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
+import { useArmBoothOnOpen, useFollowDawOnOpen, useLatchOnce, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
 import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
@@ -83,6 +83,7 @@ import { useBoothData, type BoothSource } from './useBoothData';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
+import { openingChapter } from '../openingChapter';
 import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
 import { useChapterResume } from './useChapterResume';
@@ -148,6 +149,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const overlay = useOverlay();
   // Whether the DAW records a take the app did not start, set where the control is known: the leave sends the DAW nothing then.
   const dawHoldsTake = useRef(false);
+  // Set by the session once the app's take has started or run, and kept for this visit to the Booth: the narrator has acted here, so a late answer from the DAW (even after the take) does not choose their chapter.
+  const takeBusy = useRef(false);
   useReleaseBoothMonitorOnLeave(
     (sentence) => sayDawArming(overlay, sentence),
     () => dawHoldsTake.current,
@@ -162,14 +165,17 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const [pickAt, setPickAt] = useState<string | null>(null);
   // What the page shows; it follows the address unless a take runs, when the session asks first (`BoothSession`).
   const [shown, setShown] = useState(asked);
-  const data = useBoothData(shown);
+  // True from the first commit of a session: until then the page reads what the address says, so a chapter chosen at open (the kept one, the DAW's) is the first one
+  // read, never the first chapter of the book drawn for a moment before `shown` catches up with the address.
+  const sessionUp = useRef(false);
+  // The chapter the narrator left the Booth on (browser storage, so it survives an app restart). Read once, when the Booth opens.
+  const [kept] = useState<LastPlace | null>(() => (projectFolder ? loadLastPlace(projectFolder) : null));
+  const data = useBoothData(sessionUp.current ? shown : asked, kept);
   // The Booth opens on the chapter the DAW is on when the address names none, and moves the DAW to the chapter the address names.
   const openedByAddress = useRef(asked !== null);
   // The chapters the Booth opened on by itself (the one it opened on with no address, the one it followed the DAW to): the DAW is already there, so
   // it is not moved. A chapter the narrator goes to is moved to (BoothSession is keyed by the chapter), and one left stops being exempt, so going
   // back to it moves the DAW.
-  // The chapter the narrator left the Booth on (browser storage, so it survives an app restart). Read once, when the Booth opens.
-  const [kept] = useState<LastPlace | null>(() => (projectFolder ? loadLastPlace(projectFolder) : null));
   const selfOpened = useRef(new Set<string>());
   const firstChapter = useRef(false);
   const shownChapter = data.source?.chapter.id ?? '';
@@ -193,8 +199,10 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const [returning, setReturning] = useState<LastPlace | null>(null);
   // A reload (or a link naming the chapter with no line) keeps the chapter in the address: the place kept for that chapter is still where it opens.
   const [reloaded, setReloaded] = useState<LastPlace | null>(() => (asked && !asked.from && kept?.chapterId === asked.chapter ? kept : null));
-  // Known once the chapters are read: the kept place, when its chapter is still in the book. Until then the Booth cannot say, and holds its save.
-  const planned = asked === null && kept && chapterIds?.includes(kept.chapterId) ? kept : null;
+  // The one order for the chapter to open on (`openingChapter`, the Companion's too): a running session, then the kept place, then the DAW's chapter, then the
+  // last read. Known once the chapters are read; until then the Booth cannot say, and holds its save.
+  const opening = openingChapter({ asked: asked?.chapter ?? null, host: data.host, kept, chapters: data.chapters, lastRead: data.lastRead, daw: 'unasked' });
+  const planned = asked === null && opening !== 'ask-daw' && opening.by === 'kept' ? kept : null;
   const undecided = asked === null && kept !== null && chapterIds === undefined;
   useEffect(() => {
     if (!planned) return;
@@ -202,10 +210,11 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     setParams(new URLSearchParams(boothQuery({ chapter: planned.chapterId }, pickupIds).slice(1)), { replace: true });
   }, [planned, pickupIds, setParams]);
   const goingBackTo = returning ?? reloaded ?? planned ?? (undecided ? kept : null);
-  useFollowDawOnOpen({
-    // A kept place wins over the DAW's chapter: the DAW is not asked where it is, it is taken to the kept chapter.
-    enabled: asked === null && planned === null,
+  const followingDaw = useFollowDawOnOpen({
+    // Asked only when the order reaches the DAW: a running session or a kept place before it means the DAW is not asked where it is.
+    enabled: opening === 'ask-daw',
     chapterIds,
+    busy: () => takeBusy.current,
     onChapter: (chapterId) => {
       selfOpened.current.add(chapterId);
       setParams(new URLSearchParams(boothQuery({ chapter: chapterId }, pickupIds).slice(1)), { replace: true });
@@ -214,8 +223,12 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   // With nothing to read there is no session, so no take to protect: the page follows the address (the panel's way back changes it).
   const nothingToRead = !data.source;
   useEffect(() => {
-    if (nothingToRead) setShown(asked);
+    if (nothingToRead || !sessionUp.current) setShown(asked);
   }, [nothingToRead, asked]);
+  const holding = followingDaw || (asked === null && planned !== null);
+  useEffect(() => {
+    if (data.source && !holding) sessionUp.current = true;
+  }, [data.source, holding]);
   const measurements = usePort('measurements');
   // A chapter is changed in the address (replacing it, so Back leaves the Booth rather than stepping through chapters).
   const choose = useCallback(
@@ -240,6 +253,13 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
       <BoothMessage title="This manuscript has no chapters to read">
         The Booth reads narration chapters. Import a manuscript with at least one narration chapter first.
       </BoothMessage>
+    );
+  // Nothing asked, nothing kept and the DAW's first answer not in: no chapter is drawn yet, so the narrator never sees one the Booth then leaves.
+  if (holding)
+    return (
+      <BoothExit onExit={leave}>
+        <BoothSkeleton status="Opening your chapter…" />
+      </BoothExit>
     );
   if (!source) {
     // Still reading the chapters (or the credits): the page's frame, drawn as blocks. A failed read is the alert above, never this.
@@ -284,6 +304,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         onPick={setPickAt}
         measurements={measurements}
         holdsTake={dawHoldsTake}
+        takeBusy={takeBusy}
       />
     </>
   );
@@ -292,6 +313,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
 type SessionProps = {
   /** Set by the session: the DAW records a take the app did not start (the leave sends it nothing then). */
   holdsTake: { current: boolean };
+  /** Set by the session: the app's take is starting or running, or the DAW records. */
+  takeBusy: { current: boolean };
   source: BoothSource;
   from?: BoothStart;
   /** What the address asks for now, and how the page takes it on. */
@@ -337,6 +360,7 @@ function BoothSession({
   onPick,
   measurements,
   holdsTake,
+  takeBusy,
 }: SessionProps) {
   const overlay = useOverlay();
   const journal = useJournal();
@@ -453,7 +477,7 @@ function BoothSession({
     paragraphIndex: (id) => session.paragraphs?.find((item) => item.id === id)?.index ?? null,
     seek,
     blocked: page.moveBlocked,
-    goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: { ...at, placeOnly: true } }),
+    goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: at }),
   });
   parts.current.menuItems = chapter ? bookmarks.menuItems : undefined;
   // A page break after the paragraph that brings a page to Booth.words_per_page words; the credits chapters have no paragraphs and so none.
@@ -498,8 +522,8 @@ function BoothSession({
   const referenced = useBoothReference(recordId);
   const reference = useMemo(() => referenceOf(referenced.target, entities, marks, types), [referenced.target, entities, marks, types]);
 
-  // Opened at a chapter, the DAW goes there too: to the end of its track, or to the line the Booth opened at, so the narrator can punch from it.
-  const moveTarget = useMoveTarget({ chapterId, paragraphs, units, line: chapter && from ? from : undefined });
+  // Opened at a chapter, the DAW goes there too: to the end of its track. A place the narrator chose is looked up by Record when the take starts.
+  const moveTarget = useMoveTarget({ units });
   const followChapterInDaw = useFollowChapterInDaw();
   // Until the DAW's transport has been read once (`project`), whether it records is not known: the move waits for it rather than guess.
   const dawRecording = useIsRecording() || control.recording || (control.project === null ? !control.projectFailed : control.project.playState === 'recording');
@@ -507,6 +531,8 @@ function BoothSession({
   const dawHoldsOthersTake =
     (control.project === null ? !control.projectFailed : control.project.playState === 'recording') && !(control.recording && control.startedByApp);
   holdsTake.current = dawHoldsOthersTake;
+  // Not `dawRecording`: that holds until the transport has been read once, and a take the DAW holds that the app did not start is not the narrator acting here. A latch.
+  useLatchOnce(takeBusy, (control.recording && control.startedByApp) || control.starting);
   const moving = useMoveDawOnOpen({
     enabled: moveDaw,
     follow: followChapterInDaw,
@@ -616,6 +642,7 @@ function BoothSession({
     voices.voices.length > 0
       ? {
           keyOf: (id: string) => cast.inChapter.find((character) => character.id === id)?.key,
+          chordOf: (id: string) => cast.inChapter.find((character) => character.id === id)?.chord,
           speaks: (id: string) => (lines.get(id) ?? 0) > 0,
           add: (id: string) => askFor(id, 'new'),
           addWhy: control.recording ? whileRecording : undefined,
@@ -631,6 +658,16 @@ function BoothSession({
   useCommand('booth.voice.7', () => voices.byKey(7));
   useCommand('booth.voice.8', () => voices.byKey(8));
   useCommand('booth.voice.9', () => voices.byKey(9));
+  useCommand('booth.voice.10', () => voices.byKey(10));
+  useCommand('booth.voice.11', () => voices.byKey(11));
+  useCommand('booth.voice.12', () => voices.byKey(12));
+  useCommand('booth.voice.13', () => voices.byKey(13));
+  useCommand('booth.voice.14', () => voices.byKey(14));
+  useCommand('booth.voice.15', () => voices.byKey(15));
+  useCommand('booth.voice.16', () => voices.byKey(16));
+  useCommand('booth.voice.17', () => voices.byKey(17));
+  useCommand('booth.voice.18', () => voices.byKey(18));
+  useCommand('booth.voice.19', () => voices.byKey(19));
   useCommand('booth.voice.next', () => voices.step(1));
   useCommand('booth.voice.prev', () => voices.step(-1));
   useCommand('booth.voice.list', () => {
@@ -682,13 +719,16 @@ function BoothSession({
   const wordsRead = units.slice(0, at.cur).reduce((sum, unit) => sum + unit.words, 0) + at.wcur;
   // The heading's words count toward the chapter's, but the paragraph numbers are the manuscript's: the heading is on paragraph 1.
   const lastParagraph = Math.max(0, paragraphs.length - 1);
-  const progress = progressLine({
-    paragraph: bodyParagraphIndex(paragraphs, units[at.cur]?.paragraphIndex ?? 0) + 1,
-    paragraphs: bodyParagraphIndex(paragraphs, lastParagraph) + 1,
-    wordsRead,
-    words,
-    complete: recordedLabel?.complete,
-  });
+  const progress = progressLine(
+    {
+      paragraph: bodyParagraphIndex(paragraphs, units[at.cur]?.paragraphIndex ?? 0) + 1,
+      paragraphs: bodyParagraphIndex(paragraphs, lastParagraph) + 1,
+      wordsRead,
+      words,
+      complete: recordedLabel?.complete,
+    },
+    !recordedLabel,
+  );
   const capabilities = control.capabilities;
   // The tracks the dialog for an unlinked chapter offers are read here, in the background, as soon as the chapter is known: the
   // dialog then opens with them (#3669). A read that fails leaves the dialog to read for itself.
@@ -762,7 +802,7 @@ function BoothSession({
     // The folder the DAW just made, or the voices of a folder the narrator linked, are not in the saved project yet: read them again.
     voices.reload();
     overlay.toast(
-      created ? createdSentence(created, recordName, page.dawName) : dest.linkedToast(recordName),
+      created ? createdSentence(created, page.dawName) : dest.linkedToast(recordName),
       // The save the narrator owes REAPER is worth more than the usual five seconds.
       { durationMs: 12_000, topic: LINKED_TOPIC },
     );
@@ -794,7 +834,7 @@ function BoothSession({
           ? 'No microphone found. Plug one in, then press Record again.'
           : 'Choose the microphone in Record options, then press Record.'
         : listening.origin === 'chosen' && !listening.micNames.includes(listening.device)
-          ? `${listening.device} was not found. Choose another microphone in Record options, then press Record.`
+          ? `${isolatedIfRtl(listening.device)} was not found. Choose another microphone in Record options, then press Record.`
           : null;
 
   return (
@@ -827,14 +867,7 @@ function BoothSession({
                 source.kind === 'credits' ? (
                   <CreditsWarning tokens={source.preview.unresolved} onFix={() => void page.goTo(`${BOOTH_LINKS.settings}#credits`)} />
                 ) : (
-                  <>
-                    {recordedLabel ? <RecordedThroughChip label={recordedLabel} /> : null}
-                    <ResumeOfferLine
-                      state={offerAwayFrom(page.resume, page.position)}
-                      saved={saveNote(control.project, page.dawName)}
-                      onChoose={page.chooseResume}
-                    />
-                  </>
+                  <>{recordedLabel ? <RecordedThroughChip label={recordedLabel} /> : null}</>
                 )
               }
               setup={
@@ -893,7 +926,6 @@ function BoothSession({
                   onSetSpeaker={setSpeaker}
                   decorations={textDecorations}
                   notes={decorated.notes}
-                  punchAt={page.punchAt}
                   pickupLines={pickups.bars}
                   size={page.text.size}
                   font={page.text.fontFamily}
@@ -1037,6 +1069,10 @@ function BoothSession({
                   setVoiceListOpen(next);
                 }}
                 noTrack={cast.noTrack}
+                cast={cast}
+                onAddLane={
+                  control.recording ? undefined : (name) => askWho({ kind: 'key', key: voices.voices.filter((voice) => !voice.narrator).length + 1, name })
+                }
                 // A character with no track: while stopped, who records it; during a take the Narrator voice does at once (decision 5).
                 onPickCharacter={(character) => (control.recording ? voices.standInFor(character) : askWho({ kind: 'character', character }))}
                 standIn={voices.standIn}

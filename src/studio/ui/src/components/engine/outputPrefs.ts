@@ -3,7 +3,10 @@
 // by name, not by id, for the reason `voicesamples/audioOutputs.ts` gives.
 import { useCallback, useEffect } from 'react';
 import { announceBrowserSettingChange, useBrowserSetting } from '../../browserSettings';
-import { setOutput } from '../voicesamples/audioOutputs';
+import { overlay } from '../../overlay/overlayService';
+import { missingOutputSentence, OUTPUT_TOAST_TOPIC, setOutput } from '../voicesamples/audioOutputs';
+import { clamp } from '../../clamp';
+import { isolatedIfRtl } from '../../visibleText';
 
 export type OutputPrefs = {
   /** 0 to 100. A media element cannot play louder than its file, so 100 is the recording as it is. */
@@ -29,7 +32,7 @@ export function readOutputPrefs(): OutputPrefs {
     if (typeof raw !== 'object' || raw === null) return DEFAULT_OUTPUT;
     const o = raw as Record<string, unknown>;
     return {
-      volume: typeof o.volume === 'number' && Number.isFinite(o.volume) ? Math.min(100, Math.max(0, Math.round(o.volume))) : DEFAULT_OUTPUT.volume,
+      volume: typeof o.volume === 'number' && Number.isFinite(o.volume) ? clamp(Math.round(o.volume), 0, 100) : DEFAULT_OUTPUT.volume,
       muted: o.muted === true,
       rate: RATES.find((r) => r === o.rate) ?? DEFAULT_OUTPUT.rate,
       device: typeof o.device === 'string' ? o.device : DEFAULT_OUTPUT.device,
@@ -85,17 +88,13 @@ export function applyOutput(el: HTMLMediaElement, { volume, muted, rate }: Pick<
 }
 
 /** What the page says when the chosen output cannot be used; the sound plays on the system default meanwhile. */
-export const deviceProblem = (device: string): string => `Could not play on ${device}. Playing on the system default until it is back.`;
+export const deviceProblem = (device: string): string => `Could not play on ${isolatedIfRtl(device)}. Playing on the system default until it is back.`;
 
 /**
  * Keeps an element on the narrator's choices. `getElement` returns the player's element once it exists (a player makes it lazily); the device is
- * applied when it changes and `onDevice` hears the sentence to show when the output could not be used, or null when it took.
+ * applied when it changes, and an output that could not be used is said as a toast.
  */
-export function useAppliedOutput(
-  getElement: () => HTMLMediaElement | undefined,
-  output: OutputPrefs | undefined,
-  onDevice?: (problem: string | null) => void,
-): void {
+export function useAppliedOutput(getElement: () => HTMLMediaElement | undefined, output: OutputPrefs | undefined): void {
   const volume = output?.volume;
   const muted = output?.muted;
   const rate = output?.rate;
@@ -108,9 +107,21 @@ export function useAppliedOutput(
     const el = getElement();
     if (!el || device === undefined) return;
     let stale = false;
-    void setOutput(el, device).then((result) => !stale && onDevice?.(result.ok ? null : deviceProblem(device)));
+    void setOutput(el, device).then((result) => {
+      if (stale) return;
+      // Said where the problem arises, not in the Output popover that may be closed (#4044); the sound is already back on the default.
+      // A gone output is said as the one sentence `useOutputDevices` says for it (the same text is one toast); a refusal as `deviceProblem`.
+      const problem = result.ok
+        ? null
+        : result.kind === 'missing'
+          ? missingOutputSentence(device, 'Sound plays')
+          : result.kind === 'unlisted'
+            ? result.message
+            : deviceProblem(device);
+      if (problem) overlay.toast(problem, { topic: OUTPUT_TOAST_TOPIC });
+    });
     return () => {
       stale = true;
     };
-  }, [getElement, device, onDevice]);
+  }, [getElement, device]);
 }

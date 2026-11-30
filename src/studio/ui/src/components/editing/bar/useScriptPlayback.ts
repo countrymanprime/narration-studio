@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { capitalised } from '../../../studio/dawNames';
+import { within } from '../../../within';
+import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
+import { retryAction } from '../../primitives/Toast';
 import { onSampleStart } from '../../voicesamples/samplePlayerStore';
 import { segmentAtElapsed, totalDuration, type PlaylistSegment } from '../../proof/playlist';
 import type { DawCapabilities } from '../../../api/contracts/daw';
@@ -7,7 +11,8 @@ import { firstFrom, leadStart } from '../model';
 import type { SoundAt } from '../ribbon/useChapterSound';
 import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
-import { APP, CHECKING, dawReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
+import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
+import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { usePort } from '../../../ports/usePort';
 import { fadeOutAndPause, STOP_FADE_SECONDS } from './playbackStop';
@@ -17,8 +22,11 @@ import { usePlayStopReport } from './usePlayStopReport';
 import { useEditingPage } from '../script/EditingPageState';
 import { useAppliedOutput, type OutputPrefs } from '../../engine/outputPrefs';
 import { playable, playingKey } from '../script/playing';
+import { clamp } from '../../../clamp';
 
 export const AUDIO_FAILED = "This chapter's audio couldn't be played. Check that its source files are still where the project expects them.";
+/** The toast topic of a notice that offers Retry: a newer play withdraws it, so a Retry on screen is always for the newest play. */
+const PLAY_TOPIC = 'editing-play-retry';
 const NOTHING_FROM_HERE = 'Nothing was recorded from here.';
 const NOTHING_FOR_HEADING = 'Nothing was recorded for the heading.';
 const NOTHING_FOR_WORD = 'Nothing was recorded for this word.';
@@ -48,12 +56,13 @@ export interface ScriptPlaybackOptions {
   /** The recorded files in the order of the chapter; its elapsed line is the document's time. */
   playlist: PlaylistSegment[];
   mediaUrl: (sourceFile: string) => string;
-  notify?: (text: string) => void;
+  /** Says something to the narrator; `retry`, given when nothing played, plays again. */
+  notify?: (text: string, retry?: () => void) => void;
   /** The DAW to play through and follow, when there is one: the chapter's items as the alignment holds them, its closing cuts, and what the DAW can
-   * do. Null `caps` (not answered yet) plays nothing unless the read failed; absent `sync` plays in the app. */
+   * do. Null `caps` (not answered yet) places nothing (no word table without them), so the app plays at once and says the DAW has not answered; a read that failed is said and asked again and the app plays; absent `sync` plays in the app. */
   sync?: {
     clock: WordClock | null;
-    /** The host has not yet said where the words play: Play waits and the page says it is checking, as it does before the watch lease is answered. */
+    /** The host has not yet said where the words play: nothing is placed yet, so a play goes to the app at once and says so. */
     clockPending?: boolean;
     caps: DawCapabilities | null;
     read?: DawRead;
@@ -63,8 +72,8 @@ export interface ScriptPlaybackOptions {
   sound?: SoundAt;
   /** The narrator's volume, mute, speed and output, kept on the element; absent leaves the element as the webview makes it. */
   output?: OutputPrefs;
-  /** Hears why the chosen output could not be used, or null when it took, each time the choice changes. */
-  onOutputDevice?: (problem: string | null) => void;
+  /** Stops a take that plays, is being asked or plays in the app, when the script plays: one sound at a time (a take's own press stops the script the other way, `stopChapter`). */
+  stopTake?: () => void;
 }
 
 /**
@@ -76,11 +85,11 @@ export interface ScriptPlaybackOptions {
 export function useScriptPlayback({
   playlist,
   mediaUrl,
-  notify = (text) => overlay.toast(text),
+  notify = (text, retry) => overlay.toast(text, retry ? { tone: 'error', action: retryAction(retry), topic: PLAY_TOPIC } : undefined),
   sync,
   sound,
   output,
-  onOutputDevice,
+  stopTake,
 }: ScriptPlaybackOptions): ScriptPlayback {
   const { doc, state, dispatch } = useEditingPage();
   const daw = usePort('daw');
@@ -103,20 +112,23 @@ export function useScriptPlayback({
   // Undefined: no DAW was given, so the app plays. Null: the DAW has not answered yet.
   const caps = sync ? sync.caps : undefined;
   const read = sync?.read;
-  const live = useRef({ doc, state, playlist, mediaUrl, notify, dispatch, caps, read, sound });
+  const live = useRef({ doc, state, playlist, mediaUrl, notify, dispatch, caps, read, sound, stopTake });
   useEffect(() => {
-    live.current = { doc, state, playlist, mediaUrl, notify, dispatch, caps, read, sound };
+    live.current = { doc, state, playlist, mediaUrl, notify, dispatch, caps, read, sound, stopTake };
   });
 
   const audio = useCallback((): HTMLAudioElement => (audioRef.current ??= new Audio()), []);
-  useAppliedOutput(audio, output, onOutputDevice);
+  useAppliedOutput(audio, output);
 
   /** The DAW's transport, once `useDawTransportSync` below has made it; halt and go reach it here because it needs them. */
   const remoteRef = useRef<RemotePlayer | undefined>(undefined);
   /** Plays asked for, so an answer that comes after a stop or a newer play is not acted on. */
   const asks = useRef(0);
 
+  /** The app's own audio plays the page's play: an `error` from the audio element ends only such a play. */
+  const appPlays = useRef(false);
   const halt = useCallback(() => {
+    appPlays.current = false;
     fading.current?.();
     fading.current = null;
     stopReport.clear();
@@ -132,10 +144,23 @@ export function useScriptPlayback({
   // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
   useEffect(() => onSampleStart(halt), [halt]);
 
+  /** The newest play asked, for the Retry of a failure that comes after `go` returned (the audio could not be played). */
+  const lastAsk = useRef<{ t: number; stopsAt: number | null; asked: number; word: PlayedWord | undefined } | null>(null);
+  /** The word a `playFrom` was asked for, handed to the `go` it starts (for the Retry that plays it again). */
+  const askedWord = useRef<PlayedWord | undefined>(undefined);
+  const goAgain = useRef<(t: number, stopsAt: number | null, word: PlayedWord | undefined) => void>(() => {});
+  /** A Retry for an older play, or one pressed after leaving the chapter (it would play the old chapter's track), plays nothing. */
+  const newest = useNewestPlay(PLAY_TOPIC);
+  useEffect(() => () => void (asks.current += 1), []);
+
   const fail = useCallback(() => {
+    // A late error from a file still loading when the narrator stopped is not a failure of a play that is over.
+    if (halted.current || !appPlays.current) return;
+    const again = lastAsk.current;
     halt();
-    live.current.notify(AUDIO_FAILED);
-  }, [halt]);
+    // Nothing could play: the same play is offered again, as for a DAW that refused.
+    live.current.notify(AUDIO_FAILED, again ? () => newest.current(again.asked) && goAgain.current(again.t, again.stopsAt, again.word) : undefined);
+  }, [halt, newest]);
 
   const start = useCallback(() => {
     try {
@@ -178,37 +203,56 @@ export function useScriptPlayback({
    * Plays from `t` through the first provider that is ready (playback/providers.ts): the linked DAW's transport, then the app's own audio. A DAW
    * that can play always plays; one that cannot now, or that refuses, hands the play to the app with a notice saying why.
    */
+  /** The latest `go`, so a notice's Retry plays again with what the page holds now. */
   const go = useCallback(
     (t: number): void => {
-      const { caps: now, read: dawRead, notify: say } = live.current;
+      const { caps: now, read: dawRead, notify: say, stopTake: quietTake } = live.current;
+      quietTake?.();
       fading.current?.();
       fading.current = null;
       halted.current = false;
       const ask = ++asks.current;
       const wanted = (): boolean => asks.current === ask;
+      const asked = newest.begin();
+      const stopsAt = stopAt.current;
+      const word = askedWord.current;
+      askedWord.current = undefined;
+      lastAsk.current = { t, stopsAt, asked, word };
       // A read that failed is asked again, so the DAW plays the next press once it answers.
       if (now === null && dawRead?.failed) void dawRead.retry();
-      const name = now?.daw ?? 'The DAW';
+      const name = dawNameOf(now);
       const providers: PlaybackProvider<number>[] = [];
+      // The DAW was never asked (not ready, not placed): what it is playing (the page's play, or one started in it) is stopped before the app plays, or both would be heard.
+      let notAsked = false;
+      const refused = <T>(verdict: T): T => {
+        notAsked = true;
+        return verdict;
+      };
       if (now !== undefined) {
         providers.push({
           name,
           readiness: (at) => {
-            const declared = dawReadiness(now, 'transport_sync', !!dawRead?.failed);
-            if (!declared.ready) return declared;
+            // A DAW that has not yet answered what it can do is not waited for: no check stands between the click and the play. With no capabilities
+            // there is no word table either, so `refusal` says not placed and the app plays; a read that failed is said and asked again.
+            const declared = playReadiness(now, 'transport_sync', !!dawRead?.failed);
+            if (!declared.ready) return refused(declared);
             const remote = remoteRef.current;
-            const refusal = remote ? remote.refusal(at) : 'pending';
-            if (refusal === 'pending') return { ready: false, why: CHECKING, wait: true };
-            if (refusal === 'not_ready') return { ready: false, why: remote?.refusedWith() ?? `${name} has not answered, or has another project open.` };
-            if (refusal === 'not_placed') return { ready: false, why: remote?.notPlacedWhy(at, name) ?? `That part is not in ${name}'s project.` };
+            const refusal = remote ? remote.refusal(at) : null;
+            if (refusal === 'not_ready')
+              return refused({ ready: false, why: remote?.refusedWith() ?? `${capitalised(name)} has not answered, or has another project open.` });
+            if (refusal === 'not_placed') return refused({ ready: false, why: remote?.notPlacedWhy(at, name) ?? `That part is not in ${name}'s project.` });
             return { ready: true };
           },
           play: async (at) => {
+            appPlays.current = false;
             stopReport.setPath('daw');
             audioRef.current?.pause();
             live.current.dispatch({ type: 'play', t: at });
             const why = await remoteRef.current?.start(at, stopAt.current ?? undefined);
-            return why === null ? { played: true } : { played: false, why: `${name} could not play it: ${why ?? 'it is not answering.'}` };
+            if (why === null) return { played: true };
+            // A DAW that is recording keeps the room quiet: the app does not play over it.
+            const final = remoteRef.current?.refusedForRecording() === true;
+            return { played: false, why: `${capitalised(name)} could not play it: ${why ?? 'it is not answering.'}`, ...(final ? { final } : {}) };
           },
         });
       }
@@ -216,6 +260,8 @@ export function useScriptPlayback({
         name: APP,
         readiness: (at) => (covers(at) ? { ready: true } : { ready: false, why: NOTHING_FROM_HERE }),
         play: (at) => {
+          if (notAsked) remoteRef.current?.stop();
+          appPlays.current = true;
           stopReport.setPath('app');
           cue(at);
           live.current.dispatch({ type: 'play', t: at });
@@ -223,17 +269,33 @@ export function useScriptPlayback({
           return { played: true };
         },
       });
-      const keepQuiet = now ? quietWhileRecording(() => daw.projectState(), name) : undefined;
+      // The "is the DAW recording" read is bounded: one that never answers does not hold the app's play back with no sound and no word (the DAW's own play keeps the
+      // script's limits, `UNWATCHED_MS`).
+      const quiet = now ? quietWhileRecording(() => daw.projectState(), name) : undefined;
+      const keepQuiet = quiet ? async () => (await within(quiet(), PLAY_DEADLINE_MS))?.value ?? null : undefined;
       void playThrough(providers, t, { stillWanted: wanted, ...(keepQuiet ? { keepQuiet } : {}) }).then(({ by, notice }) => {
         if (!wanted()) return;
-        if (notice) say(notice);
+        // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
+        // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
+        if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
+        else if (notice) say(notice);
         if (by !== null) return;
+        // Nothing could play, and the DAW was never asked: what it was playing is not left running under the notice.
+        if (notAsked) halt();
         stopAt.current = null;
         if (live.current.state.playT === t) halt();
       });
     },
-    [cue, covers, start, halt, daw, stopReport],
+    [cue, covers, start, halt, daw, stopReport, newest],
   );
+
+  goAgain.current = (t, stopsAt, word) => {
+    stopAt.current = stopsAt;
+    if (stopsAt !== null && word) stopReport.begin(word, stopsAt);
+    setFollowState(true);
+    askedWord.current = word;
+    go(t);
+  };
 
   const playFrom = useCallback(
     (from: number, to?: number, word?: PlayedWord) => {
@@ -242,6 +304,7 @@ export function useScriptPlayback({
       else stopReport.clear();
       playedSel.current = null;
       setFollowState(true);
+      askedWord.current = word;
       go(from);
     },
     [go, stopReport],
@@ -295,12 +358,19 @@ export function useScriptPlayback({
     // A play of a selection leaves the selection; placing the cursor would drop it.
     if (key && !s.sel) send({ type: 'place', key });
   }, [halt]);
-  const onLost = useCallback((): void => {
-    audioRef.current?.pause();
-    stopAt.current = null;
-    window.clearTimeout(stopTimer.current);
-    live.current.dispatch({ type: 'play', t: null });
-  }, []);
+  const onLost = useCallback(
+    (message: string): void => {
+      // A play still being asked of the DAW is given up with it: its late answer must not hand the play to the app after the page said it stopped.
+      asks.current += 1;
+      audioRef.current?.pause();
+      stopAt.current = null;
+      window.clearTimeout(stopTimer.current);
+      live.current.dispatch({ type: 'play', t: null });
+      const again = lastAsk.current;
+      live.current.notify(message, again ? () => newest.current(again.asked) && goAgain.current(again.t, again.stopsAt, again.word) : undefined);
+    },
+    [newest],
+  );
   const syncing = useDawTransportSync({
     clock: sync?.clock ?? null,
     clockPending: sync?.clockPending ?? false,
@@ -312,7 +382,7 @@ export function useScriptPlayback({
     onDawPlay: () => setFollowState(true),
     notify,
   });
-  remoteRef.current = syncing.active ? syncing.remote : undefined;
+  remoteRef.current = syncing.remote;
 
   useEffect(() => {
     const el = audio();
@@ -366,7 +436,7 @@ export function useScriptPlayback({
 
   const toggle = useCallback(() => {
     const { doc: d, state: s, notify: say, dispatch: send } = live.current;
-    if (s.playT != null) {
+    if (s.playT != null && !s.held) {
       const key = playingKey(playable(d), s.playT);
       halt();
       // Space on a play of a selection pauses it and keeps the selection; placing the cursor would drop it.
@@ -394,7 +464,7 @@ export function useScriptPlayback({
   const selection = state.sel;
   useEffect(() => {
     const now = live.current.state;
-    if (!selection || now.playT == null) return;
+    if (!selection || now.playT == null || now.held) return;
     const was = playedSel.current;
     if (was && was.anchor === selection.anchor && was.head === selection.head) return;
     playSelection();
@@ -406,10 +476,10 @@ export function useScriptPlayback({
     (d: 1 | -1) => {
       const { doc: document, state: s, dispatch: send } = live.current;
       const heard = playable(document);
-      if (s.playT != null) {
+      if (s.playT != null && !s.held) {
         const now = playingKey(heard, s.playT);
         const at = heard.findIndex((i) => i.key === now);
-        const to = heard[Math.max(0, Math.min(heard.length - 1, (at < 0 ? 0 : at) + d))];
+        const to = heard[clamp((at < 0 ? 0 : at) + d, 0, heard.length - 1)];
         if (to?.t0 != null) go(to.t0);
         return;
       }
@@ -423,5 +493,15 @@ export function useScriptPlayback({
     [go],
   );
 
-  return { playing: state.playT != null, follow, setFollow: setFollowState, toggle, playFrom, playSelection, skip, stop: halt, syncActive: syncing.active };
+  return {
+    playing: state.playT != null && !state.held,
+    follow,
+    setFollow: setFollowState,
+    toggle,
+    playFrom,
+    playSelection,
+    skip,
+    stop: halt,
+    syncActive: syncing.active,
+  };
 }

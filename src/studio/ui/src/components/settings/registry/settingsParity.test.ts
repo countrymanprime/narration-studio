@@ -2,14 +2,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PAGE_SETTINGS } from './pageSettings';
 import { ROWS } from './rows';
 
 /**
  * The class guard for the settings parity rule (issue 2815, docs/research/2026-11-settings-parity-audit.md): everything a page lets the narrator
  * configure has an equivalent row on the Settings page. Three places a persisted setting enters the UI are scanned: host bindings that set or
- * choose something, window-kept (localStorage) keys, and files that write a host settings field. Each hit must be COVERED (a registry row or a
- * page-setting entry that edits the same value) or EXEMPT (the audit's stated reason). The exempt lists are shrink-only: a new setting control
+ * choose something, window-kept (localStorage) keys, and files that write a host settings field. Each hit must be COVERED (a registry row that edits the same value) or EXEMPT (the audit's stated reason). The exempt lists are shrink-only: a new setting control
  * needs a row, not an entry. A cap per list fails the run if one grows; lower the cap when an entry leaves.
  */
 const SRC = join(__dirname, '../../..');
@@ -25,7 +23,7 @@ const ALL = sources(SRC);
 const text = (path: string) => readFileSync(path, 'utf8');
 const rel = (path: string) => path.slice(SRC.length + 1);
 
-const rowIds = new Set([...ROWS.map((row) => row.id), ...PAGE_SETTINGS.map((entry) => entry.id)]);
+const rowIds = new Set(ROWS.map((row) => row.id));
 
 type Parity = { covered: Record<string, string>; exempt: Record<string, string>; cap: number };
 
@@ -100,7 +98,11 @@ const BINDINGS: Parity = {
 
 // ---- Keys the window keeps in localStorage.
 const KEY = /['"`](narration(?:\.[A-Za-z.]+|-ui-[A-Za-z-]+))(?:['"`]|\$\{)/g;
-const storageKeys = [...new Set(ALL.flatMap((path) => [...text(path).matchAll(KEY)].map((m) => m[1]!)))].sort();
+// A per-project key is built by `projectStorageKey(name, folder)` (projectFolder.ts) from a `PROJECT_KEY… = 'page.what'` constant, so the scan reads those
+// as the prefix `narration.<name>.` the helper puts the folder after.
+const PROJECT_KEY = /\bPROJECT_KEY\w*\s*=\s*'([A-Za-z.]+)'/g;
+const projectKeys = ALL.flatMap((path) => [...text(path).matchAll(PROJECT_KEY)].map((m) => `narration.${m[1]!}.`));
+const storageKeys = [...new Set([...ALL.flatMap((path) => [...text(path).matchAll(KEY)].map((m) => m[1]!)), ...projectKeys])].sort();
 
 const STORAGE: Parity = {
   covered: {
@@ -117,7 +119,7 @@ const STORAGE: Parity = {
     'narration-ui-demo-play-motion': 'A development switch for recorded demos, not offered to a narrator.',
     'narration.script.definitions': 'The old home of the definition source, read once and moved to the host (voice.dict); nothing writes it.',
     'narration.teleprompter.device': 'The old home of the microphone, read once and moved to the host (daw.mic); nothing writes it.',
-    'narration.script.reader.position': 'Where the reader was scrolled to: view state remembered across opens, not a preference.',
+    'narration.script.reader.position.': 'Where the Script reader was scrolled to in each project: remembered position, not a preference.',
     'narration.booth.lastPlace.': 'The chapter and place the Booth was last at: remembered position, not a preference.',
     'narration.booth.chapterPlaces.': 'Where the Booth was in each chapter: remembered position, not a preference.',
     'narration.proof.lastChapter.': 'The chapter Proof and Master & QC were last on: remembered position, not a preference.',
@@ -139,10 +141,10 @@ const WRITERS: Parity = {
     'components/script/scriptPageHost.ts': 'voice.dict',
     'components/booth/useTeleprompterSession.ts': 'daw.mic',
     'components/connection/startDaw.ts': 'daw.autoLauncher',
-    'components/booth/frame/usePunchPreroll.ts': 'ps.punch',
-    'components/editing/backups/useBackupSettings.ts': 'ps.backups',
-    'components/editing/effects/useFxFavourites.ts': 'ps.fx',
-    'components/proof/proofOptions/useProjectOptions.ts': 'ps.preview',
+    'components/booth/frame/usePunchPreroll.ts': 'daw.punchPreroll',
+    'components/editing/backups/useBackupSettings.ts': 'daw.backups',
+    'components/editing/effects/useFxFavourites.ts': 'daw.fxFavourites',
+    'components/proof/proofOptions/useProjectOptions.ts': 'proofing.preview',
     'components/editing/effects/useFxCap.ts': 'daw.fxCap',
     'tips/tipsStore.ts': 'app.tips',
   },

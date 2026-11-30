@@ -1,3 +1,5 @@
+import { overlay } from './overlay/overlayService';
+import { retryAction } from './components/primitives/Toast';
 import { AUDACITY_LINK_MOCK_SEEDS, type AudacityLinkMockName } from './api/audacityLinkMock';
 import { DAW_CHOICE_MOCK_SEEDS, type DawChoiceMockName } from './api/dawChoiceMock';
 import { DAW_MOCK_SCRIPTS, type DawMockControl, type DawMockSeed } from './api/dawMock';
@@ -12,6 +14,7 @@ import { enableUiLog } from './api/uiLog';
 import { installTracing } from './trace/installTracing';
 import { withTracing } from './api/withTracing';
 import { withCallLog } from './api/withCallLog';
+import { withChapterListWrites } from './api/chapterListWrites';
 import { parseDawLatency, withDawLatency } from './api/dawLatency';
 import { withCoalescedReads } from './api/withCoalescedReads';
 import type { RecordingMockSeed } from './api/recordingMock';
@@ -56,6 +59,8 @@ const commandInputSource = appExtension().keyboardOnly ? createKeyboardSource() 
 declare global {
   interface Window {
     __NARRATION_MOCK_OVERRIDES__?: Parameters<typeof createMockApi>[0];
+    /** The mock api under the overrides, so an override can answer as the mock does until a test makes it fail (tests/visual/error-shift.spec.ts). */
+    __NARRATION_MOCK_BASE__?: ReturnType<typeof createMockApi>;
     __NARRATION_MOCK_DAW__?: DawMockControl;
     /** The mock microphone's side: unplug it mid-session (teleprompterMock.ts). */
     /** The mock's side of the report dialog's open-folder button: how many times the host was asked (the real host opens the file manager and shows nothing). */
@@ -189,8 +194,8 @@ const mockMicsStress = MIC_STRESS.find((name) => name === mockParams.get('mockMi
 // `?mockNoDevices=1` boots the teleprompter with an empty device listing, so the
 // blocked "No microphone found" state (no typed fallback) can be seen without a host.
 const mockNoDevices = mockParams.has('mockNoDevices');
-// `?mockAudioOutputs=none|long|refused` changes the computer's audio outputs the Editing page's Output popover and Settings > Voice sample output list:
-// none named (the choice is off), long and right-to-left names, or an audio system that refuses every named one. Without it the mock names two outputs.
+// `?mockAudioOutputs=none|blank|long|refused` changes the computer's audio outputs the Editing page's Output popover and Settings > Voice sample output list:
+// a list that will not come, outputs with no names, long and right-to-left names, or an audio system that refuses every named one. Without it the mock names two outputs.
 const mockAudioOutputs = MOCK_AUDIO_OUTPUT_MODES.find((mode) => mode === mockParams.get('mockAudioOutputs'));
 // `?mockCredits=filled` boots the project with its credits values set (title, author, narrator), so the credits read on the
 // teleprompter with every token resolved can be seen without saving them in Settings first.
@@ -748,7 +753,10 @@ if (hostApi === wailsClient) {
   installTracing(wailsClient);
 }
 // Identical reads that are in flight together are one host call (#3560). The call log (mock builds) sits under it, so it counts the calls that reach the host.
-const coalesced = withCoalescedReads(mockCallLog ? withCallLog(hostApi) : hostApi);
+// The calls that change what the chapter list holds announce themselves, so the store's chapter list reads again (#3658).
+// withChapterListWrites sits OUTSIDE the coalescer: its announcement then runs after the coalescer has counted the writer as answered, so the chapter list it
+// triggers is read fresh and never joins a read that began while the writer ran.
+const coalesced = withChapterListWrites(withCoalescedReads(mockCallLog ? withCallLog(hostApi) : hostApi));
 // An embedding build (appExtension.ts) may wrap the mock API; the Wails client is never wrapped.
 const api = hostApi === wailsClient ? withTracing(coalesced) : (appExtension().wrapApi?.(coalesced) ?? coalesced);
 appExtension().start?.(api);
@@ -766,6 +774,20 @@ createRoot(document.getElementById('root')!).render(
     </ThemeProvider>
   </React.StrictMode>,
 );
+
+// The mock build lets the visual suite raise a toast on any page (`tests/visual/toast-covers-no-button.spec.ts`): the message the app raises
+// for a failed action, with Retry. Only the mock build holds it; the shipped build drops the branch.
+// Builds new because: no existing mock hook or seed raises a toast on any page (`__NARRATION_MOCK_DAW__`, `__NARRATION_MOCK_BASE__` and the mock-state seeds set app state), and the real flows that do (a failed
+// save, a Booth take) each need a project, a DAW or a recording first, so the guard could not reach every page with the same toast.
+if (import.meta.env.VITE_USE_MOCK_API === '1') {
+  // `actionLabel`: undefined is a Retry button; null is no button; a string is a button with that label (`tests/visual/booth-refusals-two-lines.spec.ts` passes "Check again",
+  // the longest label a Booth message carries).
+  (window as unknown as { __raiseToast?: (text: string, actionLabel?: string | null) => void }).__raiseToast = (text, actionLabel) => {
+    if (actionLabel === undefined) overlay.toast(text, { tone: 'error', action: retryAction(() => undefined) });
+    else if (actionLabel === null) overlay.toast(text, { tone: 'error' });
+    else overlay.toast(text, { tone: 'error', action: { label: actionLabel, onAction: () => undefined } });
+  };
+}
 
 // `?mockPanel=1` opens the dev-only Mock states panel beside the app. Only the mock build reaches the dynamic import, so the
 // shipped build holds neither the panel nor its sentence.

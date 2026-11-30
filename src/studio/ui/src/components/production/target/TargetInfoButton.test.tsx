@@ -1,44 +1,17 @@
 // @vitest-environment jsdom
+import { TargetPopover } from './TargetPopover';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
-import type { ProductionOverview, ProductionPlan, ProductionRateBasis } from '../../../api/contracts/production';
+import type { ProductionPlan, ProductionRateBasis } from '../../../api/contracts/production';
 import { createMockApi } from '../../../api/mockApi';
-import { createMockMeasurements } from '../../../ports/measurements';
-import { PortOverrides } from '../../../ports/usePort';
 import { TargetInfoButton } from './TargetInfoButton';
+import { chaptersOf } from '../../../api/chaptersOf';
 
+// The measured finished lengths (seconds) of chapters 1, 2 and 4, as the shared chapter list carries them.
+const LENGTHS: Record<string, number> = { '1': 685, '2': 670, '4': 868 };
 const WORDS = [2000, 2500, 4000, 2351];
-const overview = (): ProductionOverview => ({
-  chapters: WORDS.map((wordCount, i) => ({
-    id: String(i + 1),
-    title: `Chapter ${i + 1}`,
-    contentKind: 'narration',
-    status: 'recording',
-    wordCount,
-    recordedSeconds: null,
-    hoursLogged: 0,
-    pfh: null,
-    readiness: null,
-  })),
-  totals: {
-    chapters: 4,
-    finalizedChapters: 0,
-    wordCount: 10851,
-    recordedSeconds: 0,
-    measuredChapters: 0,
-    hoursLogged: 0,
-    hoursByStage: {},
-    bookPfh: null,
-    contractedAmount: null,
-    effectiveRate: null,
-  },
-  deadline: null,
-  running: null,
-  nextUp: [],
-});
-
 function mount(opts: { measured?: boolean; basis?: ProductionRateBasis } = {}) {
   const set = vi.fn(async (basis: ProductionRateBasis): Promise<ProductionPlan> => ({
     deadline: null,
@@ -49,17 +22,26 @@ function mount(opts: { measured?: boolean; basis?: ProductionRateBasis } = {}) {
   }));
   const api = createMockApi({
     productionPlan: async () => ({ deadline: null, contractedAmount: null, payment: 'none', rateBasis: opts.basis, milestones: [] }),
-    productionOverview: async () => overview(),
+    // The chapters (their set and words) are the shared list, as on every other page; the overview no longer supplies them.
+    manuscriptChapters: async () =>
+      chaptersOf(
+        WORDS.map((wordCount, index) => ({
+          id: String(index + 1),
+          title: `Chapter ${index + 1}`,
+          index,
+          wordCount,
+          status: 'recording' as const,
+          contentKind: 'narration' as const,
+          ...(opts.measured === false || LENGTHS[String(index + 1)] === undefined ? {} : { recordedSeconds: LENGTHS[String(index + 1)] }),
+        })),
+      ),
     setProductionRateBasis: set,
   });
-  const measurements = opts.measured === false ? createMockMeasurements({ none: true }) : createMockMeasurements();
   render(
     <ApiProvider api={api}>
-      <PortOverrides clients={{ measurements }}>
-        <div className="relative" data-testid="kpi">
-          <TargetInfoButton />
-        </div>
-      </PortOverrides>
+      <div className="relative" data-testid="kpi">
+        <TargetInfoButton />
+      </div>
     </ApiProvider>,
   );
   return { set };
@@ -81,8 +63,18 @@ describe('popover-shows-both-rates-and-the-breakdown', () => {
     expect(within(pop).getByText('9,300')).toBeTruthy();
     expect(pop.querySelector('[data-basis="standard"]')?.textContent).toContain('Target 1h 10m');
     expect(pop.querySelector('[data-basis="yours"]')?.textContent).toContain('Target 0h 58m');
-    expect(pop.textContent).toContain('Ch 1, Ch 2 and Ch 4 have a measured length: 6,851 words in 37:03.');
+    expect(pop.textContent).toContain('Ch 1, Ch 2 and Ch 4 have a measured length: 6,851 words in 0h 37m');
+    // The marked figure has a spoken form, as the Target figures beside it do ("0h 37m" is read letter by letter).
+    expect(pop.textContent).toContain('6,851 words in 0h 37m37 minutes.');
     expect(within(pop).getByRole('button', { name: 'Standard' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('writes a measured length under a minute as "<0h 01m", with its spoken form, and one word as "1 word"', () => {
+    const own = { ok: true as const, value: { wph: 9300, words: 1, seconds: 42, chapters: [{ id: 'c1', tag: 'Ch 1' }] } };
+    render(<TargetPopover own={own as never} hours={{ standard: 1, own: 1 }} basis="standard" onBasis={() => undefined} />);
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Ch 1 has a measured length: 1 word in <0h 01m');
+    expect(text).toContain('less than a minute');
   });
 
   it('shows a dash and the reason while nothing is measured, and offers no Your pace', async () => {

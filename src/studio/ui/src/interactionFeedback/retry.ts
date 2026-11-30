@@ -35,6 +35,9 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/main.tsx#1': yes("The mock build's test hook (`window.__raiseToast`) raises a Retry toast for the toast guard; the shipped build drops it."),
+  'src/main.tsx#2': no('The same test hook with no button, to measure a message that has none; the shipped build drops it.'),
+  'src/main.tsx#3': yes('The same test hook with another button label ("Check again"), to measure a message that carries it; the shipped build drops it.'),
   'src/App.tsx#1': no(BT),
   'src/App.tsx#2': no(BT),
   'src/App.tsx#3': no(BT),
@@ -275,6 +278,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/masterqc/page/MeasureRun.tsx#3': no(JM),
   'src/components/masterqc/page/useFileActions.ts#1': no(RF),
   'src/components/masterqc/page/useFileActions.ts#2': no(BT),
+  'src/playback/stopAndSay.ts#1': no(
+    'A stop the DAW refused, could not be asked or did not answer in `PLAY_DEADLINE_MS` (Hear it, Pickups, a take, the script: one `stopFailedToast`, one `stopAndSay`): the sentence says where to stop it, and the narrator does it there. A repeat would send another stop to a DAW that did not answer the first; on Proof the button goes back to Hear it, and a loop stopped after the note was left or after its deadline is said the same way.',
+  ),
+  'src/components/proof/inspector/HearIt.tsx#1': yes(
+    "Hear it's clip could not be played in the app: Retry plays the note again (the conditional toast that says why a play did not happen, with the same Retry, is raised by a different call the scanner does not list).",
+  ),
   'src/components/pickups/PickupsPage.tsx#1': na(NA),
   'src/components/pickups/PickupsPage.tsx#2': no(ED),
   'src/components/pickups/list/AddPickup.tsx#1': no(ED),
@@ -306,6 +315,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/proof/CompareRun.tsx#2': yes('The saved vocabulary hints read changes nothing; Retry reads them again.'),
   'src/components/proof/CompareRun.tsx#3': no(AU),
   'src/components/proof/CompareRun.tsx#4': no(RC),
+  'src/components/proof/proofOptions/ProofOptions.tsx#1': no(
+    'A save the options dialog started ended after it closed: the dialog opens again from Jump to or run, and Settings has the same setting, where it saves again.',
+  ),
   'src/components/proof/CompareRun.tsx#5': no(RC),
   'src/components/proof/CompareRun.tsx#6': no(DS),
   'src/components/proof/CompareRun.tsx#7': no(DS),
@@ -374,8 +386,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/page/DeleteStoryBibleData.tsx#1': no(DS),
   'src/components/settings/page/DeleteStoryBibleData.tsx#2': no(BT),
   'src/components/settings/page/ProjectDataPanel.tsx#1': no(DS),
-  'src/components/settings/page/ScopedFieldsPanel.tsx#1': yes('A scoped settings save writes the same fields again.'),
-  'src/components/settings/page/ScopedFieldsPanel.tsx#2': yes('Clearing an override writes the same clear again.'),
+  'src/components/settings/page/ScopedFieldsPanel.tsx#1': no(RF),
+  'src/components/settings/page/ScopedFieldsPanel.tsx#2': yes('A scoped settings save writes the same fields again.'),
+  'src/components/settings/page/ScopedFieldsPanel.tsx#3': yes('Clearing an override writes the same clear again.'),
   'src/components/settings/row/AssetNote.tsx#1': no(RC),
   'src/components/settings/row/OpenLogFolderButton.tsx#1': no(BT),
   'src/components/settings/row/OpenLogFolderButton.tsx#2': no(BT),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import type { CoverageGapReviews, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
 import { describeApiError } from '../../../api/errorMessage';
@@ -152,12 +153,11 @@ export function CheckCard({
   const listed = state === 'current' && all.length > 0;
   const shown = all.filter((finding) => finding.status === filter);
 
-  const whyNot =
-    chapter.recordedSeconds === undefined || chapter.recordedSeconds <= 0
-      ? 'This chapter has no recording to check.'
-      : chapter.wordCount <= 0
-        ? 'This chapter has no text to check against.'
-        : '';
+  const whyNot = !hasRecording(chapter.recordedSeconds)
+    ? 'This chapter has no recording to check.'
+    : chapter.wordCount <= 0
+      ? 'This chapter has no text to check against.'
+      : '';
 
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
@@ -258,10 +258,7 @@ export function CheckCard({
             disabled={!hasRecording(chapter.recordedSeconds)}
             aria-describedby={whyNot ? 'check-why-not' : undefined}
             onClick={compare.onOpen}
-            // A held Enter repeats keydown and so repeats the press: one press toggles once.
-            onKeyDown={(event) => {
-              if (event.repeat) event.preventDefault();
-            }}
+            onKeyDown={ignoreKeyRepeat}
           >
             Compare with the script
           </Button>

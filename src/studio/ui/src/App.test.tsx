@@ -29,6 +29,7 @@ import type { MeasureJob } from './types';
 import { brand } from './brand.gen';
 import { claimAttachRefusal } from './components/connection/attachRefusal';
 import { outwaitEcho } from './components/primitives/outwaitEcho';
+import { chaptersOf } from './api/chaptersOf';
 
 // BrowserRouter reads/writes the real window.location via history.pushState,
 // which jsdom keeps alive across tests in this file - reset it so each test
@@ -155,17 +156,16 @@ const rowAction = async (row: HTMLElement, item: string) => {
   fireEvent.click(await screen.findByRole('menuitem', { name: item }));
 };
 
-/** Opens Settings, Set on a page, and the panel kept behind one entry; resolves to the panel's region. */
-async function openKeptPanel(id: string, region: string) {
+/** Opens Settings, the category a panel's row sits in, and resolves to the panel's region. `id` is the row that holds the panel. */
+async function openKeptPanel(id: 'stt.rules' | 'stt.compareColours', region: string) {
   fireEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]!);
   await screen.findByRole('navigation', { name: 'Settings categories' });
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Set on a page/ }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Speech to text/ }));
   const entry = await waitFor(() => {
-    const found = document.querySelector<HTMLElement>(`[data-page-setting="${id}"]`);
-    if (!found) throw new Error('entry not drawn yet');
+    const found = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+    if (!found) throw new Error('row not drawn yet');
     return found;
   });
-  fireEvent.click(within(entry).getByRole('button', { name: /Change it here for now/ }));
   return within(entry).findByRole('region', { name: region });
 }
 
@@ -372,8 +372,11 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     act(() =>
       announce({ id: 'run-1', kind: 'transcript_compare', outcome: 'error', message: 'The comparison could not read the REAPER audio.', durationMs: 900 }),
     );
+    // Toasts show one after another (#4063): the failure is read out at once, and is drawn when the rebuild message has gone.
     const alert = within(appToasts('alert'));
     expect(alert.getByText('The comparison could not read the REAPER audio.')).toBeTruthy();
+    expect(alert.queryByRole('button', { name: 'Dismiss message' })).toBeNull();
+    fireEvent.click(within(appToasts('status')).getByRole('button', { name: 'Dismiss message' }));
     fireEvent.click(alert.getByRole('button', { name: 'Dismiss message' }));
     expect(screen.queryByText('The comparison could not read the REAPER audio.')).toBeNull();
 
@@ -491,6 +494,105 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(within(appToasts('alert')).getByText(/The app is busy/)).toBeTruthy();
   });
 
+  it('a project attach closes every question and dialog a page opened for the old project, and nothing they would have done happens (#4057)', async () => {
+    let attach: ((state: { attached: boolean }) => void) | undefined;
+    renderApp({
+      subscribeProjectAttach: (listener) => {
+        attach = listener;
+        return () => {};
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await waitFor(() => expect(attach).toBeDefined());
+    const onConfirm = vi.fn();
+    // The Editor's cut question and a form dialog: both are opened through the overlay service by a page, for that page's project; the question stacks above.
+    act(() => void overlay.open({ kind: 'dialog', title: 'Milestone', dismissOnOutsidePress: false, render: () => <p>A form for the old project</p> }));
+    let question: Promise<void> = Promise.resolve();
+    act(() => {
+      question = overlay.confirm({ title: 'Cut these words?', body: 'Chapter 1', confirmLabel: 'Cut' }).then(onConfirm);
+    });
+    expect(await screen.findByRole('alertdialog', { name: 'Cut these words?' })).toBeTruthy();
+    expect(screen.getByText('A form for the old project')).toBeTruthy();
+    act(() => attach!({ attached: true }));
+    await question;
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.queryByText('A form for the old project')).toBeNull();
+    // The question was answered No: its confirm path (the cut, its record) did not run.
+    expect(onConfirm).toHaveBeenCalledWith(false);
+    // Text typed into a dialog that went is gone: the narrator is told why, once.
+    expect(screen.getAllByText('The project changed, so what was open was closed.')).toHaveLength(1);
+  });
+
+  it('a dialog opened after the attach but before the new project loads is closed when the new project arrives (#4057)', async () => {
+    let attach: ((state: { attached: boolean }) => void) | undefined;
+    const source = createMockApi();
+    const first = await source.bootstrap();
+    const named = (name: string) => ({ ...first, projectFolder: `/${name}`, projectName: name });
+    let answer: ((value: Awaited<ReturnType<typeof source.bootstrap>>) => void) | undefined;
+    let attached = false;
+    renderApp({
+      bootstrap: () => (attached ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(named('Alpha'))),
+      subscribeProjectAttach: (listener) => {
+        attach = listener;
+        return () => {};
+      },
+    });
+    await waitFor(() => expect(screen.getAllByText('Alpha').length).toBeGreaterThan(0));
+    await waitFor(() => expect(attach).toBeDefined());
+    attached = true;
+    act(() => attach!({ attached: true }));
+    await waitFor(() => expect(answer).toBeDefined());
+    // The page still shows the old project's data: a question opened now is about Alpha's chapter.
+    const onConfirm = vi.fn();
+    act(() => {
+      void overlay.confirm({ title: 'Cut these words?', body: 'Chapter 1', confirmLabel: 'Cut' }).then(onConfirm);
+    });
+    expect(await screen.findByRole('alertdialog', { name: 'Cut these words?' })).toBeTruthy();
+    act(() => answer!(named('Beta')));
+    await waitFor(() => expect(screen.getAllByText('Beta').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(onConfirm).toHaveBeenCalledWith(false);
+  });
+
+  it('puts focus on the page when the project change removes a layer a page held itself, not on the document body (#4057)', async () => {
+    let attach: ((state: { attached: boolean }) => void) | undefined;
+    renderApp({
+      subscribeProjectAttach: (listener) => {
+        attach = listener;
+        return () => {};
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await waitFor(() => expect(attach).toBeDefined());
+    // A layer drawn from a page's own state, with focus inside it; the page's remount takes it away (here: removed by hand in the same tick).
+    const layer = document.createElement('div');
+    layer.setAttribute('role', 'dialog');
+    layer.innerHTML = '<button id="held-layer-button">Inside</button>';
+    document.body.appendChild(layer);
+    document.getElementById('held-layer-button')!.focus();
+    expect(document.activeElement?.id).toBe('held-layer-button');
+    act(() => {
+      attach!({ attached: true });
+      layer.remove();
+    });
+    await waitFor(() => expect(document.activeElement?.id).toBe('main-content'));
+    expect(screen.getAllByText('The project changed, so what was open was closed.')).toHaveLength(1);
+  });
+
+  it('says nothing when a project change closes no dialog (#4057)', async () => {
+    let attach: ((state: { attached: boolean }) => void) | undefined;
+    renderApp({
+      subscribeProjectAttach: (listener) => {
+        attach = listener;
+        return () => {};
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await waitFor(() => expect(attach).toBeDefined());
+    act(() => attach!({ attached: true }));
+    await waitFor(() => expect(screen.queryByText('The project changed, so what was open was closed.')).toBeNull());
+  });
+
   it('says so when refreshing the project after an attach fails, instead of an unhandled rejection', async () => {
     // App.tsx only wires this listener up from a useEffect, a passive effect React flushes on its own
     // schedule after the commit that renders the Production heading - not necessarily before it. Under load the
@@ -515,6 +617,42 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     act(() => attach!({ attached: true }));
     expect(await screen.findByText(/the host is busy/)).toBeTruthy();
     expect(within(appToasts('alert')).getByText(/the host is busy/)).toBeTruthy();
+  });
+
+  it("applies only the newest bootstrap, and the attach's own answer whichever listener hears the attach first (#3998)", async () => {
+    // Every subscriber hears the event: the store's reset (StudioProvider) and App's refresh. The host calls them in registration order; the test also calls them
+    // in the other order, because the answer to the attach must not be judged against a generation read before the reset.
+    const listeners: Array<(state: { attached: boolean }) => void> = [];
+    const send = (order: 'forward' | 'reverse') =>
+      (order === 'forward' ? [...listeners] : [...listeners].reverse()).forEach((listener) => listener({ attached: true }));
+    const source = createMockApi();
+    const first = await source.bootstrap();
+    const named = (name: string) => ({ ...first, projectFolder: `/${name}`, projectName: name });
+    let late: ((value: Awaited<ReturnType<typeof source.bootstrap>>) => void) | undefined;
+    // Before the first attach the host answers Alpha; the first ask after it does not answer yet; every later ask answers Beta at once.
+    let attaches = 0;
+    let asked = 0;
+    renderApp({
+      bootstrap: () => {
+        if (attaches === 0) return Promise.resolve(named('Alpha'));
+        if (++asked === 1) return new Promise((resolve) => (late = resolve));
+        return Promise.resolve(named('Beta'));
+      },
+      subscribeProjectAttach: (listener) => {
+        listeners.push(listener);
+        return () => {};
+      },
+    });
+    await waitFor(() => expect(screen.getAllByText('Alpha').length).toBeGreaterThan(0));
+    await waitFor(() => expect(listeners.length).toBeGreaterThan(1));
+    attaches = 1;
+    act(() => send('reverse')); // App's listener first: its refresh does not answer yet
+    await waitFor(() => expect(asked).toBeGreaterThan(0));
+    act(() => send('forward')); // the host attached again: the newest ask answers at once
+    await waitFor(() => expect(screen.getAllByText('Beta').length).toBeGreaterThan(0));
+    await act(async () => late!(named('Alpha'))); // the older answer arrives last and is dropped
+    expect(screen.queryAllByText('Alpha')).toHaveLength(0);
+    expect(screen.getAllByText('Beta').length).toBeGreaterThan(0);
   });
 
   it('choosing a manuscript file: busy while the host dialog is open, one dialog, and a failure is a toast', async () => {
@@ -695,7 +833,8 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
   // to link) it draws no list, and no separate Tracks card.
   it('opens the engine panel from the engine chip, without a manuscript, with the project and no track list', async () => {
     const source = createMockApi();
-    renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }) });
+    // A project with no manuscript has no chapters: the host's list is empty (the mock answers its sample book whatever the bootstrap says).
+    renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }), manuscriptChapters: async () => chaptersOf([]) });
     await screen.findByRole('heading', { level: 1, name: 'Production' });
     expect(screen.queryAllByRole('button', { name: 'Tracks' })).toHaveLength(0);
 
@@ -938,9 +1077,9 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(selected[0]!.textContent).toContain(chapter.title);
   });
 
-  it('opens Settings on Set on a page from #cleanup, on Delivery from #delivery and on Project from #credits', async () => {
+  it('opens Settings on Recording & DAW from #cleanup, on Delivery from #delivery and on Project from #credits', async () => {
     for (const [anchor, heading, row] of [
-      ['#cleanup', 'Set on a page', '[data-page-setting="ps.cleanup"]'],
+      ['#cleanup', 'Recording & DAW', '[data-row="editing.cleanup"]'],
       ['#delivery', 'Delivery', '[data-row="delivery.profile"]'],
       ['#credits', 'Project', '[data-row="project.credits"]'],
     ]) {
@@ -991,7 +1130,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
   it('keeps a /manuscript link on the Script page, which asks for the manuscript, when there is none', async () => {
     window.history.replaceState(null, '', '/manuscript#p5');
     const source = createMockApi();
-    renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }), manuscriptChapters: async () => [] });
+    renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }), manuscriptChapters: async () => chaptersOf([]) });
     await screen.findByText('This project has no manuscript yet. Import one to begin.');
     expect(window.location.pathname).toBe('/script');
   });
@@ -1014,7 +1153,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     try {
       window.history.replaceState(null, '', `${path}?mockNoManuscript=1`);
       const source = createMockApi();
-      renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }), manuscriptChapters: async () => [] });
+      renderApp({ bootstrap: async () => ({ ...(await source.bootstrap()), manuscript: null }), manuscriptChapters: async () => chaptersOf([]) });
       expect((await screen.findAllByRole('heading', { name: title })).length).toBeGreaterThan(0);
       // Schedule's title is drawn while it reads its plan, so the heading is not proof the empty state has arrived: wait for its text.
       expect((await screen.findAllByText(/no manuscript yet/i)).length).toBeGreaterThan(0);
@@ -1063,7 +1202,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const saveSettings = vi.fn(createMockApi().saveSettings);
     renderApp({ saveSettings });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
     expect(within(check).getByText('Unsaved changes')).toBeTruthy();
 
@@ -1094,7 +1233,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       return { request: () => act(() => request!()), windowCloseGuard, windowCloseAsked, windowCloseAnswer };
     };
     const editSettings = async () => {
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
       expect(within(check).getByText('Unsaved changes')).toBeTruthy();
     };
@@ -1157,7 +1296,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       return event.defaultPrevented;
     };
     expect(unload(), 'nothing is held').toBe(false);
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     const box = await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' });
     fireEvent.change(box, { target: { value: '5' } });
     expect(within(check).getByText('Unsaved changes')).toBeTruthy();
@@ -1174,7 +1313,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       },
     });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
     await waitFor(() => expect(jobEnded).toBeDefined());
     act(() => jobEnded?.({ id: 'scan-1', kind: 'extraction_scan', outcome: 'success', message: '2 suggestions added.', durationMs: 900 }));
@@ -1191,17 +1330,34 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const saveSettings = vi.fn(createMockApi().saveSettings);
     renderApp({ saveSettings });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const compare = await openKeptPanel('ps.compare', 'Compare defaults');
+    const rules = await openKeptPanel('stt.rules', 'Recording check');
 
-    // A project has no override for any Compare field until one is saved, so all of them are unset (empty) here. The
-    // host rejects an empty choice or colour ("unsupported value for chunk_seconds"), so only the edited field may go.
-    fireEvent.click(within(compare).getByRole('button', { name: 'This project' }));
-    await waitFor(() => expect(within(compare).getByRole('button', { name: 'This project' }).getAttribute('aria-pressed')).toBe('true'));
-    fireEvent.change(await within(compare).findByRole('combobox', { name: 'Compare chunk length' }), { target: { value: '600' } });
-    fireEvent.click(within(compare).getByRole('button', { name: 'Save' }));
+    // A project has no override for any field until one is saved, so all of them are unset (empty) here. The host rejects an empty
+    // value for a choice or a colour, so only the edited field may go.
+    fireEvent.click(within(rules).getByRole('button', { name: 'This project' }));
+    await waitFor(() => expect(within(rules).getByRole('button', { name: 'This project' }).getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.change(await within(rules).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
+    fireEvent.click(within(rules).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
-    expect(saveSettings).toHaveBeenCalledWith('TranscriptCompare', 'project', { chunk_seconds: '600' });
+    expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'project', { max_missing_run: '7' });
+  });
+
+  // Rewritten for CS-N1 (owner, #3681): a number past its range is no longer held back with a refusal; leaving the box moves it to the
+  // nearest limit, and that limit is what Save sends.
+  it('saves a number typed past its range as the nearest limit once its box is left', async () => {
+    const saveSettings = vi.fn(createMockApi().saveSettings);
+    renderApp({ saveSettings });
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
+    const rules = await openKeptPanel('stt.rules', 'Recording check');
+
+    // The share of a paragraph is 0 to 1: 5 becomes 1 when the box is left.
+    const share = (await within(rules).findByRole('textbox', { name: 'Share of each paragraph that must be read' })) as HTMLInputElement;
+    fireEvent.change(share, { target: { value: '5' } });
+    fireEvent.blur(share);
+    expect(share.value).toBe('1');
+    fireEvent.click(within(rules).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'global', { min_paragraph_present: '1' }));
   });
 
   it('offers the recording check settings at their defaults and saves a changed threshold', async () => {
@@ -1209,7 +1365,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const saveSettings = vi.fn(store.saveSettings);
     renderApp({ saveSettings, settingsForScope: store.settingsForScope });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
 
     expect(await within(check).findByText('Proposed values, not yet calibrated')).toBeTruthy();
     expect(within(check).getByText(/at least 80% of its words read and no more than 3 words in a row/)).toBeTruthy();
@@ -1223,13 +1379,13 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const saveSettings = vi.fn(createMockApi().saveSettings);
     renderApp({ saveSettings });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const compare = await openKeptPanel('ps.compare', 'Compare defaults');
+    const rules = await openKeptPanel('stt.rules', 'Recording check');
 
-    const chunk = await within(compare).findByRole('combobox', { name: 'Compare chunk length' });
-    fireEvent.change(chunk, { target: { value: '600' } });
-    fireEvent.change(chunk, { target: { value: '60' } });
-    expect(within(compare).getByText('Unsaved changes')).toBeTruthy();
-    fireEvent.click(within(compare).getByRole('button', { name: 'Save' }));
+    const run = (await within(rules).findByRole('textbox', { name: 'Longest run of missing words allowed' })) as HTMLInputElement;
+    const original = run.value;
+    fireEvent.change(run, { target: { value: '7' } });
+    fireEvent.change(run, { target: { value: original } });
+    fireEvent.click(within(rules).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
     expect(saveSettings).not.toHaveBeenCalled();
@@ -1239,16 +1395,17 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const saveSettings = vi.fn(createMockApi().saveSettings);
     renderApp({ saveSettings });
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
-    const compare = await openKeptPanel('ps.compare', 'Compare defaults');
+    const rules = await openKeptPanel('stt.rules', 'Recording check');
 
-    // A project shows the Global value ("60") for a field it has no override for. Changing it and changing it back must
+    // A project shows the Global value for a field it has no override for. Changing it and changing it back must
     // not pin that value in the project, or a later change to the Global default would no longer reach it.
-    fireEvent.click(within(compare).getByRole('button', { name: 'This project' }));
-    await waitFor(() => expect(within(compare).getByRole('button', { name: 'This project' }).getAttribute('aria-pressed')).toBe('true'));
-    const chunk = await within(compare).findByRole('combobox', { name: 'Compare chunk length' });
-    fireEvent.change(chunk, { target: { value: '600' } });
-    fireEvent.change(chunk, { target: { value: '60' } });
-    fireEvent.click(within(compare).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(rules).getByRole('button', { name: 'This project' }));
+    await waitFor(() => expect(within(rules).getByRole('button', { name: 'This project' }).getAttribute('aria-pressed')).toBe('true'));
+    const run = (await within(rules).findByRole('textbox', { name: 'Longest run of missing words allowed' })) as HTMLInputElement;
+    const original = run.value;
+    fireEvent.change(run, { target: { value: '7' } });
+    fireEvent.change(run, { target: { value: original } });
+    fireEvent.click(within(rules).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
     expect(saveSettings).not.toHaveBeenCalled();
@@ -1258,7 +1415,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     renderApp();
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
     expect(screen.queryAllByRole('tablist')).toHaveLength(0);
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     const scope = within(check).getByRole('group', { name: 'Recording check scope' });
     expect(within(scope).getByRole('button', { name: 'Global' }).getAttribute('aria-pressed')).toBe('true');
     // A clean switch happens at once.
@@ -1311,7 +1468,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       bootstrap,
       manuscriptImportPreview: preview,
       manuscriptImportState: async () => hostJob,
-      manuscriptChapters: async () => (imported ? importedChapters : []),
+      manuscriptChapters: async () => (imported ? chaptersOf(importedChapters) : chaptersOf([])),
       manuscriptImportCommit: async (): Promise<WorkJob> => {
         imported = true;
         return (hostJob = {
@@ -1422,6 +1579,73 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy());
     expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
+  });
+
+  // The recent list spells the open book's folder with backslashes, the start-up path with slashes: choosing it changes no folder, and the picker still closes on the switch having gone through (#4099).
+  it.each([
+    ['spelled with backslashes (the recent list)', { projectFolder: 'C:/Projects/Alice-in-Wonderland' }],
+    ['spelled as the app has it', { projectFolder: 'C:\\Projects\\Alice-in-Wonderland' }],
+  ])('choosing the open project from the picker closes the picker, whatever its spelling: %s', async (_name, initial) => {
+    renderApp({}, initial);
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Choose your project' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Alice/ }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
+  });
+
+  it('a refused switch keeps the picker open and says why', async () => {
+    renderApp({ switchProject: async () => ({ switched: false, reason: 'The DAW is recording.' }) });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Choose your project' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Voltage/ }));
+    expect(await screen.findByText('The DAW is recording.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Choose your project' })).toBeTruthy();
+  });
+
+  describe('choosing another book from the picker', () => {
+    const openPicker = async (overrides: Parameters<typeof renderApp>[0]) => {
+      renderApp(overrides, { projectFolder: 'C:/Projects/Alice-in-Wonderland' });
+      await screen.findByRole('heading', { level: 1, name: 'Production' });
+      fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+      await screen.findByRole('heading', { level: 1, name: 'Choose your project' });
+    };
+    const held = async () => {
+      const first = await createMockApi({}, { projectFolder: 'C:/Projects/Alice-in-Wonderland' }).bootstrap();
+      return { first, other: { ...first, projectFolder: 'C:/Projects/Voltage-and-the-Undercroft', projectName: 'Voltage and the Undercroft' } };
+    };
+
+    it('keeps the picker until the bootstrap names the new project', async () => {
+      const { first, other } = await held();
+      let attached = false;
+      let answer: ((value: typeof first) => void) | undefined;
+      await openPicker({ bootstrap: () => (attached ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(first)) });
+      attached = true;
+      fireEvent.click(await screen.findByRole('button', { name: /^Open Voltage/ }));
+      await waitFor(() => expect(answer).toBeDefined());
+      expect(screen.getByRole('heading', { level: 1, name: 'Choose your project' })).toBeTruthy();
+      act(() => answer!(other));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull());
+    });
+
+    it('keeps the picker open with the error when the bootstrap fails', async () => {
+      const { first } = await held();
+      let attached = false;
+      await openPicker({ bootstrap: () => (attached ? Promise.reject(new Error('The host did not answer.')) : Promise.resolve(first)) });
+      attached = true;
+      fireEvent.click(await screen.findByRole('button', { name: /^Open Voltage/ }));
+      expect(await screen.findByText(/The host did not answer/)).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1, name: 'Choose your project' })).toBeTruthy();
+    });
+
+    it('ends with focus on the page', async () => {
+      await openPicker({});
+      fireEvent.click(await screen.findByRole('button', { name: /^Open Voltage/ }));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull());
+      await waitFor(() => expect(document.activeElement?.id).toBe('main-content'));
+    });
   });
 
   // The mock's New project goes to Script (`newProject` in its state/commands/manuscript.ts), where the empty state offers the import.
@@ -1635,7 +1859,7 @@ describe('App Back and Forward', () => {
     const saveSettings = vi.fn(createMockApi().saveSettings);
     renderApp({ saveSettings });
     await screen.findByRole('heading', { level: 1, name: 'Production' });
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
     expect(await jumpRowIsOff('Back')).toBe(false);
 
@@ -1652,7 +1876,7 @@ describe('App Back and Forward', () => {
     const dirtySettings = async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       // The history's own idx settles one render after the move; Back and its shortcuts are live from then on.
       await waitFor(async () => expect(await jumpRowIsOff('Back')).toBe(false));
@@ -1736,11 +1960,14 @@ describe('App Back and Forward', () => {
         hold: async () => {
           const base = createMockApi();
           const types = await base.marksList();
-          for (const chapter of (await base.manuscriptChapters()).filter((row) => !row.isCredits)) {
+          for (const chapter of (await base.manuscriptChapters()).chapters.filter((row) => !row.isCredits)) {
             const [line] = await base.manuscriptParagraphs(chapter.id);
             if (line) await base.marksAdd(chapter.id, line.id, 0, 5, types.types[0]!.key, 'A note');
           }
-          renderApp({ marksList: () => base.marksList(), manuscriptChapters: async () => withoutCredits(await base.manuscriptChapters()) });
+          renderApp({
+            marksList: () => base.marksList(),
+            manuscriptChapters: async () => chaptersOf(withoutCredits((await base.manuscriptChapters()).chapters)),
+          });
           await screen.findByRole('heading', { level: 1, name: 'Production' });
           fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
           await screen.findByRole('heading', { name: 'Script' });
@@ -2094,7 +2321,7 @@ describe('App Back and Forward', () => {
     it('the engine panel Open in Proof from dirty Settings asks Unsaved changes first and stays on Settings', async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       await rowAction(await linkChapterOne(), 'Open in Proof');
       expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
@@ -2104,7 +2331,7 @@ describe('App Back and Forward', () => {
     it('a link inside an overlay dialog from dirty Settings asks too (the overlay host draws outside the app tree)', async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       const Link = () => {
         const navigate = useGuardedNavigate();
@@ -2169,7 +2396,7 @@ describe('App Back and Forward', () => {
       const saveSettings = vi.fn(createMockApi().saveSettings);
       renderApp({ saveSettings });
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       // D4: a draft with no save beside Settings' own edit: no Save, and the sentence names both.
       let close = openProbe(<NoSaveHolder />);
@@ -2212,7 +2439,7 @@ describe('App Back and Forward', () => {
     it('a pop to the same Settings path with another hash asks over a held edit, and Cancel puts the address back (#3456)', async () => {
       renderApp();
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       const before = window.location.pathname + window.location.hash;
       act(() => {
@@ -2554,7 +2781,7 @@ describe('App Back and Forward', () => {
       const { saveSettings, release } = slowSettingsSave();
       renderApp({ saveSettings });
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       headerSwitch();
       const save = await screen.findByRole('button', { name: 'Save & continue' });
@@ -2575,7 +2802,7 @@ describe('App Back and Forward', () => {
       });
       renderApp({ saveSettings });
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       headerSwitch();
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
@@ -2590,7 +2817,7 @@ describe('App Back and Forward', () => {
       const saveSettings = vi.fn(() => new Promise<never>(() => {}));
       renderApp({ saveSettings });
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
@@ -2637,7 +2864,7 @@ describe('App Back and Forward', () => {
       const saveSettings = vi.fn(createMockApi().saveSettings);
       renderApp({ saveSettings });
       await screen.findByRole('heading', { level: 1, name: 'Production' });
-      const check = await openKeptPanel('ps.coverage', 'Recording check');
+      const check = await openKeptPanel('stt.rules', 'Recording check');
       fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '7' } });
       headerSwitch();
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
@@ -2649,7 +2876,7 @@ describe('App Back and Forward', () => {
   it('a browser Back the app did not start, from dirty Settings, restores Settings and asks (#1779)', async () => {
     renderApp();
     await screen.findByRole('heading', { level: 1, name: 'Production' });
-    const check = await openKeptPanel('ps.coverage', 'Recording check');
+    const check = await openKeptPanel('stt.rules', 'Recording check');
     fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
 
     // A popstate the app's own guarded Back did not start (a mouse-button gesture, history.back()).
@@ -2830,7 +3057,7 @@ describe('App shell mounts', () => {
   });
 
   it('jump-menu-chapters-come-from-the-slot: with no manuscript the list is empty and nothing is loaded', async () => {
-    const manuscriptChapters = vi.fn().mockResolvedValue([]);
+    const manuscriptChapters = vi.fn().mockResolvedValue(chaptersOf([]));
     renderApp({ manuscriptChapters, bootstrap: bootstrapWithCandidate({ path: 'a.docx', name: 'a.docx' }) });
     // The shell has mounted; the import step for the candidate can open first and make it inert, so look past that.
     await screen.findByRole('button', { name: /Jump to or run/, hidden: true });
@@ -2840,11 +3067,14 @@ describe('App shell mounts', () => {
   it('refreshes-after-an-import: a job:ended event makes the jump menu list the new chapters', async () => {
     const listeners = new Set<(event: never) => void>();
     const ended = (event: never) => listeners.forEach((l) => l(event));
-    const chapters = withoutCredits(await createMockApi().manuscriptChapters());
+    const chapters = withoutCredits((await createMockApi().manuscriptChapters()).chapters);
     let list = chapters.slice(0, 1);
     const extra = { ...chapters[0]!, id: 'chapter-new', index: 99, title: 'Zzyzx Afterword' };
     onSchedule();
-    renderApp({ manuscriptChapters: async () => list, subscribeJobEnded: (cb) => (listeners.add(cb as never), () => void listeners.delete(cb as never)) });
+    renderApp({
+      manuscriptChapters: async () => chaptersOf(list),
+      subscribeJobEnded: (cb) => (listeners.add(cb as never), () => void listeners.delete(cb as never)),
+    });
     const button = await openJumpFromHeader('Schedule');
     // The first chapter is listed once the slot has answered; "Zzyzx" is not in the first list.
     await optionsAfterReopening(button, 'Go to Chapter', CHAPTER_OPTION);
@@ -2865,12 +3095,12 @@ describe('App shell mounts', () => {
     const listeners = new Set<(event: never) => void>();
     const ended = (event: never) => listeners.forEach((l) => l(event));
     const base = createMockApi();
-    const chapters = await base.manuscriptChapters();
+    const chapters = (await base.manuscriptChapters()).chapters;
     onSchedule();
     renderApp({
       manuscriptChapters: async () => {
         if (fail) throw new Error('boom');
-        return chapters;
+        return chaptersOf(chapters);
       },
       subscribeJobEnded: (cb) => (listeners.add(cb as never), () => void listeners.delete(cb as never)),
     });

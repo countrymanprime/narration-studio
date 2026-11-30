@@ -129,13 +129,14 @@ export function BoothFooter({
     new Set([
       ...(pickupSession ? ['pickupSession' as const] : []),
       ...(voiceFolders ? ['voiceFolders' as const] : []),
+      ...(recording ? ['take' as const] : []),
       ...(takeInDaw ? ['takeInDaw' as const] : []),
       // A cold read needs no voice, so the voice keys only explain then and their hints are struck through.
       ...(coldRead?.mode && !recording ? ['coldRead' as const] : []),
     ]),
     dawName,
   );
-  // A message rises above the whole footer, so it never covers the chips (room tone, meter) or the key hints.
+  // The footer is a bottom bar the shell keeps clear of messages (they stand in a strip under the page); the registration is for what is fixed over its edge.
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar);
   // One sentence at a time (alignment audit R3BO-5): why the text cannot follow the voice, in the warning colour, wins; Record's own reason

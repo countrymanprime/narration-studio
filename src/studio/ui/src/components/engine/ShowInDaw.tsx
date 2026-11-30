@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { notAskedSentence } from '../../studio/dawNames';
 import type { ChapterTrackMapApi } from '../../api/contracts/chapterTrackMap';
 import type { FindingsApi } from '../../api/contracts/findings';
 import type { WorkspaceApi } from '../../api/contracts/workspace';
 import { usePort } from '../../ports/usePort';
 import type { DawCapabilities } from '../../api/contracts/daw';
-import { apiErrorMessage } from '../../api/errorMessage';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { overlay } from '../../overlay/overlayService';
 import { clock } from '../../clock';
@@ -35,6 +35,7 @@ const NO_RECORDING = 'This line has no recording to show.';
  * (3 s, then 20 s more, `LateAnswerWait`), so the page never says the DAW did not answer before the host does (`lateWaitLimits.guard.test.ts`).
  */
 export const ASK_DEADLINE_MS = 26_000;
+export { PLAY_DEADLINE_MS } from '../../playback/deadline';
 const NO_TRACK = 'No chapter track is linked to this chapter yet: link one from the audio engine panel';
 
 /** The DAW the setup names, for a control's label, or "the DAW" while it has not answered or names none. */
@@ -80,7 +81,7 @@ export type ShowInDawPorts = {
  * The one place a Show in {DAW} press reaches the host (#2826): the call the target's kind has, and the sentence that says where the DAW went or why
  * it did not. Null when the host answered with nothing to say. A menu entry that cannot render the button calls this directly; nothing else
  * calls `workspaceGoTo`, `findingsGoTo` or `trackSelectInReaper` for a "show me" (`showInDawGuard.test.ts`). `when` writes the place the DAW moved to: the shared
- * default is the page-neutral clock, and Editing and Proof pass their own full form, so Pickups keeps the text it always had.
+ * default is the page-neutral clock; Editing and Proof pass their own full form and Pickups its hh:mm:ss, so a place reads as the row that sent the DAW there.
  */
 export async function showInDaw(
   ports: ShowInDawPorts,
@@ -104,7 +105,7 @@ export async function showInDaw(
     // A host that sends no usable time still moved the DAW: say so without printing NaN.
     return { message: Number.isFinite(went.projectTime) ? `Moved to ${when(went.projectTime)} in ${dawName}.` : `Moved in ${dawName}.`, failed: false };
   } catch (error) {
-    return { message: `The DAW was not asked: ${apiErrorMessage(error)}`, failed: true };
+    return { message: notAskedSentence('the DAW', error), failed: true };
   }
 }
 

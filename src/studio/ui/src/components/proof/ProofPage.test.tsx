@@ -23,8 +23,10 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
 import { ProofPage } from './ProofPage';
+import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
 import { PageFooterProvider } from '../primitives/KeyHints';
+import { chaptersOf } from '../../api/chaptersOf';
 
 /** What a chapter tile draws: its number and count, which it draws as generated content from data-text. */
 const drawn = (tile: HTMLElement): string => [...tile.querySelectorAll('[data-text]')].map((part) => part.getAttribute('data-text')).join('');
@@ -69,7 +71,7 @@ function renderPage({
   // button was gone when the click landed. These tests are about what Undo does, not how long it stays: keep the toast for the whole test.
   const toastUndo = overlay.toastUndo;
   vi.spyOn(overlay, 'toastUndo').mockImplementation((text, undo, options) => toastUndo(text, undo, { ...options, durationMs: UNDO_TOAST_FOR_TEST_MS }));
-  window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
+  saveSharedChapter('/p', 'chapter-2');
   render(
     <MemoryRouter initialEntries={[...before, at]} initialIndex={before.length}>
       <ApiProvider api={api}>
@@ -253,7 +255,7 @@ describe('proof-route-draws-the-mock-page', () => {
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
     press('ArrowLeft', 'ArrowLeft');
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
-    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe('chapter-1');
+    expect(loadSharedChapter('/p')).toBe('chapter-1'); // the key Master & QC shares, so Proof cannot keep one of its own
   });
 
   it('a chapter change is a step in the history, so Back goes to the page before it, not out of the page', async () => {
@@ -735,8 +737,10 @@ describe('check-recordings-opens-from-proof', () => {
     const open = vi.spyOn(checkRecordings, 'openCheckRecordings').mockReturnValue(() => {});
     const api = createMockApi();
     // The card checks a chapter that has a recording and text.
-    const chapters = await api.manuscriptChapters();
-    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chapters.map((c) => ({ ...c, recordedSeconds: 120, wordCount: Math.max(c.wordCount, 100) })));
+    const chapters = (await api.manuscriptChapters()).chapters;
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => ({ ...c, recordedSeconds: 120, wordCount: Math.max(c.wordCount, 100) }))),
+    );
     renderPage({ api, at: '/proof?chapter=chapter-1' });
     await noteRows();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check recordings' }).getAttribute('aria-disabled')).toBeNull());
@@ -830,7 +834,7 @@ describe('ProofPage loading state', () => {
 });
 
 /** The mock's chapters carry no measured recording; Compare, like Check recordings, is off without one. */
-const recordedApi = () => createMockApi({ manuscriptChapters: async () => WIRE_CHAPTERS.map((chapter) => ({ ...chapter, recordedSeconds: 600 })) });
+const recordedApi = () => createMockApi({ manuscriptChapters: async () => chaptersOf(WIRE_CHAPTERS.map((chapter) => ({ ...chapter, recordedSeconds: 600 }))) });
 
 describe('Compare on the Proof page (#2822)', () => {
   it('opens the Compare panel under the check card from the chapter in view, and closes it again', async () => {
@@ -879,7 +883,7 @@ describe('Compare on the Proof page (#2822)', () => {
 describe('Proof when the tracks could not be read (#3394)', () => {
   it('says the shared sentence in the timeline slot, not that there is no recording', async () => {
     const api = createMockApi({
-      manuscriptChapters: async () => WIRE_CHAPTERS.map((chapter) => ({ ...chapter, recordedSeconds: 600 })),
+      manuscriptChapters: async () => chaptersOf(WIRE_CHAPTERS.map((chapter) => ({ ...chapter, recordedSeconds: 600 }))),
       tracksLive: async () => {
         throw new Error('REAPER did not answer.');
       },

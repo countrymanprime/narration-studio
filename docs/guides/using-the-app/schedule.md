@@ -6,7 +6,7 @@ Schedule answers one question: will the book be done by its due date. It holds t
 recorded audio against the plan, the work left and how it is worked out, and the book's milestones. It sits after
 [Production](production.md) in the navigation. With no manuscript it asks you to import one first. Every change is one
 step you can undo from the toast that follows it or from the undo history.
-While the plan is being read, the page shows its title and empty cards where the chart, the contract, the worked-out sums and the milestones will be; if the plan cannot be read, it says so with **Retry**.
+While the plan is being read, the page shows its title and empty cards where the chart, the contract, the worked-out sums and the milestones will be; if the plan or the book's chapter list cannot be read, it says so with **Retry**.
 
 ![Schedule - the verdict, the recorded audio against the plan, how the book pays, the work left and the milestones](../../images/ui/schedule-on-pace.webp)
 
@@ -32,7 +32,7 @@ pace, done** is today plus the work left divided by that pace.
 
 The chart, **Recorded audio vs plan**, draws the plan as a dashed line to the due date, the recorded days as a solid line when
 the app can read them (otherwise a line under the chart says why it cannot), today and the
-estimated finish as a dotted line. Each label (**due**, **today**, **done … (est.)**) sits beside its point on a side no line or other label crosses, and the last date on the axis ends at the card's edge instead of being cut off. With no due date there is no plan or due line, and the chart's **?** says **Set a due date to see the plan line.**
+estimated finish as a dotted line. Each label (**due**, **today**, **done … (est.)**) sits beside its point on a side no line or other label crosses, and the last date on the axis ends at the card's edge instead of being cut off. The recorded hours it plots are the same as [Production](production.md)'s **Recorded audio**: a chapter with under one second of audio on its track adds nothing, as it does there. With no due date there is no plan or due line, and the chart's **?** says **Set a due date to see the plan line.**
 
 ## Contract
 
@@ -55,7 +55,7 @@ The table lists your milestones by date, with the **Final delivery** row, the bo
 ![Schedule - the Add milestone dialog: name, due date, what it measures, a note and Done](../../images/ui/schedule-milestone-dialog.webp)
 
 **Add milestone**, at the top of the table, opens a dialog for the name, due date (a date field: type the parts or open its calendar), what it measures, a note
-and Done (beside Cancel, on the button row). Ctrl+Enter (Cmd+Enter on a Mac) saves from any box, the note too, where Enter alone is a new line; Escape and Cancel close it and drop what you typed, as in every dialog. A date after Dec 31, 2100 is refused. The 15-minute checkpoint is offered only when the project's delivery profile asks for it. A book can have at most 100
+and Done (beside Cancel, on the button row). Ctrl+Enter (Cmd+Enter on a Mac) saves from any box, the note too, where Enter alone is a new line; Escape and Cancel close it and drop what you typed, as in every dialog. A date after Dec 31, 2100 is refused. The first-N measures (chapters, finished minutes) take the number you type, a whole number from 1 to what the book has (the chapters it numbers, the credits left out, and at most 9,999), and save it as typed: a number outside that range, a decimal or an empty box is refused with the book's size, shown under the box, which is marked and takes the focus (a refused name or date takes the focus instead), and the arrow keys stop at the book's size; and a book of one chapter says **Write 1.** A new milestone starts at 6 chapters or 15 minutes, held to the book's size when the book is smaller; a number you typed is never replaced. The range follows the book as it is when you save, and a milestone whose number is now more than the book has still saves a changed note. One chapter reads **First chapter** and one minute **First finished minute**. The 15-minute checkpoint is offered only when the project's delivery profile asks for it. A book can have at most 100
 milestones, a name is at most 200 characters and a note 2,000; when a save is refused the dialog says why and nothing changes.
 
 ## The due date
