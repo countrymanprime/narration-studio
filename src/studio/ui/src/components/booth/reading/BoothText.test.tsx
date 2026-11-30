@@ -180,8 +180,7 @@ describe('a-click-puts-the-reading-position-on-that-word', () => {
     const paragraph = document.querySelector<HTMLElement>('[data-paragraph="p1"]')!;
     fireEvent.click(paragraph, { clientX: 2 * 50 + 44, clientY: 60 }); // below the line, closest to word 2
     expect(onSeek).toHaveBeenCalledTimes(1);
-    const [id] = onSeek.mock.calls[0]!;
-    expect(id).toBe('p1');
+    expect(onSeek).toHaveBeenCalledWith('p1', 2);
   });
 });
 

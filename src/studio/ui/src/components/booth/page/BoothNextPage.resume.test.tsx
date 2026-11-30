@@ -320,6 +320,19 @@ describe('where Record starts, by entry and by how much of the chapter is record
     expect(calls[1]?.slice(0, 4)).toEqual(['c1', 'p2', 0, 5]);
   });
 
+  it('a chosen first word of a paragraph that was never heard has nothing before it: one ask, the take goes on from the end of the audio (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi({ c1: through() });
+    boothPunchTarget.mockImplementation(async () => ({ outcome: 'never_recorded' as const }));
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('said'));
+    act(() => void screen.getByText('She').click()); // "She turned and walked away.": word 0 of paragraph p3
+    await waitFor(() => expect(reading()).toBe('She'));
+    await record();
+    const calls = boothPunchTarget.mock.calls as unknown[][];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.slice(0, 4)).toEqual(['c1', 'p3', 0, 0]);
+  });
+
   it('a click and Record in one task: the lookup is for the clicked word, not the one the render last saw (#3858)', async () => {
     const { api, boothPunchTarget } = punchApi({ c1: through() });
     renderPage({ api });

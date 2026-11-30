@@ -275,11 +275,13 @@ export function useBoothPage(options: BoothPageOptions) {
   // A take the Booth takes back (its listening failed) gives the chosen start back, so `startAtPress` keeps the start the take used; null when
   // the press never recorded (its start was never used up) and once a take has ended.
   const startAtPress = useRef<number | null>(null);
+  const wordAtPress = useRef<UnitPosition | null>(null);
   // The phrase a failed lookup let go: choosing it again (a click on it, though the reading is already there) is the retry the message offers.
   const letGoPhrase = useRef<number | null>(null);
   useEffect(() => {
     if (!recording) return;
     startAtPress.current = movedRef.current;
+    wordAtPress.current = chosenAt.current;
     setMovedTo(null);
   }, [recording, setMovedTo]);
   // The take's length is the wall clock's (`useTakeClock`): a question that holds the reading never holds the clock, the DAW records on.
@@ -658,7 +660,10 @@ export function useBoothPage(options: BoothPageOptions) {
     }
     if (!heard.ok) {
       const kept = started && !(await dropUnheardTake());
-      if (!kept && startAtPress.current !== null) setMovedTo(startAtPress.current);
+      if (!kept && startAtPress.current !== null) {
+        setMovedTo(startAtPress.current);
+        chosenAt.current = wordAtPress.current;
+      }
       // The narrator fixes the microphone or the model (Levels, Settings) and presses again: the message keeps the Retry for that.
       const timedOut = 'timedOut' in heard && heard.timedOut;
       // A listening that never answered is its own sentence: the take ran meanwhile, so it is not said to have not started (the reason goes to the run log).
@@ -723,17 +728,20 @@ export function useBoothPage(options: BoothPageOptions) {
         const unit = phrases[phrase];
         const word = chosenAt.current?.cur === phrase ? chosenAt.current : at.cur === phrase ? at : null;
         const here = word && positionOf(text, phrases, word);
-        const range = unit && wordRangeOf(text, unit, here?.paragraphId === unit.paragraphId ? here.word : undefined);
+        // No word to start from is never guessed at (as the sentence's first word): the narrator is asked to choose one.
+        if (!unit || !here || here.paragraphId !== unit.paragraphId) {
+          return Promise.resolve({ outcome: 'refused' as const, message: 'Choose the word to start from, then press Record.' });
+        }
+        const range = wordRangeOf(text, unit, here.word);
         if (!range) return Promise.resolve({ outcome: 'refused' as const, message: 'That phrase is not in the chapter.' });
         const ask = (from: number, to: number) => voiceTracks.boothPunchTarget(recordId, range.paragraphId, from, to);
         const asked = ask(range.from, range.from);
-        const first = wordRangeOf(text, unit)?.from ?? range.from;
-        if (range.from <= first) return asked;
+        if (range.from <= 0) return asked;
         // The chosen word was never heard (it was dropped): the take still goes where it was chosen, right after the last word heard before it in its
-        // sentence, not at the end of the chapter's audio.
+        // paragraph, not at the end of the chapter's audio. Nothing heard before it either: the take goes on from the end of the audio.
         return asked.then(async (answer) => {
           if (answer.outcome !== 'never_recorded') return answer;
-          const before = await ask(first, range.from - 1);
+          const before = await ask(0, range.from - 1);
           return before.outcome === 'found' && before.end !== undefined ? { ...before, start: before.end } : answer;
         });
       },
@@ -831,11 +839,12 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       moveTo: (phrase) => {
         const now = latest.current;
-        const to = placeOf(now.paragraphs, now.units, { cur: phrase, wcur: 0 });
+        const keep = phrase === now.at.cur ? now.at.wcur : 0;
+        const to = placeOf(now.paragraphs, now.units, { cur: phrase, wcur: keep });
         const prev = placeOf(now.paragraphs, now.units, now.at);
         if (to && prev) writer.roll(to, prev, now.elapsed());
         // The roll goes back in the DAW from the take's time; the cursor stays on the word the voice is on, it is not sent to the sentence's start.
-        moveTo({ cur: phrase, wcur: phrase === now.at.cur ? now.at.wcur : 0 });
+        moveTo({ cur: phrase, wcur: keep });
       },
       logPunch: (punch) => setPunches((list) => [...list, punch]),
       notify,
