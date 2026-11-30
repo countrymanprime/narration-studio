@@ -43,12 +43,13 @@ runs:
           # An image (or an earlier step) that already has every library needs no packages at all, and no network.
           if ! all_installed; then
             ls "$debs"/*.deb > /dev/null 2>&1 || return 1
-            # The files themselves, not apt's index: no package lists and no version match are needed, and nothing is downloaded. `-G` never downgrades a
-            # library a step before this one brought up to date.
-            if ! sudo dpkg -i -G --skip-same-version "$debs"/*.deb; then
-              # A half-installed state must not reach the network path: finish what dpkg can, then let apt repair the rest if it can.
+            # The files themselves, in one apt transaction: apt solves the whole set (a `Breaks` between two cached files, libasound2-data .2
+            # against libasound2t64 .1, needs them unpacked in one order dpkg's one-by-one alphabetical pass cannot take) before it runs dpkg, and
+            # a set it cannot solve, or that would downgrade a library a step before this one brought up to date (no `--allow-downgrades`), changes
+            # nothing. Never `apt-get -f install` after a failure: it planned to remove google-chrome-stable and libasound2t64 to repair a
+            # half-upgrade of this very step and left every network attempt below failing on the unconfigured library (#4207).
+            if ! sudo apt-get install -y --no-install-recommends "$debs"/*.deb; then
               sudo dpkg --configure -a || true
-              timeout 120 sudo apt-get -f install -y || true
               return 1
             fi
             # Installed means installed: only Playwright's own verdict counts, so a partial or stale set takes the network path.
