@@ -1,6 +1,7 @@
--- Solo in place on the chapter the Booth is on (REAPER's I_SOLO; the commands are in docs/architecture/reaper-bridge.md), loaded by narration_ui_bridge.lua, which passes the shared helpers as the
--- chunk argument. The Booth sends solo_chapter with the chapter's folder track while the narrator works on that chapter, and solo_restore when they
--- leave. A solo on a folder keeps its voices audible (docs/reference/daw/reaper.md, "Recording on folder children") and silences every other chapter,
+-- Solo in place on the chapter being recorded (REAPER's I_SOLO; the commands are in docs/architecture/reaper-bridge.md), loaded by narration_ui_bridge.lua, which passes the shared helpers as the
+-- chunk argument. The Booth sends solo_chapter with the chapter's folder track only while a take of the app runs (#3670: solo only while recording), and
+-- solo_restore when the take stops or the narrator leaves. A solo applied during a take is also taken off by the tick after the stop (state.in_take), whether or
+-- not the restore arrives; that REAPER reports the stop on the next defer cycle is recorded by the real-REAPER row solo_during_a_take. A solo on a folder keeps its voices audible (docs/reference/daw/reaper.md, "Recording on folder children") and silences every other chapter,
 -- with one write on one track: no track of the chapter and no other chapter is touched, so a mute the narrator set is never read or changed here.
 -- Muting every other track instead measured 42.8 s at 2000 tracks (docs/research/2026-11-16-daw-follows-chapter-real-reaper.md); this is 19 ms.
 -- It reads the track list, the play state and the open project, and writes only I_SOLO and its ledger file. An I_SOLO write adds no undo point, does
@@ -22,8 +23,9 @@
 --
 -- Layering with play_from (narration_transport.lua), which writes I_SOLO on every track for one play and puts back only what it set: this file never
 -- reads or writes while that isolation is in place (it waits for the tick after the play), and its recovery runs the transport's first, so the two
--- never restore each other's state. While REAPER records, or a record_start waits for REAPER to report recording, it touches nothing either: a
--- request waits and is applied on the first tick after the take. Both wait answers say waiting 1.
+-- never restore each other's state. While a record_start waits for REAPER to report recording, or a play isolates a track, it touches nothing: a solo request waits and is
+-- applied once a take runs (or the play ends), and says waiting 1. While a take runs a solo_chapter is applied at once (recover() and the ledger write included,
+-- since the first command of a bridge can arrive mid-take); a solo_restore sent during it waits for the stop.
 --
 -- solo_chapter answers CHAPTER_SOLOED|run|guid|changed|waiting, or TRACK_STALE|run|guid for a track that is gone (nothing is soloed, and the chapter soloed before is put back).
 -- solo_restore answers SOLO_RESTORED|run|restored|kept|waiting.
@@ -349,8 +351,8 @@ return function(registry)
       -- A chapter that is gone is not soloed after a take either: an earlier request that waits is dropped, so the narrator is not left on the
       -- previous chapter's solo while the one in front is a track that does not exist.
       state.pending = nil
-      -- ... and the chapter soloed before is put back, so the other chapters are not left quiet for a chapter that cannot be soloed.
-      if busy() then
+      -- ... and the chapter soloed before is put back (at once while a take runs), so the other chapters are not left quiet for a chapter that cannot be soloed.
+      if busy() and not take_running() then
         state.waiting = #state.rows > 0
       else
         release()
@@ -362,7 +364,7 @@ return function(registry)
     -- The newest request wins: one that waits replaces an earlier one that waits, and cancels a restore that waits.
     state.waiting = false
     if busy() and not take_running() then
-      state.pending = guid
+      state.pending, state.pending_for_take = guid, start_waits()
       event(ctx.session_dir, 'CHAPTER_SOLOED', run, guid, 0, 1)
       return
     end
@@ -373,7 +375,9 @@ return function(registry)
       return
     end
     -- Soloed for a take: it is taken off on the first tick after the stop, whether or not the host sends the restore (#3670).
-    state.in_take = take_running()
+    if take_running() then
+      state.in_take = true
+    end
     event(ctx.session_dir, 'CHAPTER_SOLOED', run, guid, changed, 0)
   end)
 
@@ -397,8 +401,17 @@ return function(registry)
       -- A solo that waited for the take to begin is applied as soon as the take runs.
       if take_running() and state.pending then
         local track = find_track(state.pending)
-        if track then
+        if state.unsaved and (state.wait or 0) > 0 then
+          -- A ledger that could not be written is tried again after a gap counted in ticks, as outside a take.
+          state.wait = state.wait - 1
+        elseif not track then
+          -- The chapter that waited is gone by the time the take runs: the one soloed before is put back at once, as for a stale answer.
+          state.pending, state.pending_for_take = nil, nil
+          release()
+        elseif track then
+          state.in_tick, state.tick_wrote = true, false
           local _, kept = apply(track)
+          state.in_tick = false
           if kept then
             state.pending, state.in_take = nil, true
           end
@@ -440,6 +453,11 @@ return function(registry)
           persist()
         end
       end
+    end
+    if state.pending and state.pending_for_take then
+      -- The start this solo waited for never began (the watch gave up, or it was cancelled): nothing records, so nothing is soloed (#3670).
+      state.pending, state.pending_for_take = nil, nil
+      release()
     end
     if state.pending and not (state.unsaved and (state.wait or 0) > 0) then
       local track = find_track(state.pending)

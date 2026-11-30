@@ -184,7 +184,7 @@ func putBackBefore(ctx context.Context, follower dawport.PlaceFollower) {
 	}
 }
 
-// DawSoloRestore puts back the solo DawSoloChapter set, when the narrator leaves the Booth or turns the switch off: only the tracks it
+// DawSoloRestore puts back the solo DawSoloChapter set, when the recording stops, the narrator leaves the Booth or turns the switch off: only the tracks it
 // soloed, and only where the narrator has not changed the solo since. It does not look at the switch, so it works after the switch was turned off. While
 // the DAW records it touches nothing and the DAW puts it back itself once the recording stops. A DAW with nothing to put back answers as done.
 func (h *Host) DawSoloRestore() (string, error) {

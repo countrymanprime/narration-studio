@@ -4266,8 +4266,8 @@
   {
     "name": "a solo does not drop a restore that is waiting",
     "file": "narration_solo_chapter.lua",
-    "find": "    state.waiting = false\n    if busy() and not take_running() then\n      state.pending = guid",
-    "replace": "    if busy() and not take_running() then\n      state.pending = guid"
+    "find": "    state.waiting = false\n    if busy() and not take_running() then\n      state.pending, state.pending_for_take = guid, start_waits()",
+    "replace": "    if busy() and not take_running() then\n      state.pending, state.pending_for_take = guid, start_waits()"
   },
   {
     "name": "the tick touches the solos while REAPER records",
@@ -4422,7 +4422,7 @@
   {
     "name": "a stale answer writes a solo while REAPER records or a play isolates",
     "file": "narration_solo_chapter.lua",
-    "find": "      if busy() then\n        state.waiting = #state.rows > 0\n      else\n        release()\n      end\n      event(ctx.session_dir, 'TRACK_STALE'",
+    "find": "      if busy() and not take_running() then\n        state.waiting = #state.rows > 0\n      else\n        release()\n      end\n      event(ctx.session_dir, 'TRACK_STALE'",
     "replace": "      release()\n      event(ctx.session_dir, 'TRACK_STALE'"
   },
   {
@@ -4530,8 +4530,8 @@
   {
     "name": "the retry wait of a ledger that cannot be written never counts down",
     "file": "narration_solo_chapter.lua",
-    "find": "        state.wait = state.wait - 1",
-    "replace": "        state.wait = state.wait"
+    "find": "      else\n        state.wait = state.wait - 1",
+    "replace": "      else\n        state.wait = state.wait"
   },
   {
     "name": "track_create turns monitoring on over a value already set",
@@ -4548,13 +4548,43 @@
   {
     "name": "solo_chapter waits for the stop although a take is running",
     "file": "narration_solo_chapter.lua",
-    "find": "    if busy() and not take_running() then\n      state.pending = guid",
-    "replace": "    if busy() then\n      state.pending = guid"
+    "find": "    if busy() and not take_running() then\n      state.pending, state.pending_for_take = guid, start_waits()",
+    "replace": "    if busy() then\n      state.pending, state.pending_for_take = guid, start_waits()"
   },
   {
     "name": "a solo that waited for the take to begin is not applied while it runs",
     "file": "narration_solo_chapter.lua",
     "find": "      if take_running() and state.pending then",
     "replace": "      if false then"
+  },
+  {
+    "name": "the chapter soloed for a take is not marked as soloed for it",
+    "file": "narration_solo_chapter.lua",
+    "find": "    if take_running() then\n      state.in_take = true\n    end\n",
+    "replace": "    state.in_take = false\n"
+  },
+  {
+    "name": "a ledger that cannot be written is retried on every tick of a take",
+    "file": "narration_solo_chapter.lua",
+    "find": "        if state.unsaved and (state.wait or 0) > 0 then\n          -- A ledger that could not be written is tried again",
+    "replace": "        if false then\n          -- A ledger that could not be written is tried again"
+  },
+  {
+    "name": "a stale chapter asked during a take waits for the stop",
+    "file": "narration_solo_chapter.lua",
+    "find": "      if busy() and not take_running() then\n        state.waiting = #state.rows > 0\n      else\n        release()\n      end\n      event(ctx.session_dir, 'TRACK_STALE'",
+    "replace": "      if busy() then\n        state.waiting = #state.rows > 0\n      else\n        release()\n      end\n      event(ctx.session_dir, 'TRACK_STALE'"
+  },
+  {
+    "name": "a solo that waited for a start that never began is applied while nothing records",
+    "file": "narration_solo_chapter.lua",
+    "find": "    if state.pending and state.pending_for_take then",
+    "replace": "    if false then"
+  },
+  {
+    "name": "a solo landing in the stop tick cancels the release",
+    "file": "narration_solo_chapter.lua",
+    "find": "    if take_running() then\n      state.in_take = true\n    end\n",
+    "replace": "    state.in_take = take_running()\n"
   }
 ]
