@@ -2,7 +2,7 @@
 import { StudioProvider } from '../../studio/StudioProvider';
 import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
-import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -548,5 +548,34 @@ describe("EnginePanel's live track list", () => {
     );
     expect(await screen.findByRole('table', { name: 'Chapter links' })).toBeTruthy();
     expect(tracksLive).not.toHaveBeenCalled();
+  });
+
+  it('reads REAPER’s tracks again when the panel opens, though the link answers after it is open and another screen already watches them', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    const base = createMockApi();
+    const late = new Promise<Awaited<ReturnType<typeof base.audacityLink>>>((resolve) => setTimeout(async () => resolve(await base.audacityLink()), 150));
+    const api = createMockApi({ tracksLive, audacityLink: () => late }, { daw: { daw: 'REAPER' } });
+    // The Production board's reader: it keeps the reading on, so the panel's own `enabled` turning true does not start one by itself.
+    function Elsewhere() {
+      useChapterTrackState({ enabled: true });
+      return null;
+    }
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+              <Elsewhere />
+              <EnginePanel open onClose={() => {}} notify={() => {}} link={LINKED} onOpenRecordingSettings={() => {}} />
+            </ChapterTrackStateProvider>
+          </StudioProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(tracksLive).toHaveBeenCalled());
+    const beforeAnswer = tracksLive.mock.calls.length;
+    // The link answered: the panel knows it is a REAPER project and asks for a fresh reading at once, not the one taken when the app loaded and not
+    // the next timed one (every 5 s), which is why the wait is short.
+    await waitFor(() => expect(tracksLive.mock.calls.length).toBeGreaterThan(beforeAnswer), { timeout: 2000 });
   });
 });

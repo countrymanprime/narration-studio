@@ -109,7 +109,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   const toolKnown = audacity.link !== undefined || audacity.error !== undefined;
   const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected });
   const live = trackState.live;
-  const readKey = `${discovery?.selected ?? ''}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
+  // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
+  const readKey = `${discovery?.selected ?? ''}|${toolKnown}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
   const lastReadKey = useRef(readKey);
   const rereadTracks = trackState.reread;
   useEffect(() => {
