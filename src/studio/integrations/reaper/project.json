@@ -12,7 +12,7 @@
           "stylua --check {projectRoot}",
           "node scripts/quality.mjs python -m ruff format --check {projectRoot}/tests {projectRoot}/spikes",
           "node scripts/quality.mjs python -m ruff check {projectRoot}/tests {projectRoot}/spikes",
-          "node scripts/quality.mjs python -m unittest discover -s {projectRoot}/tests -p test_mutation_shards.py"
+          "node scripts/quality.mjs python -m unittest discover -s {projectRoot}/tests -p test_mutation_runs.py"
         ],
         "parallel": false
       }
@@ -23,7 +23,7 @@
         "command": "node scripts/quality.mjs python {projectRoot}/tests/run_lua_tests.py --mutations"
       },
       "metadata": {
-        "description": "Runs the bridge harness under Lua 5.4 (lupa): a fake `reaper` table driven through the file protocol, with a characterization test for every bridge command, then the mutation checks in tests/mutations.json (each breaks one guard in the Lua source and the suite must fail). See docs/architecture/reaper-bridge.md. `--mutation-shard I/N` (or `$MUTATION_SHARD`) checks only the I-th of N slices of the mutations; the two Windows test shards each check half on a run that is not a pull request (`tests/test_mutation_shards.py`, run by `lint`, checks the slices hold every mutation once). The `pr` configuration runs the characterization tests only: a pull request runs it on Linux and Windows, and the mutation checks run after the merge (the post-merge checks and every other run that is not a pull request, such as main-health)."
+        "description": "Runs the bridge harness under Lua 5.4 (lupa): a fake `reaper` table driven through the file protocol, with a characterization test for every bridge command, then the mutation checks in tests/mutations.json (each breaks one guard in the Lua source and the suite must fail). See docs/architecture/reaper-bridge.md. The `pr` configuration runs the characterization tests only: a pull request runs it on Linux, and Windows runs it on every run. The mutation checks run on Linux only (owner decision, #4157): in Test (Linux quick) on a run that is not a pull request, such as main-health, and in the post-merge checks; `tests/test_mutation_runs.py`, run by `lint`, checks a run holds every mutation once."
       },
       "configurations": {
         "pr": {
