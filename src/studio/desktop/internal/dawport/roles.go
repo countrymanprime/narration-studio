@@ -336,7 +336,7 @@ type TrackLister interface {
 }
 
 // ChildTrackCreator adds a track inside a folder, as a direct child after the folder's last descendant (a voice in a chapter's folder). Only
-// an engine with folder tracks (REAPER) has it. A parent that is gone is a stale error and nothing is added.
+// an engine with folder tracks (REAPER) has it. A parent that is gone is a stale error and nothing is added. In REAPER the new voice is armed as the one armed track (#3670).
 type ChildTrackCreator interface {
 	CreateChildTrack(ctx context.Context, name, parentGUID string) (CreatedTrack, error)
 }

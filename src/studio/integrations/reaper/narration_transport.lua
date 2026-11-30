@@ -20,7 +20,7 @@
 -- They are put back when a recording this bridge started stops, whether record_stop stops it or the narrator stops it
 -- in REAPER (a short defer watch notices), and by a record_stop that finds no recording of ours (a press refused after arm_only)
 -- unless REAPER records or a start the watch gave up on may still begin, and only where an arm is still what arm_only left it: an arm the narrator
--- changed meanwhile is theirs and is kept. A track arm is not in REAPER's undo history, so arm_only opens no undo block. It is refused,
+-- changed meanwhile is theirs and is kept. A track arm is not in REAPER's undo history, so arm_only opens no undo block (narration_track_create.lua arms the track it creates through the same loop, inside its own add-track block, and forgets these remembered arms). It is refused,
 -- with no arm moved, while REAPER records, plays or is paused; arm_lane is refused only while recording.
 --
 -- arm_lane is arm_only for the Booth's lane choice while no take runs: the same arming, but the arms become the

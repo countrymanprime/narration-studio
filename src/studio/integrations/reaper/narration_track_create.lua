@@ -8,7 +8,7 @@
 -- track appears in the middle of a take, and changes nothing else but the arms (below): no other track's selection, mute or name. It is one
 -- undo point ("<app name>: add track") and never saves the project. It is not idempotent: each call adds a track. A project
 -- that ends inside a folder left open has that folder closed on its last track first (core.append_track), so the new track
--- is never the open folder's last child; that is the only change to a track that was there, and no track changes parent.
+-- is never the open folder's last child; that and the arms (below) are the only changes to a track that was there, and no track changes parent.
 --
 -- track_create|run|name|parentGuid adds a voice inside a chapter's folder (docs/prds/booth-voice-tracks.prd.md, phase 3): the new track goes after
 -- the parent's last descendant as a direct child of the parent, and the folder depth changes (I_FOLDERDEPTH) of that last descendant and of
@@ -20,7 +20,7 @@
 -- track_create|run|name||childName adds a chapter folder for a Voice folders project (#2840, part 2): a folder named name and, inside it,
 -- one child named childName (the host sends "Narrator"), both after every other track, in the same one undo block. A folder left open at the
 -- end of the project (REAPER accepts a last track whose I_FOLDERDEPTH leaves one open) is first closed on that last track, so the new folder
--- is never nested inside the chapter before it; that is the only change to a track that was there. It answers
+-- is never nested inside the chapter before it; that and the arms (below) are the only changes to a track that was there. It answers
 -- TRACK_CREATED|run|guid|index|name|childGuid|childIndex|childName. A parent and a child name together are refused.
 --
 -- track_create|run|name||childName|more adds the same folder with every further child as a sibling (#3748): `more` is the further child names in
@@ -33,8 +33,8 @@
 --
 -- The new track a narrator records on (the plain track, the voice inside a folder, the first child of a new chapter folder) is also the one armed track
 -- when the call ends: every other armed track is disarmed, by the transport's arm (narration_transport.lua, the loop arm_only and arm_lane use), and the arms
--- the transport remembered for a stop are forgotten. A track arm is not in REAPER's undo history (narration_transport.lua), so one Undo takes the new track
--- away and does not put the earlier arm back (#3670).
+-- the transport remembered for a stop are forgotten. The arm is written inside the add-track undo block, but whether one Undo puts the earlier arm back
+-- is not yet recorded in a real REAPER (pending, verification pass row C19; #3670).
 --
 -- Every track a narrator records on (the plain track, the voice inside a folder, each child of a new chapter folder) is created with its input monitoring
 -- on (I_RECMON 1) when it reads off, so the narrator hears themself the moment it is armed, from any page that creates it (#3670, #3333; the owner:
