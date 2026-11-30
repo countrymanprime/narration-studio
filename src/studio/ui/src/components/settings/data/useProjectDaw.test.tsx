@@ -132,6 +132,35 @@ describe('useProjectDaw', () => {
     expect(t.hook.result.current).toBe('REAPER');
   });
 
+  it('a reader mounted after the last one left starts from nothing, not from what that one held', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    t.hook.unmount();
+    t.answer(new Promise(() => {}));
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={t.api}>{children}</ApiProvider>;
+    const again = renderHook(() => useProjectDaw('Fallback'), { wrapper });
+    expect(again.result.current).toBe('Fallback');
+  });
+
+  it('forgets everything when the last reader leaves, and drops a read still on its way after that', async () => {
+    const t = setup({ daw: 'REAPER' });
+    await waitFor(() => expect(t.hook.result.current).toBe('REAPER'));
+    // A read is on its way when the last reader unmounts.
+    let releaseOld: (value: { daw: string }) => void = () => {};
+    t.answer(new Promise((resolve) => (releaseOld = resolve)));
+    await t.attach();
+    t.hook.unmount();
+    // The project changes while nothing listens, and the old read answers after the reader has gone.
+    await act(async () => releaseOld({ daw: 'REAPER' }));
+    // A reader mounted later starts from nothing: the fallback, not what the last reader held, and the dropped read does not reach it.
+    t.answer(new Promise(() => {}));
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={t.api}>{children}</ApiProvider>;
+    const again = renderHook(() => useProjectDaw('Fallback'), { wrapper });
+    expect(again.result.current).toBe('Fallback');
+    await act(async () => engineChanged());
+    expect(again.result.current).toBe('Fallback');
+  });
+
   it('holds the answer once: a second reader mounted later sees the first reader’s answer, not a read of its own that failed', async () => {
     const t = setup({ daw: 'Audacity' });
     await waitFor(() => expect(t.hook.result.current).toBe('Audacity'));

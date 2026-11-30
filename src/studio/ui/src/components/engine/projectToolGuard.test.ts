@@ -1,6 +1,7 @@
 // Class guard for #3382 d: a screen that names the tool the project records with goes through `useProjectTool`, never the capability report's `useDawKind()`
 // (REAPER until Audacity answers). The files below still read the report, as #4205 lists; a new caller fails here, so it is either added to that list on
-// purpose or uses the one projection.
+// purpose or uses the one projection. It checks callers of the hook `useDawKind()` only: a read of `capabilities.daw` straight off a report (the setup chip's
+// own, which `useProjectTool` corrects) is not seen, and #4205 keeps the list of those.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -49,7 +50,7 @@ describe('the project’s tool has one projection', () => {
     expect(readers).toEqual([...LINK_READERS].sort());
   });
 
-  it('no new screen reads the capability report’s tool to name the project’s', () => {
+  it('no new screen calls useDawKind() to name the project’s tool', () => {
     const callers = sources(SRC)
       .filter((file) => readFileSync(file, 'utf8').includes('useDawKind()'))
       .map((file) => relative(SRC, file).split('\\').join('/'))

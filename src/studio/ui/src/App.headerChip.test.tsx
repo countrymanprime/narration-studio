@@ -49,8 +49,6 @@ function deferred() {
   const promise = new Promise<void>((resolve) => (release = resolve));
   return { promise, release };
 }
-/** Lets the answers that were just released reach their readers. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** A `dawChoice` read whose tool and project are what the test says they are now. */
 function choosing(base: ReturnType<typeof createMockApi>, now: { daw: string; hasProject?: boolean }) {
@@ -125,13 +123,17 @@ describe('the header chip follows the tool the project records with', () => {
     );
     const ref: { api?: ReturnType<typeof createMockApi> } = {};
     const slow = deferred();
+    const slowStarted = deferred();
+    const slowReturned = deferred();
     const api = mount(
       {
         // The read taken while the project records with REAPER answers late with that tool's state; the one taken after Audacity is chosen again is at once.
         audacityLink: async () => {
           const link = await real.audacityLink();
           if (ref.api && (await ref.api.dawChoice()).daw === 'REAPER') {
+            slowStarted.release();
             await slow.promise;
+            queueMicrotask(() => slowReturned.release());
             return { ...link, chosen: false, linked: false, state: 'not_running' as const, openProject: 'unlabelled' as const };
           }
           return link;
@@ -150,9 +152,12 @@ describe('the header chip follows the tool the project records with', () => {
     });
     await chip(/^Audacity: Linked/);
     // The slow read of the project before answers now, after the newer one: the chip is still Audacity's linked state.
+    await slowStarted.promise;
     await act(async () => {
       slow.release();
-      await settle();
+      await slowReturned.promise;
+      // The reader's own continuation runs in the next microtasks.
+      for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
     });
     expect(await chip(/^Audacity: Linked/)).toBeTruthy();
   });
@@ -204,7 +209,7 @@ describe('the header chip follows the tool the project records with', () => {
     // And when the read lands, the chip goes on from REAPER's own facts (a later successful read restores it).
     await act(async () => {
       gate.release();
-      await settle();
+      for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
     });
     expect(await chip(/^REAPER/)).toBeTruthy();
   });
@@ -310,6 +315,41 @@ describe('the header chip follows the tool the project records with', () => {
     },
   );
 
+  it.each([
+    ['no linked file', { linkedFile: null, reachable: false, state: 'not_linked' as const }, /Not linked/],
+    ['reachable but not the linked project', { linkedFile: 'Alice.rpp', reachable: true, state: 'linked' as const }, /Other project/],
+    ['linked and not running', { linkedFile: 'Alice.rpp', reachable: false, state: 'linked' as const }, /Not running/],
+  ])('Audacity → REAPER with the bootstrap never answering: a choice with %s words the chip as Settings does (N8)', async (_name, facts, expected) => {
+    const seed = {
+      daw: { daw: 'Audacity' as const },
+      audacityLink: { module: 'on' as const, running: true, pipe: 'answering' as const, openProject: 'linked' as const, linkedFile: 'Book One.aup3' },
+    };
+    const base = createMockApi({}, seed);
+    const reaper: { now: DawChoice | undefined } = { now: undefined };
+    let stalled = false;
+    let stalledReads = 0;
+    const api = mount(
+      {
+        bootstrap: async () => {
+          if (!stalled) return base.bootstrap();
+          stalledReads += 1;
+          return new Promise<never>(() => {});
+        },
+        dawChoice: async () => reaper.now ?? base.dawChoice(),
+      },
+      seed,
+    );
+    await production();
+    await chip(/^Audacity: Linked/);
+    stalled = true;
+    reaper.now = { ...(await base.dawChoice()), daw: 'REAPER', chosen: 'REAPER', hasProject: true, ...facts };
+    await act(async () => {
+      engineChanged(await api.dawChoose('REAPER'));
+    });
+    await waitFor(() => expect(stalledReads).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^REAPER/ }).getAttribute('aria-label')).toMatch(expected));
+  });
+
   it('a later successful bootstrap read restores the chip after a failed one (N8)', async () => {
     const seed = {
       daw: { daw: 'Audacity' as const },
@@ -386,32 +426,30 @@ describe('the header chip follows the tool the project records with', () => {
 
   it("the Booth's setup chip takes its state from the capability report when the re-read of the choice fails, and keeps the tool's name", async () => {
     const base = createMockApi({}, { daw: { daw: 'REAPER' } });
-    const never: Parameters<typeof createMockApi>[0] = {
-      dawChoice: async () => {
-        throw new Error('no answer');
-      },
-    };
-    mount(never, { daw: { daw: 'REAPER' } });
-    await production();
-    const withoutChoice = await boothLabel();
-    cleanup();
-    window.history.replaceState(null, '', '/');
+    // The held choice says connected; the capability report, which is about the same tool, says it is not answering.
+    const notAnswering = await createMockApi({}, { daw: { daw: 'REAPER', connected: true, reachable: false } }).dawCapabilities();
     let failing = false;
     mount(
       {
+        dawCapabilities: async () => notAnswering,
         dawChoice: async () => {
           if (failing) throw new Error('no answer');
-          return { ...(await base.dawChoice()), state: 'connected' as const, reachable: true };
+          return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'connected' as const, reachable: true };
         },
       },
       { daw: { daw: 'REAPER' } },
     );
     await production();
+    await boothLabel();
+    const chipStyle = () => screen.getByRole('button', { name: /^Recording setup:/ }).getAttribute('style') ?? '';
+    await waitFor(() => expect(chipStyle()).toContain('ok-soft'));
     failing = true;
     await act(async () => {
       engineChanged();
     });
-    expect(await boothLabel()).toBe(withoutChoice);
+    // The name stays; the state is the report's now, not the held "connected".
+    await waitFor(() => expect(chipStyle()).not.toContain('ok-soft'));
+    expect(screen.getByRole('button', { name: /^Recording setup: REAPER/ })).toBeTruthy();
   });
 
   it("an Audacity project whose choice re-read fails after a capability change: the Booth's setup chip keeps Audacity's state (not running) and agrees with the header chip (P1)", async () => {

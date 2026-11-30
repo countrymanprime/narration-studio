@@ -86,8 +86,9 @@ export function ReaperOffDialog({
   // The session's reading (the "starting" episode of a DAW that is not answering) is what the chip and the page say, so it is what the dialog says first;
   // otherwise the project's choice from the one holder, which is read again with every check, so "linked" turns into "connected" at once.
   const sessionChoice = useDawState((state) => state.choice);
-  const { choice: heldChoice, reread } = useProjectDawChoiceState();
-  const choice: DawChoice | undefined = sessionChoice ?? heldChoice;
+  const { choice: heldChoice, error: choiceError, reread } = useProjectDawChoiceState();
+  // As the Booth's chip does: a held choice about this DAW whose last re-read failed may be a step behind, so the host's own sentence from the capability report stands instead.
+  const choice: DawChoice | undefined = sessionChoice ?? (choiceError && heldChoice?.daw === daw ? undefined : heldChoice);
   useEffect(() => {
     void reread();
   }, [reread, checkedAt]);

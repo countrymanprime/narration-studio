@@ -155,6 +155,14 @@ describe('SetupChip', () => {
     expect(screen.getByRole('button').textContent).toBe('Recorder');
   });
 
+  it('a tool the capability report is not about is not ready, whatever the report says of its own DAW', () => {
+    // The report is the first DAW's and answering; the project's tool is another one: the report says nothing about that one.
+    render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" />);
+    const chip = screen.getByRole('button');
+    expect(chip.getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
+    expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
+  });
+
   it('unsaved-changes-chip-text', async () => {
     const saved = { savedAt: '2026-09-26T08:40', unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 };
     const { rerender } = render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" project={saved} />);

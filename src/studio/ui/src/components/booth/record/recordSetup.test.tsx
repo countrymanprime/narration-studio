@@ -422,6 +422,36 @@ describe('RecordSetup when the DAW has a different project open', () => {
     expect(onCheckAgain).toHaveBeenCalledTimes(1);
   });
 
+  it("re-reads the project's choice on Check again, and drops the held sentence when that read fails, as the Booth's chip does", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_running' as const };
+      },
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <RecordSetup
+          capabilities={recordRefused('standalone')}
+          facts={LINKED}
+          say={vi.fn()}
+          onSettings={vi.fn()}
+          onChanged={vi.fn()}
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          graceMs={0}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    expect(await screen.findByText(/connected before and has stopped answering/)).toBeTruthy();
+    failing = true;
+    rerender(element(2000));
+    await waitFor(() => expect(screen.queryByText(/connected before and has stopped answering/)).toBeNull());
+  });
+
   it('says it cannot tell, not the last answer, when the last read failed', () => {
     render(
       <ApiProvider api={createMockApi()}>

@@ -1,5 +1,4 @@
 import { createContext, useContext } from 'react';
-import type { DawKind } from '../../api/contracts/daw';
 import { useDawKind } from '../../useDawKind';
 import { useProjectDaw, useProjectDawChoice } from '../settings/data/useProjectDaw';
 import { useAudacityLink, type AudacityLinkView } from './useAudacityLink';
@@ -20,9 +19,9 @@ export function useAudacityProject(view: AudacityLinkView): { forAudacity: boole
  * setup chip all use. The project's choice (the one holder) names it; until a read has succeeded, or with no project open, the link's `chosen` (the
  * host's own project kind) stands in, and then the capability report's tool. So no two screens can call one project different tools.
  */
-export function useProjectTool(view: AudacityLinkView): DawKind | '' {
+export function useProjectTool(view: AudacityLinkView): string {
   const dawKind = useDawKind();
-  return useProjectDaw((view.link?.chosen ? 'Audacity' : dawKind) ?? '') as DawKind | '';
+  return useProjectDaw((view.link?.chosen ? 'Audacity' : dawKind) ?? '');
 }
 
 /** The app shell's Audacity link, shared with the screens under it: one reader of the link for the project's tool, so a page opened later starts from what the header knows. */
@@ -32,7 +31,7 @@ export const SharedAudacityLinkContext = createContext<AudacityLinkView | undefi
  * The same projection for a screen under the app shell: it uses the shell's link (`SharedAudacityLinkContext`) and starts no read of its own. Only a tree
  * without the shell (a page rendered alone) reads the link itself.
  */
-export function useCurrentProjectTool(): DawKind | '' {
+export function useCurrentProjectTool(): string {
   const shared = useContext(SharedAudacityLinkContext);
   const own = useAudacityLink(shared === undefined);
   return useProjectTool(shared ?? own);

@@ -607,8 +607,11 @@ describe("EnginePanel's live track list", () => {
     const tracksLive = vi.fn(async () => live([]));
     const base = createMockApi();
     // Neither the project's choice nor the link has answered when the panel opens: the tool is not known yet.
-    const lateLink = new Promise<Awaited<ReturnType<typeof base.audacityLink>>>((resolve) => setTimeout(async () => resolve(await base.audacityLink()), 150));
-    const lateChoice = new Promise<Awaited<ReturnType<typeof base.dawChoice>>>((resolve) => setTimeout(async () => resolve(await base.dawChoice()), 150));
+    // Both answers are released by hand once the first reading is counted, so no timer decides the order.
+    let answerLink: () => void = () => {};
+    let answerChoice: () => void = () => {};
+    const lateLink = new Promise<Awaited<ReturnType<typeof base.audacityLink>>>((resolve) => (answerLink = async () => resolve(await base.audacityLink())));
+    const lateChoice = new Promise<Awaited<ReturnType<typeof base.dawChoice>>>((resolve) => (answerChoice = async () => resolve(await base.dawChoice())));
     const api = createMockApi({ tracksLive, audacityLink: () => lateLink, dawChoice: () => lateChoice }, { daw: { daw: 'REAPER' } });
     // The Production board's reader: it keeps the reading on, so the panel's own `enabled` turning true does not start one by itself.
     function Elsewhere() {
@@ -629,8 +632,10 @@ describe("EnginePanel's live track list", () => {
     );
     await waitFor(() => expect(tracksLive).toHaveBeenCalled());
     const beforeAnswer = tracksLive.mock.calls.length;
-    // The link answered: the panel knows it is a REAPER project and asks for a fresh reading at once, not the one taken when the app loaded and not
+    // The answers arrive: the panel knows it is a REAPER project and asks for a fresh reading at once, not the one taken when the app loaded and not
     // the next timed one (every 5 s), which is why the wait is short.
+    answerLink();
+    answerChoice();
     await waitFor(() => expect(tracksLive.mock.calls.length).toBeGreaterThan(beforeAnswer), { timeout: 2000 });
   });
 });
