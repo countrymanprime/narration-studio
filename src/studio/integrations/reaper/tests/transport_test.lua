@@ -261,6 +261,52 @@ H.test('arm_lane is refused while a record_start waits for REAPER to report reco
   H.eq(events[#events], { 'RECORD_STARTED', 'r1', chapter.guid, '0.000000' })
 end)
 
+-- #3670: track_create arms the new narration track, so it follows arm_lane's rules: refused while a record_start waits, and the arms arm_only remembered for a
+-- stop are forgotten, so record_stop never re-arms a track beside the new one.
+H.test('track_create is refused while a record_start waits for REAPER to report recording, and the take keeps its track', function()
+  local s, chapter, other = new_session()
+  s:send('arm_only', 'a1', chapter.guid)
+  s.fake.record_delay_ticks = 3
+  s:send('record_start', 'r1', chapter.guid)
+  s:send('track_create', 'c1', 'Chapter 3')
+  local events = s:events()
+  H.eq(events[#events], { 'ERROR', 'c1', 'REAPER is recording. Stop recording first.' })
+  H.eq(arms(s), { 1, 0, 0 })
+  H.eq(#s.fake.tracks, 3)
+  for _ = 1, 3 do
+    s:tick()
+  end
+  events = s:events()
+  H.eq(events[#events], { 'RECORD_STARTED', 'r1', chapter.guid, '0.000000' })
+end)
+
+H.test('track_create after arm_only leaves only the new track armed, and a later record_stop puts nothing back beside it', function()
+  local s, chapter, other = new_session()
+  other.armed = true
+  s:send('arm_only', 'a1', chapter.guid)
+  s:send('track_create', 'c1', 'Chapter 3')
+  H.eq(arms(s), { 0, 0, 0, 1 })
+  s:send('record_stop', 's1')
+  H.eq(arms(s), { 0, 0, 0, 1 })
+end)
+
+-- #3670, the owner's rule: the take key always starts a take. A track created elsewhere is the one armed track; Record on another chapter arms that chapter's track
+-- alone (arm_only), records, and the stop puts the new track's arm back, so a new narration track is armed again after the take.
+H.test('Record on another chapter still starts after a track was created elsewhere, and the stop arms the new track again', function()
+  local s, chapter = new_session()
+  s:send('track_create', 'c1', 'Chapter 3')
+  local created = s:events()[1][3]
+  H.eq(arms(s), { 0, 0, 0, 1 })
+  s:send('arm_only', 'a1', chapter.guid)
+  s:send('record_start', 'r1', chapter.guid)
+  local events = s:events()
+  H.eq(events[#events][1], 'RECORD_STARTED')
+  H.eq(arms(s), { 1, 0, 0, 0 })
+  s:send('record_stop', 's1')
+  H.eq(arms(s), { 0, 0, 0, 1 })
+  H.eq(s.fake.tracks[4].guid, created)
+end)
+
 H.test('arm_lane keeps the lane armed after a take: a stop puts back nothing the Booth chose', function()
   local s, chapter, other = new_session()
   other.armed = true
