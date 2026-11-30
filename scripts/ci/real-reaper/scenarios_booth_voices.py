@@ -1374,6 +1374,20 @@ def save_project_refusals(env: Env) -> str:
     return f"another project, recording and a never-saved project were each refused with nothing written ({other[2][:40]!r}, {recording[2][:30]!r}, {never[2][:40]!r}); the bridge still answered ping. Not run: a read-only file, because REAPER 7.82 stops answering the bridge on it (the host checks the file first)"
 
 
+def armed_names(env: Env) -> list[str]:
+    """The names of the armed tracks, in track order."""
+    return env.lua(
+        """
+        local out = {}
+        for i = 0, reaper.CountTracks(0) - 1 do
+          local t = reaper.GetTrack(0, i)
+          if reaper.GetMediaTrackInfo_Value(t, 'I_RECARM') ~= 0 then out[#out + 1] = select(2, reaper.GetTrackName(t)) end
+        end
+        return out
+        """
+    )
+
+
 def monitoring(env: Env) -> dict[str, int]:
     """Every track's I_RECMON by name."""
     return env.lua(
@@ -1471,17 +1485,24 @@ def arm_lane_monitors_and_restores(env: Env) -> str:
 @scenario(
     "booth_voices",
     "track_create, arm_lane",
-    "#3670, #3333: track_create gives the new track (plain, voice in a folder, child of a new chapter folder) input monitoring on, "
-    "and arming it with arm_lane leaves it on; the other tracks' monitoring is not touched",
+    "#3670, #3333: track_create gives the new track (plain, voice in a folder, child of a new chapter folder) input monitoring on and arms it "
+    "as the one armed track; arming it again with arm_lane leaves it on; the other tracks' monitoring is not touched",
 )
 def track_create_monitors(env: Env) -> str:
     g = folder_book(env)
     for name in ("Narrator", "Veyra", "Drone", "Chapter 3", "Chapter 4"):
         set_monitoring(env, name, 0)
     before = monitoring(env)
+    arm_only_by_hand(env, "Narrator")
     env.ok("track_create", "Plain", until="TRACK_CREATED")
+    after_plain = armed_names(env)
     voice = env.ok("track_create", "Newcomer", g["Chapter 3"], until="TRACK_CREATED")
+    after_voice = armed_names(env)
     env.ok("track_create", "Chapter 9", "", "Narrator 9", until="TRACK_CREATED")
+    after_folder = armed_names(env)
+    assert (after_plain, after_voice, after_folder) == (["Plain"], ["Newcomer"], ["Narrator 9"]), (
+        f"each created track is the one armed track: {after_plain} {after_voice} {after_folder}"
+    )
     created = monitoring(env)
     assert {k: v for k, v in created.items() if k in before} == before, f"a track that was there changed its monitoring: {created}"
     assert [created[n] for n in ("Plain", "Newcomer", "Narrator 9")] == [1, 1, 1], f"new tracks must monitor: {created}"
@@ -1489,4 +1510,4 @@ def track_create_monitors(env: Env) -> str:
     after = monitoring(env)
     assert after["Newcomer"] == 1 and armed[5] == "0", f"arming a created track must leave it monitored, with nothing turned on again: {armed} {after}"
     # The untouched folder track (Chapter 9) shows what REAPER's own insert gives in this scratch config; if it reads 1 the 0-to-1 step is proven by the harness only.
-    return f"after create (REAPER 7.x): Plain {created['Plain']}, Newcomer {created['Newcomer']}, Narrator 9 {created['Narrator 9']}, Chapter 9 folder {created['Chapter 9']}; after arm_lane monitor: Newcomer {after['Newcomer']}, answer {armed}; earlier tracks unchanged"
+    return f"after create (REAPER 7.x): Plain {created['Plain']}, Newcomer {created['Newcomer']}, Narrator 9 {created['Narrator 9']}, Chapter 9 folder {created['Chapter 9']}; armed after each create {after_plain} {after_voice} {after_folder}; after arm_lane monitor: Newcomer {after['Newcomer']}, answer {armed}; earlier tracks unchanged"

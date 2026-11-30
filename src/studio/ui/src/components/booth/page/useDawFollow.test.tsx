@@ -300,7 +300,7 @@ describe('arming the Booth voice on entry (#3428)', () => {
     expect(say).toHaveBeenCalledTimes(1);
   });
 
-  // #3670: only the Booth, open on the chapter and with "DAW follows your chapter" on, arms a track that was just created or linked.
+  // #3670: REAPER arms a created track itself, as the one armed track; the Booth arms a created or linked one on open only with "DAW follows your chapter" on.
   it('armNow arms nothing with the switch off', async () => {
     const dawArmBoothVoice = vi.fn(async () => moved);
     const { result } = renderHook((p) => useArmBoothOnOpen({ ...p, say: vi.fn() }), {
