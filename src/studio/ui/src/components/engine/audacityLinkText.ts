@@ -1,6 +1,13 @@
 import type { AudacityLink, AudacityLinkState } from '../../api/contracts/daw';
 import type { StatusTone } from '../primitives/StatusBadge';
 
+const ANSWERING_TITLES: Record<AudacityChipStatus, string> = {
+  not_running: 'Audacity answering',
+  not_linked: 'Audacity answering',
+  wrong_project: 'A different project is open',
+  linked: 'Audacity linked',
+};
+
 /** The short title a state wears on the card and the chip's tooltip. The host's `message` is the sentence under it. */
 export function audacityTitle(link: AudacityLink): string {
   const titles: Record<AudacityLinkState, string> = {
@@ -12,7 +19,7 @@ export function audacityTitle(link: AudacityLink): string {
     audacity4: "Audacity 4 can't be linked",
     dialog: 'May be waiting on a dialog',
     no_project: 'No project open',
-    answering: link.openProject === 'linked' ? 'Audacity linked' : link.openProject === 'other' ? 'A different project is open' : 'Audacity answering',
+    answering: ANSWERING_TITLES[audacityChipStatus(link)],
   };
   return titles[link.state];
 }
@@ -20,8 +27,10 @@ export function audacityTitle(link: AudacityLink): string {
 /** The badge tone: linked is green, a state the narrator can walk out of by one action is neutral, one that needs attention is a warning. */
 export function audacityTone(link: AudacityLink): StatusTone {
   switch (link.state) {
-    case 'answering':
-      return link.openProject === 'linked' ? 'success' : link.openProject === 'other' ? 'warning' : 'neutral';
+    case 'answering': {
+      const status = audacityChipStatus(link);
+      return status === 'linked' ? 'success' : status === 'wrong_project' ? 'warning' : 'neutral';
+    }
     case 'not_running':
       return 'neutral';
     default:
@@ -29,13 +38,21 @@ export function audacityTone(link: AudacityLink): StatusTone {
   }
 }
 
-/** What the header chip says of an Audacity project from its link: the one judgment the header chip and the Booth's setup chip both use. */
+/**
+ * What an Audacity project's link says, once, for every screen that words it (the header chip, the Booth's setup chip, the engine panel's badge and
+ * the card's title): not answering; answering with no project linked, or with an open project that is not known to be the linked one (the card then
+ * offers "Link the open project"); answering with another project open; or linked and open.
+ */
 export type AudacityChipStatus = 'not_running' | 'not_linked' | 'wrong_project' | 'linked';
+
+/** The words each state wears on the header chip and, lower-cased, on the Booth's setup chip: one set. */
+export const LINK_STATE_WORDS = { not_running: 'Not running', not_linked: 'Not linked', wrong_project: 'Other project' } as const;
 
 export function audacityChipStatus(link: AudacityLink): AudacityChipStatus {
   if (link.state !== 'answering') return 'not_running';
   if (!link.linked) return 'not_linked';
-  return link.openProject === 'linked' ? 'linked' : 'wrong_project';
+  if (link.openProject === 'linked') return 'linked';
+  return link.openProject === 'other' ? 'wrong_project' : 'not_linked';
 }
 
 /** "last heard 12 s ago" from the answer's own age plus the time since it arrived; null when Audacity has not answered since the project opened. */

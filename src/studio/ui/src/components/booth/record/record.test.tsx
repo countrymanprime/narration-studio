@@ -176,6 +176,14 @@ describe('SetupChip', () => {
     expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
   });
 
+  it('unsaved changes of the report’s project are not claimed for a tool the report is not about', () => {
+    const unsaved = { savedAt: '2026-09-26T08:40', unsavedChanges: true, playState: 'stopped' as const, playPosition: 0 };
+    render(
+      <SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" project={unsaved} tool="Audacity" toolFacts={{ status: 'linked' }} />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: Audacity');
+  });
+
   it('unsaved-changes-chip-text', async () => {
     const saved = { savedAt: '2026-09-26T08:40', unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 };
     const { rerender } = render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" project={saved} />);
@@ -201,6 +209,22 @@ describe('SetupChip with the project DAW choice', () => {
     starting: null,
     bridge: null,
   };
+  // Class guard (#3382 d): for a project whose tool has a link of its own, the chip is green exactly when that link says linked, whatever the report or the choice say.
+  it.each(
+    (['not_running', 'not_linked', 'wrong_project', 'linked', undefined] as const).flatMap((status) =>
+      (['reaper', 'audacity'] as const).flatMap((report) =>
+        (['none', 'connected', 'not_linked', 'not_running'] as const).map((held) => [status, report, held] as const),
+      ),
+    ),
+  )('link status %s, report %s, choice %s: ready only when the link says linked', (status, report, held) => {
+    const choice = held === 'none' ? undefined : { ...base, daw: 'Audacity' as const, state: held, reachable: held === 'connected', linkedFile: 'Book.aup3' };
+    render(
+      <SetupChip capabilities={setupCapabilities(report)} standaloneName="Recorder" tool="Audacity" toolFacts={{ status }} {...(choice ? { choice } : {})} />,
+    );
+    const green = (screen.getByRole('button').getAttribute('style') ?? '').includes('ok-soft');
+    expect(green).toBe(status === 'linked');
+  });
+
   const tooltipOf = async () => {
     await userEvent.hover(screen.getByRole('button'));
     return (await screen.findByRole('tooltip')).textContent;

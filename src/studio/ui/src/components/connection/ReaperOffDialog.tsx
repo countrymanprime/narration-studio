@@ -87,8 +87,8 @@ export function ReaperOffDialog({
   // otherwise the project's choice from the one holder, which is read again with every check, so "linked" turns into "connected" at once.
   const sessionChoice = useDawState((state) => state.choice);
   const { choice: heldChoice, error: choiceError, reread } = useProjectDawChoiceState();
-  // As the Booth's chip does: a held choice about this DAW whose last re-read failed may be a step behind, so the host's own sentence from the capability report stands instead.
-  const choice: DawChoice | undefined = sessionChoice ?? (choiceError && heldChoice?.daw === daw ? undefined : heldChoice);
+  // A held choice whose last re-read failed may be a step behind, so the host's own sentence from the capability report stands instead (the gate below keeps what the held choice said).
+  const choice: DawChoice | undefined = sessionChoice ?? (choiceError ? undefined : heldChoice);
   useEffect(() => {
     void reread();
   }, [reread, checkedAt]);
@@ -108,13 +108,7 @@ export function ReaperOffDialog({
   const heardFor = useSecondsSince(heardAt);
   // The held choice is dropped for its sentence only; that no project file is linked is a gate (Start stays off, Link project file stays primary) and is not forgotten with it.
   const gate = sessionChoice ?? heldChoice;
-  // This dialog's own link succeeded: that is newer than any held answer, and stands until a read that succeeded says the project is not linked after all.
-  const [linkedHere, setLinkedHere] = useState(false);
-  const readSaysNotLinked = !choiceError && heldChoice?.state === 'not_linked';
-  useEffect(() => {
-    if (readSaysNotLinked) setLinkedHere(false);
-  }, [readSaysNotLinked]);
-  const unlinked = !linkedHere && (linked === undefined ? gate?.state === 'not_linked' : !linked);
+  const unlinked = linked === undefined ? gate?.state === 'not_linked' : !linked;
   const detail = choiceSentence(choice, name);
   const starting = choice?.state === 'starting';
 
@@ -127,10 +121,8 @@ export function ReaperOffDialog({
     setLinkProblem('');
     void linkFile()
       .then((outcome) => {
-        if (outcome.kind === 'linked') {
-          setLinkedHere(true);
-          check();
-        } else if (outcome.kind === 'refused') setLinkProblem(outcome.message);
+        if (outcome.kind === 'linked') check();
+        else if (outcome.kind === 'refused') setLinkProblem(outcome.message);
         else if (outcome.kind === 'busy') setLinkProblem('The app is already choosing a project file. Finish or cancel that picker first.');
         else if (outcome.kind === 'failed') setLinkProblem(`The project file could not be linked: ${apiErrorMessage(outcome.error)}`);
       })

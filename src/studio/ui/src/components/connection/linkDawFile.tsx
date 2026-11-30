@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback } from 'react';
 import { usePort } from '../../ports/usePort';
+import { noteProjectLinked } from '../settings/data/useProjectDaw';
 import type { DawLinkResult } from '../../api/contracts/project';
 
 /** What pressing "link the project file" came to: the one answer every place that offers it reads (audit cluster 11, docs/research/ui-function-audit.md). */
@@ -37,6 +38,11 @@ export const LinkDawFileContext = createContext<LinkDawFile | null>(null);
 export function useLinkDawFile(): LinkDawFile {
   const shared = useContext(LinkDawFileContext);
   const project = usePort('project');
-  const own = useCallback(() => linkOutcome(() => project.linkDawFile()), [project]);
+  const choice = usePort('dawChoice');
+  const own = useCallback(async () => {
+    const outcome = await linkOutcome(() => project.linkDawFile());
+    if (outcome.kind === 'linked') noteProjectLinked(choice);
+    return outcome;
+  }, [project, choice]);
   return shared ?? own;
 }

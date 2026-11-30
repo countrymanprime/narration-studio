@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import type { DawChoice } from '../../../api/contracts/daw';
+import type { DawChoice, DawKind } from '../../../api/contracts/daw';
 import type { PortOf } from '../../../ports';
 import { useDawState } from '../../../daw/useDawSession';
 import { usePort } from '../../../ports/usePort';
@@ -67,6 +67,14 @@ function createStore({ dawChoice, system }: Ports) {
   return {
     get: () => held,
     reread: read,
+    /** A project file was linked here (the host said so): the held choice moves on from "not linked" at once, and the read after it, whatever it says, overwrites. */
+    markLinked: () => {
+      newest += 1;
+      const current = held.choice;
+      if (current?.state === 'not_linked')
+        hold({ choice: { ...current, state: 'linked', linkedFile: current.linkedFile ?? current.foundFiles[0] ?? null }, error: held.error });
+      void read();
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       if (listeners.size === 1) stop = start();
@@ -127,7 +135,12 @@ export function useProjectDawChoiceState(): { choice: DawChoice | undefined; err
  * The recording tool this project records with, by name (`DawChoice.daw`: "REAPER", "Audacity", "Built-in"), for the rows, sentences and the
  * header chip that are about one tool: the name of `useProjectDawChoice`. `fallback` stands in until a read has succeeded, and when no project is open.
  */
-export function useProjectDaw(fallback: string): string {
+export function useProjectDaw<F extends string>(fallback: F): DawKind | F {
   const choice = useProjectDawChoice();
   return (choice?.hasProject ? choice.daw : undefined) ?? fallback;
+}
+
+/** Tells the one holder that a project file was linked (call it when the host's link answered `linked`); nothing happens when no screen is listening. */
+export function noteProjectLinked(port: PortOf<'dawChoice'>): void {
+  stores.get(port)?.markLinked();
 }

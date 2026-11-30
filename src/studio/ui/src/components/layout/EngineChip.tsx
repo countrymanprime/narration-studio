@@ -1,6 +1,6 @@
 import { STARTING_TIP, STARTING_WORD } from '../../daw/dawSession';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
-import { audacityChipStatus, audacityTitle } from '../engine/audacityLinkText';
+import { audacityChipStatus, audacityTitle, LINK_STATE_WORDS } from '../engine/audacityLinkText';
 import { dawShortName } from '../../studio/StudioProvider';
 import { statusTone, type StatusId } from '../../kinds/statusTone';
 import type { HeaderChipTone } from '../primitives/HeaderChip';
@@ -14,9 +14,9 @@ import { useDawStarting } from '../../daw/useDawSession';
 // Its tooltip says more and ends with where a press goes: every DAW chip, this one and the Booth's, is an `EngineChipButton`, which opens the Audio engine panel. 'builtin' is the project's recorder choice and, like a DAW of 'none', has no link to open.
 export type EngineState = 'daw' | 'builtin';
 
-const NOT_RUNNING = 'Not running';
+const NOT_RUNNING = LINK_STATE_WORDS.not_running;
 // The word a state that needs the narrator draws after the DAW's name; a linked DAW draws its name alone, as the mock's chip does.
-const STATE_WORD: Partial<Record<StatusId, string>> = { not_linked: 'Not linked', not_running: NOT_RUNNING, wrong_project: 'Other project' };
+const STATE_WORD: Partial<Record<StatusId, string>> = LINK_STATE_WORDS;
 
 export function EngineChip({
   daw,

@@ -14,6 +14,7 @@ import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { ReaperOffDialog } from '../../connection/ReaperOffDialog';
+import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor, type RecordSetupFacts } from './recordSetupModel';
 import { TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
@@ -523,6 +524,74 @@ describe('RecordSetup when the DAW has a different project open', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull());
     const start = await screen.findByRole('button', { name: /^Start REAPER/ });
     expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(false);
+  });
+
+  describe('a link made in the dialog moves the one holder of the choice (P7b, P7c)', () => {
+    // The app shell's reader, which is always there: the holder lives as long as something listens.
+    function Shell() {
+      useProjectDawChoiceState();
+      return null;
+    }
+    const setup = () => {
+      const base = createMockApi();
+      const read = { failing: false, state: 'not_linked' as 'not_linked' | 'linked' };
+      const api = createMockApi({
+        dawChoice: async () => {
+          if (read.failing) throw new Error('no answer');
+          return {
+            ...(await base.dawChoice()),
+            daw: 'REAPER' as const,
+            hasProject: true,
+            state: read.state,
+            linkedFile: read.state === 'linked' ? 'Alice.rpp' : null,
+          };
+        },
+        linkDawFile: async () => ({ selected: true, linked: true, message: '' }),
+      });
+      const dialog = (checkedAt: number) => (
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+      const tree = (checkedAt: number, shown = true) => (
+        <ApiProvider api={api}>
+          <Shell />
+          {shown ? dialog(checkedAt) : null}
+        </ApiProvider>
+      );
+      return { read, tree };
+    };
+
+    it('a dialog opened after the link, even from another page, has no Link button and Start is on', async () => {
+      const { read, tree } = setup();
+      const view = render(tree(1000));
+      const link = await screen.findByRole('button', { name: 'Link project file…' });
+      // Every read after the link fails, so only what the link itself told the holder can show.
+      read.failing = true;
+      await userEvent.click(link);
+      view.rerender(tree(2000, false));
+      view.rerender(tree(3000));
+      expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull();
+      const start = await screen.findByRole('button', { name: /^Start REAPER/ });
+      expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(false);
+    });
+
+    it('later reads that succeed and say not linked put Link back and Start off', async () => {
+      const { read, tree } = setup();
+      const view = render(tree(1000));
+      await userEvent.click(await screen.findByRole('button', { name: 'Link project file…' }));
+      // The host says, on reads that succeed, that nothing is linked: the link did not hold, whatever the link told the holder a moment before.
+      view.rerender(tree(2000));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Link project file…' })).toBeTruthy());
+      const start = screen.queryAllByRole('button', { name: /^Start REAPER/ });
+      for (const button of start) expect(button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true').toBe(true);
+      expect(read.state).toBe('not_linked');
+    });
   });
 
   it('says it cannot tell, not the last answer, when the last read failed', () => {

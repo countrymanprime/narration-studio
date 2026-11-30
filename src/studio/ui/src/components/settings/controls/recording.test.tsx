@@ -100,6 +100,7 @@ describe('Recording & DAW: Record with', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('How this project records could not be read');
     failing = false;
     // Another cause for a read (a change of the engine) succeeds: the reason goes and the radios come.
+    // `engineChanged` reaches only the listeners that exist; the card's holder is one, so this call is the whole cause. The no-op listener only keeps the signal in use.
     const stop = onEngineChanged(() => {});
     engineChanged();
     stop();

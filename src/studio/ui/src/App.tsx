@@ -36,7 +36,7 @@ import type { ContextMenuItem } from './components/primitives/ContextMenu';
 import type { ManuscriptChapter } from './api/contracts/manuscript';
 import { useDawKind } from './useDawKind';
 import { onEngineChanged } from './components/settings/data/engineSignal';
-import { useProjectDawChoice } from './components/settings/data/useProjectDaw';
+import { noteProjectLinked, useProjectDawChoice } from './components/settings/data/useProjectDaw';
 import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
@@ -582,7 +582,10 @@ function AppRoutes() {
     async (): Promise<LinkOutcome> =>
       (await dawLink.run('link-daw', async () => {
         const outcome = await linkOutcome(() => api.linkDawFile());
-        if (outcome.kind === 'linked') await refreshBootstrap();
+        if (outcome.kind === 'linked') {
+          noteProjectLinked(api);
+          await refreshBootstrap();
+        }
         return outcome;
       })) ?? { kind: 'busy' },
     [api, dawLink, refreshBootstrap],
