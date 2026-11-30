@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChapterStatus, RecordedThrough } from '../../api/contracts/manuscript';
 import { bookFigures } from '../production/overview/overviewFigures';
 import type { ProductionChapter } from '../production/composeOverview';
-import { isDelivered, recordedPercent } from '../../recordedThrough';
+import { recordedPercent } from '../../recordedThrough';
 import { PACE, RATIO, WPH } from './estimates';
 import { parseIso } from './dates';
 import { calc, milestoneStatus, recordedHoursOf, remainFor, scheduleChapters, type ScheduleChapter } from './progress';
@@ -71,20 +71,6 @@ describe('Recording left follows what is recorded', () => {
     expect(recLeft(book)).toBeCloseTo(((words.total - words.recorded) / WPH) * RATIO.rec);
   });
 
-  it('counts a chapter mastered with its checks passing as recorded, as Production does, whatever its stage says', () => {
-    const rows = [
-      { id: 'a', contentKind: 'narration', status: 'recording', wordCount: WPH, recordedSeconds: null },
-      { id: 'b', contentKind: 'narration', status: 'not_started', wordCount: WPH, recordedSeconds: null },
-      { id: 'c', contentKind: 'narration', status: 'recording', wordCount: WPH, recordedSeconds: null },
-    ] as unknown as ProductionChapter[];
-    const master = { a: { mastered: true, qc: 'PASS' }, b: { mastered: true, qc: 'FAIL' }, c: { mastered: false, qc: null } };
-    const { words } = bookFigures(rows, WPH, master);
-    const k = calc(scheduleChapters(rows, master), TODAY, DUE, 0, WPH);
-    expect(words.total - words.recorded).toBe(2 * WPH);
-    expect(k.recLeft).toBeCloseTo(((words.total - words.recorded) / WPH) * RATIO.rec);
-    expect(calc(scheduleChapters(rows), TODAY, DUE).recLeft).toBeCloseTo(3 * RATIO.rec);
-  });
-
   it('keeps recording left for a chapter the Booth prints below 100%', () => {
     // A host 0% with a long track prints 1%.
     const longTrack: ScheduleChapter = { words: WPH, status: 'recording', kind: 'narration', recordedSeconds: 7200, recordedThrough: through(0) };
@@ -103,46 +89,34 @@ describe('Recording left follows what is recorded', () => {
       { id: 'c', contentKind: 'narration', status: 'editing', wordCount: WPH, recordedSeconds: 3600 },
       { id: 'd', contentKind: 'narration', status: 'recording', wordCount: WPH, recordedSeconds: 600, recordedThrough: through(65) },
     ] as unknown as ProductionChapter[];
-    for (const master of [undefined, { d: { mastered: true, qc: 'PASS' } }]) {
-      const chapters = scheduleChapters(rows, master);
-      const hours = recordedHoursOf(chapters, WPH);
-      // Hours recorded and Recording left are the same split of the book's words.
-      expect(hours).toBeCloseTo(calc(chapters, TODAY, DUE).words / WPH - recLeft(chapters) / RATIO.rec);
-      // Production's "Recorded audio" (the figure its chart now plots) is that same number.
-      expect(bookFigures(rows, WPH, master).recordedHours).toBeCloseTo(hours);
-    }
-    // A delivered chapter at 65% counts whole.
-    expect(recordedHoursOf(scheduleChapters(rows, { d: { mastered: true, qc: 'PASS' } }), WPH)).toBeGreaterThan(recordedHoursOf(scheduleChapters(rows), WPH));
+    const chapters = scheduleChapters(rows);
+    const hours = recordedHoursOf(chapters, WPH);
+    // Hours recorded and Recording left are the same split of the book's words.
+    expect(hours).toBeCloseTo(calc(chapters, TODAY, DUE).words / WPH - recLeft(chapters) / RATIO.rec);
+    // Production's "Recorded audio" (the figure its chart plots) is that same number.
+    expect(bookFigures(rows, WPH).recordedHours).toBeCloseTo(hours);
   });
 
-  it("leaves a delivered chapter no recording, editing or proofing, as Production's stage bar counts it", () => {
+  it('counts a chapter done for a phase only when the narrator marked it: a passing master changes nothing', () => {
     const rows = [
       { id: 'a', contentKind: 'narration', status: 'not_started', wordCount: WPH, recordedSeconds: null },
       { id: 'b', contentKind: 'narration', status: 'recording', wordCount: WPH * 2, recordedSeconds: null },
       { id: 'c', contentKind: 'narration', status: 'editing', wordCount: WPH, recordedSeconds: null },
       { id: 'd', contentKind: 'narration', status: 'proofing', wordCount: WPH, recordedSeconds: null },
     ] as unknown as ProductionChapter[];
-    const all = Object.fromEntries(rows.map((r) => [r.id, { mastered: true, qc: 'PASS' }]));
-    const some = { b: { mastered: true, qc: 'PASS' }, c: { mastered: true, qc: 'FAIL' } };
-    for (const master of [all, some, undefined]) {
-      const k = calc(scheduleChapters(rows, master), TODAY, DUE, 0, WPH);
-      const { words } = bookFigures(rows, WPH, master);
+    const master = Object.fromEntries(rows.map((r) => [r.id, { mastered: true, qc: 'PASS' }]));
+    const k = calc(scheduleChapters(rows), TODAY, DUE, 0, WPH);
+    // Recording is done from Editing, editing from Proofing, proofing from Finalized: the marks, nothing else.
+    expect(k.recLeft).toBeCloseTo(3 * RATIO.rec);
+    expect(k.editLeft).toBeCloseTo(4 * RATIO.edit);
+    expect(k.proofLeft).toBeCloseTo(5 * RATIO.proof);
+    // Production reads the same marks, with or without the delivery review.
+    for (const review of [undefined, master]) {
+      const { words } = bookFigures(rows, WPH, review);
       expect(k.recLeft).toBeCloseTo(((words.total - words.recorded) / WPH) * RATIO.rec);
       expect(k.editLeft).toBeCloseTo(((words.total - words.edited) / WPH) * RATIO.edit);
       expect(k.proofLeft).toBeCloseTo(((words.total - words.proofed) / WPH) * RATIO.proof);
     }
-    const everyone = calc(scheduleChapters(rows, all), TODAY, DUE, 0, WPH);
-    expect(everyone.remain).toBe(0);
-    // Every milestone is reached at once, and none is dated after another.
-    for (const m of ['rec', 'edit', 'proof', 'editproof', 'all', 'ch2', 'min60']) expect(remainFor(scheduleChapters(rows, all), m)).toBe(0);
-  });
-
-  it('reads "delivered" from one rule: mastered with its checks passing', () => {
-    expect(isDelivered({ mastered: true, qc: 'PASS' })).toBe(true);
-    expect(isDelivered({ mastered: true, qc: 'FAIL' })).toBe(false);
-    expect(isDelivered({ mastered: true, qc: null })).toBe(false);
-    expect(isDelivered({ mastered: false, qc: 'PASS' })).toBe(false);
-    expect(isDelivered(undefined)).toBe(false);
   });
 
   it('reaches the chapter list through scheduleChapters', () => {

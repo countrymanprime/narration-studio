@@ -4,7 +4,7 @@ import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
 import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
-import { chapterRecordedShare, isDelivered } from '../../../recordedThrough';
+import { chapterRecordedShare } from '../../../recordedThrough';
 import { fmtD, hm } from '../../schedule/dates';
 import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
@@ -102,12 +102,12 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
     {
       key: 'recorded',
       target: 'script',
-      // The stage bar's own count: finished hours recorded (each chapter by how far it is recorded, whole from Editing on or once delivered), out of the book's finished length.
+      // The stage bar's own count: finished hours recorded (each chapter by how far it is recorded, whole once recording is marked done), out of the book's finished length.
       label: 'Recorded audio',
       value: hm(book.recordedHours),
       unit: `/ ${hm(finished)}`,
       hint: 'part-recorded counted by share',
-      tip: 'The finished hours recorded, as Where the book stands counts them (a chapter counts for how far it is recorded, whole once it is edited, proofed or delivered), out of the book’s finished length estimated from its words',
+      tip: 'The finished hours recorded, as Where the book stands counts them (a chapter counts for how far it is recorded, whole once recording is marked done), out of the book’s finished length estimated from its words',
       tone: 'neutral',
     },
     {
@@ -177,15 +177,15 @@ const DONE_SHARE: Record<ChapterStatus, { rec: number; edit: number; proof: numb
 export type BookFigures = {
   /** The book's finished length in hours: its narrated words at `wph`. The one book length every figure of the page is out of. */
   finishedHours: number;
-  /** Finished hours recorded, each chapter by how far it is recorded and whole from Editing on or once delivered: the stage bar's segments below "Not recorded yet". */
+  /** Finished hours recorded, each chapter by how far it is recorded and whole once recording is marked done: the stage bar's segments below "Not recorded yet". */
   recordedHours: number;
   words: { total: number; delivered: number; proofed: number; edited: number; recorded: number };
   wph: number;
 };
 
 /**
- * Each narrated chapter's words weighted by how far that chapter is: Delivered where the delivery review has mastered it and its checks pass
- * (a master that fails is not delivered, as Delivery says), Proofed, Edited and Recorded from its status, and a chapter still `recording`
+ * Each narrated chapter's words weighted by how far that chapter is: Delivered where the chapter is marked finalized and the delivery review has mastered it with its checks passing
+ * (a master that fails is not delivered, as Delivery says; a passing master alone marks no phase done), Proofed, Edited and Recorded from its status, and a chapter still `recording`
  * counts for the share of its finished audio measured so far. A later stage never counts for less than an earlier one, so the running totals
  * only shrink stage by stage.
  */
@@ -199,10 +199,11 @@ export function bookFigures(
     if (!isNarrationChapter(c)) continue;
     const done = DONE_SHARE[c.status];
     const review = master?.[c.id];
-    const delivered = isDelivered(review) ? 1 : 0;
+    // Delivered is the delivery review's own stage, and only for a chapter the narrator has marked proofed: a pass on the master does not mark a phase done.
+    const delivered = review?.mastered && review.qc === 'PASS' ? done.proof : 0;
     const proofed = Math.max(delivered, done.proof);
     const edited = Math.max(proofed, done.edit);
-    const recorded = Math.max(edited, chapterRecordedShare(c, wph, delivered === 1));
+    const recorded = Math.max(edited, chapterRecordedShare(c, wph));
     words.total += c.wordCount;
     words.delivered += c.wordCount * delivered;
     words.proofed += c.wordCount * proofed;

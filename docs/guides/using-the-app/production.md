@@ -57,10 +57,10 @@ This page is a reference to everything Production shows. To do one thing, start 
 The six figures are one card; each opens the page it counts. Every amount of time on this page that counts hours is written with its units, hours and minutes ("3h 30m", "0h 10m"), floored to the whole minute like every other time in the app (under a minute reads "<0h 01m"), so it cannot be read as minutes and seconds and is never ahead of the time it stands for; a length of audio in minutes and seconds, as in the chapter's track panel, is written "10:12".
 
 - **Recorded audio**: the finished hours recorded, out of
-  the book's finished length estimated from its words. A chapter counts for how far it is recorded, and whole once it is at Editing or later or delivered (mastered in Master & QC with its checks passing). It is the same count as the stage bar's
+  the book's finished length estimated from its words. A chapter counts for how far it is recorded, and whole once you mark recording done (the stage moves to Editing or later). It is the same count as the stage bar's
   segments above **Not recorded yet**, and the finished length is the one every figure on the page is out of.
 - **Recording**, **Editing + proof**: the hours of work left at each stage, estimated from the
-  words still to do. Under **Recording** is its multiple of the finished audio not yet recorded (**est. 3.0× not recorded**: a chapter recorded half-way counts for its other half, as the stage bar's **Not recorded yet** does); under **Editing + proof** are its two multiples (**est. 2.1× edit + 0.94× proof**: 2.1× the finished audio not yet edited plus 0.94× the finished audio not yet proofed). The figures above, the stage bar and the Schedule's work left count a chapter mastered with its checks passing as done at every stage, and **Next up** never offers it as a chapter to finish recording; the pipeline's per-chapter cells show each chapter's own stage and percent, so a delivered chapter whose stage still says Recording or Editing reads that stage there. The info icon on **Recording** opens the target pace: the standard rate or
+  words still to do. Under **Recording** is its multiple of the finished audio not yet recorded (**est. 3.0× not recorded**: a chapter recorded half-way counts for its other half, as the stage bar's **Not recorded yet** does); under **Editing + proof** are its two multiples (**est. 2.1× edit + 0.94× proof**: 2.1× the finished audio not yet edited plus 0.94× the finished audio not yet proofed). A phase counts as done only when you have marked it by the chapter's stage, here and on the [Schedule](schedule.md); a passing master marks nothing done, and **Delivered** in the stage bar needs a chapter marked Finalized as well as a passing master. The info icon on **Recording** opens the target pace: the standard rate or
   your own, once enough chapters are measured. The basis you choose there sets the hours on this page and on
   [Schedule](schedule.md).
 - **Open pickups**: the open lines of the [Pickups](pickups.md) list, and the booth time to redo
@@ -71,7 +71,7 @@ The six figures are one card; each opens the page it counts. Every amount of tim
 - **Due**: the due date and what the pace says about it, or **Not set** ("Set it on the Schedule") before one is set. It opens [Schedule](schedule.md).
 
 Under the figures, **Where the book stands** splits the book's finished hours by stage, estimated
-from each chapter's own progress in five parts: **Delivered** (the chapters mastered for delivery whose checks pass; a master that fails counts as Proofed until it is fixed), **Proofed**, **Edited**,
+from each chapter's own progress in five parts: **Delivered** (the chapters you marked Finalized that are mastered for delivery with their checks passing; a master that fails counts as Proofed until it is fixed, and a passing master on a chapter not yet marked Finalized marks nothing done), **Proofed**, **Edited**,
 **Recorded** and **Not recorded yet**. A chapter still being recorded counts for the share of its audio measured so far, **This
 week** says how much was recorded this week and in the last 24 hours (from the built-in recorder's
 take log), and **Recording check** counts the chapters checked as of the last save, out of date,

@@ -102,20 +102,16 @@ export function recordedShare(chapter: { recordedThrough?: RecordedThrough; reco
   return measured;
 }
 
-/** Whether the delivery review has mastered a chapter with its checks passing: the one rule for "delivered", read by Production's stage bar and the Schedule's estimates. */
-export const isDelivered = (review: { mastered: boolean; qc: string | null } | undefined): boolean => review?.mastered === true && review.qc === 'PASS';
-
 /**
- * How much of a chapter counts as recorded for the book's figures, 0 to 1: all of it once the delivery review has mastered it with its checks passing (`delivered`, `isDelivered`) or its stage
- * is Editing or later, else the chapter's own `recordedShare`, never above the percent the Booth prints for it (`recordedPercent`). A delivered chapter counts whole in these aggregate figures, though a per-chapter
- * cell still prints the chapter's own stage and percent: delivery is the stronger evidence. The one rule behind Production's "Not recorded yet" and "Recorded audio", and the Schedule's Recording left and chart.
+ * How much of a chapter counts as recorded for the book's figures, 0 to 1: all of it once the narrator has marked recording done (the chapter's stage is Editing or later), else its own
+ * measured `recordedShare`, never above the percent the Booth prints for it (`recordedPercent`). The measured share is a measurement, not a done mark: it reduces what is left to record
+ * but never marks the phase done. The one rule behind Production's "Not recorded yet" and "Recorded audio", and the Schedule's Recording left and chart.
  */
 export function chapterRecordedShare(
   chapter: { status: ChapterStatus; recordedThrough?: RecordedThrough; recordedSeconds: number | null; wordCount: number },
   wph: number,
-  delivered = false,
 ): number {
-  if (delivered || reached(chapter.status, 'editing')) return 1;
+  if (reached(chapter.status, 'editing')) return 1;
   const share = recordedShare(chapter, wph) ?? 0;
   // Never more than the percent the Booth prints (`recordedPercent`: only the host says complete, so a length that has reached the estimate is 99%, and a host 0 with audio is 1%).
   const printed = recordedPercent(chapter, wph);

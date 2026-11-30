@@ -46,7 +46,6 @@ import { useDawConnection } from '../connection/useDawConnection';
 import { useDawStatus } from '../connection/useDawStatus';
 import { DAW_CONNECT_GRACE_MS } from '../connection/useDawConnecting';
 import { NextUp } from './pipeline/NextUp';
-import { recordingChapterOf } from './pipeline/nextUpRanking';
 import { NoManuscript } from './pipeline/NoManuscript';
 import { pickupChapters } from './pipeline/nextUpSources';
 import { PageHeader } from './pipeline/PageHeader';
@@ -319,7 +318,7 @@ export function ProductionPage({
   const counts = checkCounts(sync?.chapters ?? [], narrationIds);
   const toCheck = [...counts.stale, ...counts.never];
 
-  const recordingChapter = recordingChapterOf(narrated, pipelineSources.master);
+  const recordingChapter = narrated.find((c) => c.status === 'recording');
 
   // The jump menu's Check recordings is off for the same reason the buttons are (#2833).
   const checkGate = useCheckRecordingsGate();
@@ -345,7 +344,7 @@ export function ProductionPage({
   }
 
   const due = plan?.deadline ? parseIso(plan.deadline) : null;
-  const k = calc(scheduleChapters(narrated, pipelineSources.master), today, due, openPickups, wph);
+  const k = calc(scheduleChapters(narrated), today, due, openPickups, wph);
   const start = planStart(today);
   const log = measured.answers?.takeLog ?? { ok: false as const, reason: 'Reading the take log…' };
   // One book for the figures strip, the stage bar and the week: its finished length and how much of it is recorded (#2634).

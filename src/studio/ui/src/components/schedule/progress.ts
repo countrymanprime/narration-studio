@@ -3,7 +3,7 @@ import type { ProductionMilestone } from '../../api/contracts/production';
 import type { StatusId } from '../../kinds/statusTone';
 import { reached } from '../../chapterStatus';
 import { isNarrationChapter, isNumberedChapter } from '../../chapterKinds';
-import { chapterRecordedShare, isDelivered } from '../../recordedThrough';
+import { chapterRecordedShare } from '../../recordedThrough';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { addDays, diffDays, fmtD, isIsoDate, num, parseIso } from './dates';
@@ -21,8 +21,6 @@ export type ScheduleChapter = {
   credits?: CreditsKind;
   recordedSeconds?: number | null;
   recordedThrough?: RecordedThrough;
-  /** The delivery review has mastered the chapter and its checks pass: Production counts it recorded whatever its stage says. */
-  delivered?: boolean;
 };
 
 /** The chapters that are narrated: a reference chapter is not recorded, so it is no work. */
@@ -35,11 +33,9 @@ export function scheduleChapters(
     recordedSeconds?: number | null;
     recordedThrough?: RecordedThrough;
   }[],
-  master?: Readonly<Record<string, { mastered: boolean; qc: string | null }>>,
 ): ScheduleChapter[] {
   return chapters.filter(isNarrationChapter).map((c) => {
     const credits = c.id === undefined ? undefined : creditsKindOfId(c.id);
-    const review = c.id === undefined ? undefined : master?.[c.id];
     return {
       words: c.wordCount,
       status: c.status,
@@ -47,7 +43,6 @@ export function scheduleChapters(
       ...(credits ? { credits } : {}),
       ...(c.recordedSeconds !== undefined ? { recordedSeconds: c.recordedSeconds } : {}),
       ...(c.recordedThrough ? { recordedThrough: c.recordedThrough } : {}),
-      ...(isDelivered(review) ? { delivered: true } : {}),
     };
   });
 }
@@ -60,18 +55,13 @@ export const numberedCount = (chapters: readonly ScheduleChapter[]): number => c
 
 /** The first status at which a stage is done. */
 const DONE_AT = { rec: 'editing', edit: 'proofing', proof: 'finalized' } as const;
-/** A stage is done from the status after it, or for a delivered chapter (mastered with its checks passing), which has no recording, editing or proofing left, as Production's stage bar counts it. */
-const stageDone = (c: ScheduleChapter, stage: keyof typeof DONE_AT): boolean => c.delivered === true || reached(c.status, DONE_AT[stage]);
+/** A stage is done only when the narrator has marked it: from the status after it. */
+const stageDone = (c: ScheduleChapter, stage: keyof typeof DONE_AT): boolean => reached(c.status, DONE_AT[stage]);
 const STAGES = ['rec', 'edit', 'proof'] as const;
 
 /** The share of a chapter's words still to record, 0 to 1: what Production's "Not recorded yet" leaves of it (`chapterRecordedShare`, one rule for both pages). */
 const recordingLeft = (c: ScheduleChapter, wph: number): number =>
-  1 -
-  chapterRecordedShare(
-    { status: c.status, recordedThrough: c.recordedThrough, recordedSeconds: c.recordedSeconds ?? null, wordCount: c.words },
-    wph,
-    c.delivered,
-  );
+  1 - chapterRecordedShare({ status: c.status, recordedThrough: c.recordedThrough, recordedSeconds: c.recordedSeconds ?? null, wordCount: c.words }, wph);
 
 /** The finished hours recorded so far, the book's words less `recordingLeft` over `wph`: the figure the chart's "recorded now" point and Production's "Recorded audio" are both drawn from. */
 export const recordedHoursOf = (chapters: readonly ScheduleChapter[], wph: number = WPH): number =>

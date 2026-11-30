@@ -211,10 +211,20 @@ describe('stageSegments', () => {
     expect(hoursOf(stageSegments(half, WPH, {}))).toMatchObject({ recorded: 0.5, unrecorded: 0.5 });
   });
 
-  it('counts a mastered chapter as delivered, and never lets a later stage count for less than an earlier one', () => {
+  it('counts a chapter as delivered only when it is marked finalized and its master passes, so a pass on the master never marks a phase done', () => {
     const [c1] = MID_BOOK;
-    const delivered = { [c1.id]: { mastered: true, qc: 'PASS' } };
-    expect(hoursOf(stageSegments([{ ...c1, status: 'recording', recordedSeconds: null }], WPH, delivered))).toMatchObject({
+    const pass = { [c1.id]: { mastered: true, qc: 'PASS' } };
+    // Not marked recorded, edited or proofed: the master changes nothing, and nothing is delivered.
+    expect(hoursOf(stageSegments([{ ...c1, status: 'recording', recordedSeconds: null }], WPH, pass))).toMatchObject({
+      delivered: 0,
+      proofed: 0,
+      edited: 0,
+      recorded: 0,
+      unrecorded: 1,
+    });
+    // Marked proofed (stage Proofing) is only edited, whatever the master says; marked finalized with a passing master it is delivered, and a later stage never counts for less than an earlier one.
+    expect(hoursOf(stageSegments([{ ...c1, status: 'proofing' }], WPH, pass))).toMatchObject({ delivered: 0, edited: 1, unrecorded: 0 });
+    expect(hoursOf(stageSegments([{ ...c1, status: 'finalized' }], WPH, pass))).toMatchObject({
       delivered: 1,
       proofed: 0,
       edited: 0,
