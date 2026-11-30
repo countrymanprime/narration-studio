@@ -170,7 +170,47 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Roll again');
     keydown({ code: 'Enter', shiftKey: true });
     expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
+    expect(group.getByRole('alert').textContent).toBe(
+      '"Press the focused control" is what the page does with this key; it cannot be replaced. Try another key.',
+    );
+    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+  });
+
+  // Shift+Enter and Shift+Space are what the page does with those keys (they press the focused control): a recorder that let Replace take them would leave a keyboard narrator no way to open a Booth trigger.
+  it.each([
+    ['Roll again', { code: 'Enter', shiftKey: true }],
+    ['Scroll the text down', { code: 'Space', shiftKey: true }],
+    ['Open the undo history', { code: 'Enter', shiftKey: true }],
+  ])('%s: capturing a key a sheet-only row owns offers no Replace and writes nothing', async (label, press) => {
+    const { api } = renderPanel();
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    const group = await openRecorderFor(label);
+    keydown(press);
+    expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
+    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('Reset all to defaults is on when a row Settings does not list differs from its default, so a stray override can be cleared', async () => {
+    const api = createMockApi();
+    const settings = await api.settingsForScope('global');
+    const field = settings.Keymap?.find((entry) => entry.key === 'overrides');
+    render(
+      <ApiProvider api={api}>
+        <KeyboardPanel
+          overridesField={
+            { ...field!, effectiveValue: JSON.stringify({ version: 1, bindings: { 'booth.focused.press': ['Shift+Space'] } }) } as ScopedSettingField
+          }
+          notify={vi.fn() as unknown as Notify}
+          reload={async () => {}}
+        />
+      </ApiProvider>,
+    );
+    expect(((await screen.findByRole('button', { name: 'Reset all to defaults' })) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('Replace during a conflict also removes the gesture from the command it steals it from', async () => {

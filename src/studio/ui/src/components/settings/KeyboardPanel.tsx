@@ -9,13 +9,13 @@ import { Kbd } from '../primitives/Kbd';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
-import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from '../../input/commands.catalog';
+import type { CommandDescriptor, CommandId } from '../../input/commands.catalog';
 import { findConflicts, type Conflict } from '../../input/findConflicts';
 import { serializeGesture, type Gesture } from '../../input/gestures';
 import { gestureKeys } from '../../input/hints';
 import { bindingsFromKeymap, defaultKeymap, type Keymap } from '../../input/keymap';
 import { type Scope } from '../../input/scopes';
-import { commandsFor } from '../../input/surfaces';
+import { allCommands, commandsFor } from '../../input/surfaces';
 import { useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
 
@@ -108,6 +108,9 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
   const conflict = captured ? conflictFor(catalog, keymap, command.id, captured) : undefined;
   const conflictCommand = conflict ? catalog.find((entry) => entry.id === otherCommandId(conflict, command.id)) : undefined;
 
+  // A row Settings does not list (a sheet-only row such as "Press the focused control") describes what the page does with the key: it is not a binding, so Replace cannot take its key.
+  const fixed = conflictCommand !== undefined && !conflictCommand.surfaces?.includes('settings');
+
   const status = !captured
     ? `Press a key or a pedal for "${command.label}"…`
     : conflict && conflictCommand
@@ -133,13 +136,19 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       </p>
       {conflict && conflictCommand && (
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">
-          <span style={{ color: 'var(--warn-text)' }}>Replace takes it from "{conflictCommand.label}", which is then left with no key.</span>
+          <span style={{ color: 'var(--warn-text)' }}>
+            {fixed
+              ? `"${conflictCommand.label}" is what the page does with this key; it cannot be replaced. Try another key.`
+              : `Replace takes it from "${conflictCommand.label}", which is then left with no key.`}
+          </span>
         </InsetCard>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button disabled={!captured || busy} onClick={() => captured && onReplace(captured, conflict ? conflictCommand?.id : undefined)}>
-          Replace
-        </Button>
+        {!fixed && (
+          <Button disabled={!captured || busy} onClick={() => captured && onReplace(captured, conflict ? conflictCommand?.id : undefined)}>
+            Replace
+          </Button>
+        )}
         {!conflict && (
           <>
             <Button variant="secondary" disabled={!captured || busy} onClick={() => captured && onAdd(captured)}>
@@ -196,6 +205,8 @@ export function KeyboardPanel({
   const keymap = useUserKeymap(overridesField?.effectiveValue, catalog);
   const defaults = useMemo(() => defaultKeymap(catalog), [catalog]);
   const commands = useMemo(() => commandsFor('settings', catalog), [catalog]);
+  // The clash check reads every row, not only the ones listed here: a key the shortcut sheet lists and this page does not is still taken.
+  const everyCommand = useMemo(() => allCommands(catalog), [catalog]);
   const query = find.trim().toLowerCase();
   const listed = useMemo(
     () =>
@@ -205,7 +216,8 @@ export function KeyboardPanel({
     [commands, keymap, query],
   );
   const groups = useMemo(() => groupByScope(listed), [listed]);
-  const anyChanged = commands.some((command) => isChanged(keymap, defaults, command.id));
+  // Over every row, not only the listed ones: an override saved for a row Settings does not list (a stray one) can still be cleared.
+  const anyChanged = everyCommand.some((command) => isChanged(keymap, defaults, command.id));
 
   const persist = useCallback(
     async (nextKeymap: Keymap) => {
@@ -290,7 +302,7 @@ export function KeyboardPanel({
                       command={command}
                       currentGestures={gestures}
                       scope={scope}
-                      catalog={catalog ?? COMMAND_CATALOG}
+                      catalog={everyCommand}
                       keymap={keymap}
                       busy={busy}
                       onCancel={() => setRecordingId(undefined)}

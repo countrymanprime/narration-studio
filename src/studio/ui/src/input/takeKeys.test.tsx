@@ -292,6 +292,26 @@ describe('useTakeKey', () => {
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1), { timeout: 2000 });
   });
 
+  it('sends no more Escapes once a question has opened over the popup', async () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    document.body.append(question);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    document.removeEventListener('keydown', count);
+    question.remove();
+    // Only the first Escape went out: "Stop recording?" over the popup is answered, not closed.
+    expect(escapes).toBe(1);
+  });
+
   // The real marks, not a stand-in: a question opens over the popup the take key meant to close, the popup stays, and the hand-back it was promised is taken back.
   it('a question that comes over the popup takes back its mark: the popup keeps its own hand-back', async () => {
     const focusReturn = await import('../components/primitives/focusReturn');

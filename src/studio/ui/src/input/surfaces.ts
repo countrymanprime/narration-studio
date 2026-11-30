@@ -12,3 +12,11 @@ export type Surface = CommandSurface;
 export function commandsFor(surface: Surface, catalog: readonly CommandDescriptor[] = COMMAND_CATALOG): CommandDescriptor[] {
   return catalog.filter((command) => command.surfaces?.includes(surface));
 }
+
+/**
+ * Every static row of the catalogue, whichever surfaces list it: what a clash check reads, so a key the shortcut sheet lists but Settings does not (a sheet-only row) is still named when the
+ * recorder captures it. Not for listing: a list reads `commandsFor`.
+ */
+export function allCommands(catalog: readonly CommandDescriptor[] = COMMAND_CATALOG): CommandDescriptor[] {
+  return [...catalog];
+}
