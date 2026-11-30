@@ -81,7 +81,7 @@ describe('the First N chapters milestone', () => {
       },
     });
     await screen.findByText('One');
-    expect(document.querySelector('[data-measure="0"]')?.textContent).toBe('First chapter edited and proofed');
+    expect(document.querySelector('[data-measure="0"]')?.textContent).toBe('First chapter recorded, edited and proofed');
     expect(document.querySelector('[data-measure="1"]')?.textContent).toBe('First 3 chapters recorded, edited and proofed');
   });
 
