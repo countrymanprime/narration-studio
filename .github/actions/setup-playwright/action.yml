@@ -43,12 +43,15 @@ runs:
           # An image (or an earlier step) that already has every library needs no packages at all, and no network.
           if ! all_installed; then
             ls "$debs"/*.deb > /dev/null 2>&1 || return 1
-            # The files themselves, in one apt transaction: apt solves the whole set (a `Breaks` between two cached files, libasound2-data .2
-            # against libasound2t64 .1, needs them unpacked in one order dpkg's one-by-one alphabetical pass cannot take) before it runs dpkg, and
-            # a set it cannot solve, or that would downgrade a library a step before this one brought up to date (no `--allow-downgrades`), changes
-            # nothing. Never `apt-get -f install` after a failure: it planned to remove google-chrome-stable and libasound2t64 to repair a
-            # half-upgrade of this very step and left every network attempt below failing on the unconfigured library (#4207).
-            if ! sudo apt-get install -y --no-install-recommends "$debs"/*.deb; then
+            # The files themselves, in one apt transaction: apt solves the whole set before it runs dpkg (libasound2-data .2 `Breaks` the image's
+            # libasound2t64 .1 and must be unpacked after libasound2t64 .2, an order dpkg's one-by-one alphabetical pass cannot take), a set that
+            # would downgrade a library (no `--allow-downgrades`) or remove an installed package (`--no-remove`) is refused, and a refused set
+            # changes nothing. A dependency the cache lacks is fetched under the apt timeouts set above. No `timeout` around apt and never
+            # `apt-get -f install` after a failure (#4207): the old recovery planned to remove google-chrome-stable and libasound2t64, spent two
+            # minutes in firefox's snap preinst and was killed by `timeout 120`, which left its dpkg child holding the lock, and the network
+            # attempts below then failed on that lock and on an unsatisfiable libasound2-data.
+            if ! sudo apt-get install -y --no-install-recommends --no-remove "$debs"/*.deb; then
+              echo "::warning::the cached playwright libraries could not be installed (a downgrade, a removal or a missing dependency); taking the network path"
               sudo dpkg --configure -a || true
               return 1
             fi

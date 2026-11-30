@@ -649,9 +649,9 @@ runner called:
 - **Playwright system libraries.** `.github/actions/setup-playwright` installs Chromium (from the `ms-playwright` cache) and the libraries it needs. The
   libraries' `.deb` files are cached too (`~/.cache/playwright-debs`, keyed by runner OS and architecture, runner image version, Playwright
   version and a `variant` input: `plain` for every `Test (Linux)` shard, none of which installs the GTK and WebKit libraries first; `native` is for
-  a job that does). With a cache hit the step runs one `apt-get install` of all the files (not `dpkg -i`, whose one-by-one pass cannot take a `Breaks` between two cached files, and no `apt-get -f install` after a failure, which removed Chrome and `libasound2t64` from the runner: #4207; a set apt cannot solve, or that would downgrade a library, changes nothing and takes the network path), accepts the result only when Playwright's own
-  `install-deps --dry-run chromium` prints `All system dependencies are installed.`, and needs no network, so a DNS outage on
-  `archive.ubuntu.com` does not fail the job (2026-11-11: up to 25 minutes). Anything else (no cache, a `dpkg` error, the check saying a
+  a job that does). With a cache hit the step runs one `apt-get install --no-remove` of all the files (not `dpkg -i`, whose one-by-one pass cannot unpack `libasound2-data` after `libasound2t64` when the first `Breaks` the image's older second one, and no `apt-get -f install` after a failure, whose recovery hung in a snap preinst, was killed by `timeout` and left its dpkg holding the lock: #4207; a set apt would downgrade, remove from or cannot solve changes nothing and takes the network path, with a warning naming it; one older cached file rejects the whole set), accepts the result only when Playwright's own
+  `install-deps --dry-run chromium` prints `All system dependencies are installed.`, and needs no network for the libraries, so a DNS outage on
+  `archive.ubuntu.com` does not fail the job (2026-11-11: up to 25 minutes; a dependency the cache lacks is fetched under apt's 20 s timeouts). Anything else (no cache, an apt refusal, the check saying a
   library is missing) takes the network path: poll the resolver and retry `playwright install --with-deps chromium` for up to 9 minutes
   (#3410), then keep the downloaded packages for the next run when apt kept any. A cached set that does not pass is not replaced until the
   runner image or Playwright version changes.
