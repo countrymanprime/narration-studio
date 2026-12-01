@@ -137,12 +137,21 @@ export function positionAtOffset(paragraphs: readonly ReadingParagraph[], paragr
   return { paragraphId, word: clamp(before, 0, wordCount(paragraph.text) - 1) };
 }
 
-/** The words of a phrase inside its paragraph, 0-based and inclusive (the host finds them in the recording check); null when the paragraph is not there. */
-export function wordRangeOf(paragraphs: readonly ReadingParagraph[], unit: BoothUnit): { paragraphId: string; from: number; to: number } | null {
+/**
+ * The words of a phrase inside its paragraph, 0-based and inclusive (the host finds them in the recording check); null when the paragraph is not there.
+ * `fromWord` (the word the narrator chose, in the paragraph) starts the range there instead of at the phrase's first word: a take records exactly where it
+ * was chosen, never from the start of the sentence.
+ */
+export function wordRangeOf(
+  paragraphs: readonly ReadingParagraph[],
+  unit: BoothUnit,
+  fromWord?: number,
+): { paragraphId: string; from: number; to: number } | null {
   const paragraph = paragraphs.find((item) => item.id === unit.paragraphId);
   if (!paragraph) return null;
-  const from = wordCount(paragraph.text.slice(0, unit.start));
-  return { paragraphId: paragraph.id, from, to: from + Math.max(unit.words, 1) - 1 };
+  const first = wordCount(paragraph.text.slice(0, unit.start));
+  const to = first + Math.max(unit.words, 1) - 1;
+  return { paragraphId: paragraph.id, from: fromWord === undefined ? first : clamp(fromWord, first, to), to };
 }
 
 /** The host's suspected flags placed in the paragraphs the Booth reads: the paragraph the flag starts in, and the words it covers there. */
