@@ -2634,7 +2634,7 @@ describe('a-record-press-while-listening-starts', () => {
     expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
   });
 
-  it('Record starts a take again once the stop guard has passed', async () => {
+  it('Record starts a take after a stop once the press is let through (the window itself is timed in recordBuiltIn.test.tsx)', async () => {
     const host = manual();
     const page = renderPage({ api: host.api as never });
     await ready();

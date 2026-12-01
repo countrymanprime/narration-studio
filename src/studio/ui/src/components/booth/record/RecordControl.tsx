@@ -1,4 +1,5 @@
 import { Icon } from '../../primitives/Icon';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { SplitMain } from '../../primitives/SplitButton';
 import type { RecordControlState } from './useRecordControl';
 
@@ -40,9 +41,7 @@ export function RecordControl({
       aria-describedby={reason ? describedBy : undefined}
       onClick={() => void toggle()}
       // A held Enter repeats its keydown and the button turns each into a click: Record and Stop act once however long the key is held (#3633).
-      onKeyDown={(event) => {
-        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
-      }}
+      onKeyDown={ignoreKeyRepeat}
     >
       {pending ? null : <Icon name={stop ? 'stop' : coldMode ? 'microphone' : 'record'} />}
       {stop ? 'Stop' : coldMode ? 'Cold read' : 'Record'}

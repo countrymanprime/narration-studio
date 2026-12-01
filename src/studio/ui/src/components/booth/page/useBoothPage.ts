@@ -1406,9 +1406,12 @@ export function useBoothPage(options: BoothPageOptions) {
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(async () => {
     const now = latest.current;
-    if (now.coldMode && !now.recording) await toggleColdRead();
-    else await toggleTake();
-  }, [toggleColdRead, toggleTake]);
+    // The second click of a double click on Stop lands on the Cold read this button turns into, as it would on Record (#3633).
+    if (now.coldMode && !now.recording) {
+      if (control.echoesStop()) return;
+      await toggleColdRead();
+    } else await toggleTake();
+  }, [toggleColdRead, toggleTake, control]);
   // A voice key with no track behind it stops the take before it asks who is in it (#2839): the narrator's own Stop, so the take is kept as
   // a Stop press keeps it. Answers whether no take runs afterwards.
   const stopTake = useCallback(async (): Promise<boolean> => {
