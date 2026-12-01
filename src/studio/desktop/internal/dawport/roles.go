@@ -323,7 +323,7 @@ type TrackSelector interface {
 }
 
 // TrackCreator adds one track named name at the end of the project's track list and answers it: the engine's id for it (GUID),
-// the name it was given and its 0-based index among the project's tracks. It changes no other track, never saves the project,
+// the name it was given and its 0-based index among the project's tracks. In REAPER the new track is also armed, as the one armed track (#3670: every other arm is taken off); it changes no other track otherwise, never saves the project,
 // refuses while the engine records, and is not idempotent: each call adds a track.
 type TrackCreator interface {
 	CreateTrack(ctx context.Context, name string) (CreatedTrack, error)
@@ -336,7 +336,7 @@ type TrackLister interface {
 }
 
 // ChildTrackCreator adds a track inside a folder, as a direct child after the folder's last descendant (a voice in a chapter's folder). Only
-// an engine with folder tracks (REAPER) has it. A parent that is gone is a stale error and nothing is added.
+// an engine with folder tracks (REAPER) has it. A parent that is gone is a stale error and nothing is added. In REAPER the new voice is armed as the one armed track (#3670).
 type ChildTrackCreator interface {
 	CreateChildTrack(ctx context.Context, name, parentGUID string) (CreatedTrack, error)
 }
@@ -344,7 +344,7 @@ type ChildTrackCreator interface {
 // FolderTrackCreator adds a chapter folder for a Voice folders project (#2840, #3748): a folder named name holding the children named children, in order, after
 // every other track, in one undo point, closing a folder left open at the end first so the new folder is not nested in the chapter before
 // it. Only an engine with folder tracks (REAPER) has it, on the same role as TrackCreator. A zero Child means the engine added Folder as a
-// plain track (a script older than the chapter folder). A script from before #3748 adds the first child only and answers no error: a caller that asks for several compares len(Children()) with what it asked for. Like CreateTrack, it changes no other track, never saves and refuses while recording.
+// plain track (a script older than the chapter folder). A script from before #3748 adds the first child only and answers no error: a caller that asks for several compares len(Children()) with what it asked for. Like CreateTrack, it arms the first child as the one armed track in REAPER and changes no other track otherwise, never saves and refuses while recording.
 type FolderTrackCreator interface {
 	CreateFolderTrack(ctx context.Context, name string, children ...string) (CreatedFolder, error)
 }
@@ -448,10 +448,10 @@ type MonitorReleaser interface {
 	KeepMonitor(ctx context.Context) error
 }
 
-// ChapterSoloer is an optional role of follow_position: while the Booth is on a chapter, the engine soloes that chapter's track in place so the other
-// chapters go quiet, and puts the solo back when they leave (#3428). One write on one track: nothing inside the chapter and no other chapter is touched,
-// a solo the narrator already set is left as it is and is not put back, and a solo the narrator changed since is kept. It changes nothing while the
-// engine records or plays an isolated track (the answers say Waiting; the engine does it right after). A track that is gone is a stale error. Only an
+// ChapterSoloer is an optional role of follow_position: while the engine records a chapter, it soloes that chapter's track in place so the other
+// chapters go quiet, and puts the solo back when the recording stops (#3428; only while recording since #3670). One write on one track: nothing inside the chapter and no other chapter is touched,
+// a solo the narrator already set is left as it is and is not put back, and a solo the narrator changed since is kept. It applies at once while a take runs and
+// waits while a record_start waits or a play isolates a track (the answers say Waiting; the engine does it as soon as a take runs). A track that is gone is a stale error. Only an
 // engine that can solo a track in place without an undo step has it (REAPER); the others are not asked.
 type ChapterSoloer interface {
 	SoloChapter(ctx context.Context, trackID string) (ChapterSoloed, error)

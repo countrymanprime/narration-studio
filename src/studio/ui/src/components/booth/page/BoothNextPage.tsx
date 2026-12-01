@@ -550,8 +550,10 @@ function BoothSession({
   });
   useDawPullBack(chapterId, moving);
 
-  // While the narrator is on this chapter the DAW soloes it in place so the other chapters are quiet; leaving the Booth takes it off (a pickup session is recorded here too).
-  useDawSoloesChapter(chapterId);
+  // While the DAW records this chapter it is soloed in place so the other chapters are quiet, and the stop takes it off (#3670; a pickup session is recorded here too).
+  // Only a take this app started counts: a take started by hand may be on another chapter's track, which a solo here would silence, and a project still
+  // loading is not a recording (unlike the conservative dawRecording above).
+  useDawSoloesChapter(chapterId, control.recording && control.startedByApp);
   const { inThisChapter, characters, inChapter, colourOf, setSpeaker } = useBoothSpeakers({
     paragraphs,
     units,
