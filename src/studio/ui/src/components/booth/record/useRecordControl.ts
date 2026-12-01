@@ -100,6 +100,8 @@ export type RecordControlState = {
    * click through; `toggle` asks it again for a start that comes by another way.
    */
   echoesStop: () => boolean;
+  /** True for `STOP_GUARD_MS` after a stop: the Record button looks resting meanwhile, so the ignored press is not a silent one. */
+  resting: boolean;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
    * it stopped or none was running, false when the stop was refused, failed or another press was being answered. */
   stop: () => Promise<boolean>;
@@ -873,6 +875,21 @@ export function useRecordControl({
 
   // Set by a stop the DAW accepted, so `stop` can say whether its press stopped the take.
   const stopAccepted = useRef(false);
+  // True for STOP_GUARD_MS after a stop, so the button can look resting while a press of it would be ignored (a silent drop reads as a broken button).
+  const [resting, setResting] = useState(false);
+  const restingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markStopped = useCallback((): void => {
+    lastStopAt = now();
+    setResting(true);
+    if (restingTimer.current) clearTimeout(restingTimer.current);
+    restingTimer.current = setTimeout(() => setResting(false), STOP_GUARD_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (restingTimer.current) clearTimeout(restingTimer.current);
+    },
+    [],
+  );
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
@@ -992,7 +1009,7 @@ export function useRecordControl({
           setRefused(null);
           if (!starting) {
             stopAccepted.current = true;
-            lastStopAt = now();
+            markStopped();
             dropClaim();
           }
           if (starting) {
@@ -1023,7 +1040,7 @@ export function useRecordControl({
           // The app's own recorder refuses a stop only when no take is recording: the take is over, so the Booth stops holding it.
           if (!starting && recordsInApp(capabilitiesRef.current?.daw)) {
             setRecording(false);
-            lastStopAt = now();
+            markStopped();
           }
           // The host knew something the last read did not (a track gone, a link removed elsewhere): read again, so the notice that fixes it shows.
           setReads((n) => n + 1);
@@ -1046,7 +1063,7 @@ export function useRecordControl({
       }
       return false;
     },
-    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop],
+    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped],
   );
 
   // A take that ended in the DAW (the transport stopped, a quiet DAW) is no longer the running one: a start of an abandoned press that answers
@@ -1137,6 +1154,7 @@ export function useRecordControl({
     disabled: !recording && (!!check || blind),
     toggle,
     echoesStop,
+    resting,
     refresh,
     checkAgain: refresh,
     checkedAt,

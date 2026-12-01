@@ -147,6 +147,8 @@ describe('Record with the built-in recorder', () => {
     expect(recordStart).toHaveBeenCalledTimes(1);
     expect(result.current.recording).toBe(false);
     expect(notify).not.toHaveBeenCalled();
+    // The ignored press is not silent: the button looks resting for the window.
+    expect(result.current.resting).toBe(true);
   });
 
   it('Record works again once the stop guard has passed', async () => {
@@ -163,6 +165,7 @@ describe('Record with the built-in recorder', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
+    expect(result.current.resting).toBe(false);
     await act(() => result.current.toggle());
     expect(recordStart).toHaveBeenCalledTimes(2);
     expect(result.current.recording).toBe(true);

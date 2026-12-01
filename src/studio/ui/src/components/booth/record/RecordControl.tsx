@@ -14,6 +14,8 @@ export function RecordControl({
   describedBy = 'brec-why',
 }: {
   control: Pick<RecordControlState, 'recording' | 'disabled' | 'reason'> & {
+    /** Just stopped: Record looks resting for a moment, since a press of it is ignored (the second click of a double click, #3633). */
+    resting?: boolean;
     toggle: () => Promise<unknown>;
     /** A press is starting a take (the lookup of a chosen start, the checks, the start tone, the DAW command): Record shows it at once. */
     pending?: boolean;
@@ -30,14 +32,23 @@ export function RecordControl({
   const stop = recording || (coldMode && cold?.on);
   // Only a start is pending; a Stop (the take is running) is never dimmed.
   const pending = Boolean(control.pending) && !recording && !coldMode;
+  const resting = Boolean(control.resting) && !recording && !pending;
   return (
     // `SplitMain` is as wide as "Record" in both states, so the timer beside it does not move when it becomes Stop (alignment audit XBO-25).
     <SplitMain
       id="brec"
       tone={coldMode ? 'cold' : 'primary'}
-      hint={coldMode ? (stop ? 'Stop the cold read (Space)' : 'Start a cold read (Space). Nothing is recorded.') : undefined}
+      hint={
+        coldMode
+          ? stop
+            ? 'Stop the cold read (Space)'
+            : 'Start a cold read (Space). Nothing is recorded.'
+          : resting
+            ? 'Just stopped. Ready again in a moment.'
+            : undefined
+      }
       pending={pending}
-      {...(disabled && !pending ? { 'aria-disabled': true } : {})}
+      {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
       onClick={() => void toggle()}
       // A held Enter repeats its keydown and the button turns each into a click: Record and Stop act once however long the key is held (#3633).
