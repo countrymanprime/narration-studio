@@ -115,8 +115,9 @@ export function SpeakerPickList({
     return false;
   };
 
+  // The popup is a React child of the reading text, so its wheel would bubble through React to the text and scroll the book away from under the open list.
   return (
-    <div className="min-w-60">
+    <div className="min-w-60" onWheel={(event) => event.stopPropagation()}>
       <SearchList
         id={id}
         label="Speakers"

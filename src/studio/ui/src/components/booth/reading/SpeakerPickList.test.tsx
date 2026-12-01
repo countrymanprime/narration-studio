@@ -63,6 +63,17 @@ describe('the speaker list of a phrase (Booth and Script)', () => {
     expect(names()).toEqual(['White Rabbit']);
   });
 
+  it('a wheel over the list does not reach the page around it (the reading text scrolls on it)', () => {
+    const outer = vi.fn();
+    render(
+      <div onWheel={outer}>
+        <SpeakerPickList id="w" speakers={speakers} inChapter={inChapter} speaker="Hatter" confirmed={false} unknown={false} onPick={vi.fn()} />
+      </div>,
+    );
+    fireEvent.wheel(screen.getByRole('listbox'), { deltaY: 100 });
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it('leaves a blank name out and ungrouped when the chapter is not known', () => {
     show({ speakers: ['Alice', '   ', 'Hatter'], inChapter: undefined, confirmed: true });
     expect(names()).toEqual(['Alice', 'Hatter']);
