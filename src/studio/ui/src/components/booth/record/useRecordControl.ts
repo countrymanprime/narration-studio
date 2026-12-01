@@ -102,6 +102,8 @@ export type RecordControlState = {
   echoesStop: () => boolean;
   /** True for `STOP_GUARD_MS` after a stop: the Record button looks resting meanwhile, so the ignored press is not a silent one. */
   resting: boolean;
+  /** A stop that did not come through `toggle` (the cold read's) starts the same guard window. */
+  noteStop: () => void;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
    * it stopped or none was running, false when the stop was refused, failed or another press was being answered. */
   stop: () => Promise<boolean>;
@@ -208,6 +210,24 @@ const within = (since: number, ms: number): boolean => {
 };
 // When the last take started (on `now()`'s clock): a stop pressed inside START_GUARD_MS of it is ignored.
 let lastStartAt = 0;
+// The press being handled: its true time can be earlier than the handler runs, when the page is busy (a slow machine: the second click of a double click is handled
+// seconds late, after the guard has passed, #3633). A capture listener notes each click's and key's own `timeStamp` as the handler starts.
+let handling: { stamp: number; seen: number } | null = null;
+if (typeof window !== 'undefined') {
+  const note = (e: Event) => {
+    handling = { stamp: e.timeStamp, seen: performance.now() };
+  };
+  window.addEventListener('click', note, true);
+  window.addEventListener('keydown', note, true);
+}
+/** How long ago the press now being handled really happened, in ms (0 when it is not known or looks wrong). */
+const pressAge = (): number => {
+  if (!handling) return 0;
+  const since = performance.now() - handling.seen;
+  const queued = handling.seen - handling.stamp;
+  if (since > 50 || queued < 0 || queued > 10_000) return 0;
+  return queued + since;
+};
 // When the last take was stopped by a press of this app, accepted by the host or refused by the app's own recorder because no take was left (on `now()`'s clock): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
 let lastStopAt = 0;
 // The host's take is one: a start answered late by an abandoned press (a Booth left, a chapter changed, a press given up on) must stop only a take
@@ -893,7 +913,11 @@ export function useRecordControl({
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
-    return !recordingRef.current && within(lastStopAt, STOP_GUARD_MS);
+    if (recordingRef.current) return false;
+    const age = pressAge();
+    const span = now() - age - lastStopAt;
+    // A press made before the stop was answered but handled after it (a busy page) is the echo too: its span is negative by at most its age.
+    return lastStopAt > 0 && span < STOP_GUARD_MS && (span >= 0 || (age > 0 && span >= -age));
   }, []);
   const toggle = useCallback(
     async (at?: number, how?: { automatic?: boolean; current?: () => boolean }): Promise<boolean> => {
@@ -1154,6 +1178,7 @@ export function useRecordControl({
     disabled: !recording && (!!check || blind),
     toggle,
     echoesStop,
+    noteStop: markStopped,
     resting,
     refresh,
     checkAgain: refresh,

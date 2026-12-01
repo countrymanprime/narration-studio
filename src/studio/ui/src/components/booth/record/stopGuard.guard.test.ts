@@ -38,7 +38,7 @@ describe('every take started from a press goes through the stop guard (#3633)', 
 
   it("the press asks the guard first, the toggle asks it again, and a stop's time is taken when a stop was accepted", () => {
     const control = readFileSync(join(SRC, 'components/booth/record/useRecordControl.ts'), 'utf8');
-    expect(control).toContain('return !recordingRef.current && within(lastStopAt, STOP_GUARD_MS);');
+    expect(control).toContain('const span = now() - age - lastStopAt;');
     expect(control).toContain('if (!how?.automatic && echoesStop()) return false;');
     expect(control).toMatch(/stopAccepted\.current = true;\s*markStopped\(\);/);
     // The main button's Cold read mode asks it too: the second click of a double click on Stop lands on it.

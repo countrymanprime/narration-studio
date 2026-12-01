@@ -1307,6 +1307,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldReadStarting = useRef(false);
   // The same fact as a state, so the Main button choice locks from the press, not only once the listening is up.
   const [coldStarting, setColdStarting] = useState(false);
+  const { noteStop } = control;
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
     if (now.recording) return notify(coldWhyRef.current);
@@ -1315,6 +1316,8 @@ export function useBoothPage(options: BoothPageOptions) {
       // The cold read's own stop: its claim ends with it.
       endColdClaim();
       now.session.stop();
+      // The second click of a double click on Stop lands on the Cold read this button turns into (#3633).
+      noteStop();
       return;
     }
     if (coldReadStarting.current) return;
@@ -1365,7 +1368,7 @@ export function useBoothPage(options: BoothPageOptions) {
       coldReadStarting.current = false;
       setColdStarting(false);
     }
-  }, [endColdClaim, notify, overlay, realWord]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   useEffect(
     () => () => {

@@ -340,3 +340,35 @@ describe('Record with the built-in recorder', () => {
     expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^Can't tell whether the built-in recorder is still recording/));
   });
 });
+
+describe('a press handled late (#3633)', () => {
+  it('the second click of a double click on Stop is the echo even when a busy page handles it after the guard', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    // The click was made right after the stop, but is handled STOP_GUARD_MS + 500 later.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 500);
+    });
+    const asked = (age: number): boolean => {
+      let answer = false;
+      const listen = () => {
+        answer = result.current.echoesStop();
+      };
+      document.addEventListener('click', listen, { once: true });
+      const click = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(click, 'timeStamp', { value: performance.now() - age });
+      document.body.dispatchEvent(click);
+      return answer;
+    };
+    expect(asked(STOP_GUARD_MS + 450)).toBe(true);
+    // A press really made after the guard is not an echo.
+    expect(asked(0)).toBe(false);
+  });
+});
