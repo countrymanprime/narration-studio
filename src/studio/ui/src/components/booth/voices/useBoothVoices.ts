@@ -16,6 +16,7 @@ import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { withAddedVoices, type WhoCharacter } from './whoIsIn';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
+import { isCharacter } from '../../../storyBibleTypes';
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';
@@ -179,6 +180,7 @@ export function useBoothVoices({
     let hostFailed = false;
     const work = Promise.all([
       storyBible.guideEntities(),
+      storyBible.guideTypes(),
       // A failed read is a toast; the voices are still listed, and the control shows the Narrator voice a start with no choice uses.
       voiceTracks.boothVoiceGet(chapterId).catch((reason: unknown) => {
         if (live) {
@@ -187,10 +189,10 @@ export function useBoothVoices({
         }
         return undefined;
       }),
-    ]).then(([entities, voice]) => {
+    ]).then(([entities, types, voice]) => {
       if (!live) return;
       if (!hostFailed) failing.current = false;
-      setCharacters(entities.filter((entity) => entity.category === 'Character'));
+      setCharacters(entities.filter((entity) => isCharacter(types, entity.category)));
       if (localChanges.current !== startedAt) return;
       setHostVoice({
         chapterId,
