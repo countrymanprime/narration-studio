@@ -31,18 +31,17 @@ describe('the mock DAW, chapter solo', () => {
     expect(await api.dawSoloRestore()).toEqual(done(true));
   });
 
-  it('does nothing while the DAW records, and answers done with nothing changed', async () => {
+  it('soloes at once while the DAW records, as the DAW does for the take (#3670)', async () => {
     const daw = createDawMock({ daw: 'REAPER', connected: true, transport: { playing: false, recording: true } });
-    expect(await daw.dawSoloChapter('c-0001')).toEqual(done(false));
-    expect(daw.control.soloed().chapterId).toBe('');
+    expect(await daw.dawSoloChapter('c-0001')).toEqual(done(true));
+    expect(daw.control.soloed().chapterId).toBe('c-0001');
   });
 
-  it('applies a solo asked during a take once the take stops', async () => {
+  it('takes a solo set during a take off when the take stops, with no restore asked', async () => {
     const daw = createDawMock({ daw: 'REAPER', connected: true, transport: { playing: false, recording: true } });
     await daw.dawSoloChapter('c-0001');
-    expect(daw.control.soloed().chapterId).toBe('');
     daw.control.stopInDaw();
-    expect(daw.control.soloed().chapterId).toBe('c-0001');
+    expect(daw.control.soloed().chapterId).toBe('');
   });
 
   it('refuses a restore while the DAW does not answer, when a solo is on', async () => {
@@ -66,7 +65,7 @@ describe('the mock DAW, chapter solo', () => {
     expect(daw.control.soloed().chapterId).toBe('');
   });
 
-  it('refuses a restore after a solo that waited for the take and then the DAW went quiet, with the host sentence', async () => {
+  it('refuses a restore after a solo set during a take and then the DAW went quiet, with the host sentence', async () => {
     const daw = createDawMock({ daw: 'REAPER', connected: true, transport: { playing: false, recording: true } });
     await daw.dawSoloChapter('c-0001');
     daw.control.quiet();

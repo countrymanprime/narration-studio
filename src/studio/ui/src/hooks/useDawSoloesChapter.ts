@@ -15,7 +15,7 @@ const inOrder = (call: () => Promise<unknown>) => {
 /**
  * What this page knows of the solo, whichever page asked for it: `soloedFor` is the chapter a solo was answered as done for, cleared when a restore was; `owed`
  * when a restore that may have had something to take off failed; `told` once the narrator has been told (the host's sentence, said once per owed restore).
- * `held` is the chapter a Booth that is on a chapter wants soloed: the one owner of the order, so a restore sent late never takes off a solo in force.
+ * `held` is the chapter a Booth that is recording a take of the app wants soloed: the one owner of the order, so a restore sent late never takes off a solo in force.
  */
 let soloedFor: string | null = null;
 let dawName = 'the DAW';
@@ -83,20 +83,20 @@ function useSoloActive(): boolean {
 }
 
 /**
- * The DAW goes quiet around the chapter the Booth is on (the Booth also records a pickup session): while it is on a chapter, with Booth.follow_chapter_in_daw
- * on and a DAW that can follow, the chapter's track is soloed in place in the DAW so the other chapters are silent and untouched (`dawSoloChapter`, #3428).
- * The Booth remounts for each chapter, so going to another chapter is a restore and then a solo; the DAW also puts the earlier chapter back before it
- * soloes the next. Leaving the Booth, a page with no chapter in view, or turning the switch off takes the solo off (`dawSoloRestore`, which the DAW does only
- * for what it soloed, where the narrator has not changed it since). A refused solo changes nothing and says nothing. A restore that could not take off a solo
+ * The DAW goes quiet around the chapter being recorded (the Booth also records a pickup session): only while the DAW records a take of this app, with the Booth on a chapter,
+ * Booth.follow_chapter_in_daw on and a DAW that can follow, the chapter's track is soloed in place in the DAW so the other chapters are silent and untouched
+ * (`dawSoloChapter`, #3428; only while recording since #3670). When the recording stops the solo is taken off (`dawSoloRestore`; the DAW also takes it off on
+ * its first tick after a stop). Leaving the Booth, a page with no chapter in view, or turning the switch off takes the solo off too (the DAW does it after
+ * the stop when a take is running), which the DAW does only for what it soloed, where the narrator has not changed it since. A refused solo changes nothing and says nothing. A restore that could not take off a solo
  * that was answered as done is owed: the narrator is told once, with the host's sentence, and `useRetryOwedSoloRestore`, mounted once for the whole app,
  * sends it again when the DAW can follow again (the DAW's own ledger takes it off the next time its bridge starts). `chapterId` is undefined or '' for a
- * page with no chapter in view.
+ * page with no chapter in view; `recording` is whether the DAW records a take this app started now, never true while that is not known.
  */
-export function useDawSoloesChapter(chapterId: string | undefined): void {
+export function useDawSoloesChapter(chapterId: string | undefined, recording: boolean): void {
   const place = usePort('dawPlace');
   const active = useSoloActive();
   const ui = useUi();
-  const wanted = active && chapterId ? chapterId : null;
+  const wanted = active && chapterId && recording ? chapterId : null;
   const sent = useRef(false);
 
   const takeOff = () => {
