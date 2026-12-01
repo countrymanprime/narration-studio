@@ -11,6 +11,8 @@ describe('a stage the narrator has not marked is not shown done', () => {
     expect(row!.cells.proof.kind).toBe('progress');
     expect(row!.cells.proof.text).toBe('100%');
     expect(row!.cells.proof.tip).toContain('not Finalized yet');
+    // The accessible name carries the reason too, not only the tip.
+    expect(row!.cells.proof.state).toContain('not Finalized yet');
     const [finalized] = rowsOf([chapter('c1', { status: 'finalized' })], { proof: { c1: { cleared: 4, total: 4 } } });
     expect(finalized!.cells.proof).toMatchObject({ kind: 'done', text: '✓' });
   });

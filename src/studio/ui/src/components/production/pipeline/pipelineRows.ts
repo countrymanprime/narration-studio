@@ -248,7 +248,7 @@ function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: 
       'proof',
       'progress',
       `${percent}%`,
-      `${percent}%, ${counted}`,
+      `${percent}%, ${counted}${notes.cleared >= total ? ', the chapter’s stage is not Finalized yet' : ''}`,
       notes.cleared >= total ? `${counted} · the chapter’s stage is not Finalized yet` : counted,
     );
   }

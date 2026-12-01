@@ -215,7 +215,7 @@ describe('ProgressChart', () => {
     );
     expect(container.querySelector('.sr-only')!.textContent).toContain('All recorded is estimated for Oct 11, 2031');
     expect(container.querySelector('.sr-only')!.textContent).toContain('due Jan 11, 2027');
-    expect(container.textContent).toContain('recorded by Oct 11, 2031 (est.)');
+    expect(container.textContent).toContain('recorded by Oct 11, 2031');
   });
 
   it('ends the projection on the date the All recorded milestone estimates, for each seed book', () => {
@@ -223,11 +223,20 @@ describe('ProgressChart', () => {
       const o = overviewFor(chapters);
       const milestone = milestoneStatus({ dueDate: '2027-12-31', measure: 'rec', done: false }, scheduleChapters(chapters), STORY_TODAY);
       const date = fmtDY(o.k.recFinish, STORY_TODAY);
-      expect(milestone.sentence).toContain(`est. ${date}`);
       const { container, unmount } = render(
         <ProgressChart k={o.k} wph={9300} start={addDays(STORY_TODAY, -30)} today={STORY_TODAY} due={null} recordedHours={o.recordedHours} series={o.series} />,
       );
-      expect(container.textContent).toContain(`recorded by ${date} (est.)`);
+      if (o.k.recLeft > 0) {
+        expect(milestone.sentence).toContain(`est. ${date}`);
+        expect(container.textContent).toContain(`recorded by ${date}`);
+      } else {
+        // Nothing left to record: the milestone is reached and the chart says so, with no estimate and no projection.
+        expect(milestone.sentence).toBe('Done');
+        expect(container.textContent).toContain('all recorded');
+        expect(container.textContent).not.toContain('(est.)');
+        expect(container.querySelector('[data-line="projection"]')).toBeNull();
+        expect(container.querySelector('.sr-only')!.textContent).toContain('All recorded.');
+      }
       unmount();
     }
   });

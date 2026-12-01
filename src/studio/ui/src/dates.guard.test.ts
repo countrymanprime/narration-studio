@@ -4,11 +4,11 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { kpiTiles } from './components/production/overview/overviewFigures';
 import { calc, milestoneStatus, scheduleChapters } from './components/schedule/progress';
-import { parseIso } from './components/schedule/dates';
 
 // Class guard: every due or estimate date on Production and the Schedule is printed through `fmtDY` (`schedule/dates.ts`), which adds the year when it is not the year
 // of the day the page reads from, so a due date of Jan 11 read on Dec 28 says "Jan 11, 2027" everywhere and never "Jan 11" in one place and the year in another.
-// The only `fmtD(` left in these two folders is the chart's axis tick (a short label on a scale, not a due or estimate date).
+// `fmtD` as a name (a call, a reference like `.map(fmtD)`, an import alias) is not allowed in these two folders except in the chart's axis ticks, one use in one file
+// (a short label on a scale, not a due or estimate date).
 const SRC = __dirname;
 function* sources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -20,20 +20,25 @@ function* sources(dir: string): Generator<string> {
 const files = [...sources(join(SRC, 'components'))]
   .map((path) => relative(SRC, path).split(sep).join('/'))
   .filter((file) => /^components\/(production|schedule)\//.test(file) && file !== 'components/schedule/dates.ts');
-const BARE = /\bfmtD\(/;
-const AXIS_TICK = /fmtD\(addDays\(start, d\)\)/;
+const BARE = /\bfmtD\b(?!Y)/g;
+const AXIS_TICK_FILE = 'components/production/overview/ProgressChart.tsx';
+
+const uses = (text: string): number => text.match(BARE)?.length ?? 0;
 
 describe('Production and the Schedule print every due and estimate date through fmtDY', () => {
-  it('has no bare fmtD( outside the chart axis tick', () => {
+  it('sees a call, a reference and an alias', () => {
+    expect(uses('fmtD(d)')).toBe(1);
+    expect(uses('dates.map(fmtD)')).toBe(1);
+    expect(uses("import { fmtD as short } from './dates';")).toBe(1);
+    expect(uses('fmtDY(d, today)')).toBe(0);
+  });
+
+  it('names fmtD nowhere but the chart’s axis tick: the import and its one use', () => {
     expect(files.length).toBeGreaterThan(40);
-    const offenders = files.flatMap((file) =>
-      readFileSync(join(SRC, file), 'utf8')
-        .split('\n')
-        .map((line, index) => ({ file, line, number: index + 1 }))
-        .filter(({ line }) => BARE.test(line) && !AXIS_TICK.test(line))
-        .map(({ file: f, number }) => `${f}:${number}`),
-    );
+    const offenders = files.filter((file) => file !== AXIS_TICK_FILE && uses(readFileSync(join(SRC, file), 'utf8')) > 0);
     expect(offenders, 'print dates with fmtDY(date, today)').toEqual([]);
+    // In the chart: the import and the axis tick, nothing else.
+    expect(uses(readFileSync(join(SRC, AXIS_TICK_FILE), 'utf8'))).toBe(2);
   });
 
   describe('read on Dec 28, 2026', () => {
@@ -55,7 +60,6 @@ describe('Production and the Schedule print every due and estimate date through 
       expect(tiles.find((tile) => tile.key === 'due')!.value).toBe('Jan 11, 2027');
       const milestone = milestoneStatus({ dueDate: '2027-01-11', measure: 'all', done: false }, chapters, today);
       expect(milestone.sentence).toMatch(/est\. [A-Z][a-z]{2} \d{1,2}, 2027/);
-      expect(parseIso('2027-01-11').getFullYear()).toBe(2027);
     });
   });
 });

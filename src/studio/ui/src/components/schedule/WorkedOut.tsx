@@ -2,7 +2,7 @@ import { timesLabel } from '../../timesLabel';
 import { HelpButton } from '../primitives/HelpButton';
 import { Panel } from '../primitives/Panel';
 import { SpokenFigure } from '../primitives/SpokenFigure';
-import { fmtDY, hm, num } from './dates';
+import { fmtDY, hm, hoursPerDay, num } from './dates';
 import { PACE, RATIO, WPH } from './estimates';
 import type { Calc } from './progress';
 
@@ -40,7 +40,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
         </div>
         <div className="flex justify-between gap-3">
           <dt>Your pace (estimate)</dt>
-          <dd className="font-mono">{PACE.toFixed(1)} h/day</dd>
+          <dd className="font-mono">{hoursPerDay(PACE)}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt>Pace needed for the due date</dt>
@@ -58,7 +58,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
 
 /** The pace the due date needs, or in words why there is none (R3SH-4: a bare dash read as a missing number). */
 function requiredPace(k: Calc): string {
-  if (Number.isFinite(k.reqPace)) return `${k.reqPace.toFixed(1)} h/day`;
+  if (Number.isFinite(k.reqPace)) return hoursPerDay(k.reqPace);
   if (k.daysLeft === null) return 'Set a due date';
   return k.daysLeft < 0 ? 'Past the due date' : 'Due today';
 }

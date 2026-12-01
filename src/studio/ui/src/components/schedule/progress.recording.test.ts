@@ -94,7 +94,8 @@ describe('Recording left follows what is recorded', () => {
     // Hours recorded and Recording left are the same split of the book's words.
     expect(hours).toBeCloseTo(calc(chapters, TODAY, DUE).words / WPH - recLeft(chapters) / RATIO.rec);
     // Production's "Recorded audio" (the figure its chart plots) is that same number.
-    expect(bookFigures(rows, WPH).recordedHours).toBeCloseTo(hours);
+    // The two pages sum the same words x share, so they are equal to the bit, not just close.
+    expect(bookFigures(rows, WPH).recordedHours).toBeCloseTo(hours, 12);
   });
 
   it('counts a chapter done for a phase only when the narrator marked it: a passing master changes nothing', () => {

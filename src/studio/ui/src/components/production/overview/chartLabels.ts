@@ -69,7 +69,7 @@ const meet = (a: Seg, b: Seg): boolean => {
   return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
 };
 
-const overlaps = (a: Rect, b: Rect): boolean => a.x1 < b.x2 + PAD && a.x2 > b.x1 - PAD && a.y1 < b.y2 + PAD && a.y2 > b.y1 - PAD;
+export const overlaps = (a: Rect, b: Rect): boolean => a.x1 < b.x2 + PAD && a.x2 > b.x1 - PAD && a.y1 < b.y2 + PAD && a.y2 > b.y1 - PAD;
 
 const inside = (r: Rect, b: Bounds): boolean => r.x1 >= b.left && r.x2 <= b.right && r.y1 >= b.top && r.y2 <= b.bottom;
 

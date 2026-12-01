@@ -7,13 +7,15 @@ import { spokenMarked } from '../../../clock';
 import { addDays, diffDays, fmtD, fmtDY, hm } from '../../schedule/dates';
 import type { Calc } from '../../schedule/progress';
 import { NOT_MEASURED } from '../measured/measured.selectors';
-import { keepInside, labelRect, leaderEnd, placeLabel, type Bounds, type Placement, type Seg, type Side } from './chartLabels';
+import { keepInside, labelRect, leaderEnd, overlaps as rectsOverlap, placeLabel, type Bounds, type Placement, type Seg, type Side } from './chartLabels';
 
 const MIN_WIDTH = 280;
 const DAY = 86_400_000;
 // The axis labels ("3h", right-aligned 6 px before the plot) start about as far in from the card's content edge as the plot ends before its
 // right edge, and the plot starts 6 px under the card's body padding, so no empty band sits under the header (alignment audit XSH-16).
 const PAD = { left: 28, right: 12, top: 6, bottom: 28 };
+/** Room kept right of a y-axis label, between it and the plot. */
+const AXIS_GAP = 6;
 /** A thin line from a point to its label when the label could not sit beside it. */
 function Leader({ from, to }: { from: { x: number; y: number }; to: { x: number; y: number } }) {
   return <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--text-muted)" strokeWidth="1" data-leader />;
@@ -50,7 +52,7 @@ type Props = {
   onOpenSchedule?: () => void;
 };
 
-/** "Recorded vs plan": the plan dashed, the recorded days solid, the projection dotted, with the due line, today and the estimated finish. */
+/** "Recorded vs plan": the plan dashed, the recorded days solid, the projection dotted, with the due line, today and the date all the recording is estimated to be done. */
 export function ProgressChart({
   k,
   wph,
@@ -86,34 +88,41 @@ export function ProgressChart({
   const finishedHours = k.words / wph;
   const lastDay = new Date(Math.max(due?.getTime() ?? 0, k.recFinish.getTime()) + 3 * DAY);
   const span = Math.max(1, diffDays(lastDay, start));
-  // The scale holds the book and today's point only: the take-log history never goes above today's point, so it cannot raise it.
-  const yMax = Math.max(1, Math.ceil(Math.max(finishedHours * 1.1, recordedHours)));
-  const x = (d: Date): number => PAD.left + (diffDays(d, start) / span) * (width - PAD.left - PAD.right);
+  // The scale holds the book: the history is drawn to today's point, which is never above it.
+  const yMax = Math.max(1, Math.ceil(finishedHours * 1.1));
+  // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
+  const rowStep = Math.max(1, Math.ceil(yMax / 4));
+  const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);
+  // The left gutter grows with the longest axis label, so a book of a hundred hours or more does not push its top label off the card.
+  const left = Math.max(PAD.left, Math.ceil(Math.max(...rows.map((v) => `${v}h`.length)) * MONO_PX) + AXIS_GAP + 2);
+  const x = (d: Date): number => left + (diffDays(d, start) / span) * (width - left - PAD.right);
   const y = (v: number): number => height - PAD.bottom - (v / yMax) * (height - PAD.bottom - PAD.top);
   const nowDay = diffDays(today, start);
-  // The history line: the take log's running total on each recorded day of the plan before today, never above today's recorded point (the log counts every take, retakes included, so its surplus
-  // is not shown), joined to the point. A log with fewer than two points before today draws no line.
-  const history: Array<[number, number]> = series.ok
-    ? series.value.filter((p) => p[0] >= 0 && p[0] < nowDay).map((p): [number, number] => [p[0], Math.min(p[1], recordedHours)])
-    : [];
+  // The history line: the take log's running total on each recorded day of the plan before today, scaled so its last day meets today's recorded point (the log counts every take, retakes included,
+  // so its raw total can sit above the book): the same shape, ending exactly at the point and never above it. A log whose last total is 0 draws nothing.
+  const before = series.ok ? series.value.filter((p) => p[0] >= 0 && p[0] < nowDay) : [];
+  const lastTotal = before.at(-1)?.[1] ?? 0;
+  const history: Array<[number, number]> = lastTotal > 0 ? before.map((p): [number, number] => [p[0], (p[1] / lastTotal) * recordedHours]) : [];
   const actual: Array<[number, number]> = history.length >= 2 ? [...history, [nowDay, recordedHours]] : [];
+  // With nothing left to record the recording is done: no projection and no estimate to draw.
+  const allRecorded = k.recLeft <= 0;
   const weeks: number[] = [];
   // A week apart, or wider when the labels would touch (a narrow card) or the plan runs for years: a due date far away must not draw a tick for every week of it.
-  const pxPerDay = (width - PAD.left - PAD.right) / span;
+  const pxPerDay = (width - left - PAD.right) / span;
   const step = Math.max(7, Math.ceil(TICK_GAP / pxPerDay / 7) * 7);
   for (let d = 0; d <= span; d += step) weeks.push(d);
   /* Over about a year the same month would label two ticks: name the year instead of the day. */
   const longSpan = span > 330;
   const planDays = due ? diffDays(due, start) : 0;
   const aheadOfPlan = planDays > 0 && y(recordedHours) < y((finishedHours * nowDay) / planDays);
-  /* Each label goes beside its point on a side no line or other label crosses (chartLabels.ts): the due label first, where it is, then "today", then the estimated finish. */
-  const bounds: Bounds = { left: PAD.left, right: width - 2, top: PAD.top, bottom: height - PAD.bottom };
+  /* Each label goes beside its point on a side no line or other label crosses (chartLabels.ts): the due label first, where it is, then "today", then the all-recorded date. */
+  const bounds: Bounds = { left: left, right: width - 2, top: PAD.top, bottom: height - PAD.bottom };
   const lines: Seg[] = [];
   if (due) {
     lines.push({ x1: x(due), y1: PAD.top, x2: x(due), y2: height - PAD.bottom });
     if (planDays > 0) lines.push({ x1: x(start), y1: y(0), x2: x(due), y2: y(finishedHours) });
   }
-  lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.recFinish), y2: y(finishedHours) });
+  if (!allRecorded) lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.recFinish), y2: y(finishedHours) });
   for (let i = 1; i < actual.length; i++) {
     lines.push({ x1: x(addDays(start, actual[i - 1][0])), y1: y(actual[i - 1][1]), x2: x(addDays(start, actual[i][0])), y2: y(actual[i][1]) });
   }
@@ -128,7 +137,7 @@ export function ProgressChart({
   if (dueLabel) taken.push(labelRect(dueLabel, dueText));
   // Behind the plan (or with no room on the left) the plan runs above the dot, so below and right first; ahead of it the plan passes below, so above and left.
   const todaySides: Side[] =
-    !aheadOfPlan || todayDot.x < PAD.left + 40
+    !aheadOfPlan || todayDot.x < left + 40
       ? ['right-below', 'left-below', 'right-above', 'left-above']
       : ['left-above', 'right-above', 'left-below', 'right-below'];
   const todayLabel = placeLabel('today', todayDot, bounds, lines, taken, todaySides);
@@ -137,15 +146,17 @@ export function ProgressChart({
     const end = leaderEnd(todayDot, todayLabel, 'today');
     lines.push({ x1: todayDot.x, y1: todayDot.y, x2: end.x, y2: end.y });
   }
-  const doneText = `recorded by ${fmtDY(k.recFinish, today)} (est.)`;
-  const doneAt = { x: x(k.recFinish), y: y(finishedHours) };
+  const doneAt = allRecorded ? { x: x(today), y: y(finishedHours) } : { x: x(k.recFinish), y: y(finishedHours) };
   const doneSides: Side[] =
     doneAt.x < 130 ? ['right-above', 'left-above', 'right-below', 'left-below'] : ['left-above', 'right-above', 'left-below', 'right-below'];
-  const doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
-  // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
-  const rowStep = Math.max(1, Math.ceil(yMax / 4));
-  const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);
-  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. All recorded is estimated for ${fmtDY(k.recFinish, today)}.`;
+  // The longest wording that clears the other labels: with the date and "(est.)", then the date, then just "recorded". An all-recorded book has no estimate to say.
+  const doneWordings = allRecorded
+    ? ['all recorded']
+    : [`recorded by ${fmtDY(k.recFinish, today)} (est.)`, `recorded by ${fmtDY(k.recFinish, today)}`, 'recorded'];
+  const doneOptions = doneWordings.map((text) => ({ text, label: placeLabel(text, doneAt, bounds, lines, taken, doneSides) }));
+  const clear = (o: { text: string; label: Placement }): boolean => !taken.some((t) => rectsOverlap(labelRect(o.label, o.text), t));
+  const { text: doneText, label: doneLabel } = doneOptions.find(clear) ?? doneOptions.at(-1)!;
+  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. ${allRecorded ? 'All recorded.' : `All recorded is estimated for ${fmtDY(k.recFinish, today)}.`}`;
 
   return (
     <Panel
@@ -175,12 +186,18 @@ export function ProgressChart({
           >
             {rows.map((v) => (
               <g key={v}>
-                <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-                <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--text-muted)" fontFamily={MONO}>{`${v}h`}</text>
+                <line x1={left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
+                <text x={left - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--text-muted)" fontFamily={MONO}>{`${v}h`}</text>
               </g>
             ))}
             {weeks.map((d) => {
-              const text = longSpan ? monthYear(addDays(start, d)) : fmtD(addDays(start, d));
+              const date = addDays(start, d);
+              // The first tick of a new year names it, so a span over New Year is not read as one year.
+              const text = longSpan
+                ? monthYear(date)
+                : date.getFullYear() !== addDays(start, d - step).getFullYear() && d > 0
+                  ? fmtDY(date, addDays(start, d - step))
+                  : fmtD(addDays(start, d));
               // The last date would run past the card's edge centred on its tick, so it ends at the edge instead.
               const edge = width - 2;
               const half = (text.length * MONO_PX) / 2;
@@ -231,17 +248,19 @@ export function ProgressChart({
                 points={actual.map((p) => `${x(addDays(start, p[0]))},${y(p[1])}`).join(' ')}
               />
             )}
-            <line
-              x1={x(today)}
-              y1={y(recordedHours)}
-              x2={x(k.recFinish)}
-              y2={y(finishedHours)}
-              stroke="var(--accent)"
-              strokeWidth="2"
-              strokeDasharray="1 5"
-              strokeLinecap="round"
-              data-line="projection"
-            />
+            {!allRecorded && (
+              <line
+                x1={x(today)}
+                y1={y(recordedHours)}
+                x2={x(k.recFinish)}
+                y2={y(finishedHours)}
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeDasharray="1 5"
+                strokeLinecap="round"
+                data-line="projection"
+              />
+            )}
             <circle cx={x(today)} cy={y(recordedHours)} r="5" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" data-marker="today" />
             {/* Beside the dot, on the side the plan line is not: above and left when the recording is ahead of the plan (the plan passes below), below and right otherwise. The projection runs up and right from the dot, so the right side is only taken below it. */}
             {todayLabel.leader && <Leader from={todayDot} to={leaderEnd(todayDot, todayLabel, 'today')} />}

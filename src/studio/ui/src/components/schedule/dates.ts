@@ -65,3 +65,6 @@ export const agoText = (ms: number): string => {
   if (min < 60) return `${min} min ago`;
   return `${Math.floor(min / 60)} h ago`;
 };
+
+/** Hours of work a day as every page writes it: "1.5 h/day". */
+export const hoursPerDay = (hours: number): string => `${hours.toFixed(1)} h/day`;

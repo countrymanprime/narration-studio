@@ -2,12 +2,55 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterStatus, ManuscriptContentKind } from '../../api/contracts/manuscript';
 import { PACE, RATIO, WPH } from './estimates';
-import { addDays, parseIso } from './dates';
+import { addDays, diffDays, fmtDY, parseIso } from './dates';
 import { calc, deadlineTone, milestoneStatus, remainFor, scheduleChapters, type ScheduleChapter } from './progress';
 
 const ch = (status: ChapterStatus, words = WPH, kind: ManuscriptContentKind | '' = 'narration'): ScheduleChapter => ({ status, words, kind });
 const TODAY = parseIso('2026-10-01');
 const day = (n: number) => parseIso(`2026-10-${String(1 + n).padStart(2, '0')}`);
+
+describe('a measure with no work left is reached, not late or estimated', () => {
+  const ms = (measure: string, dueDate = '2026-09-20') => ({ dueDate, measure, done: false });
+  it('reads Done for a measure with nothing left, even with a past date, and keeps estimating one that has work', () => {
+    const recorded = [ch('editing')];
+    const status = milestoneStatus(ms('rec'), recorded, TODAY);
+    expect(status).toMatchObject({ kind: 'done', sentence: 'Done', short: '✓' });
+    expect(milestoneStatus(ms('edit'), recorded, TODAY).kind).not.toBe('done');
+    // An unknown measure is not "reached" by having no work.
+    expect(milestoneStatus(ms('bogus'), recorded, TODAY).kind).not.toBe('done');
+  });
+});
+
+describe('a rate of nothing', () => {
+  it('stands in the standard rate instead of dividing by 0, NaN or a negative', () => {
+    for (const rate of [0, Number.NaN, -5]) {
+      const k = calc([ch('not_started')], TODAY, day(30), 0, rate);
+      expect(Number.isFinite(k.remain)).toBe(true);
+      expect(k.remain).toBeCloseTo(calc([ch('not_started')], TODAY, day(30)).remain);
+      expect(Number.isNaN(k.finish.getTime())).toBe(false);
+    }
+  });
+});
+
+describe('the whole book is one figure', () => {
+  it('the Whole book milestone and the Final delivery row estimate the date calc and the verdict give, with open pickups', () => {
+    const chapters = [ch('not_started', WPH * 3)];
+    for (const pickups of [0, 10, 400]) {
+      const k = calc(chapters, TODAY, day(30), pickups);
+      expect(remainFor(chapters, 'all', WPH, pickups)).toBeCloseTo(k.remain);
+      const status = milestoneStatus({ dueDate: '2026-12-31', measure: 'all', done: false }, chapters, TODAY, WPH, pickups);
+      expect(status.sentence).toContain(`est. ${fmtDY(k.finish, TODAY)}`);
+    }
+    // Without the pickups the estimate would be earlier: they are counted.
+    expect(remainFor(chapters, 'all', WPH, 400)).toBeGreaterThan(remainFor(chapters, 'all', WPH, 0));
+  });
+
+  it('rounds a part of a day up: the work done at 1.51 days lands on day 2, and at exactly 1.5 hours on day 1', () => {
+    const half = (hours: number) => calc([ch('not_started', WPH * (hours / (RATIO.rec + RATIO.edit + RATIO.proof)))], TODAY, null).finish;
+    expect(diffDays(half(PACE * 1.0001), TODAY)).toBe(2);
+    expect(diffDays(half(PACE * 0.9999), TODAY)).toBe(1);
+  });
+});
 
 describe('the stage rule is the narrator’s mark', () => {
   it('reads Editing as recording done, Proofing as editing done and Finalized as proofing done, nowhere else', () => {

@@ -8,7 +8,7 @@ import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { addDays, diffDays, fmtDY, isIsoDate, num, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
-import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
+import { CHECKPOINT_MEASURE, chaptersOf, measOf, isMeasureId, minutesOf, type MeasureId } from './measures';
 
 /**
  * A chapter as the estimates see it: its words, the stage it is in, and how far it is recorded (`recordedThrough` and the measured length, as Production reads them).
@@ -58,12 +58,13 @@ const stageDone = (c: ScheduleChapter, stage: DoneStage): boolean => statusDone(
 const STAGES = ['rec', 'edit', 'proof'] as const;
 
 /** The share of a chapter's words still to record, 0 to 1: what Production's "Not recorded yet" leaves of it (`chapterRecordedShare`, one rule for both pages). */
-const recordingLeft = (c: ScheduleChapter, wph: number): number =>
-  1 - chapterRecordedShare({ status: c.status, recordedThrough: c.recordedThrough, recordedSeconds: c.recordedSeconds ?? null, wordCount: c.words }, wph);
+const recordedShareOf = (c: ScheduleChapter, wph: number): number =>
+  chapterRecordedShare({ status: c.status, recordedThrough: c.recordedThrough, recordedSeconds: c.recordedSeconds ?? null, wordCount: c.words }, wph);
+const recordingLeft = (c: ScheduleChapter, wph: number): number => 1 - recordedShareOf(c, wph);
 
-/** The finished hours recorded so far, the book's words less `recordingLeft` over `wph`: the figure the chart's "recorded now" point and Production's "Recorded audio" are both drawn from. */
+/** The finished hours recorded so far, each chapter's words times its recorded share over `wph` (the same share `bookFigures` sums, so the two are one figure): the figure the chart's "recorded now" point and Production's "Recorded audio" are both drawn from. */
 export const recordedHoursOf = (chapters: readonly ScheduleChapter[], wph: number = WPH): number =>
-  chapters.reduce((a, c) => a + c.words * (1 - recordingLeft(c, wph)), 0) / wph;
+  chapters.reduce((a, c) => a + c.words * recordedShareOf(c, wph), 0) / wph;
 
 /** The share of a chapter's words still to do in a stage, 0 to 1: the measured recording left for recording, else whole until the narrator marks the stage done. */
 const stageLeft = (c: ScheduleChapter, stage: DoneStage, wph: number): number => (stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1);
@@ -112,14 +113,17 @@ export type Calc = {
 const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
 
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
-export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, wph: number = WPH): Calc {
+export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, rate: number = WPH): Calc {
+  // A rate of 0 or not a number would divide the book by nothing: the standard stands in.
+  const wph = rate > 0 && Number.isFinite(rate) ? rate : WPH;
   const words = chapters.reduce((a, c) => a + c.words, 0);
   const left = (stage: DoneStage): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
   const recLeft = left('rec');
   const editLeft = left('edit');
   const proofLeft = left('proof');
   const pickH = openPickups * PICKUP_HOURS;
-  const remain = recLeft + editLeft + proofLeft + pickH;
+  // The one whole-book figure: the Whole book milestone, the finish and the verdict all read it.
+  const remain = remainFor(chapters, 'all', wph, openPickups);
   const days = remain / PACE;
   const daysLeft = due ? diffDays(due, today) : null;
   const slack = daysLeft === null ? null : daysLeft - days;
@@ -159,9 +163,10 @@ export function deadlineTone(k: Calc): Tone {
 
 /**
  * Work-hours left to reach a milestone's measure. Each measure counts the work of every stage up to its own, so a later milestone is never estimated before an earlier
- * one it depends on (recorded, then edited, then proofed): "All edited" includes the recording still to do.
+ * one it depends on (recorded, then edited, then proofed): "All edited" includes the recording still to do. The whole book also counts the open pickups, so it is the one
+ * whole-book figure `calc` and the verdict use.
  */
-export function remainFor(chapters: readonly ScheduleChapter[], stored: string, wph: number = WPH): number {
+export function remainFor(chapters: readonly ScheduleChapter[], stored: string, wph: number = WPH, openPickups = 0): number {
   const measure = measOf(stored);
   if (measure === 'minN' || stored === CHECKPOINT_MEASURE) {
     // The first N finished minutes of the book, in reading order: each chapter in the window counts for the share of it that falls inside.
@@ -196,7 +201,9 @@ export function remainFor(chapters: readonly ScheduleChapter[], stored: string, 
   };
   const isStaged = (value: string): value is keyof typeof through => Object.hasOwn(through, value);
   const last = isStaged(measure) ? through[measure] : undefined;
-  return last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
+  const work = last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
+  // Only the whole book includes the pickups still open: they are redone after the stages, so no earlier measure waits on them.
+  return measure === 'all' ? work + openPickups * PICKUP_HOURS : work;
 }
 
 export type MilestoneStatus = {
@@ -214,6 +221,7 @@ export function milestoneStatus(
   chapters: readonly ScheduleChapter[],
   today: Date,
   wph: number = WPH,
+  openPickups = 0,
 ): MilestoneStatus {
   if (m.done) return { kind: 'done', sentence: 'Done', short: '✓' };
   if (measOf(m.measure) === 'custom') {
@@ -223,7 +231,10 @@ export function milestoneStatus(
     return { kind: 'none', sentence: 'Not estimated', short: '—' };
   }
   if (!isIsoDate(m.dueDate)) return { kind: 'none', sentence: `Not estimated: ${m.dueDate || 'no date'} is not a real date`, short: '—' };
-  const projected = estimateDate(remainFor(chapters, m.measure ?? '', wph), today);
+  const remain = remainFor(chapters, m.measure ?? '', wph, openPickups);
+  // A measure with no work left is reached, not late or estimated (an unknown measure is not).
+  if (remain <= 0 && isMeasureId(measOf(m.measure))) return { kind: 'done', sentence: 'Done', short: '✓' };
+  const projected = estimateDate(remain, today);
   const est = fmtDY(projected, today);
   const late = diffDays(projected, parseIso(m.dueDate));
   if (late > 0) return { kind: 'late', sentence: `Late by ${late} d (est. ${est})`, short: `${late} d late` };

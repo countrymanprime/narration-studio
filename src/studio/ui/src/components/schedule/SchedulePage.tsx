@@ -293,6 +293,7 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
       <Panel title="Milestones" flush actions={<IconButton action="add" label="Add milestone" onClick={() => edit(null)} />}>
         <MilestoneTable
           wph={wph}
+          openPickups={openLines?.length ?? 0}
           milestones={plan.milestones}
           chapters={chapters}
           today={day}

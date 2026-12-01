@@ -33,6 +33,8 @@ export type MilestoneTableProps = {
   today: Date;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
+  /** The pickups still open: the whole book's estimate counts them, as the verdict does. */
+  openPickups?: number;
   /** The book's due date, "YYYY-MM-DD", or null while none is set. */
   due: string | null;
   onToggleDone: (index: number) => void;
@@ -47,11 +49,11 @@ export type MilestoneTableProps = {
  * carries its state, and a note, edit and remove button. Rows run by date; a row is named by its place in the stored list, which is what
  * the host saves. The last row is the book's own due date. Nothing in a milestone row is an input: the dialog edits.
  */
-export function MilestoneTable({ milestones, chapters, today, wph, due, onToggleDone, onEdit, onRemove, onDueChange }: MilestoneTableProps) {
+export function MilestoneTable({ milestones, chapters, today, wph, openPickups, due, onToggleDone, onEdit, onRemove, onDueChange }: MilestoneTableProps) {
   const rows = milestones
     .map((m, index) => ({ m, index }))
     .sort((a, b) => (a.m.dueDate < b.m.dueDate ? -1 : a.m.dueDate > b.m.dueDate ? 1 : a.index - b.index));
-  const final = due ? milestoneStatus({ dueDate: due, measure: 'all' }, chapters, today, wph) : null;
+  const final = due ? milestoneStatus({ dueDate: due, measure: 'all' }, chapters, today, wph, openPickups) : null;
   return (
     /* The table keeps its width and scrolls inside its own card, with the edge shadow that says there is more, where the card is at least 34.5 rem wide.
        In a narrower card (a phone) each row stacks instead (#1941): the name and status on one line, the due date and the buttons under them, so nothing
@@ -80,7 +82,7 @@ export function MilestoneTable({ milestones, chapters, today, wph, due, onToggle
                 {fmtIso(m.dueDate, today)}
               </TableCell>
               <TableCell>
-                <StatusCell status={milestoneStatus(m, chapters, today, wph)} />
+                <StatusCell status={milestoneStatus(m, chapters, today, wph, openPickups)} />
               </TableCell>
               <TableCell align="right">
                 {/* The done toggle leads the row's buttons, 8 px apart, so the Milestone column starts at the card title for every row, the Final one too. */}
