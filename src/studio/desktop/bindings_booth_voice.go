@@ -81,7 +81,7 @@ func chapterVoices(svc hostServices, link string) ([]tracks.Track, bool, error) 
 }
 
 // chapterVoicesIn is chapterVoices over project, one read of the live list a caller shares between its steps so they see one snapshot;
-// nil reads it (liveSelectedProject).
+// nil reads it (liveSelectedTracks).
 func chapterVoicesIn(svc hostServices, link string, project *tracks.Project) ([]tracks.Track, bool, error) {
 	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
 	if err != nil {

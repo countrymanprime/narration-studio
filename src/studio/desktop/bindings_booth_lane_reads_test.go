@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"desktop/internal/bridge"
 	"desktop/internal/dawport"
 	"desktop/internal/voicetracks"
 )
@@ -36,6 +39,14 @@ func TestTheBoothLaneCallsDoNotReadTheSavedProjectWhileREAPERAnswers(t *testing.
 			got, err := host.boothVoiceSetIn(context.Background(), svc, recorder, ids[0], voiceQueenTrack)
 			if err == nil && got.Outcome != "selected" {
 				t.Errorf("BoothVoiceSet answered %+v, want selected", got)
+			}
+			return err
+		},
+		"Arm": func() error {
+			recorder := &fakeLaneRecorder{}
+			got, err := host.dawArmBoothVoiceIn(context.Background(), svc, recorder, ids[0])
+			if err == nil && (!got.OK || len(recorder.laneArmed) != 1 || (recorder.laneArmed[0] != voiceNarratorTrack && recorder.laneArmed[0] != voiceQueenTrack)) {
+				t.Errorf("Arm answered %+v and armed %v, want one voice of the folder armed", got, recorder.laneArmed)
 			}
 			return err
 		},
@@ -95,5 +106,71 @@ func TestTheBoothLaneCallsReadTheSavedProjectWhenREAPERHasAnotherOpen(t *testing
 	}
 	if savedProjects.reads.Load() == reads {
 		t.Fatal("the saved project was not read although REAPER has another project open")
+	}
+}
+
+// A REAPER that cannot answer for this project is asked once a call, not twice: the fallback reads the saved file and sends no second request
+// (a REAPER that never answers would cost two waits).
+func TestAFallbackToTheSavedProjectAsksREAPERForItsTracksOnce(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	unsaved := voiceFolderLive(rpp)
+	unsaved.Unsaved = true
+	for name, lister := range map[string]*countedLister{
+		"another project": {answer: voiceFolderLive(filepath.Join(t.TempDir(), "Other.rpp"))},
+		"unsaved":         {answer: unsaved},
+		"no answer":       {err: bridge.ErrNoAnswer},
+	} {
+		svc := hostWithLiveTracks(host, lister)
+		for call, run := range map[string]func() error{
+			"BoothVoiceSet": func() error {
+				_, err := host.boothVoiceSetIn(context.Background(), svc, &fakeLaneRecorder{}, ids[0], voiceQueenTrack)
+				return err
+			},
+			"BoothVoiceGet": func() error { _, err := boothVoiceGetIn(svc, ids[0]); return err },
+			"Arm": func() error {
+				_, err := host.dawArmBoothVoiceIn(context.Background(), svc, &fakeLaneRecorder{}, ids[0])
+				return err
+			},
+			"ReaperState": func() error {
+				_, err := readAloudReaperStateIn(context.Background(), svc, trackStateReaderFrom(svc), ids[0])
+				return err
+			},
+		} {
+			listed, reads := lister.calls.Load(), savedProjects.reads.Load()
+			if err := run(); err != nil {
+				t.Fatalf("%s, %s: %v", name, call, err)
+			}
+			if got := lister.calls.Load() - listed; got != 1 {
+				t.Errorf("%s, %s asked REAPER for its tracks %d times, want once", name, call, got)
+			}
+			if savedProjects.reads.Load() == reads {
+				t.Errorf("%s, %s did not read the saved project", name, call)
+			}
+		}
+	}
+}
+
+// A project folder with no saved .rpp is still the error it was while REAPER answers: the selected file is found before REAPER is asked.
+func TestTheBoothLaneCallsStillNeedTheSavedProjectFileToBeThere(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	svc := hostWithLiveTracks(host, &countedLister{answer: voiceFolderLive(rpp)})
+	if err := os.Remove(rpp); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := host.boothVoiceSetIn(context.Background(), svc, &fakeLaneRecorder{}, ids[0], voiceQueenTrack); err == nil {
+		t.Fatalf("got %+v, want the error for a project folder with no saved project", got)
+	}
+}
+
+// REAPER writes a GUID in upper case; a link kept in another spelling still finds its folder in REAPER's list.
+func TestAChapterLinkInAnotherSpellingStillFindsItsFolderInTheLiveList(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	linkChapter(t, host, ids[0], strings.ToLower(voiceFolderTrack))
+	svc := hostWithLiveTracks(host, &countedLister{answer: voiceFolderLive(filepath.Join(host.config.projectFolder, "Alice.rpp"))})
+	got, err := host.boothVoiceSetIn(context.Background(), svc, &fakeLaneRecorder{}, ids[0], voiceQueenTrack)
+	if err != nil || got.Outcome != "selected" {
+		t.Fatalf("got %+v, %v, want the voice chosen", got, err)
 	}
 }

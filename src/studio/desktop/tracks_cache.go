@@ -88,7 +88,7 @@ type cachedTrackLister struct {
 }
 
 // servingStale is lister allowed to answer from a list up to liveTracksStaleAge old while REAPER is asked again behind it. It is for
-// liveSelectedProjectForLane alone: which lane a voice choice or the Booth's arm is for, where a round trip on a slow DAW is the narrator's
+// liveSelectedTracksForLane alone: which lane a voice choice or the Booth's arm is for, where a round trip on a slow DAW is the narrator's
 // wait and a track that has gone since is refused by its GUID. A lister with no cache is returned as it is.
 func servingStale(lister dawport.TrackLister) dawport.TrackLister {
 	if cached, ok := lister.(cachedTrackLister); ok {
