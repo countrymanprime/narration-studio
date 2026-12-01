@@ -180,7 +180,7 @@ export const boothDrivers: Record<string, Driver> = {
   'voices-none-yet': async (page) => {
     await readyToRecord(page, '?mockVoiceFolders=empty');
     await page.getByRole('button', { name: /No voice tracks/ }).click();
-    await page.getByRole('button', { name: /^Create tracks for \d+ characters?$/ }).waitFor();
+    await page.getByRole('button', { name: /^Create tracks for / }).waitFor();
   },
   // The mixed manuscript's second chapter has a title and no subtitle, its third a subtitle long enough to wrap (applyMixedManuscriptMock).
   'heading-title-only': async (page) => {
