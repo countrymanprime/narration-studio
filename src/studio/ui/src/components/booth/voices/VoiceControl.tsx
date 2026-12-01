@@ -277,7 +277,6 @@ export function VoiceControl({
           options={options}
           selectedId={current.guid}
           onPick={pick}
-          listClassName="max-h-[min(40vh,18rem,calc(var(--available-height,100vh)_-_5rem))] overflow-auto"
           empty="No voice matches."
         />
       </div>

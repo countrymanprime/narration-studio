@@ -9,6 +9,9 @@ import { clamp } from '../../clamp';
  * filters `options` by `query`; a new query highlights the first row again. `onKey` sees each key first, with the highlighted
  * option, and returns true for a key it handled itself (the speaker picker's Control Enter, which plays a sample).
  */
+/** The list's height cap: a part of the window, never more than the popup has room for. */
+const LIST_CAP = 'max-h-[min(40vh,18rem,calc(var(--available-height,100vh)_-_5rem))] overflow-auto';
+
 export function SearchList({
   id,
   label,
@@ -20,7 +23,7 @@ export function SearchList({
   selectedId,
   empty,
   onKey,
-  listClassName,
+  listClassName = LIST_CAP,
 }: {
   /** The listbox's DOM id, unique on the page. */
   id: string;
@@ -36,7 +39,7 @@ export function SearchList({
   /** Shown instead of the list when no option matches. */
   empty?: string;
   onKey?: (event: KeyboardEvent<HTMLInputElement>, active: ListboxOption | undefined) => boolean;
-  /** Classes of a box around the list alone, so a caller can cap its height and scroll it while the search box stays in view (the voice list). */
+  /** Classes of the box around the list alone: by default it scrolls inside the room the popup has, so the search box stays in view however long the list is. */
   listClassName?: string;
 }) {
   const [active, setActive] = useState(0);

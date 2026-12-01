@@ -1,7 +1,7 @@
 import { NARRATION_CHARACTER_ID } from '../../../api/contracts/character';
 import type { GuideEntity, GuideType } from '../../../api/contracts/storyBible';
 import type { VoiceSample, VoiceSampleDawState, VoiceSamples } from '../../../api/contracts/voiceSamples';
-import { canSpeak } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes';
 import type { MoveChoice } from './MoveVoiceSampleDialog';
 import { clock } from '../../../clock';
 
@@ -99,7 +99,7 @@ export function orphanSamples(list: VoiceSamples, knownCharacterIds: ReadonlySet
 /** The characters a sample can be moved to: Narration, then every entry whose type speaks, by name. */
 export function moveChoices(entities: readonly GuideEntity[], types: readonly GuideType[]): MoveChoice[] {
   const voices = entities
-    .filter((entity) => canSpeak(types, entity.category))
+    .filter((entity) => isCharacter(types, entity.category))
     .map((entity) => ({ id: entity.id, name: entity.canonical_name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return [{ id: NARRATION_CHARACTER_ID, name: 'Narration' }, ...voices];
