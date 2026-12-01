@@ -3,15 +3,15 @@ import { Listbox, listboxOptionId, type ListboxOption } from './Listbox';
 import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
 
+/** The list's height cap: a part of the window, never more than the popup has room for, and never under two rows (a small window then scrolls the popup, not the list down to a sliver). */
+const LIST_CAP = 'max-h-[max(6rem,min(40vh,18rem,calc(var(--available-height,100vh)_-_4rem)))] overflow-auto';
+
 /**
  * A search box that drives a list of choices, the body of a picker popover (the Booth's speaker picker and voice list): focus
  * stays in the box, the arrow keys move the highlighted row, Enter picks it and a press on a row picks that one. The caller
  * filters `options` by `query`; a new query highlights the first row again. `onKey` sees each key first, with the highlighted
  * option, and returns true for a key it handled itself (the speaker picker's Control Enter, which plays a sample).
  */
-/** The list's height cap: a part of the window, never more than the popup has room for. */
-const LIST_CAP = 'max-h-[min(40vh,18rem,calc(var(--available-height,100vh)_-_5rem))] overflow-auto';
-
 export function SearchList({
   id,
   label,
