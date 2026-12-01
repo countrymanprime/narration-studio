@@ -18,3 +18,14 @@ describe('RecordControl just after a Stop (#3633)', () => {
     expect(screen.getByRole('button', { name: 'Stop' }).getAttribute('aria-disabled')).toBeNull();
   });
 });
+
+describe('RecordControl keeps its identity through the rest (#3633)', () => {
+  it('stays the same element when resting starts and ends, so a keyboard user keeps focus', () => {
+    const { rerender } = render(<RecordControl control={{ ...control, resting: false }} />);
+    const button = screen.getByRole('button', { name: 'Record' });
+    rerender(<RecordControl control={{ ...control, resting: true }} />);
+    expect(screen.getByRole('button', { name: 'Record' })).toBe(button);
+    rerender(<RecordControl control={{ ...control, resting: false }} />);
+    expect(screen.getByRole('button', { name: 'Record' })).toBe(button);
+  });
+});
