@@ -252,6 +252,8 @@ describe("the Booth's voices", () => {
       await act(async () => new Promise((r) => setTimeout(r, 20)));
       await act(async () => hook.current.byKey(1));
       expect(hook.current.linkKind).toBe(kind);
+      // The control is drawn in every one of these link states (#4228): the layout says so, whatever the link holds.
+      expect(hook.current.folders).toBe(true);
       expect(notify).toHaveBeenCalledWith(destinationFor('folders').noVoiceKeys(kind), 'info');
       if (kind === 'marked') expect(destinationFor('folders').noVoiceKeys(kind)).toContain('Turn one on in the Voices card');
       expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('records on one track'), 'info');

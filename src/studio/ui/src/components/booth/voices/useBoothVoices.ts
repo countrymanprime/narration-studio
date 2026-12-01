@@ -28,6 +28,8 @@ export const coldReadNoVoice = (hasVoices: boolean): string =>
   hasVoices ? `${COLD_READ_NO_VOICE_REASON}. Choose Record to pick one.` : `${COLD_READ_NO_VOICE_REASON}.`;
 
 export type BoothVoices = {
+  /** The project records on a folder of voices (the Voice folders layout), so the voice control is drawn in every link state. */
+  folders: boolean;
   /** The chapter's voices in REAPER's order, empty when it records on one track (a flat project or a plain track link). */
   voices: Voice[];
   /** What the chapter's link points at, which says why no voice is listed. */
@@ -602,6 +604,7 @@ export function useBoothVoices({
           ? { state: 'armed' }
           : { state: 'not_armed' };
   return {
+    folders: setup.layout === 'folders',
     voices,
     linkKind,
     current,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
-import { coldReadNoVoice, useBoothVoices } from '../voices/useBoothVoices';
+import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
@@ -49,6 +49,7 @@ import { UNKNOWN_SPEAKER, wordCount } from '../reading/boothUnits';
 import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
+import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
@@ -809,6 +810,16 @@ function BoothSession({
       { durationMs: 12_000, topic: LINKED_TOPIC },
     );
   };
+  // The tracks the chapter's characters lack (#4228): a folder to make them in (linked, empty or all off) gets one track per character, one after another;
+  // any other link state opens the link dialog to link or create the folder first, whatever the link state and whether or not the dialog opened itself before.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const createTracks = useCallback(async () => {
+    const hasFolder = voices.voices.length > 0 || voices.linkKind === 'empty' || voices.linkKind === 'marked';
+    if (!hasFolder) return setLinkOpen(true);
+    for (const character of cast.inChapter.filter((each) => each.key === undefined)) {
+      if (!(await voices.add(character.name, [character.id]))) break;
+    }
+  }, [voices, cast.inChapter]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
   // Record's reason is about Record: while the main button reads Cold read (no take runs) the footer does not blame Record for it.
   const recordWhy = linkProblem ? (control.gate?.cause === 'track_missing' ? dest.footerMissing(recordName) : dest.footerNoLink(recordName)) : control.reason;
@@ -1081,9 +1092,28 @@ function BoothSession({
                 recording={control.recording}
                 onAddFor={(character) => askWho({ kind: 'character', character, choice: 'new' })}
                 onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
+                folders={voices.folders}
+                linkKind={voices.linkKind}
+                onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
               />
             }
           />
+          {linkOpen && capabilities && recordId ? (
+            <ChapterLinkDialog
+              chapterId={recordId}
+              chapterName={recordName}
+              sentence={`${recordName} has no folder of voices to make the characters’ tracks in. ${dest.footerNoLink(recordName)}`}
+              dawName={page.dawName}
+              create={capabilities.capabilities.track_create}
+              onLinked={(_, created) => {
+                setLinkOpen(false);
+                linked(created);
+              }}
+              onCheckedAgain={control.checkAgain}
+              returnFocus={() => document.getElementById(VOICE_CONTROL_ID)}
+              onClose={() => setLinkOpen(false)}
+            />
+          ) : null}
           {whoAsk && voices.voices.length > 0 ? (
             <WhoIsInDialog
               ask={whoAsk}
