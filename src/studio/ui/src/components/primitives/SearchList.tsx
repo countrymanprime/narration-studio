@@ -3,8 +3,8 @@ import { Listbox, listboxOptionId, type ListboxOption } from './Listbox';
 import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
 
-/** The list takes the room the popup has left under the search box (the root is as tall as the popup's inside), up to 40vh or 18rem, and is never under about a row: a window too small for that scrolls the popup. */
-const LIST_CAP = 'max-h-[min(40vh,18rem)] min-h-[3rem] flex-1 overflow-auto';
+/** The list takes the room the popup has left under the search box (the root is as tall as the popup's inside), up to 40vh or 18rem, and is never under one row (2.25rem): a window too small for that scrolls the popup. */
+const LIST_CAP = 'max-h-[min(40vh,18rem)] min-h-[2.25rem] flex-1 overflow-auto';
 
 /**
  * A search box that drives a list of choices, the body of a picker popover (the Booth's speaker picker and voice list): focus
@@ -70,7 +70,7 @@ export function SearchList({
   };
 
   return (
-    <div className="flex max-h-[calc(var(--available-height,100vh)-2rem)] flex-col gap-2 text-base">
+    <div className="flex max-h-[calc(var(--available-height,100vh)-2rem-2px)] flex-col gap-2 text-base">
       <SearchField
         label={searchLabel}
         placeholder={searchLabel}
