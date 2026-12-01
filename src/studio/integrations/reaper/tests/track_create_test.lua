@@ -120,11 +120,13 @@ H.test('track_create in an empty project adds the first track at index 0', funct
   H.eq(s:events(), { { 'TRACK_CREATED', 'c1', '{00000001-0000-4000-8000-000000000001}', '0', 'Chapter 1' } })
 end)
 
-H.test('track_create changes no other track: selection, arms, mutes and names stay as they were', function()
+-- Behaviour changed with #3670 (the owner's final answer): the new narration track is the one armed track, so an earlier arm is taken off; the
+-- selection, mutes and names of the other tracks are still left as they were.
+H.test('track_create changes no other track but its arm: selection, mutes and names stay as they were', function()
   local s, first, pickups = new_session()
   first.selected, first.armed, pickups.muted = true, true, true
   s:send('track_create', 'c1', 'Chapter 2')
-  H.eq({ first.name, first.selected, first.armed }, { 'Chapter 1', true, true })
+  H.eq({ first.name, first.selected, first.armed }, { 'Chapter 1', true, false })
   H.eq({ pickups.name, pickups.muted }, { 'Pickups', true })
 end)
 
@@ -216,11 +218,12 @@ H.test('track_create with a parent at the end of the project closes the folder o
   H.eq(depths(s), { { 'Chapter 1', 1 }, { 'Narrator', 0 }, { 'Veyra', -1 } })
 end)
 
-H.test("track_create with a parent is one undo point and changes no other track's name, arm or mute", function()
+H.test("track_create with a parent is one undo point and changes no other track's name or mute, and only the new voice is armed", function()
   local s, t = folder_session()
   t.after.armed, t.after.muted = true, true
   s:send('track_create', 'c1', 'Veyra', t.folder.guid)
-  H.eq({ t.after.name, t.after.armed, t.after.muted }, { 'After', true, true })
+  H.eq({ t.after.name, t.after.armed, t.after.muted }, { 'After', false, true })
+  H.eq(s.fake.tracks[6].armed, true)
   H.eq(#s.fake.undo, 1)
   H.eq(s.fake.undo[1].label, H.brand.name .. ': add track')
   H.eq(s.fake.open_undo_blocks, 0)
@@ -281,7 +284,7 @@ end)
 
 H.test('track_create of a folder leaves every track that was there as it was when every folder closes', function()
   local s, t = folder_session()
-  t.book.selected, t.narrator.armed, t.after.muted = true, true, true
+  t.book.selected, t.after.muted = true, true
   local before = snapshot(s)
   s:send('track_create', 'c1', 'Chapter 4', '', 'Narrator')
   local after = snapshot(s)
@@ -763,4 +766,54 @@ H.test('track_create of a folder with further children turns input monitoring on
   local s = new_session()
   s:send('track_create', 'c1', 'Chapter 2', '', 'Narrator', 'Mara\nExtras')
   H.eq({ s.fake.tracks[3].rec_mon, s.fake.tracks[4].rec_mon, s.fake.tracks[5].rec_mon, s.fake.tracks[6].rec_mon }, { nil, 1, 1, 1 })
+end)
+
+-- #3670: the new narration track is always armed, and it is the only armed track, because record_start refuses while more than one is armed.
+local function armed_names(s)
+  local out = {}
+  for _, track in ipairs(s.fake.tracks) do
+    if track.armed then
+      out[#out + 1] = track.name
+    end
+  end
+  return out
+end
+
+H.test('track_create arms the new track and disarms every other track', function()
+  local s, first, pickups = new_session()
+  first.armed, pickups.armed = true, true
+  s:send('track_create', 'c1', 'Chapter 2')
+  H.eq(armed_names(s), { 'Chapter 2' })
+end)
+
+H.test('track_create with a parent arms only the new voice, and the folder and the other voices are not armed', function()
+  local s, t = folder_session()
+  t.narrator.armed, t.after.armed = true, true
+  s:send('track_create', 'c1', 'Veyra', t.folder.guid)
+  H.eq(armed_names(s), { 'Veyra' })
+end)
+
+H.test('track_create of a folder arms its first child only, not the folder and not the later children', function()
+  local s = new_session()
+  s:send('track_create', 'c1', 'Chapter 2', '', 'Narrator', 'Mara\nExtras')
+  H.eq(armed_names(s), { 'Narrator' })
+end)
+
+H.test('track_create leaves the arms alone when it refuses: a blank name, a stale parent', function()
+  local s, t = folder_session()
+  t.narrator.armed = true
+  s:send('track_create', 'c1', '   ')
+  s:send('track_create', 'c2', 'Veyra', '{00000000-0000-4000-8000-0000000000DE}')
+  H.eq(armed_names(s), { 'Narrator' })
+end)
+
+H.test('the arm is inside the one add-track undo point and a record_start on the new track follows at once', function()
+  local s, first = new_session()
+  first.armed = true
+  s:send('track_create', 'c1', 'Chapter 2')
+  H.eq(#s.fake.undo, 1)
+  H.eq(s.fake.open_undo_blocks, 0)
+  local created = s:events()[1][3]
+  s:send('record_start', 'r1', created)
+  H.eq(s:events()[1][1], 'RECORD_STARTED')
 end)
