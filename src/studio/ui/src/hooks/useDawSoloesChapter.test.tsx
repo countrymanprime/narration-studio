@@ -27,7 +27,14 @@ const setting = (value: string): Record<string, ScopedSettingField[]> => ({
   Booth: [{ key: 'follow_chapter_in_daw', label: 'x', kind: 'bool', choices: [], value, isSet: true, effectiveValue: value, effectiveSource: 'repo default' }],
 });
 
-async function render(options: { available?: boolean; setting?: string; chapterId?: string; log?: string[]; solo?: NarrationApi['dawSoloChapter'] }) {
+async function render(options: {
+  recording?: boolean;
+  available?: boolean;
+  setting?: string;
+  chapterId?: string;
+  log?: string[];
+  solo?: NarrationApi['dawSoloChapter'];
+}) {
   const log = options.log ?? [];
   const dawSoloChapter = vi.fn(options.solo ?? (async (id: string) => (log.push(`solo ${id}`), done)));
   const dawSoloRestore = vi.fn(async () => (log.push('restore'), done));
@@ -39,14 +46,42 @@ async function render(options: { available?: boolean; setting?: string; chapterI
     dawCapabilities: async () => caps,
     subscribeDawCapabilities: () => () => undefined,
   });
-  const hook = renderHook(({ id }: { id: string | undefined }) => useDawSoloesChapter(id), {
-    initialProps: { id: options.chapterId ?? 'c-1' },
+  const hook = renderHook(({ id, recording = true }: { id: string | undefined; recording?: boolean }) => useDawSoloesChapter(id, recording), {
+    initialProps: { id: options.chapterId ?? 'c-1', recording: options.recording ?? true } as { id: string | undefined; recording?: boolean },
     wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>,
   });
   return { dawSoloChapter, dawSoloRestore, log, ...hook };
 }
 
 describe('useDawSoloesChapter', () => {
+  // #3670, the owner's answer: the chapter is soloed only while the DAW records, and the stop takes the solo off.
+  it('solos nothing while the DAW does not record, however long the Booth is open on the chapter', async () => {
+    const { dawSoloChapter, dawSoloRestore, unmount } = await render({ recording: false });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dawSoloChapter).not.toHaveBeenCalled();
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dawSoloRestore).not.toHaveBeenCalled();
+  });
+
+  it('soloes the chapter when the recording starts and takes it off when the recording stops, with the Booth still open', async () => {
+    const { dawSoloChapter, dawSoloRestore, rerender } = await render({ recording: false });
+    rerender({ id: 'c-1', recording: true });
+    await waitFor(() => expect(dawSoloChapter).toHaveBeenCalledExactlyOnceWith('c-1'));
+    expect(dawSoloRestore).not.toHaveBeenCalled();
+    rerender({ id: 'c-1', recording: false });
+    await waitFor(() => expect(dawSoloRestore).toHaveBeenCalledTimes(1));
+    rerender({ id: 'c-1', recording: true });
+    await waitFor(() => expect(dawSoloChapter).toHaveBeenCalledTimes(2));
+  });
+
+  it('leaving the Booth in the middle of a take sends the restore, which the DAW applies after the stop', async () => {
+    const { dawSoloChapter, dawSoloRestore, unmount } = await render({ recording: true });
+    await waitFor(() => expect(dawSoloChapter).toHaveBeenCalledTimes(1));
+    unmount();
+    await waitFor(() => expect(dawSoloRestore).toHaveBeenCalledTimes(1));
+  });
+
   it('soloes the chapter once the setting and the DAW say so, and puts it back when the page is left', async () => {
     const { dawSoloChapter, dawSoloRestore, unmount } = await render({});
     await waitFor(() => expect(dawSoloChapter).toHaveBeenCalledExactlyOnceWith('c-1'));
@@ -110,7 +145,7 @@ describe('useDawSoloesChapter', () => {
         return () => undefined;
       },
     });
-    renderHook(() => useDawSoloesChapter('c-1'), { wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider> });
+    renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider> });
     await waitFor(() => expect(dawSoloChapter).toHaveBeenCalledTimes(1));
     act(() => push(off));
     await waitFor(() => expect(dawSoloRestore).toHaveBeenCalledTimes(1));
@@ -209,7 +244,7 @@ describe('a restore that did not reach the DAW', () => {
 
   /** The app shell with the Booth inside it: React runs the child's effects before the shell's. */
   function Booth({ chapter }: { chapter: string }) {
-    useDawSoloesChapter(chapter);
+    useDawSoloesChapter(chapter, true);
     return null;
   }
   function Shell({ chapter }: { chapter: string }) {
@@ -217,7 +252,7 @@ describe('a restore that did not reach the DAW', () => {
     return <Booth chapter={chapter} />;
   }
 
-  it('a DAW that goes and comes back while the Booth is on a chapter ends with the chapter soloed', async () => {
+  it('a DAW that goes and comes back while the Booth records a chapter ends with the chapter soloed', async () => {
     const d = await daw();
     const { restore } = await toasts();
     d.state.script.push('fail');
@@ -382,7 +417,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     const { told, restore } = await toasts();
     d.state.script.push('throw');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.state.soloed).toBe('c-1'));
     booth.unmount();
     await waitFor(() => expect(told).toHaveLength(1));
@@ -395,7 +430,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     const { restore } = await toasts();
     d.state.script.push('fail');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.state.soloed).toBe('c-1'));
     booth.unmount();
     await waitFor(() => expect(d.state.restores).toBe(1));
@@ -409,7 +444,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     const { restore } = await toasts();
     d.state.script.push('fail', 'fail');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.state.soloed).toBe('c-1'));
     booth.unmount();
     await waitFor(() => expect(d.state.restores).toBe(1));
@@ -424,7 +459,7 @@ describe('a restore that did not reach the DAW', () => {
     const first = await daw();
     const { restore } = await toasts();
     first.state.script.push('fail');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: first.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: first.wrapper });
     await waitFor(() => expect(first.state.soloed).toBe('c-1'));
     booth.unmount();
     await waitFor(() => expect(first.state.restores).toBe(1));
@@ -438,7 +473,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     const { told, dismissed, restore } = await toasts();
     d.state.script.push('throw', 'fail');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.state.soloed).toBe('c-1'));
     booth.unmount();
     await waitFor(() => expect(told).toHaveLength(1));
@@ -456,7 +491,7 @@ describe('a restore that did not reach the DAW', () => {
     d.state.solo = 'refuse';
     d.state.script.push('fail');
     const { told, restore } = await toasts();
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.dawSoloChapter).toHaveBeenCalled());
     booth.unmount();
     await waitFor(() => expect(told).toEqual([hostSentence]));
@@ -467,7 +502,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     d.state.script.push('fail');
     const { told, restore } = await toasts();
-    renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.state.soloed).toBe('c-1'));
     await d.push(d.off);
     await waitFor(() => expect(told).toHaveLength(1));
@@ -479,7 +514,7 @@ describe('a restore that did not reach the DAW', () => {
     const d = await daw();
     d.state.solo = 'refuse';
     d.state.script.push('throw');
-    const booth = renderHook(() => useDawSoloesChapter('c-1'), { wrapper: d.wrapper });
+    const booth = renderHook(() => useDawSoloesChapter('c-1', true), { wrapper: d.wrapper });
     await waitFor(() => expect(d.dawSoloChapter).toHaveBeenCalled());
     booth.unmount();
     await waitFor(() => expect(d.state.restores).toBe(1));
