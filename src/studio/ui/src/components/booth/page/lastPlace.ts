@@ -3,7 +3,7 @@
 // the place in each chapter here (`loadChapterPlace`), so a chapter the narrator comes back to opens where they left that chapter, not at its top,
 // when nothing recorded says further (resume/resumeStart.ts).
 // A per-viewer convenience in browser storage, never a host field (docs/reference/data-files.md has no row for it, as for the Script reader's
-// position and the project's last chapter). The chapter is written only when it was chosen (`saveLastPlace`'s `keepChapter`), never for the chapter the Booth fell back to. Storage can be missing, full or blocked, so every access is guarded and the Booth then opens as it
+// position and the project's last chapter). Storage can be missing, full or blocked, so every access is guarded and the Booth then opens as it
 // would have without it.
 
 import { readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
@@ -55,22 +55,11 @@ export function keptChapterIn(place: LastPlace | null, chapterIds: readonly stri
 }
 
 /**
- * Which chapter on screen is the project's last chapter, and which of those is a choice: a link's (an address without the Booth's own mark) or the narrator's own pick, by the id they picked, is
- * a choice; the kept chapter is only opened on; anything else (the DAW's chapter, the first) is neither and is never written.
+ * Keeps the narrator's place in a chapter (the paragraph and the word), which is all the Booth keeps by itself: the project's last chapter is written only at the narrator's own action, in
+ * `choose` and at the click of a link (`navigation/openChapterIn.ts`), never from opening or from the address (#4099). `keepChapter` also makes the chapter the last one, for a caller that
+ * seeds both (a test), never for the page.
  */
-export function chapterChoice(input: { askedByLink: boolean; kept: string | undefined; narratorChose: string | null; shown: string }): {
-  keep: boolean;
-  choice: boolean;
-} {
-  const choice = input.askedByLink || (input.narratorChose !== null && input.narratorChose === input.shown);
-  return { keep: choice || input.kept === input.shown, choice };
-}
-
-/**
- * Keeps the place in a chapter, and the chapter as the project's last when `keepChapter` says it was chosen or kept (`chapterChoice`); the chapter is written as opened on, never as a choice (the Booth announces a choice once, in `useChapterResume`). The chapter the
- * Booth fell back to (the DAW's, the first) is nobody's choice and is not written: opening a page never overwrites the project's chapter (#4099).
- */
-export function saveLastPlace(projectFolder: string, place: LastPlace, keepChapter: boolean): void {
+export function saveLastPlace(projectFolder: string, place: LastPlace, keepChapter = false): void {
   if (keepChapter) saveSharedChapter(projectFolder, place.chapterId); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
   saveChapterPlace(projectFolder, place);
 }

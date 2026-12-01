@@ -102,7 +102,7 @@ describe('Master & QC page body', () => {
     expect(loadSharedChapter('/p')).toBe('chapter-2');
   });
 
-  it('opens with nothing kept on the first failing file and keeps nothing; a link that names a chapter wins over the kept one and becomes the last chapter', async () => {
+  it('opens with nothing kept on the first failing file and keeps nothing; a link that names a chapter wins over the kept one and writes nothing itself', async () => {
     window.localStorage.clear();
     withChapters(TWO_FAIL);
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4'));
@@ -111,7 +111,8 @@ describe('Master & QC page body', () => {
     window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-3');
     withChapters(TWO_FAIL, { focusFile: 'chapter-2' });
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
-    await waitFor(() => expect(loadSharedChapter('/p')).toBe('chapter-2'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(loadSharedChapter('/p')).toBe('chapter-3'); // the app writes at the click that opens a link, never where Master & QC reads its address
   });
 
   it('selecting a file moves the shared chapter and the chapter bar follows', async () => {

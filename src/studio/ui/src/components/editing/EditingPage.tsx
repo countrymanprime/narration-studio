@@ -166,16 +166,6 @@ function EditingLoaded({
   const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder]);
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
-  const shownId = chapter?.id;
-  // Saved only for the project the chapters were read for (a project that changed under the page has not read its own chapters yet), and only a chapter that was chosen: the
-  // narrator's pick, an address's chapter or the one kept. The first chapter the page falls back to (nothing kept, a chapter that is gone) is nobody's choice and is not written,
-  // or it would move every other page of the project.
-  const explicit = list.some((c) => c.id === chosen) || (asked !== undefined ? list.some((c) => c.id === asked) : list.some((c) => c.id === remembered));
-  // The narrator's pick or step and a link's chapter are choices (they count for Proof's All chapters even for the chapter already kept); the kept chapter it opened on is not.
-  const choice = list.some((c) => c.id === chosen) || (asked !== undefined && list.some((c) => c.id === asked));
-  useEffect(() => {
-    if (projectFolder && shownId && explicit && chaptersOf === folderId) saveSharedChapter(projectFolder, shownId, choice);
-  }, [projectFolder, folderId, shownId, chaptersOf, explicit, choice]);
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
   usePrefetchPeaks(
     list.map((c) => c.id),
@@ -183,13 +173,14 @@ function EditingLoaded({
   );
   const choose = useCallback(
     (id: string) => {
-      // Staying on the chapter shown (a leave question declined, the picker on its own value) is not choosing it: a fallback must not become the last chapter that way.
-      if (id === shownId) return;
+      // The narrator's own pick or step: the one place Editing makes a chapter the project's last (opening on the kept chapter, a link's address and a fallback are not written here;
+      // a link's click writes where the app carries it out). Picking the chapter already shown is a choice too.
+      if (projectFolder && id) saveSharedChapter(projectFolder, id, true);
       setChosen(id);
       setMoved(true);
       onChapter?.(id);
     },
-    [onChapter, shownId],
+    [onChapter, projectFolder],
   );
   const step = useCallback(
     (d: 1 | -1) => {

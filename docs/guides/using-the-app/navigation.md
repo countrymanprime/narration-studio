@@ -56,9 +56,9 @@ recent project there switches to it. Like every other way out of a page, it asks
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
 the chapter of a running reading session first. Otherwise they reopen on the project's remembered chapter, else on
-the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing reopens on its remembered
-chapter, else its first chapter with text. Proof and Pickups open on All chapters, and
-Master & QC opens with no chapter picked.
+the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing, Proof and Master & QC reopen on that project's remembered chapter too (Proof on All chapters when that
+was your last choice there). With none kept, Editing opens its first chapter with text, Proof opens on All
+chapters and Master & QC opens with no chapter picked. Pickups opens on All chapters.
 
 In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, and a [credit template](settings.md#credits) edited and not yet saved, are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before leaving?"), and **Cancel** keeps the text, with the Search box showing what the results are for.
 
@@ -70,9 +70,9 @@ On the [Script](script.md), a reply or an edit of a note message typed and not y
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
 the chapter of a running reading session first. Otherwise they reopen on the project's remembered chapter, else on
-the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing reopens on its remembered
-chapter, else its first chapter with text. Proof and Pickups open on All chapters, and
-Master & QC opens with no chapter picked.
+the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing, Proof and Master & QC reopen on that project's remembered chapter too (Proof on All chapters when that
+was your last choice there). With none kept, Editing opens its first chapter with text, Proof opens on All
+chapters and Master & QC opens with no chapter picked. Pickups opens on All chapters.
 
 On a page with keys of its own (Script, Proof, Editing), the keys are listed in a footer along the bottom of the window, the full width of the page like the header, under the page's own content. It stays put while the page scrolls. The Booth fills the window, and its keys are the bottom row of the Booth.
 

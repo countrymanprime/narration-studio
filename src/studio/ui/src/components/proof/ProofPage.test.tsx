@@ -176,7 +176,7 @@ describe('proof-reopens-where-it-was (#4099)', () => {
   const back = () => fireEvent.click(screen.getByRole('button', { name: 'history back' }));
   const forward = () => fireEvent.click(screen.getByRole('button', { name: 'history forward' }));
 
-  it('a Back from All chapters to a chapter reopens on that chapter after a trip through another page', async () => {
+  it('a Back from All chapters to a chapter is not a choice: the project keeps its last pick and All chapters, as chosen, holds', async () => {
     renderPage();
     await noteRows();
     press('ArrowRight', 'ArrowRight');
@@ -187,12 +187,14 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     await waitFor(() => expect(where()).toBe('/proof'));
     back();
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    expect(kept()).toBe('chapter-2');
     cleanup();
     renderPage({ shared: null });
-    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    await noteRows();
+    expect(where()).toBe('/proof'); // reading an address, a Back included, writes nothing: the narrator's last word was All chapters
   });
 
-  it('a Back from a chapter to All chapters reopens on All chapters', async () => {
+  it('a Back from a chapter to All chapters is not a choice either: Proof reopens on the last chapter picked', async () => {
     renderPage();
     await noteRows();
     press('ArrowRight', 'ArrowRight');
@@ -201,8 +203,7 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     await waitFor(() => expect(where()).toBe('/proof'));
     cleanup();
     renderPage({ shared: null });
-    await noteRows();
-    expect(where()).toBe('/proof');
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
   });
 
   it('a Forward to a chapter after a Back to All chapters reopens on the chapter', async () => {
@@ -219,7 +220,7 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
   });
 
-  it('an address that names a chapter after All chapters was chosen reopens on that chapter', async () => {
+  it('an address that names a chapter after All chapters was chosen is only read: All chapters holds', async () => {
     renderPage({ at: '/proof?chapter=chapter-2' });
     await noteRows();
     press('Escape', 'Escape');
@@ -230,7 +231,8 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     expect(where()).toBe('/proof?chapter=chapter-3');
     cleanup();
     renderPage({ shared: null });
-    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-3'));
+    await noteRows();
+    expect(where()).toBe('/proof');
   });
 
   it('a Back onto an All chapters entry shows All chapters and does not rewrite the entry', async () => {
@@ -327,7 +329,7 @@ describe('proof-reopens-where-it-was (#4099)', () => {
   });
 
   it('keeps All chapters when that was the choice this session, though a chapter was looked at before', async () => {
-    renderPage({ at: '/proof?chapter=chapter-2' });
+    renderPage({ at: '/proof?chapter=chapter-2', shared: 'chapter-2' });
     await noteRows();
     press('Escape', 'Escape');
     await waitFor(() => expect(where()).toBe('/proof'));
@@ -351,11 +353,12 @@ describe('proof-reopens-where-it-was (#4099)', () => {
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
   });
 
-  it('lets the address win over what is kept, and keeps the address’s chapter', async () => {
+  it('lets the address win over what is kept, and writes nothing for it', async () => {
     renderPage({ at: '/proof?chapter=chapter-1', shared: 'chapter-2' });
     await noteRows();
     expect(where()).toBe('/proof?chapter=chapter-1');
-    await waitFor(() => expect(kept()).toBe('chapter-1'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(kept()).toBe('chapter-2');
   });
 
   it('opens on All chapters when the kept chapter is no longer in the book, and leaves it kept for the pages that check it against their own list', async () => {

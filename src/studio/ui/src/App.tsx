@@ -99,6 +99,7 @@ import { ErrorBoundary } from './components/primitives/ErrorBoundary';
 import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { noteAppMoved } from './components/proof/proofMemory';
+import { openChapterIn } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -884,9 +885,13 @@ function AppRoutes() {
   // replaces a cached value"), where the local state emptied it.
   const projectFolder = data?.projectFolder;
   // `refreshBootstrap` tells the store which project each answer names; the first bootstrap, read outside it, is told here.
+  const startupConfirmed = useRef(false);
   useEffect(() => {
-    // The startup bootstrap names the project the app is on: it confirms it even where a reader already named it (a project attached before the first answer).
-    if (data && (studio.project() === undefined || studio.awaitingProject())) studio.setProject(data.projectFolder);
+    // The startup bootstrap names the project the app is on, and confirms it even where a reader already named it (a project attached before the first answer). Once: a later `data`
+    // (a transcript event, an attach in progress) is not the host's answer to anything, and must not confirm the project that is being left.
+    if (!data || startupConfirmed.current) return;
+    startupConfirmed.current = true;
+    if (studio.project() === undefined || studio.awaitingProject()) studio.setProject(data.projectFolder);
   }, [studio, data]);
   useEffect(() => {
     if (hasManuscript) void studio.ensure('chapters').catch(() => {});
@@ -1339,6 +1344,11 @@ function AppRoutes() {
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
+    openChapterIn(
+      data.projectFolder,
+      next,
+      slotChapters?.map((chapter) => chapter.id),
+    );
     navigate(next, state === undefined ? undefined : { state });
     after?.();
   };
@@ -1853,6 +1863,11 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
+      openChapterIn(
+        data?.projectFolder ?? '',
+        move.path,
+        slotChapters?.map((chapter) => chapter.id),
+      );
       navigate(move.path, move.state === undefined ? undefined : { state: move.state });
       move.after?.();
     } else if (move.direction === -1) history.back();

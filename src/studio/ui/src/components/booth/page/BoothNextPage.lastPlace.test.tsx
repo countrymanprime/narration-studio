@@ -25,25 +25,18 @@ afterEach(() => {
 });
 
 let address = '';
-let entryState: unknown;
 let navigateTo: (to: string) => void = () => undefined;
 function Address() {
   const location = useLocation();
   address = location.search;
-  entryState = location.state;
   navigateTo = useNavigate();
   return null;
 }
 
-function renderPage({
-  search = '',
-  projectFolder = '/proj',
-  api = {},
-  state,
-}: { search?: string; projectFolder?: string; api?: Partial<NarrationApi>; state?: unknown } = {}) {
+function renderPage({ search = '', projectFolder = '/proj', api = {} }: { search?: string; projectFolder?: string; api?: Partial<NarrationApi> } = {}) {
   // BoothHost defaults to ?chapter=c1; an empty search is the Booth opened with no chapter named.
   return render(
-    <BoothHost api={pageApi(api as never)} daw={dawFor('reaper')} journal={newJournal()} overlay={createOverlayService()} search={search} state={state}>
+    <BoothHost api={pageApi(api as never)} daw={dawFor('reaper')} journal={newJournal()} overlay={createOverlayService()} search={search}>
       <BoothNextPage hasManuscript navigate={vi.fn()} projectFolder={projectFolder} />
       <Address />
     </BoothHost>,
@@ -78,12 +71,13 @@ describe('the Booth returns to where the narrator left it', () => {
     await waitFor(() => expect(loadLastPlace('/proj')).toMatchObject({ chapterId: 'c1', paragraphId: 'p3', word: 4 }));
   });
 
-  it('a-chapter-named-in-the-address-wins-and-becomes-the-place', async () => {
+  it('a-chapter-named-in-the-address-wins-and-the-address-alone-writes-nothing', async () => {
     keep({ chapterId: 'c2', paragraphId: 'q1', word: 2 });
     renderPage({ search: '?chapter=c1' });
     await waitFor(() => expect(document.body.textContent).toContain('Off with her head'));
     expect(address).toContain('chapter=c1');
-    await waitFor(() => expect(loadLastPlace('/proj')).toMatchObject({ chapterId: 'c1' }));
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBe('c2'); // only the narrator's own pick, or the app carrying out their link, makes a chapter the last one
   });
 
   it('a-reload-keeps-the-chapter-in-the-address-and-the-place-in-it', async () => {
@@ -198,35 +192,13 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 
-  it('a chapter a link names is written as the last chapter', async () => {
+  it('an address that names a chapter writes nothing, however it got there: a reload, a Back, a typed or a pushed one', async () => {
     renderPage({ search: '?chapter=c2' });
-    await waitFor(() => expect(reading()).toBeTruthy());
-    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
-  });
-
-  it('the Booth marks the entry it replaces itself, so a reload or a Back onto it, brought back as the router brings it, writes nothing', async () => {
-    renderPage({ api: { dawPlace: dawOn('c2') } });
-    await waitFor(() => expect(address).toContain('chapter=c2'));
-    expect(entryState).toMatchObject({ appChosen: true });
-    const marked = entryState;
-    cleanup();
-    window.localStorage.clear();
-    renderPage({ search: '?chapter=c2', api: { dawPlace: dawOn('c2') }, state: marked });
     await waitFor(() => expect(reading()).toBeTruthy());
     await settle();
     expect(window.localStorage.getItem(KEY)).toBeNull();
-  });
-
-  it('a link pushed while the Booth is open is a link too: its chapter is written', async () => {
-    renderPage({ search: '?chapter=c1' });
-    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c1'));
-    act(() => navigateTo('/booth?chapter=c2'));
-    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
-  });
-
-  it('a chapter the Booth wrote into its own address is not a link: a reload or a Back onto that entry keeps nothing', async () => {
-    renderPage({ search: '?chapter=c2', api: { dawPlace: dawOn('c2') }, state: { appChosen: true } });
-    await waitFor(() => expect(reading()).toBeTruthy());
+    act(() => navigateTo('/booth?chapter=c1'));
+    await waitFor(() => expect(address).toContain('chapter=c1'));
     await settle();
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });

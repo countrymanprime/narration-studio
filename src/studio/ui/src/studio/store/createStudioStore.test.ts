@@ -645,6 +645,35 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
     expect(store.getState().slots.a).toBeUndefined();
   });
 
+  it('says it is awaiting while a stamped answer from a project the window has not heard of waits, until the news comes or 15 s pass (#4099)', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = { project: 'A' };
+      const read = vi.fn(async () => ({ project: host.project, payload: { count: 1 } }));
+      const { store, events } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+      store.start();
+      store.setProject('A');
+      await store.ensure('a', { project: 'A' });
+      expect(store.awaitingProject()).toBe(false);
+      host.project = 'B'; // the host changed project; system:attached is not out yet
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.awaitingProject()).toBe(true);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(store.awaitingProject()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000); // a host that never sends the bootstrap cannot hold the app for ever
+      expect(store.awaitingProject()).toBe(false);
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.awaitingProject()).toBe(true);
+      store.reset();
+      store.setProject('B');
+      expect(store.awaitingProject()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says it is awaiting a project from a reset until setProject answers, and tells subscribers when the answer ends the wait even with nothing held to drop (#4099)', async () => {
     const { slot } = hostOn('A');
     const { store } = make({ a: slot });

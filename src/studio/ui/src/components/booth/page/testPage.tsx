@@ -144,7 +144,6 @@ export function BoothHost({
   journal,
   overlay,
   search = '?chapter=c1',
-  state,
   children,
 }: {
   api: NarrationApi;
@@ -152,12 +151,10 @@ export function BoothHost({
   journal: Journal;
   overlay: OverlayService;
   search?: string;
-  /** The history entry's own state, as a reload or a Back brings it back. */
-  state?: unknown;
   children: ReactNode;
 }) {
   return (
-    <MemoryRouter initialEntries={[{ pathname: '/booth', search, state }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/booth', search }]}>
       <ApiProvider api={api}>
         <PortOverrides clients={{ daw }}>
           <CommandRouter>

@@ -224,13 +224,6 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     },
     [run.files, chapters, remember],
   );
-  // A link that names a file or a chapter makes that chapter the project's last, as the Proof and Booth links do.
-  const linkKept = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (focusFile === undefined || linkKept.current === focusFile || picked !== focusFile || !chapterOfSelection) return;
-    linkKept.current = focusFile;
-    remember(chapterOfSelection);
-  }, [focusFile, picked, chapterOfSelection, remember]);
   const bar = useMemo(() => chapters.filter(isNarrationChapter).map((chapter) => ({ id: chapter.id, name: headingName(chapter) })), [chapters]);
   const goToChapter = (id: string) => {
     const chapter = chapters.find((candidate) => candidate.id === id);

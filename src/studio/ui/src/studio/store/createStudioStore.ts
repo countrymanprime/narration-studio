@@ -110,13 +110,16 @@ export type StudioStore<R extends SlotRegistry> = {
   setProject(folder: string): void;
   /** The project the store was last told it is on (`setProject`, or the first reader that named one); undefined before. */
   project(): string | undefined;
-  /** True from `reset()` until `setProject` answers: the host attached a project and the app has not heard which, so nothing a page shows or writes has a known project yet. */
+  /** True from `reset()` until `setProject` answers, and while a stamped answer from a project the window has not heard of waits for it (up to 15 s): nothing a page shows or writes has a known project yet. */
   awaitingProject(): boolean;
   /** The project the held value of `slot` was read for: the host's stamp, or for a slot without one the project the store believed it was on; undefined when nothing is held (or, without a stamp, when the store was never told a project). */
   projectOf(slot: keyof R & string): string | undefined;
   /** How many times the store was reset: a read made under an earlier number belongs to the project before the switch. Subscribers hear each reset. */
   generation(): number;
 };
+
+/** How long a stamped answer from a project the window has not heard of keeps `awaitingProject()` true with no `setProject` to end it. */
+const AHEAD_GIVE_UP_MS = 15_000;
 
 const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
@@ -163,6 +166,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   // until `reset` or `setProject` clears it; `aheadSeq` counts the answers dropped this way so a reader whose read was dropped reads again (#4040).
   let ahead: string | undefined;
   let aheadSeq = 0;
+  // When `ahead` was set: `awaitingProject()` stops saying so after `AHEAD_GIVE_UP_MS`, so a host that never sends the matching bootstrap cannot leave the app waiting for ever.
+  let aheadAt = 0;
   const owners = new Map<string, string | undefined>();
   // Slots holding a value that was read without a stamp while unconfirmed (it may be another project's), and the reads in flight that started unconfirmed: a
   // `setProject` that confirms the project treats each like a held foreign value and empties the store (#4085).
@@ -265,6 +270,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
         // The host answered from a project the window has not heard of (its folder changed before `system:attached`): holding it under the project the
         // store is on would serve it to that project's readers. The slot keeps what it holds, which is that project's, and every reader waits for the news.
         ahead = stamp;
+        aheadAt = Date.now();
         aheadSeq += 1;
         return undefined;
       }
@@ -496,7 +502,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       wake();
     },
     project: () => onProject,
-    awaitingProject: () => unheard || ahead !== undefined,
+    awaitingProject: () => unheard || (ahead !== undefined && Date.now() - aheadAt < AHEAD_GIVE_UP_MS),
     projectOf: (name) => (holds(name, undefined) ? owners.get(name) : undefined),
   };
 }

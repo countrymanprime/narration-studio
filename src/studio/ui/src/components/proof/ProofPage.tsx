@@ -188,28 +188,11 @@ export function ProofPage({
   useEffect(() => {
     if (landing !== null && (scope === landing || (asked !== null && asked !== landing))) setLanding(null);
   }, [landing, scope, asked]);
-  // What the page shows is what is kept, whichever way the scope got there (a pick, Esc, a note, Back, Forward, a link): a chapter becomes the shared chapter and ends "All chapters
-  // was chosen"; All chapters, reached by a move of the narrator's, sets it. A replace is the app's own (the restore above, a project change's cut of the old project's address)
-  // and is never taken for a choice (#4099).
-  const trackedKey = useRef<string | null>(null);
-  const tracking = restored && landing === null;
+  // Which entries drew All chapters, so a Back onto one shows All chapters and is not rewritten to the kept chapter. This only decides what Proof opens on: Proof writes nothing from its address.
+  const shows = restored && landing === null;
   useEffect(() => {
-    if (restored && asked && chapters.some((c) => c.id === asked)) {
-      // A Back or Forward onto an entry is not a choice (opening writes nothing); the restore's own replace is the kept chapter again, not a choice either. A link, a pick, a step is.
-      const wentBack = navigationType === 'POP' && appHasMoved();
-      if (!wentBack) saveSharedChapter(projectFolder, asked, navigationType !== 'REPLACE');
-      chooseAll(projectFolder, false);
-    }
-  }, [restored, asked, chapters, projectFolder, navigationType]);
-  useEffect(() => {
-    if (tracking && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
-  }, [tracking, scope, params, projectFolder, locationKey]);
-  useEffect(() => {
-    if (!tracking) return;
-    const moved = trackedKey.current !== null && trackedKey.current !== locationKey;
-    trackedKey.current = locationKey;
-    if (moved && navigationType !== 'REPLACE' && scope === ALL_CHAPTERS) chooseAll(projectFolder, true);
-  }, [tracking, locationKey, navigationType, scope, projectFolder]);
+    if (shows && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
+  }, [shows, scope, params, projectFolder, locationKey]);
   // The host sorts by a chapter-relative time, so All chapters is put in book order here; the table groups by chapter and J/K must follow it.
   const findings = useMemo(
     () =>
@@ -282,10 +265,15 @@ export function ProofPage({
 
   const choose = useCallback(
     (next: string) => {
-      if (next !== ALL_CHAPTERS) setCurrent(next);
+      // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
+      if (next !== ALL_CHAPTERS) {
+        setCurrent(next);
+        saveSharedChapter(projectFolder, next, true);
+        chooseAll(projectFolder, false);
+      } else chooseAll(projectFolder, true);
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
-    [setParams],
+    [setParams, projectFolder],
   );
   // From All chapters a step opens the chapter last looked at, as the mock's `stepChapter` does; then it moves along the book.
   const step = useCallback(

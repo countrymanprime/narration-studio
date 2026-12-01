@@ -306,8 +306,9 @@ describe('EditingPage', () => {
     it('keeps the chapter on screen, and the saved one, when the store later lists it differently (a re-split)', async () => {
       let list = [chapterOf('c1', 'Chapter One', 0), chapterOf('c2', 'Chapter Two', 1)];
       const api = pageApi({ projectFolder: '/p', manuscriptChapters: async () => chaptersOf(list) });
+      window.localStorage.setItem('narration.proof.lastChapter./p', 'c1'); // the narrator's own earlier pick
       render(treeFor(api, '/p', 'c1'));
-      await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe('c1'));
+      await screen.findByRole('button', { name: /Change chapter/ });
       list = [chapterOf('c1a', 'Chapter One (part 1)', 0), chapterOf('c1b', 'Chapter One (part 2)', 1), chapterOf('c2', 'Chapter Two', 2)];
       await act(async () => storeRef.current!.load('chapters'));
       await act(async () => {});
@@ -401,7 +402,7 @@ describe('EditingPage', () => {
     });
   });
 
-  it("does not save the old project's chapter under a new project folder", async () => {
+  it("keeps nothing from an address, and never the old project's chapter under a new project folder", async () => {
     const { api, host } = switchableApi('/a');
     const tree = (projectFolder: string) => (
       <PageFooterProvider value={null}>
@@ -413,13 +414,13 @@ describe('EditingPage', () => {
     );
     const view = render(tree('/a'));
     await screen.findByText('This chapter has no text yet.');
-    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBe('c2'));
+    // An address names a chapter; reading it keeps nothing, under either project.
+    expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBeNull();
     host.folder = '/b';
     view.rerender(tree('/b'));
-    // The chapters are read again for the new project before anything is kept for it.
-    expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull();
     await act(async () => {});
-    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBe('c2'));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./b')).toBeNull();
+    expect(window.localStorage.getItem('narration.proof.lastChapter./a')).toBeNull();
     window.localStorage.clear();
   });
 

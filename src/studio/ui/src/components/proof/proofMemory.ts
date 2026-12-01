@@ -1,5 +1,5 @@
 import { folderKey } from '../../projectFolder';
-import { discardPendingSharedChapter, sharedChapterWrites } from '../../sharedChapter';
+import { sharedChapterWrites } from '../../sharedChapter';
 
 /**
  * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters) and the decision note typed
@@ -54,11 +54,9 @@ export function chosenAll(projectFolder: string): boolean {
 }
 /** Notes the scope the narrator chose: All chapters, or a chapter. */
 export function chooseAll(projectFolder: string, all: boolean): void {
-  if (all) {
-    // Choosing All is a later choice than a pick still waiting for the project: that pick must not land over it.
-    discardPendingSharedChapter(projectFolder);
-    allChosen.set(folderKey(projectFolder), sharedChapterWrites(projectFolder));
-  } else allChosen.delete(folderKey(projectFolder));
+  // All is a view, not a chapter: a pick still waiting for the project stays and lands.
+  if (all) allChosen.set(folderKey(projectFolder), sharedChapterWrites(projectFolder));
+  else allChosen.delete(folderKey(projectFolder));
 }
 
 /** The typed, unsaved note for a finding, or undefined when none is kept. */
