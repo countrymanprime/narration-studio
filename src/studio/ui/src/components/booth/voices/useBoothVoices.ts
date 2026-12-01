@@ -46,6 +46,8 @@ export type BoothVoices = {
   stopping: boolean;
   /** Adds a track for characters to the chapter's folder and chooses it; true when it was added, else the refusal was a toast. */
   add: (name: string, characterIds: string[]) => Promise<boolean>;
+  /** Makes the tracks the chapter's characters lack (a Narrator first when the folder has none), one after another, and puts the voice the take records on back; false when the host refused one. */
+  createMissing: (people: ReadonlyArray<{ id: string; name: string }>) => Promise<boolean>;
   /** Puts characters on an existing voice, then chooses it; true when it was chosen. */
   use: (voice: Voice, characterIds: string[]) => Promise<boolean>;
   /** A character with no track chosen during a take (decision 5): the Narrator voice records it, and the control says so. */
@@ -307,6 +309,11 @@ export function useBoothVoices({
   heldNow.current = heldInDaw;
   const haveVoices = useRef(false);
   haveVoices.current = voices.length > 0;
+  // What `createMissing` puts back, read when it runs and not when its caller rendered.
+  const currentGuid = useRef('');
+  const hasNarrator = useRef(false);
+  currentGuid.current = current?.guid ?? '';
+  hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
   const sending = useRef<Voice | undefined>(undefined);
@@ -421,11 +428,11 @@ export function useBoothVoices({
     [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout],
   );
 
-  const add = useCallback(
-    async (name: string, characterIds: string[]) => {
+  const addOne = useCallback(
+    async (name: string, characterIds: string[]): Promise<{ guid: string } | undefined> => {
       if (coldNow.current) {
         notify(coldReadNoVoice(haveVoices.current), 'info');
-        return false;
+        return undefined;
       }
       try {
         // A track named for a character records that character by name until it has an assignment; the add makes one, so the
@@ -439,7 +446,7 @@ export function useBoothVoices({
         const answer = await voiceTracks.boothVoiceAdd(chapterId, name, ids);
         if (answer.outcome === 'refused') {
           notify(answer.message ?? 'The track was not added.', 'error');
-          return false;
+          return undefined;
         }
         setStandIn(null);
         const guid = answer.trackGuid ?? '';
@@ -471,13 +478,30 @@ export function useBoothVoices({
             );
         await readBack();
         refreshAll();
-        return true;
+        return { guid };
       } catch (reason: unknown) {
         notify(describeApiError(reason), 'error');
-        return false;
+        return undefined;
       }
     },
     [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll],
+  );
+  const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
+  // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.
+  // The host chooses each track it adds, so the voice the take records on is put back at the end: making tracks never changes what Record uses.
+  const createMissing = useCallback(
+    async (people: ReadonlyArray<{ id: string; name: string }>): Promise<boolean> => {
+      let back = currentGuid.current;
+      if (!hasNarrator.current) {
+        const made = await addOne('Narrator', []);
+        if (!made) return false;
+        back ||= made.guid;
+      }
+      for (const person of people) if (!(await addOne(person.name, [person.id]))) return false;
+      if (back) choose({ guid: back, name: '', key: '', narrator: false, notVoice: false, characters: [] });
+      return true;
+    },
+    [addOne, choose],
   );
 
   const use = useCallback(
@@ -613,6 +637,7 @@ export function useBoothVoices({
     byKey,
     stopping,
     add,
+    createMissing,
     use,
     standIn: standIn?.chapterId === chapterId ? standIn.character : undefined,
     standInFor,

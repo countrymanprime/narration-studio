@@ -130,7 +130,7 @@ describe('the voice control', () => {
       const onCreate = vi.fn();
       render(<NoVoices onCreate={onCreate} />);
       await userEvent.click(screen.getByRole('button', { name: /No voice tracks/ }));
-      const action = await screen.findByRole('button', { name: /Create tracks for 1 character|Link or create the chapter’s folder/ });
+      const action = await screen.findByRole('button', { name: /Create tracks for Mara|Create a Narrator track|Link or create the chapter’s folder/ });
       expect(screen.getByText(/\S/, { selector: 'p' }).textContent?.length).toBeGreaterThan(10);
       await userEvent.click(action);
       expect(onCreate).toHaveBeenCalledTimes(1);
@@ -162,7 +162,7 @@ describe('the voice control', () => {
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Create the missing tracks for 1 character with no track/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Create tracks for Mara/ }));
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -175,7 +175,7 @@ describe('the voice control', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
     await screen.findByRole('listbox', { name: 'Voices of this chapter' });
-    expect(screen.queryByRole('option', { name: /Create the missing tracks/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Create tracks for/ })).toBeNull();
   });
 
   describe('characters with no track (phase 5)', () => {

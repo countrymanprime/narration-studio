@@ -4,6 +4,7 @@ import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/use
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
+import { plural } from '../../../plural';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
 import { castOf } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
@@ -813,13 +814,26 @@ function BoothSession({
   // The tracks the chapter's characters lack (#4228): a folder to make them in (linked, empty or all off) gets one track per character, one after another;
   // any other link state opens the link dialog to link or create the folder first, whatever the link state and whether or not the dialog opened itself before.
   const [linkOpen, setLinkOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const createTracks = useCallback(async () => {
     const hasFolder = voices.voices.length > 0 || voices.linkKind === 'empty' || voices.linkKind === 'marked';
     if (!hasFolder) return setLinkOpen(true);
-    for (const character of cast.inChapter.filter((each) => each.key === undefined)) {
-      if (!(await voices.add(character.name, [character.id]))) break;
+    const people = cast.inChapter.filter((each) => each.key === undefined);
+    setCreating(true);
+    try {
+      if (await voices.createMissing(people)) {
+        const shown = people.slice(0, 4).map((each) => each.name);
+        const more = people.length - shown.length;
+        overlay.toast(
+          people.length === 0
+            ? 'Added a Narrator track.'
+            : `Added ${voices.voices.some((voice) => voice.narrator) ? '' : 'a Narrator track and '}tracks for ${shown.join(', ')}${more > 0 ? ` and ${plural(more, 'other')}` : ''}.`,
+        );
+      }
+    } finally {
+      setCreating(false);
     }
-  }, [voices, cast.inChapter]);
+  }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
   // Record's reason is about Record: while the main button reads Cold read (no take runs) the footer does not blame Record for it.
   const recordWhy = linkProblem ? (control.gate?.cause === 'track_missing' ? dest.footerMissing(recordName) : dest.footerNoLink(recordName)) : control.reason;
@@ -1094,6 +1108,7 @@ function BoothSession({
                 onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
                 folders={voices.folders}
                 linkKind={voices.linkKind}
+                creating={creating}
                 onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
               />
             }
@@ -1102,7 +1117,7 @@ function BoothSession({
             <ChapterLinkDialog
               chapterId={recordId}
               chapterName={recordName}
-              sentence={`${recordName} has no folder of voices to make the characters’ tracks in. ${dest.footerNoLink(recordName)}`}
+              sentence="There is no folder of voices to make the characters’ tracks in yet. Link one, or have the DAW add one with a Narrator track in it."
               dawName={page.dawName}
               create={capabilities.capabilities.track_create}
               onLinked={(_, created) => {
