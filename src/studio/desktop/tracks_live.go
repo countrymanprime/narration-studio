@@ -226,6 +226,39 @@ func liveSelectedProjectFrom(svc hostServices, through func(dawport.TrackLister)
 	return project, nil
 }
 
+// liveSelectedTracks is liveSelectedProject for a caller that reads only the tracks (a track's GUID, name, folder and depth): the Booth's
+// voices, its lane choice and the record target (#4235). While the engine answers for the selected project, the list it gives is the whole
+// answer and the saved file is not read, so a switch on a 17-hour project does not read and hash the whole .rpp (10 MB at 35,000 items) on
+// every call. Items, regions, colours, mute and solo are not set; a caller that reads one uses liveSelectedProject. When the engine does not
+// answer for the file, it is liveSelectedProject's saved file.
+func liveSelectedTracks(svc hostServices) (tracks.Project, error) {
+	return liveSelectedTracksFrom(svc, func(lister dawport.TrackLister) dawport.TrackLister { return lister })
+}
+
+// liveSelectedTracksForLane is liveSelectedTracks for choosing a lane: it may answer from a list being re-read (liveSelectedProjectForLane).
+func liveSelectedTracksForLane(svc hostServices) (tracks.Project, error) {
+	return liveSelectedTracksFrom(svc, servingStale)
+}
+
+func liveSelectedTracksFrom(svc hostServices, through func(dawport.TrackLister) dawport.TrackLister) (tracks.Project, error) {
+	selected, err := selectedProjectFile(svc.config.projectFolder, svc.settings)
+	if err != nil {
+		return tracks.Project{}, err
+	}
+	lister, support := trackListerFrom(svc)
+	if lister == nil {
+		return liveSelectedProjectFrom(svc, through)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tracksLiveTimeout)
+	defer cancel()
+	project, reason, _ := liveProject(ctx, readAloudAdapterName(svc), through(lister), support, selected, tracks.Project{Path: selected})
+	if reason != "" {
+		// The engine has another project open, did not answer or cannot list: the saved file's tracks, as liveSelectedProject has them.
+		return liveSelectedProjectFrom(svc, through)
+	}
+	return project, nil
+}
+
 // sameProjectFile reports whether open, the project the engine has open, is the file selected: the same path ignoring case, as
 // the heartbeat's Matches compares it, or the same file on disk reached another way.
 func sameProjectFile(open, selected string) bool {
