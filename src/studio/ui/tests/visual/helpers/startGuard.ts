@@ -20,6 +20,9 @@ export const pastStartGuard = (page: Page): Promise<void> =>
     START_GUARD_PAUSE_MS,
   );
 
+/** A Record press within STOP_GUARD_MS of a Stop is its echo and starts nothing (#3633): a test that starts again after a stop waits it out, on the same page clock. */
+export const pastStopGuard = pastStartGuard;
+
 /**
  * Runs the page's clock at `rate` of real time, as if the steps before a Stop had gone faster than they do here: a CI runner is quicker than a laptop, and a test that
  * clicks Stop about a second after its start can find the Booth's guard still up (#3931). Used on the tests that wait past the guard, so one that stops waiting fails here.

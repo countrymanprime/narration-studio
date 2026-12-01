@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
-import { pastStartGuard, slowPageClock } from './helpers/startGuard';
+import { pastStartGuard, pastStopGuard, slowPageClock } from './helpers/startGuard';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(90_000);
@@ -103,6 +103,7 @@ test('a press that is stopped while its listening is starting lets that session 
   await page.keyboard.press('Space');
   await expect.poll(async () => (await calls(page)).listeningStops, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
   await expect(record(page)).toBeVisible({ timeout: 8000 });
+  await pastStopGuard(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);
 });
@@ -292,7 +293,7 @@ test('a session stop the host never finishes: the next Record says the text cann
   await page.waitForTimeout(1500);
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible({ timeout: 8000 });
-  await page.waitForTimeout(500);
+  await pastStopGuard(page);
   await page.keyboard.press('Space');
   await expect(page.getByText(/Recording did not start:/).first()).toBeVisible({ timeout: 30_000 });
   // The sentence holds its two lines beside Retry (#4095): it does not scroll inside the toast.
