@@ -106,6 +106,21 @@ describe('useChapters after a project switch (#3658)', () => {
   });
 });
 
+describe('useReadChapters says whether a read follows a write (#4202)', () => {
+  it("read('afterWrite') loads with afterWrite, read(true) loads without it, read() ensures", async () => {
+    const api = createMockApi();
+    const { result } = renderHook(() => ({ read: useReadChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    const load = vi.spyOn(result.current.store, 'load');
+    const ensure = vi.spyOn(result.current.store, 'ensure');
+    await result.current.read('afterWrite');
+    expect(load).toHaveBeenLastCalledWith('chapters', { project: undefined, afterWrite: true });
+    await result.current.read(true);
+    expect(load).toHaveBeenLastCalledWith('chapters', { project: undefined, afterWrite: false });
+    await result.current.read();
+    expect(ensure).toHaveBeenCalledWith('chapters', { project: undefined, settled: true });
+  });
+});
+
 describe('useReadChapters (#3658, #3998)', () => {
   it('shares the one list with every other reader: a page that works on what it read and the live hook make one host read', async () => {
     const api = createMockApi();

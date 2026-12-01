@@ -219,28 +219,41 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     /** Whether the read began before the host's answer to an attach was heard. */ gap: boolean;
     /** The read that replaced this one for the callers that stopped waiting for it, so they share it. */ next?: Flight;
   };
+  /** A read of a slot that has not answered yet, and when it began: a failure while another is out is not the slot's last word (`runRead`). */
+  type Pending = { at: number };
+  const pendingReads = new Map<string, Set<Pending>>();
+  /** How many answers each slot has had written: a replacement read that fails after an older read answered meanwhile leaves the value alone. */
+  const goodSeq = new Map<string, number>();
+  /** Slots whose next read is one that replaces a read callers stopped waiting for (`readOnce`). */
+  const replacements = new Set<string>();
   const flights = new Map<string, Flight>();
   // When the host's answer to the last attach was heard (`setProject`), cleared by `reset`; and the readers of a gap read waiting to hear it.
   let newsAt: number | undefined;
   /** The last time a read of each slot took to answer. */
   const tookMs = new Map<string, number>();
-  /** How long after the news a gap read is still waited for: twice what a read of the slot usually takes (a slow host's read is not read twice), at least `NEWS_GRACE_MS`, at most the stuck age. */
-  const graceOf = (name: string) => clamp(2 * (tookMs.get(name) ?? 0), NEWS_GRACE_MS, STUCK_READ_MS);
+  /**
+   * How long after the news a gap read is still waited for: twice what a read of the slot took last (a slow host's read is not read twice), at least
+   * `NEWS_GRACE_MS`. No ceiling: a gap read is let go at the stuck age at the latest (its own timer fires first), so a longer grace is never reached.
+   */
+  const graceOf = (name: string) => Math.max(NEWS_GRACE_MS, 2 * (tookMs.get(name) ?? 0));
+  /** A delay held to 0..the stuck age: a clock set back must not make a timer of hours. */
+  const delayOf = (ms: number) => clamp(ms, 0, STUCK_READ_MS);
   const newsWaiters = new Set<() => void>();
   // Slots an event arrived for while a read was in flight: read once more when that read ends (whoever started it), so what the event announced is read.
   const again = new Set<string>();
   function attempt(name: keyof R & string): Promise<Outcome> {
     // Events that came before this read starts are read by it.
     again.delete(name);
-    const flight = run(name);
     const startedAt = Date.now();
-    const startedEpoch = epoch;
+    const mark: Pending = { at: startedAt };
+    (pendingReads.get(name) ?? pendingReads.set(name, new Set()).get(name)!).add(mark);
+    const flight = run(name, mark);
     flights.set(name, { promise: flight, at: startedAt, gap: !confirmed || unheard });
-    // How long a read of this slot takes when the host answers: what a gap read is given after the news before it is let go (`graceOf`).
     void flight.then((outcome) => {
-      if (outcome !== DISCARDED && epoch === startedEpoch) tookMs.set(name, Date.now() - startedAt);
-    });
-    void flight.finally(() => {
+      pendingReads.get(name)?.delete(mark);
+      // What a gap read is given after the news (`graceOf`) is what a read of this slot takes when the host answers, even when the answer comes after a reset
+      // dropped it (a host whose reads are slower than the attaches would never teach it otherwise); a failure or a discarded read teaches nothing.
+      if (outcome !== DISCARDED && !(outcome instanceof Error)) tookMs.set(name, Date.now() - startedAt);
       if (flights.get(name)?.promise !== flight) return;
       flights.delete(name);
       if (again.delete(name)) refresh(name);
@@ -248,21 +261,23 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     return flight;
   }
 
-  async function run(name: keyof R & string): Promise<Outcome> {
+  async function run(name: keyof R & string, mark: Pending): Promise<Outcome> {
     readSeq += 1;
     const seq = readSeq;
     try {
-      return await runRead(name, seq);
+      return await runRead(name, seq, mark);
     } finally {
       unconfirmedReads.delete(seq);
     }
   }
 
-  async function runRead(name: keyof R & string, seq: number): Promise<Outcome> {
+  async function runRead(name: keyof R & string, seq: number, mark: Pending): Promise<Outcome> {
     const config = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (!config) return new Error(`studio: no slot named ${name}`);
     const { load, read } = config;
     const myEpoch = epoch;
+    const replacement = replacements.delete(name);
+    const goodAtStart = goodSeq.get(name) ?? 0;
     // A value read while the host's answer to an attach is not heard belongs to no known project: named readers read again for theirs.
     const owner = confirmed ? onProject : undefined;
     const unconfirmedRead = !confirmed || unheard;
@@ -287,8 +302,14 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       // A stamped read that began before the news and fails after it may be the other project's failure: it is not A's to show. The readers that joined it
       // read again (`readOnce`), and that read, which began after the news, is judged as any failure is.
       if (read && unconfirmedRead && confirmed && !unheard) return DISCARDED;
-      applied.set(name, request);
       const error = toError(e);
+      // Not the slot's last word while another read of it is out (one callers stopped waiting for may still answer): the first answer that is good wins, and the
+      // slot goes to the failure only when no read is outstanding or the last one failed. A replacement that fails after an older read answered meanwhile
+      // leaves that value alone and says nothing.
+      if (replacement && (goodSeq.get(name) ?? 0) !== goodAtStart) return undefined;
+      const others = [...(pendingReads.get(name) ?? [])].some((other) => other !== mark && Date.now() - other.at < READ_GIVES_UP_MS);
+      if (others) return error;
+      applied.set(name, request);
       setError(name, error);
       // A failure read while unconfirmed may be the other project's: the news that the project is A empties it with the rest (#4085).
       if (unconfirmedRead) unsure.add(name);
@@ -313,6 +334,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       if (stamp === undefined && unconfirmedRead) unsure.add(name);
       else if (stamp !== undefined) unsure.delete(name);
       setSlot(name, value);
+      goodSeq.set(name, (goodSeq.get(name) ?? 0) + 1);
     }
     return undefined;
   }
@@ -410,7 +432,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   async function readOnce(name: keyof R & string, fresh: boolean, afterWrite = false): Promise<Error | undefined> {
     const mine = epoch;
     const giveUp = Date.now() + READ_GIVES_UP_MS;
-    const begin = (): Flight => {
+    const begin = (replacing = false): Flight => {
+      if (replacing) replacements.add(name);
       void attempt(name);
       return flights.get(name)!;
     };
@@ -418,18 +441,19 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       const flight = flights.get(name);
       return flight && young(flight.at) && !(fresh && again.has(name)) ? flight : undefined;
     };
-    let flight = afterWrite ? begin() : (joinable() ?? begin());
-    // The reads this caller stopped waiting for stay in the race: one that answers before its replacement is taken (a read slower than the stuck age is not lost).
-    let older: Flight[] = [];
+    // The reads this caller waits for, newest last: a read it stopped waiting for stays in the race (a read slower than the stuck age is not lost), and one that
+    // fails while another is out is not the answer (the first good answer wins; the caller fails with the last failure when none is left).
+    let waiting: Flight[] = [afterWrite ? begin() : (joinable() ?? begin())];
     for (;;) {
       const stops: Array<() => void> = [];
-      const waited = flight;
+      const latest = waiting[waiting.length - 1]!;
       const stale = new Promise<typeof STALE>((resolve) => {
-        const timer = setTimeout(() => resolve(STALE), Math.max(0, STUCK_READ_MS - (Date.now() - waited.at)));
+        if (latest.next) return; // already replaced: waited for as long as the give-up time
+        const timer = setTimeout(() => resolve(STALE), delayOf(STUCK_READ_MS - (Date.now() - latest.at)));
         stops.push(() => clearTimeout(timer));
-        if (!waited.gap) return;
+        if (!latest.gap) return;
         const arm = () => {
-          const timer2 = setTimeout(() => resolve(STALE), Math.max(0, graceOf(name) - (Date.now() - (newsAt ?? Date.now()))));
+          const timer2 = setTimeout(() => resolve(STALE), delayOf(graceOf(name) - (Date.now() - (newsAt ?? Date.now()))));
           stops.push(() => clearTimeout(timer2));
         };
         if (newsAt !== undefined) arm();
@@ -438,18 +462,20 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
           stops.push(() => void newsWaiters.delete(arm));
         }
       });
-      const answer = await Promise.race([flight.promise, ...older.map((f) => f.promise), stale]);
+      const answered = await Promise.race([...waiting.map((flight) => flight.promise.then((outcome) => ({ flight, outcome }))), stale]);
       stops.forEach((stop) => stop());
       if (epoch !== mine) return undefined;
       if (Date.now() >= giveUp) return new Error('The host did not answer.');
-      if (answer === STALE) {
+      if (answered === STALE) {
         const newer = flights.get(name);
-        older = [...older, flight];
-        flight = flight.next ??= newer && newer !== flight && young(newer.at) ? newer : begin();
-      } else if (answer === DISCARDED) {
-        older = [];
-        flight = joinable() ?? begin();
-      } else return answer;
+        latest.next ??= newer && newer !== latest && young(newer.at) ? newer : begin(true);
+        waiting = [...waiting, latest.next];
+        continue;
+      }
+      const { flight, outcome } = answered;
+      if (outcome === DISCARDED) waiting = [joinable() ?? begin()];
+      else if (outcome instanceof Error && waiting.length > 1) waiting = waiting.filter((other) => other !== flight);
+      else return outcome as Error | undefined; // not discarded here
     }
   }
 
@@ -490,21 +516,12 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     if (failed) throw failed;
   }
 
-  // A load an `ensure` started or joined: the one read in flight for the slot, so callers that mount together share it.
-  const ensuring = new Map<string, { promise: Promise<void>; at: number }>();
+  // An `ensure` is `readOnce` unless the slot holds a value for the reader: callers that mount together share the one read in flight there.
   function ensureOnce(name: keyof R & string, options: ReadOptions & { settled?: boolean }): Promise<void> {
     if (holds(name, norm(options.project))) return options.settled ? waitForReads(name) : Promise.resolve();
-    const running = ensuring.get(name);
-    if (running && young(running.at)) return running.promise;
-    // A read already in flight (a load, an event, a refresh) is joined, not repeated.
-    const read = readOnce(name, false).then((error) => {
+    return readOnce(name, false).then((error) => {
       if (error) throw error;
     });
-    const settled = read.finally(() => {
-      if (ensuring.get(name)?.promise === settled) ensuring.delete(name);
-    });
-    ensuring.set(name, { promise: settled, at: Date.now() });
-    return settled;
   }
   const ensure = (name: keyof R & string, options: ReadOptions & { settled?: boolean } = {}) => readUntilKept(name, options, () => ensureOnce(name, options));
 
@@ -513,7 +530,6 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     epoch += 1;
     releases.forEach((release) => release());
     releases.clear();
-    ensuring.clear();
     applied.clear();
     flights.clear();
     again.clear();
