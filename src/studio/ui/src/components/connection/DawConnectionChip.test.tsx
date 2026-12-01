@@ -12,6 +12,7 @@ import { TOAST_ACTION_MS } from '../primitives/Toast';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { DawConnectionChip } from './DawConnectionChip';
 import { useDawAwayTracker } from './useDawAwayTracker';
+import { useDawStatus } from './useDawStatus';
 import type { DawCapabilities } from '../../api/contracts/daw';
 import { LinkDawFileContext } from './linkDawFile';
 import { resetOpenOnce } from './useOpenOnce';
@@ -324,6 +325,33 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       await act(async () => {});
       expect(toasts()).toHaveLength(0);
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('the Booth reconnecting says "REAPER is connected.": its notice leaves in the same update that brings the answer', async () => {
+      let answering = false;
+      const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
+      // The Booth draws its setup (the DAW dialog) only while Record is unavailable, so the page that says the state unmounts in the update that brings the answer.
+      function BoothLike() {
+        useDawAwayTracker();
+        const { off: down } = useDawStatus();
+        return down !== null ? <DawConnectionChip graceMs={0} stillWorks={(name) => `Record turns on once ${name} connects.`} /> : null;
+      }
+      const api = createMockApi({ dawCapabilities });
+      render(
+        <ApiProvider api={api}>
+          <OverlayProvider service={service}>
+            <TooltipProvider>
+              <BoothLike />
+            </TooltipProvider>
+          </OverlayProvider>
+        </ApiProvider>,
+      );
+      await screen.findByRole('dialog');
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is not connected.']));
+      answering = true;
+      await focusAndRead();
+      await waitFor(() => expect(toasts()).toHaveLength(0));
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is connected.']), { timeout: 3_000 });
     });
 
     it('a page reached a moment after the same sentence was said does not say it again', async () => {

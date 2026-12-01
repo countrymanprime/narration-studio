@@ -26,11 +26,16 @@ export function noAnswerSentence(name: string): string {
 }
 
 /**
- * The one sentence for the DAW being off, in the dialog's own words ("REAPER is not connected."), or for a project the DAW turned away. The DAW's toast, the Booth's dialog and the dialog's title say the
+ * The one sentence for the DAW being off, in the dialog's own words ("REAPER is not connected."), or for a project the DAW turned away, or for its answering again (`form`). The DAW's toast, the Booth's dialog and the dialog's title say the
  * same thing; the name is isolated for a right-to-left one. `name` is as the page writes it (`recorderName`).
  */
-export const connectSentence = (name: string, { turnedAway = false }: { turnedAway?: boolean } = {}): string =>
-  turnedAway ? `${isolatedIfRtl(capitalised(name))} started, but its project was turned away.` : `${isolatedIfRtl(capitalised(name))} is not connected.`;
+export type ConnectForm = 'notConnected' | 'title' | 'turnedAway' | 'connected';
+export function connectSentence(name: string, form: ConnectForm = 'notConnected'): string {
+  if (form === 'title') return `${isolatedIfRtl(capitalised(name))} is not connected`;
+  if (form === 'turnedAway') return `${isolatedIfRtl(capitalised(name))} started, but its project was turned away.`;
+  if (form === 'connected') return `${isolatedIfRtl(capitalised(name))} is connected.`;
+  return `${isolatedIfRtl(capitalised(name))} is not connected.`;
+}
 
 /** What a page says when a call to the DAW threw (the bridge is down) before the DAW was asked: who was not asked, and the reason. `name` is as the page writes it (`dawNameOf`, `recorderName`); `action` says what it was not asked to do ("stop"). It ends without a full stop: `playThrough` and `reasonSentence` add one. */
 export function notAskedSentence(name: string, error: unknown, action?: string): string {

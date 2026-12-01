@@ -119,6 +119,8 @@ export type OverlayService = {
   dismissTopic: (topic: string) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => OverlaySnapshot;
+  /** Stops the service's timer (a test's or a tree's service that is being thrown away); the app's one service lives as long as the page. */
+  dispose: () => void;
 };
 
 /**
@@ -146,8 +148,33 @@ export function createOverlayService(): OverlayService {
     return active;
   };
   const listeners = new Set<() => void>();
+  // A standing notice behind a toast that stays long (an error stays 20 s) must not wait it out: five seconds after a toast BECOMES the head with a standing notice waiting behind it, it steps behind the
+  // notice and shows again after it (never dropped; its own timer starts again when it shows, so a rotated error gets its full 20 s again). The wait is per head, so a second long toast that reaches the head
+  // gets its own five seconds, and the timer is cleared whenever the head changes or nothing waits.
+  let starving: ReturnType<typeof setTimeout> | undefined;
+  let watched = 0;
+  const watchHead = () => {
+    const [head, ...rest] = snapshot.toasts;
+    const waiting = head !== undefined && !head.yields && rest.some((queued) => queued.yields);
+    if (!waiting) {
+      if (starving !== undefined) clearTimeout(starving);
+      starving = undefined;
+      watched = 0;
+      return;
+    }
+    if (starving !== undefined && watched === head.id) return;
+    if (starving !== undefined) clearTimeout(starving);
+    watched = head.id;
+    starving = setTimeout(() => {
+      starving = undefined;
+      watched = 0;
+      const [first, ...others] = snapshot.toasts;
+      if (first && first.id === head.id && others.some((queued) => queued.yields)) update({ toasts: [...others, first] });
+    }, STANDING_WAIT_MS);
+  };
   const update = (next: Partial<OverlaySnapshot>) => {
     snapshot = { ...snapshot, ...next };
+    if (next.toasts) watchHead();
     listeners.forEach((listener) => listener());
   };
   const removeDialog = (id: number): boolean => {
@@ -158,7 +185,6 @@ export function createOverlayService(): OverlayService {
     return true;
   };
 
-  let starving: ReturnType<typeof setTimeout> | undefined;
   const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo']) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
@@ -194,20 +220,14 @@ export function createOverlayService(): OverlayService {
     }
     while (queue.length > OVERLAY_TOAST_LIMIT) {
       // Never the toast showing (the first) and never the newest. The oldest plain notice goes first; then the oldest information toast with a button that is not an Undo, then the oldest error, and an Undo last.
+      // A standing notice (`yields`) is never evicted while any other toast can go: it is the state, not a message about one event.
       const older = queue.slice(1, -1);
+      const evictable = older.some((m) => !m.yields) ? older.filter((m) => !m.yields) : older;
       const cost = (m: ToastMessage) => (m.tone === 'info' && !m.action && !m.undo ? 0 : m.tone === 'info' && !m.undo ? 1 : m.tone === 'error' ? 2 : 3);
-      const evict = older.reduce<ToastMessage | undefined>((best, m) => (!best || cost(m) < cost(best) ? m : best), undefined);
+      const evict = evictable.reduce<ToastMessage | undefined>((best, m) => (!best || cost(m) < cost(best) ? m : best), undefined);
       queue.splice(queue.indexOf(evict ?? queue[1]!), 1);
     }
     update({ toasts: queue });
-    // A standing notice behind a toast that stays long (an error stays 20 s) must not wait it out: after five seconds the one on screen steps behind it and shows again after it (never dropped).
-    if (queue.some((queued, index) => index > 0 && queued.yields) && !queue[0]!.yields && starving === undefined) {
-      starving = setTimeout(() => {
-        starving = undefined;
-        const [head, ...rest] = snapshot.toasts;
-        if (head && !head.yields && rest.some((queued) => queued.yields)) update({ toasts: [...rest, head] });
-      }, STANDING_WAIT_MS);
-    }
   };
 
   return {
@@ -285,6 +305,11 @@ export function createOverlayService(): OverlayService {
       return () => void listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
+    dispose: () => {
+      if (starving !== undefined) clearTimeout(starving);
+      starving = undefined;
+      watched = 0;
+    },
   };
 }
 

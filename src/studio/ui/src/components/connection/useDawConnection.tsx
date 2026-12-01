@@ -4,7 +4,6 @@ import { DAW_CONNECT_GRACE_MS, useDawConnecting, useReopenOnBridgeProblem } from
 import { useDawStatus } from './useDawStatus';
 import { connectSentence } from '../../studio/dawNames';
 import { useDawToast } from './useDawToast';
-import { isolatedIfRtl } from '../../visibleText';
 import { useOpenOnce } from './useOpenOnce';
 
 const noop = () => undefined;
@@ -44,7 +43,7 @@ export function useDawConnection({ stillWorks, graceMs = DAW_CONNECT_GRACE_MS, o
   }, [dialogOpen, onDialogOpen]);
   // The state is a toast, not a chip: nothing is drawn in the page or its header, so the DAW dropping and answering again moves nothing (#4060).
   useDawToast(
-    daw.off ? (connecting.connecting ? connecting.label(isolatedIfRtl(daw.dawName)) : connectSentence(daw.dawName)) : null,
+    daw.off ? (connecting.connecting ? connecting.label(daw.dawName) : connectSentence(daw.dawName)) : null,
     !connecting.connecting,
     state.reopen,
     dialogOpen,

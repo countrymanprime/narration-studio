@@ -11,6 +11,8 @@ import {
   retryAction,
   TOAST_ACTION_MS,
   TOAST_HEIGHT_PROPERTY,
+  toastsAreHeld,
+  useHoldToasts,
   useToastsClearOfModal,
   TOAST_ERROR_MS,
   TOAST_INFO_MS,
@@ -2667,4 +2669,86 @@ describe('a toast is never lost unseen, never pressed twice, and never takes a k
       expect(document.activeElement).toBe(screen.getByRole('button', { name }));
     },
   );
+});
+
+// The navigation drawer and the engine panel register as modals for every toast (#4060): the region draws nothing while one is open, and what waited shows when the last closes.
+describe('useHoldToasts', () => {
+  function Held({ active }: { active: boolean }) {
+    useHoldToasts(active);
+    return null;
+  }
+  const messages = [failure(1, 'The unsolo failed.'), info(2, 'Saved.')];
+
+  it('draws no toast, an error included, while a modal that holds them is open, and the one that waited shows when it closes', () => {
+    const view = render(
+      <>
+        <Held active />
+        <ToastRegion messages={messages} dismiss={vi.fn()} />
+      </>,
+    );
+    expect(toastsAreHeld()).toBe(true);
+    expect(screen.queryByText('The unsolo failed.', { selector: '[data-tone] *' })).toBeNull();
+    expect(document.querySelectorAll('[data-tone]')).toHaveLength(0);
+    view.rerender(
+      <>
+        <Held active={false} />
+        <ToastRegion messages={messages} dismiss={vi.fn()} />
+      </>,
+    );
+    expect(toastsAreHeld()).toBe(false);
+    expect(document.querySelectorAll('[data-tone]')).toHaveLength(1);
+    expect(screen.getByText('The unsolo failed.', { selector: '[data-tone] *' })).toBeTruthy();
+  });
+
+  it('starts the timer of a toast that waited only when it shows', () => {
+    const dismiss = vi.fn();
+    const view = render(
+      <>
+        <Held active />
+        <ToastRegion messages={[info(1, 'Saved.')]} dismiss={dismiss} />
+      </>,
+    );
+    act(() => void vi.advanceTimersByTime(TOAST_INFO_MS + 1_000));
+    expect(dismiss).not.toHaveBeenCalled();
+    view.rerender(
+      <>
+        <Held active={false} />
+        <ToastRegion messages={[info(1, 'Saved.')]} dismiss={dismiss} />
+      </>,
+    );
+    act(() => void vi.advanceTimersByTime(TOAST_INFO_MS + 1_000));
+    expect(dismiss).toHaveBeenCalledWith(1);
+  });
+
+  it('two modals hold it until the last one closes', () => {
+    const view = render(
+      <>
+        <Held active />
+        <Held active />
+      </>,
+    );
+    view.rerender(
+      <>
+        <Held active={false} />
+        <Held active />
+      </>,
+    );
+    expect(toastsAreHeld()).toBe(true);
+    view.rerender(
+      <>
+        <Held active={false} />
+        <Held active={false} />
+      </>,
+    );
+    expect(toastsAreHeld()).toBe(false);
+  });
+});
+
+describe('the toast region spacing', () => {
+  it('spaces only the toasts: the sr-only announcers before them add no margin (a 8 px shift of the page, #4060)', () => {
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    const region = document.querySelector('[data-toast-region]') as HTMLElement;
+    expect(region.className).toContain('[&>div:has([data-tone])+div:has([data-tone])]:mt-2');
+    expect(region.className).not.toContain(':not(:empty)');
+  });
 });

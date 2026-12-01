@@ -39,7 +39,7 @@ import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import type { ToastTone } from './components/primitives/Toast';
+import { useHoldToasts, type ToastTone } from './components/primitives/Toast';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -48,7 +48,6 @@ import { useChapterSync } from './hooks/useChapterSync';
 import { BackgroundChecks } from './components/recordingcheck/background/BackgroundChecks';
 import { useDawSession } from './daw/useDawSession';
 import { useDawAwayTracker } from './components/connection/useDawAwayTracker';
-import { dismissDawToasts, useHoldDawToasts } from './components/connection/useDawToast';
 import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
 import type { ChapterSyncPreview } from './api/contracts/chapterSync';
@@ -432,12 +431,9 @@ function AppRoutes() {
   // The engine chip's state: the project's recording engine, REAPER by default.
   const engine = useRecordingEngine();
   const [enginePanelOpen, setEnginePanelOpen] = useState(false);
-  // The DAW's toast would stand over the panel's buttons: it is taken away as the panel opens, and a word said while it is open waits for it to close (#4060).
-  const openEnginePanel = useCallback(() => {
-    dismissDawToasts(overlay);
-    setEnginePanelOpen(true);
-  }, [overlay]);
-  useHoldDawToasts(enginePanelOpen);
+  const openEnginePanel = useCallback(() => setEnginePanelOpen(true), []);
+  // Toasts wait while the engine panel is open: one would stand over its buttons (#4060).
+  useHoldToasts(enginePanelOpen);
   // A link inside the panel ("Open workspace" in Chapter links) moves to another page: the panel closes behind it. The one move
   // that keeps it open is the retired /tracks route's own redirect to Proof, which opened it (RetiredTracksRoute).
   const enginePanelPathRef = useRef(location.pathname);

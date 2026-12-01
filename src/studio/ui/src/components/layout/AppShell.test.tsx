@@ -10,6 +10,7 @@ import type { DawMockSeed } from '../../api/dawMock';
 import { brand } from '../../brand.gen';
 import { KeyHints } from '../primitives/KeyHints';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
+import { toastsAreHeld } from '../primitives/Toast';
 
 afterEach(cleanup);
 
@@ -701,5 +702,17 @@ describe('AppShell page footer', () => {
     expect(RAIL_PAGES).toEqual(shellPages({ hasManuscript: true, dawFileLinked: true }).map((page) => ({ name: page.label, path: page.id })));
     expect(pageNameFor('/editing/chapter-2?x=1')).toBe('Editing');
     expect(pageNameFor('/nowhere')).toBeUndefined();
+  });
+});
+
+describe('AppShell holds the toasts while the navigation drawer is open (#4060)', () => {
+  it('holds every toast while the drawer is open and lets them show when it closes', async () => {
+    renderShell();
+    expect(toastsAreHeld()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    await screen.findByRole('dialog');
+    expect(toastsAreHeld()).toBe(true);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(toastsAreHeld()).toBe(false));
   });
 });

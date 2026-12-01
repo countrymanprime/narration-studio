@@ -363,7 +363,7 @@ export function PickupsPage({
             onGoToProof={(findingId) => goTo(findingId ? `/proof?finding=${encodeURIComponent(findingId)}` : '/proof')}
             onFine={fine}
             where={(pickup) => <PickupWhere pickup={pickup} manuscript={manuscriptApi} />}
-            dawChip={
+            dawDialog={
               <>
                 <DawConnectionChip stillWorks={(name) => `You can read and edit the list. Markers and checks wait until ${name} is running.`} />
                 <SavedProjectChip />

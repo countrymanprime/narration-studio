@@ -9,7 +9,7 @@ import { textDirection } from '../../visibleText';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 export type ToastTone = 'info' | 'error';
@@ -574,6 +574,29 @@ export function useToastsClearOfModal(active: boolean): void {
   }, [active]);
 }
 
+// A modal that leaves no room under it for a toast (the navigation drawer, the engine panel) holds every toast instead (#4060): none is drawn while one is open, and each waiting toast is mounted, and its time
+// starts, when the last closes. A held message is still read out (`data-toast-announce`). This is the same job as `useToastsClearOfModal` (a toast never stands over a modal's controls) for a modal that has no 4.75rem
+// strip to clear into, so it extends the family rather than copying it.
+let heldCount = 0;
+const heldListeners = new Set<() => void>();
+const changeHeld = (by: number) => {
+  heldCount += by;
+  for (const listener of heldListeners) listener();
+};
+/** Whether the toasts are held back by a modal that is open now. */
+export const toastsAreHeld = (): boolean => heldCount > 0;
+export function useHoldToasts(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    changeHeld(1);
+    return () => changeHeld(-1);
+  }, [active]);
+}
+const subscribeHeld = (listener: () => void) => {
+  heldListeners.add(listener);
+  return () => void heldListeners.delete(listener);
+};
+
 /** Brings the focused control of the topmost dialog into view inside the popup's own scrolling areas (the body and any area in it), innermost first. The popup itself is never scrolled: it clips, and the header and action row stay put. */
 function keepFocusInDialog(): void {
   // Only where the rule applies: in a taller window the room does not change with the toast, and a resize must not move a narrator's place in a long dialog.
@@ -718,7 +741,9 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
   // One toast shows, in a slot that never changes size (#4063), and nothing is drawn over a button. They show in the order they were raised, one after another: the first in the queue shows and the rest wait
   // behind it, counted in the toast (`+N`). A waiting toast is not mounted, so its time starts when it shows and every toast is on screen for its whole time; a waiting message is read out at once
   // (`data-toast-announce`). Over a dialog the same one toast shows, a box that fits the 4.75rem every dialog leaves under it (#3605).
-  const shown = queued[0];
+  const held = useSyncExternalStore(subscribeHeld, toastsAreHeld);
+  const shown = held ? undefined : queued[0];
+  const waiting = held ? queued : queued.slice(1);
   const messages = shown ? [shown] : [];
   const announce = (message: ToastMessage) => (
     <span key={`announce-${message.id}`} data-toast-announce className="sr-only">
@@ -744,10 +769,7 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
       className="fixed right-[calc(var(--page-gutter)+var(--toast-clear-right,0px))] bottom-[var(--toast-bottom,var(--page-gutter))] z-[var(--z-toast)] flex max-w-[min(28rem,calc(100vw-2*var(--page-gutter)-var(--toast-clear-right,0px)))] flex-col items-end [&>div:has([data-tone])+div:has([data-tone])]:mt-2 [:root[data-modal-open]_&]:right-[var(--page-gutter)] [:root[data-modal-open]_&]:bottom-[var(--page-gutter)] [@media(max-height:520px)]:bottom-[calc(var(--page-gutter)+min(var(--toast-clear,0px),calc(100dvh-2*var(--page-gutter)-8rem)))]"
     >
       <div role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col items-end gap-2">
-        {queued
-          .slice(1)
-          .filter((message) => message.tone === 'error')
-          .map(announce)}
+        {waiting.filter((message) => message.tone === 'error').map(announce)}
         {messages
           .filter((message) => message.tone === 'error')
           .map((message) => (
@@ -755,10 +777,7 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
           ))}
       </div>
       <div role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col items-end gap-2">
-        {queued
-          .slice(1)
-          .filter((message) => message.tone === 'info')
-          .map(announce)}
+        {waiting.filter((message) => message.tone === 'info').map(announce)}
         {messages
           .filter((message) => message.tone === 'info')
           .map((message) => (

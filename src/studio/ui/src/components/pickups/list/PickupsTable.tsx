@@ -122,7 +122,7 @@ export function PickupsTable({
   onGoToProof,
   onFine,
   where,
-  dawChip,
+  dawDialog,
 }: {
   /** Every pickup the host lists. */
   pickups: readonly PickupItem[];
@@ -160,7 +160,7 @@ export function PickupsTable({
   /** Show where for the selected line: its paragraph and the ones around it (research note A4). */
   where?: (pickup: PickupItem) => ReactNode;
   /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
-  dawChip?: ReactNode;
+  dawDialog?: ReactNode;
 }) {
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
@@ -322,7 +322,7 @@ export function PickupsTable({
         </div>
         {/* One group at the right edge: in a narrow card it wraps under the title as a whole, at the right, not under the title's start (XPK-8). */}
         <div className="ml-auto flex items-center gap-2">
-          {dawChip}
+          {dawDialog}
           {/* The one Check recordings (#2833), an icon button here for want of room; its DAW gate is shared. */}
           <CheckRecordingsButton variant="icon" chapterIds={chaptersToCheck} />
           {read.kind === 'ready' ? (

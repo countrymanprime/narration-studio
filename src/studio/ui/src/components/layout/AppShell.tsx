@@ -9,8 +9,7 @@ import { NavDrawer } from '../primitives/NavDrawer';
 import { IconButton } from '../primitives/IconButton';
 import { KeyChord } from '../primitives/KeyCap';
 import { PageFooterProvider } from '../primitives/KeyHints';
-import { useOverlay } from '../../overlay/OverlayProvider';
-import { dismissDawToasts, useHoldDawToasts } from '../connection/useDawToast';
+import { useHoldToasts } from '../primitives/Toast';
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
 import { navAvailability, type NavFacts } from '../../navigation/navAvailability';
@@ -161,10 +160,9 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // A word the DAW's toast has to say while the drawer is open waits for it to close: it would stand over the drawer's lowest items (#4060).
-  useHoldDawToasts(drawerOpen);
+  // Toasts wait while the drawer is open: one would stand over its lowest items (#4060).
+  useHoldToasts(drawerOpen);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
-  const overlay = useOverlay();
   const go = (next: string) => {
     viaDrawer.current = drawerOpen;
     setDrawerOpen(false);
@@ -313,11 +311,7 @@ export function AppShell({
               label="Open navigation"
               size="sm"
               aria-expanded={drawerOpen}
-              onClick={() => {
-                // The DAW's toast can stand over the drawer's lowest items at this width; the header's engine chip still says the state (#4060).
-                dismissDawToasts(overlay);
-                setDrawerOpen(true);
-              }}
+              onClick={() => setDrawerOpen(true)}
               className={`${BAR_FIELD} flex-none min-[860px]:hidden`}
             >
               <FontAwesomeIcon icon={faBars} />

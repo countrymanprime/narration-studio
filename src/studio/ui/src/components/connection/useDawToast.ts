@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
-import { capitalised } from '../../studio/dawNames';
-import { isolatedIfRtl } from '../../visibleText';
-import { TOAST_ACTION_MS } from '../primitives/Toast';
+import { connectSentence } from '../../studio/dawNames';
+import { TOAST_ACTION_MS, toastsAreHeld } from '../primitives/Toast';
 
 /**
  * The DAW's connection state is ONE toast on one topic (#4060): the connecting word, "REAPER is not connected." and "REAPER is connected." each replace the one before at once, in the same
@@ -14,15 +13,21 @@ const DAW_TOPIC = 'daw-connection';
 /** A change of the state is said only when it holds this long, so a DAW that blips or flaps says nothing for the blips. A page arriving says what it finds at once. */
 const SETTLE_MS = 1_000;
 
-// What the narrator was told in the current stretch of the DAW being off: the sentence standing now, whether it was the final one ("not connected", as against "connecting"), and when. All of
-// it is forgotten when the DAW answers. Module-wide, because a page that says the state comes and goes while the stretch goes on; `resetDawToast` is the one reset (test-setup.ts).
+/** A page that said the state went a moment ago still counts as the one the narrator is on: the Booth's notice leaves in the same update that brings the answer. */
+const RECENT_PAGE_MS = 1_500;
+
+// What the narrator was told in the current stretch of the DAW being off: the sentence said (put in the queue) now, whether it was the final one ("not connected", as against "connecting"), and when. All of it
+// is forgotten when the DAW answers. Module-wide, because a page that says the state comes and goes while the stretch goes on; `resetDawToast` is the one reset (test-setup.ts).
 let saidOff: string | null = null;
 let saidFinal = false;
 let saidAt = 0;
+/** "<DAW> is connected." is on the screen or waiting: it goes the moment the DAW drops again. */
+let connectedStanding = false;
 let pending: ReturnType<typeof setTimeout> | null = null;
-/** What is held back while a modal that a toast would stand over is open (the navigation drawer, the engine panel): said when the last one closes, if it is still true. */
-let held: (() => void) | null = null;
-let holds = 0;
+/** The word waiting out the settle time is "connected" (not a word about the DAW being off): the last page leaving does not drop it. */
+let pendingConnected = false;
+let stripTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPageAt = 0;
 /** The pages that say the DAW's state right now (a page and its dialog), the latest on top: the toast's button opens the dialog of the page that is up, not of the one that raised it. */
 const owners: { open: () => void }[] = [];
 
@@ -31,21 +36,20 @@ export function resetDawToast(): void {
   saidOff = null;
   saidFinal = false;
   saidAt = 0;
+  connectedStanding = false;
+  lastPageAt = 0;
   if (pending) clearTimeout(pending);
   pending = null;
-  held = null;
-  holds = 0;
+  pendingConnected = false;
+  if (stripTimer) clearTimeout(stripTimer);
+  stripTimer = null;
   owners.length = 0;
 }
 
 function cancelPending(): void {
   if (pending) clearTimeout(pending);
   pending = null;
-}
-
-function deliver(run: () => void): void {
-  if (holds > 0) held = run;
-  else run();
+  pendingConnected = false;
 }
 
 /** Says `run` once the state has held for the settle time; a later state replaces it, so only the one that holds is said. */
@@ -53,50 +57,34 @@ function settle(run: () => void): void {
   cancelPending();
   pending = setTimeout(() => {
     pending = null;
-    deliver(run);
+    pendingConnected = false;
+    run();
   }, SETTLE_MS);
 }
 
-/** Keeps the DAW's toast from being drawn while `active` (a modal is open that it would stand over); what was held is said when the last one closes, if the state still stands. */
-export function useHoldDawToasts(active: boolean): void {
-  useEffect(() => {
-    if (!active) return;
-    holds += 1;
-    return () => {
-      holds -= 1;
-      if (holds === 0 && held) {
-        const run = held;
-        held = null;
-        run();
-      }
-    };
-  }, [active]);
-}
-
-/** Takes the DAW's toast off the screen and forgets that it was said (the navigation drawer or the engine panel opening: the header chip still shows the state). */
-export function dismissDawToasts(overlay: Pick<OverlayService, 'dismissTopic'>): void {
-  overlay.dismissTopic(DAW_TOPIC);
-  held = null;
-}
-
 /**
- * The DAW answers, positively (called by the app's one `useDawAwayTracker`, wherever the narrator is). The toast about it being off goes at once. An unsaid loss is never said (a blip). "<name> is connected." is said,
- * once the answer has held, only when the narrator was told about the loss and a page that says the state is mounted: on Script or Settings the header chip shows it. Returns whether no such page was mounted,
- * so the dialog that opened by itself for the earlier loss may open again for the next.
+ * The DAW answers, positively (called by the app's one `useDawAwayTracker`, wherever the narrator is). The toast about it being off goes at once, and so does everything that was said or waiting to be said about
+ * it: an unsaid loss is never said (a blip), a word that waited while a modal held the toasts is dropped (`dismissTopic` takes it out of the queue), and the next drop is said as a new one. "<name> is connected."
+ * is said, once the answer has held, only when the narrator was told about the loss (a word held behind a modal was not told) and a page that says the state is up or just left (the Booth's notice leaves in the same update
+ * that brings the answer); on Script or Settings the header chip shows it. Returns whether no such page is mounted, so the dialog that opened by itself for the earlier loss may open again for the next.
  */
 export function noteAnswered(overlay: OverlayService, name: string): boolean {
   const away = owners.length === 0;
-  const lossSaid = saidOff !== null;
+  const present = !away || Date.now() - lastPageAt < RECENT_PAGE_MS;
+  const lossSaid = saidOff !== null && !toastsAreHeld();
   cancelPending();
   overlay.dismissTopic(DAW_TOPIC);
+  connectedStanding = false;
   saidOff = null;
   saidFinal = false;
-  if (lossSaid && !away) {
+  saidAt = 0;
+  if (lossSaid && present) {
     settle(() => {
-      if (owners.length === 0) return;
       saidAt = Date.now();
-      overlay.toast(`${isolatedIfRtl(capitalised(name))} is connected.`, { topic: DAW_TOPIC, yields: true });
+      connectedStanding = true;
+      overlay.toast(connectSentence(name, 'connected'), { topic: DAW_TOPIC, yields: true });
     });
+    pendingConnected = true;
   }
   return away;
 }
@@ -110,26 +98,32 @@ function openDawDetails(): void {
  * The DAW's connection state as a toast (#4060): `off` is the sentence for a DAW that is not answering (the connecting one from `useDawConnecting`, or `connectSentence`; `final` is true for the latter), `null`
  * is one that answers (said by `useDawAwayTracker`, which is always mounted). A change seen while the page is mounted is said once it has held for the settle time; a page arriving says what it finds
  * at once, unless the same sentence is still on screen and less than `TOAST_ACTION_MS` old, so a narrator on a limited page always knows why. Once "not connected" has been said, the connecting word does not
- * step it back (a project switch is not a DAW event). The toast carries the one button that opens the dialog with the reasons, and no button while that dialog is up (closing it says the toast again, with
- * the button); it loses the button when no page with a dialog is mounted, and a word waiting to be said is dropped with the last page. It is a standing notice (`yields`). Nothing is drawn in a page or its header.
+ * step it back (a project switch is not a DAW event), and the word for "connected" goes the instant the DAW drops again. The toast carries the one button that opens the dialog with the reasons, and no button
+ * while that dialog is up (closing it says the toast again, with the button); it loses the button when no page with a dialog is mounted, and a word waiting to be said is dropped with the last page. It is a standing
+ * notice (`yields`), and the toasts are held while the navigation drawer or the engine panel is open (`useHoldToasts`), a word raised meanwhile waiting in the queue. Nothing is drawn in a page or its header.
  */
 export function useDawToast(off: string | null, final: boolean, details: () => void, dialogOpen = false): void {
   const overlay = useOverlay();
   const owner = useRef({ open: details });
-  owner.current.open = details;
   const dialog = useRef(dialogOpen);
-  dialog.current = dialogOpen;
+  useLayoutEffect(() => {
+    owner.current.open = details;
+    dialog.current = dialogOpen;
+  });
   useEffect(() => {
     const mine = owner.current;
     owners.push(mine);
     return () => {
       const at = owners.indexOf(mine);
       if (at >= 0) owners.splice(at, 1);
+      lastPageAt = Date.now();
       // The last page that has a dialog is gone (a page that replaces this one mounts in the same commit, before the check): a word still waiting is dropped, and the toast on screen
       // is said again without its button, which would open nothing.
-      setTimeout(() => {
+      if (stripTimer) clearTimeout(stripTimer);
+      stripTimer = setTimeout(() => {
+        stripTimer = null;
         if (owners.length > 0) return;
-        cancelPending();
+        if (!pendingConnected) cancelPending();
         const standing = overlay.getSnapshot().toasts.find((toast) => toast.topic === DAW_TOPIC && toast.action);
         if (standing) overlay.toast(standing.text, { topic: DAW_TOPIC, yields: true });
       }, 0);
@@ -147,6 +141,7 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
       saidOff = off;
       saidFinal = saidFinal || final;
       saidAt = Date.now();
+      connectedStanding = false;
       overlay.toast(off, {
         topic: DAW_TOPIC,
         yields: true,
@@ -159,9 +154,14 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
       const fresh = saidOff === off && Date.now() - saidAt < TOAST_ACTION_MS && standing !== undefined;
       if (!fresh) {
         cancelPending();
-        deliver(say);
+        say();
       } else if (standing && !standing.action && !dialog.current) say();
       return;
+    }
+    // The DAW dropped again: "connected" must not stand while it is off, so it goes now; the new word still has to hold.
+    if (connectedStanding) {
+      overlay.dismissTopic(DAW_TOPIC);
+      connectedStanding = false;
     }
     if (off === saidOff || (!final && saidFinal)) return;
     settle(say);
@@ -172,15 +172,12 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
     const closed = wasOpen.current && !dialogOpen;
     wasOpen.current = dialogOpen;
     if (off === null) return;
-    // Said like any other word: held while a modal it would stand over is open.
     if (dialogOpen && offered.current) {
       offered.current = false;
-      deliver(() => overlay.toast(off, { topic: DAW_TOPIC, yields: true }));
+      overlay.toast(off, { topic: DAW_TOPIC, yields: true });
     } else if (closed) {
       offered.current = true;
-      deliver(() =>
-        overlay.toast(off, { topic: DAW_TOPIC, yields: true, action: { label: 'Show details', onAction: openDawDetails }, durationMs: TOAST_ACTION_MS }),
-      );
+      overlay.toast(off, { topic: DAW_TOPIC, yields: true, action: { label: 'Show details', onAction: openDawDetails }, durationMs: TOAST_ACTION_MS });
     }
   }, [dialogOpen, off, overlay]);
 }

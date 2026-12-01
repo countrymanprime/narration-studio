@@ -28,6 +28,7 @@ import type { MeasureJob } from './types';
 import { brand } from './brand.gen';
 import { claimAttachRefusal } from './components/connection/attachRefusal';
 import { outwaitEcho } from './components/primitives/outwaitEcho';
+import { toastsAreHeld } from './components/primitives/Toast';
 import { chaptersOf } from './api/chaptersOf';
 
 // BrowserRouter reads/writes the real window.location via history.pushState,
@@ -843,6 +844,17 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(within(panel).queryByRole('table', { name: 'Tracks' })).toBeNull();
     expect(within(panel).queryByRole('table', { name: 'Chapter links' })).toBeNull();
     expect(window.location.pathname).toBe('/');
+  });
+
+  it('holds every toast while the engine panel is open, and lets them show when it closes (#4060)', async () => {
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    expect(toastsAreHeld()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /^REAPER: / }));
+    await screen.findByRole('dialog', { name: 'Audio engine' });
+    expect(toastsAreHeld()).toBe(true);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(toastsAreHeld()).toBe(false));
   });
 
   it('redirects /tracks to Proof, keeping its query and hash, and opens the engine panel over it', async () => {

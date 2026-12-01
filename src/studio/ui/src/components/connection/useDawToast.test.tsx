@@ -8,7 +8,8 @@ import { DawSessionContext } from '../../daw/useDawSession';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { useDawToast, useHoldDawToasts } from './useDawToast';
+import { useHoldToasts } from '../primitives/Toast';
+import { noteAnswered, useDawToast } from './useDawToast';
 
 afterEach(() => {
   cleanup();
@@ -19,7 +20,7 @@ const CONNECTING = 'Connecting to REAPER…';
 const OFF = 'REAPER is not connected.';
 
 function Probe({ off, final, hold = false }: { off: string | null; final: boolean; hold?: boolean }) {
-  useHoldDawToasts(hold);
+  useHoldToasts(hold);
   useDawToast(off, final, () => undefined);
   return null;
 }
@@ -63,14 +64,56 @@ describe('the DAW toast (#4060)', () => {
     expect(texts()).toEqual([]);
   });
 
-  it('holds what it has to say while a modal it would stand over is open, and says it when the last one closes if it is still true', async () => {
-    const { texts, view, wait } = setup();
+  it('a word held while a modal is open is dropped when the DAW answers before it closes', async () => {
+    const { service, texts, view, wait } = setup();
     const page = render(view({ off: null, final: false, hold: true }));
     page.rerender(view({ off: OFF, final: true, hold: true }));
     await wait(3_000);
+    expect(texts()).toEqual([OFF]);
+    act(() => {
+      noteAnswered(service, 'REAPER');
+    });
+    page.rerender(view({ off: null, final: false, hold: true }));
+    await wait(3_000);
     expect(texts()).toEqual([]);
+    page.rerender(view({ off: null, final: false, hold: false }));
+    await wait(3_000);
+    expect(texts()).toEqual([]);
+  });
+
+  it('after a held word was dropped by an answer, the next drop is said once it holds', async () => {
+    const { service, texts, view, wait } = setup();
+    const page = render(view({ off: null, final: false, hold: true }));
+    page.rerender(view({ off: OFF, final: true, hold: true }));
+    await wait(3_000);
+    act(() => {
+      noteAnswered(service, 'REAPER');
+    });
+    page.rerender(view({ off: null, final: false, hold: false }));
+    await wait(100);
     page.rerender(view({ off: OFF, final: true, hold: false }));
+    await wait(500);
+    expect(texts()).toEqual([]);
+    await wait(700);
+    expect(texts()).toEqual([OFF]);
+  });
+
+  it('removes "connected" the instant the DAW drops again, and the new word still settles for a second', async () => {
+    const { service, texts, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: OFF, final: true }));
+    await wait(1_200);
+    expect(texts()).toEqual([OFF]);
+    act(() => {
+      noteAnswered(service, 'REAPER');
+    });
+    page.rerender(view({ off: null, final: false }));
+    await wait(1_200);
+    expect(texts()).toEqual(['REAPER is connected.']);
+    page.rerender(view({ off: OFF, final: true }));
     await wait(10);
+    expect(texts()).toEqual([]);
+    await wait(1_200);
     expect(texts()).toEqual([OFF]);
   });
 });

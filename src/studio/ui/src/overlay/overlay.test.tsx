@@ -783,6 +783,49 @@ describe('a standing notice yields its place (#4060)', () => {
     expect(texts()).toEqual(['Connecting to REAPER…', 'The unsolo failed.']);
   });
 
+  it('a standing notice waits 5 s behind the toast at the head now, not from when it was first queued', () => {
+    vi.useFakeTimers();
+    service.toast('First error.', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    vi.advanceTimersByTime(4_000);
+    service.dismissToast(service.getSnapshot().toasts[0]!.id);
+    service.toast('Second error.', { tone: 'error' });
+    expect(texts()).toEqual(['Second error.', 'Connecting to REAPER…']);
+    vi.advanceTimersByTime(4_000);
+    expect(texts()).toEqual(['Second error.', 'Connecting to REAPER…']);
+    vi.advanceTimersByTime(1_200);
+    expect(texts()).toEqual(['Connecting to REAPER…', 'Second error.']);
+  });
+
+  it('a second long toast that reaches the head while a standing notice waits gives up the slot after 5 s', () => {
+    vi.useFakeTimers();
+    service.toast('First error.', { tone: 'error' });
+    service.toast('Second error.', { tone: 'error', topic: 'second' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    expect(texts()).toEqual(['First error.', 'Second error.', 'Connecting to REAPER…']);
+    vi.advanceTimersByTime(5_100);
+    expect(texts()).toEqual(['Second error.', 'Connecting to REAPER…', 'First error.']);
+    vi.advanceTimersByTime(5_100);
+    expect(texts()).toEqual(['Connecting to REAPER…', 'First error.', 'Second error.']);
+  });
+
+  it('the cap never evicts a standing notice', () => {
+    service.toast('Error one', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    for (let n = 0; n < 8; n += 1) service.toast(`Plain ${n}`, { topic: `t${n}` });
+    expect(texts()).toContain('Connecting to REAPER…');
+    expect(texts().length).toBeLessThanOrEqual(4);
+  });
+
+  it('dispose stops the waiting timer', () => {
+    vi.useFakeTimers();
+    service.toast('An error.', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw', yields: true });
+    service.dispose();
+    vi.advanceTimersByTime(6_000);
+    expect(texts()).toEqual(['An error.', 'Connecting to REAPER…']);
+  });
+
   it('a toast action runs when pressed whatever raised it, even after the component that raised it is gone', () => {
     const open = vi.fn();
     function Raiser() {

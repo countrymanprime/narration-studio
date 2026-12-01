@@ -263,6 +263,11 @@ test.describe('the Booth frame keeps its place when the DAW drops and a toast jo
       await page.waitForTimeout(1_000);
       const record = page.locator('#brec');
       const before = await record.boundingBox();
+      // The reading column (the page's own main and the first words in it), not only the Record bar: a toast slot that grew would push the text.
+      const column = page.locator('main').first();
+      const firstLine = page.locator('main :is(h1, h2, p)').first();
+      const columnBefore = await column.boundingBox();
+      const lineBefore = await firstLine.boundingBox();
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
       // The drop raises the Booth's own error (the unsolo) and the DAW's state behind it: the strip the shell keeps for toasts holds both without growing.
       await expect(toastText(page, 'Connecting to REAPER').or(page.locator('[data-toast-region] [data-toast-text]').first())).toBeVisible({ timeout: 15_000 });
@@ -270,6 +275,8 @@ test.describe('the Booth frame keeps its place when the DAW drops and a toast jo
       await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 9_000 });
       const after = await record.boundingBox();
       expect(after?.y, 'Record keeps its place while toasts queue').toBe(before?.y);
+      expect(await column.boundingBox(), 'the reading column keeps its box').toEqual(columnBefore);
+      expect(await firstLine.boundingBox(), 'the first line of the reading column keeps its place').toEqual(lineBefore);
     });
   }
 });
@@ -340,3 +347,30 @@ test.describe('the DAW toast never stands over the open navigation drawer or eng
     await expect(toastText(page, 'REAPER is not connected.')).toBeVisible({ timeout: 5_000 });
   });
 });
+
+/**
+ * Settings when the DAW DROPS (measured 2026-12-01, not fixed in this change): the REAPER radio's in-flow "REAPER is not answering…" line appears under it and the
+ * recording card grows with Start REAPER, so the rows below move. Expected failure; the change that reserves that room takes the entry out.
+ */
+const KNOWN_SETTINGS_DROP: Record<string, string> = {
+  '1440': '26 px',
+  '1100': '50 px',
+  '390': '50 px',
+  minimum: '74 px at 960x640',
+};
+for (const size of WINDOWS.filter((w) => w.name !== 'short')) {
+  test(`a DAW that drops moves nothing on Settings at ${size.name}`, async ({ page }) => {
+    test.fail(
+      true,
+      `#4060, known: the in-flow "REAPER is not answering…" line and the Start REAPER card move the rows below by ${KNOWN_SETTINGS_DROP[size.name]}`,
+    );
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/settings');
+    await settlePage(page);
+    await page.waitForTimeout(1_500);
+    await startWatch(page);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+    await page.waitForTimeout(4_000);
+    expectStill(await stopWatch(page));
+  });
+}

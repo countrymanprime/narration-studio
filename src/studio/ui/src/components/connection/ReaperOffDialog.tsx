@@ -150,7 +150,7 @@ export function ReaperOffDialog({
   return (
     <ResolveShell
       // While the host is starting the DAW the dialog says so and does not tell the narrator to open it: that is what the app is doing (#3668).
-      title={starting ? startingTitle(name) : connectSentence(name).replace(/\.$/, '')}
+      title={starting ? startingTitle(name) : connectSentence(name, 'title')}
       description={starting ? (detail ?? sentence) : sentence}
       onClose={onClose}
       // What opened it is often a toast, gone by the time it closes: focus goes to the header's engine chip, the one place that always says the DAW's state.
