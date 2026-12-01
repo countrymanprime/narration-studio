@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { slowClockSource } from '../../../scripts/slow-clock.mjs';
 
-/** The Booth ignores a Stop within START_GUARD_MS of a start (useRecordControl.ts); a test that stops a take it just started waits this out first. */
+/** The Booth ignores a Stop within START_GUARD_MS of a start, and a Record press within STOP_GUARD_MS of a stop (useRecordControl.ts, #3633); a test that stops a take it just started, or starts one right after a stop, waits this out first. */
 const START_GUARD_PAUSE_MS = 1100;
 
 /**
@@ -19,9 +19,6 @@ export const pastStartGuard = (page: Page): Promise<void> =>
       }),
     START_GUARD_PAUSE_MS,
   );
-
-/** A Record press within STOP_GUARD_MS of a Stop is its echo and starts nothing (#3633): a test that starts again after a stop waits it out, on the same page clock. */
-export const pastStopGuard = pastStartGuard;
 
 /**
  * Runs the page's clock at `rate` of real time, as if the steps before a Stop had gone faster than they do here: a CI runner is quicker than a laptop, and a test that

@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
-import { pastStopGuard } from './helpers/startGuard';
+import { pastStartGuard } from './helpers/startGuard';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(120_000);
@@ -410,7 +410,7 @@ test('a roll that answers while a newer take records does not stop that take', a
   await expect(page.getByText(/did not answer the roll\./).first()).toBeVisible({ timeout: 12_000 });
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible({ timeout: 8000 });
-  await pastStopGuard(page);
+  await pastStartGuard(page);
   await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible({ timeout: 8000 });
   await expect(page.getByText(/a take may have been cut/).first()).toBeVisible({ timeout: 10_000 });
