@@ -156,6 +156,50 @@ def solo_under_a_play(env: Env) -> str:
     )
 
 
+@scenario(
+    "follow_position",
+    "solo_chapter,solo_restore,record_start,record_stop",
+    "#3670: the chapter is soloed while a take runs (applied at once, it used to wait for the stop), a restore sent during the take waits, and the first tick after the "
+    "stop takes the solo off whether or not the restore arrives",
+    needs_audio=True,
+)
+def solo_during_a_take(env: Env) -> str:
+    chapter1, _ = arrange(env)
+    narrator = narrator_state(env)
+    voice = env.lua(GUID, "Chapter 1 Narrator")
+    env.lua(
+        """
+        for i = 0, reaper.CountTracks(0) - 1 do
+          local t = reaper.GetTrack(0, i)
+          local _, name = reaper.GetSetMediaTrackInfo_String(t, 'P_NAME', '', false)
+          reaper.SetMediaTrackInfo_Value(t, 'I_RECARM', name == 'Chapter 1 Narrator' and 1 or 0)
+        end
+        reaper.SetEditCurPos(20, false, false)
+        return true
+        """
+    )
+    env.ok("record_start", voice, until="RECORD_STARTED")
+    env.wait_for(lambda: play_state(env) & 4 == 4, what="REAPER to record")
+    during = env.ok("solo_chapter", chapter1, until="CHAPTER_SOLOED")
+    assert during[3:] == ["1", "0"], f"a solo sent during a take is applied at once: {during}"
+    soloed = narrator_state(env)
+    assert soloed != narrator and soloed["Chapter 1"][1] == 2, f"the chapter folder is soloed in place during the take: {soloed['Chapter 1']}"
+    env.ok("record_stop", until="RECORD_STOPPED")
+    env.wait_for(lambda: narrator_state(env) == narrator, timeout=8, what="the narrator's state to be back after the stop, with no restore sent")
+    # A second take: this time a restore sent during it waits, touches nothing, and the stop puts everything back.
+    env.lua("reaper.SetEditCurPos(40, false, false) return true")
+    env.ok("record_start", voice, until="RECORD_STARTED")
+    env.wait_for(lambda: play_state(env) & 4 == 4, what="REAPER to record again")
+    env.ok("solo_chapter", chapter1, until="CHAPTER_SOLOED")
+    waiting = env.ok("solo_restore", until="SOLO_RESTORED")
+    assert waiting[2:] == ["0", "0", "1"], f"a restore sent during the take waits: {waiting}"
+    assert narrator_state(env) != narrator, "the waiting restore touched nothing during the take"
+    env.ok("record_stop", until="RECORD_STOPPED")
+    env.wait_for(lambda: narrator_state(env) == narrator, timeout=8, what="the narrator's state to be back after the second stop")
+    write(env, "solo_during_a_take", {"narrator": narrator, "soloed": soloed, "waiting": waiting, "during": during})
+    return f"during the take: answer {during[2:]}, Chapter 1 solo {soloed['Chapter 1'][1]}; after the stop the narrator's state was back with no restore sent; in a second take a restore waited {waiting[2:]} and the stop put everything back"
+
+
 SOLOED_IN_FILE = re.compile(r"^\s*MUTESOLO\s+\S+\s+2\b", re.MULTILINE)
 
 
