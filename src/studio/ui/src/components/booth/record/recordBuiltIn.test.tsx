@@ -12,8 +12,8 @@ import type { NarrationApi } from '../../../types';
 import { apiWithTracks, dawClientFor } from './fixtures';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor } from './recordSetupModel';
-import { POLL_MS, START_GUARD_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
-import { START_GUARD_SENTENCE, stoppedInDaw } from '../toastSentences';
+import { POLL_MS, START_GUARD_MS, STOP_GUARD_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
+import { START_GUARD_SENTENCE, STOP_GUARD_SENTENCE, stoppedInDaw } from '../toastSentences';
 
 // The Booth records with the app's own recorder through the DAW port. These drive the control over a port whose answers the test
 // controls, one cell of the state matrix at a time (definition-of-done, rule 3). The host's side is bindings_booth_record_test.go.
@@ -126,6 +126,61 @@ describe('Record with the built-in recorder', () => {
     expect(recordStop).not.toHaveBeenCalled();
     expect(result.current.recording).toBe(true);
     expect(notify).toHaveBeenCalledWith(START_GUARD_SENTENCE);
+  });
+
+  // #3633: Stop and Record are one button, so the second click of a double click on Stop lands on Record. A stopped take must never restart that way.
+  it('a press right after a Stop is not a Record: a double click on Stop stops once and starts nothing (#3633)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result, notify } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    expect(result.current.recording).toBe(false);
+    await act(() => result.current.toggle());
+    await act(() => result.current.toggle());
+    expect(recordStop).toHaveBeenCalledTimes(1);
+    expect(recordStart).toHaveBeenCalledTimes(1);
+    expect(result.current.recording).toBe(false);
+    expect(notify).toHaveBeenCalledWith(STOP_GUARD_SENTENCE);
+  });
+
+  it('Record works again once the stop guard has passed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    expect(recordStart).toHaveBeenCalledTimes(2);
+    expect(result.current.recording).toBe(true);
+  });
+
+  it('a Stop the host refused leaves no stop guard: Record is not held back by a stop that did not happen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: false, changed: false, message: 'The DAW did not stop recording.', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    expect(recordStop).toHaveBeenCalledTimes(1);
+    expect(recordStart).toHaveBeenCalledTimes(1);
   });
 
   it('a Stop after the start guard has passed stops the take', async () => {

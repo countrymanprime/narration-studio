@@ -6,7 +6,7 @@ import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/
 import { usePort } from '../../../ports/usePort';
 import type { DawClient, DawRecordStart } from '../../../ports/daw';
 import { noAnswerSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
-import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
+import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, STOP_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
@@ -30,6 +30,8 @@ export const READY_FOLLOWING_POLL_MS = 60_000;
 
 /** How long after a take starts that a press is not taken for Stop: a double click or a key repeat must not start and end a take at once. */
 export const START_GUARD_MS = 1000;
+/** How long after a take stops that a press is not taken for Record: a double click on Stop lands its second click on the Record button that takes Stop's place (#3633). */
+export const STOP_GUARD_MS = 1000;
 /** Why a change that waits for the take to end is off while one runs: a take the DAW started is stopped there, not here. The one place this sentence is written for the Booth. */
 export const notWhileRecording = (daw: DawKind | undefined, followedInDaw: boolean) =>
   followedInDaw ? heldInDawSentence(daw, 'stop it') : NOT_WHILE_RECORDING;
@@ -192,6 +194,8 @@ const watchClaim = (daw: DawClient): void => {
 };
 // When the last take started (ms since the epoch): a stop pressed inside START_GUARD_MS of it is ignored.
 let lastStartAt = 0;
+// When the last take was stopped by a press (ms since the epoch): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
+let lastStopAt = 0;
 // The host's take is one: a start answered late by an abandoned press (a Booth left, a chapter changed, a press given up on) must stop only a take
 // that press began. `startsSent` numbers each start asked of the DAW; `runningStart` is the newest start that answered and runs. A late answer of an
 // older start finds a newer one running and stops nothing (the DAW would have refused the older one), so it never ends the take that Booth began (#3320).
@@ -208,10 +212,12 @@ export const forgetAppTake = (): void => {
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
   lastStartAt = 0;
+  lastStopAt = 0;
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
   lastStartAt = 0;
+  lastStopAt = 0;
 };
 
 export function useRecordControl({
@@ -880,6 +886,11 @@ export function useRecordControl({
         notify(START_GUARD_SENTENCE);
         return false;
       }
+      // The mirror of the guard above (#3633): Stop and Record are one button, so the second click of a double click on Stop lands on Record and would start a new take.
+      if (!recordingRef.current && !how?.automatic && Date.now() - lastStopAt < STOP_GUARD_MS) {
+        notify(STOP_GUARD_SENTENCE);
+        return false;
+      }
       busy.current = true;
       const starting = !recordingRef.current;
       // A take the DAW began since the press was made (followed, not yet read, or on another lane): a start would fight it. Asked after each wait.
@@ -967,6 +978,7 @@ export function useRecordControl({
           setRefused(null);
           if (!starting) {
             stopAccepted.current = true;
+            lastStopAt = Date.now();
             dropClaim();
           }
           if (starting) {
