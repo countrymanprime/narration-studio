@@ -104,7 +104,7 @@ the view without moving your place.
 
 Clicking a Story Bible name, a marked word or a note shows it in the side panel's **Reference**, read-only: the entry, or the
 mark with its note and its replies. A click on another word or on empty space clears it. The side panel also has the suspected
-lines of this take, **Last punch**, **In this chapter** (the characters the chapter names or gives lines to, in the order they first appear, with their voice notes and their
+lines of this take, **Last punch**, **In this chapter** (the characters the chapter names or gives lines to, the one with the most lines first, with their voice notes and their
 [voice samples](#voice-samples)), **Coming up** (the next names with a pronunciation) and **This session** (how long you have recorded and
 how many punches). The tinted names in the text, **In this chapter** and **Coming up** find a name by one rule: a whole word that is a Story Bible
 entry's name or alias, spelt as the entry spells it (the speaking types, such as Character, and entries still in Needs Review or Draft are the people in **In this chapter**; **Coming up** looks only at the next phrases). In a [pickup session](#a-pickup-session) the pickup lines come first. Where the panel is a drawer, the text
@@ -493,7 +493,7 @@ A voice sample is a stretch of your own recording that you marked in [Editing](e
 sounded; the [Story Bible](story-bible.md#voice-samples) lists them. The Booth lets you hear one without leaving the text, so you can sound the same
 in chapter 19 as in chapter 3.
 
-- **Speaker picker.** Press a speaker chip. The characters who speak in this chapter are listed first under **In this chapter**, then
+- **Speaker picker.** Press a speaker chip. The characters the chapter names or gives lines to are listed first under **In this chapter**, then
   **Everyone else**. A character with samples shows how many, and a play button at the right of the row plays its primary sample (the starred one in the
   Story Bible); a character with none says "no sample". The picker has the arrow keys now: **Up** and **Down** move the highlighted row and
   **Enter** chooses it. **Ctrl+Enter** plays the highlighted character's primary sample without choosing it, and **Esc** stops it.

@@ -30,7 +30,6 @@ Storybook title: `Primitives/TextField`. Source: `src/components/primitives/Text
 - `src/components/script/bookmarks/ui/BookmarkEditor.tsx`
 - `src/components/script/page/rail/words/WordCard.tsx`
 - `src/components/script/page/tools/select/MarksDialog.tsx`
-- `src/components/script/page/tools/speaker/SpeakerPicker.tsx`
 - `src/components/settings/DeliveryProfileEditor.tsx`
 - `src/components/settings/ScopedSetting.tsx`
 - `src/components/settings/page/StoryBibleTypesPanel.tsx`

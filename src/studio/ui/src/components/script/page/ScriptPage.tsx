@@ -84,8 +84,9 @@ import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
 import { SelectionTool } from './tools/select/SelectionTool';
-import { SpeakerPicker } from './tools/speaker/SpeakerPicker';
-import { speakerChoices, speakersInChapter } from './tools/speaker/speakerChoices';
+import { SpeakerPickList } from '../../booth/reading/SpeakerPickList';
+import { suggestionReasonLine } from '../../manuscript/dialogueCues.selectors';
+import { scriptSpeakers } from './tools/speaker/scriptSpeakers';
 import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
@@ -544,8 +545,7 @@ function ScriptWorkspace({
     if (!phrase) return null;
     return {
       phrase,
-      inChapter: speakersInChapter(entries.entries, entries.types, speakers.value ?? [], paragraphs.paragraphsOf(cue.chapterId) ?? [], cue.chapterId),
-      everyone: speakerChoices(entries.entries, entries.types),
+      ...scriptSpeakers(entries.entries, entries.types, speakers.value ?? [], paragraphs.paragraphsOf(cue.chapterId) ?? [], cue.chapterId),
     };
   }, [picking, speakers, entries.entries, entries.types, paragraphs]);
 
@@ -686,15 +686,19 @@ function ScriptWorkspace({
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}
       {picking && picker && (
         <SpeakerLayer anchor={picking.anchor} onClose={() => setPicking(null)}>
-          <SpeakerPicker
-            phrase={picker.phrase}
+          <SpeakerPickList
+            id="script-speakers"
+            speakers={picker.names}
+            speaker={picker.phrase.speaker?.canonical_name ?? ''}
+            confirmed={picker.phrase.state === 'confirmed'}
+            unknown={!picker.phrase.speaker}
             inChapter={picker.inChapter}
-            everyone={picker.everyone}
-            onChoose={(entryId) => {
-              void commands.confirmSpeaker(picking.cueId, entryId);
+            reason={picker.phrase.reason?.trim() ? suggestionReasonLine(picker.phrase.reason.trim()) : undefined}
+            onPick={(name) => {
+              const entryId = name === picker.phrase.speaker?.canonical_name ? picker.phrase.speaker.id : picker.entryOf.get(name);
+              if (entryId) void commands.confirmSpeaker(picking.cueId, entryId);
               setPicking(null);
             }}
-            onClose={() => setPicking(null)}
           />
         </SpeakerLayer>
       )}

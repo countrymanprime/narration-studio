@@ -28,7 +28,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/booth/frame/BoothTop.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
 - `src/components/booth/pickups/PickupSession.tsx`
-- `src/components/booth/reading/SpeakerChip.tsx`
+- `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/side/BoothSidePanel.tsx`
 - `src/components/booth/side/Reference.tsx`
 - `src/components/booth/side/VoicesInChapter.tsx`

@@ -11,5 +11,5 @@ Storybook title: `Primitives/SearchList`. Source: `src/components/primitives/Sea
 
 ## Used by
 
-- `src/components/booth/reading/SpeakerChip.tsx`
+- `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`

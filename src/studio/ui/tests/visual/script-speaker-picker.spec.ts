@@ -86,17 +86,17 @@ test('in a 320x300 window only the list of the speaker picker scrolls, not the p
   expect(await scrollers(page)).toMatchObject({ popupScrolls: false, listScrolls: true, fieldInView: true });
 });
 
-test('in a 360x500 window the speaker picker keeps its whole list height', async ({ page }) => {
+test('in a 360x500 window the speaker picker keeps the list height the shared speaker list caps at', async ({ page }) => {
   await openScript(page, 360, 500);
   await openPicker(page);
-  expect(await scrollers(page)).toEqual({ popupScrolls: false, listScrolls: true, listHeight: 240, fieldInView: true });
+  expect(await scrollers(page)).toEqual({ popupScrolls: false, listScrolls: true, listHeight: 200, fieldInView: true });
 });
 
 // The search box kept its height and the picker its width when the cap on its height and the popup's shrink-to-fit width met (ux review of #3847):
 // the box was squeezed to 20 px at 320x300 and the picker drew 195 px wide, with its min-width resolving to nothing.
 for (const [width, height, wide] of [
-  [1440, 900, 270],
-  [360, 500, 270],
+  [1440, 900, 240],
+  [360, 500, 240],
   [320, 300, 240],
 ] as const) {
   test(`the speaker picker's search box is a whole box and the picker is not narrow at ${width}x${height}`, async ({ page }) => {
