@@ -47,12 +47,12 @@ function gestureLabel(gesture: Gesture): string {
   return gestureKeys(gesture).join(' + ');
 }
 
-/** The command another command's own gesture list would collide with, if `gesture` were added to `commandId`
+/** Every command another command's own gesture list would collide with, if `gesture` were added to `commandId`
  * (Solution Detail: "Conflict messages come from findConflicts"). Built as a hypothetical keymap rather than a
  * bespoke lookup, so a remap is checked by the same pure function the catalog's own zero-conflicts test uses. */
-function conflictFor(catalog: readonly CommandDescriptor[], keymap: Keymap, commandId: CommandId, gesture: Gesture): Conflict | undefined {
+function conflictsFor(catalog: readonly CommandDescriptor[], keymap: Keymap, commandId: CommandId, gesture: Gesture): Conflict[] {
   const candidate: Keymap = { ...keymap, [commandId]: [...(keymap[commandId] ?? []), gesture] };
-  return findConflicts(catalog, candidate).find((conflict) => conflict.commands.includes(commandId));
+  return findConflicts(catalog, candidate).filter((conflict) => conflict.commands.includes(commandId));
 }
 
 function otherCommandId(conflict: Conflict, commandId: CommandId): CommandId {
@@ -92,7 +92,7 @@ type RecorderProps = {
   keymap: Keymap;
   busy: boolean;
   onCancel: () => void;
-  onReplace: (gesture: Gesture, stolenFrom?: CommandId) => void;
+  onReplace: (gesture: Gesture, stolenFrom: CommandId[]) => void;
   onAdd: (gesture: Gesture) => void;
   onUnbind: () => void;
   onResetOne: () => void;
@@ -105,11 +105,14 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
   const [captured, setCaptured] = useState<Gesture>();
   useGestureCapture(!busy, setCaptured, onCancel);
 
-  const conflict = captured ? conflictFor(catalog, keymap, command.id, captured) : undefined;
-  const conflictCommand = conflict ? catalog.find((entry) => entry.id === otherCommandId(conflict, command.id)) : undefined;
-
-  // A row Settings does not list (a sheet-only row such as "Press the focused control") describes what the page does with the key: it is not a binding, so Replace cannot take its key.
-  const fixed = conflictCommand !== undefined && !conflictCommand.surfaces?.includes('settings');
+  const conflicts = captured ? conflictsFor(catalog, keymap, command.id, captured) : [];
+  const others = conflicts.flatMap((conflict) => catalog.find((entry) => entry.id === otherCommandId(conflict, command.id)) ?? []);
+  // A row Settings does not list (a sheet-only row such as "Press the focused control") describes what the page does with the key: it is not a binding, so Replace cannot take its key. Any one of them
+  // among the rows that hold the key makes the key not replaceable, and it is the one the status names.
+  const fixedRow = others.find((entry) => !entry.surfaces?.includes('settings'));
+  const fixed = fixedRow !== undefined;
+  const conflictCommand = fixedRow ?? others[0];
+  const conflict = conflictCommand !== undefined;
 
   const status = !captured
     ? `Press a key or a pedal for "${command.label}"…`
@@ -136,12 +139,25 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       </p>
       {conflict && conflictCommand && !fixed && (
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">
-          <span style={{ color: 'var(--warn-text)' }}>Replace takes it from "{conflictCommand.label}", which is then left with no key.</span>
+          <span style={{ color: 'var(--warn-text)' }}>
+            {others.length > 1
+              ? `Replace takes it from ${others.map((entry) => `"${entry.label}"`).join(' and ')}, which are then left with no key.`
+              : `Replace takes it from "${conflictCommand.label}", which is then left with no key.`}
+          </span>
         </InsetCard>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!fixed && (
-          <Button disabled={!captured || busy} onClick={() => captured && onReplace(captured, conflict ? conflictCommand?.id : undefined)}>
+          <Button
+            disabled={!captured || busy}
+            onClick={() =>
+              captured &&
+              onReplace(
+                captured,
+                others.map((entry) => entry.id),
+              )
+            }
+          >
             Replace
           </Button>
         )}
@@ -304,7 +320,7 @@ export function KeyboardPanel({
                       onCancel={() => setRecordingId(undefined)}
                       onReplace={(gesture, stolenFrom) => {
                         const next: Keymap = { ...keymap, [command.id]: [gesture] };
-                        if (stolenFrom) next[stolenFrom] = (keymap[stolenFrom] ?? []).filter((bound) => serializeGesture(bound) !== serializeGesture(gesture));
+                        for (const id of stolenFrom) next[id] = (keymap[id] ?? []).filter((bound) => serializeGesture(bound) !== serializeGesture(gesture));
                         void persist(next);
                       }}
                       onAdd={(gesture) => void persist({ ...keymap, [command.id]: [...gestures, gesture] })}

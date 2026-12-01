@@ -158,7 +158,10 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'ArrowRight' });
 
     expect(group.getByRole('status').textContent).toBe('→ already runs "Next word".');
-    expect(group.getByRole('alert').textContent).toBe('Replace takes it from "Next word", which is then left with no key.');
+    // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
+    expect(group.getByRole('alert').textContent).toBe(
+      'Replace takes it from "Next word" and "Next prep state of the chapter in view" and "Next chapter on Proof", which are then left with no key.',
+    );
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
@@ -209,7 +212,60 @@ describe('KeyboardPanel', () => {
         />
       </ApiProvider>,
     );
-    expect(((await screen.findByRole('button', { name: 'Reset all to defaults' })) as HTMLButtonElement).disabled).toBe(false);
+    const reset = (await screen.findByRole('button', { name: 'Reset all to defaults' })) as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    fireEvent.click(reset);
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
+    expect(JSON.parse(values.overrides).bindings).toEqual({});
+  });
+
+  // The recorder looks at every row that holds the key, not only the first in catalogue order: "Needs pickup" rebound to Shift+Enter hides the sheet-only row behind a replaceable one.
+  async function renderWithOverrides(bindings: Record<string, string[]>) {
+    const api = createMockApi();
+    const settings = await api.settingsForScope('global');
+    const field = settings.Keymap?.find((entry) => entry.key === 'overrides');
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    render(
+      <ApiProvider api={api}>
+        <KeyboardPanel
+          overridesField={{ ...field!, effectiveValue: JSON.stringify({ version: 1, bindings }) } as ScopedSettingField}
+          notify={vi.fn() as unknown as Notify}
+          reload={async () => {}}
+        />
+      </ApiProvider>,
+    );
+    return { saveSettings };
+  }
+
+  it.each([
+    ['Open the undo history', 'Shift+Enter', { code: 'Enter', shiftKey: true }],
+    ['Bookmark here', 'Shift+Space', { code: 'Space', shiftKey: true }],
+  ])('%s: a key a replaceable row and Press the focused control both hold offers no Replace and writes nothing', async (label, gesture, press) => {
+    const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': [gesture] });
+    const group = await openRecorderFor(label);
+    keydown(press);
+    expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
+    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('when every row that holds the key is replaceable, Replace takes it from all of them', async () => {
+    const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
+    const group = await openRecorderFor('Back');
+    keydown({ code: 'KeyQ', shiftKey: true });
+    expect(group.getByRole('alert').textContent).toMatch(/Needs pickup.*Roll again|Roll again.*Needs pickup/);
+    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
+    const bindings = JSON.parse(values.overrides).bindings as Record<string, string[]>;
+    expect(bindings['nav.back']).toEqual(['Shift+KeyQ']);
+    expect(bindings['proof.decide.pickup']).toEqual([]);
+    expect(bindings['booth.roll']).toEqual([]);
   });
 
   it('Replace during a conflict also removes the gesture from the command it steals it from', async () => {

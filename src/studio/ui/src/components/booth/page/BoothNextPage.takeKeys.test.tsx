@@ -251,6 +251,25 @@ describe('a take key with a popup already leaving', () => {
   });
 
   // R before a take is Record, and during one it rolls again: both hand the page the focus (#4190, E1).
+  // A start that is under way is refused, so R takes nothing from the popup that is leaving.
+  it('R while a start is under way leaves the leaving popup unmarked', async () => {
+    let hold = false;
+    const { recordStart } = renderPage({ assetsList: async () => (hold ? new Promise<never>(() => {}) : { assets: [] }) } as unknown as Partial<NarrationApi>);
+    await ready();
+    hold = true;
+    await press();
+    expect(recordStart).not.toHaveBeenCalled();
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(false);
+    popup.remove();
+  });
+
   it.each(['before', 'during'] as const)('R %s a take marks the leaving popup', async (when) => {
     const { recordStart } = renderPage();
     await ready();
