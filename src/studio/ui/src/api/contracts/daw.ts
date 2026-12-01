@@ -608,9 +608,9 @@ export interface DawPlaceApi {
   /** Leaving the Booth: put back the input monitoring `dawArmBoothVoice` and a voice choice turned on, only where the narrator has not changed it since. A DAW that is
    * recording changes nothing and puts it back itself after the stop. */
   dawReleaseBoothMonitor(): Promise<DawResult>;
-  /** Solo the chapter's linked track in place while the Booth is on that chapter, so the other chapters go quiet and are not touched (`DawSoloChapter`,
+  /** Solo the chapter's linked track in place while the DAW records a take of the app (#3670: only while recording), so the other chapters go quiet and are not touched (`DawSoloChapter`,
    * src/studio/desktop/bindings_daw_solo.go). One change on one track; a solo or mute the narrator set stays. `changed` is false when nothing was
-   * changed (the track was soloed already, or the DAW is recording and does it right after). A DAW that cannot do it answers done with nothing changed. */
+   * changed (the track was soloed already). The DAW takes the solo off on its first tick after the recording stops. A DAW that cannot do it answers done with nothing changed. */
   dawSoloChapter(chapterId: string): Promise<DawResult>;
   /** Put back the solo `dawSoloChapter` set: only that track, and only where the narrator has not changed the solo since. Works with the switch off. */
   dawSoloRestore(): Promise<DawResult>;
