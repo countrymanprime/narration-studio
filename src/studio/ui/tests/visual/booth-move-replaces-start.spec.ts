@@ -196,6 +196,7 @@ test("a failed press after a take does not bring back that take's start: Record 
   await page.waitForTimeout(1500);
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1200); // a press right after a stop is its echo and starts nothing (#3633)
   await failNextPress(page);
   await page.keyboard.press('Space'); // listening fails, DAW refuses
   await failedPress(page);
