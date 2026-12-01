@@ -522,11 +522,15 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
   let refuseRelease: string | null = null;
   let refuseRestore: string | null = null;
   const unlinked = new Set<string>();
-  // What was asked while the DAW recorded: the DAW applies it right after the stop (narration_solo_chapter.lua's tick). A restore that waits is a
-  // restore, and a solo that waits is a solo that may be on, for the host's debt.
+  // A solo asked while the DAW records is applied at once and taken off by the DAW itself on its first tick after the stop (narration_solo_chapter.lua's
+  // `in_take`, #3670: solo only while recording). A restore asked during the take waits for the stop (a restore that waits is a restore), and a solo that
+  // waits is a solo that may be on, for the host's debt.
   let waitingSolo: string | null = null;
   let waitingRestore = false;
+  let soloedForTake = false;
   const applyWaitingSolo = () => {
+    if (soloedForTake) solo.chapterId = '';
+    soloedForTake = false;
     if (waitingRestore) solo.chapterId = '';
     if (waitingSolo !== null) solo.chapterId = waitingSolo;
     waitingSolo = null;
@@ -883,10 +887,12 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
         else solo.chapterId = '';
         return refusedMove('This chapter has no linked track in the DAW.');
       }
-      // While the DAW records it touches nothing and does it right after the stop: done, nothing changed yet.
+      // While the DAW records the solo is applied at once, for the take: the DAW takes it off on its first tick after the stop.
       if (recordingNow()) {
-        waitingSolo = chapterId;
-        return { ok: true, changed: false, message: '', undoSteps: 0 };
+        const changed = solo.chapterId !== chapterId;
+        solo.chapterId = chapterId;
+        soloedForTake = true;
+        return { ok: true, changed, message: '', undoSteps: 0 };
       }
       waitingSolo = null;
       const changed = solo.chapterId !== chapterId;

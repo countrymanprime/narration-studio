@@ -227,21 +227,114 @@ end)
 
 -- recording and a play ---------------------------------------------------------------------------------------------
 
-H.test('solo_chapter while REAPER records touches nothing, answers waiting, and soloes on the first tick after the stop', function()
+-- #3670, the owner's answer: the chapter is soloed only while recording. A solo sent during a take is applied at once (it used to wait for the stop), and the first
+-- tick after the stop puts it back, whether or not the host sends the restore.
+H.test('solo_chapter while REAPER records soloes at once, and the first tick after the stop puts it back', function()
   local s, t = new_session()
   s.fake.play_state = 5
   s:send('solo_chapter', 'c1', t.ch1.guid)
-  H.eq(s:events(), { { 'CHAPTER_SOLOED', 'c1', t.ch1.guid, '0', '1' } })
+  H.eq(s:events(), { { 'CHAPTER_SOLOED', 'c1', t.ch1.guid, '1', '0' } })
+  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 })
+  H.eq(ledger(s), row(t.ch1))
+  s:tick()
+  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 }, 'still recording')
+  s.fake.play_state = 0
   s:tick()
   H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
   H.eq(ledger(s), nil)
-  s.fake.play_state = 0
-  s:tick()
-  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 })
-  H.eq(ledger(s), row(t.ch1))
 end)
 
-H.test('solo_chapter while a record_start waits for REAPER touches nothing', function()
+H.test('the same chapter asked again during a take changes nothing and is still put back once at the stop', function()
+  local s, t = new_session()
+  s.fake.play_state = 5
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('solo_chapter', 'c2', t.ch1.guid)
+  H.eq(s:events(), { { 'CHAPTER_SOLOED', 'c1', t.ch1.guid, '1', '0' }, { 'CHAPTER_SOLOED', 'c2', t.ch1.guid, '0', '0' } })
+  s.fake.play_state = 0
+  s:tick()
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
+  H.eq(ledger(s), nil)
+end)
+
+H.test('a solo landing after the stop of the take it was set in does not cancel the release', function()
+  local s, t = new_session()
+  s.fake.play_state = 5
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s.fake.play_state = 0
+  s:send('solo_chapter', 'c2', t.ch1.guid)
+  s:tick()
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'the take ended, so the chapter is put back on the first tick')
+end)
+
+H.test('a solo that waited for a record_start that never began is dropped, not applied while nothing records', function()
+  local s, t = new_session()
+  s.fake.record_delay_ticks = 100000
+  t.a.armed = true
+  s:send('record_start', 'r1', t.a.guid)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('record_stop', 'x1')
+  s.fake.play_state = 0
+  for _ = 1, 4 do
+    s:tick()
+  end
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
+end)
+
+H.test('a stale chapter asked during a take puts the chapter soloed for it back at once', function()
+  local s, t = new_session()
+  s.fake.play_state = 5
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('solo_chapter', 'c2', '{00000000-0000-4000-8000-00000000DEAD}')
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
+  H.eq(ledger(s), nil)
+end)
+
+H.test('a newer solo that waits for a take to begin replaces an earlier one that waits', function()
+  local s, t = new_session()
+  s.fake.record_delay_ticks = 3
+  t.a.armed = true
+  s:send('record_start', 'r1', t.a.guid)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('solo_chapter', 'c2', t.ch2.guid)
+  for _ = 1, 4 do
+    s:tick()
+  end
+  H.eq(solos(s), { 0, 0, 0, 2, 0, 0 }, 'the newest wins')
+end)
+
+H.test('a solo ledger that cannot be written during a take is not opened on every tick', function()
+  local s, t = new_session()
+  s.fake.record_delay_ticks = 3
+  t.a.armed = true
+  s:send('record_start', 'r1', t.a.guid)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  host.makedirs(s:path(LEDGER))
+  local held = io.open(H.join(s:path(LEDGER), 'held'), 'w')
+  held:write('x')
+  held:close()
+  local opened = 0
+  local real_open = io.open
+  io.open = function(path, mode)
+    if mode == 'w' and tostring(path):find(LEDGER, 1, true) then
+      opened = opened + 1
+    end
+    return real_open(path, mode)
+  end
+  for _ = 1, 20 do
+    s:tick()
+  end
+  io.open = real_open
+  H.truthy(opened < 8, 'the retry gap grows: ' .. opened .. ' opens in 20 ticks')
+end)
+
+H.test('a solo sent while nothing records is not taken off by a tick: the host restores it', function()
+  local s, t = new_session()
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:tick()
+  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 }, 'a solo sent while idle stays until the restore')
+end)
+
+H.test('solo_chapter while a record_start waits for REAPER touches nothing, and soloes as soon as the take runs', function()
   local s, t = new_session()
   s.fake.record_delay_ticks = 3
   t.a.armed = true
@@ -250,23 +343,27 @@ H.test('solo_chapter while a record_start waits for REAPER touches nothing', fun
   s:send('solo_chapter', 'c1', t.ch1.guid)
   H.eq(s:events(), { { 'CHAPTER_SOLOED', 'c1', t.ch1.guid, '0', '1' } })
   H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
+  for _ = 1, 4 do
+    s:tick()
+  end
+  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 }, 'the take runs')
+  s.fake.play_state = 0
+  s:tick()
+  s:tick()
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'and the stop takes it off')
 end)
 
-H.test('a waiting solo is replaced by a newer one and dropped by a restore', function()
+H.test('a newer solo during a take replaces the earlier one, and a restore sent during the take waits for the stop', function()
   local s, t = new_session()
   s.fake.play_state = 5
   s:send('solo_chapter', 'c1', t.ch1.guid)
   s:send('solo_chapter', 'c2', t.ch2.guid)
-  s.fake.play_state = 0
-  s:tick()
   H.eq(solos(s), { 0, 0, 0, 2, 0, 0 }, 'the newest wins')
   s:send('solo_restore', 'r1')
-  s.fake.play_state = 5
-  s:send('solo_chapter', 'c3', t.ch1.guid)
-  s:send('solo_restore', 'r2')
+  H.eq(solos(s), { 0, 0, 0, 2, 0, 0 }, 'the restore waits for the stop')
   s.fake.play_state = 0
   s:tick()
-  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'the narrator left before the take ended')
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
 end)
 
 H.test('solo_restore while REAPER records touches nothing and puts the chapter back on the first tick after the stop', function()
@@ -582,28 +679,69 @@ H.test('a stale chapter answers TRACK_STALE and puts the chapter soloed before b
   H.eq(ledger(s), nil)
 end)
 
-H.test('a stale answer drops the chapter that waits for the take, so the previous one is not soloed after it', function()
+H.test('a stale answer drops the chapter that waits, so the previous one is not soloed after it', function()
   local s, t = new_session()
-  s.fake.play_state = 5
+  with_audio(s, t)
+  s:send('play_from', 'p1', '10', t.ch2.guid)
   s:send('solo_chapter', 'c1', t.ch1.guid)
   s:send('solo_chapter', 'c2', '{00000000-0000-4000-8000-00000000DEAD}')
-  s.fake.play_state = 0
+  s:send('stop_play', 'sp1')
   s:tick()
   s:tick()
   H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
   H.eq(ledger(s), nil)
 end)
 
+H.test('a restore drops a solo that waits under a play', function()
+  local s, t = new_session()
+  with_audio(s, t)
+  s:send('play_from', 'p1', '10', t.ch2.guid)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('solo_restore', 'r1')
+  s:send('stop_play', 'sp1')
+  s:tick()
+  s:tick()
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'the narrator left before the play ended')
+end)
+
+H.test('a solo that waited under a play and could not write its ledger stays pending and is soloed once the ledger can be written', function()
+  local s, t = new_session()
+  with_audio(s, t)
+  s:send('play_from', 'p1', '10', t.ch2.guid)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  host.makedirs(s:path(LEDGER))
+  local held = io.open(H.join(s:path(LEDGER), 'held'), 'w')
+  held:write('x')
+  held:close()
+  s:send('stop_play', 'sp1')
+  s:tick()
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'nothing is soloed without its ledger')
+  os.remove(H.join(s:path(LEDGER), 'held'))
+  H.truthy(host.removedir(s:path(LEDGER)), 'the folder that stood for the ledger is gone')
+  for _ = 1, 8 do
+    s:tick()
+  end
+  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 })
+end)
+
 -- an unwritable ledger ---------------------------------------------------------------------------------------------
 
 H.test('a solo that waited for the take and could not write its ledger stays pending and is soloed once the ledger can be written', function()
   local s, t = new_session()
-  s.fake.play_state = 5
+  s.fake.record_delay_ticks = 3
+  t.a.armed = true
+  s:send('record_start', 'r1', t.a.guid)
   s:send('solo_chapter', 'c1', t.ch1.guid)
+  -- A folder with a file in it: an empty one would be removed by the ledger's own remove.
   host.makedirs(s:path(LEDGER))
-  s.fake.play_state = 0
-  s:tick()
+  local held = io.open(H.join(s:path(LEDGER), 'held'), 'w')
+  held:write('x')
+  held:close()
+  for _ = 1, 4 do
+    s:tick()
+  end
   H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'nothing is soloed without its ledger')
+  os.remove(H.join(s:path(LEDGER), 'held'))
   H.truthy(host.removedir(s:path(LEDGER)), 'the folder that stood for the ledger is gone')
   for _ = 1, 8 do
     s:tick()
@@ -837,17 +975,14 @@ end)
 
 local STALE = '{FFFFFFFF-0000-4000-8000-00000000FFFF}'
 
-H.test('a stale solo_chapter while REAPER records writes no solo, and the chapter before is put back on the tick after the stop', function()
+H.test('a stale solo_chapter while REAPER records writes no solo of its own, and the chapter before is put back at once', function()
   local s, t = new_session()
   s:send('solo_chapter', 'c1', t.ch1.guid)
   s.fake.play_state = 5
   s.fake.calls = {}
   s:send('solo_chapter', 'c2', STALE)
-  H.eq(writes(s), {}, 'nothing is written while REAPER records')
-  H.eq(solos(s), { 2, 0, 0, 0, 0, 0 })
-  s.fake.play_state = 0
-  s:tick()
-  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 }, 'the waited restore ran')
+  H.eq(writes(s), { 'I_SOLO=0' }, 'only the earlier chapter is put back')
+  H.eq(solos(s), { 0, 0, 0, 0, 0, 0 })
   H.eq(ledger(s), nil)
 end)
 
@@ -880,11 +1015,32 @@ end)
 H.test('a solo that waited and whose track is gone at the stop puts the previous chapter back', function()
   local s, t = new_session()
   s:send('solo_chapter', 'c1', t.ch1.guid)
-  s.fake.play_state = 5
+  s.fake.record_delay_ticks = 3
+  t.a.armed = true
+  s:send('record_start', 'r1', t.a.guid)
   s:send('solo_chapter', 'c2', t.ch2.guid)
   table.remove(s.fake.tracks, 4)
   table.remove(s.fake.tracks, 4)
+  for _ = 1, 4 do
+    s:tick()
+  end
+  H.eq(t.ch1.solo, 0, 'the earlier chapter is put back as soon as the take runs')
   s.fake.play_state = 0
+  s:tick()
+  s:tick()
+  H.eq(t.ch1.solo, 0)
+  H.eq(ledger(s), nil)
+end)
+
+H.test('a solo that waited under a play and whose track is gone at the end of the play puts the previous chapter back', function()
+  local s, t = new_session()
+  with_audio(s, t)
+  s:send('solo_chapter', 'c1', t.ch1.guid)
+  s:send('play_from', 'p1', '10', t.ch2.guid)
+  s:send('solo_chapter', 'c2', t.ch2.guid)
+  table.remove(s.fake.tracks, 4)
+  table.remove(s.fake.tracks, 4)
+  s:send('stop_play', 'sp1')
   s:tick()
   s:tick()
   H.eq(t.ch1.solo, 0)
