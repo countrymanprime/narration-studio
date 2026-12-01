@@ -13,23 +13,21 @@ const walk = (dir: string): string[] =>
     return statSync(path).isDirectory() ? walk(path) : [path];
   });
 
-const isProduction = (file: string) =>
-  /\.(ts|tsx)$/.test(file) &&
-  !/\.(test|stories|guard\.test)\.(ts|tsx)$/.test(file) &&
-  !/(^|\/)(fixtures|mock|api)\//.test(relative(SRC, file)) &&
-  !/Mock/.test(file);
+const isProduction = (file: string) => /\.(ts|tsx)$/.test(file) && !/\.(test|stories)\.(ts|tsx)$/.test(file) && !/\.guard\.test\.ts$/.test(file);
 
 /** Files that call `recordStart(` on the DAW port (or the host binding), with why each is not a press. */
 const STARTS: Record<string, string> = {
   'components/booth/record/useRecordControl.ts': "the Record control's toggle: STOP_GUARD_MS ignores a press right after a stop",
   'ports/daw.ts': 'the port that forwards the call; it holds no press',
+  'api/boothVoiceMock.ts': 'the mock host: it stands in for the host and holds no press',
+  'api/builtinBoothMock.ts': 'the mock host: it stands in for the host and holds no press',
 };
 
 describe('every take started from a press goes through the stop guard (#3633)', () => {
   it('only the Record control and the port call recordStart', () => {
     const callers = walk(SRC)
       .filter(isProduction)
-      .filter((file) => /\b(daw|client|port)\.recordStart\(|\brecordStart\(chapter|readAloudRecordStart\(/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /\.(recordStart|readAloudRecordStart|readAloudRecordStartAt)\(/.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file).split('\\').join('/'))
       .sort();
     const unlisted = callers.filter((file) => !(file in STARTS));
@@ -38,9 +36,15 @@ describe('every take started from a press goes through the stop guard (#3633)', 
     );
   });
 
-  it("the toggle ignores a start pressed inside STOP_GUARD_MS of a stop, and records the stop's time only when the stop was accepted", () => {
-    const source = readFileSync(join(SRC, 'components/booth/record/useRecordControl.ts'), 'utf8');
-    expect(source).toMatch(/!recordingRef\.current && !how\?\.automatic && Date\.now\(\) - lastStopAt < STOP_GUARD_MS/);
-    expect(source).toMatch(/stopAccepted\.current = true;\s*lastStopAt = Date\.now\(\);/);
+  it("the press asks the guard first, the toggle asks it again, and a stop's time is taken only when a narrator's stop was accepted", () => {
+    const control = readFileSync(join(SRC, 'components/booth/record/useRecordControl.ts'), 'utf8');
+    expect(control).toContain('return !recordingRef.current && Date.now() - lastStopAt < STOP_GUARD_MS;');
+    expect(control).toContain('if (!how?.automatic && echoesStop()) return false;');
+    expect(control).toMatch(/stopAccepted\.current = true;[\s\S]{0,160}?if \(!how\?\.automatic\) lastStopAt = Date\.now\(\);/);
+    // The press (useBoothPage's beginOnce) refuses the echo before any wait: the model check and the listening session's stop can outlast the window.
+    const page = readFileSync(join(SRC, 'components/booth/page/useBoothPage.ts'), 'utf8');
+    const begin = page.slice(page.indexOf('const beginOnce'));
+    expect(begin.indexOf('control.echoesStop()')).toBeGreaterThan(-1);
+    expect(begin.indexOf('control.echoesStop()')).toBeLessThan(begin.indexOf("limited('modelCheck'"));
   });
 });

@@ -13,7 +13,7 @@ import { apiWithTracks, dawClientFor } from './fixtures';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor } from './recordSetupModel';
 import { POLL_MS, START_GUARD_MS, STOP_GUARD_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
-import { START_GUARD_SENTENCE, STOP_GUARD_SENTENCE, stoppedInDaw } from '../toastSentences';
+import { START_GUARD_SENTENCE, stoppedInDaw } from '../toastSentences';
 
 // The Booth records with the app's own recorder through the DAW port. These drive the control over a port whose answers the test
 // controls, one cell of the state matrix at a time (definition-of-done, rule 3). The host's side is bindings_booth_record_test.go.
@@ -146,7 +146,7 @@ describe('Record with the built-in recorder', () => {
     expect(recordStop).toHaveBeenCalledTimes(1);
     expect(recordStart).toHaveBeenCalledTimes(1);
     expect(result.current.recording).toBe(false);
-    expect(notify).toHaveBeenCalledWith(STOP_GUARD_SENTENCE);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('Record works again once the stop guard has passed', async () => {

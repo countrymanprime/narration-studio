@@ -6,7 +6,7 @@ import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/
 import { usePort } from '../../../ports/usePort';
 import type { DawClient, DawRecordStart } from '../../../ports/daw';
 import { noAnswerSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
-import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, STOP_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
+import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
@@ -94,6 +94,12 @@ export type RecordControlState = {
   disabled: boolean;
   /** Start or stop a take (the `reading.toggle` command), a start at `at` seconds when it is a punch. A start that a precondition stops says why through `notify` and starts nothing. Answers whether the take started. A narrator's press within `START_GUARD_MS` of a start is ignored (a double click or key repeat is not a Stop); an `automatic` stop, the Booth's own, is never. */
   toggle: (at?: number, how?: { automatic?: boolean; current?: () => boolean }) => Promise<boolean>;
+  /**
+   * Whether a start pressed now is the echo of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633); the press is then ignored without a message. A press asks this
+   * first, before any wait (the model check, the listening session's stop, the start tone), since those can outlast the window and let the second click of a double
+   * click through; `toggle` asks it again for a start that comes by another way.
+   */
+  echoesStop: () => boolean;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
    * it stopped or none was running, false when the stop was refused, failed or another press was being answered. */
   stop: () => Promise<boolean>;
@@ -861,6 +867,11 @@ export function useRecordControl({
 
   // Set by a stop the DAW accepted, so `stop` can say whether its press stopped the take.
   const stopAccepted = useRef(false);
+  const echoesStop = useCallback((): boolean => {
+    // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
+    // the check offer and show seconds later, when "just stopped" is no longer true.
+    return !recordingRef.current && Date.now() - lastStopAt < STOP_GUARD_MS;
+  }, []);
   const toggle = useCallback(
     async (at?: number, how?: { automatic?: boolean; current?: () => boolean }): Promise<boolean> => {
       if (busy.current) return false;
@@ -887,10 +898,7 @@ export function useRecordControl({
         return false;
       }
       // The mirror of the guard above (#3633): Stop and Record are one button, so the second click of a double click on Stop lands on Record and would start a new take.
-      if (!recordingRef.current && !how?.automatic && Date.now() - lastStopAt < STOP_GUARD_MS) {
-        notify(STOP_GUARD_SENTENCE);
-        return false;
-      }
+      if (!how?.automatic && echoesStop()) return false;
       busy.current = true;
       const starting = !recordingRef.current;
       // A take the DAW began since the press was made (followed, not yet read, or on another lane): a start would fight it. Asked after each wait.
@@ -978,7 +986,8 @@ export function useRecordControl({
           setRefused(null);
           if (!starting) {
             stopAccepted.current = true;
-            lastStopAt = Date.now();
+            // Only a narrator's stop has an echo: the Booth's own (the end of the chapter) is not followed by a second click.
+            if (!how?.automatic) lastStopAt = Date.now();
             dropClaim();
           }
           if (starting) {
@@ -1029,7 +1038,7 @@ export function useRecordControl({
       }
       return false;
     },
-    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake],
+    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop],
   );
 
   // A take that ended in the DAW (the transport stopped, a quiet DAW) is no longer the running one: a start of an abandoned press that answers
@@ -1119,6 +1128,7 @@ export function useRecordControl({
     gate,
     disabled: !recording && (!!check || blind),
     toggle,
+    echoesStop,
     refresh,
     checkAgain: refresh,
     checkedAt,

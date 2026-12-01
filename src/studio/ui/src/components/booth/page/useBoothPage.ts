@@ -521,6 +521,9 @@ export function useBoothPage(options: BoothPageOptions) {
 
   /** One press of Record: listening and the DAW together (or listening first for the app's own recorder). True when the take is running. */
   const beginOnce = async (punch: number | undefined, current: () => boolean): Promise<boolean> => {
+    // The echo of a Stop (the second click of a double click on it) is refused before anything else runs: the waits below (the model check, the listening
+    // session's stop) can outlast the guard's window, and a take must never restart by a double click (#3633).
+    if (control.echoesStop()) return false;
     stoppedWhileStarting.current = false;
     // A new press says its own outcome: an earlier press's refusal (and its Retry) goes.
     overlay.dismissTopic(PRESS_TOPIC);
