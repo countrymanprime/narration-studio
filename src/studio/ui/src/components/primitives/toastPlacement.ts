@@ -32,7 +32,7 @@ const SLIDE_STEP = 24;
 const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /** How many of the room's controls the stack covers at `spot`. */
-export function coveredAt(room: ToastRoom, spot: ToastSpot): number {
+function coveredAt(room: ToastRoom, spot: ToastSpot): number {
   const box = { left: spot.x, right: spot.x + room.stackWidth, bottom: room.height - spot.lift, top: room.height - spot.lift - room.stackHeight };
   return room.controls.reduce((count, control) => count + (overlaps(box, control) ? 1 : 0), 0);
 }
