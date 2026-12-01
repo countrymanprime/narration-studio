@@ -20,7 +20,7 @@
 -- They are put back when a recording this bridge started stops, whether record_stop stops it or the narrator stops it
 -- in REAPER (a short defer watch notices), and by a record_stop that finds no recording of ours (a press refused after arm_only)
 -- unless REAPER records or a start the watch gave up on may still begin, and only where an arm is still what arm_only left it: an arm the narrator
--- changed meanwhile is theirs and is kept. A track arm is not in REAPER's undo history, so arm_only opens no undo block. It is refused,
+-- changed meanwhile is theirs and is kept. A track arm is not in REAPER's undo history, so arm_only opens no undo block (narration_track_create.lua arms the track it creates through the same loop, inside its own add-track block, and forgets these remembered arms). It is refused,
 -- with no arm moved, while REAPER records, plays or is paused; arm_lane is refused only while recording.
 --
 -- arm_lane is arm_only for the Booth's lane choice while no take runs: the same arming, but the arms become the
@@ -633,6 +633,23 @@ local function watch_tick(session_dir, state)
   event(session_dir, 'TRANSPORT', '', play_state, string.format('%.6f', reaper.GetPlayPosition() or 0), string.format('%.6f', cursor))
 end
 
+-- Arms `target` and disarms every other armed track: the one armed track record_start needs. Answers how many tracks were disarmed and whether any arm changed.
+local function arm_exclusively(target)
+  local disarmed, changed = 0, false
+  for _, track in ipairs(tracks()) do
+    if track == target then
+      if not armed(track) then
+        set_armed(track, true)
+        changed = true
+      end
+    elseif armed(track) then
+      set_armed(track, false)
+      disarmed, changed = disarmed + 1, true
+    end
+  end
+  return disarmed, changed
+end
+
 local function arm_only(session_dir, state, run_id, guid_text, keep, monitor_lane)
   if not reaper.APIExists('CountTracks') or not reaper.APIExists('SetMediaTrackInfo_Value') then
     event(session_dir, 'ERROR', run_id, 'This REAPER version cannot arm tracks.')
@@ -664,18 +681,7 @@ local function arm_only(session_dir, state, run_id, guid_text, keep, monitor_lan
     state.saved_arms = { arms = arms }
   end
   state.saved_arms.target = track_guid(target)
-  local disarmed, changed = 0, false
-  for _, track in ipairs(tracks()) do
-    if track == target then
-      if not armed(track) then
-        set_armed(track, true)
-        changed = true
-      end
-    elseif armed(track) then
-      set_armed(track, false)
-      disarmed, changed = disarmed + 1, true
-    end
-  end
+  local disarmed, changed = arm_exclusively(target)
   local target_guid = state.saved_arms.target
   if keep then
     -- arm_lane: the arms are the narrator's now, so nothing is put back at a stop.
@@ -1020,6 +1026,16 @@ return function(registry)
   registry.register('watch_transport', function(ctx, args)
     watch_transport(ctx.session_dir, state, args[1] or '', args[2] or '')
   end)
+  -- narration_track_create.lua: a created narration track is the one armed track (#3670), by the same loop as arm_only. Refused (false) while REAPER records or
+  -- a record_start waits for REAPER to say so, as arm_lane is: the arm must not move a take already pressed. The arms are the narrator's from then on, so the
+  -- arms arm_only remembered are forgotten, as arm_lane forgets them.
+  registry.transport_arm_blocked = function()
+    return recording() or (state.recording ~= nil and not state.recording.started)
+  end
+  registry.transport_arm_created = function(track)
+    state.saved_arms = nil
+    arm_exclusively(track)
+  end
   -- Called by the tick loop (narration_ui_bridge.lua) once a tick after the commands.
   registry.transport_watch_tick = function(ctx)
     recover_isolation(state)
