@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -33,6 +33,8 @@ export type WhoChoice = 'new' | 'existing' | 'narrator';
 
 /** The longest track name the voice setup keeps (voicetracks.MaxTrackName, in characters). */
 const TRACK_NAME_MAX = 120;
+/** How long after it opens the dialog takes no Enter as its answer. */
+const SETTLE_MS = 400;
 
 export type WhoIsInDialogProps = {
   ask: WhoAsk;
@@ -164,6 +166,7 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
     },
   ];
 
+  const openedAt = useRef(Date.now());
   const press = async () => {
     if (busy || blocked) return;
     const ids = tickedCharacters.map((character) => character.id);
@@ -210,6 +213,8 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
+          // The Enter that picked the character can arrive twice (a double press): the second one is not an answer to a dialog nobody has read yet.
+          if (Date.now() - openedAt.current < SETTLE_MS) return;
           void press();
         }}
       >

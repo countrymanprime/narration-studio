@@ -90,6 +90,21 @@ describe('Who is in Num N?', () => {
     expect(nameField().value).toBe('Court');
   });
 
+  it('an Enter in the first moments of the dialog is the picking Enter pressed twice: it adds nothing, a later one does', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const props = show({ kind: 'key', key: 5 });
+      fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+      expect(props.onAdd).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 500);
+      fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+      await act(async () => undefined);
+      expect(props.onAdd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a track name of only invisible characters is refused like a blank one (#3382 f)', async () => {
     const props = show({ kind: 'key', key: 5 });
     await userEvent.clear(nameField());

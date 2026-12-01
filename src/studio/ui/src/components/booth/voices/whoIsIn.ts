@@ -5,6 +5,7 @@ import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import type { Track } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
 import { plural } from '../../../plural';
+import { hasVisibleText } from '../../../visibleText';
 import { trackName } from '../../tracks/trackName';
 
 /** A number-pad key as the Booth names it ("Num 3"). */
@@ -65,9 +66,12 @@ export function castOf({
     const voice = voiceOf(character.id);
     return { id: character.id, name: character.name, lines: lines.get(character.id) ?? 0, key: voice?.key, chord: voice ? voiceChord(voice) : undefined };
   };
-  const inChapter = inThisChapter.map(row).sort((a, b) => b.lines - a.lines);
+  const named = (list: readonly Named[]) => list.filter((character) => hasVisibleText(character.name));
+  const inChapter = named(inThisChapter)
+    .map(row)
+    .sort((a, b) => b.lines - a.lines);
   const here = new Set(inChapter.map((character) => character.id));
-  const elsewhere = characters
+  const elsewhere = named(characters)
     .filter((character) => !here.has(character.id))
     .map(row)
     .sort((a, b) => a.name.localeCompare(b.name));

@@ -28,6 +28,25 @@ const track = (guid: string, name: string, depth: number, isFolder = false): Tra
 describe('who is in it', () => {
   const voices = [voice('0', 'Narrator'), voice('1', 'Alice', ['alice']), voice('2', 'Gardeners', ['two', 'five'])];
 
+  it('leaves out a character with no visible name, in the chapter or not', () => {
+    const cast = castOf({
+      inThisChapter: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: '   ' },
+      ],
+      characters: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: '   ' },
+        { id: 'c', name: String.fromCodePoint(0x200b, 0x200d) },
+        { id: 'd', name: 'Dinah' },
+      ],
+      lines: new Map(),
+      voices: [],
+    });
+    expect(cast.inChapter.map((c) => c.name)).toEqual(['Alice']);
+    expect(cast.elsewhere.map((c) => c.name)).toEqual(['Dinah']);
+  });
+
   it('lists the chapter characters with lines first, each with its key or its lines, then the rest of the book', () => {
     const cast = castOf({
       inThisChapter: [
