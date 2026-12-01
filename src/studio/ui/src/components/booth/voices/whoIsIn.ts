@@ -71,6 +71,9 @@ export function castOf({
   return { inChapter, elsewhere, noTrack };
 }
 
+/** The characters no voice records (`key` is "" for a voice past nine, so only an absent key is no track). */
+export const withoutTrack = <T extends { key?: string }>(list: readonly T[]): T[] => list.filter((character) => character.key === undefined);
+
 /** The key a track named `name` takes as the folder's last child: 0 when it is the first Narrator, else the next of 1 to 9, "" past nine. */
 export function keyForNewTrack(voices: readonly Voice[], name: string): string {
   if (same(name, 'narrator') && !voices.some((voice) => voice.narrator)) return '0';

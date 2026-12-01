@@ -6,7 +6,7 @@ import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { plural } from '../../../plural';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf } from '../voices/whoIsIn';
+import { castOf, withoutTrack } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -818,7 +818,7 @@ function BoothSession({
   const createTracks = useCallback(async () => {
     const hasFolder = voices.voices.length > 0 || voices.linkKind === 'empty' || voices.linkKind === 'marked';
     if (!hasFolder) return setLinkOpen(true);
-    const people = cast.inChapter.filter((each) => each.key === undefined);
+    const people = withoutTrack(cast.inChapter);
     setCreating(true);
     try {
       if (await voices.createMissing(people)) {

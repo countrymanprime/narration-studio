@@ -11,7 +11,7 @@ import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
 import { plural } from '../../../plural';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
 /** A "No track" row's option id: a character, never a track GUID. */
 const CHARACTER = 'character:';
@@ -232,11 +232,7 @@ export function VoiceControl({
   }, [noTrack, cast, needle]);
   const grouped = noTrack.length > 0 || (needle !== '' && missing.length > 0);
   // Every character of the chapter with no track, whatever is typed: the prompt to create their tracks shows while there is one.
-  const withoutNames = useMemo(
-    () =>
-      cast ? cast.inChapter.filter((character) => character.key === undefined).map((character) => character.name) : noTrack.map((character) => character.name),
-    [cast, noTrack],
-  );
+  const withoutNames = useMemo(() => (cast ? withoutTrack(cast.inChapter) : noTrack).map((character) => character.name), [cast, noTrack]);
   const without = withoutNames.length;
   const options = useMemo<ListboxOption[]>(() => {
     const rows: ListboxOption[] = [
