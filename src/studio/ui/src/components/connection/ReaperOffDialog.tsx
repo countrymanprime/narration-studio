@@ -11,6 +11,9 @@ import { useLinkDawFile } from './linkDawFile';
 import { useReaperLaunch } from './useReaperLaunch';
 
 /** What the host knows about the project's DAW beyond "not answering": closed, open with no bridge, or answered once and went quiet. */
+const noProjectFile = (name: string) =>
+  `No ${name === 'the DAW' ? 'DAW' : name} project file is linked to this project yet, so it cannot be started from here.`;
+
 function choiceSentence(choice: DawChoice | undefined, name: string): string | null {
   switch (choice?.state) {
     case 'linked':
@@ -20,7 +23,7 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
     case 'not_running':
       return `${name} connected before and has stopped answering.`;
     case 'not_linked':
-      return `No ${name} project file is linked to this project yet, so it cannot be started from here.`;
+      return noProjectFile(name);
     default:
       return null;
   }
@@ -136,7 +139,7 @@ export function ReaperOffDialog({
     pending: busy || starting,
     disabled: unlinked,
     // Said on the button too, not only in the sentence above it: the sentence may be gone (a re-read failed) and a button that does nothing explains itself.
-    disabledReason: `No ${name} project file is linked to this project yet, so it cannot be started from here.`,
+    disabledReason: noProjectFile(name),
   };
   const last = checkedFor === null ? 'Not checked yet.' : `Last checked ${checkedFor} s ago.`;
   const heard = heardFor === null ? '' : ` Last heard ${heardFor} s ago.`;

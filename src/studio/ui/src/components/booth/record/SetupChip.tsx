@@ -5,10 +5,11 @@ import { EngineChipButton } from '../../engine/EngineChipButton';
 import { NOT_FOLLOWED_CLAUSE, type NotFollowedWhy } from './recordCheck';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { LINK_STATE_WORDS } from '../../engine/audacityLinkText';
+import type { ToolFacts } from '../../engine/useProjectTool';
 import { statusTone } from '../../../kinds/statusTone';
 
 /** The tone the header gives a link's state, as far as this chip draws it. */
-const linkTone = (status: 'not_running' | 'not_linked' | 'wrong_project' | 'linked'): 'success' | 'warning' | 'neutral' => {
+const linkTone = (status: ToolFacts['status']): 'success' | 'warning' | 'neutral' => {
   const tone = statusTone(status);
   return tone === 'success' || tone === 'neutral' ? tone : 'warning';
 };
@@ -100,7 +101,7 @@ export function SetupChip({
   /** The project's tool by `useProjectTool`, for the name while `choice` is not read. */
   tool?: string;
   /** What is known about `tool` itself when the capability report is about another one (its link's state); absent, no state is worded. */
-  toolFacts?: { status: 'not_running' | 'not_linked' | 'wrong_project' | 'linked' | undefined };
+  toolFacts?: ToolFacts;
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;
@@ -122,16 +123,16 @@ export function SetupChip({
   // With no choice read, the capability report speaks for the project's tool only if it is about that tool (it names the first DAW until the project's own answers): otherwise it says nothing about it.
   const reportIsAbout = !tool || tool === capabilities.daw;
   // A tool's state is worded only from facts about that tool: its own link's, else the report's when it is about it, else nothing.
-  const reachable = byTool ? status !== undefined && status !== 'not_running' : reportIsAbout && capabilities.reachable;
+  const reachable = byTool ? status === 'linked' : reportIsAbout && capabilities.reachable;
   const knownNotAnswering = byTool ? status === 'not_running' : reportIsAbout && !capabilities.reachable;
   // The tool answers but no project is linked to it, or another one is open: not a connected setup, said as the header says it.
   const notLinked = status === 'not_linked';
   const otherProjectOpen = status === 'wrong_project';
   // The app's own recorder has no track to link, no DAW to connect or arm.
   const issue = standalone ? undefined : problem;
-  const ready = !otherProject && !issue && (byTool ? status === 'linked' : choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
+  const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
   // A project with a link of its own wears the tone the header gives that link's state (kinds/statusTone), unless something else is wrong with the setup.
-  const tone = byTool && status && !otherProject && !issue ? linkTone(status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
+  const tone = otherProject || issue ? 'warning' : byTool && status ? linkTone(status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
   const detail =
     choice && !byTool
       ? choiceDetail(choice)
@@ -146,7 +147,7 @@ export function SetupChip({
               : standalone
                 ? 'Recording happens in the app'
                 : `${name} linked`;
-  const unsaved = !byTool && reportIsAbout && capabilities.reachable && !!project?.unsavedChanges;
+  const unsaved = reportIsAbout && capabilities.reachable && !!project?.unsavedChanges;
   // With no project file linked here the detail would say "linked"; it says what is true.
   const noProject = issue === 'recording_elsewhere' && notFollowed === 'no_project';
   // The project's DAW short of connected says how far it got in the chip itself, not only in the tooltip.

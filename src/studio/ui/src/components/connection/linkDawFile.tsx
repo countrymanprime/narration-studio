@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback } from 'react';
 import { usePort } from '../../ports/usePort';
+import { currentProjectEpoch } from '../settings/data/engineSignal';
 import { noteProjectLinked } from '../settings/data/useProjectDaw';
 import type { DawLinkResult } from '../../api/contracts/project';
 
@@ -7,7 +8,7 @@ import type { DawLinkResult } from '../../api/contracts/project';
 export type LinkOutcome =
   /** The narrator closed the file picker: nothing was asked for, so nothing is said. */
   | { kind: 'cancelled' }
-  | { kind: 'linked'; note?: string }
+  | { kind: 'linked'; note?: string; path?: string }
   /** A file was chosen and the host would not link it; `message` is the host's sentence. */
   | { kind: 'refused'; message: string }
   | { kind: 'failed'; error: unknown }
@@ -22,7 +23,7 @@ export async function linkOutcome(link: () => Promise<DawLinkResult>): Promise<L
     const result = await link();
     if (!result.selected) return { kind: 'cancelled' };
     if (!result.linked) return { kind: 'refused', message: result.message || 'That project file could not be linked.' };
-    return { kind: 'linked', ...(result.note ? { note: result.note } : {}) };
+    return { kind: 'linked', ...(result.note ? { note: result.note } : {}), ...(result.path ? { path: result.path } : {}) };
   } catch (error) {
     return { kind: 'failed', error };
   }
@@ -40,8 +41,9 @@ export function useLinkDawFile(): LinkDawFile {
   const project = usePort('project');
   const choice = usePort('dawChoice');
   const own = useCallback(async () => {
+    const began = currentProjectEpoch();
     const outcome = await linkOutcome(() => project.linkDawFile());
-    if (outcome.kind === 'linked') noteProjectLinked(choice);
+    if (outcome.kind === 'linked') noteProjectLinked(choice, began, outcome.path);
     return outcome;
   }, [project, choice]);
   return shared ?? own;

@@ -1,4 +1,5 @@
 import type { AudacityLink, AudacityLinkState } from '../../api/contracts/daw';
+import { statusLabel } from '../../kinds/statusTone';
 import type { StatusTone } from '../primitives/StatusBadge';
 
 const ANSWERING_TITLES: Record<AudacityChipStatus, string> = {
@@ -46,7 +47,7 @@ export function audacityTone(link: AudacityLink): StatusTone {
 export type AudacityChipStatus = 'not_running' | 'not_linked' | 'wrong_project' | 'linked';
 
 /** The words each state wears on the header chip and, lower-cased, on the Booth's setup chip: one set. */
-export const LINK_STATE_WORDS = { not_running: 'Not running', not_linked: 'Not linked', wrong_project: 'Other project' } as const;
+export const LINK_STATE_WORDS = { not_running: statusLabel('not_running'), not_linked: statusLabel('not_linked'), wrong_project: 'Other project' };
 
 export function audacityChipStatus(link: AudacityLink): AudacityChipStatus {
   if (link.state !== 'answering') return 'not_running';

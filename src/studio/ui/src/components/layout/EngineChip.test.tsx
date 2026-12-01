@@ -204,4 +204,31 @@ describe('EngineChip for Audacity', () => {
     expect(chip.getAttribute('aria-label')).toBe('Audacity: Not running');
     expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
   });
+
+  // The word and the tooltip come from one status of the link: an open project that is not known to be the linked one is "not linked" in both.
+  it.each([
+    [
+      'an open project not known to be the linked one',
+      { linked: true, openProject: 'unlabelled' as const },
+      'Audacity: Not linked. Audacity is answering. Link the open project.',
+    ],
+    [
+      'another project open',
+      { linked: true, openProject: 'other' as const },
+      'Audacity: Other project. A different project is open than the one linked here. Link the open project, or switch to the linked file.',
+    ],
+    ['no project linked', { linked: false, openProject: 'unlabelled' as const }, 'Audacity: Not linked. Audacity is answering. Link the open project.'],
+  ])('an Audacity chip with %s: its tooltip agrees with its word', (_name, facts, label) => {
+    cleanup();
+    renderChip({ daw: 'Audacity', dawFileLinked: true, audacity: link({ state: 'answering', ...facts }) });
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(label);
+  });
+
+  it('a REAPER chip whose facts are still the previous tool’s words none of them, though they say linked and answering', () => {
+    cleanup();
+    renderChip({ daw: 'REAPER', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, dawFactsKnown: false });
+    const chip = screen.getByRole('button');
+    expect(chip.getAttribute('aria-label')).toBe('REAPER: Not running');
+    expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
+  });
 });

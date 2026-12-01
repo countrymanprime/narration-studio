@@ -14,6 +14,9 @@ export function engineChanged(accepted?: DawChoice): void {
 
 let projectEpoch = 0;
 
+/** Which project is attached now, as a number that moves on every attach: an answer to something started under an earlier number is about another project. */
+export const currentProjectEpoch = (): number => projectEpoch;
+
 /** Another project was attached: a choice still being saved for the one before is not the new project's. */
 export function projectChanged(): void {
   projectEpoch += 1;

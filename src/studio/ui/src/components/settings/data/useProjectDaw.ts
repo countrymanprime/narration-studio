@@ -4,7 +4,7 @@ import type { PortOf } from '../../../ports';
 import { useDawState } from '../../../daw/useDawSession';
 import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { onEngineChanged, projectChanged } from './engineSignal';
+import { currentProjectEpoch, onEngineChanged, projectChanged } from './engineSignal';
 
 type Ports = { dawChoice: PortOf<'dawChoice'>; system: PortOf<'system'> };
 
@@ -67,12 +67,14 @@ function createStore({ dawChoice, system }: Ports) {
   return {
     get: () => held,
     reread: read,
-    /** A project file was linked here (the host said so): the held choice moves on from "not linked" at once, and the read after it, whatever it says, overwrites. */
-    markLinked: () => {
-      newest += 1;
+    /** A project file was linked here (the host said so, with the file's name when it gave one): the held choice moves on from "not linked" at once, and the read after it, whatever it says, overwrites. An answer that belongs to a project attached before is ignored. */
+    markLinked: (file: string | undefined, began: number) => {
+      // Nobody listens (the last reader left and the held choice was cleared), or the answer belongs to a project attached before: nothing to hold, nothing to read.
+      if (listeners.size === 0 || began !== currentProjectEpoch()) return;
       const current = held.choice;
+      // Linked and answering is `connected`; linked and not answering is `linked` (this contract's word for it).
       if (current?.state === 'not_linked')
-        hold({ choice: { ...current, state: 'linked', linkedFile: current.linkedFile ?? current.foundFiles[0] ?? null }, error: held.error });
+        hold({ choice: { ...current, state: current.reachable ? 'connected' : 'linked', linkedFile: file ?? null }, error: held.error });
       void read();
     },
     subscribe: (listener: () => void) => {
@@ -141,6 +143,6 @@ export function useProjectDaw<F extends string>(fallback: F): DawKind | F {
 }
 
 /** Tells the one holder that a project file was linked (call it when the host's link answered `linked`); nothing happens when no screen is listening. */
-export function noteProjectLinked(port: PortOf<'dawChoice'>): void {
-  stores.get(port)?.markLinked();
+export function noteProjectLinked(port: PortOf<'dawChoice'>, began: number, path?: string): void {
+  stores.get(port)?.markLinked(path === undefined ? undefined : (path.split(/[\\/]/).pop() ?? path), began);
 }

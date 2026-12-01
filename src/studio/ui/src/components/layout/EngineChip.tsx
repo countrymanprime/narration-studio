@@ -87,7 +87,14 @@ export function EngineChip({
           : 'Linked';
   if (forAudacity && !reachable) tooltip = `${audacityTitle(forAudacity)}. The panel has the steps.`;
   if (awaitingAudacity) tooltip = NOT_RUNNING;
-  if (forAudacity && reachable && !linked) tooltip = 'Audacity is answering. Link the open project.';
+  // An Audacity project's tooltip follows the same status as its word, so the two never say different things about the link.
+  if (forAudacity) {
+    const audacityStatus = audacityChipStatus(forAudacity);
+    if (audacityStatus === 'not_linked') tooltip = 'Audacity is answering. Link the open project.';
+    else if (audacityStatus === 'wrong_project')
+      tooltip = 'A different project is open than the one linked here. Link the open project, or switch to the linked file.';
+    else if (audacityStatus === 'linked') tooltip = followingChapter ? `Linked · following ${followingChapter}` : 'Linked';
+  }
   // An Audacity project's state is the one judgment of its link that the Booth's setup chip uses too.
   const status: StatusId = forAudacity
     ? audacityChipStatus(forAudacity)

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // The one projection of the project's tool: the choice names it; until a read has succeeded the link's `chosen` stands in, then the capability report's tool.
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import type { AudacityLink, DawChoice } from '../../api/contracts/daw';
 import { createMockApi } from '../../api/mockApi';
 import { useAudacityLink } from './useAudacityLink';
-import { useAudacityProject, useProjectTool } from './useProjectTool';
+import { useAudacityProject, useCurrentProjectTool, useProjectTool } from './useProjectTool';
 
 afterEach(cleanup);
 
@@ -54,6 +54,35 @@ describe('useProjectTool', () => {
     );
     await waitFor(() => expect(hook.result.current.tool).toBe('REAPER'));
   });
+
+  it('an Audacity project whose link is not chosen yet has no state of its own to word: it is "not running", as the header says', async () => {
+    const { link, choice } = await parts();
+    const api = createMockApi(
+      {
+        dawChoice: async () => ({ ...choice, daw: 'Audacity', hasProject: true }),
+        audacityLink: async () => ({ ...link, chosen: false, state: 'answering', linked: true }),
+      },
+      { daw: { daw: 'REAPER' } },
+    );
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+    const hook = renderHook(() => useCurrentProjectTool(), { wrapper });
+    await waitFor(() => expect(hook.result.current.tool).toBe('Audacity'));
+    await act(async () => {});
+    expect(hook.result.current.facts).toEqual({ status: 'not_running' });
+  });
+
+  it('is not Audacity when the choice says REAPER or the built-in recorder, though the link says chosen', async () => {
+    const { link, choice } = await parts();
+    for (const daw of ['REAPER', 'Built-in'] as const) {
+      const hook = render(
+        { dawChoice: async () => ({ ...choice, daw, hasProject: true }), audacityLink: async () => ({ ...link, chosen: true }) },
+        { daw: { daw: 'REAPER' } },
+      );
+      await waitFor(() => expect(hook.result.current.tool).toBe(daw));
+      expect(hook.result.current.project.forAudacity).toBe(false);
+      cleanup();
+    }
+  });
 });
 
 describe('useAudacityProject.known', () => {
@@ -62,7 +91,7 @@ describe('useAudacityProject.known', () => {
   it('is false while neither the choice nor the link has answered, and true once either has, or the link has failed', async () => {
     const { link, choice } = await parts();
     const neither = render({ dawChoice: () => never<DawChoice>(), audacityLink: () => never<AudacityLink>() });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {});
     expect(state(neither)).toBe(false);
     cleanup();
     const choiceOnly = render({ dawChoice: async () => choice, audacityLink: () => never<AudacityLink>() });

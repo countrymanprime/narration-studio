@@ -40,8 +40,8 @@ export function useCurrentProjectTool(): { tool: DawKind | ''; facts: ToolFacts 
   const tool = useProjectTool(view);
   // The state of a tool the capability report is not about comes from facts about that tool: the link's, for the one that has a link.
   const link = view.link;
-  return { tool, facts: tool === 'Audacity' ? { status: link?.chosen ? audacityChipStatus(link) : undefined } : undefined };
+  return { tool, facts: tool === 'Audacity' ? { status: link?.chosen ? audacityChipStatus(link) : ('not_running' as const) } : undefined };
 }
 
 /** What the project's own tool says of its state, when that tool has a link of its own: its judgment is the state, whatever the report or the choice say; `status` is undefined until the link has answered. */
-export type ToolFacts = { status: AudacityChipStatus | undefined };
+export type ToolFacts = { status: AudacityChipStatus };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AudacityLink } from '../../api/contracts/daw';
 import { readableFailure } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
@@ -98,5 +98,5 @@ export function useAudacityLink(enabled = true): AudacityLinkView {
     };
   }, [port, system, read, adopt, enabled]);
 
-  return { link, error, receivedAt, check, adopt };
+  return useMemo(() => ({ link, error, receivedAt, check, adopt }), [link, error, receivedAt, check, adopt]);
 }
