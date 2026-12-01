@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour } from '../../../kinds/entityColour';
-import { canSpeak } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes';
 import type { GuideType } from '../../../types';
 import type { BoothUnit } from '../reading/boothUnits';
 import { voicesInChapter } from '../side/nearby';
@@ -20,7 +20,7 @@ type Args = {
 /** Who speaks in the chapter and in what colour, and the speaker chip's correction of a quote's speaker. */
 export function useBoothSpeakers({ paragraphs, units, entities, types, correctCue, toast }: Args) {
   const inThisChapter = useMemo(() => voicesInChapter(paragraphs, units, entities, types), [paragraphs, units, entities, types]);
-  const characters = useMemo(() => entities.filter((entity) => canSpeak(types, entity.category)), [entities, types]);
+  const characters = useMemo(() => entities.filter((entity) => isCharacter(types, entity.category)), [entities, types]);
   // The picker's first group is the one list of who is in this chapter (the voice list's, the side panel's): a character the chapter only names is in it too.
   const inChapter = useMemo(() => new Set(inThisChapter.map((voice) => voice.name)), [inThisChapter]);
   const colourOf = useMemo(() => {

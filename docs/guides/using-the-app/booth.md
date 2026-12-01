@@ -107,7 +107,7 @@ mark with its note and its replies. A click on another word or on empty space cl
 lines of this take, **Last punch**, **In this chapter** (the characters the chapter names or gives lines to, in the order they first appear, with their voice notes and their
 [voice samples](#voice-samples)), **Coming up** (the next names with a pronunciation) and **This session** (how long you have recorded and
 how many punches). The tinted names in the text, **In this chapter** and **Coming up** find a name by one rule: a whole word that is a Story Bible
-entry's name or alias, spelt as the entry spells it (the speaking types, such as Character, are the people in **In this chapter**; **Coming up** looks only at the next phrases). In a [pickup session](#a-pickup-session) the pickup lines come first. Where the panel is a drawer, the text
+entry's name or alias, spelt as the entry spells it (the speaking types, such as Character, and entries still in Needs Review or Draft are the people in **In this chapter**; **Coming up** looks only at the next phrases). In a [pickup session](#a-pickup-session) the pickup lines come first. Where the panel is a drawer, the text
 behind it is dimmed while it is open, and a click on the dimmed text closes it; in a window under 480 pixels wide the drawer
 takes the whole width.
 
@@ -422,7 +422,7 @@ that key, and a key with a track is then simply chosen. Choose how to record the
 A new track is one undo point in REAPER, after the take's own, so undoing it never takes the recording with it. The app lists the track
 at once. Save the project in REAPER to keep it: until you do, the saved project does not have it, though the Booth records on it.
 
-The voice list shows every character of the story under the tracks, one list: those known to be in the chapter first, under **In this chapter** (each with the key of its track or its lines), then the rest under **Everyone else**. The speaker picker on a line's chip and the **Who is in** question list the same characters in the same order and under the same two headings; the side panel's **In this chapter** shows the first group, in that order, with each character's voice note. Choosing a character who has no track while stopped asks
+The voice list shows every character of the story under the tracks, one list (a character is an entry of a speaking type, or one the Story Bible has not filed under a type yet, in **Needs Review** or **Draft**; a place or an item is not): those known to be in the chapter first, under **In this chapter** (each with the key of its track or its lines), then the rest under **Everyone else**. The speaker picker on a line's chip and the **Who is in** question list the same characters in the same order and under the same two headings; the side panel's **In this chapter** shows the first group, in that order, with each character's voice note. Choosing a character who has no track while stopped asks
 **Who records the King of Hearts?**, with the same three answers. During a take it asks nothing: the Narrator track records the
 character at once, and the voice control shows **King of Hearts → Narrator** with a warning sign. After the take, two buttons beside it
 add a track for the character or put it on an existing one. In the side panel, **In this chapter** shows each character's voice key, or
