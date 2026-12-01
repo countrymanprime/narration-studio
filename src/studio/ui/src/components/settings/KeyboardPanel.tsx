@@ -52,7 +52,8 @@ function gestureLabel(gesture: Gesture): string {
  * bespoke lookup, so a remap is checked by the same pure function the catalog's own zero-conflicts test uses. */
 function conflictsFor(catalog: readonly CommandDescriptor[], keymap: Keymap, commandId: CommandId, gesture: Gesture): Conflict[] {
   const candidate: Keymap = { ...keymap, [commandId]: [...(keymap[commandId] ?? []), gesture] };
-  return findConflicts(catalog, candidate).filter((conflict) => conflict.commands.includes(commandId));
+  // Only the captured key's own collisions: a clash on a key the row already had (an older override) is not a clash for the key being tried.
+  return findConflicts(catalog, candidate).filter((conflict) => conflict.gesture === serializeGesture(gesture) && conflict.commands.includes(commandId));
 }
 
 function otherCommandId(conflict: Conflict, commandId: CommandId): CommandId {

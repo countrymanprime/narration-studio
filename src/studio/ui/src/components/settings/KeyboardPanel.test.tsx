@@ -254,6 +254,20 @@ describe('KeyboardPanel', () => {
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
+  // An older override that already collides on its own key (here Back on Shift+Enter, which the sheet's Press the focused control now holds by default) is no clash for a different key being tried.
+  it.each([
+    ['Back', { 'nav.back': ['Shift+Enter'] }],
+    ['Back', { 'nav.back': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] }],
+  ])('%s: a free key is a free key when the row already collides on another one', async (label, bindings) => {
+    await renderWithOverrides(bindings);
+    const group = await openRecorderFor(label);
+    keydown({ code: 'KeyJ', altKey: true, ctrlKey: true });
+    expect(group.getByRole('status').textContent).toMatch(/No other command uses it/);
+    expect(group.getByRole('button', { name: 'Replace' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
+  });
+
   it('when every row that holds the key is replaceable, Replace takes it from all of them', async () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
