@@ -28,6 +28,9 @@ for (const reading of PAGES) {
     test(`the ${reading.name} column at ${width}px is its measure or the container, centred, and inside it`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await reading.open(page);
+      // The page's heading shows before its text column is drawn: measure only once the column is there (#4224: the Companion at 1920 px
+      // read the DOM between the two on a loaded runner and found no column).
+      await page.locator(reading.column).first().waitFor();
       const m = await page.evaluate((selector) => {
         const column = document.querySelector<HTMLElement>(selector)!;
         const holder = column.parentElement!;
