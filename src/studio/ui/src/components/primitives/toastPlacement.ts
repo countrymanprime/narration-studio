@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
+import { clamp } from '../../clamp';
 import { TOAST_CLEAR_VAR } from '../../hooks/useToastClearance';
 import { openModalLayer } from '../../input/targets';
 
@@ -61,7 +62,7 @@ export function chooseToastSpot(room: ToastRoom, previous?: ToastSpot): ToastSpo
   const base = Math.min(gutter + room.bars, highest);
   const left = gutter;
   const right = Math.max(gutter, width - gutter - stackWidth);
-  const centre = Math.min(right, Math.max(left, Math.round((width - stackWidth) / 2)));
+  const centre = clamp(Math.round((width - stackWidth) / 2), left, right);
   if (previous && previous.lift >= base && previous.lift <= highest && previous.x >= left && previous.x <= right && coveredAt(room, previous) === 0)
     return previous;
   const xs = columns(centre, left, right);
@@ -207,5 +208,5 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
       box.style.removeProperty('transform');
     };
   }, [region, wanted]);
-  return Math.max(1, Math.min(fit, wanted));
+  return clamp(fit, 1, wanted);
 }
