@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSpeak, isCharacter, typeColour, typeOf } from './storyBibleTypes';
+import { canSpeak, isCharacter, typeColour, typeOf } from './storyBibleTypes.selectors';
 import type { GuideType } from './types';
 
 const TYPES: GuideType[] = [

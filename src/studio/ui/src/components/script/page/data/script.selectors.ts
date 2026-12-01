@@ -168,7 +168,7 @@ export function entriesInChapter(entries: readonly GuideEntity[], paragraphs: re
 /* ---------- Speakers ---------- */
 
 /** Entries that can be picked as a speaker: those whose Story Bible type can speak, so the type's Can speak flag decides. An
- * entry whose type the list lacks is silent, as `canSpeak` in `storyBibleTypes.ts` reads it. */
+ * entry whose type the list lacks is silent, as `canSpeak` in `storyBibleTypes.selectors.ts` reads it. */
 export function speakerCandidates(entries: readonly GuideEntity[], types: readonly GuideType[]): GuideEntity[] {
   const speaking = new Set(types.filter((type) => type.speaks).map((type) => type.name));
   return entries.filter((entry) => speaking.has(entry.category));

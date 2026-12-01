@@ -1,6 +1,6 @@
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour, type EntityColour } from '../../../kinds/entityColour';
-import { isCharacter } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 import type { GuideType } from '../../../types';
 import type { BoothUnit } from '../reading/boothUnits';
 

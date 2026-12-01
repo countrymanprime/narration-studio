@@ -1,7 +1,7 @@
 // The one rule every page (Script, Booth, Editing) draws a quoted line's speaker chip by: who it can name, and whether it is solid
 // (confirmed) or dashed (suggested). Pure; types only.
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../types';
-import { isCharacter } from '../../storyBibleTypes';
+import { isCharacter } from '../../storyBibleTypes.selectors';
 
 /** How a quoted line's speaker chip is drawn: `confirmed` (solid) once the narrator confirmed or picked the speaker, `suggested`
  * (dashed) for any speaker found automatically, `unknown` ("?") for nobody. */

@@ -1,7 +1,7 @@
 import { NARRATION_CHARACTER_ID } from '../../../api/contracts/character';
 import type { GuideEntity, GuideType } from '../../../api/contracts/storyBible';
 import type { VoiceSample, VoiceSampleDawState, VoiceSamples } from '../../../api/contracts/voiceSamples';
-import { isCharacter } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 import type { MoveChoice } from './MoveVoiceSampleDialog';
 import { clock } from '../../../clock';
 

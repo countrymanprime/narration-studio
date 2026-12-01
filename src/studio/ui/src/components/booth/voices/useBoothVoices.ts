@@ -16,7 +16,7 @@ import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { withAddedVoices, type WhoCharacter } from './whoIsIn';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
-import { isCharacter } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';

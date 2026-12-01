@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour } from '../../../kinds/entityColour';
-import { isCharacter } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 import type { GuideType } from '../../../types';
 import type { BoothUnit } from '../reading/boothUnits';
 import { voicesInChapter } from '../side/nearby';

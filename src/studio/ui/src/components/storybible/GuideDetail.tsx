@@ -8,7 +8,7 @@ import { useInRouterContext } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCodeMerge, faFloppyDisk, faLock, faLockOpen, faPen, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
 import type { GuideEntity, GuidePreview, GuideType, TtsInstallJob } from '../../types';
-import { canSpeak, isCharacter } from '../../storyBibleTypes';
+import { canSpeak, isCharacter } from '../../storyBibleTypes.selectors';
 import { entryRowElement } from './entryRowElement';
 import { categoryLabel, CREATABLE_CATEGORIES } from '../../state';
 import { entryColour } from '../../kinds/entityColour';
