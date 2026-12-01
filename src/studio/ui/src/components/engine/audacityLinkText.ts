@@ -47,6 +47,7 @@ export function audacityTone(link: AudacityLink): StatusTone {
 export type AudacityChipStatus = 'not_running' | 'not_linked' | 'wrong_project' | 'linked';
 
 /** The words each state wears on the header chip and, lower-cased, on the Booth's setup chip: one set. */
+// "Other project" stays a literal here: it is the word the header chip already wears (statusTone's own label for the state, "Different project open", is a longer one for a badge).
 export const LINK_STATE_WORDS = { not_running: statusLabel('not_running'), not_linked: statusLabel('not_linked'), wrong_project: 'Other project' };
 
 export function audacityChipStatus(link: AudacityLink): AudacityChipStatus {
