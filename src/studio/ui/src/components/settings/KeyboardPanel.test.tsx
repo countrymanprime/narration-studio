@@ -170,9 +170,8 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Roll again');
     keydown({ code: 'Enter', shiftKey: true });
     expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
-    expect(group.getByRole('alert').textContent).toBe(
-      '"Press the focused control" is what the page does with this key; it cannot be replaced. Try another key.',
-    );
+    // The status says what runs the key; there is no Replace and no promise to take it from the row.
+    expect(group.queryByRole('alert')).toBeNull();
     expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
   });

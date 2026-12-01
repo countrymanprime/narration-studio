@@ -134,13 +134,9 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       <p role="status" aria-live="polite" className="mt-2 text-sm">
         {status}
       </p>
-      {conflict && conflictCommand && (
+      {conflict && conflictCommand && !fixed && (
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">
-          <span style={{ color: 'var(--warn-text)' }}>
-            {fixed
-              ? `"${conflictCommand.label}" is what the page does with this key; it cannot be replaced. Try another key.`
-              : `Replace takes it from "${conflictCommand.label}", which is then left with no key.`}
-          </span>
+          <span style={{ color: 'var(--warn-text)' }}>Replace takes it from "{conflictCommand.label}", which is then left with no key.</span>
         </InsetCard>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
