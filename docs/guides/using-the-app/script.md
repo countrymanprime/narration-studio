@@ -15,7 +15,7 @@ three parts side by side:
   Your marks are drawn in the text in their own colours and lines. A Story Bible name is tinted and underlined in its
   type's colour, the same as in the Booth, and a name still marked Needs Review or Draft is amber. A speaker's lines carry a chip with their name in the speaker's own
   colour: a dashed border means the speaker is only suggested, and a grey dashed chip with a question mark means nobody
-  is set. Speakers are the Story Bible's characters (the entries whose type speaks), and every speaker the app finds is
+  is set. Speakers are the Story Bible's characters (the entries whose type speaks, and names still in Needs Review or Draft), and every speaker the app finds is
   a suggestion: a speech tag ("Ada said"), the other of two people taking turns, or a character's name within a few words
   of the line. It turns solid once you confirm it or pick someone in the chip's menu; confirming adds nothing to the Story
   Bible. Confirming who speaks a line is one history entry (**Confirmed a speaker**), the same one the Story Bible's cue list and the Booth's speaker chip make. The **Find who speaks each line** button in the header runs the search again whenever you like, the first time or
