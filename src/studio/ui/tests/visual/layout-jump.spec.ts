@@ -155,10 +155,14 @@ const KNOWN_DAW: Partial<Record<string, string>> = {
   'Editing at minimum':
     'at 960x640 the 57 px "Delete, Mute and Add FX are off" notice is inserted above the waveform, which moves 40 px (the script area is at its min-h-32 floor below about 640 px tall)',
   // Below 520 px tall the shell keeps no toast slot (`SHORT_WINDOW_PX`, Toast.tsx), far under the product's minimum window: the toast floats over the page.
-  'Production at short': 'a 400 px tall window keeps no toast slot, so the toast covers the figures buttons',
-  'Proof at short': 'a 400 px tall window keeps no toast slot, so the toast covers the notes toolbar',
-  'Pickups at short': "a 400 px tall window keeps no toast slot, so the toast covers the pickup rows' buttons",
-  'Editing at short': 'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice, 57 px, inserted above it)',
+  'Production at short':
+    'a 400 px tall window keeps no toast slot, so the toast covers the figures buttons (depends on the Toast region rework: placement is not decided here)',
+  'Proof at short':
+    'a 400 px tall window keeps no toast slot, so the toast covers the notes toolbar (depends on the Toast region rework: placement is not decided here)',
+  'Pickups at short':
+    "a 400 px tall window keeps no toast slot, so the toast covers the pickup rows' buttons (depends on the Toast region rework: placement is not decided here)",
+  'Editing at short':
+    'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice, 57 px, inserted above it) (depends on the Toast region rework: placement is not decided here)',
 };
 
 const WINDOWS = [

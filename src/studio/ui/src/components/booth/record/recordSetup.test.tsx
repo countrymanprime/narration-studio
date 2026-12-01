@@ -236,9 +236,10 @@ describe('RecordSetup', () => {
     expect(within(dialog).getByText('REAPER is not connected')).toBeTruthy();
     expect(dialog.textContent).toContain('refused: not_running');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Open in REAPER and connect' }));
-    await waitFor(() => expect(say).toHaveBeenCalled());
+    await waitFor(() => expect(order).toContain('launch'));
     expect(order).toEqual([`save ${JSON.stringify(['DAW', 'global', { auto_start_launcher: 'true' }])}`, 'launch']);
-    expect(say.mock.calls[0][0]).toMatch(/^REAPER is starting/);
+    // The Booth says nothing of its own: the DAW's one toast (useDawToast) says the state.
+    expect(say).not.toHaveBeenCalled();
   });
 
   it('open-and-connect-says-why-reaper-did-not-start, in the dialog', async () => {
