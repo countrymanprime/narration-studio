@@ -3545,10 +3545,13 @@ describe('a move of the reading chooses the start, and Record starts there (#385
     await space();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
     boothPunchTarget.mockClear();
+    const wordBefore = document.querySelector('[data-current]')?.textContent;
     await press('r', 'KeyR');
     await waitFor(() => expect(page.daw.roll).toHaveBeenCalled());
     // The roll goes to the reading's own phrase; the earlier click is spent when the take starts, so no lookup is made for it.
     expect(boothPunchTarget).not.toHaveBeenCalled();
+    // The cursor stays on the word the voice is on: a roll never sends it to the start of its sentence (#3858).
+    expect(document.querySelector('[data-current]')?.textContent).toBe(wordBefore);
   });
 
   describe('invariant: after any move, no mark names a phrase the reading is not on (the cursor is the start)', () => {
