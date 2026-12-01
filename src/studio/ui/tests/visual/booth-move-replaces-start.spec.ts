@@ -10,7 +10,16 @@ test.setTimeout(120_000);
 
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
-const lookups = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'boothPunchTarget').length);
+/** The lookups a press makes for the word it starts on (one word asked for alone); the second ask of a word never heard (an earlier range) is not counted. */
+const lookups = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window.__hostCalls ?? []).filter((call) => {
+        if (call.name !== 'boothPunchTarget') return false;
+        const args = JSON.parse(call.args) as unknown[];
+        return args[2] === args[3];
+      }).length,
+  );
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 const reading = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]').first().getAttribute('data-unit');
 
