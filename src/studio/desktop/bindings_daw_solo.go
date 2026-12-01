@@ -118,11 +118,11 @@ func (d *soloDebt) restore(ctx context.Context, name string, follower dawport.Pl
 	return dawport.Refused(fmt.Sprintf(soloLeftSentence, name, name))
 }
 
-// DawSoloChapter soloes chapterID's linked track in the DAW while the narrator has that chapter open in the Booth, so every other chapter is quiet and not touched
-// (#3428, solo in place on the chapter, chosen from the owner's A2). It is one change on one track: the chapter's own voices stay audible and are never
+// DawSoloChapter soloes chapterID's linked track in the DAW while the DAW records that chapter, so every other chapter is quiet and not touched
+// (#3428, solo in place on the chapter, chosen from the owner's A2; only while recording since #3670). It is one change on one track: the chapter's own voices stay audible and are never
 // muted, a track the narrator already soloed or muted stays as it is, and the chapter put in place before is put back first. It adds no undo step and
-// changes nothing while the DAW records or plays an isolated track (the DAW does it right after). The page sends it when it enters a chapter with
-// Booth.follow_chapter_in_daw on; DawSoloRestore puts it back. An engine that cannot do this (Audacity) answers as done with nothing changed. A DAW that
+// applies at once while a take runs and waits while a record_start waits or a play isolates a track (the DAW does it as soon as a take runs). The page sends it when
+// the recording starts with Booth.follow_chapter_in_daw on; DawSoloRestore puts it back when the recording stops, and the DAW itself takes it off on its first tick after the stop. An engine that cannot do this (Audacity) answers as done with nothing changed. A DAW that
 // does not answer, a chapter with no or several links and a track the DAW no longer has are refused with the sentence and nothing changed.
 func (h *Host) DawSoloChapter(chapterID string) (string, error) {
 	svc := h.services()
@@ -184,7 +184,7 @@ func putBackBefore(ctx context.Context, follower dawport.PlaceFollower) {
 	}
 }
 
-// DawSoloRestore puts back the solo DawSoloChapter set, when the narrator leaves the Booth or turns the switch off: only the tracks it
+// DawSoloRestore puts back the solo DawSoloChapter set, when the recording stops, the narrator leaves the Booth or turns the switch off: only the tracks it
 // soloed, and only where the narrator has not changed the solo since. It does not look at the switch, so it works after the switch was turned off. While
 // the DAW records it touches nothing and the DAW puts it back itself once the recording stops. A DAW with nothing to put back answers as done.
 func (h *Host) DawSoloRestore() (string, error) {
