@@ -198,9 +198,15 @@ const watchClaim = (daw: DawClient): void => {
   });
   claimWatch = { daw, off: off ?? (() => undefined) };
 };
-// When the last take started (ms since the epoch): a stop pressed inside START_GUARD_MS of it is ignored.
+const now = (): number => Date.now();
+/** Whether `since` (a time on `now()`'s clock) is less than `ms` ago. A clock set back makes the span negative: the window is over, not open for as long as it was set back. */
+const within = (since: number, ms: number): boolean => {
+  const span = now() - since;
+  return span >= 0 && span < ms;
+};
+// When the last take started (on `now()`'s clock): a stop pressed inside START_GUARD_MS of it is ignored.
 let lastStartAt = 0;
-// When the last take was stopped by a press (ms since the epoch): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
+// When the last take was stopped by a press of this app, accepted by the host or refused by the app's own recorder because no take was left (on `now()`'s clock): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
 let lastStopAt = 0;
 // The host's take is one: a start answered late by an abandoned press (a Booth left, a chapter changed, a press given up on) must stop only a take
 // that press began. `startsSent` numbers each start asked of the DAW; `runningStart` is the newest start that answered and runs. A late answer of an
@@ -870,7 +876,7 @@ export function useRecordControl({
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
-    return !recordingRef.current && Date.now() - lastStopAt < STOP_GUARD_MS;
+    return !recordingRef.current && within(lastStopAt, STOP_GUARD_MS);
   }, []);
   const toggle = useCallback(
     async (at?: number, how?: { automatic?: boolean; current?: () => boolean }): Promise<boolean> => {
@@ -893,7 +899,7 @@ export function useRecordControl({
         if (!how?.automatic) notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
         return false;
       }
-      if (recordingRef.current && !how?.automatic && Date.now() - lastStartAt < START_GUARD_MS) {
+      if (recordingRef.current && !how?.automatic && within(lastStartAt, START_GUARD_MS)) {
         notify(START_GUARD_SENTENCE);
         return false;
       }
@@ -986,12 +992,11 @@ export function useRecordControl({
           setRefused(null);
           if (!starting) {
             stopAccepted.current = true;
-            // Only a narrator's stop has an echo: the Booth's own (the end of the chapter) is not followed by a second click.
-            if (!how?.automatic) lastStopAt = Date.now();
+            lastStopAt = now();
             dropClaim();
           }
           if (starting) {
-            lastStartAt = Date.now();
+            lastStartAt = now();
             // A take this page starts is this chapter's, whatever claim a take it never saw end left behind (the Booth was left while it ran, and it ended with no page to see it).
             appTakeChapterId = chapterId;
             // Only a press's own answer claims a take for the app, and a take it started is never one the DAW did.
@@ -1016,7 +1021,10 @@ export function useRecordControl({
           );
           setRefused({ chapterId, sentence });
           // The app's own recorder refuses a stop only when no take is recording: the take is over, so the Booth stops holding it.
-          if (!starting && recordsInApp(capabilitiesRef.current?.daw)) setRecording(false);
+          if (!starting && recordsInApp(capabilitiesRef.current?.daw)) {
+            setRecording(false);
+            lastStopAt = now();
+          }
           // The host knew something the last read did not (a track gone, a link removed elsewhere): read again, so the notice that fixes it shows.
           setReads((n) => n + 1);
           block({ cause: result.code === 'stale' ? 'no_track' : 'host_refused', reason: sentence });

@@ -46,6 +46,20 @@ test('Enter pressed three times on Stop stops the take once and does not start a
   expect(await dawRecording(page)).toBe(false);
 });
 
+test('Enter held on Stop acts once: one stop, and no take is started by the key repeating', async ({ page }) => {
+  await takeRunning(page);
+  await stop(page).focus();
+  // A held key repeats its keydown; the button turns each into a click. Six repeats over three seconds, past the guard's window more than once.
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(500);
+  }
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(1200);
+  expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
+  expect(await dawRecording(page)).toBe(false);
+});
+
 test('Record works again a moment after a stop', async ({ page }) => {
   await takeRunning(page);
   await stop(page).click();

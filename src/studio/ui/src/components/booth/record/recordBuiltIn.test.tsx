@@ -168,7 +168,7 @@ describe('Record with the built-in recorder', () => {
     expect(result.current.recording).toBe(true);
   });
 
-  it('a Stop the host refused leaves no stop guard: Record is not held back by a stop that did not happen', async () => {
+  it("a stop the app's own recorder refuses (no take was left) still guards the echo: that click is not a Record", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     const recordStop = vi.fn(async () => ({ ok: false, changed: false, message: 'The DAW did not stop recording.', undoSteps: 0 }));
@@ -179,8 +179,26 @@ describe('Record with the built-in recorder', () => {
       await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
     });
     await act(() => result.current.toggle());
+    expect(result.current.recording).toBe(false);
+    await act(() => result.current.toggle());
     expect(recordStop).toHaveBeenCalledTimes(1);
     expect(recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a system clock set back after a stop does not hold Record off for as long as it was set back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await act(() => result.current.toggle());
+    expect(recordStart).toHaveBeenCalledTimes(2);
   });
 
   it('a Stop after the start guard has passed stops the take', async () => {

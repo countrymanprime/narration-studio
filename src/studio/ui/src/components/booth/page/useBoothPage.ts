@@ -798,6 +798,7 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       pause,
       resume: resumeTake,
+      echoesStop: control.echoesStop,
       beginTake: async (punch) => {
         // One start at a time: a second press while this one runs (a double tap, a pedal's bounce) starts nothing more.
         if (starting.current) return;
