@@ -406,6 +406,15 @@ chapter that records on one track, or that is not linked to a folder of voices y
 
 ![Booth - the voice list: the chapter folder's voices with their keys and characters](../../images/ui/booth-voices-list.webp)
 
+In a Voice folders project the voice control is on the record bar in every state the chapter's link can be in, so there is always a way to the chapter's
+voices. When the chapter has no voice to show (its folder holds no track yet, it is linked to one plain track, to nothing or to a track the project no
+longer has, or every track of its folder is turned off) the control reads **No voice tracks**. Open it for the reason in a sentence and the next step:
+**Create tracks for 3 characters** adds one track for each character of the chapter with no track, one after another, in the linked folder, and **Link or
+create the chapter's folder** opens the window of the Record notice. Whenever a character of the chapter has no track, the voice list starts with **Create the
+missing tracks for 2 characters with no track**, which does the same. Neither is offered during a take or a cold read.
+
+![Booth - the voice control reading No voice tracks, with the reason and Create tracks for the chapter's characters](../../images/ui/booth-voices-none-yet.webp)
+
 #### Adding a voice track
 
 A number key with no track behind it opens **Who is in Num 7?**. During a take, the Booth first stops the take as **Stop** does, so what
