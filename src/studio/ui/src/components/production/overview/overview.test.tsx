@@ -280,7 +280,7 @@ describe('ProgressChart', () => {
     expect(container.querySelector('[data-marker="today"]')).toBeTruthy();
     expect(screen.getByText(/^recorded by .* \(est\.\)$/)).toBeTruthy();
     const svg = screen.getByRole('img', { name: 'Recorded audio versus plan' });
-    expect(document.getElementById(svg.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/starts .*due .*Today is .*Estimated finish/);
+    expect(document.getElementById(svg.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/starts .*due .*Today is .*All recorded is estimated for/);
   });
 
   it('chart-today-label-clears-the-estimate-line: never centred over the dot, where the projection runs up and right from it', () => {
