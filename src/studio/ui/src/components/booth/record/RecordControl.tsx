@@ -38,15 +38,7 @@ export function RecordControl({
     <SplitMain
       id="brec"
       tone={coldMode ? 'cold' : 'primary'}
-      hint={
-        coldMode
-          ? stop
-            ? 'Stop the cold read (Space)'
-            : 'Start a cold read (Space). Nothing is recorded.'
-          : resting
-            ? 'Just stopped. Ready again in a moment.'
-            : undefined
-      }
+      hint={coldMode ? (stop ? 'Stop the cold read (Space)' : 'Start a cold read (Space). Nothing is recorded.') : undefined}
       pending={pending}
       {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
