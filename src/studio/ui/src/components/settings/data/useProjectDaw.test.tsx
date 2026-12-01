@@ -238,6 +238,24 @@ describe('useProjectDaw', () => {
       expect(hook.result.current.choice?.state).toBe('connected');
     });
 
+    it('on a choice already linked to A.rpp holds the newly linked file while the read after it fails', async () => {
+      const base = createMockApi();
+      let failing = false;
+      const api = createMockApi({
+        dawChoice: async () => {
+          if (failing) throw new Error('no answer');
+          return { ...(await notLinked(base)), state: 'linked' as const, linkedFile: 'A.rpp' };
+        },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+      const hook = renderHook(() => useProjectDawChoiceState(), { wrapper });
+      await waitFor(() => expect(hook.result.current.choice?.linkedFile).toBe('A.rpp'));
+      failing = true;
+      await act(async () => noteProjectLinked(api, currentProjectEpoch(), 'C:/Elsewhere/B.rpp'));
+      expect(hook.result.current.choice?.linkedFile).toBe('B.rpp');
+      expect(hook.result.current.choice?.state).toBe('linked');
+    });
+
     it('does nothing when no screen is listening, and the next reader starts from nothing', async () => {
       const base = createMockApi();
       let reads = 0;
@@ -258,7 +276,7 @@ describe('useProjectDaw', () => {
       expect(second.result.current.choice).toBeUndefined();
     });
 
-    it('a link that answers after a project attach leaves the attached project’s choice alone', async () => {
+    it('a link that answers after a project attach makes the holder read again for the attached project, and guesses nothing for it', async () => {
       const base = createMockApi();
       const reads: Array<(choice: DawChoice) => void> = [];
       const attach = new Set<(state: ProjectAttachState) => void>();
@@ -276,9 +294,9 @@ describe('useProjectDaw', () => {
       await act(async () => void [...attach].forEach((listener) => listener({ attached: true })));
       const readsAfterAttach = reads.length;
       await act(async () => noteProjectLinked(api, began, 'Alice.rpp'));
-      // Nothing was marked for the new project, and its own read was not made stale.
+      // The host links the project open when its picker closes, so the holder asks again; nothing is marked for the new project in the meantime.
       expect(hook.result.current.choice).toBeUndefined();
-      expect(reads.length).toBe(readsAfterAttach);
+      expect(reads.length).toBeGreaterThan(readsAfterAttach);
       await act(async () => reads[reads.length - 1]!({ ...(await notLinked(base)), state: 'not_running', linkedFile: 'Other.rpp' }));
       expect(hook.result.current.choice?.linkedFile).toBe('Other.rpp');
     });

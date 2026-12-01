@@ -69,12 +69,19 @@ function createStore({ dawChoice, system }: Ports) {
     reread: read,
     /** A project file was linked here (the host said so, with the file's name when it gave one): the held choice moves on from "not linked" at once, and the read after it, whatever it says, overwrites. An answer that belongs to a project attached before is ignored. */
     markLinked: (file: string | undefined, began: number) => {
-      // Nobody listens (the last reader left and the held choice was cleared), or the answer belongs to a project attached before: nothing to hold, nothing to read.
-      if (listeners.size === 0 || began !== currentProjectEpoch()) return;
+      // Nobody listens (the last reader left and the held choice was cleared): nothing to hold, nothing to read.
+      if (listeners.size === 0) return;
+      // The host links the project that is open when its picker closes, which may not be the one the link began under: the held choice is not guessed for the
+      // project attached since, but it is read again.
+      if (began !== currentProjectEpoch()) {
+        void read();
+        return;
+      }
       const current = held.choice;
-      // Linked and answering is `connected`; linked and not answering is `linked` (this contract's word for it).
+      // Linked and answering is `connected`; linked and not answering is `linked` (this contract's word for it). A project already linked takes the file the host returned.
       if (current?.state === 'not_linked')
         hold({ choice: { ...current, state: current.reachable ? 'connected' : 'linked', linkedFile: file ?? null }, error: held.error });
+      else if (current && file !== undefined && current.linkedFile !== file) hold({ choice: { ...current, linkedFile: file }, error: held.error });
       void read();
     },
     subscribe: (listener: () => void) => {
