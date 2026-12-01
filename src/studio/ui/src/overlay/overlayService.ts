@@ -16,6 +16,8 @@ type ConfirmSpec = {
   cancelLabel?: string;
   /** Focus opens on the decline button instead of the message, and closing leaves focus on <body> when it was there. For a question whose safe answer is to stay. */
   safeDefault?: boolean;
+  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the confirm button, and the question is not one that keeps Enter (`Dialog`'s `takeKey`). */
+  stopsTake?: boolean;
   /** The confirm button ignores a press for this long after the question appears: for a question that replaces another under the same pixels. */
   armAfterMs?: number;
   /** Where focus goes on close when the element that had it is gone (a chapter picker's menu item closes as it runs); absent, the page's <main>. */

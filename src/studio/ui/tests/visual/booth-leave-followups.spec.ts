@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
+import { enterHoldOver } from './helpers/enterHold';
 import { goToPage, openSettings } from './drivers/shared';
 import { DAW_SETUPS } from '../../src/fixtures/daw';
 
@@ -142,27 +143,20 @@ async function pauseClock(page: Page): Promise<void> {
   await page.clock.pauseAt(now + 3000);
 }
 
-test('a double Enter on a jump menu row that leaves the Booth keeps the question open and the take running', async ({ page }) => {
-  await page.clock.install();
+// The jump menu keeps Enter (it picks the row), and the second Enter of a double press is the take key: it stops the take and closes the question the first raised (#4175; the question's hold
+// used to keep that second Enter from answering it unread, #3349).
+test('a double Enter on a jump menu row that leaves the Booth: the second Enter stops the take and closes the question, and the Booth stays', async ({
+  page,
+}) => {
   await recording(page);
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Jump menu' }).fill('> Go to Script');
   await expect(page.getByRole('option', { name: /^Go to Script/ })).toBeVisible();
-  await pauseClock(page);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await expect(question(page)).toBeVisible();
-  await expect(question(page)).toHaveAttribute('data-enter-held', '');
-  await page.clock.runFor(300);
-  await expect(question(page)).toBeVisible();
-  expect(await onBooth(page)).toBe(true);
-  expect(await dawRecording(page)).toBe(true);
-  // Past the moment, Enter answers as it always did: the safe button, Keep recording.
-  await page.clock.runFor(150);
-  await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
-  expect(await dawRecording(page)).toBe(true);
+  await expect.poll(() => dawRecording(page)).toBe(false);
+  expect(await onBooth(page)).toBe(true);
 });
 
 test('a DAW that goes quiet while the stop is pending is not an ended take: "Could not stop the take" still asks', async ({ page }) => {
@@ -421,75 +415,56 @@ test('after quiet and a DAW restart, Escape leaves silently with 0 stops', async
   expect(stops).toBe(0);
 });
 
-// #3405: a press inside the hold does nothing, whichever key and however it is pressed; the same press after it answers.
-test('Enter and Space pressed inside the hold leave the question open and the take recording', async ({ page }) => {
-  await page.clock.install();
+// #3405 held a press inside the question's first 400 ms; the take key (#4175) is the owner's answer to that question, so it stops the take at once, in the hold or after it, and the question closes.
+test('Enter inside the hold stops the take and closes the question; the Booth stays', async ({ page }) => {
   await recording(page);
-  await pauseClock(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
   await expect(question(page)).toHaveAttribute('data-enter-held', '');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Space');
-  await page.clock.runFor(399);
-  await expect(question(page)).toBeVisible();
-  await expect(question(page)).toHaveAttribute('data-enter-held', '');
-  expect(await dawRecording(page)).toBe(true);
-  expect(await onBooth(page)).toBe(true);
-  await page.clock.runFor(50);
-  await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
-  await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
-  expect(await dawRecording(page)).toBe(true);
+  await expect.poll(() => dawRecording(page)).toBe(false);
+  expect(await onBooth(page)).toBe(true);
 });
 
-test('a Space pressed inside the hold and released after it does not answer the question', async ({ page }) => {
-  await page.clock.install();
+test('a Space pressed inside the hold stops the take; its release presses nothing', async ({ page }) => {
   await recording(page);
-  await pauseClock(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
   await question(page).getByRole('button', { name: 'Keep recording' }).focus();
   await page.keyboard.down('Space');
-  await page.clock.runFor(450);
-  await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
+  await expect(question(page)).toHaveCount(0);
   await page.keyboard.up('Space');
   await page.waitForTimeout(150);
-  await expect(question(page)).toBeVisible();
-  expect(await dawRecording(page)).toBe(true);
+  await expect(question(page)).toHaveCount(0);
+  await expect.poll(() => dawRecording(page)).toBe(false);
+  expect(await onBooth(page)).toBe(true);
 });
 
 // QA (#3405): a held Enter repeats about 500 ms in, after the hold. The repeat is not a press: with focus on the safe button it would close the question, and with
 // focus on "Stop and leave" it would leave the Booth and stop the take, unread.
 for (const button of ['Keep recording', 'Stop and leave'] as const) {
-  test(`a held Enter whose auto-repeat arrives after the hold does not answer (focus on ${button})`, async ({ page }) => {
-    await page.clock.install();
+  test(`a held Enter with focus on ${button} stops the take once and its repeats do nothing: no leaving, no start`, async ({ page }) => {
     await recording(page);
-    await pauseClock(page);
     await page.keyboard.press('Escape');
     await expect(question(page)).toBeVisible();
     await question(page).getByRole('button', { name: button }).focus();
+    await enterHoldOver(question(page));
     await page.keyboard.down('Enter');
-    await page.clock.runFor(450);
-    await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
     // Held on: the operating system repeats it, and Playwright marks a second `down` of a key already down as a repeat.
     await page.keyboard.down('Enter');
     await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');
     await page.waitForTimeout(150);
-    await expect(question(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(true);
+    await expect(question(page)).toHaveCount(0);
+    await expect.poll(() => dawRecording(page)).toBe(false);
     expect(await onBooth(page)).toBe(true);
-    // Pressed afresh after the release, Enter answers as it always did.
-    await page.keyboard.press('Enter');
-    if (button === 'Keep recording') await expect(question(page)).toHaveCount(0);
-    else await expect.poll(() => dawRecording(page)).toBe(false);
   });
 }
 
 // The owner's flow (#3405): Enter held on the jump menu row from before the question opens. The key is already down when the question appears, so the dialog never
 // sees it go down; its repeats, inside the hold and after it, must not answer, and a fresh press afterwards does.
-test('Enter held on the jump menu row from before the question opens: its repeats never answer, a fresh Enter does', async ({ page }) => {
+test('Enter held on the jump menu row from before the question opens: its repeats do nothing, a fresh Enter stops the take', async ({ page }) => {
   await page.clock.install();
   await recording(page);
   await page.keyboard.press('Control+KeyK');
@@ -498,13 +473,11 @@ test('Enter held on the jump menu row from before the question opens: its repeat
   await pauseClock(page);
   await page.keyboard.down('Enter');
   await expect(question(page)).toBeVisible();
-  await expect(question(page)).toHaveAttribute('data-enter-held', '');
-  // Repeats inside the hold (Playwright marks a second `down` of a key already down as a repeat), then after it.
+  // Repeats of a key already down (Playwright marks a second `down` as a repeat): the take key consumes them and runs nothing.
   await page.keyboard.down('Enter');
   await page.clock.runFor(200);
   await page.keyboard.down('Enter');
   await page.clock.runFor(250);
-  await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.waitForTimeout(150);
@@ -514,7 +487,7 @@ test('Enter held on the jump menu row from before the question opens: its repeat
   await page.keyboard.up('Enter');
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
-  expect(await dawRecording(page)).toBe(true);
+  await expect.poll(() => dawRecording(page)).toBe(false);
 });
 
 // #3528: the question the quiet DAW raises is no longer than the running take's in a 320 px window, so the dialog does not grow into the toast that says the DAW stopped answering:

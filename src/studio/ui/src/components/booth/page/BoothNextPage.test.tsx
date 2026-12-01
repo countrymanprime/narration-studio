@@ -317,14 +317,15 @@ describe('every-way-out-asks-while-recording', () => {
     expect(screen.getByText('REC')).toBeTruthy();
   });
 
-  it('the question opens with focus on Keep recording, and closes with focus where it was, never on a chapter arrow', async () => {
+  it('the question opens with focus on its stop button, and closes with focus where it was, never on a chapter arrow', async () => {
     for (const closeWith of ['Escape', 'Keep recording']) {
       const page = renderPage();
       await record(page);
       expect(document.activeElement).toBe(document.body);
       await press('Escape');
       const dialog = await screen.findByRole('alertdialog');
-      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep recording' })));
+      // Focus opens on Stop (the take key stops the take and closes the question); Keep recording is one Escape away.
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: /^Stop and leave/ })));
       if (closeWith === 'Escape') await press('Escape');
       else await act(async () => void (await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }))));
       await settle();
@@ -2078,14 +2079,16 @@ describe('a-pedals-space-records-and-stops-with-a-popup-open', () => {
     expect(popover.isConnected).toBe(true);
   });
 
-  it('leaves Space to a modal question: the Stop recording question is answered, not recorded behind', async () => {
+  // The owner's decision (#4175): the take key answers the running take's "Stop recording?" by stopping the take, and the question closes with it.
+  it('Space stops the take with the Stop recording question open, and the question closes', async () => {
     const page = renderPage();
     await record(page);
     await press('Escape');
     const dialog = await screen.findByRole('alertdialog');
     await spaceOn(within(dialog).getAllByRole('button')[0]);
     await settle();
-    expect(page.daw.recordStop).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(page.overlay.getSnapshot().dialogs).toHaveLength(0));
   });
 });
 

@@ -44,6 +44,7 @@ export function ShortcutSheet({ onClose, onShowAll, catalog }: { onClose: () => 
     <CommandScope kind="dialog">
       <Dialog
         dismissOnOutsidePress={true}
+        takeKey="close"
         title="Keyboard shortcuts"
         onClose={onClose}
         actionsAlign="end"

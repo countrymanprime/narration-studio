@@ -177,6 +177,8 @@ describe('closableLayerOpen', () => {
     ['a menu', '<div role="menu"></div>'],
     ['a popover popup', '<div role="dialog" data-popover-popup=""></div>'],
     ['the slide-over (the engine panel)', '<div role="dialog" data-slide-over=""></div>'],
+    ['the shortcut sheet (information)', '<div role="dialog" data-take-key="close"></div>'],
+    ['the running take\'s "Stop recording?" (closed as a Keep recording, then the take stops)', '<div role="alertdialog" data-take-key="act"></div>'],
   ])('is true for %s that is open', (_name, html) => {
     document.body.innerHTML = html;
     expect(closableLayerOpen()).toBe(true);
@@ -205,6 +207,19 @@ describe('questionLayerOpen', () => {
     ['a dialog opened from over the slide-over', '<div role="dialog" data-slide-over=""></div><div role="dialog"></div>'],
   ])('is true for %s', (_name, html) => {
     document.body.innerHTML = html;
+    expect(questionLayerOpen()).toBe(true);
+  });
+
+  it.each([
+    ['the shortcut sheet (information: a take key closes it)', '<div role="dialog" data-take-key="close"></div>'],
+    ['the running take\'s "Stop recording?" (a take key answers it)', '<div role="alertdialog" data-take-key="act"></div>'],
+  ])('is false for %s', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(questionLayerOpen()).toBe(false);
+  });
+
+  it('a question opened over the shortcut sheet is still a question', () => {
+    document.body.innerHTML = '<div role="dialog" data-take-key="close"></div><div role="alertdialog"></div>';
     expect(questionLayerOpen()).toBe(true);
   });
 

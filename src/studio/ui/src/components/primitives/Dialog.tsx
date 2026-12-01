@@ -72,6 +72,11 @@ type DialogProps = {
   stayOnBody?: boolean;
   /** Enter and Space do nothing in the dialog while this is true (a press that reaches a button is not taken): for a question whose first moments must not be answered by the second press of a double press. */
   holdEnter?: boolean;
+  /**
+   * How the Booth's take keys treat this dialog (`takeKeys.ts`); absent, it is a question or a form that keeps Enter, and Space with it. `'close'`: information, not a question (the shortcut sheet): a take key closes it and acts. `'act'`: a question
+   * whose answer the take key gives (the running take's "Stop recording?"): the take key stops the take, and the leave guard closes the question once nothing records.
+   */
+  takeKey?: 'close' | 'act';
   children: ReactNode;
 } & (
   | { variant?: 'dialog'; description?: ReactNode }
@@ -164,6 +169,7 @@ export function Dialog({
   returnFocus,
   stayOnBody = false,
   holdEnter = false,
+  takeKey,
   children,
 }: DialogProps) {
   // Both families share their parts; typing them as one keeps the wrapper a single shell.
@@ -339,6 +345,7 @@ export function Dialog({
             ref={popupRef}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
+            data-take-key={takeKey}
             initialFocus={initialFocus}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {

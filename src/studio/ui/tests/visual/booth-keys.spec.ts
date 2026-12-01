@@ -3,7 +3,6 @@
 // The take keys (Space, Enter, the numpad's Enter) are not among them: they always start or stop the take and close the popup (owner rule, #4175), whatever
 // has focus, and `booth-take-keys.spec.ts` sweeps them over every popup. A dialog or question keeps them (it is answered with Enter and Space), as does a
 // text-entry control for Space.
-import { enterHoldOver } from './helpers/enterHold';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { quiet } from './helpers/exitHold';
 import { pastStartGuard } from './helpers/startGuard';
@@ -96,9 +95,8 @@ type Overlay = {
   question?: boolean;
   /** A dialog that keeps Space (a question, the Jump menu); a menu or popover yields it to the take. */
   keepsSpace?: boolean;
-  /** The question opens with focus on its safe button ("Keep recording", #2148): with focus there Space and Enter press that button, which closes the
-   * question and lets the take go on, so they are not the keys a leak is judged by; the pass with focus on the page still is. */
-  safeDefault?: boolean;
+  /** The question for a running take: the take key answers it by stopping the take (#4175), so Space and Enter are judged in `booth-take-keys.spec.ts`. */
+  stopsTake?: boolean;
   /** Focus opens on a field that takes typed text: Space types a space there, and the pedal wins once focus is elsewhere. */
   typesSpace?: boolean;
   /** A menu closes on Tab by the platform's own convention; the others hold focus. */
@@ -204,8 +202,7 @@ const OVERLAYS: Overlay[] = [
   {
     name: 'leave dialog (a take is running)',
     question: true,
-    keepsSpace: true,
-    safeDefault: true,
+    stopsTake: true,
     open: async (page) => {
       await record(page).click();
       await page.getByRole('button', { name: /^Stop$/ }).waitFor();
@@ -254,8 +251,6 @@ for (const overlay of OVERLAYS) {
         for (const key of KEYS) {
           // The take keys beat an open popup (#4175): only a question or a dialog (the Jump menu) keeps them, and `booth-take-keys.spec.ts` judges the rest.
           if ((key === 'Space' || key === 'Enter') && !overlay.keepsSpace) continue;
-          // With focus on the question's safe button, Space and Enter press it (the next test); only the pass with focus on the page judges them.
-          if (overlay.safeDefault && !focusBody && (key === 'Space' || key === 'Enter')) continue;
           await page.keyboard.press(key);
           // A popover or a question stays until Escape or its own button; only a menu may close on a key (it chose an item).
           if (!overlay.menu) await expect(popup, `${key} closed the open ${overlay.name}`).toBeVisible();
@@ -266,20 +261,7 @@ for (const overlay of OVERLAYS) {
       }
     });
 
-    if (overlay.safeDefault)
-      test('the question opens on its safe button: Space presses it, the question closes and the take goes on', async ({ page }) => {
-        await openBooth(page, overlay.query, overlay.recordReady);
-        const { popup } = await overlay.open(page);
-        await focusSettled(page, popup);
-        await expect(popup.getByRole('button', { name: 'Keep recording' })).toBeFocused();
-        // The question takes no Enter or Space for its first 400 ms (#3405): wait for that to end, as a narrator who read it would.
-        await enterHoldOver(popup);
-        await page.keyboard.press('Space');
-        await expect(popup).toBeHidden();
-        expect((await behindTheOverlay(page)).recording).toBe(true);
-      });
-
-    if (!overlay.keepsSpace)
+    if (!overlay.keepsSpace && !overlay.stopsTake)
       test('a pedal Space closes it and starts the take, and with a take running stops it', async ({ page }) => {
         await openBooth(page, overlay.query, overlay.recordReady);
         if (overlay.recordReady === false) return;

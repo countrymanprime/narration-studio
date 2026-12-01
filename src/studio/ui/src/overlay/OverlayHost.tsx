@@ -22,7 +22,7 @@ function Layer({ entry }: { entry: DialogEntry }) {
   // answer it unread (#3349). A click and Escape are not held back.
   const enterArmed = useArmed(entry.kind === 'confirm' ? entry.spec.ignoreEnterAfterMs : undefined);
   if (entry.kind === 'confirm') {
-    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, returnFocus } = entry.spec;
+    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, stopsTake, returnFocus } = entry.spec;
     return (
       <ConfirmDialog
         title={title}
@@ -30,7 +30,9 @@ function Layer({ entry }: { entry: DialogEntry }) {
         confirmLabel={confirmLabel}
         confirmVariant={confirmVariant}
         cancelLabel={cancelLabel}
-        focusCancel={safeDefault}
+        focusCancel={safeDefault && !stopsTake}
+        focusConfirm={stopsTake}
+        takeKey={stopsTake ? 'act' : undefined}
         stayOnBody={safeDefault}
         returnFocus={returnFocus}
         holdEnter={!enterArmed}

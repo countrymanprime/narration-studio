@@ -30,6 +30,10 @@ type ConfirmDialogProps = {
   pending?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
+  // Focus opens on the confirm button: for a question the Booth's take keys answer by stopping the take (`takeKey`).
+  focusConfirm?: boolean;
+  // See `Dialog`'s `takeKey`.
+  takeKey?: 'close' | 'act';
   // Closing leaves focus on <body> when that is where it was, rather than in the page's <main> (see `Dialog`).
   stayOnBody?: boolean;
   // Enter and Space are not taken (see `Dialog`'s `holdEnter`): for the first moments of a question a double press may have raised.
@@ -57,6 +61,8 @@ export function ConfirmDialog({
   escapeCancels = true,
   pending = false,
   focusCancel = false,
+  focusConfirm = false,
+  takeKey,
   stayOnBody = false,
   holdEnter = false,
   returnFocus,
@@ -71,6 +77,7 @@ export function ConfirmDialog({
       escapeCloses={escapeCancels && !pending}
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
+      takeKey={takeKey}
       returnFocus={returnFocus}
       description={body}
       actions={
@@ -90,7 +97,7 @@ export function ConfirmDialog({
               </Button>
             )}
             {/* A confirm that destroys data is the filled red, heavier than Cancel's outline (alignment audit R4SB-4, R3SB1-14). */}
-            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm}>
+            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm} autoFocus={focusConfirm}>
               {confirmLabel}
             </Button>
           </div>

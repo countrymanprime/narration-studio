@@ -181,6 +181,7 @@ describe('useBoothLeaveGuard', () => {
         confirmLabel: 'Stop and leave',
         cancelLabel: 'Keep recording',
         safeDefault: true,
+        stopsTake: true,
         ignoreEnterAfterMs: IGNORE_ENTER_MS,
       },
     });

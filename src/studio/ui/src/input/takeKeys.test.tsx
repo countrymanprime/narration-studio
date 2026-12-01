@@ -108,6 +108,19 @@ describe('takeKeyClaim: what keeps the key', () => {
     for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
   });
 
+  it.each([
+    ['the shortcut sheet (information)', '<div role="dialog" data-take-key="close"><button id="x">Show all shortcuts</button></div>'],
+    ['"Stop recording?" with a take running', '<div role="alertdialog" data-take-key="act"><button id="x">Stop</button></div>'],
+  ])('the take key is the take over %s', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBe('take');
+  });
+
+  it('a question opened over the shortcut sheet keeps its keys', () => {
+    mount('<div role="dialog" data-take-key="close"></div><div role="alertdialog"><button id="x">Keep recording</button></div>');
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+  });
+
   it('a question that has begun to close keeps nothing: the take key is the take again', () => {
     mount('<div role="alertdialog" data-ending-style=""><button id="x">Keep recording</button></div>');
     expect(claim(at('#x'))).toBe('take');

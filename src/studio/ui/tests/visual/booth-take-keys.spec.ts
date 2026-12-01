@@ -5,6 +5,7 @@
 // What keeps the key (the only exceptions): a question or dialog (answered with Enter), and Space in a text-entry control. Shift+Enter and Shift+Space are not the take: they press the focused control.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { endExits, holdExits, quiet } from './helpers/exitHold';
+import { enterHoldOver } from './helpers/enterHold';
 import { pastStartGuard } from './helpers/startGuard';
 import { boothChapterReady, showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
@@ -317,7 +318,23 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(open(page)).toHaveCount(0);
   });
 
-  test('a question keeps Enter: "Stop recording?" is answered with Keep recording and the take goes on', async ({ page }) => {
+  test('a question keeps Enter: "Roll again from ¶ N?" is not answered by the take key, and the take goes on', async ({ page }) => {
+    await openBooth(page, '?mockVoiceFolders=1&mockRollReplaces=1');
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await pastStartGuard(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('r');
+    const question = page.getByRole('alertdialog', { name: /^Roll again from/ });
+    await expect(question).toBeVisible();
+    await page.keyboard.press('Enter');
+    await quiet(page);
+    await expect(question).toBeVisible();
+    expect(await dawRecording(page)).toBe(true);
+  });
+
+  // "Stop recording?" is answered by the take key (the owner's decision, #4175): focus opens on the stop button, the key stops the take, and the question closes once nothing records. Keep recording is one Escape away.
+  test('"Stop recording?" opens on its stop button; the take key stops the take and leaves no question behind', async ({ page }) => {
     await openBooth(page);
     await page.getByRole('button', { name: /^Record$/ }).click();
     await expect(stop(page)).toBeVisible();
@@ -325,11 +342,73 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await page.keyboard.press('Escape');
     const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
     await expect(question).toBeVisible();
-    await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+    await expect(question.getByRole('button', { name: /^Stop/ })).toBeFocused();
     await pastStartGuard(page);
     await page.keyboard.press('Enter');
-    await expect(question).toBeHidden();
+    await expect(stop(page)).toHaveCount(0);
+    await expect(question).toHaveCount(0);
+    expect(await dawRecording(page)).toBe(false);
+    // Still in the Booth, with nothing left to answer.
+    await expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  });
+
+  for (const key of ['NumpadEnter', 'Space'] as const) {
+    test(`${key} answers "Stop recording?" the same way`, async ({ page }) => {
+      await openBooth(page);
+      await page.getByRole('button', { name: /^Record$/ }).click();
+      await expect(stop(page)).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('alertdialog', { name: 'Stop recording?' })).toBeVisible();
+      await pastStartGuard(page);
+      await page.keyboard.press(key);
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      expect(await dawRecording(page)).toBe(false);
+    });
+  }
+
+  test('Keep recording is one Escape away from "Stop recording?", or Shift+Tab then Enter', async ({ page }) => {
+    await openBooth(page);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Escape');
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
     expect(await dawRecording(page)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(question).toBeVisible();
+    await page.keyboard.press('Shift+Tab');
+    await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+    // Shift+Enter presses the focused button (the question takes no Enter for its first 400 ms): the take key itself would stop the take.
+    await enterHoldOver(question);
+    await page.keyboard.press('Shift+Enter');
+    await expect(question).toHaveCount(0);
+    expect(await dawRecording(page)).toBe(true);
+  });
+
+  test('with the shortcut sheet open the take key closes it and starts the take; during a take it stops it', async ({ page }) => {
+    await openBooth(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Shift+Slash');
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(stop(page)).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+    await quiet(page);
+    await expectFocusOnThePage(page);
+    expect(await dawRecording(page)).toBe(true);
+    await pastStartGuard(page);
+    await page.keyboard.press('Shift+Slash');
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(stop(page)).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+    expect(await dawRecording(page)).toBe(false);
   });
 
   test('a held Enter starts the take once: its repeats are taken and run nothing', async ({ page }) => {

@@ -73,6 +73,8 @@ export function stopRecordingSpec(dawName: string, startedByApp: boolean, startP
     confirmLabel: stopLabel,
     cancelLabel: KEEP_RECORDING,
     safeDefault: true,
+    // The take key stops the take while this is open (`takeKeys.ts`); focus opens on Stop, and Keep recording is one Escape away.
+    stopsTake: true,
     ignoreEnterAfterMs: IGNORE_ENTER_MS,
     returnFocus,
   };
