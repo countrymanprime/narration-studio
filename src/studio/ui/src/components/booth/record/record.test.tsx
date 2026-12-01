@@ -246,6 +246,20 @@ describe('SetupChip', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe('Audacity is not answering · Opens the Audio engine panel');
   });
 
+  it('a linked project of a tool with a link of its own says so in the tooltip, whatever tool the report is about', async () => {
+    render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} />);
+    await userEvent.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Audacity linked · Opens the Audio engine panel');
+  });
+
+  it('the report’s unsaved changes are claimed for a tool the report is about, with its own link or without', () => {
+    const unsaved = { savedAt: '2026-09-26T08:40', unsavedChanges: true, playState: 'stopped' as const, playPosition: 0 };
+    render(
+      <SetupChip capabilities={setupCapabilities('audacity')} standaloneName="Recorder" project={unsaved} tool="Audacity" toolFacts={{ status: 'linked' }} />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: Audacity, unsaved changes in the project');
+  });
+
   it('unsaved changes of the report’s project are not claimed for a tool the report is not about', () => {
     const unsaved = { savedAt: '2026-09-26T08:40', unsavedChanges: true, playState: 'stopped' as const, playPosition: 0 };
     render(

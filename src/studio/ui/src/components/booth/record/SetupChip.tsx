@@ -132,7 +132,7 @@ export function SetupChip({
   const issue = standalone ? undefined : problem;
   const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
   // A project with a link of its own wears the tone the header gives that link's state (kinds/statusTone), unless something else is wrong with the setup.
-  const tone = otherProject || issue ? 'warning' : byTool && status ? linkTone(status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
+  const tone = otherProject || issue ? 'warning' : toolFacts ? linkTone(toolFacts.status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
   const detail =
     choice && !byTool
       ? choiceDetail(choice)

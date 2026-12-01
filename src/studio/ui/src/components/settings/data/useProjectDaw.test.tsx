@@ -10,6 +10,7 @@ import type { DawChoice } from '../../../api/contracts/daw';
 import type { ProjectAttachState } from '../../../api/contracts/system';
 import { createMockApi } from '../../../api/mockApi';
 import { currentProjectEpoch, engineChanged, engineChangeStarted } from './engineSignal';
+import { useLinkDawFile } from '../../connection/linkDawFile';
 import { noteProjectLinked, useProjectDaw, useProjectDawChoiceState } from './useProjectDaw';
 
 afterEach(cleanup);
@@ -274,6 +275,104 @@ describe('useProjectDaw', () => {
       expect(reads).toBe(before);
       const second = renderHook(() => useProjectDawChoiceState(), { wrapper });
       expect(second.result.current.choice).toBeUndefined();
+    });
+
+    it('a link that answers after the attached project’s own read has answered does not overwrite it', async () => {
+      const base = createMockApi();
+      const reads: Array<(choice: DawChoice) => void> = [];
+      const attach = new Set<(state: ProjectAttachState) => void>();
+      const api = createMockApi({
+        dawChoice: () => new Promise<DawChoice>((resolve) => reads.push(resolve)),
+        subscribeProjectAttach: (listener) => (attach.add(listener), () => void attach.delete(listener)),
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+      const hook = renderHook(() => useProjectDawChoiceState(), { wrapper });
+      await waitFor(() => expect(reads.length).toBeGreaterThan(0));
+      const began = currentProjectEpoch();
+      await act(async () => void [...attach].forEach((listener) => listener({ attached: true })));
+      // The attached project's own read answers: not linked.
+      await act(async () => reads[reads.length - 1]!(await notLinked(base)));
+      await waitFor(() => expect(hook.result.current.choice?.state).toBe('not_linked'));
+      const before = reads.length;
+      await act(async () => noteProjectLinked(api, began, 'Alice.rpp'));
+      // The old project's link is not held for it: still not linked, no file named; the holder asked again.
+      expect(hook.result.current.choice?.state).toBe('not_linked');
+      expect(hook.result.current.choice?.linkedFile).toBeNull();
+      expect(reads.length).toBeGreaterThan(before);
+    });
+
+    it('names the file by its base name for a Windows path as well', async () => {
+      const base = createMockApi();
+      let failing = false;
+      const api = createMockApi({
+        dawChoice: async () => {
+          if (failing) throw new Error('no answer');
+          return notLinked(base);
+        },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+      const hook = renderHook(() => useProjectDawChoiceState(), { wrapper });
+      await waitFor(() => expect(hook.result.current.choice?.state).toBe('not_linked'));
+      failing = true;
+      await act(async () => noteProjectLinked(api, currentProjectEpoch(), 'C:\\Projects\\Alice\\Elsewhere.rpp'));
+      expect(hook.result.current.choice?.linkedFile).toBe('Elsewhere.rpp');
+    });
+
+    // The dialog's own link action (no shell around it), with what the host answers: the epoch is taken when the link begins and the host's file name is kept.
+    describe('through the link action', () => {
+      const setup = () => {
+        const base = createMockApi();
+        const read = { failing: false };
+        const picker: { release: () => void } = { release: () => {} };
+        const attach = new Set<(state: ProjectAttachState) => void>();
+        const api = createMockApi({
+          dawChoice: async () => {
+            if (read.failing) throw new Error('no answer');
+            return notLinked(base);
+          },
+          linkDawFile: () =>
+            new Promise(
+              (resolve) => (picker.release = () => resolve({ selected: true, linked: true, message: '', path: 'C:\\Projects\\Alice\\Elsewhere.rpp' })),
+            ),
+          subscribeProjectAttach: (listener) => (attach.add(listener), () => void attach.delete(listener)),
+        });
+        const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+        const hook = renderHook(() => ({ link: useLinkDawFile(), holder: useProjectDawChoiceState() }), { wrapper });
+        return { read, picker, attach, hook };
+      };
+
+      it('keeps the base name of the file the host linked, with the reads after it failing', async () => {
+        const t = setup();
+        await waitFor(() => expect(t.hook.result.current.holder.choice?.state).toBe('not_linked'));
+        let done: Promise<unknown> = Promise.resolve();
+        act(() => {
+          done = t.hook.result.current.link();
+        });
+        t.read.failing = true;
+        await act(async () => {
+          t.picker.release();
+          await done;
+        });
+        expect(t.hook.result.current.holder.choice?.linkedFile).toBe('Elsewhere.rpp');
+      });
+
+      it('takes the epoch when the link begins, so a project attached while the picker is open is not marked', async () => {
+        const t = setup();
+        await waitFor(() => expect(t.hook.result.current.holder.choice?.state).toBe('not_linked'));
+        let done: Promise<unknown> = Promise.resolve();
+        act(() => {
+          done = t.hook.result.current.link();
+        });
+        await act(async () => void [...t.attach].forEach((listener) => listener({ attached: true })));
+        await waitFor(() => expect(t.hook.result.current.holder.choice?.state).toBe('not_linked'));
+        t.read.failing = true;
+        await act(async () => {
+          t.picker.release();
+          await done;
+        });
+        expect(t.hook.result.current.holder.choice?.state).toBe('not_linked');
+        expect(t.hook.result.current.holder.choice?.linkedFile).toBeNull();
+      });
     });
 
     it('a link that answers after a project attach makes the holder read again for the attached project, and guesses nothing for it', async () => {

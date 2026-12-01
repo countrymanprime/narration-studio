@@ -2,7 +2,7 @@
 // The header chip names the tool the project records with, words that tool's own state, and agrees with the Booth, Settings and the engine
 // panel it opens (#3382 item d): the choice is read again when "Record with" changes, when the capability report changes and when another
 // project is attached, and an Audacity project never shows REAPER's link or heartbeat under Audacity's name.
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
@@ -427,7 +427,7 @@ describe('the header chip follows the tool the project records with', () => {
           if (failing) throw new Error('no answer');
           return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_linked' as const, linkedFile: null, reachable: false };
         },
-        linkDawFile: async () => ({ selected: true, linked: true, message: '', path: 'C:/Projects/Alice/Alice.rpp' }),
+        linkDawFile: async () => ({ selected: true, linked: true, message: '', path: 'C:\\Projects\\Alice\\Elsewhere.rpp' }),
       },
       seed,
     );
@@ -436,6 +436,15 @@ describe('the header chip follows the tool the project records with', () => {
     fireEvent.click(link);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull(), { timeout: 12_000 });
     expect(await screen.findByRole('button', { name: /^Start REAPER/ })).toBeTruthy();
+    // The file the host linked is held by its base name (the host answers a Windows path), not guessed from the files found.
+    const dialog = screen.queryByRole('dialog');
+    if (dialog) fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await act(async () => {
+      window.history.pushState(null, '', '/settings');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Recording & DAW/ }));
+    expect(await screen.findByText(/Linked to Elsewhere\.rpp\./)).toBeTruthy();
   });
 
   async function boothLabel() {
