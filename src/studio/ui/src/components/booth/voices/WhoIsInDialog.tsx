@@ -211,6 +211,10 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
     >
       <form
         className="flex flex-col gap-4"
+        // A held Enter (the one that picked the character, still down) repeats into the Track name box and would answer a dialog nobody has read: only a fresh press answers.
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           // The Enter that picked the character can arrive twice (a double press): the second one is not an answer to a dialog nobody has read yet.

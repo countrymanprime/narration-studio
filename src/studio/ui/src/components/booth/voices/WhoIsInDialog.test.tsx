@@ -105,6 +105,12 @@ describe('Who is in Num N?', () => {
     }
   });
 
+  it('a held Enter never answers the dialog, however long after it opened', () => {
+    show({ kind: 'key', key: 5 });
+    expect(fireEvent.keyDown(nameField(), { key: 'Enter', repeat: true, cancelable: true })).toBe(false);
+    expect(fireEvent.keyDown(nameField(), { key: 'Enter', cancelable: true })).toBe(true);
+  });
+
   it('a track name of only invisible characters is refused like a blank one (#3382 f)', async () => {
     const props = show({ kind: 'key', key: 5 });
     await userEvent.clear(nameField());
