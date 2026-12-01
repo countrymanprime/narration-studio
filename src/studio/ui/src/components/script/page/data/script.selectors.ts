@@ -6,7 +6,7 @@
 import type { GuideDialogueCue, GuideEntity, GuidePronunciation, GuideType } from '../../../../api/contracts/storyBible';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';
-import { cueSpeakerState, cueSuggestionReason, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
+import { cueSpeakerEntries, cueSpeakerState, cueSuggestionReason, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
 import { plural } from '../../../../plural';
 
 /** A flagged word's key as the host stores it: the text trimmed and lower-cased. */
@@ -167,11 +167,9 @@ export function entriesInChapter(entries: readonly GuideEntity[], paragraphs: re
 
 /* ---------- Speakers ---------- */
 
-/** Entries that can be picked as a speaker: those whose Story Bible type can speak, so the type's Can speak flag decides. An
- * entry whose type the list lacks is silent, as `canSpeak` in `storyBibleTypes.selectors.ts` reads it. */
+/** Entries that can be picked as a speaker: every character (`cueSpeakerEntries`, the one rule a line's chip, the Booth and Editing draw by). */
 export function speakerCandidates(entries: readonly GuideEntity[], types: readonly GuideType[]): GuideEntity[] {
-  const speaking = new Set(types.filter((type) => type.speaks).map((type) => type.name));
-  return entries.filter((entry) => speaking.has(entry.category));
+  return cueSpeakerEntries(entries, types);
 }
 
 /** A quoted phrase of a paragraph, from the Story Bible's dialogue cues; `state` is the chip's (`cueSpeakerState`), and `reason`

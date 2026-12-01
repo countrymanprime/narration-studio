@@ -65,7 +65,8 @@ export function SearchList({
       setActive(clamp(activeIndex + (event.key === 'ArrowDown' ? 1 : -1), 0, options.length - 1));
     } else if (event.key === 'Enter' && activeOption && !activeOption.disabled) {
       event.preventDefault();
-      pick(activeOption.id);
+      // A held Enter repeats into the box the picker hands the focus back to: only a fresh press picks.
+      if (!event.repeat) pick(activeOption.id);
     }
   };
 

@@ -90,6 +90,16 @@ describe('SearchList', () => {
     expect(list?.contains(box)).toBe(false);
   });
 
+  it('a held Enter (a repeat) picks nothing, a fresh one does', () => {
+    const onPick = vi.fn();
+    render(<Harness onPick={onPick} />);
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
   // qa-breaker, #3970: a pick closes the picker, but it stays on screen a moment, so a second Enter must not pick a second row.
   it('one pick per Enter: a second Enter in a row picks nothing until a key moves the highlight or the query changes', () => {
     const onPick = vi.fn();
