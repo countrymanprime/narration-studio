@@ -57,6 +57,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
         confirmed={confirmed}
         unknown={unknown}
         inChapter={samples?.inChapter}
+        aliases={samples?.aliases}
         onPick={(name) => {
           onSetSpeaker(phraseKey, name);
           setOpen(false);

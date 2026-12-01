@@ -71,8 +71,9 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
             unread.push(what);
             return fallback;
           });
-        const [entities, cues, list, fields] = await Promise.all([
+        const [entities, types, cues, list, fields] = await Promise.all([
           read(storyBible.guideEntities(), [], "the Story Bible's characters"),
+          read(storyBible.guideTypes(), [], "the Story Bible's types"),
           read(storyBible.guideDialogueCues(), [], "the Story Bible's speakers"),
           read<VoiceSamples | undefined>(samples.voiceSamplesList(), undefined, 'how many samples each character has'),
           read<Awaited<ReturnType<typeof system.settingsForScope>> | undefined>(system.settingsForScope('project'), undefined, 'where samples are kept'),
@@ -80,10 +81,10 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
         const kept = fields?.VoiceSamples?.find((f) => f.key === 'storage')?.effectiveValue;
         const storage = kept === 'daw' || kept === 'both' ? kept : 'project';
         const result = voiceSampleRange(workspace, picked);
-        const choices = characterChoices(entities, cues, chapterId);
+        const choices = characterChoices(entities, cues, chapterId, types);
         const counts: Record<string, number> = {};
         for (const sample of list?.samples ?? []) counts[sample.characterId] = (counts[sample.characterId] ?? 0) + 1;
-        const speaker = result.ok ? speakerOfWord(cues, workspace.paragraphs, chapterId, result.range.startKey, entities) : undefined;
+        const speaker = result.ok ? speakerOfWord(cues, workspace.paragraphs, chapterId, result.range.startKey, entities, types) : undefined;
         const file = result.ok ? items.find((item) => item.guid === result.range.itemGuid)?.sourceFile : undefined;
         const words = summarize(doc, [...picked], [], (t) => t);
         const page = live.current;

@@ -3,7 +3,9 @@
 
 import type { ManuscriptParagraph } from '../../../../../api/contracts/manuscript';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../../../api/contracts/storyBible';
-import { voicesInChapter } from '../../../../booth/side/nearby';
+import { readingParagraphsOf } from '../../../../booth/page/readingSource';
+import { boothUnits } from '../../../../booth/reading/boothUnits';
+import { linesInChapter, voicesInChapter } from '../../../../booth/side/nearby';
 import { castOf } from '../../../../booth/voices/whoIsIn';
 import { speakerCandidates } from '../../data/script.selectors';
 
@@ -14,24 +16,23 @@ export type ScriptSpeakers = {
   inChapter: Set<string>;
   /** The entry a listed name stands for. */
   entryOf: Map<string, string>;
+  /** The other names of each listed name's entry, which typing finds. */
+  aliases: Map<string, string[]>;
 };
 
 export function scriptSpeakers(
   entries: readonly GuideEntity[],
   types: readonly GuideType[],
   cues: readonly GuideDialogueCue[],
-  paragraphs: readonly Pick<ManuscriptParagraph, 'text'>[],
+  paragraphs: readonly Pick<ManuscriptParagraph, 'id' | 'text'>[],
   chapterId: string,
 ): ScriptSpeakers {
   const characters = speakerCandidates(entries, types);
-  const lines = new Map<string, number>();
-  for (const cue of cues) {
-    if (cue.chapterId !== chapterId || !cue.speaker_entity_id) continue;
-    lines.set(cue.speaker_entity_id, (lines.get(cue.speaker_entity_id) ?? 0) + 1);
-  }
-  // Named in the chapter's text, or given a line in it: the Booth's rule (no quoted-line labels here, the page has the cues).
-  const named = voicesInChapter(paragraphs, [], characters, types).map((voice) => voice.id);
-  const present = [...named, ...characters.filter((entry) => lines.has(entry.id) && !named.includes(entry.id)).map((entry) => entry.id)];
+  // The Booth's own chain (its reading lines, then who is named or speaks in them), so the same chapter lists the same characters in the same order on both pages.
+  const own = cues.filter((cue) => cue.chapterId === chapterId);
+  const units = boothUnits(readingParagraphsOf(paragraphs, own, characters));
+  const lines = linesInChapter(units, characters);
+  const present = voicesInChapter(paragraphs, units, characters, types).map((voice) => voice.id);
   const nameOf = new Map(characters.map((entry) => [entry.id, entry.canonical_name]));
   const cast = castOf({
     inThisChapter: present.flatMap((id) => (nameOf.has(id) ? [{ id, name: nameOf.get(id) as string }] : [])),
@@ -44,5 +45,6 @@ export function scriptSpeakers(
     names: all.map((character) => character.name),
     inChapter: new Set(cast.inChapter.map((character) => character.name)),
     entryOf: new Map(all.map((character) => [character.name, character.id])),
+    aliases: new Map(characters.map((entry) => [entry.canonical_name, entry.aliases.map((alias) => alias.text)])),
   };
 }

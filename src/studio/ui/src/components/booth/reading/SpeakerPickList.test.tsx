@@ -56,6 +56,13 @@ describe('the speaker list of a phrase (Booth and Script)', () => {
     expect(again).toHaveBeenCalledWith('Hatter');
   });
 
+  it('finds a character by a nickname without listing the nickname, and marks the confirmed speaker', async () => {
+    show({ confirmed: true, aliases: new Map([['White Rabbit', ['Rabbit', 'Mr Rabbit']]]) });
+    expect(screen.getByRole('option', { name: /Hatter/ }).getAttribute('aria-selected')).toBe('true');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'mr rab');
+    expect(names()).toEqual(['White Rabbit']);
+  });
+
   it('leaves a blank name out and ungrouped when the chapter is not known', () => {
     show({ speakers: ['Alice', '   ', 'Hatter'], inChapter: undefined, confirmed: true });
     expect(names()).toEqual(['Alice', 'Hatter']);

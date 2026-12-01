@@ -288,7 +288,7 @@ describe('marking a voice sample', () => {
     await select('p-1:0', 'p-1:1');
     await openDialog();
     const groups = within(dialog()).getAllByRole('group');
-    expect(groups.map((g) => g.getAttribute('label'))).toEqual(['In this chapter', 'All characters']);
+    expect(groups.map((g) => g.getAttribute('label'))).toEqual(['In this chapter', 'Everyone else']);
     expect(Array.from(characterSelect().options).map((o) => o.textContent)).toEqual(['The Queen of Hearts', 'Alice', 'The Hatter', 'Narration']);
   });
 

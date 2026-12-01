@@ -6,26 +6,47 @@ const types: GuideType[] = [
   { name: 'Character', colour: 'green', speaks: true },
   { name: 'Place', colour: 'blue', speaks: false },
 ];
-const entry = (id: string, name: string, category = 'Character'): GuideEntity =>
-  ({ id, canonical_name: name, category, aliases: [], personality_notes: [] }) as unknown as GuideEntity;
-const cue = (entity: string, chapterId = 'c1'): GuideDialogueCue =>
-  ({ id: `${entity}-${chapterId}`, chapterId, speaker_entity_id: entity }) as unknown as GuideDialogueCue;
+const entry = (id: string, name: string, category = 'Character', aliases: string[] = []): GuideEntity =>
+  ({ id, canonical_name: name, category, aliases: aliases.map((text) => ({ text })), personality_notes: [] }) as unknown as GuideEntity;
+let n = 0;
+// Each cue is the quote of a paragraph of its own (`“Hello there.” she said.`), the Booth's reading lines the list is counted from.
+const quote = '“Hello there.”';
+const cue = (entity: string, chapterId = 'c1'): GuideDialogueCue => {
+  n += 1;
+  return {
+    id: `${entity}-${n}`,
+    chapterId,
+    paragraphId: `p${n}`,
+    quote_start: 0,
+    quote_end: quote.length,
+    speaker_entity_id: entity,
+  } as unknown as GuideDialogueCue;
+};
+const paragraphsFor = (cues: GuideDialogueCue[], extra = ''): { id: string; text: string }[] =>
+  cues.map((c) => ({ id: c.paragraphId, text: `${quote} she said. ${extra}` }));
 
 const entries = [entry('a', 'Alice'), entry('h', 'Hatter'), entry('m', 'March Hare', 'Needs Review'), entry('c', 'Caterpillar'), entry('g', 'garden', 'Place')];
-const text = [{ text: 'Alice met the Hatter.' }];
+const text = [{ id: 'p1', text: `Alice met the Hatter. ${'x'.repeat(60)}` }];
 
 describe('the Script speaker list is the Booth cast', () => {
   it("lists the chapter's characters (named in its text or given a line, most lines first), then the rest, a character in Needs Review included, never a place", () => {
-    const list = scriptSpeakers(entries, types, [cue('h'), cue('h'), cue('a')], text, 'c1');
+    const cues = [cue('h'), cue('h'), cue('a')];
+    const list = scriptSpeakers(entries, types, cues, paragraphsFor(cues), 'c1');
     expect(list.names).toEqual(['Hatter', 'Alice', 'Caterpillar', 'March Hare']);
     expect([...list.inChapter]).toEqual(['Hatter', 'Alice']);
     expect(list.entryOf.get('March Hare')).toBe('m');
   });
 
   it("counts only this chapter's lines and lists a character who only has a line", () => {
-    const list = scriptSpeakers(entries, types, [cue('c'), cue('h', 'c2')], [{ text: 'Nothing here.' }], 'c1');
+    const cues = [cue('c'), cue('h', 'c2')];
+    const list = scriptSpeakers(entries, types, cues, paragraphsFor(cues), 'c1');
     expect([...list.inChapter]).toEqual(['Caterpillar']);
     expect(list.names[0]).toBe('Caterpillar');
+  });
+
+  it('gives each character the other names typing finds', () => {
+    const list = scriptSpeakers([entry('r', 'White Rabbit', 'Character', ['Rabbit'])], types, [], text, 'c1');
+    expect(list.aliases.get('White Rabbit')).toEqual(['Rabbit']);
   });
 
   it('lists only the entries still in Needs Review or Draft when no type speaks', () => {

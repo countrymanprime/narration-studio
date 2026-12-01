@@ -693,6 +693,7 @@ function ScriptWorkspace({
             confirmed={picker.phrase.state === 'confirmed'}
             unknown={!picker.phrase.speaker}
             inChapter={picker.inChapter}
+            aliases={picker.aliases}
             reason={picker.phrase.reason?.trim() ? suggestionReasonLine(picker.phrase.reason.trim()) : undefined}
             onPick={(name) => {
               const entryId = name === picker.phrase.speaker?.canonical_name ? picker.phrase.speaker.id : picker.entryOf.get(name);

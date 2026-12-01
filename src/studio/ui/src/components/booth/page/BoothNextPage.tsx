@@ -625,7 +625,7 @@ function BoothSession({
     () =>
       castOf({
         inThisChapter: inThisChapter.map((voice) => ({ id: voice.id, name: voice.name })),
-        characters: characters.map((entity) => ({ id: entity.id, name: entity.canonical_name })),
+        characters: characters.map((entity) => ({ id: entity.id, name: entity.canonical_name, aliases: entity.aliases.map((alias) => alias.text) })),
         lines,
         voices: voices.voices,
       }),

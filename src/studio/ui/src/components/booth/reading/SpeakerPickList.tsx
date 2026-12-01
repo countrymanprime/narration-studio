@@ -21,6 +21,7 @@ export function SpeakerPickList({
   unknown,
   inChapter,
   reason,
+  aliases,
   onPick,
 }: {
   id: string;
@@ -34,13 +35,18 @@ export function SpeakerPickList({
   inChapter?: ReadonlySet<string>;
   /** Why a local model suggested `speaker`, under the confirm row. */
   reason?: string;
+  /** Other names of a listed character, found by typing (a nickname), never listed as rows of their own. */
+  aliases?: ReadonlyMap<string, readonly string[]>;
   onPick: (name: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const samples = useBoothSamplesContext();
   const options = useMemo<ListboxOption[]>(() => {
     const needle = query.trim().toLowerCase();
-    const matches = speakers.filter((name) => hasVisibleText(name) && name.toLowerCase().includes(needle));
+    const matches = speakers.filter(
+      (name) =>
+        hasVisibleText(name) && (name.toLowerCase().includes(needle) || (aliases?.get(name) ?? []).some((alias) => alias.toLowerCase().includes(needle))),
+    );
     // The chapter's characters come first, under their own heading, then everyone else: the voice list's two groups, whenever the page knows who is in the chapter.
     const grouped = inChapter !== undefined;
     const ordered = grouped ? [...matches.filter((name) => inChapter.has(name)), ...matches.filter((name) => !inChapter.has(name))] : matches;
@@ -89,7 +95,7 @@ export function SpeakerPickList({
           ]
         : [];
     return [...confirm, ...found];
-  }, [query, speakers, confirmed, unknown, speaker, samples, inChapter, reason]);
+  }, [query, speakers, confirmed, unknown, speaker, samples, inChapter, reason, aliases]);
 
   const pick = (picked: string) => {
     onPick(picked.slice(picked.indexOf(':') + 1));

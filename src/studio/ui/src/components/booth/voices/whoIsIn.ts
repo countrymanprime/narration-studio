@@ -29,6 +29,8 @@ export const EVERYONE_ELSE = 'Everyone else';
 export type WhoCharacter = {
   id: string;
   name: string;
+  /** Other names of the character, found by typing in a search. */
+  aliases?: readonly string[];
   /** The lines the character speaks in this chapter. */
   lines: number;
   /** The key of the voice that records the character, when one does ("" for a voice past nine). */
@@ -46,7 +48,7 @@ export type Cast = {
   noTrack: WhoCharacter[];
 };
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; /** Other names, found by typing. */ aliases?: readonly string[] };
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
@@ -64,7 +66,14 @@ export function castOf({
   const voiceOf = (id: string) => voices.find((voice) => voice.characters.some((character) => character.id === id));
   const row = (character: Named): WhoCharacter => {
     const voice = voiceOf(character.id);
-    return { id: character.id, name: character.name, lines: lines.get(character.id) ?? 0, key: voice?.key, chord: voice ? voiceChord(voice) : undefined };
+    return {
+      id: character.id,
+      name: character.name,
+      ...(character.aliases?.length ? { aliases: character.aliases } : {}),
+      lines: lines.get(character.id) ?? 0,
+      key: voice?.key,
+      chord: voice ? voiceChord(voice) : undefined,
+    };
   };
   const named = (list: readonly Named[]) => list.filter((character) => hasVisibleText(character.name));
   const inChapter = named(inThisChapter)
