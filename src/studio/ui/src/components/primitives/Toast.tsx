@@ -1,15 +1,15 @@
-import { TOAST_ROOM_EVENT } from '../../hooks/useToastClearance';
 import { activates, HeldKeys, KEY_LIVE_MS, keyOf } from '../../input/heldKeys';
 import { openModalLayer, takesTypedText } from '../../input/targets';
 import { HIT_AREA } from './hitArea';
 import { StatusBadge } from './StatusBadge';
 import { TooltipTarget } from './Tooltip';
+import { useToastPlacement } from './toastPlacement';
 import { formatCount, plural } from '../../plural';
 import { textDirection } from '../../visibleText';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export type ToastTone = 'info' | 'error';
@@ -253,7 +253,7 @@ function watchFocusTaken(): { taken: () => boolean; stop: () => void } {
 }
 
 /**
- * Where focus goes when a toast hands it on: the control that had it before the toast took it, else the Dismiss of the toast now in the slot, else the page's <main> (the app's `#main-content`, the project picker's
+ * Where focus goes when a toast hands it on: the control that had it before the toast took it, else the Dismiss of a toast still showing, else the page's <main> (the app's `#main-content`, the project picker's
  * too), the first of them that takes focus. A dialog that is open keeps what lies behind it: only a target inside it or among the toasts counts, so with an origin that is gone, `<main>` is left alone. When none takes focus,
  * nothing is handed on and focus stays where it is, possibly <body>. Both ways a toast hands focus on, a press (`settle`) and a removal with focus inside it (the fallback), look here.
  */
@@ -415,7 +415,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
         if (always) owner.endGrace(false);
         return;
       }
-      // Looked up when it is handed over: the Dismiss of the toast that has taken the slot by then, <main> once the origin is gone, none of them behind an open dialog.
+      // Looked up when it is handed over: the Dismiss of a toast still showing by then, <main> once the origin is gone, none of them behind an open dialog.
       const handed = (always || !active || active === document.body || !active.isConnected) && focusFirst(handBackTargets(origin.current));
       if (always) owner.endGrace(handed);
     };
@@ -488,8 +488,8 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       ) : (
         message.icon && <FontAwesomeIcon icon={message.icon} aria-hidden="true" className="flex-none" />
       )}
-      {/* At most two lines (#4063, #2793): a long message (one word of 10,000 letters, a pasted error) wraps anywhere and scrolls inside the toast, which is a fixed height, so the slot the shell
-          keeps for it (`--toast-slot`) never changes size and showing one moves nothing. The text takes focus only while it scrolls, so the keyboard reaches all of it; a screen reader reads all of it from the live region. */}
+      {/* At most two lines (#4063, #2793): a long message (one word of 10,000 letters, a pasted error) wraps anywhere and scrolls inside the toast, which is a fixed height, so the stack
+          never grows past its cap. The text takes focus only while it scrolls, so the keyboard reaches all of it; a screen reader reads all of it from the live region. */}
       <span
         ref={text}
         data-toast-text
@@ -542,7 +542,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
         onClick={(event) => {
           if (tooSoon(event)) return;
           pressed.current = true;
-          // Dismissing the button that has focus must not drop focus on the page: it goes back to where it was before the toast, else to the toast that takes the slot, else to <main>.
+          // Dismissing the button that has focus must not drop focus on the page: it goes back to where it was before the toast, else to another toast's Dismiss, else to <main>.
           if (event.detail === 0 && document.activeElement === event.currentTarget) settle(true);
           else dismiss(id);
         }}
@@ -553,11 +553,8 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   );
 }
 
-// The region keeps the page gutter from the window's right and bottom edges, where the top bar's and the footer's content end (alignment audit XBO-13).
-// While a modal dialog is open the toasts stay in the window's bottom-right corner, at the gutter: a dialog hangs from the top and stops at
-// least 4.75rem above the bottom edge (`Dialog`, above 400 px of height; at 400 px and below it takes what is left above the toast, `--toast-h`), so a toast there is clear of its action row when it is no taller than that room (alignment audit cause P; over a dialog the newest toast shows alone, one 45 px line, so it is never taller than that room, #3605), and the bars a toast
-// otherwise rises above are behind the scrim. At the top of the window a toast covered the top bar's buttons, the Booth's included (R4BO2-4).
-// A dialog says it is open with `useToastsClearOfModal`; the count keeps two stacked dialogs from clearing it early.
+// A dialog says it is open with `useToastsClearOfModal` (the count keeps two stacked dialogs from clearing it early): over a dialog one toast shows at a time, it keeps off
+// the dialog's own controls (`useToastPlacement`), and Tab routes between the dialog and the toast (`routeTabAcrossToasts`).
 const MODAL_OPEN_ATTRIBUTE = 'data-modal-open';
 let openModals = 0;
 export function useToastsClearOfModal(active: boolean): void {
@@ -572,106 +569,21 @@ export function useToastsClearOfModal(active: boolean): void {
   }, [active]);
 }
 
-/** Brings the focused control of the topmost dialog into view inside the popup's own scrolling areas (the body and any area in it), innermost first. The popup itself is never scrolled: it clips, and the header and action row stay put. */
-function keepFocusInDialog(): void {
-  // Only where the rule applies: in a taller window the room does not change with the toast, and a resize must not move a narrator's place in a long dialog.
-  if (window.innerHeight > 400) return;
-  const popup = openModalLayer();
-  const focused = document.activeElement;
-  if (!popup || !(focused instanceof HTMLElement) || focused === popup || !popup.contains(focused)) return;
-  for (let scroller = focused.parentElement; scroller && scroller !== popup; scroller = scroller.parentElement) {
-    if (!/auto|scroll/.test(getComputedStyle(scroller).overflowY)) continue;
-    const inner = scroller.getBoundingClientRect();
-    const at = focused.getBoundingClientRect();
-    if (at.top < inner.top) scroller.scrollTop -= inner.top - at.top;
-    else if (at.bottom > inner.bottom) scroller.scrollTop += at.bottom - inner.bottom;
-  }
-}
+/** How many toasts show at once with no dialog open; the rest wait their turn, counted in the top toast (`+N`). Over a dialog one shows. */
+export const TOAST_STACK_MAX = 3;
 
-/** Where the toasts stand above the window's bottom edge, in px, and the slot the shell keeps for one toast there (`--toast-bottom`, `--toast-slot`). */
-const TOAST_SLOT_PROPERTY = '--toast-slot';
-const TOAST_BOTTOM_PROPERTY = '--toast-bottom';
-/** A toast's height (`h-[3.5rem]`: two lines of text) and the air above it, in rem; the gap under it is the page gutter, or half of it in a window 400 px tall or less, where a permanent slot costs more of what is left. */
-const TOAST_HEIGHT_REM = 3.5;
-const TOAST_AIR_REM = 0.5;
-/** A window this tall or shorter keeps no slot: the toast floats at the edge. Far below the product's 960 px minimum window, where the Booth's panels need the room (`tiny-window-overflow.spec.ts`, 300 to 520 px). */
-const SHORT_WINDOW_PX = 520;
-
-/**
- * Keeps a slot for one toast, always, so showing one moves nothing (#4063, owner decision): the shell ends the page above it (`AppShell`), and a toast stands in it at the gutter, covering no
- * button and shifting no layout (`error-shift.spec.ts`). The slot is one toast high and never grows: the region shows one toast, and the others wait their turn, so a second message moves nothing. Set on the root in px, because the clearance
- * of what is fixed over the window's bottom edge reads it as a number (`useToastClearance`). Removed with the region.
- */
-function useToastSlot(): void {
-  useLayoutEffect(() => {
+/** Whether a modal dialog is open (`data-modal-open` on the root), followed as dialogs open and close. */
+function useModalOpen(): boolean {
+  const [open, setOpen] = useState(() => document.documentElement.hasAttribute(MODAL_OPEN_ATTRIBUTE));
+  useEffect(() => {
     const root = document.documentElement;
-    const set = () => {
-      const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
-      // The page gutter is 1rem (`--page-gutter`, styles.css).
-      const gutter = rem;
-      const short = window.innerHeight <= SHORT_WINDOW_PX;
-      const bottom = gutter;
-      root.style.setProperty(TOAST_BOTTOM_PROPERTY, `${bottom}px`);
-      // In a window this short a permanent slot would take what the Booth's panels and the reading need (`tiny-window-overflow.spec.ts`): there the toast floats at the edge, as it did before.
-      root.style.setProperty(TOAST_SLOT_PROPERTY, short ? '0px' : `${Math.ceil(bottom + (TOAST_HEIGHT_REM + TOAST_AIR_REM) * rem)}px`);
-      window.dispatchEvent(new Event(TOAST_ROOM_EVENT));
-    };
-    set();
-    window.addEventListener('resize', set);
-    return () => {
-      window.removeEventListener('resize', set);
-      root.style.removeProperty(TOAST_BOTTOM_PROPERTY);
-      root.style.removeProperty(TOAST_SLOT_PROPERTY);
-      window.dispatchEvent(new Event(TOAST_ROOM_EVENT));
-    };
+    const read = () => setOpen(root.hasAttribute(MODAL_OPEN_ATTRIBUTE));
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(root, { attributes: true, attributeFilter: [MODAL_OPEN_ATTRIBUTE] });
+    return () => watch.disconnect();
   }, []);
-}
-
-/** The custom property the toasts publish while they show: how much of the window's bottom they take (their height, the gap under them and 0.5rem of air), in px. */
-export const TOAST_HEIGHT_PROPERTY = '--toast-h';
-/** The most of the window the page gives up to the toasts, as a share of its height: a stack in a very short window may lie over the page by design, because every toast and button must stay inside the window. */
-const STRIP_MAX_SHARE = 0.6;
-
-/**
- * While a toast shows, publishes `--toast-h` on the root: the room from the window's bottom edge up to the toasts' top.
- * Over an open modal dialog, `Dialog` reads it in a window 400 px tall or less and takes what is left above the toasts, so a toast does not sit on its content or its focused
- * control (#3605, #3601; `DIALOG_TOAST_ROOM`). With no dialog open, the shell reads it (`AppShell`) and ends the page above the toasts, so a toast stands in a strip of its own
- * and covers no button, whatever the page, its bars or its scrolling columns are (#4063): the strip is held to `STRIP_MAX_SHARE` of the window. With no toast the property is not set,
- * so nothing moves. It follows the region's height, a resize of the window and a dialog opening or closing.
- */
-function useToastHeightPublished(region: { current: HTMLElement | null }, showing: boolean): void {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const box = region.current;
-    if (!showing || !box) return;
-    const publish = () => {
-      // From the first toast drawn: the region's own top may hold an empty live region above it.
-      const first = box.querySelector('[data-tone]:not([hidden])') ?? box;
-      const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
-      const room = Math.ceil(window.innerHeight - first.getBoundingClientRect().top + TOAST_AIR_REM * rem);
-      const modal = root.hasAttribute(MODAL_OPEN_ATTRIBUTE);
-      // A short window keeps no strip (see `useToastSlot`), over a dialog or not the room is what a dialog reads. One toast is showing at most, so the strip is the slot's own height.
-      const strip = window.innerHeight <= SHORT_WINDOW_PX ? 0 : Math.min(room, Math.floor(window.innerHeight * STRIP_MAX_SHARE));
-      root.style.setProperty(TOAST_HEIGHT_PROPERTY, `${modal ? room : strip}px`);
-      // The dialog's room just changed: the field being typed in must not be left half under the popup's new edge.
-      if (modal) window.requestAnimationFrame(keepFocusInDialog);
-      // The page moves with the strip: what is fixed over the window's edge (`useToastClearance`) reads where the bars stand now.
-      window.requestAnimationFrame(() => window.dispatchEvent(new Event(TOAST_ROOM_EVENT)));
-    };
-    publish();
-    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(publish);
-    resize?.observe(box);
-    const modal = new MutationObserver(publish);
-    modal.observe(root, { attributes: true, attributeFilter: [MODAL_OPEN_ATTRIBUTE] });
-    window.addEventListener('resize', publish);
-    return () => {
-      resize?.disconnect();
-      modal.disconnect();
-      window.removeEventListener('resize', publish);
-      root.style.removeProperty(TOAST_HEIGHT_PROPERTY);
-      window.dispatchEvent(new Event(TOAST_ROOM_EVENT));
-    };
-  }, [region, showing]);
+  return open;
 }
 
 const TABBABLE =
@@ -703,7 +615,7 @@ export function routeTabAcrossToasts(event: { key: string; shiftKey: boolean; pr
   else if (event.shiftKey && (inside.length === 0 || active === inside[0] || active === popup)) go(toasts[toasts.length - 1]);
 }
 
-// The messages the app shows, in the order they were raised; the first shows. Neither region is atomic: a new message is read on its own, not every message again. Two live regions that are always mounted, so a screen reader hears a message that arrives
+// The messages the app shows, in the order they were raised; the first few show. Neither region is atomic: a new message is read on its own, not every message again. Two live regions that are always mounted, so a screen reader hears a message that arrives
 // later: errors interrupt (alert), everything else waits its turn (status). Base UI hides everything outside an open dialog from
 // assistive technology except live regions carrying `aria-live`, and an error raised from inside a dialog is announced here.
 export function ToastRegion({ messages: queued, dismiss }: { messages: readonly ToastMessage[]; dismiss: (id: number) => void }) {
@@ -713,19 +625,26 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
     owner.reopen();
     return () => owner.close();
   }, [owner]);
-  // One toast shows, in a slot that never changes size (#4063), and nothing is drawn over a button. They show in the order they were raised, one after another: the first in the queue shows and the rest wait
-  // behind it, counted in the toast (`+N`). A waiting toast is not mounted, so its time starts when it shows and every toast is on screen for its whole time; a waiting message is read out at once
-  // (`data-toast-announce`). Over a dialog the same one toast shows, a box that fits the 4.75rem every dialog leaves under it (#3605).
-  const shown = queued[0];
-  const messages = shown ? [shown] : [];
+  // A short stack floats over the page, bottom-centre, and takes no room from it (#4227): the first `TOAST_STACK_MAX` messages in the queue show, newest on top, and the
+  // rest wait, counted in the top toast (`+N`). A waiting toast is not mounted, so its time starts when it shows and every toast is on screen for its whole time; a waiting
+  // message is read out at once (`data-toast-announce`). Over a dialog one toast shows at a time. Errors stand above information, each tone in its own live region.
+  // The stack stands where it covers no control: above the bars along the bottom of the page, and off any button, field or the control that raised it; where no spot
+  // holds the whole stack, fewer show and the rest wait (`useToastPlacement`).
+  const modal = useModalOpen();
+  const fit = useToastPlacement(region, Math.min(queued.length, modal ? 1 : TOAST_STACK_MAX));
+  const shown = queued.slice(0, fit);
+  const waiting = queued.slice(shown.length);
+  const errors = shown.filter((message) => message.tone === 'error').reverse();
+  const infos = shown.filter((message) => message.tone === 'info').reverse();
+  const top = (errors[0] ?? infos[0])?.id;
   const announce = (message: ToastMessage) => (
     <span key={`announce-${message.id}`} data-toast-announce className="sr-only">
       {message.text}
     </span>
   );
-  const showing = messages.length > 0;
-  useToastSlot();
-  useToastHeightPublished(region, showing);
+  const item = (message: ToastMessage) => (
+    <ToastItem key={message.id} message={message} dismiss={dismiss} owner={owner} more={message.id === top ? waiting.length : 0} />
+  );
   // Portalled to <body>: #root is an isolated stacking context (index.html), so a region inside it never beats the dialogs and slide-overs
   // the primitives portal to <body>, and a toast raised from one was drawn underneath it.
   return createPortal(
@@ -739,29 +658,16 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
         if (document.documentElement.hasAttribute(MODAL_OPEN_ATTRIBUTE) && !(event.target as Element).closest('button, a, input, select, textarea, [tabindex]'))
           event.preventDefault();
       }}
-      className="fixed right-[calc(var(--page-gutter)+var(--toast-clear-right,0px))] bottom-[var(--toast-bottom,var(--page-gutter))] z-[var(--z-toast)] flex max-w-[min(28rem,calc(100vw-2*var(--page-gutter)-var(--toast-clear-right,0px)))] flex-col items-end [&>div:not(:empty)+div:not(:empty)]:mt-2 [:root[data-modal-open]_&]:right-[var(--page-gutter)] [:root[data-modal-open]_&]:bottom-[var(--page-gutter)] [@media(max-height:520px)]:bottom-[calc(var(--page-gutter)+min(var(--toast-clear,0px),calc(100dvh-2*var(--page-gutter)-8rem)))]"
+      // Fixed to the window's bottom-left corner and moved by a transform (`useToastPlacement`); before it is placed, it stands bottom-centre at the gutter.
+      className="fixed bottom-0 left-0 z-[var(--z-toast)] flex w-max max-w-[min(28rem,calc(100vw-2*var(--page-gutter)))] [transform:translate(calc(50vw-50%),calc(-1*var(--page-gutter)))] flex-col [&>div:not(:empty)+div:not(:empty)]:mt-2"
     >
-      <div role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col items-end gap-2">
-        {queued
-          .slice(1)
-          .filter((message) => message.tone === 'error')
-          .map(announce)}
-        {messages
-          .filter((message) => message.tone === 'error')
-          .map((message) => (
-            <ToastItem key={message.id} message={message} dismiss={dismiss} owner={owner} more={queued.length - 1} />
-          ))}
+      <div role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col gap-2">
+        {waiting.filter((message) => message.tone === 'error').map(announce)}
+        {errors.map(item)}
       </div>
-      <div role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col items-end gap-2">
-        {queued
-          .slice(1)
-          .filter((message) => message.tone === 'info')
-          .map(announce)}
-        {messages
-          .filter((message) => message.tone === 'info')
-          .map((message) => (
-            <ToastItem key={message.id} message={message} dismiss={dismiss} owner={owner} more={queued.length - 1} />
-          ))}
+      <div role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col gap-2">
+        {waiting.filter((message) => message.tone === 'info').map(announce)}
+        {infos.map(item)}
       </div>
     </div>,
     document.body,

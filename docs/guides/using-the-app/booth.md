@@ -255,7 +255,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
   only one armed), a press of Record says so as a message with the reason, with **Check again**: "REAPER is already recording on another track. Stop it there first." (or "with several tracks armed", "with no track armed", or "REAPER is already recording, and no project file is linked. Link one first."). With another project open the sentence about the project adds "REAPER is recording a take now.", and the dialog says so too. Record is ready again as soon as the
   problem is fixed, without a restart.
 
-  A message is never drawn over the chips: in a window taller than 520 px it stands in its own slot under the page, which is always kept, so the page does not move when one shows, and a second message (the offer to check the recording after **Take saved**) waits behind the first with a **+1** and shows when it goes, so Record stays where it was; in a shorter window it rises above the chips. The same sentence is one message however often it is asked
+  A message floats over the reading, above the footer, and is never drawn over Record, the chips or any other button: it moves sideways or up to stay clear of them, and the page does not move when one shows. Up to three messages stack, the newest on top (the offer to check the recording after **Take saved** shows above it); more wait with a **+1** on the top one. The same sentence is one message however often it is asked
   for, and a message about REAPER starting goes as soon as Record is ready.
 
 ### Recording without a DAW
