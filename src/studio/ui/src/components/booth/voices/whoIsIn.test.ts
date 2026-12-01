@@ -28,6 +28,16 @@ const track = (guid: string, name: string, depth: number, isFolder = false): Tra
 describe('who is in it', () => {
   const voices = [voice('0', 'Narrator'), voice('1', 'Alice', ['alice']), voice('2', 'Gardeners', ['two', 'five'])];
 
+  it("gives a character of the chapter the story's nicknames, so a search finds it", () => {
+    const cast = castOf({
+      inThisChapter: [{ id: 'h', name: 'Hatter' }],
+      characters: [{ id: 'h', name: 'Hatter', aliases: ['Mad Hatter'] }],
+      lines: new Map(),
+      voices: [],
+    });
+    expect(cast.inChapter[0]?.aliases).toEqual(['Mad Hatter']);
+  });
+
   it('leaves out a character with no visible name, in the chapter or not', () => {
     const cast = castOf({
       inThisChapter: [

@@ -64,12 +64,15 @@ export function castOf({
   voices: readonly Voice[];
 }): Cast {
   const voiceOf = (id: string) => voices.find((voice) => voice.characters.some((character) => character.id === id));
+  // What the text names or says carries no nicknames: the story's characters' own are the ones a search finds.
+  const aliasesOf = new Map(characters.map((character) => [character.id, character.aliases]));
   const row = (character: Named): WhoCharacter => {
     const voice = voiceOf(character.id);
+    const aliases = character.aliases ?? aliasesOf.get(character.id);
     return {
       id: character.id,
       name: character.name,
-      ...(character.aliases?.length ? { aliases: character.aliases } : {}),
+      ...(aliases?.length ? { aliases } : {}),
       lines: lines.get(character.id) ?? 0,
       key: voice?.key,
       chord: voice ? voiceChord(voice) : undefined,
