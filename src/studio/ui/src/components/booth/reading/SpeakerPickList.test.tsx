@@ -57,8 +57,10 @@ describe('the speaker list of a phrase (Booth and Script)', () => {
   });
 
   it('finds a character by a nickname without listing the nickname, and marks the confirmed speaker', async () => {
-    show({ confirmed: true, aliases: new Map([['White Rabbit', ['Rabbit', 'Mr Rabbit']]]) });
-    expect(screen.getByRole('option', { name: /Hatter/ }).getAttribute('aria-selected')).toBe('true');
+    show({ confirmed: true, speaker: 'White Rabbit', aliases: new Map([['White Rabbit', ['Rabbit', 'Mr Rabbit']]]) });
+    // The confirmed speaker is marked wherever it is listed, not only when it is the highlighted first row.
+    expect(screen.getByRole('option', { name: /White Rabbit/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('option', { name: /Hatter/ }).getAttribute('aria-selected')).toBe('false');
     await userEvent.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'mr rab');
     expect(names()).toEqual(['White Rabbit']);
   });

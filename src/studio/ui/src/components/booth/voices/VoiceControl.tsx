@@ -118,7 +118,13 @@ export function VoiceControl({
   const characters = useMemo(() => {
     // A character with no name is no row: there is nothing to read or to ask "Who records …?" about.
     const named = (list: readonly WhoCharacter[]) =>
-      list.filter((character) => hasVisibleText(character.name) && (!needle || character.name.toLocaleLowerCase().includes(needle)));
+      list.filter(
+        (character) =>
+          hasVisibleText(character.name) &&
+          (!needle ||
+            character.name.toLocaleLowerCase().includes(needle) ||
+            (character.aliases ?? []).some((alias) => alias.toLocaleLowerCase().includes(needle))),
+      );
     return [
       ...named(cast?.inChapter ?? []).map((character) => ({ character, group: IN_CHAPTER })),
       ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: EVERYONE_ELSE })),

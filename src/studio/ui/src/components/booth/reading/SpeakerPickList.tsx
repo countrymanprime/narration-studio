@@ -125,6 +125,7 @@ export function SpeakerPickList({
         query={query}
         onQueryChange={setQuery}
         options={options}
+        selectedId={confirmed && !unknown ? `pick:${speaker}` : undefined}
         onPick={pick}
         onKey={onKey}
         empty="No one matches."

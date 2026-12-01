@@ -105,6 +105,15 @@ describe('the voice control', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('a search finds a character by a nickname', async () => {
+    render(
+      <Harness onChoose={vi.fn()} extra={{ cast: { inChapter: [{ id: 'hatter', name: 'Hatter', lines: 1, aliases: ['Mad Hatter'] }], elsewhere: [] } }} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search voices' }), 'mad');
+    expect(screen.getByRole('option', { name: /Hatter/ })).toBeTruthy();
+  });
+
   describe('characters with no track (phase 5), in the one list of characters', () => {
     const king = { id: 'king', name: 'King of Hearts', lines: 12 };
     const knave = { id: 'knave', name: 'Knave of Hearts', lines: 1 };
