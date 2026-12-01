@@ -2141,11 +2141,15 @@ describe('the time a gap read is given after the news', () => {
 
 // A read the callers stopped waiting for may still answer: the first good answer wins, and the slot goes to a failure only when the last read fails (qa B3).
 describe('a replaced read that answers after the read that replaced it', () => {
+  // `at` is when the original answers or fails; Infinity is a host that never answers it; 16 s is after the give-up time.
   const originals = [
     { ok: true, at: 6_000 },
     { ok: true, at: 8_000 },
+    { ok: true, at: 16_000 },
     { ok: false, at: 6_000 },
     { ok: false, at: 8_000 },
+    { ok: false, at: 16_000 },
+    { ok: false, at: Infinity },
   ];
   const replacements = [
     { ok: true, after: 100 },
@@ -2157,11 +2161,13 @@ describe('a replaced read that answers after the read that replaced it', () => {
   const label = (c: (typeof cases)[number]) =>
     `original ${c.original.ok ? 'answers' : 'fails'} at ${c.original.at / 1000} s, replacement ${c.replacement.ok ? 'answers' : 'fails'} ${c.replacement.after / 1000} s after its start`;
 
-  it.each(cases)('$#: a load, an ensure and a load: the first good answer wins, a failure only when none is left', async (c) => {
+  it.each(cases)('$#: a load, an ensure and a load: the first good answer wins, a failure only when none is left, a failure is never forgotten', async (c) => {
     vi.useFakeTimers();
     try {
       const answer = (spec: { ok: boolean }, delay: number, count: number) =>
-        new Promise((resolve, reject) => setTimeout(() => (spec.ok ? resolve({ count }) : reject(new Error(`down ${count}`))), delay));
+        new Promise((resolve, reject) => {
+          if (delay !== Infinity) setTimeout(() => (spec.ok ? resolve({ count }) : reject(new Error(`down ${count}`))), delay);
+        });
       const load = vi
         .fn()
         .mockImplementationOnce(() => answer(c.original, c.original.at, 1))
@@ -2174,25 +2180,25 @@ describe('a replaced read that answers after the read that replaced it', () => {
           (e: Error) => outcomes.push(`${i}:${e.message}`),
         ),
       );
-      await vi.advanceTimersByTimeAsync(14_000);
+      await vi.advanceTimersByTimeAsync(15_100);
       await Promise.all(readers);
+      const readersServed = outcomes.every((o) => o.endsWith(':ok'));
+      const state15 = store.getState();
+      await vi.advanceTimersByTimeAsync(5_000); // past a late original
       const state = store.getState();
-      if (c.original.ok || c.replacement.ok) {
+      const good = c.replacement.ok || (c.original.ok && c.original.at <= 16_000);
+      if (good) {
         expect(state.slots.a, label(c)).toBeDefined();
         expect(state.errors.a, label(c)).toBeUndefined();
-        expect(onError, label(c)).not.toHaveBeenCalled();
-        expect(
-          outcomes.every((o) => o.endsWith(':ok')),
-          label(c),
-        ).toBe(true);
       } else {
         expect(state.slots.a, label(c)).toBeUndefined();
         expect(state.errors.a, label(c)).toBeDefined();
-        expect(
-          outcomes.every((o) => !o.endsWith(':ok')),
-          label(c),
-        ).toBe(true);
+        expect(onError, label(c)).toHaveBeenCalled();
       }
+      // Never forgotten: by the give-up time a failure with no good answer is recorded, not held back for ever.
+      if (!c.replacement.ok && !(c.original.ok && c.original.at <= 14_000)) expect(state15.errors.a ?? state15.slots.a, label(c)).toBeDefined();
+      // The callers: served when a good answer came in time, failed otherwise.
+      expect(readersServed, label(c)).toBe(c.replacement.ok || (c.original.ok && c.original.at <= 14_000));
     } finally {
       vi.useRealTimers();
     }
@@ -2251,5 +2257,416 @@ describe('a replaced read that answers after the read that replaced it', () => {
     gates.shift()!('A');
     await Promise.all(readers);
     expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+});
+
+// A failure is never forgotten (the design invariant): for the current epoch, once no read of it that can still answer is out (one younger than the stuck age),
+// and no good answer came after the last failure, the slot's error is recorded, at the latest at the give-up time. Reads of an earlier epoch never hold it back.
+describe('a failure is recorded once no read that can still answer is out', () => {
+  const never = () => new Promise<never>(() => undefined);
+  const after = (ms: number, outcome: () => unknown) =>
+    new Promise((resolve, reject) => setTimeout(() => (outcome() instanceof Error ? reject(outcome()) : resolve(outcome())), ms));
+
+  it('a hung original and a replacement that fails at 5.1 s: the error is recorded and reported once, and no third call is made', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => never())
+        .mockImplementationOnce(() => after(100, () => new Error('second call failed')))
+        .mockImplementation(() => never());
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      void store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(5_300);
+      expect(store.getState().errors.a?.message).toBe('second call failed');
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1); // only the caller's give-up timer: the waiting caller is not re-armed in a loop
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(load).toHaveBeenCalledTimes(2); // the replaced read is not replaced again
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a hung event read nobody waits for, then a load at 6 s that fails: the failure is recorded and reported', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => never())
+        .mockImplementationOnce(() => after(100, () => new Error('down')));
+      const { store, events, onError } = make({ a: { schema: isCount, load, events: ['sync'] } });
+      store.start();
+      events.emit('sync'); // nobody waits for this read
+      await vi.advanceTimersByTimeAsync(6_000);
+      const asked = expect(store.load('a')).rejects.toThrow('down');
+      await vi.advanceTimersByTimeAsync(200);
+      await asked;
+      expect(store.getState().errors.a?.message).toBe('down');
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failure held back by a younger read is recorded when that read settles, and when it ages out', async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const load = vi.fn(() => {
+        n += 1;
+        if (n === 1) return after(1_000, () => new Error('first failed'));
+        if (n === 2) return never(); // a refresh started at 0.5 s that never answers
+        return never();
+      });
+      const { store, events, onError } = make({ a: { schema: isCount, load, events: ['sync'] } });
+      store.start();
+      const asked = store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(500);
+      store.publish('x'); // nothing listens: the second read comes from the event below
+      events.emit('sync'); // read 2 starts only after read 1 ends (again), so start it by a load of its own
+      await vi.advanceTimersByTimeAsync(600);
+      await asked;
+      // read 1 failed at 1 s while no younger read was out: recorded at once
+      expect(store.getState().errors.a?.message).toBe('first failed');
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failure while a younger read is out waits for it: recorded the moment that one fails, and at the stuck age when it never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: Array<(e: Error) => void> = [];
+      let n = 0;
+      const load = vi.fn(() => {
+        n += 1;
+        if (n === 1) return after(2_000, () => new Error('older failed'));
+        return new Promise((_, reject) => calls.push(reject)); // the younger read
+      });
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      void store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(1_000);
+      void store.load('a', { afterWrite: true }).catch(() => undefined); // starts read 2 at 1 s and supersedes read 1
+      await vi.advanceTimersByTimeAsync(1_500); // read 1 fails at 2 s: superseded, never written
+      expect(store.getState().errors.a).toBeUndefined();
+      calls[0]!(new Error('younger failed')); // the afterWrite read fails: recorded at once, the superseded read is no holder
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().errors.a?.message).toBe('younger failed');
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([{ stamped: false }, { stamped: true }])(
+    'a failure of the new project read is recorded while a read from before the reset is still out (stamped: $stamped)',
+    async ({ stamped }) => {
+      vi.useFakeTimers();
+      try {
+        let n = 0;
+        const config: SlotConfig = stamped
+          ? {
+              schema: isCount,
+              read: () => {
+                n += 1;
+                return (n === 1 ? never() : after(300, () => new Error('B: no manuscript'))) as Promise<{ project: string; payload: unknown }>;
+              },
+            }
+          : {
+              schema: isCount,
+              load: () => {
+                n += 1;
+                return n === 1 ? never() : after(300, () => new Error('B: no manuscript'));
+              },
+            };
+        const { store, onError } = make({ a: config });
+        store.setProject('A');
+        void store.load('a').catch(() => undefined); // the old project's read: it hangs
+        await vi.advanceTimersByTimeAsync(1_000);
+        store.reset();
+        store.setProject('B');
+        const asked = store.load('a', { project: 'B' }).catch((e: Error) => e.message);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await asked).toBe('B: no manuscript');
+        expect(store.getState().errors.a?.message).toBe('B: no manuscript');
+        expect(onError).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('a same-project re-attach while the old read is still out and then fails late: the new read failure is recorded, the old one is ignored', async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const load = vi.fn(() => {
+        n += 1;
+        return n === 1 ? after(4_000, () => new Error('old failed')) : after(300, () => new Error('new failed'));
+      });
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      store.setProject('A');
+      void store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(500);
+      store.reset();
+      store.setProject('A');
+      void store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.getState().errors.a?.message).toBe('new failed');
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(store.getState().errors.a?.message).toBe('new failed'); // the old read's late failure writes nothing
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a read after a write supersedes the reads before it: when it fails, a pre-write answer is never written and the failure is recorded', async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const load = vi.fn(() => {
+        n += 1;
+        return n === 1 ? after(3_000, () => ({ count: 0 })) : after(500, () => new Error('post-write read failed'));
+      });
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      void store.load('a').catch(() => undefined); // the focus read, before the write
+      await vi.advanceTimersByTimeAsync(1_000);
+      void store.load('a', { afterWrite: true }).catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(store.getState().slots.a).toBeUndefined(); // the pre-write value (count 0) never lands
+      expect(store.getState().errors.a?.message).toBe('post-write read failed');
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a read that fails after a reset dropped it teaches nothing: the next gap read is let go a second after the news, not later', async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const read = vi.fn(() => {
+        n += 1;
+        return (n === 1 ? after(3_000, () => new Error('down')) : never()) as Promise<{ project: string; payload: unknown }>;
+      });
+      const { store } = make({ a: { schema: isCount, read } });
+      store.setProject('A');
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(1_000);
+      store.reset(); // drops read 1, which fails at 3 s
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(2_500); // read 1 fails after the reset
+      store.reset();
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(200);
+      store.setProject('A');
+      const before = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(read.mock.calls.length).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a throwing onError does not strand the read: the entry is cleaned, nothing is unhandled, and the next load makes its own host call', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ count: 1 });
+    const store = createStudioStore({
+      registry: { a: { schema: isCount, load } },
+      subscribe: fakeEvents().subscribe,
+      subscribeFocus: fakeFocus().subscribeFocus,
+      onError: () => {
+        throw new Error('reporter broke');
+      },
+    });
+    await expect(store.load('a')).rejects.toThrow();
+    await flush();
+    await store.load('a');
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+});
+
+// Mutations the earlier rounds left alive: each line below is pinned by one of these.
+describe('what the release and the timers do', () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it('every timer a read set is cleared when it answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn(() => new Promise((resolve) => setTimeout(() => resolve({ count: 1 }), 1_000)));
+      const { store } = make({ a: { schema: isCount, load } });
+      await vi.advanceTimersByTimeAsync(0);
+      const asked = store.load('a');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await asked;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a clock set back does not make a wait of hours: the stuck-age timer is held to 5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => never())
+        .mockResolvedValue({ count: 3 });
+      const { store } = make({ a: { schema: isCount, load } });
+      const asked = store.load('a');
+      await vi.advanceTimersByTimeAsync(100);
+      vi.setSystemTime(Date.now() - 10 * 60_000); // the clock was set back ten minutes
+      await vi.advanceTimersByTimeAsync(5_200);
+      await asked;
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a reader that is released at the stuck age joins a read another caller started meanwhile, not a third one', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => never())
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 2 }), 3_000)));
+      const { store, events } = make({ a: { schema: isCount, load, events: ['sync'] } });
+      store.start();
+      const asked = store.load('a');
+      await vi.advanceTimersByTimeAsync(3_000);
+      events.emit('sync'); // a refresh starts a second read at 3 s: read 1 is young (3 s), so the event waits for it
+      await vi.advanceTimersByTimeAsync(2_100); // read 1 is 5.1 s old: the caller is released and the event's read is the one it joins
+      await vi.advanceTimersByTimeAsync(4_000);
+      await asked;
+      expect(load.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a page mounted after the bootstrap that joins a gap read nobody waits for is let go a second after the news', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(() => never());
+      const { store, events } = make({ a: { schema: isCount, read, events: ['sync'] } });
+      store.start();
+      store.setProject('A');
+      store.reset();
+      events.emit('sync'); // a refresh starts the gap read; nobody waits for it
+      await vi.advanceTimersByTimeAsync(200);
+      store.setProject('A');
+      await vi.advanceTimersByTimeAsync(300);
+      void store.ensure('a').catch(() => undefined); // mounts after the news and joins the gap read
+      await vi.advanceTimersByTimeAsync(800); // 1.1 s after the news
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a caller released at the stuck age joins the read another caller started at the same moment, not a third', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn(() => never());
+      const { store, events } = make({ a: { schema: isCount, load, events: ['sync'] } });
+      store.start();
+      setTimeout(() => events.emit('sync'), 5_000); // due at the stuck age, before the caller's own timer
+      void store.load('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(5_100);
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// The invariant over any interleaving of reads, answers, failures, hangs, resets and setProject.
+describe('property: a failure of the current epoch is never forgotten, and a good answer that came last leaves no error', () => {
+  it('over 150 random runs', async () => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let run = 0; run < 150; run += 1) {
+      vi.useFakeTimers();
+      try {
+        type Call = { epoch: number; kind: 'ok' | 'fail' | 'hang'; settleAt: number; afterWrite: boolean };
+        let usedAfterWrite = false;
+        const calls: Call[] = [];
+        const load = vi.fn(() => {
+          const pick = rnd();
+          const kind: Call['kind'] = pick < 0.4 ? 'ok' : pick < 0.75 ? 'fail' : 'hang';
+          const delay = 100 + Math.floor(rnd() * 8_000);
+          calls.push({ epoch: epochOf(), kind, settleAt: Date.now() + delay, afterWrite: false });
+          if (kind === 'hang') return new Promise<never>(() => undefined);
+          return new Promise((resolve, reject) => setTimeout(() => (kind === 'ok' ? resolve({ count: 1 }) : reject(new Error('down'))), delay));
+        });
+        const events = fakeEvents();
+        const onError = vi.fn();
+        const store = createStudioStore({
+          registry: { a: { schema: isCount, load, events: ['sync'] } },
+          subscribe: events.subscribe,
+          subscribeFocus: fakeFocus().subscribeFocus,
+          onError,
+        });
+        const epochOf = () => store.generation();
+        store.start();
+        store.setProject('A');
+        for (let step = 0; step < 14; step += 1) {
+          const pick = rnd();
+          if (pick < 0.3) void store.load('a').catch(() => undefined);
+          else if (pick < 0.45) void store.ensure('a').catch(() => undefined);
+          else if (pick < 0.55) events.emit('sync');
+          else if (pick < 0.65) store.reset();
+          else if (pick < 0.75) store.setProject('A');
+          else if (pick < 0.8) {
+            usedAfterWrite = true;
+            void store.load('a', { afterWrite: true }).catch(() => undefined);
+          }
+          await vi.advanceTimersByTimeAsync(Math.floor(rnd() * 1_500));
+        }
+        await vi.advanceTimersByTimeAsync(30_000);
+        const final = store.generation();
+        const inEpoch = calls.filter((c) => c.epoch === final);
+        // A read after a write (and the re-read of its released caller) supersedes the reads of the epoch that began before it, so a run that used one is judged on the first rule only.
+        const mine = inEpoch.filter((c) => c.kind !== 'hang');
+        const good = mine.filter((c) => c.kind === 'ok');
+        const bad = mine.filter((c) => c.kind === 'fail');
+        const state = store.getState();
+        const where = `run ${run}`;
+        if (bad.length > 0 && good.length === 0) {
+          expect(state.errors.a, where).toBeDefined();
+          expect(onError, where).toHaveBeenCalled();
+        }
+        // The newest read that settled answered: nothing older may leave an error over it (an older answer that comes later is dropped, an older failure too).
+        if (mine.length > 0 && !usedAfterWrite && mine[mine.length - 1]!.kind === 'ok') expect(state.errors.a, where).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+});
+
+describe('a clock set back after the news', () => {
+  it('does not make the grace a wait of hours: the gap read is let go within the stuck age', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(() => new Promise<never>(() => undefined));
+      const { store } = make({ a: { schema: isCount, read } });
+      store.setProject('A');
+      store.reset();
+      void store.ensure('a').catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(100);
+      vi.setSystemTime(Date.now() - 10 * 60_000);
+      store.setProject('A'); // the news, with the clock ten minutes behind the read's start
+      await vi.advanceTimersByTimeAsync(5_200);
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

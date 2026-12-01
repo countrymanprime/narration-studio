@@ -31,8 +31,9 @@ const stopOf = (list: readonly Bookmark[], chapterId: string): Bookmark | undefi
   list.find((bookmark) => bookmark.kind === 'stop' && bookmark.chapterId === chapterId);
 
 /**
- * Loads the slot once; a failed load is recorded by the store, and the change that was made stands. After a command or an undo (`afterWrite`) the read starts
- * after the write: no event announces it, so a read that began before it (a focus refresh, the mount's) must not be taken for the answer.
+ * Loads the slot once; a failed load is recorded by the store (once no older read can still answer), and the change that was made stands. After a command or an undo
+ * (`afterWrite`) the read starts after the write and supersedes the reads before it: no event announces the write, so a read that began before it (a focus
+ * refresh, the mount's) must not be taken for the answer, whether the new read answers or fails.
  */
 const reload = (env: BookmarkEnv, afterWrite = true): Promise<void> => env.store.load('bookmarks', { afterWrite }).catch(() => undefined);
 
