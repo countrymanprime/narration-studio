@@ -3509,21 +3509,6 @@
       "a11yDebt": false
     },
     {
-      "title": "Script/SpeakerPicker",
-      "name": "SpeakerPicker",
-      "source": "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
-      "stories": [
-        "Suggested",
-        "Suggested By The Local Model",
-        "Searching",
-        "Empty"
-      ],
-      "consumers": [
-        "src/components/script/page/ScriptPage.tsx"
-      ],
-      "a11yDebt": false
-    },
-    {
       "title": "Booth/SpeakerPickList",
       "name": "SpeakerPickList",
       "source": "src/components/booth/reading/SpeakerPickList.tsx",
