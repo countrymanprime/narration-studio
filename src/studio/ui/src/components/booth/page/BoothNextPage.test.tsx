@@ -2626,11 +2626,13 @@ describe('a-record-press-while-listening-starts', () => {
     await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
     await settle();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    const before = toasts(page);
     await rawSpace();
     await settle();
     expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
     expect(host.start).toHaveBeenCalledTimes(1);
-    expect(toasts(page)).not.toContain('Recording just stopped. Press Record again in a moment if you meant to start another take.');
+    // No message: the toasts are what they were before the echo.
+    expect(toasts(page)).toEqual(before);
     expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
   });
 
