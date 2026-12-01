@@ -4,7 +4,8 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Class guard (#3962, reuse): a multiple ("1.25×", "3×", "0.94×") is written by `timesLabel` in `timesLabel.ts` and nowhere else, so a playback rate and a
-// work ratio read the same on every page. A page does not write `${n}×` or `n + '×'` itself. `api/` and `fixtures/` (host stand-ins) are not scanned.
+// work ratio read the same on every page. A page does not join a number to the times sign itself. Test and story files are not scanned: they write the
+// expected strings on purpose. `api/` and `fixtures/` (host stand-ins) are not scanned either.
 const SRC = __dirname;
 function* sources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -16,17 +17,32 @@ function* sources(dir: string): Generator<string> {
 const files = [...sources(SRC)]
   .map((path) => relative(SRC, path).split(sep).join('/'))
   .filter((file) => file !== 'timesLabel.ts' && !/^(api|fixtures)\//.test(file));
-// A template placeholder or a quoted string joined straight to a times sign.
-const HAND_WRITTEN = /\}×|[+]\s*['"`]×|['"`]×['"`]\s*[+]/;
+// The ways a number meets the sign: a template or JSX placeholder then the sign (with or without a space, or as `&times;`), a string holding the sign alone
+// (a constant, a `+ '×'`, a `.concat('×')`, an array join), or the sign opening a template placeholder.
+const HAND_WRITTEN = [/\}\s*(?:×|&times;)/, /['"`]\s*×\s*['"`]/, /['"`]\s*×\s*\$\{/, /[+]\s*['"`]\s*×/];
+
+const hits = (text: string): boolean => HAND_WRITTEN.some((pattern) => pattern.test(text));
 
 describe('multiples go through timesLabel', () => {
-  it('sees its own pattern', () => {
-    expect(HAND_WRITTEN.test('`${rate}×`')).toBe(true);
-    expect(HAND_WRITTEN.test("String(n) + '×'")).toBe(true);
-    expect(HAND_WRITTEN.test('×')).toBe(false);
+  it('sees each way of writing one by hand', () => {
+    for (const sample of [
+      '`${rate}×`',
+      '`${rate} ×`',
+      '<b>{rate}×</b>',
+      '<b>{rate}&times;</b>',
+      "const SIGN = '×';",
+      "String(n) + '×'",
+      "String(n).concat('×')",
+      '`×${n}`',
+      '[n, "×"].join("")',
+    ]) {
+      expect(hits(sample), sample).toBe(true);
+    }
+    expect(hits('a × b')).toBe(false);
   });
   it('writes no multiple by hand', () => {
-    const offenders = files.filter((file) => HAND_WRITTEN.test(readFileSync(join(SRC, file), 'utf8')));
+    expect(files.length).toBeGreaterThan(100);
+    const offenders = files.filter((file) => hits(readFileSync(join(SRC, file), 'utf8')));
     expect(offenders, 'use timesLabel (src/timesLabel.ts) for every "N×"').toEqual([]);
   });
 });

@@ -130,7 +130,7 @@ describe('the recorded audio against the plan', () => {
     expect(chart.querySelector('[data-line="plan"]')).not.toBeNull();
     expect(chart.querySelector('[data-marker="today"]')).not.toBeNull();
     expect(chart.textContent).toMatch(/due Oct 14/);
-    expect(chart.textContent).toMatch(/done .* \(est\.\)/);
+    expect(chart.textContent).toMatch(/recorded by .* \(est\.\)/);
   });
   it('draws the chart for a book with nothing recorded, with no due line when no date is set', async () => {
     await mount({ seed: { deadline: null } });

@@ -287,7 +287,7 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
             onAccepted={() => overlay.dismissTopic(REFUSAL)}
             onAmount={(amount) => void run((latest) => setAmountCommand(production, latest, amount))}
           />
-          <WorkedOut k={k} wph={wph} />
+          <WorkedOut k={k} today={day} wph={wph} />
         </div>
       </div>
       <Panel title="Milestones" flush actions={<IconButton action="add" label="Add milestone" onClick={() => edit(null)} />}>

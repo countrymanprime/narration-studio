@@ -45,7 +45,7 @@ describe('ProgressChart labels clear the lines', () => {
       atWidth(520);
       const { container } = draw(due);
       const dueX = Number(container.querySelector('[data-line="due"]')!.getAttribute('x1'));
-      for (const re of [/^today$/, /^done /]) {
+      for (const re of [/^today$/, /^recorded by /]) {
         const r = rectOf(labelled(container, re));
         const crossed = r.x1 <= dueX && dueX <= r.x2;
         // A due line on the dot itself can only be passed by the label starting beside it; it is never inside the text.
@@ -56,7 +56,7 @@ describe('ProgressChart labels clear the lines', () => {
     it(`keeps every label inside the card when the due date is ${name}`, () => {
       const { container } = draw(due);
       const width = Number(container.querySelector('svg')!.getAttribute('width'));
-      for (const re of [/^today$/, /^done /, /^due /]) {
+      for (const re of [/^today$/, /^recorded by /, /^due /]) {
         const r = rectOf(labelled(container, re));
         expect(r.x1, String(re)).toBeGreaterThanOrEqual(0);
         expect(r.x2, String(re)).toBeLessThanOrEqual(width);
@@ -80,7 +80,7 @@ describe('ProgressChart labels and the plan and estimate lines', () => {
         .map((l) => container.querySelector(`[data-line="${l}"]`))
         .filter((e): e is Element => e !== null)
         .map(segment);
-      for (const re of [/^today$/, /^done /]) {
+      for (const re of [/^today$/, /^recorded by /]) {
         const r = rectOf(labelled(container, re));
         for (const l of lines) {
           // Sample the line: none of it may fall inside the label's box.

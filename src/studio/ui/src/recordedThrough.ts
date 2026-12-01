@@ -1,6 +1,6 @@
 import type { ChapterStatus, RecordedThrough } from './api/contracts/manuscript';
 import type { Measured } from './api/schemas/base';
-import { reached } from './chapterStatus';
+import { stageDone } from './chapterStatus';
 import { clamp } from './clamp';
 
 const wordsOf = (text: string): string[] => text.match(/\S+/g) ?? [];
@@ -111,7 +111,7 @@ export function chapterRecordedShare(
   chapter: { status: ChapterStatus; recordedThrough?: RecordedThrough; recordedSeconds: number | null; wordCount: number },
   wph: number,
 ): number {
-  if (reached(chapter.status, 'editing')) return 1;
+  if (stageDone(chapter.status, 'rec')) return 1;
   const share = recordedShare(chapter, wph) ?? 0;
   // Never more than the percent the Booth prints for the chapter (`recordedPercent`, whole percents, so it floors the share). It matters on the path with no host value: only the host says complete, so a
   // measured length that has reached the estimate is 99%; a host 0 with audio prints 1%. A host-reported value is already that percent.

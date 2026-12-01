@@ -35,6 +35,7 @@ export function overviewFor(
   const book = bookFigures(chapters, WPH, master);
   const kpi: KpiInputs = {
     k,
+    today: STORY_TODAY,
     book,
     due,
     openPickups,

@@ -4,7 +4,7 @@ import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Skeleton } from '../../primitives/Skeleton';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { fmtD, num } from '../../schedule/dates';
+import { fmtDY, num } from '../../schedule/dates';
 import { statusTone } from '../../../kinds/statusTone';
 import { toneColors } from '../../primitives/StatusBadge';
 import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
@@ -75,7 +75,7 @@ export function PageHeader({
               {due && days && (
                 <>
                   {' '}
-                  · delivery due <b style={color ? { color } : undefined}>{fmtD(due)}</b> ({days}
+                  · delivery due <b style={color ? { color } : undefined}>{fmtDY(due, today)}</b> ({days}
                   {k.daysLeft !== null && k.daysLeft < 0 ? ' past' : ''})
                 </>
               )}

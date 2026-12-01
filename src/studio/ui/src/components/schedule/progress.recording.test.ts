@@ -130,6 +130,44 @@ describe('Recording left follows what is recorded', () => {
     expect(k.finished).toBe(false);
   });
 
+  describe('on the narrator’s own rate, both pages read the per-chapter share at that rate', () => {
+    // Seven chapters: part recorded by the measured length (no host value) and by the host, and one of each later stage.
+    const sevenRows = (): ProductionChapter[] =>
+      [
+        ['recording', 4000, undefined],
+        ['recording', 1500, 40],
+        ['not_started', null, undefined],
+        ['editing', 3000, undefined],
+        ['proofing', 100, undefined],
+        ['finalized', 9000, undefined],
+        ['recording', 2500, undefined],
+      ].map(([status, seconds, percent], i) => ({
+        id: `c${i}`,
+        contentKind: 'narration',
+        status,
+        wordCount: 9000 + i * 311,
+        recordedSeconds: seconds,
+        ...(percent === undefined ? {} : { recordedThrough: through(percent as number) }),
+      })) as unknown as ProductionChapter[];
+
+    it.each([9300, 8123, 9877])('at %i words an hour Not recorded yet, Recording left and the chart point are one figure', (wph) => {
+      const rows = sevenRows();
+      const chapters = scheduleChapters(rows);
+      const { words, recordedHours } = bookFigures(rows, wph);
+      expect(calc(chapters, TODAY, DUE, 0, wph).recLeft).toBeCloseTo(((words.total - words.recorded) / wph) * RATIO.rec);
+      expect(recordedHoursOf(chapters, wph)).toBeCloseTo(recordedHours);
+      // The share depends on the rate: reading it at the standard rate gives a different figure (so a page that dropped the rate fails here).
+      if (wph !== WPH) expect(recordedHoursOf(chapters, WPH)).not.toBeCloseTo(recordedHoursOf(chapters, wph), 3);
+    });
+
+    it.each([9300, 8123, 9877])('a book with every chapter at Editing or later has exactly nothing unrecorded at %i words an hour', (wph) => {
+      const rows = sevenRows().map((row, i) => ({ ...row, status: (['editing', 'proofing', 'finalized'] as const)[i % 3] }));
+      const { words } = bookFigures(rows, wph);
+      expect(words.total - words.recorded).toBe(0);
+      expect(calc(scheduleChapters(rows), TODAY, DUE, 0, wph).recLeft).toBe(0);
+    });
+  });
+
   it('reaches the chapter list through scheduleChapters', () => {
     const [c] = scheduleChapters([{ status: 'recording', wordCount: WPH, contentKind: 'narration', recordedSeconds: 5, recordedThrough: through(40) }]);
     expect(c.recordedSeconds).toBe(5);

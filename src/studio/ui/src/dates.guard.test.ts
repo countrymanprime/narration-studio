@@ -1,0 +1,61 @@
+// @vitest-environment node
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { kpiTiles } from './components/production/overview/overviewFigures';
+import { calc, milestoneStatus, scheduleChapters } from './components/schedule/progress';
+import { parseIso } from './components/schedule/dates';
+
+// Class guard: every due or estimate date on Production and the Schedule is printed through `fmtDY` (`schedule/dates.ts`), which adds the year when it is not the year
+// of the day the page reads from, so a due date of Jan 11 read on Dec 28 says "Jan 11, 2027" everywhere and never "Jan 11" in one place and the year in another.
+// The only `fmtD(` left in these two folders is the chart's axis tick (a short label on a scale, not a due or estimate date).
+const SRC = __dirname;
+function* sources(dir: string): Generator<string> {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) yield* sources(path);
+    else if (/\.tsx?$/.test(name) && !/\.(test|stories)\.tsx?$/.test(name)) yield path;
+  }
+}
+const files = [...sources(join(SRC, 'components'))]
+  .map((path) => relative(SRC, path).split(sep).join('/'))
+  .filter((file) => /^components\/(production|schedule)\//.test(file) && file !== 'components/schedule/dates.ts');
+const BARE = /\bfmtD\(/;
+const AXIS_TICK = /fmtD\(addDays\(start, d\)\)/;
+
+describe('Production and the Schedule print every due and estimate date through fmtDY', () => {
+  it('has no bare fmtD( outside the chart axis tick', () => {
+    expect(files.length).toBeGreaterThan(40);
+    const offenders = files.flatMap((file) =>
+      readFileSync(join(SRC, file), 'utf8')
+        .split('\n')
+        .map((line, index) => ({ file, line, number: index + 1 }))
+        .filter(({ line }) => BARE.test(line) && !AXIS_TICK.test(line))
+        .map(({ file: f, number }) => `${f}:${number}`),
+    );
+    expect(offenders, 'print dates with fmtDY(date, today)').toEqual([]);
+  });
+
+  describe('read on Dec 28, 2026', () => {
+    const today = new Date(2026, 11, 28);
+    const due = new Date(2027, 0, 11);
+    const chapters = scheduleChapters([{ status: 'not_started', wordCount: 9300 * 40, contentKind: 'narration' }]);
+
+    it('says the year on the Due tile and on a milestone estimate that lands in the new year', () => {
+      const k = calc(chapters, today, due, 0);
+      const tiles = kpiTiles({
+        k,
+        today,
+        book: { finishedHours: 40, recordedHours: 0, words: { total: 1, delivered: 0, proofed: 0, edited: 0, recorded: 0 }, wph: 9300 },
+        due,
+        openPickups: 0,
+        pickupMinutes: { ok: false, reason: 'x' },
+        delivery: { ok: false, reason: 'x' },
+      });
+      expect(tiles.find((tile) => tile.key === 'due')!.value).toBe('Jan 11, 2027');
+      const milestone = milestoneStatus({ dueDate: '2027-01-11', measure: 'all', done: false }, chapters, today);
+      expect(milestone.sentence).toMatch(/est\. [A-Z][a-z]{2} \d{1,2}, 2027/);
+      expect(parseIso('2027-01-11').getFullYear()).toBe(2027);
+    });
+  });
+});

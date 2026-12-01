@@ -15,15 +15,33 @@ describe('WorkedOut', () => {
       remain: 11 + 24 / 60,
       days: 3,
       finish: new Date(2026, 9, 5),
+      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
-    render(<WorkedOut k={k} />);
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const term = screen.getByText('Recording left', { selector: 'dt' });
     const value = term.parentElement!.querySelector('dd')!;
     expect(value.querySelector('[aria-hidden="true"]')!.textContent).toBe('4h 35m');
     expect(value.querySelector('.sr-only')!.textContent).toBe('4 hours 35 minutes');
     const left = screen.getByText('Work left', { selector: 'dt' }).parentElement!.querySelector('dd')!;
     expect(left.querySelector('.sr-only')!.textContent).toBe('11 hours 24 minutes');
+  });
+
+  it('says the year of the finish when it is not the year of the day the page reads from', () => {
+    const k = {
+      recLeft: 1,
+      editLeft: 1,
+      proofLeft: 1,
+      pickH: 0,
+      remain: 3,
+      days: 2,
+      finish: new Date(2027, 0, 5),
+      recFinish: new Date(2027, 0, 5),
+      daysLeft: null,
+      reqPace: Infinity,
+    } as unknown as Calc;
+    render(<WorkedOut k={k} today={new Date(2026, 11, 28)} />);
+    expect(screen.getByText('Jan 5, 2027')).toBeTruthy();
   });
 
   // #3443: an hours figure under a minute reads "<0h 01m" and is spoken "less than a minute".
@@ -36,9 +54,10 @@ describe('WorkedOut', () => {
       remain: 0.016,
       days: 1,
       finish: new Date(2026, 9, 5),
+      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
-    render(<WorkedOut k={k} />);
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const value = screen.getByText('Pickups', { selector: 'dt' }).parentElement!.querySelector('dd')!;
     expect(value.querySelector('[aria-hidden="true"]')!.textContent).toBe('<0h 01m');
     expect(value.querySelector('.sr-only')!.textContent).toBe('less than a minute');
@@ -56,9 +75,10 @@ describe('WorkedOut', () => {
       remain: part * 4,
       days: 1,
       finish: new Date(2026, 9, 5),
+      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
-    render(<WorkedOut k={k} />);
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const text = (name: string) => screen.getByText(name, { selector: 'dt' }).parentElement!.querySelector('dd [aria-hidden="true"]')!.textContent;
     const parts = ['Recording left', 'Editing left', 'Proofing left', 'Pickups'].map(text);
     expect(parts).toEqual(['1h 00m', '1h 00m', '1h 00m', '1h 00m']);

@@ -2,6 +2,22 @@
 import { describe, expect, it } from 'vitest';
 import { isMeasureId, measOf, measureOptions, measureText, MEASURES } from './measures';
 
+describe('the measure labels the dialog lists', () => {
+  it('pins each label, the chapter one saying it counts recording as well', () => {
+    expect(MEASURES.map((m) => m.label)).toEqual([
+      'Custom: no estimate',
+      'All recorded',
+      'All edited',
+      'All proofed',
+      'All edited and proofed',
+      'First N chapters recorded, edited and proofed',
+      'First N finished minutes, recorded, edited and proofed',
+      '15-minute checkpoint',
+      'Whole book',
+    ]);
+  });
+});
+
 describe('measure ids', () => {
   it('every listed measure is an id, and a stored ch4 or min20 is not one until measOf reads it', () => {
     for (const m of MEASURES) expect(isMeasureId(m.id)).toBe(true);

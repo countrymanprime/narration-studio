@@ -84,15 +84,19 @@ export function ProgressChart({
   }, []);
 
   const finishedHours = k.words / wph;
-  const lastDay = new Date(Math.max(due?.getTime() ?? 0, k.finish.getTime()) + 3 * DAY);
+  const lastDay = new Date(Math.max(due?.getTime() ?? 0, k.recFinish.getTime()) + 3 * DAY);
   const span = Math.max(1, diffDays(lastDay, start));
-  // The scale holds the book, today's point and every point of the history, so nothing leaves the plot (retakes can put the log above the book).
-  const yMax = Math.max(1, Math.ceil(Math.max(finishedHours * 1.1, recordedHours, ...(series.ok ? series.value.map((p) => p[1]) : []))));
+  // The scale holds the book and today's point only: the take-log history never goes above today's point, so it cannot raise it.
+  const yMax = Math.max(1, Math.ceil(Math.max(finishedHours * 1.1, recordedHours)));
   const x = (d: Date): number => PAD.left + (diffDays(d, start) / span) * (width - PAD.left - PAD.right);
   const y = (v: number): number => height - PAD.bottom - (v / yMax) * (height - PAD.bottom - PAD.top);
   const nowDay = diffDays(today, start);
-  // The take log's days before today, drawn as the history line. Today's point is the printed recorded figure and is not joined to the line: the log counts every take, retakes included, so it can sit above it.
-  const actual: Array<[number, number]> = series.ok ? series.value.filter((p) => p[0] < nowDay) : [];
+  // The history line: the take log's running total on each recorded day of the plan before today, never above today's recorded point (the log counts every take, retakes included, so its surplus
+  // is not shown), joined to the point. A log with fewer than two points before today draws no line.
+  const history: Array<[number, number]> = series.ok
+    ? series.value.filter((p) => p[0] >= 0 && p[0] < nowDay).map((p): [number, number] => [p[0], Math.min(p[1], recordedHours)])
+    : [];
+  const actual: Array<[number, number]> = history.length >= 2 ? [...history, [nowDay, recordedHours]] : [];
   const weeks: number[] = [];
   // A week apart, or wider when the labels would touch (a narrow card) or the plan runs for years: a due date far away must not draw a tick for every week of it.
   const pxPerDay = (width - PAD.left - PAD.right) / span;
@@ -109,7 +113,7 @@ export function ProgressChart({
     lines.push({ x1: x(due), y1: PAD.top, x2: x(due), y2: height - PAD.bottom });
     if (planDays > 0) lines.push({ x1: x(start), y1: y(0), x2: x(due), y2: y(finishedHours) });
   }
-  lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.finish), y2: y(finishedHours) });
+  lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.recFinish), y2: y(finishedHours) });
   for (let i = 1; i < actual.length; i++) {
     lines.push({ x1: x(addDays(start, actual[i - 1][0])), y1: y(actual[i - 1][1]), x2: x(addDays(start, actual[i][0])), y2: y(actual[i][1]) });
   }
@@ -133,15 +137,15 @@ export function ProgressChart({
     const end = leaderEnd(todayDot, todayLabel, 'today');
     lines.push({ x1: todayDot.x, y1: todayDot.y, x2: end.x, y2: end.y });
   }
-  const doneText = `done ${fmtDY(k.finish, today)} (est.)`;
-  const doneAt = { x: x(k.finish), y: y(finishedHours) };
+  const doneText = `recorded by ${fmtDY(k.recFinish, today)} (est.)`;
+  const doneAt = { x: x(k.recFinish), y: y(finishedHours) };
   const doneSides: Side[] =
     doneAt.x < 130 ? ['right-above', 'left-above', 'right-below', 'left-below'] : ['left-above', 'right-above', 'left-below', 'right-below'];
   const doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
   // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
   const rowStep = Math.max(1, Math.ceil(yMax / 4));
   const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);
-  const summary = `Plan starts ${fmtD(start)}${due ? `, due ${fmtD(due)}` : ', no due date'}. Today is ${fmtD(today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. Estimated finish ${fmtDY(k.finish, today)}.`;
+  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. All recorded is estimated for ${fmtDY(k.recFinish, today)}.`;
 
   return (
     <Panel
@@ -230,7 +234,7 @@ export function ProgressChart({
             <line
               x1={x(today)}
               y1={y(recordedHours)}
-              x2={x(k.finish)}
+              x2={x(k.recFinish)}
               y2={y(finishedHours)}
               stroke="var(--accent)"
               strokeWidth="2"

@@ -6,9 +6,9 @@ import { isNarrationChapter, isNumberedChapter } from '../../chapterKinds';
 import { chapterRecordedShare } from '../../recordedThrough';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
-import { addDays, diffDays, fmtD, isIsoDate, num, parseIso } from './dates';
+import { addDays, diffDays, fmtDY, isIsoDate, num, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
-import { CHECKPOINT_MEASURE, chaptersOf, measOf, isMeasureId, minutesOf, type MeasureId } from './measures';
+import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
 
 /**
  * A chapter as the estimates see it: its words, the stage it is in, and how far it is recorded (`recordedThrough` and the measured length, as Production reads them).
@@ -92,9 +92,10 @@ export type Calc = {
   proofLeft: number;
   pickH: number;
   remain: number;
-  /** Days of work left at the daily pace, and the day it finishes if the work starts today. */
+  /** Days of work left at the daily pace, and the day it finishes if the work starts today; `recFinish` is the day the recording alone is done at that pace (the "All recorded" estimate). */
   days: number;
   finish: Date;
+  recFinish: Date;
   /** Whole days to the due date, negative once passed; null until a due date is set. */
   daysLeft: number | null;
   /** Days of slack: the days left less the days of work. */
@@ -106,6 +107,9 @@ export type Calc = {
   /** Every chapter is finalized (and there is one). */
   finished: boolean;
 };
+
+/** The day a number of work-hours is done if the work starts today, at the daily pace: the one estimate behind the finish, "All recorded" and every milestone. */
+export const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
 
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
 export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, wph: number = WPH): Calc {
@@ -128,12 +132,13 @@ export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Dat
     pickH,
     remain,
     days,
-    finish: addDays(today, Math.ceil(days)),
+    finish: estimateDate(remain, today),
+    recFinish: estimateDate(recLeft, today),
     daysLeft,
     slack,
     verdict,
     reqPace: daysLeft !== null && daysLeft > 0 ? remain / daysLeft : Infinity,
-    finished: chapters.length > 0 && chapters.every((c) => c.status === 'finalized'),
+    finished: chapters.length > 0 && chapters.every((c) => stageDone(c, 'proof')),
   };
 }
 
@@ -189,7 +194,8 @@ export function remainFor(chapters: readonly ScheduleChapter[], stored: string, 
     editproof: 'proof',
     all: 'proof',
   };
-  const last = isMeasureId(measure) && measure in through ? through[measure as keyof typeof through] : undefined;
+  const isStaged = (value: string): value is keyof typeof through => Object.hasOwn(through, value);
+  const last = isStaged(measure) ? through[measure] : undefined;
   return last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
 }
 
@@ -217,8 +223,8 @@ export function milestoneStatus(
     return { kind: 'none', sentence: 'Not estimated', short: '—' };
   }
   if (!isIsoDate(m.dueDate)) return { kind: 'none', sentence: `Not estimated: ${m.dueDate || 'no date'} is not a real date`, short: '—' };
-  const projected = addDays(today, Math.ceil(remainFor(chapters, m.measure ?? '', wph) / PACE));
-  const est = fmtD(projected);
+  const projected = estimateDate(remainFor(chapters, m.measure ?? '', wph), today);
+  const est = fmtDY(projected, today);
   const late = diffDays(projected, parseIso(m.dueDate));
   if (late > 0) return { kind: 'late', sentence: `Late by ${late} d (est. ${est})`, short: `${late} d late` };
   if (late >= -1) return { kind: 'risk', sentence: `At risk (est. ${est})`, short: `est. ${est}` };

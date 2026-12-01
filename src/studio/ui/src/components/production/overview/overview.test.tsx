@@ -278,7 +278,7 @@ describe('ProgressChart', () => {
     // The fixture's plan starts on today, so no day of the take log lies before today and the history line is not drawn (the retakes test in ProgressChart.test.tsx draws it).
     for (const line of ['plan', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
     expect(container.querySelector('[data-marker="today"]')).toBeTruthy();
-    expect(screen.getByText(/^done .* \(est\.\)$/)).toBeTruthy();
+    expect(screen.getByText(/^recorded by .* \(est\.\)$/)).toBeTruthy();
     const svg = screen.getByRole('img', { name: 'Recorded audio versus plan' });
     expect(document.getElementById(svg.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/starts .*due .*Today is .*Estimated finish/);
   });

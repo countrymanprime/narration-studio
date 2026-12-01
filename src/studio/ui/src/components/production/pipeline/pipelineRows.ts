@@ -3,7 +3,7 @@ import { audibleSeconds, hasAudio, recordedAtOf, recordedPercent, throughPercent
 import type { ChapterStatus, RecordedThrough, RecordedUnavailable } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
 import { chapterName, chapterParts } from '../../../chapterName';
-import { reached } from '../../../chapterStatus';
+import { stageDone } from '../../../chapterStatus';
 import { spokenMarked } from '../../../clock';
 import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
@@ -91,8 +91,6 @@ const DASH = '—';
 const TICK = '✓';
 /** The text of an under-way cell (a stage with no measured percent): the table draws it as a shape, not as this glyph, which many fonts lack. */
 export const UNDER_WAY = '◐';
-
-const past = reached;
 
 const cell = (column: PipelineColumn, target: GoTarget, kind: CellKind, text: string, state: string, tip: string, go = true): PipelineCell => ({
   column,
@@ -188,7 +186,7 @@ function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | unde
   const length = seconds !== null ? `${clockOf(seconds)} recorded` : '';
   // The tick is the chapter's stage. With no track linked (a stage set by hand, or kept after the link was removed) nothing measures it.
   const noTrack = chapter.recordedUnavailable === 'unlinked' && seconds === null;
-  if (past(chapter.status, 'editing')) {
+  if (stageDone(chapter.status, 'rec')) {
     return done(
       'record',
       'booth',
@@ -233,7 +231,7 @@ function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | unde
 }
 
 function editCell(chapter: ProductionChapter): PipelineCell {
-  if (past(chapter.status, 'proofing')) return done('edit', 'editing', 'Edited');
+  if (stageDone(chapter.status, 'edit')) return done('edit', 'editing', 'Edited');
   if (chapter.status === 'editing') return underWay('edit', 'editing', 'Editing in progress');
   return notStarted('edit', 'editing');
 }
@@ -241,10 +239,18 @@ function editCell(chapter: ProductionChapter): PipelineCell {
 function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: number } | undefined): PipelineCell {
   const total = notes?.total ?? 0;
   const counted = notes && total > 0 ? `${notes.cleared} of ${plural(total, 'note')} cleared` : '';
-  if (chapter.status === 'finalized') return done('proof', 'proof', counted || 'Proofed');
+  if (stageDone(chapter.status, 'proof')) return done('proof', 'proof', counted || 'Proofed');
   if (notes && total > 0) {
     const percent = Math.floor((notes.cleared / total) * 100);
-    return notes.cleared >= total ? done('proof', 'proof', counted) : cell('proof', 'proof', 'progress', `${percent}%`, `${percent}%, ${counted}`, counted);
+    // Every note cleared is progress toward Proofed, not Proofed: only the narrator's mark (the stage) makes the stage done, as the stage bar and the Schedule count it.
+    return cell(
+      'proof',
+      'proof',
+      'progress',
+      `${percent}%`,
+      `${percent}%, ${counted}`,
+      notes.cleared >= total ? `${counted} · the chapter’s stage is not Finalized yet` : counted,
+    );
   }
   return notStarted('proof', 'proof');
 }
@@ -258,7 +264,7 @@ function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined): PipelineCe
 
 function pickupsCell(chapter: ProductionChapter, open: number | undefined): PipelineCell {
   // Pickups wait for a chapter recorded to the end: until then nothing is left to pick up.
-  if (!past(chapter.status, 'editing')) return cell('pickups', 'pickups', 'none', DASH, 'waiting for the recording', 'Waits for the full recording', false);
+  if (!stageDone(chapter.status, 'rec')) return cell('pickups', 'pickups', 'none', DASH, 'waiting for the recording', 'Waits for the full recording', false);
   if (open === undefined) return cell('pickups', 'pickups', 'none', DASH, 'not measured yet', 'Pickups are counted for the whole project');
   if (open === 0) return cell('pickups', 'pickups', 'done', '0', '0 open', 'No open pickups');
   return cell('pickups', 'pickups', 'open', String(open), `${open} open`, `${open} open pickups`);

@@ -9,6 +9,18 @@ const ch = (status: ChapterStatus, words = WPH, kind: ManuscriptContentKind | ''
 const TODAY = parseIso('2026-10-01');
 const day = (n: number) => parseIso(`2026-10-${String(1 + n).padStart(2, '0')}`);
 
+describe('the stage rule is the narrator’s mark', () => {
+  it('reads Editing as recording done, Proofing as editing done and Finalized as proofing done, nowhere else', () => {
+    expect(calc([ch('editing')], TODAY, null).recLeft).toBe(0);
+    expect(calc([ch('recording')], TODAY, null).recLeft).toBeGreaterThan(0);
+    expect(calc([ch('proofing')], TODAY, null).editLeft).toBe(0);
+    expect(calc([ch('editing')], TODAY, null).editLeft).toBeGreaterThan(0);
+    expect(calc([ch('finalized')], TODAY, null).proofLeft).toBe(0);
+    expect(calc([ch('proofing')], TODAY, null).finished).toBe(false);
+    expect(calc([ch('finalized')], TODAY, null).finished).toBe(true);
+  });
+});
+
 describe('the work left', () => {
   it('is each stage at its ratio over the unfinished words, and nothing for finished chapters', () => {
     const k = calc([ch('not_started')], TODAY, day(30));

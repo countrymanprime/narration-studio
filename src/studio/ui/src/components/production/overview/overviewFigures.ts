@@ -3,12 +3,13 @@
 import type { ProductionChapter } from '../composeOverview';
 import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
-import { fmtD, hm } from '../../schedule/dates';
+import { fmtDY, hm } from '../../schedule/dates';
 import { timesLabel } from '../../../timesLabel';
 import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
 import { stageDone } from '../../../chapterStatus';
-import { deadlineTone, recordedHoursOf, scheduleChapters, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
+import { chapterRecordedShare } from '../../../recordedThrough';
+import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
 import { plural } from '../../../plural';
 
@@ -63,6 +64,8 @@ export type KpiInputs = {
   /** The book as the stage bar counts it: its finished length and how much of it is recorded. Every hour on the strip is out of this one book. */
   book: BookFigures;
   due: Date | null;
+  /** The day the page reads from, which decides whether a date prints its year. */
+  today: Date;
   openPickups: number;
   /** Minutes in the booth to redo the pickups. */
   pickupMinutes: Measured<number>;
@@ -80,7 +83,7 @@ const TONE_TILE: Record<Tone, KpiTile['tone']> = {
 const days = (n: number): string => `${plural(Math.abs(n), 'day')}`;
 
 /** The six KPI tiles of the mock's Production page. */
-export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }: KpiInputs): KpiTile[] {
+export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, delivery }: KpiInputs): KpiTile[] {
   const finished = book.finishedHours;
   const tone = deadlineTone(k);
   const mark = TONE_MARK[tone];
@@ -91,7 +94,7 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
           key: 'due',
           target: 'schedule',
           label: 'Due',
-          value: fmtD(due),
+          value: fmtDY(due, today),
           hint: `${days(k.daysLeft)}${k.daysLeft < 0 ? ' past' : ''} · ${mark ? `${mark.glyph} ` : ''}${verdictWord}`,
           tip: 'The delivery date, and what the pace says about reaching it',
           tone: TONE_TILE[tone],
@@ -107,7 +110,7 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       value: hm(book.recordedHours),
       unit: `/ ${hm(finished)}`,
       hint: 'by share recorded',
-      tip: 'The finished hours recorded, as Where the book stands counts them (a chapter counts for how far it is recorded, whole once recording is marked done), out of the book’s finished length estimated from its words',
+      tip: 'The finished hours recorded, out of the book’s finished length estimated from its words. A chapter counts for how far it is recorded, and whole once recording is marked done; Where the book stands names only the part not yet edited “Recorded”, so its figure is smaller',
       tone: 'neutral',
     },
     {
@@ -127,7 +130,7 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       value: hm(k.editLeft + k.proofLeft),
       unit: 'left',
       hint: `est. ${timesLabel(RATIO.edit)} + ${timesLabel(RATIO.proof)}`,
-      tip: `Hours of work, estimated ${timesLabel(RATIO.edit)} the finished audio not yet edited plus ${timesLabel(RATIO.proof)} the finished audio not yet proofed`,
+      tip: `Editing and proofing work left, estimated ${timesLabel(RATIO.edit)} the finished audio not yet edited (edit) plus ${timesLabel(RATIO.proof)} the finished audio not yet proofed (proof)`,
       tone: 'neutral',
     },
     {
@@ -197,9 +200,9 @@ export function bookFigures(
     words.delivered += c.wordCount * delivered;
     words.proofed += c.wordCount * proofed;
     words.edited += c.wordCount * edited;
+    // The one per-chapter rule the Schedule's Recording left reads too, summed in words so a book recorded in full has exactly nothing left (no float residue from hours).
+    words.recorded += c.wordCount * chapterRecordedShare(c, wph);
   }
-  // The recorded words are the Schedule's one recorded-hours sum (every edited chapter counts whole there, so the stages above never exceed it).
-  words.recorded = recordedHoursOf(scheduleChapters(chapters), wph) * wph;
   return { finishedHours: words.total / wph, recordedHours: words.recorded / wph, words, wph };
 }
 

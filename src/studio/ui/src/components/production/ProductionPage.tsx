@@ -16,7 +16,7 @@ import type { Notify } from '../primitives/Toast';
 import { canRecord } from '../booth/record/useCanRecord';
 import { useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
-import { fmtD, parseIso } from '../schedule/dates';
+import { fmtDY, parseIso } from '../schedule/dates';
 import { isNarrationChapter } from '../../chapterKinds';
 import { recordedPercent, recordedShare } from '../../recordedThrough';
 import { chapterLengthsOf } from '../../recordedThrough';
@@ -328,7 +328,7 @@ export function ProductionPage({
     ready: Boolean(overview),
     check: { chapterIds: toCheck, unavailable: checkGate, open: (ids) => openCheckRecordings(ids) },
     stages: { reading: stages.state.phase === 'loading', refresh: () => void refreshStages() },
-    report: () => openReportDialog({ projectName: data.projectName, asOf: fmtD(today) }),
+    report: () => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) }),
     session: { run: () => goToBooth(recordingChapter?.id), disabledReason: record.ok ? undefined : record.reason },
     timer: { running: Boolean(overview?.running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
     importing: { open: manuscriptImport.open, busy: manuscriptImport.busy },
@@ -391,7 +391,7 @@ export function ProductionPage({
         stopping={timer.stopping}
         onStopTimer={() => void timer.stop(nameOf)}
         onStartSession={() => goToBooth(recordingChapter?.id)}
-        onExport={() => openReportDialog({ projectName: data.projectName, asOf: fmtD(today) })}
+        onExport={() => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) })}
         onOpenSchedule={() => go('/schedule')}
       />
       {manuscriptImport.dialogs}
@@ -411,6 +411,7 @@ export function ProductionPage({
         <>
           <KpiRow
             k={k}
+            today={today}
             book={book}
             due={due}
             openPickups={openPickups}
