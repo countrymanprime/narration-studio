@@ -109,7 +109,7 @@ export type Calc = {
 };
 
 /** The day a number of work-hours is done if the work starts today, at the daily pace: the one estimate behind the finish, "All recorded" and every milestone. */
-export const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
+const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
 
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
 export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, wph: number = WPH): Calc {
