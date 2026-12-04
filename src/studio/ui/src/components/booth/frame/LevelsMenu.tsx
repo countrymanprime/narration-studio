@@ -7,6 +7,7 @@ import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
+import { KeyHint } from '../../primitives/KeyHint';
 import { LevelMeter } from '../../primitives/LevelMeter';
 import { Popover } from '../../primitives/Popover';
 import { RadioGroup } from '../../primitives/RadioGroup';
@@ -553,6 +554,8 @@ export function LevelsMenu({
       trigger={<SplitSide label="Record options" id="blevels" aria-haspopup="dialog" tone={mainButton?.cold && !recording ? 'cold' : 'primary'} badge={warn} />}
     >
       <div className="flex w-max max-w-[min(26rem,calc(100vw-5.5rem))] min-w-[min(18rem,100%)] flex-col gap-4">
+        {/* The take key beats this popup (#4175): a Space on a control in it starts the take, and the line says so where the narrator is. */}
+        <KeyHint keys={['Space']} also={[['Enter']]} action="Still starts or stops the take" />
         {mainButton ? (
           <div className="flex flex-col gap-1.5">
             <span className={SECTION_LABEL}>Main button</span>

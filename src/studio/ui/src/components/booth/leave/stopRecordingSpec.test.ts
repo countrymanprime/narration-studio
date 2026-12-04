@@ -75,8 +75,9 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: 'Stops the take and stays; Enter, Num Enter and Space press a focused button',
-      spoken: 'The take keys are Space or Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
+      action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
+      spoken:
+        'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
@@ -120,12 +121,14 @@ describe('stopRecordingSpec', () => {
     const several = stopRecordingSpec('REAPER', true, false, 'Script', false, [['Space'], ['Enter'], ['Num Enter']]).keyHint!;
     for (const hint of [one, several]) {
       expect(hint.action).toBe(TAKE_KEY_LINE);
-      expect(hint.action).toMatch(/Enter, Num Enter and Space press a focused button/);
+      expect(hint.action).toMatch(/then Enter, Num Enter and Space press it/);
       expect(hint.action).not.toMatch(/unless a button is focused/);
     }
-    expect(one.spoken).toBe('The take key is F8. It stops the take and stays in the Booth; Enter, Num Enter and Space press a focused button instead.');
+    expect(one.spoken).toBe(
+      'The take key is F8. It stops the take and stays in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+    );
     expect(several.spoken).toBe(
-      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
+      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
     );
   });
 

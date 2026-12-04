@@ -4,6 +4,7 @@ import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { ScopedSettingField } from '../../types';
 import { Button } from '../primitives/Button';
+import { HelpButton } from '../primitives/HelpButton';
 import { IconButton } from '../primitives/IconButton';
 import { InsetCard } from '../primitives/InsetCard';
 import { Kbd } from '../primitives/Kbd';
@@ -27,8 +28,18 @@ const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', boo
 const SCOPE_APPLIES: Record<Scope, string> = {
   global: 'anywhere, except while a dialog is open',
   page: 'the page that has the command, not the Booth or a dialog',
-  booth: 'the Booth and its companion panel; the take keys also win over a popup that is open or a control that has focus',
+  booth: 'the Booth and its companion panel',
   dialog: 'while a dialog is open',
+};
+// What a group's heading says is not enough for: the Booth's take keys beat a popup and a focused control (the "?" beside its heading).
+const SCOPE_NOTE: Partial<Record<Scope, string>> = {
+  booth:
+    'The take keys (Record / Stop and the mode switch) also win over a popup that is open and over a control that has focus, so a footswitch always starts or stops the take.',
+};
+// What a narrator types for these rows besides their name (the same words the Shortcuts row has in Settings search): the take key is a pedal's and a footswitch's too.
+const SEARCH_TERMS: Partial<Record<CommandId, string[]>> = {
+  'reading.toggle': ['take key', 'pedal', 'footswitch', 'foot switch', 'F8', 'record', 'stop', 'start', 'space'],
+  'booth.mode.switch': ['take key', 'pedal', 'footswitch', 'cold read'],
 };
 // The same phrase used mid-sentence ("No other command uses it ...").
 const SCOPE_ACTIVE: Record<Scope, string> = {
@@ -165,10 +176,12 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
         </InsetCard>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {!fixed && (
+        {
           <Button
-            disabled={busy}
-            disabledReason={!captured ? 'Press a key or a pedal first' : ''}
+            disabled={busy || fixed}
+            disabledReason={
+              fixed ? `The page keeps this key for "${conflictCommand?.label}", so Replace cannot take it` : !captured ? 'Press a key or a pedal first' : ''
+            }
             onClick={() =>
               captured &&
               onReplace(
@@ -179,7 +192,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
           >
             Replace
           </Button>
-        )}
+        }
         {!conflict && (
           <>
             <Button
@@ -248,7 +261,11 @@ export function KeyboardPanel({
     () =>
       query === ''
         ? commands
-        : commands.filter((command) => [command.label, ...(keymap[command.id] ?? []).map(gestureLabel)].some((text) => text.toLowerCase().includes(query))),
+        : commands.filter((command) =>
+            [command.label, ...(SEARCH_TERMS[command.id] ?? []), ...(keymap[command.id] ?? []).map(gestureLabel)].some((text) =>
+              text.toLowerCase().includes(query),
+            ),
+          ),
     [commands, keymap, query],
   );
   const groups = useMemo(() => groupByScope(listed), [listed]);
@@ -297,9 +314,12 @@ export function KeyboardPanel({
       {listed.length === 0 && <p style={{ color: 'var(--text-muted)' }}>No shortcut matches.</p>}
       {SCOPE_ORDER.filter((scope) => groups[scope]?.length).map((scope) => (
         <section key={scope}>
-          <SectionLabel as="h3" className="mb-1">
-            {SCOPE_LABEL[scope]} · {SCOPE_APPLIES[scope]}
-          </SectionLabel>
+          <div className="mb-1 flex items-center gap-2">
+            <SectionLabel as="h3">
+              {SCOPE_LABEL[scope]} · {SCOPE_APPLIES[scope]}
+            </SectionLabel>
+            {SCOPE_NOTE[scope] && <HelpButton label={`About the ${SCOPE_LABEL[scope]} keys`}>{SCOPE_NOTE[scope]}</HelpButton>}
+          </div>
           <div>
             {groups[scope]!.map((command) => {
               const gestures = keymap[command.id] ?? [];

@@ -2,7 +2,7 @@ import { keyName } from '../../primitives/KeyCap';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
 
 /** The words beside the take keys in "Stop recording?": the guide quotes them (`booth.md`, and a test holds it to this). Only Enter, Num Enter and Space give way to a button the narrator moved to. */
-export const TAKE_KEY_LINE = 'Stops the take and stays; Enter, Num Enter and Space press a focused button';
+export const TAKE_KEY_LINE = 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it';
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
@@ -100,7 +100,7 @@ export function stopRecordingSpec(
             also: takeKeys.slice(1),
             action: TAKE_KEY_LINE,
             // What a screen reader reads, in the question's description: the same words with every key named the same way.
-            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth; Enter, Num Enter and Space press a focused button instead.`,
+            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.`,
           },
         }
       : {}),

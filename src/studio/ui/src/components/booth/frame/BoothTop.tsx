@@ -2,6 +2,7 @@ import { HeaderChip } from '../../primitives/HeaderChip';
 import type { ReactNode } from 'react';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { IconButton } from '../../primitives/IconButton';
+import { KeyHint } from '../../primitives/KeyHint';
 import { Popover } from '../../primitives/Popover';
 import { Select } from '../../primitives/Select';
 import { Slider } from '../../primitives/Slider';
@@ -34,6 +35,8 @@ function TextPopover({ font, size, width, onFont, onSize, onWidth }: BoothTextCh
   return (
     <Popover trigger={<IconButton action="textSettings" label="Text settings" />} label="Text settings">
       <div className="flex min-w-[280px] flex-col gap-3">
+        {/* The take key beats this popup (#4175): a Space on the Font list starts the take, and the line says so where the narrator is. */}
+        <KeyHint keys={['Space']} also={[['Enter']]} action="Still starts or stops the take" />
         <div className="flex flex-col gap-1">
           <span className="text-sm text-[var(--text-muted)]">Font</span>
           <Select label="Font" value={font} onChange={onFont} options={FONT_OPTIONS} fullWidth />

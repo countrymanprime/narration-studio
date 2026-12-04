@@ -1,5 +1,5 @@
 import { searchOrder } from '../../../nameSearch.selectors';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IconButton } from '../../primitives/IconButton';
 import { Icon } from '../../primitives/Icon';
 import { type ListboxOption } from '../../primitives/Listbox';
@@ -23,6 +23,7 @@ export function SpeakerPickList({
   inChapter,
   reason,
   aliases,
+  pickKeys,
   onPick,
 }: {
   id: string;
@@ -38,6 +39,8 @@ export function SpeakerPickList({
   reason?: string;
   /** Other names of a listed character, found by typing (a nickname), never listed as rows of their own. */
   aliases?: ReadonlyMap<string, readonly string[]>;
+  /** The keys that pick, named under the list, where Enter is not the pick: the Booth's take key owns it, so the Booth passes Shift+Enter; the Script page, where Enter picks, passes none. */
+  pickKeys?: string[];
   onPick: (name: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -60,12 +63,18 @@ export function SpeakerPickList({
       const primary = samples.primaryOf(name);
       // A row with no sample keeps the play button's room, so "no sample" ends where "1 sample" does (alignment audit XBO-8).
       if (mine.length === 0 || !primary)
-        return { id: `pick:${name}`, label: name, trailing: 'no sample', action: <span className="block size-[var(--button-height-sm)]" />, ...group };
+        return {
+          id: `pick:${name}`,
+          label: name,
+          trailing: <ListSeparated>no sample</ListSeparated>,
+          action: <span className="block size-[var(--button-height-sm)]" />,
+          ...group,
+        };
       const playing = samples.statusOf(primary.id) !== 'idle';
       return {
         id: `pick:${name}`,
         label: name,
-        trailing: `${plural(mine.length, 'sample')}`,
+        trailing: <ListSeparated>{plural(mine.length, 'sample')}</ListSeparated>,
         hint: `Has ${formatCount(mine.length)} voice ${pluralWord(mine.length, 'sample')}. Press Control Enter to hear the primary one.`,
         action: (
           <IconButton
@@ -131,9 +140,19 @@ export function SpeakerPickList({
         selectedId={confirmed && !unknown ? `pick:${speaker}` : undefined}
         onPick={pick}
         onKey={onKey}
-        pickKeys={['Shift', 'Enter']}
+        pickKeys={pickKeys}
         empty="No one matches."
       />
     </div>
+  );
+}
+
+/** A row's trailing note, said after the name with a pause ("Hatter, no sample"): the comma is for a screen reader, the eye has the gap. */
+function ListSeparated({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <span className="sr-only">, </span>
+      {children}
+    </>
   );
 }

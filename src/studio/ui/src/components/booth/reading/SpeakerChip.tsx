@@ -58,6 +58,8 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
         unknown={unknown}
         inChapter={samples?.inChapter}
         aliases={samples?.aliases}
+        // Enter is the take key in the Booth, so the pick is Shift+Enter, and the list says so.
+        pickKeys={['Shift', 'Enter']}
         onPick={(name) => {
           onSetSpeaker(phraseKey, name);
           setOpen(false);

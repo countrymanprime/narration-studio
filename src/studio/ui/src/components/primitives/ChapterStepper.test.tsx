@@ -356,3 +356,29 @@ describe('ChapterStepper chapter list focus while it leaves', () => {
     });
   });
 });
+
+describe('ChapterStepper pick keys', () => {
+  it("draws the key that chooses a chapter in the open list and names it as the menu's description", async () => {
+    const { user } = setup({ pickKeys: ['Shift', 'Enter'] });
+    await user.click(screen.getByRole('button', { name: /Chapter: .*Change chapter/ }));
+    const menu = await screen.findByRole('menu');
+    const hint = document.getElementById(menu.getAttribute('aria-describedby') ?? 'none');
+    expect(hint?.textContent).toContain('Chooses the highlighted chapter');
+  });
+
+  it('says nothing about a pick key where the page gives none', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Chapter: .*Change chapter/ }));
+    const menu = await screen.findByRole('menu');
+    expect(menu.hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('ChapterStepper opening', () => {
+  it('highlights the current chapter when the list opens, not the first row', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Chapter: .*Change chapter/ }));
+    const current = await screen.findByRole('menuitemradio', { name: /The long road north/ });
+    await waitFor(() => expect(document.activeElement).toBe(current));
+  });
+});

@@ -1,8 +1,9 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
+import { KeyHint } from './KeyHint';
 import { TooltipTarget } from './Tooltip';
 import { ignoreChordPress } from './chordKeys';
 import { forgetPageTookFocus, menuFinalFocus } from './focusReturn';
@@ -23,6 +24,7 @@ export function ChapterStepper({
   allowAll = false,
   stepKeys,
   disabled,
+  pickKeys,
   onChange,
   onStep,
 }: {
@@ -36,10 +38,13 @@ export function ChapterStepper({
   stepKeys?: readonly [string, string];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
+  /** The keys that choose the highlighted chapter, where Enter is taken (the Booth's take key): drawn at the foot of the list and named as the menu's description. */
+  pickKeys?: string[];
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {
   const popup = useRef<HTMLDivElement>(null);
+  const pickHintId = `${useId()}-pick-hint`;
   // Its items take no press while it leaves (`useLeaving`).
   const [leaving, track] = useLeaving();
   const isAll = value === ALL_CHAPTERS;
@@ -114,6 +119,10 @@ export function ChapterStepper({
           <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
             <BaseMenu.Popup
               ref={popup}
+              // The list opens on the chapter the narrator is on, not the first row: an arrow moves from where they are, and the pick key hint names that row.
+              // MenuPopup takes `initialFocus` at run time (MenuPopup.js) but its typings leave it out, so it goes in as a spread.
+              {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
+              aria-describedby={pickKeys ? pickHintId : undefined}
               finalFocus={() => menuFinalFocus(popup.current)}
               className={`max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
             >
@@ -143,6 +152,11 @@ export function ChapterStepper({
                   </BaseMenu.RadioItem>
                 ))}
               </BaseMenu.RadioGroup>
+              {pickKeys ? (
+                <div className="px-[0.55rem] pt-1.5 pb-0.5 [@media(max-height:32rem)]:sr-only">
+                  <KeyHint id={pickHintId} keys={pickKeys} action="Chooses the highlighted chapter" />
+                </div>
+              ) : null}
             </BaseMenu.Popup>
           </BaseMenu.Positioner>
         </BaseMenu.Portal>

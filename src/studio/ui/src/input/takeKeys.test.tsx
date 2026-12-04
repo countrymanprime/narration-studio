@@ -295,6 +295,40 @@ describe('useTakeKey', () => {
       }
     });
 
+    it.each(['#keep', '#close'])(
+      'the hold starts for every answer that leaves the take running (%s), and a second take key inside it does nothing',
+      (focus) => {
+        vi.useFakeTimers();
+        try {
+          const act = vi.fn();
+          const { getByText } = render(<Harness act={act} />);
+          open(
+            `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="close" data-dialog-close aria-label="Close">x</button><button id="keep" data-stay-button>Keep recording</button><button id="stop">Stop and leave</button></div>`,
+            focus,
+          );
+          take('Enter', getByText('run'));
+          vi.advanceTimersByTime(300);
+          take('F8', getByText('run'));
+          expect(act).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS);
+          take('F8', getByText('run'));
+          expect(act).toHaveBeenCalledTimes(1);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('the answer that stops the take starts no hold', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      open(question(), '#stop');
+      take('Enter', getByText('run'));
+      document.getElementById('panel')?.remove();
+      take('Enter', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+    });
+
     it('a command with an in-question action runs that, not its own, while Stop recording? is open (the mode switch stops the take there)', () => {
       const act = vi.fn();
       const inQuestion = vi.fn();

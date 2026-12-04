@@ -135,3 +135,56 @@ describe('SearchList', () => {
     expect(box.getAttribute('aria-activedescendant')).toBe('t-option-Narrator');
   });
 });
+
+describe('SearchList pick keys', () => {
+  it("names the key that picks as the box's description, so a screen reader hears it on the box", () => {
+    render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        pickKeys={['Shift', 'Enter']}
+        empty="None"
+      />,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    expect(box.getAttribute('aria-describedby')).toBe('t-pick-hint');
+    expect(document.getElementById('t-pick-hint')?.textContent).toContain('Picks the highlighted one');
+  });
+
+  it('with no pick keys the box has no description', () => {
+    render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        empty="None"
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Search voices' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('the scrolling list box is not a Tab stop', () => {
+    const { container } = render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        empty="None"
+      />,
+    );
+    expect(container.querySelector('[data-search-list-list]')?.getAttribute('tabindex')).toBe('-1');
+  });
+});

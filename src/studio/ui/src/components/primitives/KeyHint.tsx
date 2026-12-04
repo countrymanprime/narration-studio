@@ -12,7 +12,10 @@ export function KeyHint({
   spokenLabel,
   size = 'sm',
   className = '',
+  id,
 }: {
+  /** For `aria-describedby`: a control that a key works on names this line as its description. */
+  id?: string;
   keys: string[];
   // The other ways to the same action, each drawn behind "or" (the Booth's take keys: Space, Enter, a pedal's key).
   also?: string[][];
@@ -23,9 +26,11 @@ export function KeyHint({
   size?: KbdSize;
   className?: string;
 }) {
+  const hasAlternatives = !!also && also.length > 0;
   const hasGlyph = keys.some((key) => glyphOf(key));
   return (
-    <span className={`inline-flex flex-wrap items-center gap-x-[0.625rem] gap-y-1 ${className}`}>
+    // With alternatives the "or" carries its own 6 px each side, so the row adds no gap before it (the question's and the strip's "or" then space alike); the action keeps its 10 px.
+    <span id={id} className={`inline-flex flex-wrap items-center gap-y-1 ${hasAlternatives ? '' : 'gap-x-[0.625rem]'} ${className}`}>
       {hasGlyph ? (
         <span role="img" aria-label={spokenLabel ?? keys.map(keyName).join(' + ')}>
           <KeyChord keys={keys} size={size} />
@@ -33,8 +38,10 @@ export function KeyHint({
       ) : (
         <Kbd keys={keys} label={spokenLabel} size={size} />
       )}
-      {also && also.length > 0 && <KeyAlternatives chords={also} leadingOr size={size} />}
-      <span className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)]">{action}</span>
+      {hasAlternatives && <KeyAlternatives chords={also} leadingOr size={size} />}
+      <span className={`font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)] ${hasAlternatives ? 'ml-[0.625rem]' : ''}`}>
+        {action}
+      </span>
     </span>
   );
 }

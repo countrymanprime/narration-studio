@@ -116,7 +116,8 @@ export function useTakeKey(
     if (answer) {
       // The press inside the question's first moments answers nothing (the hold), as it did before.
       if (!answer.closest('[data-enter-held]')) {
-        if (answer.hasAttribute('data-stay-button')) keptAt = Date.now();
+        // Every answer that leaves the take running starts the hold: Keep recording and the question's Close (X) alike (the answers that stop it end the take, so there is nothing left to bounce).
+        if (answer.hasAttribute('data-stay-button') || answer.hasAttribute('data-dialog-close')) keptAt = Date.now();
         answer.click();
       }
       return;

@@ -5,7 +5,7 @@ import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
 
 /** The list takes the room the popup has left under the search box (the root is as tall as the popup's inside), up to 40vh or 18rem, and is never under one row (2.25rem): a window too small for that scrolls the popup. */
-const LIST_CAP = 'max-h-[min(40vh,18rem)] min-h-[2.25rem] flex-1 overflow-auto';
+const LIST_CAP = 'max-h-[min(40vh,18rem)] min-h-[2.75rem] flex-1 overflow-auto';
 
 /**
  * A search box that drives a list of choices, the body of a picker popover (the Booth's speaker picker and voice list): focus
@@ -55,10 +55,27 @@ export function SearchList({
     picked.current = true;
     onPick(optionId);
   };
+  // The popup is measured against the window after it opens, and in a window so short that the list shows less than a heading and a row it ends up with the first
+  // row cut: whenever the list's box changes size, the highlighted row is brought into view again, so a whole row is always on screen.
+  const listBox = useRef<HTMLDivElement>(null);
+  const highlighted = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const box = listBox.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const keepInView = () => {
+      const row = highlighted.current ? document.getElementById(listboxOptionId(id, highlighted.current)) : null;
+      row?.scrollIntoView?.({ block: 'nearest' });
+    };
+    const observer = new ResizeObserver(keepInView);
+    observer.observe(box);
+    keepInView();
+    return () => observer.disconnect();
+  }, [id]);
   // A caller that clears the search itself (a pick does) leaves the first row highlighted, not the row the filtered list had.
   useEffect(() => setActive(0), [query]);
   const activeIndex = clamp(active, 0, options.length - 1);
   const activeOption = options[activeIndex];
+  highlighted.current = activeOption?.id;
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -95,12 +112,19 @@ export function SearchList({
           'aria-controls': options.length > 0 ? id : undefined,
           'aria-expanded': options.length > 0,
           'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
+          // The key that picks, when it is not Enter, is said where the narrator is: on the box (the hint is drawn after the list).
+          'aria-describedby': pickKeys ? `${id}-pick-hint` : undefined,
         }}
       />
-      <div className={listClassName} data-search-list-list>
+      <div ref={listBox} className={listClassName} data-search-list-list tabIndex={-1}>
         <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={pick} empty={empty} />
       </div>
-      {pickKeys ? <KeyHint keys={pickKeys} action="picks the highlighted one" /> : null}
+      {/* In a short window the line gives its 32 px to the rows (a list must keep a whole row on screen); it stays in the page for a screen reader as the box's description. */}
+      {pickKeys ? (
+        <div className="[@media(max-height:32rem)]:sr-only">
+          <KeyHint id={`${id}-pick-hint`} keys={pickKeys} action="Picks the highlighted one" />
+        </div>
+      ) : null}
     </div>
   );
 }

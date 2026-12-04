@@ -81,9 +81,9 @@ describe('KeyboardPanel', () => {
     renderPanel();
     expect(await screen.findByText('Global · anywhere, except while a dialog is open')).toBeTruthy();
     expect(screen.getByText('Page · the page that has the command, not the Booth or a dialog')).toBeTruthy();
-    expect(
-      screen.getByText('Booth · the Booth and its companion panel; the take keys also win over a popup that is open or a control that has focus'),
-    ).toBeTruthy();
+    expect(screen.getByText('Booth · the Booth and its companion panel')).toBeTruthy();
+    // The take keys' rule is behind the "?" beside that heading, not in the heading.
+    expect(screen.getByRole('button', { name: 'About the Booth keys' })).toBeTruthy();
     expect(screen.getByText('Back')).toBeTruthy();
     expect(screen.getByText('Record or stop')).toBeTruthy();
   });
@@ -192,7 +192,10 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
     // The status says what runs the key; there is no Replace and no promise to take it from the row.
     expect(group.queryByRole('alert')).toBeNull();
-    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
   });
 
@@ -207,7 +210,10 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor(label);
     keydown(press);
     expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
-    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -264,7 +270,10 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor(label);
     keydown(press);
     expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
-    expect(group.queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));

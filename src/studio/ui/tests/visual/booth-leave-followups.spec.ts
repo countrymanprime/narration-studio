@@ -463,6 +463,22 @@ test('Enter on a focused Keep recording inside the hold does nothing; after it, 
   expect(await onBooth(page)).toBe(true);
 });
 
+// Every answer that leaves the take running starts the hold (#4175): Enter on the question's Close (X) closes it, and a second Enter inside the next second does not stop the take.
+test('Enter on Close then a second Enter 300 ms later stops no take', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toBeVisible();
+  await enterHoldOver(question(page));
+  await question(page).getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(question(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  expect(await dawRecording(page)).toBe(true);
+  expect(await onBooth(page)).toBe(true);
+});
+
 // QA (#3405): a held Enter repeats about 500 ms in, after the hold. The repeat is not a press: on the stop button it must not stop the take twice, and on a focused Keep recording it
 // must not press the control focus returns to (Record or Stop) once the question has closed.
 test('a held Enter on Keep recording keeps recording once; its repeats press nothing', async ({ page }) => {

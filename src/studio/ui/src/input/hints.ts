@@ -118,7 +118,7 @@ const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This tak
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW] },
+    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW], short: true },
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },

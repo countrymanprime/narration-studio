@@ -896,6 +896,7 @@ function BoothSession({
                     chapters={pickerChapters}
                     value={pickerValue}
                     disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
+                    pickKeys={['Shift', 'Enter']}
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
                   />

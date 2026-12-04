@@ -35,13 +35,15 @@ export function RecordControl({
   const stop = recording || (coldMode && cold?.on);
   // Only a start is pending; a Stop (the take is running) is never dimmed.
   const pending = Boolean(control.pending) && !recording && !coldMode;
+  // The take keys on the button's tooltip: a window too short for the footer's hints still shows them where the narrator looks for Record.
+  const keyTip = keyShortcuts ? `${stop ? 'Stop' : 'Record'} (${keyShortcuts.split(' ').join(' or ')})` : undefined;
   const resting = Boolean(control.resting) && !recording && !pending;
   return (
     // `SplitMain` is as wide as "Record" in both states, so the timer beside it does not move when it becomes Stop (alignment audit XBO-25).
     <SplitMain
       id="brec"
       tone={coldMode ? 'cold' : 'primary'}
-      hint={coldMode ? (stop ? 'Stop the cold read (Space)' : 'Start a cold read (Space). Nothing is recorded.') : undefined}
+      hint={coldMode ? (stop ? 'Stop the cold read (Space)' : 'Start a cold read (Space). Nothing is recorded.') : keyTip}
       pending={pending}
       {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}

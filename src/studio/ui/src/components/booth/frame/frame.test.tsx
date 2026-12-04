@@ -87,7 +87,7 @@ describe('no-exit-button-on-top', () => {
 });
 
 describe('the short-window strip', () => {
-  it('is a second, one-line strip with only the keys marked short (Exit to Script, Shortcuts), hidden from the reading order, drawn only in a short window', () => {
+  it('is a second, one-line strip with only the keys marked short (Record / stop, Exit to Script, Shortcuts), hidden from the reading order, drawn only in a short window', () => {
     const { container } = footer(api());
     const strip = container.querySelector('#bkeys-short');
     expect(strip).not.toBeNull();
@@ -96,7 +96,9 @@ describe('the short-window strip', () => {
     expect(screen.getAllByRole('note', { name: 'Keyboard shortcuts' })).toHaveLength(1);
     expect(strip?.textContent).toContain('Exit to Script');
     expect(strip?.textContent).toContain('Shortcuts');
-    expect(strip?.textContent).not.toContain('Record');
+    // The take key is on the strip too: a window this short has no other place that names it.
+    expect(strip?.textContent).toContain('Record / stop');
+    expect(strip?.textContent).not.toContain('Play');
     expect(strip?.closest('.hidden')).not.toBeNull();
   });
 });

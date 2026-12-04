@@ -191,7 +191,7 @@ export function Dialog({
   const [scrolls, setScrolls] = useState(false);
   useEffect(() => {
     if (!bodyEl) return;
-    const measure = () => setScrolls(bodyEl.scrollHeight > bodyEl.clientHeight + 1);
+    const measure = () => setScrolls(bodyEl.scrollHeight > bodyEl.clientHeight);
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(bodyEl);
@@ -407,7 +407,7 @@ export function Dialog({
                   {title}
                 </Parts.Title>
                 {onClose && (
-                  <IconButton label="Close" onClick={onClose}>
+                  <IconButton label="Close" data-dialog-close onClick={onClose}>
                     <FontAwesomeIcon icon={faXmark} />
                   </IconButton>
                 )}

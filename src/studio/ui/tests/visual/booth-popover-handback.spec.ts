@@ -749,6 +749,8 @@ for (const mode of ['Record', 'Cold read'] as const) {
         await chapterButton(page).focus();
         await page.keyboard.press('Shift+Enter');
         await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
+        // The list opens on the current chapter; one arrow moves to a chapter that is not, as a narrator's does.
+        await page.keyboard.press('ArrowDown');
       } else {
         await chapterButton(page).click();
         await expect(page.getByRole('menu')).toBeVisible();
