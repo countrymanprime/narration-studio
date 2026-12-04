@@ -111,11 +111,7 @@ export function KeyAlternatives({ chords, leadingOr = false, size = 'sm' }: { ch
     <>
       {chords.map((keys, index) => (
         <span key={`${index}-${keys.join('+')}`} className="inline-flex items-center gap-1 whitespace-nowrap">
-          {(index > 0 || leadingOr) && (
-            <span className="mx-0.5" aria-hidden="true">
-              or
-            </span>
-          )}
+          {(index > 0 || leadingOr) && <span className="mx-0.5">or</span>}
           <span role="img" aria-label={keys.join(' + ')}>
             <KeyChord keys={keys} size={size} />
           </span>

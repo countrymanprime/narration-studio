@@ -156,6 +156,21 @@ function Harness({ act, closing }: { act: () => unknown; closing?: () => void | 
       <button type="button" onClick={() => document.body.setAttribute('data-claim', String(key.claims({ target: null, code: 'Enter', repeat: false })))}>
         ask
       </button>
+      {/* The router's two steps for a take key: the claim, then the command it runs at once, with the gesture the test names. */}
+      <button
+        type="button"
+        onClick={() => {
+          key.claims({
+            target: document.activeElement,
+            code: document.body.dataset.code ?? 'Enter',
+            repeat: false,
+            modified: document.body.dataset.modified === '1',
+          });
+          key.run();
+        }}
+      >
+        press
+      </button>
     </>
   );
 }
@@ -195,10 +210,11 @@ describe('useTakeKey', () => {
       expect(act).toHaveBeenCalledTimes(2);
     });
 
-    // The router claims a gesture and runs the command at once; a test does the same two steps.
-    const take = (code: string, run: HTMLElement) => {
-      takeKeys.takeKeyClaim({ target: document.activeElement, code, repeat: false, types: false });
-      run.click();
+    // The router claims a gesture and runs the command at once; the Harness's `press` button does the same two steps for the named gesture.
+    const take = (code: string, _run: HTMLElement, modified = false) => {
+      document.body.dataset.code = code;
+      document.body.dataset.modified = modified ? '1' : '0';
+      (Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'press') as HTMLElement).click();
     };
 
     it.each(['Enter', 'NumpadEnter', 'Space'])('%s presses a focused Keep recording instead of stopping the take', (code) => {
@@ -231,6 +247,53 @@ describe('useTakeKey', () => {
       },
     );
 
+    // B19: the claimed gesture keeps its modifiers, and only an unmodified Enter, the numpad's Enter or Space presses a button.
+    it.each(['Enter', 'NumpadEnter', 'Space'])('%s with a modifier held is the take key, not a press of the focused button', (code) => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take(code, getByText('run'), true);
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('a run with no claimed gesture stops the take: it is not a key press', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#keep');
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('Stop and leave pressed by a take key starts no hold: the next take key acts', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take('Enter', getByText('run'));
+      expect(pressed).toHaveBeenCalledTimes(1);
+      take('F8', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+    });
+
+    it('the hold after Keep recording lasts KEEP_HOLD_MS, and a take key acts once it is over', () => {
+      vi.useFakeTimers();
+      try {
+        const act = vi.fn();
+        const { getByText } = render(<Harness act={act} />);
+        open(question(), '#keep');
+        take('Enter', getByText('run'));
+        vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS - 1);
+        take('F8', getByText('run'));
+        expect(act).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(2);
+        take('F8', getByText('run'));
+        expect(act).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('holds every take key off for a second after Keep recording was chosen by one: a bounce does not stop the take it kept', () => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
@@ -246,7 +309,7 @@ describe('useTakeKey', () => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
       const pressed = open(question().replace('Keep recording</button>', '<span id="inner" tabindex="-1">Keep recording</span></button>'), '#inner');
-      getByText('run').click();
+      take('Enter', getByText('run'));
       expect(pressed).toHaveBeenCalledWith('keep');
       expect(act).not.toHaveBeenCalled();
     });
@@ -255,7 +318,7 @@ describe('useTakeKey', () => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
       const pressed = open(question().replace('data-take-key="act"', 'data-take-key="act" data-enter-held=""'), '#keep');
-      getByText('run').click();
+      take('Enter', getByText('run'));
       expect(pressed).not.toHaveBeenCalled();
       expect(act).not.toHaveBeenCalled();
     });

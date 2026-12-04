@@ -16,7 +16,7 @@ type ConfirmSpec = {
   cancelLabel?: string;
   /** Focus opens on the decline button instead of the message, and closing leaves focus on <body> when it was there. For a question whose safe answer is to stay. */
   safeDefault?: boolean;
-  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the confirm button, and the question is not one that keeps Enter (`Dialog`'s `takeKey`). */
+  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the question itself (no button), and the question is not one that keeps Enter (`Dialog`'s `takeKey`). */
   stopsTake?: boolean;
   /** The keys of the take key and what it does, drawn as a key hint in the question (the shortcut sheet does not open over a question): `stopsTake` questions only. */
   keyHint?: { keys: string[]; also: string[][]; action: string; spoken: string };

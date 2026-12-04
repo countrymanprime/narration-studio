@@ -15,7 +15,14 @@ type CommandHandler = (event: CommandHandlerEvent) => void;
 /** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), or leaves it to the page. */
 export type CommandClaim = 'take' | null;
 /** What a claim is asked about. */
-export type ClaimEvent = { target: EventTarget | null; code: string; repeat: boolean; types?: boolean };
+export type ClaimEvent = {
+  target: EventTarget | null;
+  code: string;
+  repeat: boolean;
+  types?: boolean;
+  /** The gesture has a modifier (Ctrl, Alt, Shift or Meta): a bound Alt+Enter or Ctrl+Alt+Space is not the plain key that presses a button. */
+  modified?: boolean;
+};
 export type CommandClaims = (event: ClaimEvent) => CommandClaim;
 
 /** The keys a focused button presses (Space, Enter, the numpad's Enter) and nothing else: Escape, B or an arrow pressed with focus on a toolbar button still reach the page. */
@@ -158,6 +165,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           target: event.target,
           code: event.gesture.code,
           repeat: event.repeat ?? false,
+          modified: event.gesture.modifiers.length > 0,
           ...(event.types === undefined ? {} : { types: event.types }),
         });
         if (!verdict) return false;

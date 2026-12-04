@@ -19,6 +19,7 @@ const NAMED_CODES: Record<string, string> = {
   NumpadAdd: 'Num +',
   NumpadSubtract: 'Num -',
   NumpadDecimal: 'Num .',
+  Escape: 'Esc',
   NumpadEnter: 'Num Enter',
   Space: 'Space',
   BrowserBack: 'Browser Back',
@@ -41,16 +42,28 @@ export function gestureKeys(gesture: Gesture): string[] {
   return [...gesture.modifiers, codeLabel(gesture.code)];
 }
 
-/** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as modifiers and its key joined by "+", separated by spaces. A pedal has no keys to name. */
+// The values `aria-keyshortcuts` names keys by (the key's own value, not the physical code a gesture holds): "Control", "Enter", "/".
+const ARIA_MODIFIERS: Record<string, string> = { Ctrl: 'Control', Alt: 'Alt', Shift: 'Shift', Meta: 'Meta' };
+const ARIA_KEYS: Record<string, string> = {
+  NumpadEnter: 'Enter',
+  Slash: '/',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Equal: '=',
+  Minus: '-',
+  Comma: ',',
+  Period: '.',
+  NumpadAdd: 'Plus',
+  NumpadSubtract: '-',
+  NumpadDecimal: '.',
+};
+const ariaKey = (code: string): string => (code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : (ARIA_KEYS[code] ?? code));
+
+/** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as its modifiers and key joined by "+" (ARIA's key values), separated by spaces. A pedal has no keys to name. */
 export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefined {
   const named = gestures
     .filter((gesture) => gesture.source === 'keyboard')
-    .map((gesture) =>
-      [
-        ...gesture.modifiers,
-        gesture.code.startsWith('Key') ? gesture.code.slice(3) : gesture.code.startsWith('Digit') ? gesture.code.slice(5) : gesture.code,
-      ].join('+'),
-    );
+    .map((gesture) => [...gesture.modifiers.map((modifier) => ARIA_MODIFIERS[modifier] ?? modifier), ariaKey(gesture.code)].join('+'));
   return named.length > 0 ? named.join(' ') : undefined;
 }
 
@@ -70,6 +83,8 @@ export type FooterSpec = readonly {
   every?: true;
   /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
   pin?: true;
+  /** The hint is also on the short window's one-line strip (`KeyHintItem.short`). */
+  short?: true;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
 }[];
@@ -110,8 +125,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
     { id: 'booth.fullscreen', label: 'Full screen' },
     { id: 'booth.focused.press', label: 'Press the focused control' },
-    { id: 'help.shortcuts', label: 'Shortcuts' },
-    { id: 'booth.exit', label: 'Exit', pin: true },
+    { id: 'help.shortcuts', label: 'Shortcuts', short: true },
+    { id: 'booth.exit', label: 'Exit', pin: true, short: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
@@ -162,7 +177,7 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, when, off, every, pin } of spec) {
+  for (const { id, with: more = [], label, when, off, every, pin, short } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
@@ -173,6 +188,7 @@ export function footerHints(
         label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
+        ...(short ? { short: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
       });
     }

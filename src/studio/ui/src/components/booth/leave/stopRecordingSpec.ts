@@ -1,6 +1,8 @@
 import { keyName } from '../../primitives/KeyCap';
-import { pluralWord, sayList } from '../../../plural';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
+
+/** The words beside the take keys in "Stop recording?": the guide quotes them (`booth.md`, and a test holds it to this). Only Enter, Num Enter and Space give way to a button the narrator moved to. */
+export const TAKE_KEY_LINE = 'Stops the take and stays; Enter and Space press a focused button';
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
@@ -82,7 +84,7 @@ export function stopRecordingSpec(
     confirmLabel: stopLabel,
     cancelLabel: KEEP_RECORDING,
     safeDefault: true,
-    // The take key stops the take while this is open (`takeKeys.ts`); focus opens on Stop, and Keep recording is one Escape away.
+    // The take key stops the take while this is open (`takeKeys.ts`); focus opens on the question itself, no button, and Keep recording is one Escape away.
     stopsTake: true,
     // The take key's line: the question has no shortcut sheet (Shift+/ does nothing over it), so the keys that stop the take are named here.
     ...(takeKeys.length > 0
@@ -90,12 +92,9 @@ export function stopRecordingSpec(
           keyHint: {
             keys: takeKeys[0],
             also: takeKeys.slice(1),
-            action: 'Stops the take and stays, unless a button is focused',
+            action: TAKE_KEY_LINE,
             // What a screen reader reads, in the question's description: the same words with every key named the same way.
-            spoken: `${sayList(
-              takeKeys.map((chord) => chord.map(keyName).join(' + ')),
-              'or',
-            )} ${pluralWord(takeKeys.length, 'stops', 'stop')} the take and stay in the Booth, unless a button is focused.`,
+            spoken: `The take keys are ${takeKeys.map((chord) => chord.map(keyName).join(' + ')).join(', ')}. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.`,
           },
         }
       : {}),

@@ -1,9 +1,5 @@
 // The one place a count and its noun are joined, so "1 take", "2 takes" and "1,234 words" read the same on every page (issue 3277).
 
-/** Names in a sentence, joined one way everywhere: "A", "A and B", "A, B and C" (or with "or"). The verb after them agrees with `pluralWord(items.length, 'is', 'are')`. */
-export const sayList = (items: readonly string[], conjunction: 'and' | 'or' = 'and'): string =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${conjunction} ${items[items.length - 1]}`;
-
 /** The noun in its number: `one` for exactly 1, else `many` (default: `one` plus "s"). "take", "takes". */
 export const pluralWord = (count: number, one: string, many = `${one}s`): string => (count === 1 ? one : many);
 

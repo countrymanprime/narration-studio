@@ -667,6 +667,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/settings/CreditsPanel.tsx', text: 'Nothing to preview: ….', class: 'empty' },
   { file: 'components/settings/KeyboardPanel.tsx', text: '… captured. No other command uses it ….', class: 'state' },
+  { file: 'components/settings/KeyboardPanel.tsx', text: ' Also used by "…" (…)…; they never run together.', class: 'state' },
   {
     file: 'components/settings/RecordingCheckSummary.tsx',
     text: 'A chapter counts as recorded when each paragraph has at least … of its words read and no more than … in a row are missing.',

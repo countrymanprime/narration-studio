@@ -9,6 +9,7 @@ function focusFirst(targets: readonly (HTMLElement | null | undefined)[]): void 
 
 import { countDialogOpen, markDialogClosed, recentDialogTarget, rememberClosedTarget } from './dialogClosed';
 import { ECHO_WINDOW_MS } from './echoGuard';
+import { pageTookFocusFrom } from './focusReturn';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -51,6 +52,8 @@ type DialogProps = {
   headerless?: boolean;
   // false: the body does not scroll and is a column the content lays out itself, so a dialog with one long list can scroll just that list (the
   // manuscript import review). Default true: the body scrolls when its content is tall.
+  /** The name of the scrolling body for a screen reader, short and not its content or the description (a scroll region that is a tab stop is named by what it holds otherwise). */
+  bodyLabel?: string;
   bodyScroll?: boolean;
   // Whether a press on the backdrop (or anywhere outside the popup) calls `onClose`. Required, so each dialog decides (issue 1706):
   // true for reference or transient surfaces with nothing to lose (the shortcut sheet, a detail view, a picker that applies each
@@ -74,7 +77,7 @@ type DialogProps = {
   holdEnter?: boolean;
   /**
    * How the Booth's take keys treat this dialog (`takeKeys.ts`); absent, it is a question or a form that keeps Enter, and Space with it. `'close'`: information, not a question (the shortcut sheet): a take key closes it and acts. `'act'`: a question
-   * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The take-key selectors (`targets.ts`) test only that the attribute is there; the value is read by `ConfirmDialog`, which marks its confirm button and draws its key cap for `'act'`.
+   * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The take-key selectors (`targets.ts`) test only that the attribute is there; the value says which of the two it is for a reader, and the Esc cap of the stop question comes from `ConfirmDialog`'s `cancelKey`, not from this prop.
    */
   takeKey?: 'close' | 'act';
   children: ReactNode;
@@ -154,6 +157,7 @@ export function Dialog({
   placement,
   headerless = false,
   bodyScroll = true,
+  bodyLabel,
   dismissOnOutsidePress,
   actions,
   actionsAlign = 'between',
@@ -177,6 +181,18 @@ export function Dialog({
   }, []);
   const openedAt = useRef(Date.now());
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Whether the body has more than it shows: only then is it a scroll region that earns a focus ring (a ring on plain text reads as a field).
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const measure = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(body);
+    if (body.firstElementChild) observer?.observe(body.firstElementChild);
+    return () => observer?.disconnect();
+  }, []);
   // What had focus when the dialog mounted: the button that opened it.
   const [opener] = useState(() => openerAtMount(title));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
@@ -273,7 +289,9 @@ export function Dialog({
       return false;
     let target: HTMLElement | null;
     // A dialog that opened by itself had the page's landmark for an opener, which is nowhere a narrator was: the page's own named opener wins over it.
-    if (opener?.isConnected && opener !== document.body && !(opener.tagName === 'MAIN' && named?.isConnected)) target = opener;
+    // A take key closed this dialog (`takeKeys.ts`): the page has its focus, in <main>, not on <body> and not on whatever opened the dialog.
+    if (pageTookFocusFrom(popupRef.current)) target = named?.isConnected ? named : document.querySelector<HTMLElement>('main');
+    else if (opener?.isConnected && opener !== document.body && !(opener.tagName === 'MAIN' && named?.isConnected)) target = opener;
     else if (stayOnBody && (!opener || opener === document.body)) return false;
     else {
       // The opener is gone (the click removed it, or one dialog replaced another): where the opener says, then the landmark. <main> is focusable
@@ -394,7 +412,9 @@ export function Dialog({
             <div
               ref={bodyRef}
               tabIndex={bodyScroll ? 0 : undefined}
-              className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:outline-none focus-visible:ring-inset`}
+              role={bodyScroll && bodyLabel ? 'region' : undefined}
+              aria-label={bodyScroll ? bodyLabel : undefined}
+              className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:outline-none ${scrolls ? 'focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:ring-inset' : ''}`}
             >
               {/* The vertical padding is on this wrapper, not the scroll box, so a sticky table head (`TableHead sticky`) sticks at the body's
                   top edge, under the header's divider, and rows do not show above it (alignment audit ENX-23). A headerless body (the jump menu)

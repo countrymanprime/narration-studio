@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG, findCommand } from './commands.catalog';
-import { gesture } from './gestures';
-import { COLD_READ_NO_VOICE_REASON, codeLabel, FOOTER_SPECS, footerHints, gestureKeys, nonKeyHints } from './hints';
+import { gesture, type Gesture } from './gestures';
+import { COLD_READ_NO_VOICE_REASON, ariaKeyShortcuts, codeLabel, FOOTER_SPECS, footerHints, gestureKeys, nonKeyHints } from './hints';
 import { defaultKeymap } from './keymap';
 
 describe('codeLabel', () => {
@@ -56,8 +56,8 @@ describe('footerHints', () => {
       { keys: ['Alt', '[', ']'], label: 'Bookmarks', id: 'hint-bookmark.prev' },
       { keys: ['F11'], label: 'Full screen', id: 'hint-booth.fullscreen' },
       { keys: ['Shift', 'Enter'], label: 'Press the focused control', id: 'hint-booth.focused.press' },
-      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts' },
-      { keys: ['Escape'], label: 'Exit', id: 'hint-booth.exit', pin: true },
+      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts', short: true },
+      { keys: ['Esc'], label: 'Exit', id: 'hint-booth.exit', pin: true, short: true },
     ]);
   });
 
@@ -134,7 +134,7 @@ describe('footerHints', () => {
     expect(footerHints('booth', keymap, spec, [{ after: 'booth.roll', keys: ['Right-click'], label: 'Mark start' }])).toEqual([
       { keys: ['R'], label: 'Roll', id: 'hint-booth.roll' },
       { keys: ['Right-click'], label: 'Mark start' },
-      { keys: ['Escape'], label: 'Exit', id: 'hint-booth.exit' },
+      { keys: ['Esc'], label: 'Exit', id: 'hint-booth.exit' },
     ]);
   });
 
@@ -170,5 +170,13 @@ describe('nonKeyHints', () => {
   it('lists the Booth right-click and no hint for a surface with none', () => {
     expect(nonKeyHints('booth')).toEqual([]);
     expect(nonKeyHints('proof')).toEqual([]);
+  });
+
+  it('ariaKeyShortcuts names keys by their ARIA values: Control, Enter for the numpad, / and [, a letter by itself, and nothing for a pedal', () => {
+    const key = (code: string, modifiers: string[] = []) => ({ source: 'keyboard', code, modifiers }) as unknown as Gesture;
+    expect(ariaKeyShortcuts([key('Space'), key('Enter'), key('NumpadEnter')])).toBe('Space Enter Enter');
+    expect(ariaKeyShortcuts([key('KeyK', ['Ctrl']), key('Slash', ['Shift']), key('BracketLeft', ['Alt']), key('Digit5')])).toBe('Control+K Shift+/ Alt+[ 5');
+    expect(ariaKeyShortcuts([{ source: 'midi', code: 'midi:note:60', modifiers: [] } as unknown as Gesture])).toBeUndefined();
+    expect(ariaKeyShortcuts([])).toBeUndefined();
   });
 });

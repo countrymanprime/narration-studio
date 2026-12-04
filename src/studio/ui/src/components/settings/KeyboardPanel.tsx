@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { pluralWord, sayList } from '../../plural';
+import { plural, pluralWord } from '../../plural';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { ScopedSettingField } from '../../types';
@@ -128,7 +128,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
     : [];
   const alsoUsedBy =
     elsewhere.length > 0
-      ? ` Also used by ${sayList(elsewhere.map((entry) => `"${entry.label}" (${SCOPE_LABEL[entry.scope]})`))}, which ${pluralWord(elsewhere.length, 'does', 'do')} not run at the same time.`
+      ? ` Also used by "${elsewhere[0].label}" (${SCOPE_LABEL[elsewhere[0].scope]})${elsewhere.length > 1 ? ` and ${plural(elsewhere.length - 1, 'other command')}` : ''}; they never run together.`
       : '';
 
   const status = !captured
@@ -160,9 +160,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       {conflict && conflictCommand && !fixed && (
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">
           <span style={{ color: 'var(--warn-text)' }}>
-            {others.length > 1
-              ? `Replace takes it from ${sayList(others.map((entry) => `"${entry.label}"`))}, which ${pluralWord(others.length, 'is', 'are')} then left with no key.`
-              : `Replace takes it from "${conflictCommand.label}", which is then left with no key.`}
+            {`Replace takes it from "${conflictCommand.label}"${others.length > 1 ? ` and ${plural(others.length - 1, 'other command')}` : ''}, which ${pluralWord(others.length, 'is', 'are')} then left with no key.`}
           </span>
         </InsetCard>
       )}
@@ -185,8 +183,8 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
           <>
             <Button
               variant="secondary"
-              disabled={!captured || busy}
-              disabledReason={held ? 'The command already has this key' : ''}
+              disabled={busy}
+              disabledReason={!captured ? 'Press a key or a pedal first' : held ? 'The command already has this key' : ''}
               onClick={() => captured && onAdd(captured)}
             >
               Add as another key

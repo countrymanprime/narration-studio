@@ -2,7 +2,7 @@ import { Kbd, type KbdSize } from './Kbd';
 import { KeyAlternatives, KeyChord, glyphOf, keyName } from './KeyCap';
 
 // A key cap with its action spelled out beside it (mock 03's command bar): the cap, 10 px, then the action in Plex Sans,
-// muted. A chord of text keys is the `Kbd` of docs/design/design-system.md; a chord with a glyph key (arrows, Enter, Esc, Tab, Backspace, Space,
+// muted. A chord of text keys is the `Kbd` of docs/design/design-system.md; a chord with a glyph key (arrows, Enter, Tab, Backspace, Space,
 // right-click) draws it through `KeyCap` and is one image named by every key. `spokenLabel` overrides that name
 // for a symbol key whose glyph alone would read as a stray character.
 export function KeyHint({

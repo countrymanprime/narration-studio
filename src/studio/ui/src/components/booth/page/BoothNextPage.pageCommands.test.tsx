@@ -179,7 +179,7 @@ describe('Booth page commands', () => {
   it('leaves-the-Booth-from-the-menu', async () => {
     renderPage();
     await ready();
-    expect(item('booth.exit')).toMatchObject({ label: 'Leave the Booth', hint: 'Escape' });
+    expect(item('booth.exit')).toMatchObject({ label: 'Leave the Booth', hint: 'Esc' });
   });
 
   it('the-menu-draws-them-under-On-this-page', async () => {

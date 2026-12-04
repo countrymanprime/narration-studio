@@ -118,7 +118,7 @@ describe('KeyHints, a hint with other ways and a pinned hint', () => {
     expect(within(rec).getAllByRole('img', { name: 'Enter' }).length).toBeGreaterThan(0);
     expect(within(rec).getAllByRole('img', { name: 'Num Enter' }).length).toBeGreaterThan(0);
     expect(within(rec).getAllByText('or')).toHaveLength(2);
-    expect((document.getElementById('exit') as HTMLElement).className).toContain('order-first');
-    expect(rec.className).not.toContain('order-first');
+    // Listed first in the document too, so a screen reader and the screen agree.
+    expect(rec.compareDocumentPosition(document.getElementById('exit') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 });

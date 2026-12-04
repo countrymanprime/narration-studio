@@ -150,7 +150,7 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'KeyJ' });
     // J is also Editing's "Next note" key, a row of another scope: named, not a clash.
     expect(group.getByRole('status').textContent).toBe(
-      'J captured. No other command uses it where reading happens. Also used by "Next note" (Page), which does not run at the same time.',
+      'J captured. No other command uses it where reading happens. Also used by "Next note" (Page); they never run together.',
     );
     expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
     expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
@@ -176,9 +176,7 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toBe('→ already runs "Next word".');
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
-    expect(group.getByRole('alert').textContent).toBe(
-      'Replace takes it from "Next word", "Next prep state of the chapter in view" and "Next chapter on Proof", which are then left with no key.',
-    );
+    expect(group.getByRole('alert').textContent).toBe('Replace takes it from "Next word" and 2 other commands, which are then left with no key.');
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
@@ -289,7 +287,7 @@ describe('KeyboardPanel', () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
     keydown({ code: 'KeyQ', shiftKey: true });
-    expect(group.getByRole('alert').textContent).toMatch(/Needs pickup.*Roll again|Roll again.*Needs pickup/);
+    expect(group.getByRole('alert').textContent).toMatch(/"Needs pickup" and 1 other command|"Roll again" and 1 other command/);
     fireEvent.click(group.getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];

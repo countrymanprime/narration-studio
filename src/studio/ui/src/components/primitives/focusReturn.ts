@@ -86,7 +86,7 @@ export function handFocusToPage(): boolean {
 const POPUPS = '[data-popover-popup], [role="menu"]';
 // The popups a Booth key marks while they are leaving: those above, and a slide-over (the engine panel), which is not "another popup" for `anotherPopoverTakesFocus`
 // (a popover opened inside the panel must not read the panel as one) and so stays out of `POPUPS`.
-const MARKABLE = `${POPUPS}, [data-slide-over]`;
+const MARKABLE = `${POPUPS}, [data-slide-over], [data-take-key]`;
 const LEAVING = '[data-ending-style], [data-closed]';
 
 /**

@@ -2087,7 +2087,7 @@ describe('a-pedals-space-records-and-stops-with-a-popup-open', () => {
     await press('Escape');
     const dialog = await screen.findByRole('alertdialog');
     const description = document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent ?? '';
-    expect(description).toMatch(/Space, Enter or Num Enter stop the take and stay in the Booth/);
+    expect(description).toMatch(/The take keys are Space, Enter, Num Enter\. They stop the take and stay in the Booth/);
     expect(page.daw.recordStop).not.toHaveBeenCalled();
   });
 

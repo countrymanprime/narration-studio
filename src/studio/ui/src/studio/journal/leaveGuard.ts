@@ -9,7 +9,7 @@ export type ConfirmSpec = {
   confirmLabel: string;
   cancelLabel?: string;
   safeDefault?: boolean;
-  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the confirm button (`Dialog`'s `takeKey`). */
+  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the question itself, no button (`Dialog`'s `takeKey`). */
   stopsTake?: boolean;
   /** The keys of the take key and what it does, drawn as a key hint in the question (the shortcut sheet does not open over a question): `stopsTake` questions only. */
   keyHint?: { keys: string[]; also: string[][]; action: string; spoken: string };

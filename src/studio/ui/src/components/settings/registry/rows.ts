@@ -1106,7 +1106,7 @@ export const ROWS: readonly SettingMeta[] = [
     desc: 'Every command and its keys.',
     more: 'Every command and its keys. Remap a key, or bind a pedal, from here.',
     used: ['booth', 'editing', 'proof', 'script'],
-    syn: 'hotkeys keybindings pedal midi remap',
+    syn: 'hotkeys keybindings pedal midi remap record or stop record stop foot footswitch F8 take key',
   },
 
   // ---- App & updates

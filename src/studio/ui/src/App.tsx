@@ -1534,7 +1534,7 @@ function AppRoutes() {
       onClose={() => setShortcutsOpen(false)}
       onShowAll={() => {
         setShortcutsOpen(false);
-        guardedNavigate('/settings#category-appearance');
+        guardedNavigate('/settings#shortcuts');
       }}
     />
   );

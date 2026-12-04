@@ -13,7 +13,7 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 const SCOPE_ORDER: readonly Scope[] = ['global', 'page', 'booth', 'dialog'];
 // In the Booth its own rows lead (Record or stop is what the narrator opened the sheet for).
 // The pages whose commands carry their own group in the catalogue, by that group's label, and the path of the page that runs them (`pageOfPath`).
-export const PAGE_OF_GROUP: Readonly<Record<string, string>> = { Editing: '/editing', Proof: '/proof' };
+export const PAGE_OF_GROUP: Readonly<Record<string, string>> = { Editing: '/editing', Proof: '/proof', Script: '/script', 'Story Bible': '/story-bible' };
 const BOOTH_FIRST: readonly Scope[] = ['booth', 'global', 'page', 'dialog'];
 const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', booth: 'Booth', dialog: 'Dialog' };
 
@@ -70,6 +70,7 @@ export function ShortcutSheet({
       <Dialog
         dismissOnOutsidePress={true}
         takeKey="close"
+        bodyLabel="Keyboard shortcuts list"
         title="Keyboard shortcuts"
         onClose={onClose}
         actionsAlign="end"

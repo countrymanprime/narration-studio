@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PAGE_OF_GROUP, ShortcutSheet } from './ShortcutSheet';
+import { ShortcutSheet } from './ShortcutSheet';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { COMMAND_CATALOG, type CommandDescriptor } from '../../input/commands.catalog';
@@ -78,21 +78,24 @@ describe('ShortcutSheet', () => {
     expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
   });
 
-  it("hides only another page's own rows, for every page path the app has: Editing's and Proof's by their group, never a row that runs on more than one page", () => {
-    const rows = commandsFor('help');
-    const owned = rows.filter((row) => row.scope === 'page' && row.group && PAGE_OF_GROUP[row.group]);
-    const shared = rows.filter((row) => row.scope === 'page' && !(row.group && PAGE_OF_GROUP[row.group]));
-    expect(owned.length).toBeGreaterThan(0);
-    expect(shared.some((row) => row.id === 'project.back')).toBe(true);
-    for (const path of ['/', '/story-bible', '/booth', '/proof', '/editing', '/settings']) {
+  // Explicit rows, by label, so the test does not use the map it checks: the page-owned rows each page shows, and a row that runs on more than one page.
+  const OWN = {
+    '/editing': 'Play or pause the chapter',
+    '/proof': 'Hear the note, 3 s either side',
+    '/script': 'Next match in the script',
+    '/story-bible': 'Next entry',
+  } as const;
+  const SHARED = ['Back from the project picker'];
+
+  it("shows each page's own rows only on that page, for every page path the app has, and never hides a row that runs on more than one page", () => {
+    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/settings'];
+    for (const path of paths) {
       cleanup();
       renderSheet(vi.fn(), vi.fn(), { onPage: path });
-      for (const row of shared) expect(screen.queryAllByText(row.label).length, `${row.label} on ${path}`).toBeGreaterThan(0);
-      // A label two rows share (Editing's and Proof's "Previous phrase") cannot say which row drew it.
-      for (const row of owned.filter((own) => rows.filter((other) => other.label === own.label).length === 1))
-        expect(screen.queryAllByText(row.label).length > 0, `${row.label} on ${path}`).toBe(PAGE_OF_GROUP[row.group!] === path);
+      for (const [page, label] of Object.entries(OWN)) expect(screen.queryAllByText(label).length > 0, `${label} on ${path}`).toBe(page === path);
+      for (const label of SHARED) expect(screen.queryAllByText(label).length, `${label} on ${path}`).toBeGreaterThan(0);
     }
-  }, 40000);
+  }, 60000);
 
   it('is information the Booth\'s take key closes: it carries data-take-key="close"', () => {
     renderSheet();

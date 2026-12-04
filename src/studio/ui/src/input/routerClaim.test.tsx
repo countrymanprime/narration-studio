@@ -66,14 +66,14 @@ describe('the claim pass for a command that beats focus', () => {
     expect(event.stop).toHaveBeenCalledTimes(1);
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(onFire).toHaveBeenCalledTimes(1);
-    expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false });
+    expect(claims).toHaveBeenCalledWith({ target: button, code: 'Enter', repeat: false, modified: false });
   });
 
   it('passes the target, the code and a repeat to the claim', () => {
     const claims = vi.fn<CommandClaims>(() => null);
     const source = setup(vi.fn(), claims);
     act(() => source.emit(early({ repeat: true })));
-    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true });
+    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true, modified: false });
   });
 
   it('leaves a gesture the command does not claim alone: not stopped, not consumed, nothing runs', () => {

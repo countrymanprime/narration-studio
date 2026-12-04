@@ -121,17 +121,17 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
       keyHint: {
         keys: ['Space'],
         also: [['Enter']],
-        action: 'Stops the take and stays, unless a button is focused',
-        spoken: 'Space or Enter stop the take and stay in the Booth, unless a button is focused.',
+        action: 'Stops the take and stays; Enter and Space press a focused button',
+        spoken: 'The take keys are Space, Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
       },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
     expect(dialog.getAttribute('data-take-key')).toBe('act');
-    expect(within(dialog).getByText('Stops the take and stays, unless a button is focused')).toBeTruthy();
+    expect(within(dialog).getByText('Stops the take and stays; Enter and Space press a focused button')).toBeTruthy();
     expect(within(dialog).getByText('Esc')).toBeTruthy();
     // Read as words in the question's description, with the drawn caps hidden from a screen reader.
     expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
-    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toContain('Space or Enter stop the take');
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toContain('The take keys are Space, Enter');
     // No button is focused: the take key is the answer here, and a button the narrator tabs to does what it says.
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     expect(document.activeElement?.tagName).not.toBe('BUTTON');
@@ -166,8 +166,8 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
       keyHint: {
         keys: ['F8'],
         also: [],
-        action: 'Stops the take and stays, unless a button is focused',
-        spoken: 'F8 stops the take and stays in the Booth, unless a button is focused.',
+        action: 'Stops the take and stays; Enter and Space press a focused button',
+        spoken: 'The take keys are F8. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
       },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });

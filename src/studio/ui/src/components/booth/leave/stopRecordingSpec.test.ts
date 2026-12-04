@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { CHAPTER_OPEN_ANYWAY, CHAPTER_STOP_LABEL, stopRecordingSpec } from './stopRecordingSpec';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CHAPTER_OPEN_ANYWAY, CHAPTER_STOP_LABEL, TAKE_KEY_LINE, stopRecordingSpec } from './stopRecordingSpec';
 
 // #3555 / #3550: the words of the question a narrator reads when leaving the Booth during a take.
 describe('stopRecordingSpec', () => {
@@ -73,8 +75,8 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: 'Stops the take and stays, unless a button is focused',
-      spoken: 'Space or Enter stop the take and stay in the Booth, unless a button is focused.',
+      action: 'Stops the take and stays; Enter and Space press a focused button',
+      spoken: 'The take keys are Space, Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
@@ -111,5 +113,23 @@ describe('stopRecordingSpec', () => {
     }
     expect(stopping.length).toBeGreaterThan(0);
     expect(stopping.every(([name]) => name.includes('app=true pending=false unconfirmed=false'))).toBe(true);
+  });
+
+  it('the keys line says only Enter, Num Enter and Space give way to a focused button, and its spoken form agrees in number', () => {
+    for (const keys of [[['F8']], [['Space'], ['Enter'], ['Num Enter']]]) {
+      const hint = stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint!;
+      expect(hint.action).toBe(TAKE_KEY_LINE);
+      expect(hint.action).toMatch(/Enter and Space press a focused button/);
+      expect(hint.action).not.toMatch(/unless a button is focused/);
+      expect(hint.spoken).toMatch(
+        /^The take keys are .+\. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead\.$/,
+      );
+      expect(hint.spoken).not.toMatch(/\bstops\b/);
+    }
+  });
+
+  it('the guide quotes the keys line exactly as the question draws it', () => {
+    const guide = readFileSync(join(process.cwd(), '../../../docs/guides/using-the-app/booth.md'), 'utf8');
+    expect(guide).toContain(`"${TAKE_KEY_LINE}"`);
   });
 });

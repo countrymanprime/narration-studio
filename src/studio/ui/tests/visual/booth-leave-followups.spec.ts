@@ -427,7 +427,7 @@ test('Enter inside the hold stops the take and closes the question; the Booth st
   expect(await onBooth(page)).toBe(true);
 });
 
-test('a Space pressed inside the hold stops the take from the stop button; its release presses nothing', async ({ page }) => {
+test('a Space pressed inside the hold stops the take (focus is on the question, no button); its release presses nothing', async ({ page }) => {
   await recording(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();

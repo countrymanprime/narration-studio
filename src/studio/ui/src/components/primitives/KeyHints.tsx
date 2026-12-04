@@ -20,8 +20,10 @@ export interface KeyHintItem {
   off?: boolean;
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
-  /** The hint stays on the strip's first row when it wraps (the Booth's Exit), drawn first. */
+  /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
   pin?: boolean;
+  /** The hint is also on the one-line strip of a short window (`short`), where the full strip is not drawn (the Booth's Exit and Shortcuts). */
+  short?: boolean;
 }
 
 // The standard footer of key reminders (rule 3): a row of small hints along the bottom of the page, in the shell's page
@@ -34,7 +36,7 @@ export interface KeyHintItem {
 const SHELL_FOOTER = 'max-[860px]:hidden';
 const NOT_IN_SHELL: RefObject<HTMLElement | null> = { current: null };
 
-export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: string; children?: ReactNode }) {
+export function KeyHints({ hints, id, children, decorative = false }: { hints: KeyHintItem[]; id?: string; children?: ReactNode; decorative?: boolean }) {
   const footer = useContext(PageFooterContext);
   const ref = useRef<HTMLDivElement>(null);
   // In the shell's page footer it is a bar along the bottom of the window; the registration tells what is fixed over its edge (alignment audit XED-25).
@@ -43,17 +45,18 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
     <div
       ref={ref}
       id={id}
-      role="note"
-      aria-label="Keyboard shortcuts"
+      role={decorative ? undefined : 'note'}
+      aria-label={decorative ? undefined : 'Keyboard shortcuts'}
+      aria-hidden={decorative ? true : undefined}
       className={`${footer ? SHELL_FOOTER : ''} flex flex-wrap items-center justify-start gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_5%,var(--bg))] px-4 py-2 font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-xs leading-snug text-[var(--text-muted)]`}
     >
-      {hints.map((hint) => (
+      {[...hints.filter((hint) => hint.pin), ...hints.filter((hint) => !hint.pin)].map((hint) => (
         <span
           key={hint.label}
           id={hint.id}
           data-off={hint.off ? '' : undefined}
           title={hint.off ? hint.offReason : undefined}
-          className={`inline-flex items-center gap-1 whitespace-nowrap ${hint.pin ? 'order-first' : ''}`}
+          className="inline-flex items-center gap-1 whitespace-nowrap"
         >
           <KeyChord keys={hint.keys} />
           {hint.also && hint.also.length > 0 && <KeyAlternatives chords={hint.also} leadingOr />}
