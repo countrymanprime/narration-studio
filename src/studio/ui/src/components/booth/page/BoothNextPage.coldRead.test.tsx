@@ -524,6 +524,20 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(page.recordStart).not.toHaveBeenCalled();
   });
 
+  it('a cold read ended by Next chapter (the page remounts) starts no take on the next key press', async () => {
+    const page = renderPage();
+    await ready();
+    await act(async () => void item('booth.cold-read')!.run());
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Stop'));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
+  });
+
   it('the same press once the window has passed starts a cold read', async () => {
     const page = renderPage();
     await ready();
