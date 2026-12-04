@@ -1475,6 +1475,8 @@ describe('a pickup session on the page', () => {
     await within(panel).findByText('Pickups · 2 open');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /A new day began/ })));
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
+    // A key within 80 ms of the click is the same gesture (main's click-through guard, #4268) and starts nothing; the next separate press works at once.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 120))));
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
   });

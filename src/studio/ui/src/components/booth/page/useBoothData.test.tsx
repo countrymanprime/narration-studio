@@ -48,8 +48,11 @@ describe('useBoothData reads the chapter list from the store (#3658)', () => {
     await waitFor(() => expect(result.current.data.chapters).toBeDefined());
     await act(async () => result.current.store.ensure('chapters'));
     expect(read).toHaveBeenCalledTimes(1);
+    const load = vi.spyOn(result.current.store, 'load');
     act(() => result.current.data.refreshRecorded());
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    // A take is a write no event may have announced yet: the read after it never takes one that began before it (#4202).
+    expect(load).toHaveBeenCalledWith('chapters', expect.objectContaining({ afterWrite: true }));
   });
 
   it('shows the error with Retry when the list cannot be read, and the chapters once Retry reads it', async () => {

@@ -123,6 +123,8 @@ const chooseCold = async () => {
   await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
   await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
   await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
+  // The narrator's own key after the choice is not the same gesture as the click on the radio (#4268): a pause, as `skipStartGuard` stands for.
+  skipStartGuard();
 };
 const pressToggle = async () => {
   if (mainName() === 'Record') await chooseCold();
