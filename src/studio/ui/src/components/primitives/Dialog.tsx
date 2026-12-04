@@ -14,7 +14,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
@@ -183,10 +183,11 @@ export function Dialog({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // The body element once it is in the DOM: the popup mounts after this component does, so a ref read in a mount effect would find nothing.
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
-  const holdBody = (element: HTMLDivElement | null) => {
+  // One function for the dialog's life: an inline ref is detached and attached on every commit, and each pair is a state change, so every render would commit twice.
+  const holdBody = useCallback((element: HTMLDivElement | null) => {
     bodyRef.current = element;
     setBodyEl(element);
-  };
+  }, []);
   // Whether the body has more than it shows: only then is it a scroll region that earns a focus ring (a ring on plain text reads as a field).
   const [scrolls, setScrolls] = useState(false);
   useEffect(() => {

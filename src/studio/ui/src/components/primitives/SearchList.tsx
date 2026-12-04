@@ -95,36 +95,40 @@ export function SearchList({
 
   return (
     <div className="flex max-h-[calc(var(--available-height,100vh)-2rem-2px)] flex-col gap-2 text-base">
-      <SearchField
-        label={searchLabel}
-        placeholder={searchLabel}
-        value={query}
-        onChange={(value) => {
-          onQueryChange(value);
-          picked.current = false;
-          setActive(0);
-        }}
-        autoFocus
-        onKeyDown={onKeyDown}
-        combobox={{
-          role: 'combobox',
-          // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
-          'aria-controls': options.length > 0 ? id : undefined,
-          'aria-expanded': options.length > 0,
-          'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
-          // The key that picks, when it is not Enter, is said where the narrator is: on the box (the hint is drawn after the list).
-          'aria-describedby': pickKeys ? `${id}-pick-hint` : undefined,
-        }}
-      />
+      {/* The header row: the box and, where Enter is not the pick, the key that is. One line, outside the scroll box, so it is on screen at any height; it truncates, the keys first. */}
+      <div className="flex items-center gap-2">
+        <div className="min-w-[7rem] flex-[2_1_8rem]">
+          <SearchField
+            label={searchLabel}
+            placeholder={searchLabel}
+            value={query}
+            onChange={(value) => {
+              onQueryChange(value);
+              picked.current = false;
+              setActive(0);
+            }}
+            autoFocus
+            onKeyDown={onKeyDown}
+            combobox={{
+              role: 'combobox',
+              // With no match the list is not drawn (its empty sentence is), so the box names no list and says it is collapsed.
+              'aria-controls': options.length > 0 ? id : undefined,
+              'aria-expanded': options.length > 0,
+              'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
+              // The key that picks, when it is not Enter, is said where the narrator is: on the box (the hint is drawn beside it).
+              'aria-describedby': pickKeys ? `${id}-pick-hint` : undefined,
+            }}
+          />
+        </div>
+        {pickKeys ? (
+          <div className="min-w-0 shrink overflow-hidden whitespace-nowrap">
+            <KeyHint id={`${id}-pick-hint`} keys={pickKeys} action="Picks the highlighted one" className="flex-nowrap!" />
+          </div>
+        ) : null}
+      </div>
       <div ref={listBox} className={listClassName} data-search-list-list tabIndex={-1}>
         <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={pick} empty={empty} />
       </div>
-      {/* In a short window the line gives its 32 px to the rows (a list must keep a whole row on screen); it stays in the page for a screen reader as the box's description. */}
-      {pickKeys ? (
-        <div className="[@media(max-height:32rem)]:sr-only">
-          <KeyHint id={`${id}-pick-hint`} keys={pickKeys} action="Picks the highlighted one" />
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -75,9 +75,9 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
+      action: TAKE_KEY_LINE,
       spoken:
-        'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+        'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
@@ -125,10 +125,10 @@ describe('stopRecordingSpec', () => {
       expect(hint.action).not.toMatch(/unless a button is focused/);
     }
     expect(one.spoken).toBe(
-      'The take key is F8. It stops the take and stays in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+      'The take key is F8. It stops the take and stays in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
     );
     expect(several.spoken).toBe(
-      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
     );
   });
 

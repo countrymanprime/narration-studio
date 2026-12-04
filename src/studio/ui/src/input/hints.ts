@@ -73,6 +73,22 @@ export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefin
   return once.length > 0 ? once.join(' ') : undefined;
 }
 
+/** The narrator's take keys as caps, first the one drawn and then the alternatives: Space, Enter and Num Enter by default, a rebound F8 or a pedal as they are bound. */
+export function takeKeyChords(keymap: Keymap): string[][] {
+  return (keymap['reading.toggle'] ?? []).map(gestureKeys);
+}
+
+/**
+ * The keys that pick in a Booth list that a take key beats: Shift+Enter where plain Enter is a take key (it is bound to `reading.toggle`), plain Enter where it is not (a keymap with only F8:
+ * Enter then picks, as in any list). The pick lines of the speaker and voice pickers and of the chapter menu say this, so none names a key that is not the narrator's.
+ */
+export function pickKeysOf(keymap: Keymap): string[] {
+  const enterIsTheTake = (keymap['reading.toggle'] ?? []).some(
+    (each) => each.source === 'keyboard' && (each.code === 'Enter' || each.code === 'NumpadEnter') && each.modifiers.length === 0,
+  );
+  return enterIsTheTake ? ['Shift', 'Enter'] : ['Enter'];
+}
+
 /** A fact about the screen that decides whether a conditional hint shows. */
 type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take';
 

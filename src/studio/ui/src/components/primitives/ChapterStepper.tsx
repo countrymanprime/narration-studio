@@ -126,6 +126,12 @@ export function ChapterStepper({
               finalFocus={() => menuFinalFocus(popup.current)}
               className={`max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
             >
+              {pickKeys ? (
+                // Stuck to the top of the menu's box: on screen however far the list is scrolled and however short the window is.
+                <div className="sticky top-0 z-10 -mx-[0.35rem] -mt-[0.35rem] mb-1 overflow-hidden border-b border-[var(--line)] bg-[var(--surface)] px-[0.9rem] py-1.5 whitespace-nowrap">
+                  <KeyHint id={pickHintId} keys={pickKeys} action="Chooses the highlighted chapter" className="flex-nowrap!" />
+                </div>
+              ) : null}
               <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
                 {items.map((item) => (
                   <BaseMenu.RadioItem
@@ -152,11 +158,6 @@ export function ChapterStepper({
                   </BaseMenu.RadioItem>
                 ))}
               </BaseMenu.RadioGroup>
-              {pickKeys ? (
-                <div className="px-[0.55rem] pt-1.5 pb-0.5 [@media(max-height:32rem)]:sr-only">
-                  <KeyHint id={pickHintId} keys={pickKeys} action="Chooses the highlighted chapter" />
-                </div>
-              ) : null}
             </BaseMenu.Popup>
           </BaseMenu.Positioner>
         </BaseMenu.Portal>

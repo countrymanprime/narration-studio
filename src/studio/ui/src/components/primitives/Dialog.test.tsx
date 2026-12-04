@@ -878,3 +878,38 @@ describe('Dialog body focus ring', () => {
     expect(plain.className).not.toContain('focus-visible:ring-2');
   });
 });
+
+describe('Dialog body measuring (the body ref is one function for its life)', () => {
+  it('opening a dialog starts one measuring of the body, not one per commit: an inline ref is detached and attached on every commit', async () => {
+    let observed = 0;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = () => {
+          observed += 1;
+        };
+        disconnect = () => {};
+        unobserve = () => {};
+      },
+    );
+    try {
+      const dialog = (title: string) => (
+        <Dialog title={title} onClose={() => {}} dismissOnOutsidePress={false} actions={null}>
+          <p>Body</p>
+        </Dialog>
+      );
+      const { rerender } = render(dialog('Counting'));
+      await screen.findByRole('dialog', { name: 'Counting' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const opened = observed;
+      rerender(dialog('Counting again'));
+      rerender(dialog('Counting once more'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The body and its content are watched once each; a re-render of the dialog watches nothing again.
+      expect(opened).toBe(2);
+      expect(observed).toBe(opened);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

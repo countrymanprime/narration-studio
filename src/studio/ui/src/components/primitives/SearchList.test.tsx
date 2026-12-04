@@ -188,3 +188,34 @@ describe('SearchList pick keys', () => {
     expect(container.querySelector('[data-search-list-list]')?.getAttribute('tabindex')).toBe('-1');
   });
 });
+
+describe('SearchList Enter does not travel on (SP1)', () => {
+  it('the Enter that picks is not seen by a parent, so a page command that presses the focused control does not also run', () => {
+    const seen = vi.fn();
+    const onPick = vi.fn();
+    render(
+      <div onKeyDown={(event) => seen(event.key)}>
+        <Harness onPick={onPick} />
+      </div>,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledWith('ArrowDown');
+    expect(seen).not.toHaveBeenCalledWith('Enter');
+  });
+
+  it('an Enter with nothing highlighted to pick travels on as any other key', () => {
+    const seen = vi.fn();
+    render(
+      <div onKeyDown={(event) => seen(event.key)}>
+        <Harness onPick={vi.fn()} />
+      </div>,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(seen).toHaveBeenCalledWith('Enter');
+  });
+});

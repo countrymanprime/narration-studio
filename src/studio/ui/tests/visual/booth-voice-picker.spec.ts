@@ -9,6 +9,8 @@ const SIZES = [
   { width: 320, height: 300 },
   { width: 360, height: 500 },
   { width: 480, height: 360 },
+  { width: 800, height: 500 },
+  { width: 960, height: 400 },
   { width: 1440, height: 900 },
 ] as const;
 
@@ -49,5 +51,43 @@ for (const size of SIZES) {
     const described = await popup.getByRole('combobox').getAttribute('aria-describedby');
     expect(described).toBeTruthy();
     await expect(page.locator(`#${described}`)).toContainText('Picks the highlighted one');
+    // The line is on screen, in the header row and inside the popup, at every size: nothing but Shift Enter says that Enter will not pick.
+    const hint = page.locator(`#${described}`);
+    await expect(hint).toBeVisible();
+    const [hintBox, popupBox] = [await hint.locator('..').boundingBox(), await popup.boundingBox()];
+    expect(hintBox && popupBox).toBeTruthy();
+    expect(hintBox!.x).toBeGreaterThanOrEqual(popupBox!.x - 1);
+    expect(hintBox!.x + hintBox!.width).toBeLessThanOrEqual(popupBox!.x + popupBox!.width + 1);
+    expect(hintBox!.y).toBeGreaterThanOrEqual(popupBox!.y - 1);
+    expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(popupBox!.y + popupBox!.height + 1);
+    // The keys come first and are never the part that truncates.
+    const cap = await hint.getByRole('img', { name: /Shift/ }).first().boundingBox();
+    expect(cap!.x + cap!.width).toBeLessThanOrEqual(popupBox!.x + popupBox!.width);
   });
 }
+
+test('the chapter menu keeps its pick-key line at the top, on screen, with the menu scrolled to the top at 1440x900', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.getByRole('button', { name: /^Chapter: .*Change chapter/ }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await menu.evaluate((element) => (element.scrollTop = 0));
+  const described = await menu.getAttribute('aria-describedby');
+  expect(described).toBeTruthy();
+  const hint = page.locator(`#${described}`);
+  await expect(hint).toContainText('Chooses the highlighted chapter');
+  await expect(hint).toBeVisible();
+  const [hintBox, menuBox] = [await hint.boundingBox(), await menu.boundingBox()];
+  expect(hintBox && menuBox).toBeTruthy();
+  expect(hintBox!.y).toBeGreaterThanOrEqual(menuBox!.y - 1);
+  expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(menuBox!.y + menuBox!.height + 1);
+  // Scrolled to the bottom it is still the first thing in the box.
+  await menu.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  const scrolled = await hint.boundingBox();
+  expect(scrolled!.y).toBeGreaterThanOrEqual(menuBox!.y - 1);
+  expect(scrolled!.y + scrolled!.height).toBeLessThanOrEqual(menuBox!.y + menuBox!.height + 1);
+});

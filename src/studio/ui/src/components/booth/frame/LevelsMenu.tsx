@@ -7,7 +7,8 @@ import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
-import { KeyHint } from '../../primitives/KeyHint';
+import type { Keymap } from '../../../input/keymap';
+import { TakeKeyHint } from './TakeKeyHint';
 import { LevelMeter } from '../../primitives/LevelMeter';
 import { Popover } from '../../primitives/Popover';
 import { RadioGroup } from '../../primitives/RadioGroup';
@@ -39,6 +40,8 @@ export type ListenProps = {
 };
 
 export type LevelsMenuProps = {
+  /** The narrator's keymap, for the take key the popup names (`TakeKeyHint`); the default keymap where absent. */
+  keymap?: Keymap;
   /** Which engine records: with a DAW the microphone is chosen in the DAW, with the built-in recorder here. */
   engine: RecordingEngine;
   /** The DAW's name from its capabilities ("REAPER"), used in "Chosen in REAPER". */
@@ -519,6 +522,7 @@ function PunchPrerollRow({ dawName, support }: { dawName: string; support: DawCa
 }
 
 export function LevelsMenu({
+  keymap,
   engine,
   dawName,
   reachable,
@@ -555,7 +559,7 @@ export function LevelsMenu({
     >
       <div className="flex w-max max-w-[min(26rem,calc(100vw-5.5rem))] min-w-[min(18rem,100%)] flex-col gap-4">
         {/* The take key beats this popup (#4175): a Space on a control in it starts the take, and the line says so where the narrator is. */}
-        <KeyHint keys={['Space']} also={[['Enter']]} action="Still starts or stops the take" />
+        <TakeKeyHint keymap={keymap} />
         {mainButton ? (
           <div className="flex flex-col gap-1.5">
             <span className={SECTION_LABEL}>Main button</span>

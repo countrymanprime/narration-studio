@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ariaKeyShortcuts } from '../../../input/hints';
+import { ariaKeyShortcuts, pickKeysOf, takeKeyChords } from '../../../input/hints';
+import { BoothPickKeysProvider } from '../frame/BoothPickKeys';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -896,7 +897,7 @@ function BoothSession({
                     chapters={pickerChapters}
                     value={pickerValue}
                     disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
-                    pickKeys={['Shift', 'Enter']}
+                    pickKeys={pickKeysOf(keymap)}
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
                   />
@@ -934,6 +935,7 @@ function BoothSession({
               onTogglePanel={side.toggle}
               panelId="booth-side"
               text={{
+                keymap,
                 font: page.text.font,
                 size: page.text.size,
                 width: page.text.width,
@@ -944,106 +946,108 @@ function BoothSession({
             />
           </div>
           <BoothSamplesProvider value={samples}>
-            <div className="relative flex min-h-0 flex-1">
-              {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
-              <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
-                <BoothText
-                  paragraphs={paragraphs}
-                  position={page.position}
-                  ghost={page.ghost}
-                  browse={page.browse}
-                  onBrowse={page.setBrowse}
-                  onSeek={(paragraphId, word) => {
-                    page.seek(paragraphId, word);
-                    // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
-                    const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
-                    const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
-                    const noteId = markAtWord(paragraphs, marks, paragraphId, word)?.id;
-                    if (entryId || noteId) referenced.show({ entryId, noteId });
-                    else referenced.clear();
-                  }}
-                  onNote={(noteId) => referenced.show({ noteId })}
-                  onBackground={referenced.clear}
-                  speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
-                  speakerColour={colourOf}
-                  onSetSpeaker={setSpeaker}
-                  decorations={textDecorations}
-                  notes={decorated.notes}
-                  pickupLines={pickups.bars}
-                  size={page.text.size}
-                  font={page.text.fontFamily}
-                  width={page.text.column}
-                  viewRef={page.view}
-                  pageStarts={pageStarts}
-                  margin={
-                    chapter ? (
-                      <>
-                        <PageBreaks breaks={breaks} />
-                        {bookmarks.bookmarks ? (
-                          <BookmarkRibbons
-                            chapterId={chapter.id}
-                            bookmarks={bookmarks.bookmarks}
-                            paragraphs={paragraphs}
-                            units={units}
-                            flashId={bookmarks.flashId}
-                            onUpdate={bookmarks.update}
-                            onRemove={bookmarks.remove}
-                          />
-                        ) : null}
-                      </>
-                    ) : undefined
-                  }
-                />
-                <div>
-                  {linkProblem && capabilities ? (
-                    <ChapterLinkNotice
-                      key={recordId}
-                      chapterId={recordId}
-                      chapterName={recordName}
-                      dawName={page.dawName}
-                      state={control.gate?.cause === 'several_tracks' ? 'several' : control.gate?.cause === 'track_missing' ? 'missing' : 'unlinked'}
-                      create={capabilities.capabilities.track_create}
-                      asked={recordAsks}
-                      onLinked={linked}
-                      onCheckAgain={control.checkAgain}
-                    />
-                  ) : null}
-                  {capabilities && control.factsLoaded && !control.recording ? (
-                    <RecordSetup
-                      asked={recordAsks}
-                      capabilities={capabilities}
-                      facts={control.facts}
-                      factsFailed={control.factsFailed}
-                      checkedAt={control.checkedAt}
-                      readFailed={control.readFailed}
-                      onCheckAgain={control.checkAgain}
-                      say={(sentence, tone, topic) => overlay.toast(sentence, { ...(tone ? { tone } : {}), ...(topic ? { topic } : {}) })}
-                      onSettings={() => void page.goTo(`${BOOTH_LINKS.settings}#daw`)}
-                      onChanged={control.refresh}
-                    />
-                  ) : null}
+            <BoothPickKeysProvider value={pickKeysOf(keymap)}>
+              <div className="relative flex min-h-0 flex-1">
+                {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
+                <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
+                  <BoothText
+                    paragraphs={paragraphs}
+                    position={page.position}
+                    ghost={page.ghost}
+                    browse={page.browse}
+                    onBrowse={page.setBrowse}
+                    onSeek={(paragraphId, word) => {
+                      page.seek(paragraphId, word);
+                      // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
+                      const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
+                      const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
+                      const noteId = markAtWord(paragraphs, marks, paragraphId, word)?.id;
+                      if (entryId || noteId) referenced.show({ entryId, noteId });
+                      else referenced.clear();
+                    }}
+                    onNote={(noteId) => referenced.show({ noteId })}
+                    onBackground={referenced.clear}
+                    speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
+                    speakerColour={colourOf}
+                    onSetSpeaker={setSpeaker}
+                    decorations={textDecorations}
+                    notes={decorated.notes}
+                    pickupLines={pickups.bars}
+                    size={page.text.size}
+                    font={page.text.fontFamily}
+                    width={page.text.column}
+                    viewRef={page.view}
+                    pageStarts={pageStarts}
+                    margin={
+                      chapter ? (
+                        <>
+                          <PageBreaks breaks={breaks} />
+                          {bookmarks.bookmarks ? (
+                            <BookmarkRibbons
+                              chapterId={chapter.id}
+                              bookmarks={bookmarks.bookmarks}
+                              paragraphs={paragraphs}
+                              units={units}
+                              flashId={bookmarks.flashId}
+                              onUpdate={bookmarks.update}
+                              onRemove={bookmarks.remove}
+                            />
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                  />
+                  <div>
+                    {linkProblem && capabilities ? (
+                      <ChapterLinkNotice
+                        key={recordId}
+                        chapterId={recordId}
+                        chapterName={recordName}
+                        dawName={page.dawName}
+                        state={control.gate?.cause === 'several_tracks' ? 'several' : control.gate?.cause === 'track_missing' ? 'missing' : 'unlinked'}
+                        create={capabilities.capabilities.track_create}
+                        asked={recordAsks}
+                        onLinked={linked}
+                        onCheckAgain={control.checkAgain}
+                      />
+                    ) : null}
+                    {capabilities && control.factsLoaded && !control.recording ? (
+                      <RecordSetup
+                        asked={recordAsks}
+                        capabilities={capabilities}
+                        facts={control.facts}
+                        factsFailed={control.factsFailed}
+                        checkedAt={control.checkedAt}
+                        readFailed={control.readFailed}
+                        onCheckAgain={control.checkAgain}
+                        say={(sentence, tone, topic) => overlay.toast(sentence, { ...(tone ? { tone } : {}), ...(topic ? { topic } : {}) })}
+                        onSettings={() => void page.goTo(`${BOOTH_LINKS.settings}#daw`)}
+                        onChanged={control.refresh}
+                      />
+                    ) : null}
+                  </div>
                 </div>
+                {/* The panel's sections are h3s; this keeps the outline h1, h2, h3. */}
+                <h2 className="sr-only">Side panel</h2>
+                <PickupSessionProvider value={pickups.active ? { session: pickups, chapterLabel } : null}>
+                  <BoothSidePanel
+                    open={side.open}
+                    drawer={side.drawer}
+                    onOpenChange={side.setOpen}
+                    data={{
+                      chapterId: recordId,
+                      reference,
+                      voices: sideVoices,
+                      comingUp: comingUpWords(units, at.cur, entities),
+                      numbers: page.numbers,
+                      flags: page.flags,
+                      onOpenEntry: (id) => void page.goTo(`${BOOTH_LINKS.storyBible}#${encodeURIComponent(id)}`),
+                      voiceKeys,
+                    }}
+                  />
+                </PickupSessionProvider>
               </div>
-              {/* The panel's sections are h3s; this keeps the outline h1, h2, h3. */}
-              <h2 className="sr-only">Side panel</h2>
-              <PickupSessionProvider value={pickups.active ? { session: pickups, chapterLabel } : null}>
-                <BoothSidePanel
-                  open={side.open}
-                  drawer={side.drawer}
-                  onOpenChange={side.setOpen}
-                  data={{
-                    chapterId: recordId,
-                    reference,
-                    voices: sideVoices,
-                    comingUp: comingUpWords(units, at.cur, entities),
-                    numbers: page.numbers,
-                    flags: page.flags,
-                    onOpenEntry: (id) => void page.goTo(`${BOOTH_LINKS.storyBible}#${encodeURIComponent(id)}`),
-                    voiceKeys,
-                  }}
-                />
-              </PickupSessionProvider>
-            </div>
+            </BoothPickKeysProvider>
           </BoothSamplesProvider>
           <SamplePlayerAnnouncement text={samples.announcement} />
           <BoothFooter
@@ -1052,6 +1056,7 @@ function BoothSession({
                 control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
                 cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
+                takeKeys={takeKeyChords(keymap)}
               />
             }
             seconds={page.seconds}
