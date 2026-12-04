@@ -3,7 +3,7 @@
 // wireContracts.test.ts compares the sentences). It models the first-start procedure: the first start fails to load scripting, scripting is
 // turned on while Audacity is closed, and the second start answers. The mock has no window to close, so "Check again" while Audacity is open
 // and not answering counts as the narrator having closed it.
-import type { AudacityLink, AudacityLinkApi, AudacityLinkState, AudacityLinkStep, AudacityOpenProject, DawCapabilities } from './contracts/daw';
+import type { AudacityLink, AudacityLinkApi, AudacityLinkState, AudacityLinkStep, AudacityOpenProject } from './contracts/daw';
 import { wireClone } from './mockFixtures';
 
 type Module = 'unknown' | 'on' | 'off';
@@ -128,7 +128,13 @@ function classify(f: Facts): Pick<AudacityLink, 'state' | 'message' | 'action' |
 
 export function createAudacityLinkMock(
   seed: AudacityLinkMockSeed,
-  deps: { capabilities: () => Promise<DawCapabilities>; launched?: () => void },
+  deps: {
+    /** The tool the project records with (the DAW choice mock's answer), so `chosen` follows "Record with" at once, as the host's does from the project's kind. */
+    chosenDaw: () => Promise<string | undefined>;
+    /** Whether a project folder is open, as the host sets `hasProject` from it. */
+    hasProject: () => boolean;
+    launched?: () => void;
+  },
 ): AudacityLinkApi & { launched(): void } {
   const facts: Facts = {
     installed: seed.installed ?? true,
@@ -145,10 +151,10 @@ export function createAudacityLinkMock(
   const subs = new Set<(state: AudacityLink) => void>();
 
   const current = async (): Promise<AudacityLink> => {
-    const chosen = (await deps.capabilities()).daw === 'Audacity';
+    const chosen = (await deps.chosenDaw()) === 'Audacity';
     const verdict = classify(facts);
     return wireClone({
-      hasProject: true,
+      hasProject: deps.hasProject(),
       chosen,
       ...verdict,
       steps: stepsOf(facts),

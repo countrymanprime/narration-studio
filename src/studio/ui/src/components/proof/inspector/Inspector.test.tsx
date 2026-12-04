@@ -50,7 +50,7 @@ describe('decision-buttons-stay-at-the-panel-bottom', () => {
 });
 
 // qa-breaker on #3154: below 1180 px the Inspector stacks under the list, and a saved-decision toast covered the pinned band. Side by side, the page's
-// side clearance keeps toasts left of the panel, so the band needs none.
+// toasts are placed off the panel's buttons (`useToastPlacement`), so the band needs no clearance.
 describe('toasts-clear-the-decision-band-when-the-panel-is-stacked', () => {
   const clear = () => document.documentElement.style.getPropertyValue('--toast-clear');
   afterEach(() => {

@@ -45,7 +45,7 @@ type BoothVoice struct {
 
 // linkGoneSentence is the one sentence a vanished link gets, in either layout, from the host, the Booth page (destination.ts) and the mock
 // (boothVoiceMock.ts): the three must read the same.
-const linkGoneSentence = "This chapter’s track is gone from the project, so no voice is listed. Link it in the audio engine panel."
+const linkGoneSentence = "This chapter’s track is gone from the project, so no voice is listed."
 
 // linkGoneRefusal is the refusal for a voice key or a voice read when the chapter's one link names a track the project no longer holds (as
 // REAPER has it now), in either layout: one sentence, as the Engine panel's "Track missing" says it, not "records on one track" or "not
@@ -53,7 +53,7 @@ const linkGoneSentence = "This chapter’s track is gone from the project, so no
 // when the link is there.
 func linkGoneRefusal(svc hostServices, link string, project *tracks.Project) *BoothVoice {
 	if project == nil {
-		read, err := liveSelectedProject(svc)
+		read, err := liveSelectedTracks(svc)
 		if err != nil {
 			return nil
 		}
@@ -81,14 +81,14 @@ func chapterVoices(svc hostServices, link string) ([]tracks.Track, bool, error) 
 }
 
 // chapterVoicesIn is chapterVoices over project, one read of the live list a caller shares between its steps so they see one snapshot;
-// nil reads it (liveSelectedProject).
+// nil reads it (liveSelectedTracks).
 func chapterVoicesIn(svc hostServices, link string, project *tracks.Project) ([]tracks.Track, bool, error) {
 	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
 	if err != nil {
 		return nil, false, err
 	}
 	if project == nil {
-		read, err := liveSelectedProject(svc)
+		read, err := liveSelectedTracks(svc)
 		if err != nil {
 			return nil, false, err
 		}
@@ -272,7 +272,7 @@ func markedChildren(svc hostServices, link string, project *tracks.Project) bool
 		return false
 	}
 	if project == nil {
-		read, err := liveSelectedProject(svc)
+		read, err := liveSelectedTracks(svc)
 		if err != nil {
 			return false
 		}
@@ -448,9 +448,9 @@ func (h *Host) boothVoiceSetIn(ctx context.Context, svc hostServices, recorder d
 	}
 	// One read of REAPER's list serves the voices and the vanished-link check, so they see one snapshot and one wait. A choice made during
 	// a take moves the take (switch_voice), so it waits for REAPER's own list; an idle choice only arms, and may use the list being re-read.
-	liveRead := liveSelectedProjectForLane
+	liveRead := liveSelectedTracksForLane
 	if h.readAloudRecordingFor(chapterID) {
-		liveRead = liveSelectedProject
+		liveRead = liveSelectedTracks
 	}
 	project, err := liveRead(svc)
 	if err != nil {
@@ -575,7 +575,7 @@ func boothVoiceGetIn(svc hostServices, chapterID string) (BoothVoice, error) {
 		return boothVoiceRefused(refused.Reason, refused.Message), nil
 	}
 	// One read of REAPER's list serves all three steps, so they see one snapshot and one wait.
-	project, err := liveSelectedProject(svc)
+	project, err := liveSelectedTracks(svc)
 	if err != nil {
 		return BoothVoice{}, err
 	}

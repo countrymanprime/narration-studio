@@ -43,6 +43,8 @@ export type RollActions = TakeControls & {
   roll: RollFn;
   /** Starts a take, at `punchAt` seconds when it is a punch. */
   beginTake: (punchAt?: number) => void | Promise<void>;
+  /** True when a start pressed now is the echo of a Stop (#3633): the press ends here, before the lookup of a chosen phrase or any other wait. */
+  echoesStop?: () => boolean;
   /** Makes the voice the passage was recorded on the one the take records on; false (with the reason said) when it could not. */
   chooseVoice?: (trackGuid: string) => Promise<boolean>;
   /** Lets go of the phrase the narrator chose. */
@@ -247,6 +249,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const startTake = useCallback(
     async (from?: number) => {
       const s = sessionRef.current;
+      if (!s.recording && actionsRef.current.echoesStop?.()) return;
       const at = from ?? (s.chosen ? s.chosen() : s.punchAt);
       if (at == null || at >= s.phraseCount) {
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.

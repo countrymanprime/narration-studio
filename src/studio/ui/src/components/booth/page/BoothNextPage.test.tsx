@@ -477,6 +477,23 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.passageMapRecordRun).toHaveBeenCalledTimes(1);
   });
 
+  it('a second Enter or Space on Stop and open starts no take on the chapter it opens (#3633)', async () => {
+    const page = renderPage();
+    await record(page);
+    await act(async () => driver.go('/booth?chapter=c2'));
+    await waitFor(() => expect(page.dialog()?.spec.title).toBe('Stop recording?'));
+    await act(async () => page.dialog()!.answer(true));
+    await screen.findByText('court.', { exact: false });
+    expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
+    const starts = page.daw.recordStart.mock.calls.length;
+    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
+    expect(page.daw.recordStart.mock.calls.length).toBe(starts);
+  });
+
   it('with nothing recording, leaving needs no question', async () => {
     const page = renderPage();
     await ready();
@@ -2586,8 +2603,10 @@ describe('a-record-press-while-listening-starts', () => {
     const stop = vi.fn(async () => {
       if (phase === 'running' || phase === 'starting') act(() => publish('stopped'));
     });
+    const assetsList = vi.fn(async () => ({ assets: [] }));
     const api = {
       settingsForScope,
+      assetsList,
       teleprompterStart: start,
       teleprompterStop: stop,
       teleprompterState: async () => ({ phase, message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null }),
@@ -2596,7 +2615,14 @@ describe('a-record-press-while-listening-starts', () => {
         return () => states.delete(listener);
       },
     };
-    return { start, stop, api, listen: () => act(async () => pending.ok()), fail: (message: string) => act(async () => pending.fail(new Error(message))) };
+    return {
+      start,
+      stop,
+      assetsList,
+      api,
+      listen: () => act(async () => pending.ok()),
+      fail: (message: string) => act(async () => pending.fail(new Error(message))),
+    };
   };
 
   it('a second press while listening is still starting starts nothing more', async () => {
@@ -2611,6 +2637,48 @@ describe('a-record-press-while-listening-starts', () => {
     expect(host.start).toHaveBeenCalledTimes(1);
     expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
     expect(page.daw.recordStop).not.toHaveBeenCalled();
+  });
+
+  // #3633: the second click of a double click on Stop lands on the Record that takes its place. It is refused at the top of the press, before the model check or the
+  // listening session's stop (which can take seconds), so no wait can carry it past the guard's window.
+  it("the echo of a Stop starts nothing: no take and no listening, and no message to queue behind the Stop's own (#3633)", async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    const before = toasts(page);
+    const modelChecks = host.assetsList.mock.calls.length;
+    await rawSpace();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
+    expect(host.start).toHaveBeenCalledTimes(1);
+    // Refused before the model check, which can outlast the window: the echo asked nothing of the host.
+    expect(host.assetsList.mock.calls.length).toBe(modelChecks);
+    // No message: the toasts are what they were before the echo.
+    expect(toasts(page)).toEqual(before);
+    expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
+  });
+
+  it('Record starts a take after a stop once the press is let through (the window itself is timed in recordBuiltIn.test.tsx)', async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    // `space` lets a press through the guards, as the narrator waiting a moment does.
+    await space();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(2);
   });
 
   it('a Stop refused by the start guard keeps the listening and the take (#3321)', async () => {

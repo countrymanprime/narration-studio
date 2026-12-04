@@ -5,6 +5,7 @@ import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/vo
 import type { Notify } from '../primitives/Toast';
 import { retryAction } from '../primitives/Toast';
 import { usePort } from '../../ports/usePort';
+import { isCharacter } from '../../storyBibleTypes.selectors';
 import { useVoiceSetup } from './voiceLayout';
 
 /** One notice at a time for the Voice switches: a second press replaces the first rather than stacking over the card. */
@@ -29,9 +30,8 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
     // The Settings row needs only the layout, so it never reads the Story Bible (and never toasts one of its failures).
     if (!wantCharacters) return;
     let active = true;
-    void storyBible
-      .guideEntities()
-      .then((entities) => active && setCharacters(entities.filter((entity) => entity.category === 'Character')))
+    void Promise.all([storyBible.guideEntities(), storyBible.guideTypes()])
+      .then(([entities, types]) => active && setCharacters(entities.filter((entity) => isCharacter(types, entity.category))))
       .catch(
         (reason) =>
           active &&

@@ -4,7 +4,18 @@ import { destinationFor } from '../../engine/destination';
 import { EngineChipButton } from '../../engine/EngineChipButton';
 import { NOT_FOLLOWED_CLAUSE, type NotFollowedWhy } from './recordCheck';
 import { useVoiceLayout } from '../../engine/voiceLayout';
+import { LINK_STATE_WORDS } from '../../engine/audacityLinkText';
+import type { ToolFacts } from '../../engine/useProjectTool';
+import { statusTone } from '../../../kinds/statusTone';
 
+/** The tone the header gives a link's state, as far as this chip draws it. */
+const linkTone = (status: ToolFacts['status']): 'success' | 'warning' | 'neutral' => {
+  const tone = statusTone(status);
+  return tone === 'success' || tone === 'neutral' ? tone : 'warning';
+};
+const NOT_RUNNING = LINK_STATE_WORDS.not_running.toLowerCase();
+const NOT_LINKED = LINK_STATE_WORDS.not_linked.toLowerCase();
+const OTHER_PROJECT = LINK_STATE_WORDS.wrong_project.toLowerCase();
 const UNSAVED = 'unsaved changes in the project';
 
 /** The project's DAW and how it stands, from the host's choice payload: linked (and to which file), not linked, connected, starting,
@@ -77,6 +88,8 @@ export function SetupChip({
   standaloneName,
   project,
   choice,
+  tool,
+  toolFacts,
   otherProject = false,
   problem,
   notFollowed,
@@ -84,7 +97,11 @@ export function SetupChip({
   capabilities: DawCapabilities;
   standaloneName: string;
   project?: DawProjectState | null;
-  choice?: DawChoice | null;
+  choice?: DawChoice;
+  /** The project's tool by `useProjectTool`, for the name while `choice` is not read. */
+  tool?: string;
+  /** What is known about `tool` itself when the capability report is about another one (its link's state); absent, no state is worded. */
+  toolFacts?: ToolFacts;
   otherProject?: boolean;
   /** What the Booth knows is wrong with the setup beyond the DAW choice's own state (see `SetupProblem`): connected, or so it reads, but Record will not start. */
   problem?: SetupProblem;
@@ -92,25 +109,65 @@ export function SetupChip({
   notFollowed?: NotFollowedWhy | null;
 }) {
   const dest = destinationFor(useVoiceLayout());
-  const standalone = choice ? choice.state === 'app' || choice.state === 'none' : capabilities.daw === 'none' || recordsInApp(capabilities.daw);
-  const name = standalone ? standaloneName : (choice?.daw ?? capabilities.daw);
+  // A project whose tool has a link of its own (`toolFacts`) takes its state from that link's judgment, whatever the report or the choice say: the report and the
+  // choice supply only the name there. For the other tools the report's, or the choice's, own state stands.
+  const byTool = toolFacts !== undefined;
+  const status = toolFacts?.status;
+  const standalone = byTool
+    ? false
+    : choice
+      ? choice.state === 'app' || choice.state === 'none'
+      : capabilities.daw === 'none' || recordsInApp(capabilities.daw);
+  // The project's tool (`useProjectTool`, the header chip's projection) names it when no choice has been read; the capability report's `daw` is its last resort.
+  const name = standalone ? standaloneName : (byTool ? tool : choice?.daw) || choice?.daw || tool || capabilities.daw;
+  // With no choice read, the capability report speaks for the project's tool only if it is about that tool (it names the first DAW until the project's own answers): otherwise it says nothing about it.
+  const reportIsAbout = !tool || tool === capabilities.daw;
+  // A tool's state is worded only from facts about that tool: its own link's, else the report's when it is about it, else nothing.
+  const reachable = byTool ? status === 'linked' : reportIsAbout && capabilities.reachable;
+  const knownNotAnswering = byTool ? status === 'not_running' : reportIsAbout && !capabilities.reachable;
+  // The tool answers but no project is linked to it, or another one is open: not a connected setup, said as the header says it.
+  const notLinked = status === 'not_linked';
+  const otherProjectOpen = status === 'wrong_project';
   // The app's own recorder has no track to link, no DAW to connect or arm.
   const issue = standalone ? undefined : problem;
-  const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : capabilities.reachable);
-  const tone = !ready ? 'warning' : standalone ? 'neutral' : 'success';
-  const detail = choice
-    ? choiceDetail(choice)
-    : !capabilities.reachable
-      ? (capabilities.capabilities.record?.message ?? `${name} is not answering`)
-      : standalone
-        ? 'Recording happens in the app'
-        : `${name} linked`;
-  const unsaved = capabilities.reachable && !!project?.unsavedChanges;
+  const ready = !otherProject && !issue && (choice ? choice.state === 'connected' || choice.state === 'app' : reachable);
+  // A project with a link of its own wears the tone the header gives that link's state (kinds/statusTone), unless something else is wrong with the setup.
+  const tone = otherProject || issue ? 'warning' : toolFacts ? linkTone(toolFacts.status) : !ready ? 'warning' : standalone ? 'neutral' : 'success';
+  const detail =
+    choice && !byTool
+      ? choiceDetail(choice)
+      : notLinked
+        ? `${name} ${NOT_LINKED}`
+        : otherProjectOpen
+          ? `${name} has a different project open`
+          : knownNotAnswering
+            ? ((reportIsAbout && !byTool ? capabilities.capabilities.record?.message : undefined) ?? `${name} is not answering`)
+            : !reachable
+              ? name
+              : standalone
+                ? 'Recording happens in the app'
+                : `${name} linked`;
+  const unsaved = reportIsAbout && capabilities.reachable && !!project?.unsavedChanges;
   // With no project file linked here the detail would say "linked"; it says what is true.
   const noProject = issue === 'recording_elsewhere' && notFollowed === 'no_project';
   // The project's DAW short of connected says how far it got in the chip itself, not only in the tooltip.
-  const dawShort = choice && !standalone && choice.state !== 'connected' ? (choice.state === 'linked' ? 'not running' : choice.state.replace('_', ' ')) : '';
-  const stateWords = otherProject ? 'other project' : dawShort || (issue ? problemOf(issue, dest).words : '');
+  const dawShort =
+    choice && !byTool
+      ? !standalone && choice.state !== 'connected'
+        ? choice.state === 'linked'
+          ? NOT_RUNNING
+          : choice.state.replace('_', ' ')
+        : ''
+      : standalone
+        ? ''
+        : knownNotAnswering && (byTool || !reportIsAbout)
+          ? NOT_RUNNING
+          : notLinked
+            ? NOT_LINKED
+            : otherProjectOpen
+              ? OTHER_PROJECT
+              : '';
+  const stateWords = otherProject ? OTHER_PROJECT : dawShort || (issue ? problemOf(issue, dest).words : '');
   const state = stateWords ? `, ${stateWords}` : '';
   const problemText = otherProject
     ? ` · ${name} has a different project open`

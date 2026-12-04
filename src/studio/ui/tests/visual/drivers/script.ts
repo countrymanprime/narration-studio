@@ -197,7 +197,7 @@ export const scriptDrivers: Record<string, Driver> = {
     await goToPage(page, 'Script');
     await page.locator('button[data-chip]').first().click();
     await page.getByRole('combobox', { name: 'Search speakers' }).waitFor();
-    await page.getByRole('listbox', { name: 'Speakers in this chapter' }).waitFor();
+    await page.getByRole('listbox', { name: 'Speakers' }).waitFor();
   },
   // The local model is off until Settings turns it on; the mock's stand-in then suggests a speaker for the line the rules left unknown.
   'speaker-suggested-by-model': async (page) => {

@@ -221,6 +221,12 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'drawer-cleanup-levels',
     description: 'Editing, the drawer on Clean up scrolled to Match levels… under the findings, the action the editing check panel has too (#2827)',
+    sameAs: {
+      of: 'editing/drawer-cleanup',
+      reason:
+        'With no strip kept for a toast (#4227) the drawer at 768x1024 is tall enough to show Match levels… without scrolling, so the picture is the plain Clean up drawer.',
+      viewports: ['tablet'],
+    },
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

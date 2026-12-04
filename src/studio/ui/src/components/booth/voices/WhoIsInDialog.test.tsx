@@ -69,7 +69,7 @@ describe('Who is in Num N?', () => {
     const rows = within(here).getAllByRole('checkbox');
     expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true']);
     expect(here.textContent).toMatch(/Alice.*on Num 1.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
-    expect(within(dialog).getByRole('group', { name: 'Elsewhere in the book' }).textContent).toContain('Duchess');
+    expect(within(dialog).getByRole('group', { name: 'Everyone else' }).textContent).toContain('Duchess');
     // The new track is the folder's last child: the next free key, not the key pressed.
     expect(within(dialog).getByRole('img', { name: 'Num 3' })).toBeTruthy();
     expect(nameField().value).toBe('Extras');
@@ -88,6 +88,27 @@ describe('Who is in Num N?', () => {
     await userEvent.type(nameField(), 'Court');
     await userEvent.click(screen.getByRole('checkbox', { name: /Duchess/ }));
     expect(nameField().value).toBe('Court');
+  });
+
+  it('an Enter in the first moments of the dialog is the picking Enter pressed twice: it adds nothing, a later one does', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const props = show({ kind: 'key', key: 5 });
+      fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+      expect(props.onAdd).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 500);
+      fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+      await act(async () => undefined);
+      expect(props.onAdd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a held Enter never answers the dialog, however long after it opened', () => {
+    show({ kind: 'key', key: 5 });
+    expect(fireEvent.keyDown(nameField(), { key: 'Enter', repeat: true, cancelable: true })).toBe(false);
+    expect(fireEvent.keyDown(nameField(), { key: 'Enter', cancelable: true })).toBe(true);
   });
 
   it('a track name of only invisible characters is refused like a blank one (#3382 f)', async () => {

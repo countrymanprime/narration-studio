@@ -336,7 +336,7 @@ test.describe('Booth with a moving mock DAW', () => {
     // Close the dialog: what is under test is the mark and the messages that rise above it.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    // The notice is above the toasts' strip: neither covers the other, and the notice is topmost at its own points. Measured as soon as the
+    // The toasts stand above the notice: neither covers the other, and the notice is topmost at its own points. Measured as soon as the
     // dialog is gone (while it is open the toasts sit at the window's top), because an information toast leaves after TOAST_INFO_MS
     // and a slow runner spent longer than that on the Space round trip below.
     const box = await notice(page).boundingBox();
@@ -346,7 +346,8 @@ test.describe('Booth with a moving mock DAW', () => {
       .first()
       .boundingBox();
     expect(box && toast).toBeTruthy();
-    expect(toast!.y, 'the toast stands under the notice, in the strip the shell keeps for it (#4063)').toBeGreaterThanOrEqual(box!.y + box!.height - 1);
+    // No strip is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them.
+    expect(toast!.y + toast!.height, 'the toast stands above the notice, never over it').toBeLessThanOrEqual(box!.y + 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();

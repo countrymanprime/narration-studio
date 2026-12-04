@@ -1,6 +1,6 @@
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour, type EntityColour } from '../../../kinds/entityColour';
-import { canSpeak } from '../../../storyBibleTypes';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 import type { GuideType } from '../../../types';
 import type { BoothUnit } from '../reading/boothUnits';
 
@@ -55,7 +55,7 @@ export function voicesInChapter(
   }
   const found: Array<{ at: number; voice: ChapterVoice }> = [];
   for (const entity of entities) {
-    if (!canSpeak(types, entity.category)) continue;
+    if (!isCharacter(types, entity.category)) continue;
     const mentions = [entity.canonical_name, ...entity.aliases.map((alias) => alias.text)].map((name) => firstMention(text, name)).filter((at) => at >= 0);
     const spoken = labels.get(entity.id);
     if (mentions.length === 0 && !spoken) continue;

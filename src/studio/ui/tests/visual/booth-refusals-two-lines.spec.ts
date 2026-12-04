@@ -35,8 +35,8 @@ async function openApp(page: Page, width: number): Promise<void> {
 
 const shownText = (page: Page) => page.locator('[data-toast-region] [data-toast-text]');
 
-const measure = (page: Page) =>
-  shownText(page).evaluate((element) => ({
+const measure = (page: Page, text = shownText(page)) =>
+  text.evaluate((element) => ({
     clientHeight: element.clientHeight,
     scrollHeight: element.scrollHeight,
     tabIndex: (element as HTMLElement).tabIndex,
@@ -84,10 +84,13 @@ for (const button of TOAST_BUTTONS) {
     await openApp(page, 768);
     const text = sentenceOf(TOAST_CHAR_BUDGET[button]);
     await raiseToast(page, text, LABEL[button]);
-    await raiseToast(page, 'A second message waits behind the first.', null);
-    await expect(shownText(page)).toHaveText(text);
+    // The stack shows three messages, so the long one is joined by three more: two show beside it and the last waits, counted on the top one (#4227).
+    for (const filler of ['A first message waits.', 'A second message waits.', 'A third message waits.']) await raiseToast(page, filler, null);
+    const long = page.locator('[data-toast-region] [data-tone]').filter({ hasText: text.slice(0, 20) });
+    await expect(long.locator('[data-toast-text]')).toHaveText(text);
+    await expect(shownText(page)).toHaveCount(3);
     await expect(page.locator('[data-toast-region]').getByText('+1')).toBeVisible();
-    const box = await measure(page);
+    const box = await measure(page, long.locator('[data-toast-text]'));
     // Either it fits, or it scrolls and the keyboard can reach the rest.
     expect(box.scrollHeight <= box.clientHeight + 1 || box.tabIndex === 0, `"${text}" scrolls with +1 and is not a Tab stop`).toBe(true);
   });
