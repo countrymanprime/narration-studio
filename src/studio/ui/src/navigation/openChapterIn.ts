@@ -45,8 +45,15 @@ function chapterNamedBy(destination: string): string | undefined {
       return address.target ? ('chapter' in address.target ? address.target.chapter : `credits-${address.target.credits}`) : undefined;
     case 'master':
       return address.file || undefined;
-    default:
+    case 'script':
+    case 'story-bible':
+    case 'settings':
       return undefined;
+    default: {
+      // A new kind of address must be put above or left out on purpose.
+      const unhandled: never = address;
+      return unhandled;
+    }
   }
 }
 

@@ -76,7 +76,7 @@ short) is a dash, never a number, and never counted as met. A file not measured 
 be read, says so in place of its values. If the measurement itself breaks on a file, its row says the
 measurement stopped unexpectedly on that file, and the technical error goes to the app's run log, not
 the screen. A long reason wraps inside its own columns: the columns stay where they are whatever the rows say.
-If the chapters or the delivery profile cannot be read, an error message at the corner of the window says so, with **Retry**. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened the link made it the project's last chapter; the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file (the opening credits), and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
+If the chapters or the delivery profile cannot be read, an error message at the corner of the window says so, with **Retry**. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened a link naming a chapter made it the project's last chapter; a link that names a file by its path saves no chapter, and the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file, and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
 selects one. Right-click a row for the same actions as the buttons below it.
 
 ![Three files checked against ACX: a 48 kHz render selected with why it fails](../../images/ui/master-measured.webp)
@@ -219,7 +219,7 @@ is already listed adds no row, and a message says so.
 changes and long pauses. Press **Check the 3 measured files** (named for how many you measured) to check
 what you just checked, or **Choose files to check…** to pick others. First say what the files are, **Rendered chapters** or **Raw
 recordings**: room tone and level mean different things in each, because a render may have been gated or
-cleaned on purpose, so a room-tone change in a render is only information. The choice is kept for the project, so it is still **Raw recordings** when you come back from another page. While a check runs the switch is off, with the reason on hover, and shows the kind being checked; your choice returns when the check ends. The bar shows the audio read so
+cleaned on purpose, so a room-tone change in a render is only information. The choice is kept for the project, so it is still **Raw recordings** when you come back from another page. While a check runs, the switch and the two buttons are off, and hovering them says **A check is running**. While a check runs the switch is off, with the reason on hover, and shows the kind being checked; your choice returns when the check ends. The bar shows the audio read so
 far, and **Cancel** keeps what was already checked.
 
 Each file gets a line with its length, how many clip regions and level shifts it has and how much of it is

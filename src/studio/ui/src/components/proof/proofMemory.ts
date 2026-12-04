@@ -1,5 +1,5 @@
 import { folderKey } from '../../projectFolder';
-import { sharedChapterWrites } from '../../sharedChapter';
+import { observeSharedChapterWrites, sharedChapterWrites } from '../../sharedChapter';
 
 /**
  * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters) and the decision note typed
@@ -48,7 +48,7 @@ export function chosenAll(projectFolder: string): boolean {
 /** Notes the scope the narrator chose: All chapters, or a chapter. */
 export function chooseAll(projectFolder: string, all: boolean): void {
   // All is a view, not a chapter: a pick still waiting for the project stays and lands.
-  if (all) allChosen.set(folderKey(projectFolder), sharedChapterWrites(projectFolder));
+  if (all) allChosen.set(folderKey(projectFolder), observeSharedChapterWrites(projectFolder));
   else allChosen.delete(folderKey(projectFolder));
 }
 

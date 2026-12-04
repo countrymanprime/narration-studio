@@ -244,7 +244,7 @@ describe('proof-reopens-where-it-was (#4099)', () => {
       expect(where()).toBe('/proof');
     });
     await noteRows();
-    noteAppMoved(); // what App.tsx does once the app has a second address
+    noteAppMoved(); // what `useAppHistory` does once the app has a second address
     act(() => navigateTo('/pickups'));
     await screen.findByText('The pickups page');
     back();

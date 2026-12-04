@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { BrowserRouter, useNavigate } from 'react-router-dom';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appHasMoved, forgetAppMoved, useAppHistory } from './useAppHistory';
 
@@ -105,6 +106,26 @@ describe('useAppHistory', () => {
     const { result } = renderAppHistory();
     expect(appHasMoved()).toBe(false);
     act(() => result.current.navigate('/manuscript'));
+    expect(appHasMoved()).toBe(true);
+  });
+
+  it('under StrictMode, which runs the first effect twice, the first address is still not a move', () => {
+    const { result } = renderHook(
+      () => {
+        const navigate = useNavigate();
+        useAppHistory();
+        return navigate;
+      },
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <StrictMode>
+            <BrowserRouter>{children}</BrowserRouter>
+          </StrictMode>
+        ),
+      },
+    );
+    expect(appHasMoved()).toBe(false);
+    act(() => result.current('/manuscript'));
     expect(appHasMoved()).toBe(true);
   });
 });

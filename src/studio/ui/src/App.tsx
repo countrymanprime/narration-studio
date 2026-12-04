@@ -328,6 +328,9 @@ export function App({ journal }: { journal?: Journal } = {}) {
 // A pending guarded move, either a path (the nav, a "go to" link) or a Back/Forward delta; the two guards below
 // (unsaved Settings, leaving a Proof chapter view with a run) apply to both the same way (`guardedNavigate` and
 // `attemptDelta` in `App`).
+/** How a path move is made. `write` has no default: true only for the narrator's own click (a link, a menu row), false for a return to where they came from; a caller says which. */
+type MoveOptions = { write: boolean; state?: unknown; after?: () => void; settled?: boolean };
+
 type PendingMove =
   // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
   | ({ kind: 'path' } & PathMove)
@@ -683,7 +686,13 @@ function AppRoutes() {
   // A job-end toast may carry one button that takes the narrator to what the job made (the scan's new suggestions).
   const announce = useCallback(
     ({ text, tone, follow, durationMs }: { text: string; tone: ToastTone; follow?: JobEndFollow; durationMs?: number }) =>
-      setNotice(text, tone, follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, follow.state) }, undefined, durationMs),
+      setNotice(
+        text,
+        tone,
+        follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, { state: follow.state, write: true }) },
+        undefined,
+        durationMs,
+      ),
     [setNotice],
   );
   useEffect(() => {
@@ -929,7 +938,7 @@ function AppRoutes() {
   }, [studio, hasManuscript, projectFolder]);
   const slotChapters = useStudio((state) => state.slots.chapters);
   const chapters = hasManuscript && !noProject ? (slotChapters ?? NO_CHAPTERS) : NO_CHAPTERS;
-  const guardedNavigateRef = useRef<(next: string, state?: unknown, after?: () => void, settled?: boolean, write?: boolean) => void>(() => {});
+  const guardedNavigateRef = useRef<(next: string, options: MoveOptions) => void>(() => {});
   // Opening the project picker draws it in place of the shell, which takes the page down: it is an exit like any other, so a page's leave guard asks
   // first (the Booth while a take records or a start is out). Set below, where the guard's answer is read.
   const guardedPickerRef = useRef<(settled?: boolean) => void>(() => {});
@@ -939,7 +948,7 @@ function AppRoutes() {
   // chapter is only a `#` change, and "Go to" the page under the picker changes nothing), nothing else would close it, so it closes here.
   const jumpTo = (path: string) => {
     if (path.split(/[?#]/)[0] === location.pathname) setProjectPickerOpen(false);
-    guardedNavigateRef.current(path);
+    guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
   const openSettings = () => {
@@ -1030,7 +1039,7 @@ function AppRoutes() {
     if (!isModalOpen()) openHistory();
   });
   useCommand('companion.open', () => {
-    if (!isModalOpen()) guardedNavigateRef.current('/companion');
+    if (!isModalOpen()) guardedNavigateRef.current('/companion', { write: true });
   });
   // The History panel says Ctrl Z "undoes the newest change", so it is the one layer Ctrl+Z reaches through; any other dialog keeps it out.
   const onlyHistoryOpen = () => {
@@ -1073,7 +1082,7 @@ function AppRoutes() {
           label: page.label,
           checked: isActivePath(location.pathname, page.id),
           unavailable: page.disabledReason,
-          onSelect: () => guardedNavigateRef.current(page.id),
+          onSelect: () => guardedNavigateRef.current(page.id, { write: true }),
         })),
       },
       ...contextTail,
@@ -1163,9 +1172,7 @@ function AppRoutes() {
   // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
   useEffect(() => {
     if (!pendingMove || moveUnder.current === data?.projectFolder) return;
-    moveToken.current += 1;
-    setResolving(false);
-    setPendingMove(undefined);
+    cancelPendingMove(); // as Cancel does: an in-page change gives back what it took (the Settings search text), and the focus goes back
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the project changes.
   }, [data?.projectFolder]);
   useEffect(() => {
@@ -1234,7 +1241,7 @@ function AppRoutes() {
   useEffect(() => {
     setShell({
       ask: (run, options) => askRef.current(run, options),
-      go: (to, state, after) => guardedNavigateRef.current(to, state, after),
+      go: (to, state, after) => guardedNavigateRef.current(to, { state, after, write: true }),
       lateFailure: (outcome) => {
         const message = 'error' in outcome ? notSaved(outcome.error) : saveVerdict({ saved: false, failed: outcome.failed, kept: [] }).message;
         overlay.toast(keptNote(message ?? 'Not saved.'), { tone: 'error' });
@@ -1327,25 +1334,25 @@ function AppRoutes() {
   // The page's own question when it has one (the Booth's stops the take and keeps the narrator in the Booth when the DAW refuses), else the plain confirm.
   const answerLeave = (verdict: Exclude<ReturnType<typeof journal.checkLeave>, 'allow'>) => (verdict.decide ? verdict.decide() : overlay.confirm(verdict.ask));
   // `after` is the caller's side effect of the move (closing the panel the link was in): it runs only when the move goes ahead, never when the question is cancelled.
-  const guardedMove = (next: string, state?: unknown, after?: () => void, settled = false, write = true) => {
+  const guardedMove = (next: string, { state, after, write, settled = false }: MoveOptions) => {
     // A box that saves on blur reports its edit a moment after it loses the focus: the exit is decided then, with the flags it set. Once: a field that
     // takes the focus back on blur would otherwise be settled for ever and the question never open (#3541).
     if (!settled && settleFocusedField()) {
-      setTimeout(() => guardedNavigateRef.current(next, state, after, true, write), SETTLE_MS);
+      setTimeout(() => guardedNavigateRef.current(next, { state, after, write, settled: true }), SETTLE_MS);
       return;
     }
     const nextPath = next.split(/[?#]/)[0] || '/';
     const verdict = nextPath === location.pathname ? 'allow' : journal.checkLeave(nextPath);
     if (verdict === 'allow') {
-      moveTo(next, state, after, write);
+      moveTo(next, { state, after, write });
       return;
     }
     void answerLeave(verdict).then((confirmed) => {
-      if (confirmed) moveTo(next, state, after, write);
+      if (confirmed) moveTo(next, { state, after, write });
     });
   };
   // The one-argument form is what pages receive as a prop, so a caller that passes it on as a callback never hands it a second argument as state.
-  const guardedNavigate = (next: string) => guardedMove(next);
+  const guardedNavigate = (next: string) => guardedMove(next, { write: true });
   // Settings > Recording & DAW, from the engine panel's gear and the Built-in chips: the panel closes behind it.
   const openRecordingSettings = () => {
     setEnginePanelOpen(false);
@@ -1373,7 +1380,7 @@ function AppRoutes() {
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
-  const moveTo = (next: string, state?: unknown, after?: () => void, write = true) => {
+  const moveTo = (next: string, { state, after, write }: Omit<MoveOptions, 'settled'>) => {
     const nextPath = next.split(/[?#]/)[0] || '/';
     // A link to another Settings category is a change of the hash alone, and it replaces the panel that holds the edit.
     const switchesSettingsCategory =
@@ -1452,7 +1459,7 @@ function AppRoutes() {
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
     // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
-    goBack: (next: string) => guardedMove(next, undefined, undefined, false, false),
+    goBack: (next: string) => guardedMove(next, { write: false }),
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };
@@ -1747,7 +1754,7 @@ function AppRoutes() {
                                   <BoothNextPage
                                     hasManuscript={Boolean(data.manuscript)}
                                     // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
-                                    navigate={(next) => moveTo(next)}
+                                    navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                   />,

@@ -41,9 +41,14 @@ export const loadSharedChapter = (projectFolder: string): string =>
  */
 export function sharedChapterWrites(projectFolder: string): number {
   const project = folderKey(projectFolder);
-  const waiting = pending.get(project);
+  return (changes.get(project) ?? 0) + (pending.has(project) ? 1 : 0);
+}
+
+/** The count, taken by a reader that will compare against it later (Proof when the narrator chooses All chapters): a pick still waiting is then kept in that count if it is dropped. */
+export function observeSharedChapterWrites(projectFolder: string): number {
+  const waiting = pending.get(folderKey(projectFolder));
   if (waiting) waiting.observed = true;
-  return (changes.get(project) ?? 0) + (waiting ? 1 : 0);
+  return sharedChapterWrites(projectFolder);
 }
 const bump = (project: string): void => void changes.set(project, (changes.get(project) ?? 0) + 1);
 
