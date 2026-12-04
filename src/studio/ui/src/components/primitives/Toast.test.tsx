@@ -2265,25 +2265,26 @@ describe('Escape and a toast', () => {
   it('dismisses the toast that has focus, and the key reaches neither the page nor a document listener', () => {
     const dismiss = vi.fn();
     const page = vi.fn();
+    render(
+      <div onKeyDown={page}>
+        <ToastRegion messages={[failure(8), info(9)]} dismiss={dismiss} />
+      </div>,
+    );
+    const button = within(screen.getByText('Failure 8').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Dismiss message' });
+    act(() => button.focus());
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    // Propagation stopped: the router's document listener (src/input/KeyboardSource.ts) and a dialog's never hear it. A handler property, not a listener of a feature's own.
     const documentKey = vi.fn();
-    document.addEventListener('keydown', documentKey);
+    document.onkeydown = documentKey;
     try {
-      render(
-        <div onKeyDown={page}>
-          <ToastRegion messages={[failure(8), info(9)]} dismiss={dismiss} />
-        </div>,
-      );
-      const button = within(screen.getByText('Failure 8').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Dismiss message' });
-      act(() => button.focus());
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
       act(() => void button.dispatchEvent(event));
-      expect(event.defaultPrevented).toBe(true);
-      expect(dismiss).toHaveBeenCalledExactlyOnceWith(8);
-      expect(page).not.toHaveBeenCalled();
-      expect(documentKey).not.toHaveBeenCalled();
     } finally {
-      document.removeEventListener('keydown', documentKey);
+      document.onkeydown = null;
     }
+    expect(event.defaultPrevented).toBe(true);
+    expect(documentKey).not.toHaveBeenCalled();
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith(8);
+    expect(page).not.toHaveBeenCalled();
   });
 
   it('dismisses from its Retry button too, and hands focus back to where it came from', () => {

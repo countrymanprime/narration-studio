@@ -788,9 +788,13 @@ if (import.meta.env.VITE_USE_MOCK_API === '1') {
     actionLabel,
     tone = 'error',
   ) => {
-    if (actionLabel === undefined) overlay.toast(text, { tone, action: retryAction(() => undefined) });
-    else if (actionLabel === null) overlay.toast(text, { tone });
-    else overlay.toast(text, { tone, action: { label: actionLabel, onAction: () => undefined } });
+    const action =
+      actionLabel === undefined ? retryAction(() => undefined) : actionLabel === null ? undefined : { label: actionLabel, onAction: () => undefined };
+    if (tone === 'info') return overlay.toast(text, { tone: 'info', action });
+    // The three error sites stay literal: `interactionFeedback/retry.ts` judges each (`src/main.tsx#1` to `#3`).
+    if (actionLabel === undefined) overlay.toast(text, { tone: 'error', action: retryAction(() => undefined) });
+    else if (actionLabel === null) overlay.toast(text, { tone: 'error' });
+    else overlay.toast(text, { tone: 'error', action });
   };
 }
 

@@ -196,12 +196,26 @@ for (const { width, height } of [
     await pastStartGuard(page);
     await page.keyboard.press('Space');
     await page.keyboard.press('b');
-    // One toast shows in the slot and the rest wait behind it with a count (#4063); each takes the slot in turn, so every one is looked at.
+    // The toasts float over the page (#4227): up to three show, as many as have a spot inside the page, and the rest wait with a count on the top one. All four are
+    // there: shown or counted, none lost (#4246).
     const more = page.locator('[data-toast-region] [data-toast-more]');
     await expect(more).toBeVisible();
-    await expect.poll(async () => Number((await more.textContent())?.replace('+', ''))).toBeGreaterThanOrEqual(2);
     await page.waitForTimeout(400);
-    expect(await page.locator('[data-toast-region] [data-tone]:not([hidden])').count()).toBe(1);
+    const shown = await page.locator('[data-toast-region] [data-tone]:not([hidden])').count();
+    expect(shown).toBeGreaterThanOrEqual(1);
+    expect(shown).toBeLessThanOrEqual(3);
+    expect(shown + Number((await more.textContent())?.replace('+', ''))).toBe(4);
+    // Errors stand above information: where the refusal shows, it is the top toast (where only one fits, Take saved with its Undo keeps the place it had, #4246).
+    const tones = await page.locator('[data-toast-region] [data-tone]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tone')));
+    if (tones.includes('error')) expect(tones[0]).toBe('error');
+    // Inside the window and below the top bar.
+    const outside = await page.evaluate(() => {
+      const top = document.getElementById('main-content')!.getBoundingClientRect().top;
+      return [...document.querySelectorAll('[data-toast-region] [data-tone]')]
+        .map((t) => t.getBoundingClientRect())
+        .filter((r) => r.top < top - 0.5 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth).length;
+    });
+    expect(outside).toBe(0);
     expect(await toastProblems(page)).toEqual([]);
     // Every button is the topmost element at its own centre: nothing covers it.
     const covered = await page.evaluate(() =>

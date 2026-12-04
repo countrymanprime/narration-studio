@@ -307,8 +307,12 @@ export const FourToastsAboveTheBoothBarsInTinyWindow: Story = {
   ...FourToastsAboveTheBoothBars,
   tags: ['tiny-window'],
   play: async () => {
-    // The first of four shows with its Retry and Dismiss; three wait behind it.
-    await everyButtonOnScreen(3, 6, 1);
+    // Four raised at once (#4246): the error first, then the newest information (Bookmark added, Dismiss alone; the check offer, Check and Dismiss), five buttons;
+    // the oldest, Take saved, waits behind them.
+    await everyButtonOnScreen(3, 5, 1);
+    const texts = [...document.body.querySelectorAll('[data-toast-region] [data-tone] [data-toast-text]')].map((el) => el.textContent);
+    await expect(texts.slice(1)).toEqual(['Bookmark added.', 'Check this recording against the script?']);
+    await expect(document.body.querySelector('[data-toast-region] [data-tone]')?.getAttribute('data-tone')).toBe('error');
   },
 };
 export const LongActionLabelInTinyWindow: Story = {

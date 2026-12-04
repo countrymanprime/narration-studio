@@ -70,7 +70,7 @@ for (const c of CASES) {
   });
 }
 
-// A message stands in a strip under the page and never covers the notice, in the windows where the notice is nearly all there is (walkthrough 4 item 12).
+// A message floats above the notice and never covers it, in the windows where the notice is nearly all there is (walkthrough 4 item 12).
 for (const c of [
   { width: 800, height: 600 },
   { width: 400, height: 700 },
@@ -93,9 +93,11 @@ for (const c of [
     await expect(toast).toBeVisible();
     const notice = (await page.locator('#brec-setup').boundingBox())!;
     const hit = (await toast.boundingBox())!;
-    // Above 520 px of height the toast stands in the slot under the page, below the notice; in a shorter window there is no slot and it rises above the notice as it did before (#4063).
-    if (c.height > 520) expect(hit.y, 'the toast begins where the notice ends').toBeGreaterThanOrEqual(notice.y + notice.height - 1);
-    else expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
+    // No slot is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them (`--toast-clear`), at every height.
+    expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
+    // Inside the page, below the top bar (#4246).
+    const mainTop = await page.evaluate(() => document.getElementById('main-content')!.getBoundingClientRect().top);
+    expect(hit.y, 'the toast is below the top of the page').toBeGreaterThanOrEqual(mainTop - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();
