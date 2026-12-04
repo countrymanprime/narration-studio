@@ -478,6 +478,22 @@ test('a held Enter on Keep recording keeps recording once; its repeats press not
   expect(await onBooth(page)).toBe(true);
 });
 
+test('a held Enter on a Stop and leave reached by Tab stops and leaves once, its repeats doing nothing', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(question(page).getByRole('button', { name: /^Stop and leave/ })).toBeFocused();
+  await enterHoldOver(question(page));
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Script' })).toBeVisible();
+  await expect.poll(() => dawRecording(page)).toBe(false);
+});
+
 test('a held Enter on the stop button stops the take once and stays in the Booth, its repeats doing nothing', async ({ page }) => {
   await recording(page);
   await page.keyboard.press('Escape');

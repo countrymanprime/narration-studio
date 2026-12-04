@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { KEY_GLYPHS, KeyCap, KeyChord, canonicalKey, glyphOf, keyName } from './KeyCap';
+import { KEY_GLYPHS, KeyAlternatives, KeyCap, KeyChord, canonicalKey, glyphOf, keyName } from './KeyCap';
 
 afterEach(cleanup);
 
@@ -75,5 +75,16 @@ describe('KeyCap', () => {
     const [small, medium] = caps(container);
     expect(small.className).toContain('h-[1.125rem]');
     expect(medium.className).toContain('h-[1.4375rem]');
+  });
+
+  it('KeyAlternatives draws each chord as one named image that never breaks inside itself, behind "or", at the size asked', () => {
+    const { container } = render(<KeyAlternatives chords={[['Space'], ['Num Enter']]} size="md" />);
+    const chords = Array.from(container.querySelectorAll('[role="img"][aria-label]')).filter((node) =>
+      node.parentElement?.className.includes('whitespace-nowrap'),
+    );
+    expect(chords.map((node) => node.getAttribute('aria-label'))).toEqual(['Space', 'Num Enter']);
+    expect(container.textContent).toContain('or');
+    expect(container.querySelector('kbd')?.className).toContain('h-[1.4375rem]');
+    expect(container.querySelector('[aria-hidden]')?.textContent ?? '').not.toBe('or');
   });
 });

@@ -337,4 +337,17 @@ describe('ConfirmDialog takeKey="act" (a question the Booth\'s take key answers)
     expect(screen.getByRole('alertdialog').hasAttribute('data-take-key')).toBe(false);
     expect(screen.queryByText('Esc')).toBeNull();
   });
+
+  it('wraps the decline button with its cap only when there is a cap: the button sits straight in the action row otherwise', () => {
+    render(ask({ takeKey: 'act', cancelKey: 'Esc' }));
+    const withCap = screen.getByRole('button', { name: 'Keep recording' }).parentElement!;
+    expect(withCap.querySelector('kbd')).not.toBeNull();
+    cleanup();
+    render(ask());
+    const without = screen.getByRole('button', { name: 'Keep recording' }).parentElement!;
+    expect(without.querySelector('kbd')).toBeNull();
+    expect(without.className).not.toContain('inline-flex');
+    expect(withCap.className).toContain('inline-flex');
+    expect(without.children.length).toBeGreaterThan(1);
+  });
 });
