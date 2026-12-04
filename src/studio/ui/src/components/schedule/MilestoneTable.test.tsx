@@ -38,10 +38,11 @@ describe('MilestoneTable statuses', () => {
     expect(kinds(container)).not.toContain('done');
   });
 
-  it('gives the Status column room for the longest cell text whole', () => {
-    // 12 px mono is 7.2 px a character; the cell adds 4 px of padding each side.
+  it('gives the Status column room for the longest cell text whole: its chip and the cell padding', () => {
+    // 12 px mono is about 7.4 px a character (measured 176 px for the 23-character text); the chip pads 4 px each side and the cell 10 px each side.
     const longest = 'est. 36,500 d after due';
-    expect(longest.length * 7.2 + 8).toBeLessThanOrEqual(STATUS_COLUMN_REM * 16);
+    const chip = longest.length * 7.4 + 2 * 4;
+    expect(chip + 2 * 10).toBeLessThanOrEqual(STATUS_COLUMN_REM * 16);
   });
 
   it('puts the First N tooltip, with its own N, on the measure under the name as well as in the Measures column', async () => {

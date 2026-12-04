@@ -164,8 +164,8 @@ const NARROW_TABLE = [
 const firstNNote = (stored: string | undefined): string | undefined =>
   measOf(stored) === 'chN' ? `Counts the opening credits first, then the first ${chaptersOf(stored)} numbered chapters with words` : undefined;
 
-/** The Status column's width in rem: the longest cell text an estimate can make ("est. 36,500 d after due": estimates stop at 36,500 days, in 12 px mono with its padding) fits whole, so the cell never clips it. */
-export const STATUS_COLUMN_REM = 11.5;
+/** The Status column's width in rem: the longest cell text an estimate can make ("est. 36,500 d after due": estimates stop at 36,500 days, in 12 px mono, 7.2 px a character, with the chip's 4 px each side, inside the cell's 10 px each side) fits whole, so the cell never clips it. */
+export const STATUS_COLUMN_REM = 12.5;
 const COLUMNS = ['auto', 'var(--ms-measures)', '9.5rem', `${STATUS_COLUMN_REM}rem`, '12rem'] as const;
 const MEASURES_WIDTH = '[--ms-measures:0px] lg:[--ms-measures:9rem]';
 // A folded column keeps its cells for a screen reader (the copy under the name is hidden from it) but draws nothing.
