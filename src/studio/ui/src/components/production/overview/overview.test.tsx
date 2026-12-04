@@ -15,7 +15,7 @@ import { KpiRow } from './KpiRow';
 import { ProgressChart } from './ProgressChart';
 import { StageBar } from './StageBar';
 import { WeekCard } from './WeekCard';
-import { COUNTS, FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_TODAY, nameOf, overviewFor } from './overviewFixtures';
+import { COUNTS, FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NO_TAKE_LOG, NOTHING_RECORDED, STORY_TODAY, nameOf, overviewFor } from './overviewFixtures';
 import { hm } from '../../schedule/dates';
 import { timesLabel } from '../../../timesLabel';
 import { RATIO, WPH } from '../../schedule/estimates';
@@ -112,13 +112,13 @@ describe('KpiRow', () => {
     row();
     expect(screen.getByRole('button', { name: /Open pickups/ }).textContent).toContain('about 12 min');
     cleanup();
-    view(<KpiRow {...overviewFor(MID_BOOK, undefined).kpi} onGo={vi.fn()} />);
+    view(<KpiRow {...overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).kpi} onGo={vi.fn()} />);
     // A count is measured; it carries no "not measured yet" caption (#2634).
     expect(screen.getByRole('button', { name: /Open pickups/ }).textContent).toBe('Open pickups3');
   });
 
   it('delivery check reads Not measured yet where the host has no chapter-level source', () => {
-    view(<KpiRow {...overviewFor(MID_BOOK, undefined).kpi} onGo={vi.fn()} />);
+    view(<KpiRow {...overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).kpi} onGo={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Delivery check/ }).textContent).toContain(NOT_MEASURED);
   });
 
@@ -266,7 +266,7 @@ describe('WeekCard', () => {
   });
 
   it('this-week-sourced-or-reason: with none', () => {
-    view(<WeekCard figures={overviewFor(MID_BOOK, undefined).week} />);
+    view(<WeekCard figures={overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).week} />);
     expect(screen.getAllByText(NOT_MEASURED)).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
