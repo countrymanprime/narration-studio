@@ -12,7 +12,7 @@ import type { NarrationApi } from '../../../types';
 import { apiWithTracks, dawClientFor } from './fixtures';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor } from './recordSetupModel';
-import { POLL_MS, START_GUARD_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
+import { POLL_MS, START_GUARD_MS, STOP_GUARD_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
 import { START_GUARD_SENTENCE, stoppedInDaw } from '../toastSentences';
 
 // The Booth records with the app's own recorder through the DAW port. These drive the control over a port whose answers the test
@@ -126,6 +126,82 @@ describe('Record with the built-in recorder', () => {
     expect(recordStop).not.toHaveBeenCalled();
     expect(result.current.recording).toBe(true);
     expect(notify).toHaveBeenCalledWith(START_GUARD_SENTENCE);
+  });
+
+  // #3633: Stop and Record are one button, so the second click of a double click on Stop lands on Record. A stopped take must never restart that way.
+  it('a press right after a Stop is not a Record: a double click on Stop stops once and starts nothing (#3633)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result, notify } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    expect(result.current.recording).toBe(false);
+    await act(() => result.current.toggle());
+    await act(() => result.current.toggle());
+    expect(recordStop).toHaveBeenCalledTimes(1);
+    expect(recordStart).toHaveBeenCalledTimes(1);
+    expect(result.current.recording).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    // The ignored press is not silent: the button looks resting for the window.
+    expect(result.current.resting).toBe(true);
+  });
+
+  it('Record works again once the stop guard has passed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
+    });
+    expect(result.current.resting).toBe(false);
+    await act(() => result.current.toggle());
+    expect(recordStart).toHaveBeenCalledTimes(2);
+    expect(result.current.recording).toBe(true);
+  });
+
+  it("a stop the app's own recorder refuses (no take was left) still guards the echo: that click is not a Record", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: false, changed: false, message: 'The DAW did not stop recording.', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    expect(result.current.recording).toBe(false);
+    await act(() => result.current.toggle());
+    expect(recordStop).toHaveBeenCalledTimes(1);
+    expect(recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a system clock set back after a stop does not hold Record off for as long as it was set back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStart = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStart, recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await act(() => result.current.toggle());
+    expect(recordStart).toHaveBeenCalledTimes(2);
   });
 
   it('a Stop after the start guard has passed stops the take', async () => {
@@ -262,5 +338,37 @@ describe('Record with the built-in recorder', () => {
     await act(() => result.current.toggle());
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 3 + 100));
     expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^Can't tell whether the built-in recorder is still recording/));
+  });
+});
+
+describe('a press handled late (#3633)', () => {
+  it('the second click of a double click on Stop is the echo even when a busy page handles it after the guard', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
+    const { result } = hook(BUILTIN, createMockApi(), { recordStop });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    // The click was made right after the stop, but is handled STOP_GUARD_MS + 500 later.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 500);
+    });
+    const asked = (age: number): boolean => {
+      let answer = false;
+      const listen = () => {
+        answer = result.current.echoesStop();
+      };
+      document.addEventListener('click', listen, { once: true });
+      const click = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(click, 'timeStamp', { value: performance.now() - age });
+      document.body.dispatchEvent(click);
+      return answer;
+    };
+    expect(asked(STOP_GUARD_MS + 450)).toBe(true);
+    // A press really made after the guard is not an echo.
+    expect(asked(0)).toBe(false);
   });
 });

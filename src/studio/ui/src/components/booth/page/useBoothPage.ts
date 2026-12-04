@@ -521,6 +521,9 @@ export function useBoothPage(options: BoothPageOptions) {
 
   /** One press of Record: listening and the DAW together (or listening first for the app's own recorder). True when the take is running. */
   const beginOnce = async (punch: number | undefined, current: () => boolean): Promise<boolean> => {
+    // The echo of a Stop (the second click of a double click on it) is refused before anything else runs: the waits below (the model check, the listening
+    // session's stop) can outlast the guard's window, and a take must never restart by a double click (#3633).
+    if (control.echoesStop()) return false;
     stoppedWhileStarting.current = false;
     // A new press says its own outcome: an earlier press's refusal (and its Retry) goes.
     overlay.dismissTopic(PRESS_TOPIC);
@@ -795,6 +798,7 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       pause,
       resume: resumeTake,
+      echoesStop: control.echoesStop,
       beginTake: async (punch) => {
         // One start at a time: a second press while this one runs (a double tap, a pedal's bounce) starts nothing more.
         if (starting.current) return;
@@ -1303,6 +1307,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldReadStarting = useRef(false);
   // The same fact as a state, so the Main button choice locks from the press, not only once the listening is up.
   const [coldStarting, setColdStarting] = useState(false);
+  const { noteStop } = control;
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
     if (now.recording) return notify(coldWhyRef.current);
@@ -1311,6 +1316,8 @@ export function useBoothPage(options: BoothPageOptions) {
       // The cold read's own stop: its claim ends with it.
       endColdClaim();
       now.session.stop();
+      // The second click of a double click on Stop lands on the Cold read this button turns into (#3633).
+      noteStop();
       return;
     }
     if (coldReadStarting.current) return;
@@ -1361,7 +1368,7 @@ export function useBoothPage(options: BoothPageOptions) {
       coldReadStarting.current = false;
       setColdStarting(false);
     }
-  }, [endColdClaim, notify, overlay, realWord]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   useEffect(
     () => () => {
@@ -1402,9 +1409,12 @@ export function useBoothPage(options: BoothPageOptions) {
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(async () => {
     const now = latest.current;
-    if (now.coldMode && !now.recording) await toggleColdRead();
-    else await toggleTake();
-  }, [toggleColdRead, toggleTake]);
+    // The second click of a double click on Stop lands on the Cold read this button turns into, as it would on Record (#3633).
+    if (now.coldMode && !now.recording) {
+      if (control.echoesStop()) return;
+      await toggleColdRead();
+    } else await toggleTake();
+  }, [toggleColdRead, toggleTake, control]);
   // A voice key with no track behind it stops the take before it asks who is in it (#2839): the narrator's own Stop, so the take is kept as
   // a Stop press keeps it. Answers whether no take runs afterwards.
   const stopTake = useCallback(async (): Promise<boolean> => {
