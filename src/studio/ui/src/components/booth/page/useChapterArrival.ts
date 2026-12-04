@@ -6,7 +6,7 @@ export const CHAPTER_ARRIVAL_MS = 4000;
 const READY_POLL_MS = 30;
 
 /** What one waiting press is told: `go` (the chapter is there and ready: act in it), `late` (not yet: say so, start nothing), `cancelled` (the pick is gone: start nothing). */
-export type ArrivalOutcome = 'go' | 'late' | 'cancelled';
+type ArrivalOutcome = 'go' | 'late' | 'cancelled';
 
 /** What the page keeps while a chapter it asked for is on its way. */
 export type ChapterArrival = {
