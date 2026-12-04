@@ -12,6 +12,7 @@ export function RecordControl({
   control,
   cold,
   describedBy = 'brec-why',
+  keyShortcuts,
 }: {
   control: Pick<RecordControlState, 'recording' | 'disabled' | 'reason'> & {
     /** Just stopped: Record looks resting for a moment, since a press of it is ignored (the second click of a double click, #3633). */
@@ -23,6 +24,8 @@ export function RecordControl({
   /** The side menu picked Cold read: the button reads it and starts one (`on` while it listens: Stop); Record's own reasons do not apply. */
   cold?: { mode: boolean; on: boolean };
   describedBy?: string;
+  /** The take keys, for `aria-keyshortcuts` (`ariaKeyShortcuts` over the narrator's keymap): a screen reader announces them with the button. */
+  keyShortcuts?: string;
 }) {
   const { recording, toggle } = control;
   const coldMode = Boolean(cold?.mode) && !recording;
@@ -42,6 +45,7 @@ export function RecordControl({
       pending={pending}
       {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
+      aria-keyshortcuts={keyShortcuts}
       onClick={() => void toggle()}
       // A held Enter repeats its keydown and the button turns each into a click: Record and Stop act once however long the key is held (#3633).
       onKeyDown={ignoreKeyRepeat}

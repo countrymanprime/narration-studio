@@ -9,9 +9,9 @@ const caps = (container: HTMLElement) => [...container.querySelectorAll('kbd')];
 
 describe('KeyCap', () => {
   it('arrows-enter-esc-tab-backspace-are-glyphs-with-names', () => {
-    const { container } = render(<KeyChord keys={['↑', '↓', '←', '→', 'Enter', 'Esc', 'Tab', 'Backspace']} />);
+    const { container } = render(<KeyChord keys={['↑', '↓', '←', '→', 'Enter', 'Tab', 'Backspace']} />);
     const all = caps(container);
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(7);
     for (const cap of all) {
       expect(cap.querySelector('svg')).not.toBeNull();
       const name = cap.querySelector('.sr-only')?.textContent;
@@ -24,10 +24,16 @@ describe('KeyCap', () => {
       'Left arrow',
       'Right arrow',
       'Enter',
-      'Esc',
       'Tab',
       'Backspace',
     ]);
+  });
+
+  it('esc-is-a-text-cap: Esc reads "Esc" in every strip and question, not an x', () => {
+    const { container } = render(<KeyChord keys={['Esc']} />);
+    const [cap] = caps(container);
+    expect(cap.textContent).toBe('Esc');
+    expect(cap.querySelector('svg')).toBeNull();
   });
 
   it('space-and-right-click-are-drawn', () => {

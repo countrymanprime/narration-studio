@@ -73,7 +73,8 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: 'Stops the take, stays in the Booth',
+      action: 'Stops the take and stays, unless a button is focused',
+      spoken: 'Space or Enter stop the take and stay in the Booth, unless a button is focused.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();

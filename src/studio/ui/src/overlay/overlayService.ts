@@ -19,7 +19,7 @@ type ConfirmSpec = {
   /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the confirm button, and the question is not one that keeps Enter (`Dialog`'s `takeKey`). */
   stopsTake?: boolean;
   /** The keys of the take key and what it does, drawn as a key hint in the question (the shortcut sheet does not open over a question): `stopsTake` questions only. */
-  keyHint?: { keys: string[]; also: string[][]; action: string };
+  keyHint?: { keys: string[]; also: string[][]; action: string; spoken: string };
   /** The confirm button ignores a press for this long after the question appears: for a question that replaces another under the same pixels. */
   armAfterMs?: number;
   /** Where focus goes on close when the element that had it is gone (a chapter picker's menu item closes as it runs); absent, the page's <main>. */

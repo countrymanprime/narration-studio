@@ -1530,11 +1530,11 @@ function AppRoutes() {
   // Drawn on every screen the app can be on, the picker and the no-project Settings included: "Show keyboard shortcuts" is a jump-menu row there too.
   const shortcutSheet = shortcutsOpen && (
     <ShortcutSheet
-      onPage={pageOfPath(location.pathname).slice(1)}
+      onPage={pageOfPath(location.pathname)}
       onClose={() => setShortcutsOpen(false)}
       onShowAll={() => {
         setShortcutsOpen(false);
-        guardedNavigate('/settings');
+        guardedNavigate('/settings#category-appearance');
       }}
     />
   );

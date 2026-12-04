@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Kbd } from './Kbd';
@@ -31,8 +31,6 @@ type ConfirmDialogProps = {
   pending?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
-  // Focus opens on the confirm button: for a question the Booth's take keys answer by stopping the take (`takeKey`).
-  focusConfirm?: boolean;
   // See `Dialog`'s `takeKey`.
   takeKey?: 'close' | 'act';
   // The key that declines, drawn as a cap beside the decline button (the Booth's "Keep recording": `Esc`), for a question whose focused button is not the one its answer key presses.
@@ -64,7 +62,6 @@ export function ConfirmDialog({
   escapeCancels = true,
   pending = false,
   focusCancel = false,
-  focusConfirm = false,
   takeKey,
   cancelKey,
   stayOnBody = false,
@@ -72,9 +69,11 @@ export function ConfirmDialog({
   returnFocus,
   children,
 }: ConfirmDialogProps) {
-  // A question the take key answers (`takeKey="act"`): its confirm button keeps `data-take-button` until focus leaves it, so a button the narrator tabbed to does what it says, and the decline button shows `cancelKey`.
-  const answeredByTakeKey = takeKey === 'act';
-  const [atDefault, setAtDefault] = useState(true);
+  const declineButton = (
+    <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+      {cancelLabel}
+    </Button>
+  );
   return (
     <Dialog
       title={title}
@@ -89,12 +88,14 @@ export function ConfirmDialog({
       description={body}
       actions={
         <>
-          <span className="inline-flex items-center gap-2">
-            <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
-              {cancelLabel}
-            </Button>
-            {cancelKey && <Kbd keys={[cancelKey]} />}
-          </span>
+          {cancelKey ? (
+            <span className="inline-flex items-center gap-2">
+              {declineButton}
+              <Kbd keys={[cancelKey]} />
+            </span>
+          ) : (
+            declineButton
+          )}
           <div className="flex gap-2 [@media(max-height:400px)]:gap-1">
             {danger && (
               <Button variant="danger-solid" disabled={pending} onClick={danger}>
@@ -107,14 +108,7 @@ export function ConfirmDialog({
               </Button>
             )}
             {/* A confirm that destroys data is the filled red, heavier than Cancel's outline (alignment audit R4SB-4, R3SB1-14). */}
-            <Button
-              variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'}
-              pending={pending}
-              onClick={confirm}
-              autoFocus={focusConfirm}
-              data-take-button={(answeredByTakeKey && atDefault) || undefined}
-              onBlur={() => setAtDefault(false)}
-            >
+            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm}>
               {confirmLabel}
             </Button>
           </div>

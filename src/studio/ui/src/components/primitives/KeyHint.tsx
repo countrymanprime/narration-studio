@@ -1,5 +1,5 @@
 import { Kbd, type KbdSize } from './Kbd';
-import { KeyChord, glyphOf, keyName } from './KeyCap';
+import { KeyAlternatives, KeyChord, glyphOf, keyName } from './KeyCap';
 
 // A key cap with its action spelled out beside it (mock 03's command bar): the cap, 10 px, then the action in Plex Sans,
 // muted. A chord of text keys is the `Kbd` of docs/design/design-system.md; a chord with a glyph key (arrows, Enter, Esc, Tab, Backspace, Space,
@@ -25,7 +25,7 @@ export function KeyHint({
 }) {
   const hasGlyph = keys.some((key) => glyphOf(key));
   return (
-    <span className={`inline-flex items-center gap-[0.625rem] ${className}`}>
+    <span className={`inline-flex flex-wrap items-center gap-x-[0.625rem] gap-y-1 ${className}`}>
       {hasGlyph ? (
         <span role="img" aria-label={spokenLabel ?? keys.map(keyName).join(' + ')}>
           <KeyChord keys={keys} size={size} />
@@ -33,12 +33,7 @@ export function KeyHint({
       ) : (
         <Kbd keys={keys} label={spokenLabel} size={size} />
       )}
-      {also?.map((other) => (
-        <span key={other.join('+')} className="inline-flex items-center gap-[0.625rem] text-[0.8125rem] text-[var(--text-muted)]">
-          <span aria-hidden="true">or</span>
-          <KeyChord keys={other} size={size} />
-        </span>
-      ))}
+      {also && also.length > 0 && <KeyAlternatives chords={also} leadingOr size={size} />}
       <span className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)]">{action}</span>
     </span>
   );

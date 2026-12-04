@@ -106,6 +106,15 @@ describe('useBoothLeaveGuard', () => {
       act(() => t.dialog()!.answer(false));
     });
 
+    it("every ask of the running take names the take keys: the first question and the shell guard's", () => {
+      const t = setup({ takeKeys: [['Space'], ['Enter']] });
+      act(() => void t.hook.result.current.leave('/script', t.go));
+      expect(t.dialog()?.spec).toMatchObject({ title: 'Stop recording?', keyHint: { keys: ['Space'], also: [['Enter']] } });
+      act(() => t.dialog()!.answer(false));
+      const decision = t.store.checkLeave('/script');
+      expect(decision).toMatchObject({ ask: { keyHint: { keys: ['Space'], also: [['Enter']] } } });
+    });
+
     it("the refused-stop question has no stopsTake and keeps safeDefault: Leave anyway is never the take key's answer", async () => {
       const t = setup({}, refusal);
       act(() => void t.hook.result.current.leave('/script', t.go));

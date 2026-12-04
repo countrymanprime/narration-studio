@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ariaKeyShortcuts } from '../../../input/hints';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -1018,6 +1019,7 @@ function BoothSession({
               <RecordControl
                 control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
                 cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
+                keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
               />
             }
             seconds={page.seconds}

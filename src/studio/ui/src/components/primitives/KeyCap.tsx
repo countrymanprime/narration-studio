@@ -1,16 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-  faArrowDown,
-  faArrowLeft,
-  faArrowRight,
-  faArrowRightToBracket,
-  faArrowTurnDown,
-  faArrowUp,
-  faDeleteLeft,
-  faXmark,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown, faArrowLeft, faArrowRight, faArrowRightToBracket, faArrowTurnDown, faArrowUp, faDeleteLeft } from '@fortawesome/free-solid-svg-icons';
 import { Kbd, KBD_SIZE_CLASSES, type KbdSize } from './Kbd';
 
 // The one mapping from a key name to its picture (rule 3). A key with a good glyph is drawn: Font Awesome Free
@@ -66,7 +57,6 @@ export const KEY_GLYPHS: Record<string, Glyph> = {
   ArrowLeft: { name: 'Left arrow', icon: faArrowLeft },
   ArrowRight: { name: 'Right arrow', icon: faArrowRight },
   Enter: { name: 'Enter', icon: faArrowTurnDown, rotation: 90 },
-  Escape: { name: 'Esc', icon: faXmark },
   Tab: { name: 'Tab', icon: faArrowRightToBracket },
   Backspace: { name: 'Backspace', icon: faDeleteLeft },
   Space: { name: 'Space', draw: () => SPACE_BAR, wide: true },
@@ -109,6 +99,29 @@ export function KeyCap({ k, size = 'sm' }: { k: string; size?: KbdSize }) {
       {glyph.icon ? <FontAwesomeIcon icon={glyph.icon} rotation={glyph.rotation} fixedWidth aria-hidden="true" /> : glyph.draw?.()}
       <span className="sr-only">{glyph.name}</span>
     </kbd>
+  );
+}
+
+/**
+ * Ways to the same action, side by side behind "or" (the shortcut sheet's gestures for a command, the Booth's take keys): each chord is one image named by its keys, and a chord never
+ * breaks inside itself, so a line that is too narrow wraps between chords. `leadingOr` puts "or" before the first too, for a list that follows a cap drawn beside it (`KeyHint`).
+ */
+export function KeyAlternatives({ chords, leadingOr = false, size = 'sm' }: { chords: string[][]; leadingOr?: boolean; size?: KbdSize }) {
+  return (
+    <>
+      {chords.map((keys, index) => (
+        <span key={`${index}-${keys.join('+')}`} className="inline-flex items-center gap-1 whitespace-nowrap">
+          {(index > 0 || leadingOr) && (
+            <span className="mx-0.5" aria-hidden="true">
+              or
+            </span>
+          )}
+          <span role="img" aria-label={keys.join(' + ')}>
+            <KeyChord keys={keys} size={size} />
+          </span>
+        </span>
+      ))}
+    </>
   );
 }
 

@@ -118,13 +118,23 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
       cancelLabel: 'Keep recording',
       safeDefault: true,
       stopsTake: true,
-      keyHint: { keys: ['Space'], also: [['Enter']], action: 'Stops the take, stays in the Booth' },
+      keyHint: {
+        keys: ['Space'],
+        also: [['Enter']],
+        action: 'Stops the take and stays, unless a button is focused',
+        spoken: 'Space or Enter stop the take and stay in the Booth, unless a button is focused.',
+      },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
     expect(dialog.getAttribute('data-take-key')).toBe('act');
-    expect(within(dialog).getByText('Stops the take, stays in the Booth')).toBeTruthy();
+    expect(within(dialog).getByText('Stops the take and stays, unless a button is focused')).toBeTruthy();
     expect(within(dialog).getByText('Esc')).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Stop and leave' })));
+    // Read as words in the question's description, with the drawn caps hidden from a screen reader.
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toContain('Space or Enter stop the take');
+    // No button is focused: the take key is the answer here, and a button the narrator tabs to does what it says.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }));
     await expect(stopping).resolves.toBe(false);
 
@@ -137,6 +147,7 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
     });
     const refused = await screen.findByRole('alertdialog', { name: 'Could not stop the take' });
     expect(refused.hasAttribute('data-take-key')).toBe(false);
+    expect(within(refused).queryByText('Esc')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(within(refused).getByRole('button', { name: 'Keep recording' })));
     await userEvent.click(within(refused).getByRole('button', { name: 'Keep recording' }));
     await expect(refusal).resolves.toBe(false);
@@ -152,17 +163,22 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
       confirmLabel: 'Stop and leave',
       cancelLabel: 'Keep recording',
       stopsTake: true,
-      keyHint: { keys: ['F8'], also: [], action: 'Stops the take, stays in the Booth' },
+      keyHint: {
+        keys: ['F8'],
+        also: [],
+        action: 'Stops the take and stays, unless a button is focused',
+        spoken: 'F8 stops the take and stays in the Booth, unless a button is focused.',
+      },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
-    expect(within(dialog).getByRole('img', { name: 'F8' })).toBeTruthy();
-    expect(within(dialog).queryByRole('img', { name: /Space|Enter/ })).toBeNull();
+    expect(within(dialog).getByRole('img', { name: 'F8', hidden: true })).toBeTruthy();
+    expect(within(dialog).queryByRole('img', { name: /Space|Enter/, hidden: true })).toBeNull();
   });
 
   it("writes no key name in a title or aria-keyshortcuts of the question's files", () => {
     for (const file of ['../components/primitives/ConfirmDialog.tsx', './OverlayHost.tsx']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-      expect(source, file).not.toMatch(/(title|aria-keyshortcuts)=\{?['"`][^'"`]*\b(Enter|Space|Escape|Esc|F\d{1,2})\b/);
+      expect(source, file).not.toMatch(/(title|aria-keyshortcuts)=\{?[^}\n]*['"`][^'"`\n]*\b(Enter|Space|Escape|Esc|F\d{1,2})\b/);
     }
   });
 });

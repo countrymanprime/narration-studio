@@ -27,12 +27,20 @@ function Layer({ entry }: { entry: DialogEntry }) {
     return (
       <ConfirmDialog
         title={title}
-        body={body}
+        body={
+          keyHint ? (
+            <>
+              {body}
+              <span className="sr-only"> {keyHint.spoken}</span>
+            </>
+          ) : (
+            body
+          )
+        }
         confirmLabel={confirmLabel}
         confirmVariant={confirmVariant}
         cancelLabel={cancelLabel}
         focusCancel={safeDefault && !stopsTake}
-        focusConfirm={stopsTake}
         takeKey={stopsTake ? 'act' : undefined}
         cancelKey={stopsTake ? 'Esc' : undefined}
         stayOnBody={safeDefault}
@@ -43,7 +51,11 @@ function Layer({ entry }: { entry: DialogEntry }) {
         }}
         cancel={() => entry.answer(false)}
       >
-        {keyHint ? <KeyHint keys={keyHint.keys} also={keyHint.also} action={keyHint.action} /> : null}
+        {keyHint ? (
+          <div aria-hidden="true">
+            <KeyHint keys={keyHint.keys} also={keyHint.also} action={keyHint.action} />
+          </div>
+        ) : null}
       </ConfirmDialog>
     );
   }

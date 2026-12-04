@@ -81,7 +81,7 @@ describe('KeyboardPanel', () => {
     renderPanel();
     expect(await screen.findByText('Global · anywhere, except while a dialog is open')).toBeTruthy();
     expect(screen.getByText('Page · the page that has the command, not the Booth or a dialog')).toBeTruthy();
-    expect(screen.getByText('Booth · the Booth and its companion panel')).toBeTruthy();
+    expect(screen.getByText(/^Booth · the Booth and its companion panel; the take keys also win over/)).toBeTruthy();
     expect(screen.getByText('Back')).toBeTruthy();
     expect(screen.getByText('Record or stop')).toBeTruthy();
   });
@@ -135,8 +135,11 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'Space' });
     const text = group.getByRole('status').textContent ?? '';
     expect(text).toMatch(/^Space already runs "Record or stop"\./);
+    // Add would save a second Space: it is off, with its reason, and nothing changes.
+    expect(group.getByRole('button', { name: 'Add as another key' }).getAttribute('aria-disabled')).toBe('true');
     expect(text).not.toMatch(/No other command uses it/);
     expect(text).toMatch(/Also used by .*\(Page\)/);
+    expect(text).not.toMatch(/Also used by[^.]*"Record or stop"/);
   });
 
   it('captures a key, announces it in the live region, and saves it on Replace', async () => {
@@ -146,7 +149,9 @@ describe('KeyboardPanel', () => {
 
     keydown({ code: 'KeyJ' });
     // J is also Editing's "Next note" key, a row of another scope: named, not a clash.
-    expect(group.getByRole('status').textContent).toMatch(/^J captured\. No other command uses it where reading happens\. Also used by "Next note" \(Page\)/);
+    expect(group.getByRole('status').textContent).toBe(
+      'J captured. No other command uses it where reading happens. Also used by "Next note" (Page), which does not run at the same time.',
+    );
     expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
     expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
 
@@ -169,9 +174,10 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'ArrowRight' });
 
     expect(group.getByRole('status').textContent).toBe('→ already runs "Next word".');
+    expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
     expect(group.getByRole('alert').textContent).toBe(
-      'Replace takes it from "Next word" and "Next prep state of the chapter in view" and "Next chapter on Proof", which are then left with no key.',
+      'Replace takes it from "Next word", "Next prep state of the chapter in view" and "Next chapter on Proof", which are then left with no key.',
     );
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();

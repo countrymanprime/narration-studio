@@ -1,6 +1,6 @@
 import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
-import { KeyChord } from '../primitives/KeyCap';
+import { KeyAlternatives, KeyChord } from '../primitives/KeyCap';
 import type { CommandDescriptor } from '../../input/commands.catalog';
 import { gestureKeys, nonKeyHints, type FooterSurface } from '../../input/hints';
 import { CommandScope } from '../../input/router';
@@ -12,6 +12,8 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 // `SCOPE_PRIORITY` (router.tsx), which orders scopes by specificity for gesture lookup, not for reading.
 const SCOPE_ORDER: readonly Scope[] = ['global', 'page', 'booth', 'dialog'];
 // In the Booth its own rows lead (Record or stop is what the narrator opened the sheet for).
+// The pages whose commands carry their own group in the catalogue, by that group's label, and the path of the page that runs them (`pageOfPath`).
+export const PAGE_OF_GROUP: Readonly<Record<string, string>> = { Editing: '/editing', Proof: '/proof' };
 const BOOTH_FIRST: readonly Scope[] = ['booth', 'global', 'page', 'dialog'];
 const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', booth: 'Booth', dialog: 'Dialog' };
 
@@ -46,22 +48,21 @@ export function ShortcutSheet({
   onClose: () => void;
   onShowAll: () => void;
   catalog?: readonly CommandDescriptor[];
-  /** The page the sheet was opened on (`booth`, `editing`, `proof`). Another page's rows (Editing's Space and Enter) do not show, and the Booth's own rows lead on the Booth. Absent: every row. */
+  /** The page the sheet was opened on, as `pageOfPath` gives it (`/booth`, `/editing`). Another page's rows (Editing's Space and Enter) do not show, and the Booth's own rows lead on the Booth. Absent: every row. */
   onPage?: string;
 }) {
   const keymap = useUserKeymap(undefined, catalog);
   const all = commandsFor('help', catalog);
-  // A page-scope row belongs to the page its group names: only that page can run it, so the sheet shows it there alone.
-  const pageGroups = new Set(all.filter((command) => command.scope === 'page' && command.group).map((command) => command.group!.toLowerCase()));
+  // A page-scope row of a page's own group belongs to that page's path: only that page can run it, so the sheet shows it there alone. A row in any other group (Bookmarks, Go to) runs on
+  // more than one page and always shows.
   const shown =
     onPage === undefined
       ? all
       : all.filter(
-          (command) =>
-            !(command.scope === 'page' && command.group && pageGroups.has(command.group.toLowerCase()) && command.group.toLowerCase() !== onPage.toLowerCase()),
+          (command) => !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage),
         );
   const groups = groupByScope(shown);
-  const order = onPage?.toLowerCase() === 'booth' ? BOOTH_FIRST : SCOPE_ORDER;
+  const order = onPage === '/booth' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();
 
   return (
@@ -75,9 +76,7 @@ export function ShortcutSheet({
         actions={
           // Focus opens on the sheet's one action, not on the scrolling list, whose inset focus ring framed the list as if it were selected
           // (alignment audit XGL-2). The list is still a tab stop, and scrolls with the keys there.
-          <Button autoFocus onClick={onShowAll}>
-            Show all shortcuts
-          </Button>
+          <Button onClick={onShowAll}>Show all shortcuts</Button>
         }
       >
         <div className="flex flex-col gap-4">
@@ -91,21 +90,7 @@ export function ShortcutSheet({
                     <li key={command.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                       <span>{command.label}</span>
                       <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs text-[var(--text-muted)]">
-                        {(keymap[command.id] ?? []).map((gesture, index) => {
-                          const keys = gestureKeys(gesture);
-                          return (
-                            <span key={index} className="inline-flex items-center gap-1">
-                              {index > 0 && (
-                                <span className="mx-0.5" aria-hidden="true">
-                                  or
-                                </span>
-                              )}
-                              <span role="img" aria-label={keys.join(' + ')}>
-                                <KeyChord keys={keys} />
-                              </span>
-                            </span>
-                          );
-                        })}
+                        <KeyAlternatives chords={(keymap[command.id] ?? []).map(gestureKeys)} />
                       </span>
                       {(extras.get(command.id) ?? []).map((extra) => (
                         <span key={extra.label} className="flex basis-full items-center justify-end gap-2 text-xs text-[var(--text-muted)]">

@@ -1,3 +1,5 @@
+import { keyName } from '../../primitives/KeyCap';
+import { pluralWord, sayList } from '../../../plural';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
@@ -83,7 +85,20 @@ export function stopRecordingSpec(
     // The take key stops the take while this is open (`takeKeys.ts`); focus opens on Stop, and Keep recording is one Escape away.
     stopsTake: true,
     // The take key's line: the question has no shortcut sheet (Shift+/ does nothing over it), so the keys that stop the take are named here.
-    ...(takeKeys.length > 0 ? { keyHint: { keys: takeKeys[0], also: takeKeys.slice(1), action: 'Stops the take, stays in the Booth' } } : {}),
+    ...(takeKeys.length > 0
+      ? {
+          keyHint: {
+            keys: takeKeys[0],
+            also: takeKeys.slice(1),
+            action: 'Stops the take and stays, unless a button is focused',
+            // What a screen reader reads, in the question's description: the same words with every key named the same way.
+            spoken: `${sayList(
+              takeKeys.map((chord) => chord.map(keyName).join(' + ')),
+              'or',
+            )} ${pluralWord(takeKeys.length, 'stops', 'stop')} the take and stay in the Booth, unless a button is focused.`,
+          },
+        }
+      : {}),
     ignoreEnterAfterMs: IGNORE_ENTER_MS,
     returnFocus,
   };

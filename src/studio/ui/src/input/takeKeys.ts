@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
+import { STOP_GUARD_MS } from '../components/booth/record/useRecordControl';
 import { closableLayerOpen, questionLayerOpen, takesTypedText } from './targets';
 
 /**
@@ -13,20 +14,31 @@ import { closableLayerOpen, questionLayerOpen, takesTypedText } from './targets'
  * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. Enter, the numpad's Enter and a key that types
  *   nothing (F8, PageDown: a footswitch's key) are the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
  * A toast's button is no exception: the take key does not press it, so a take key right after a press on one is a take key like any other.
- * There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
+ * There is one more, inside "Stop recording?" only: a button the narrator moved to there does what it says (`focusedAnswerButton`). There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
  */
 
 const CLOSING = '[data-ending-style]';
 
+/** The keys that press a focused button (the numpad's Enter too). Any other take key (a rebound F8 or letter, a dead key, a MIDI pedal) is never a button press. */
+const BUTTON_KEYS = ['Enter', 'NumpadEnter', 'Space'];
+
+/** The code of the gesture the router last claimed; read, and cleared, by the `run` that follows it at once. Empty when `run` came without a claim (a click in a test, a command from the menu). */
+let claimedCode = '';
+
+/** After a take key chose Keep recording, no take key acts for this long (the same second as a stop's, #3633): a bounce or a double press must not stop the take it just kept. */
+const KEEP_HOLD_MS = STOP_GUARD_MS;
+let keptAt = -Infinity;
+
 /**
- * The one exception inside "Stop recording?" (owner's decision, #4175): a take key (Enter, Space, a rebound key or a pedal) with focus on a button of that question the narrator moved to does what
- * that button says, so a focused Keep recording keeps recording and a focused Stop and leave stops and leaves. The stop button focus opened on (`data-take-button`, until focus leaves it), the body
- * and any other place in the question are the take's: it stops the take and the question closes. Returns the button to press, or null.
+ * The one exception inside "Stop recording?" (owner's decision, #4175): Enter, the numpad's Enter or Space with focus on a button of that question the narrator moved to does what that button
+ * says, so a focused Keep recording keeps recording and a focused Stop and leave stops and leaves. Focus opens on the question itself (no button), so the body and any place that is not a button
+ * are the take's: it stops the take and the question closes. Any other take key (a rebound key, a dead key, a pedal) always stops the take, with a button focused too. Returns the button to press, or null.
  */
-function focusedAnswerButton(): HTMLButtonElement | null {
+function focusedAnswerButton(code: string): HTMLButtonElement | null {
+  if (code !== '' && !BUTTON_KEYS.includes(code)) return null;
   const focused = document.activeElement;
   const button = focused instanceof Element ? focused.closest('button') : null;
-  if (!button || !button.closest('[data-take-key="act"]') || button.hasAttribute('data-take-button')) return null;
+  if (!button || !button.closest('[data-take-key="act"]')) return null;
   return button;
 }
 
@@ -37,6 +49,7 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   const typed = event.types === true && event.code !== 'Enter' && event.code !== 'NumpadEnter';
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;
+  claimedCode = event.code;
   return 'take';
 }
 
@@ -75,14 +88,27 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
 export function useTakeKey(act: () => unknown, closing: () => void | (() => void) = () => {}): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
-  useEffect(() => () => cancelRetry.current(), []);
+  useEffect(
+    () => () => {
+      cancelRetry.current();
+      // The hold after Keep recording belongs to the Booth that kept the take.
+      keptAt = -Infinity;
+    },
+    [],
+  );
   const run = useCallback(() => {
     // A question keeps the take keys, also for a gesture the router lets through a popup without the claim (Ctrl+Alt+Space is not held back by an open layer) and for a pedal that is not the keyboard.
     if (questionLayerOpen()) return;
-    const answer = focusedAnswerButton();
+    const code = claimedCode;
+    claimedCode = '';
+    if (Date.now() - keptAt < KEEP_HOLD_MS) return;
+    const answer = focusedAnswerButton(code);
     if (answer) {
       // The press inside the question's first moments answers nothing (the hold), as it did before.
-      if (!answer.closest('[data-enter-held]')) answer.click();
+      if (!answer.closest('[data-enter-held]')) {
+        if (answer.hasAttribute('data-stay-button')) keptAt = Date.now();
+        answer.click();
+      }
       return;
     }
     cancelRetry.current();

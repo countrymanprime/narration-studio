@@ -493,7 +493,6 @@ test('a start the host never answers: Stop and leave ends in the refusal questio
 test('Enter with Stop recording? open stops the take and closes the question without leaving the Booth', async ({ page }) => {
   await recording(page);
   await page.keyboard.press('Escape');
-  await question(page).getByRole('button', { name: /^Stop/ }).focus();
   await enterHoldOver(question(page));
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useToastClearance } from '../../hooks/useToastClearance';
-import { KeyChord } from './KeyCap';
+import { KeyAlternatives, KeyChord } from './KeyCap';
 
 // The app shell's page footer (#2251 item 35): full width along the bottom of the main column, like the header, outside the page's
 // scrolling content and its cards. The shell provides the element; a `KeyHints` under it is drawn there, and one with no shell around it
@@ -20,6 +20,8 @@ export interface KeyHintItem {
   off?: boolean;
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
+  /** The hint stays on the strip's first row when it wraps (the Booth's Exit), drawn first. */
+  pin?: boolean;
 }
 
 // The standard footer of key reminders (rule 3): a row of small hints along the bottom of the page, in the shell's page
@@ -51,15 +53,10 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
           id={hint.id}
           data-off={hint.off ? '' : undefined}
           title={hint.off ? hint.offReason : undefined}
-          className="inline-flex items-center gap-1 whitespace-nowrap"
+          className={`inline-flex items-center gap-1 whitespace-nowrap ${hint.pin ? 'order-first' : ''}`}
         >
           <KeyChord keys={hint.keys} />
-          {hint.also?.map((keys) => (
-            <span key={keys.join('+')} className="inline-flex items-center gap-1">
-              <span aria-hidden="true">or</span>
-              <KeyChord keys={keys} />
-            </span>
-          ))}
+          {hint.also && hint.also.length > 0 && <KeyAlternatives chords={hint.also} leadingOr />}
           {/* Only the words are struck, so the caps stay readable ("Num -" would otherwise lose its glyph under the line); a plain hint keeps its label as bare text, as before. */}
           {hint.off ? <span className="line-through decoration-1">{hint.label}</span> : hint.label}
           {hint.off && hint.offReason ? <span className="sr-only"> ({hint.offReason})</span> : null}

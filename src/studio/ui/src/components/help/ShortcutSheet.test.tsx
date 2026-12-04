@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ShortcutSheet } from './ShortcutSheet';
+import { PAGE_OF_GROUP, ShortcutSheet } from './ShortcutSheet';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { COMMAND_CATALOG, type CommandDescriptor } from '../../input/commands.catalog';
@@ -48,10 +48,13 @@ describe('ShortcutSheet', () => {
   });
 
   // Alignment audit XGL-2: focus on the scrolling list drew a ring round it that read as a selection.
-  it('opens with focus on Show all shortcuts, not on the scrolling list', async () => {
+  it('opens with focus on no button: Enter there is the take key (it closes the sheet and acts), and Show all shortcuts is pressed on purpose', async () => {
     renderSheet();
     const button = screen.getByRole('button', { name: 'Show all shortcuts' });
-    await waitFor(() => expect(document.activeElement).toBe(button));
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
   });
 
   it('is a modal dialog named "Keyboard shortcuts"', () => {
@@ -60,7 +63,7 @@ describe('ShortcutSheet', () => {
   });
 
   it("in the Booth the Booth rows lead and another page's rows (Editing's Space and Enter) do not show", () => {
-    renderSheet(vi.fn(), vi.fn(), { onPage: 'booth' });
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/booth' });
     const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(headings[0]).toBe('Booth');
     expect(screen.getByText('Record or stop')).toBeTruthy();
@@ -68,12 +71,28 @@ describe('ShortcutSheet', () => {
   });
 
   it("on Editing its own page rows show and the Booth's lead nothing; with no page given every row shows", () => {
-    renderSheet(vi.fn(), vi.fn(), { onPage: 'editing' });
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/editing' });
     expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
     cleanup();
     renderSheet();
     expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
   });
+
+  it("hides only another page's own rows, for every page path the app has: Editing's and Proof's by their group, never a row that runs on more than one page", () => {
+    const rows = commandsFor('help');
+    const owned = rows.filter((row) => row.scope === 'page' && row.group && PAGE_OF_GROUP[row.group]);
+    const shared = rows.filter((row) => row.scope === 'page' && !(row.group && PAGE_OF_GROUP[row.group]));
+    expect(owned.length).toBeGreaterThan(0);
+    expect(shared.some((row) => row.id === 'project.back')).toBe(true);
+    for (const path of ['/', '/story-bible', '/booth', '/proof', '/editing', '/settings']) {
+      cleanup();
+      renderSheet(vi.fn(), vi.fn(), { onPage: path });
+      for (const row of shared) expect(screen.queryAllByText(row.label).length, `${row.label} on ${path}`).toBeGreaterThan(0);
+      // A label two rows share (Editing's and Proof's "Previous phrase") cannot say which row drew it.
+      for (const row of owned.filter((own) => rows.filter((other) => other.label === own.label).length === 1))
+        expect(screen.queryAllByText(row.label).length > 0, `${row.label} on ${path}`).toBe(PAGE_OF_GROUP[row.group!] === path);
+    }
+  }, 40000);
 
   it('is information the Booth\'s take key closes: it carries data-take-key="close"', () => {
     renderSheet();

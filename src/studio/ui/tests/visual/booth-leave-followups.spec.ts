@@ -445,9 +445,12 @@ test('Enter on a focused Keep recording inside the hold does nothing; after it, 
   await recording(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
-  await question(page).getByRole('button', { name: 'Keep recording' }).focus();
-  await expect(question(page)).toHaveAttribute('data-enter-held', '');
-  await page.keyboard.press('Enter');
+  // Focus and press in one task, so the press is inside the question's first 400 ms whatever the driver's speed.
+  await question(page).evaluate((dialog) => {
+    const keep = Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Keep recording') as HTMLElement;
+    keep.focus();
+    keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  });
   await expect(question(page)).toBeVisible();
   await enterHoldOver(question(page));
   await page.keyboard.press('Enter');

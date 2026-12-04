@@ -171,8 +171,8 @@ describe('useTakeKey', () => {
   };
 
   describe('with "Stop recording?" open (the one exception: a focused button does what it says)', () => {
-    const question = (confirmAtDefault: boolean) =>
-      `<div role="alertdialog" data-take-key="act"><button id="keep" data-stay-button>Keep recording</button><button id="stop" ${confirmAtDefault ? 'data-take-button' : ''}>Stop and leave</button></div>`;
+    const question = () =>
+      `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="keep" data-stay-button>Keep recording</button><button id="stop">Stop and leave</button></div>`;
     const open = (html: string, focus: string) => {
       const holder = document.createElement('div');
       holder.innerHTML = html;
@@ -183,10 +183,10 @@ describe('useTakeKey', () => {
       return pressed;
     };
 
-    it('stops the take from the stop button focus opened on, and from the body', () => {
+    it('stops the take with focus on the question itself (where it opens) or on nothing', () => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
-      const pressed = open(question(true), '#stop');
+      const pressed = open(question(), '#panel');
       getByText('run').click();
       expect(act).toHaveBeenCalledTimes(1);
       expect(pressed).not.toHaveBeenCalled();
@@ -195,21 +195,66 @@ describe('useTakeKey', () => {
       expect(act).toHaveBeenCalledTimes(2);
     });
 
-    it('presses a focused Keep recording, and a Stop and leave the narrator moved to, instead of stopping the take', () => {
+    // The router claims a gesture and runs the command at once; a test does the same two steps.
+    const take = (code: string, run: HTMLElement) => {
+      takeKeys.takeKeyClaim({ target: document.activeElement, code, repeat: false, types: false });
+      run.click();
+    };
+
+    it.each(['Enter', 'NumpadEnter', 'Space'])('%s presses a focused Keep recording instead of stopping the take', (code) => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
-      const pressed = open(question(false), '#keep');
+      const pressed = open(question(), '#keep');
+      take(code, getByText('run'));
+      expect(pressed.mock.calls).toEqual([['keep']]);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('Enter presses a Stop and leave the narrator moved to', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take('Enter', getByText('run'));
+      expect(pressed.mock.calls).toEqual([['stop']]);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it.each(['F8', 'KeyJ', 'PageDown', 'midi:note:60'])(
+      "%s always stops the take, with Keep recording focused too: only Enter, the numpad's Enter and Space press a button",
+      (code) => {
+        const act = vi.fn();
+        const { getByText } = render(<Harness act={act} />);
+        const pressed = open(question(), '#keep');
+        take(code, getByText('run'));
+        expect(act).toHaveBeenCalledTimes(1);
+        expect(pressed).not.toHaveBeenCalled();
+      },
+    );
+
+    it('holds every take key off for a second after Keep recording was chosen by one: a bounce does not stop the take it kept', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#keep');
+      take('Enter', getByText('run'));
+      take('Enter', getByText('run'));
+      take('F8', getByText('run'));
+      expect(pressed).toHaveBeenCalledTimes(1);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('presses the button when focus is on something inside it', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question().replace('Keep recording</button>', '<span id="inner" tabindex="-1">Keep recording</span></button>'), '#inner');
       getByText('run').click();
-      (document.querySelector('#stop') as HTMLElement).focus();
-      getByText('run').click();
-      expect(pressed.mock.calls).toEqual([['keep'], ['stop']]);
+      expect(pressed).toHaveBeenCalledWith('keep');
       expect(act).not.toHaveBeenCalled();
     });
 
     it("presses nothing inside the question's first moments (the hold)", () => {
       const act = vi.fn();
       const { getByText } = render(<Harness act={act} />);
-      const pressed = open(question(false).replace('data-take-key="act"', 'data-take-key="act" data-enter-held=""'), '#keep');
+      const pressed = open(question().replace('data-take-key="act"', 'data-take-key="act" data-enter-held=""'), '#keep');
       getByText('run').click();
       expect(pressed).not.toHaveBeenCalled();
       expect(act).not.toHaveBeenCalled();

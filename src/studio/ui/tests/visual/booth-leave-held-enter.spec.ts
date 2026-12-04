@@ -44,7 +44,8 @@ for (const key of ['Enter', 'Space'] as const) {
     await page.keyboard.press('Escape');
     await expect(question(page)).toBeVisible();
     await enterHoldOver(question(page));
-    await expect(question(page).getByRole('button', { name: /^Stop/ })).toBeFocused();
+    // Focus is on the question itself, no button: the key is the take key.
+    await expect(question(page).getByRole('button').and(page.locator(':focus'))).toHaveCount(0);
     await hold(page, key);
     await expect(question(page)).toHaveCount(0);
     expect(await calls(page, 'readAloudRecordStop')).toBe(1);

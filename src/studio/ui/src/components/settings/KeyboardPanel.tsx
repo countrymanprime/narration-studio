@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { pluralWord, sayList } from '../../plural';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { ScopedSettingField } from '../../types';
@@ -26,7 +27,7 @@ const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', boo
 const SCOPE_APPLIES: Record<Scope, string> = {
   global: 'anywhere, except while a dialog is open',
   page: 'the page that has the command, not the Booth or a dialog',
-  booth: 'the Booth and its companion panel',
+  booth: 'the Booth and its companion panel; the take keys also win over a popup that is open or a control that has focus',
   dialog: 'while a dialog is open',
 };
 // The same phrase used mid-sentence ("No other command uses it ...").
@@ -127,7 +128,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
     : [];
   const alsoUsedBy =
     elsewhere.length > 0
-      ? ` Also used by ${elsewhere.map((entry) => `"${entry.label}" (${SCOPE_LABEL[entry.scope]})`).join(', ')}, which never runs ${SCOPE_ACTIVE[scope]}.`
+      ? ` Also used by ${sayList(elsewhere.map((entry) => `"${entry.label}" (${SCOPE_LABEL[entry.scope]})`))}, which ${pluralWord(elsewhere.length, 'does', 'do')} not run at the same time.`
       : '';
 
   const status = !captured
@@ -160,7 +161,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">
           <span style={{ color: 'var(--warn-text)' }}>
             {others.length > 1
-              ? `Replace takes it from ${others.map((entry) => `"${entry.label}"`).join(' and ')}, which are then left with no key.`
+              ? `Replace takes it from ${sayList(others.map((entry) => `"${entry.label}"`))}, which ${pluralWord(others.length, 'is', 'are')} then left with no key.`
               : `Replace takes it from "${conflictCommand.label}", which is then left with no key.`}
           </span>
         </InsetCard>
@@ -182,7 +183,12 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
         )}
         {!conflict && (
           <>
-            <Button variant="secondary" disabled={!captured || busy} onClick={() => captured && onAdd(captured)}>
+            <Button
+              variant="secondary"
+              disabled={!captured || busy}
+              disabledReason={held ? 'The command already has this key' : ''}
+              onClick={() => captured && onAdd(captured)}
+            >
               Add as another key
             </Button>
             <Button variant="secondary" disabled={busy} onClick={onUnbind}>

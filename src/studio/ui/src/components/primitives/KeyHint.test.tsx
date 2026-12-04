@@ -18,6 +18,20 @@ describe('KeyHint', () => {
     expect(screen.getByText('Erase')).toBeTruthy();
   });
 
+  it('draws every other way to the action behind "or", each chord as one named image, and never breaks a cap\'s text', () => {
+    render(<KeyHint keys={['Space']} also={[['Enter'], ['Num Enter']]} action="Record" />);
+    expect(screen.getByRole('img', { name: 'Space' })).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: 'Enter' }).length).toBeGreaterThan(0);
+    const cap = screen.getAllByRole('img', { name: 'Num Enter' })[0];
+    expect(cap.querySelector('kbd')?.className).toContain('whitespace-nowrap');
+    expect(screen.getAllByText('or')).toHaveLength(2);
+  });
+
+  it('draws no "or" when there is no other way', () => {
+    render(<KeyHint keys={['Space']} action="Record" />);
+    expect(screen.queryByText('or')).toBeNull();
+  });
+
   it('draws the booth-sized cap when asked', () => {
     render(<KeyHint keys={['R']} action="Record" size="md" />);
     expect(screen.getByRole('img').querySelector('kbd')?.className).toContain('h-[1.4375rem]');

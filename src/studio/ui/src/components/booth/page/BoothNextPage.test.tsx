@@ -317,15 +317,16 @@ describe('every-way-out-asks-while-recording', () => {
     expect(screen.getByText('REC')).toBeTruthy();
   });
 
-  it('the question opens with focus on its stop button, and closes with focus where it was, never on a chapter arrow', async () => {
+  it('the question opens with no button focused, and closes with focus where it was, never on a chapter arrow', async () => {
     for (const closeWith of ['Escape', 'Keep recording']) {
       const page = renderPage();
       await record(page);
       expect(document.activeElement).toBe(document.body);
       await press('Escape');
       const dialog = await screen.findByRole('alertdialog');
-      // Focus opens on Stop (the take key stops the take and closes the question); Keep recording is one Escape away.
-      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: /^Stop and leave/ })));
+      // Focus opens on the question itself, no button (the take key stops the take and closes it; a button the narrator tabs to does what it says).
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
       if (closeWith === 'Escape') await press('Escape');
       else await act(async () => void (await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }))));
       await settle();
@@ -2080,6 +2081,16 @@ describe('a-pedals-space-records-and-stops-with-a-popup-open', () => {
   });
 
   // The owner's decision (#4175): the take key answers the running take's "Stop recording?" by stopping the take, and the question closes with it.
+  it("the Stop recording question names the narrator's take keys in its description (useBoothPage hands them to the guard)", async () => {
+    const page = renderPage();
+    await record(page);
+    await press('Escape');
+    const dialog = await screen.findByRole('alertdialog');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent ?? '';
+    expect(description).toMatch(/Space, Enter or Num Enter stop the take and stay in the Booth/);
+    expect(page.daw.recordStop).not.toHaveBeenCalled();
+  });
+
   it('Space stops the take with the Stop recording question open, and the question closes', async () => {
     const page = renderPage();
     await record(page);

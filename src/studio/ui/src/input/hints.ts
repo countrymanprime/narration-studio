@@ -41,6 +41,19 @@ export function gestureKeys(gesture: Gesture): string[] {
   return [...gesture.modifiers, codeLabel(gesture.code)];
 }
 
+/** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as modifiers and its key joined by "+", separated by spaces. A pedal has no keys to name. */
+export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefined {
+  const named = gestures
+    .filter((gesture) => gesture.source === 'keyboard')
+    .map((gesture) =>
+      [
+        ...gesture.modifiers,
+        gesture.code.startsWith('Key') ? gesture.code.slice(3) : gesture.code.startsWith('Digit') ? gesture.code.slice(5) : gesture.code,
+      ].join('+'),
+    );
+  return named.length > 0 ? named.join(' ') : undefined;
+}
+
 /** A fact about the screen that decides whether a conditional hint shows. */
 type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take';
 
@@ -55,6 +68,8 @@ export type FooterSpec = readonly {
   when?: FooterCondition;
   /** Every gesture the command has is drawn, the first as the hint's keys and the rest as `also` (the take keys: Space, Enter and a pedal's key). */
   every?: true;
+  /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
+  pin?: true;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
 }[];
@@ -94,7 +109,9 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.voice.prev', with: ['booth.voice.next'], label: 'Voice', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW] },
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
     { id: 'booth.fullscreen', label: 'Full screen' },
-    { id: 'booth.exit', label: 'Exit' },
+    { id: 'booth.focused.press', label: 'Press the focused control' },
+    { id: 'help.shortcuts', label: 'Shortcuts' },
+    { id: 'booth.exit', label: 'Exit', pin: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
@@ -145,7 +162,7 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, when, off, every } of spec) {
+  for (const { id, with: more = [], label, when, off, every, pin } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
@@ -155,6 +172,7 @@ export function footerHints(
         ...(every && (keymap[id]?.length ?? 0) > 1 ? { also: (keymap[id] ?? []).slice(1).map(gestureKeys) } : {}),
         label,
         id: `hint-${id}`,
+        ...(pin ? { pin: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
       });
     }

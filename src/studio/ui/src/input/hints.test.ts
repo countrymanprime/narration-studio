@@ -55,7 +55,9 @@ describe('footerHints', () => {
       { keys: ['B'], label: 'Bookmark', id: 'hint-bookmark.here' },
       { keys: ['Alt', '[', ']'], label: 'Bookmarks', id: 'hint-bookmark.prev' },
       { keys: ['F11'], label: 'Full screen', id: 'hint-booth.fullscreen' },
-      { keys: ['Escape'], label: 'Exit', id: 'hint-booth.exit' },
+      { keys: ['Shift', 'Enter'], label: 'Press the focused control', id: 'hint-booth.focused.press' },
+      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts' },
+      { keys: ['Escape'], label: 'Exit', id: 'hint-booth.exit', pin: true },
     ]);
   });
 

@@ -309,17 +309,16 @@ describe('ConfirmDialog takeKey="act" (a question the Booth\'s take key answers)
       cancelLabel="Keep recording"
       confirm={vi.fn()}
       cancel={vi.fn()}
-      focusConfirm
       {...props}
     />
   );
 
-  it('marks the confirm button while focus is where it opened, and not once focus has left it', () => {
+  it('opens with no button focused, so the take key is the answer and a focused button is one the narrator moved to', () => {
     render(ask({ takeKey: 'act', cancelKey: 'Esc' }));
-    const stop = screen.getByRole('button', { name: 'Stop and leave' });
-    expect(stop.hasAttribute('data-take-button')).toBe(true);
-    fireEvent.blur(stop);
-    expect(stop.hasAttribute('data-take-button')).toBe(false);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.getAttribute('data-take-key')).toBe('act');
+    expect(dialog.querySelectorAll('button:focus').length).toBe(0);
+    expect(screen.getByRole('button', { name: 'Stop and leave' }).hasAttribute('data-take-button')).toBe(false);
   });
 
   it('draws the decline key as a cap beside the decline button, and writes no title or aria-keyshortcuts on either button', () => {
@@ -335,7 +334,7 @@ describe('ConfirmDialog takeKey="act" (a question the Booth\'s take key answers)
 
   it('any other question has no marker and no cap', () => {
     render(ask());
-    expect(screen.getByRole('button', { name: 'Stop and leave' }).hasAttribute('data-take-button')).toBe(false);
+    expect(screen.getByRole('alertdialog').hasAttribute('data-take-key')).toBe(false);
     expect(screen.queryByText('Esc')).toBeNull();
   });
 });
