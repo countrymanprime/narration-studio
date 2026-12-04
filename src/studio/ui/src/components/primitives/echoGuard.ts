@@ -19,6 +19,27 @@ if (typeof document !== 'undefined') {
   );
 }
 
+// The press being handled (a click or a key), by its own `timeStamp`: a busy page handles the second click of a double click seconds late, and a guard that counts from
+// when the handler runs would see it long after its window (#3633).
+let handling: { stamp: number; seen: number } | undefined;
+if (typeof window !== 'undefined') {
+  const note = (event: Event) => {
+    handling = { stamp: event.timeStamp, seen: performance.now() };
+  };
+  window.addEventListener('click', note, true);
+  window.addEventListener('keydown', note, true);
+}
+/** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */
+const LONGEST_WAIT_MS = 120_000;
+/** How long ago, in ms, the click or key press now being handled really happened: 0 when none is being handled (a call from a timer or after an await) or its time is not believable. */
+export function pressAgeMs(): number {
+  if (!handling) return 0;
+  const since = performance.now() - handling.seen;
+  const queued = handling.seen - handling.stamp;
+  if (since > 50 || queued < 0 || queued > LONGEST_WAIT_MS) return 0;
+  return queued + since;
+}
+
 /**
  * For a button that takes the place of the one just pressed (Download becomes Cancel, Export becomes Done). A double click lands its second
  * press on the new button and would undo or close what the first press started, so a press on such a button is ignored when the click

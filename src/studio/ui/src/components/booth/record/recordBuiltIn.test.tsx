@@ -341,6 +341,30 @@ describe('Record with the built-in recorder', () => {
   });
 });
 
+describe('the window after a stop outlives the page that opened it (#3633)', () => {
+  it('a Booth remounted inside the window (a chapter change, leaving and coming back) still looks resting and still ignores the press', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const first = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(first.result.current.disabled).toBe(false));
+    await act(() => first.result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => first.result.current.toggle());
+    expect(first.result.current.resting).toBe(true);
+    first.unmount();
+    const second = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(second.result.current.disabled).toBe(false));
+    expect(second.result.current.resting).toBe(true);
+    expect(second.result.current.echoesStop()).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
+    });
+    expect(second.result.current.resting).toBe(false);
+    expect(second.result.current.echoesStop()).toBe(false);
+  });
+});
+
 describe('a press handled late (#3633)', () => {
   it('the second click of a double click on Stop is the echo even when a busy page handles it after the guard', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -370,5 +394,25 @@ describe('a press handled late (#3633)', () => {
     expect(asked(STOP_GUARD_MS + 450)).toBe(true);
     // A press really made after the guard is not an echo.
     expect(asked(0)).toBe(false);
+  });
+
+  it('a press handled many seconds late (an 11 s freeze) is still the echo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
+    });
+    await act(() => result.current.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+    });
+    let answer = false;
+    document.addEventListener('click', () => (answer = result.current.echoesStop()), { once: true });
+    const click = new MouseEvent('click', { bubbles: true });
+    Object.defineProperty(click, 'timeStamp', { value: performance.now() - 10_900 });
+    document.body.dispatchEvent(click);
+    expect(answer).toBe(true);
   });
 });

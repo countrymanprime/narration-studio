@@ -35,20 +35,4 @@ describe('every take started from a press goes through the stop guard (#3633)', 
       [],
     );
   });
-
-  it("the press asks the guard first, the toggle asks it again, and a stop's time is taken when a stop was accepted", () => {
-    const control = readFileSync(join(SRC, 'components/booth/record/useRecordControl.ts'), 'utf8');
-    expect(control).toContain('const span = now() - age - lastStopAt;');
-    expect(control).toContain('if (!how?.automatic && echoesStop()) return false;');
-    expect(control).toMatch(/stopAccepted\.current = true;\s*markStopped\(\);/);
-    // The main button's Cold read mode asks it too: the second click of a double click on Stop lands on it.
-    expect(readFileSync(join(SRC, 'components/booth/page/useBoothPage.ts'), 'utf8')).toMatch(
-      /if \(control\.echoesStop\(\)\) return;\s*await toggleColdRead\(\);/,
-    );
-    // The press (useBoothPage's beginOnce) refuses the echo before any wait: the model check and the listening session's stop can outlast the window.
-    const page = readFileSync(join(SRC, 'components/booth/page/useBoothPage.ts'), 'utf8');
-    const begin = page.slice(page.indexOf('const beginOnce'));
-    expect(begin.indexOf('control.echoesStop()')).toBeGreaterThan(-1);
-    expect(begin.indexOf('control.echoesStop()')).toBeLessThan(begin.indexOf("limited('modelCheck'"));
-  });
 });

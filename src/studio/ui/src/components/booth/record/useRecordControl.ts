@@ -1,6 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { pressAgeMs } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
@@ -210,23 +211,21 @@ const within = (since: number, ms: number): boolean => {
 };
 // When the last take started (on `now()`'s clock): a stop pressed inside START_GUARD_MS of it is ignored.
 let lastStartAt = 0;
-// The press being handled: its true time can be earlier than the handler runs, when the page is busy (a slow machine: the second click of a double click is handled
-// seconds late, after the guard has passed, #3633). A capture listener notes each click's and key's own `timeStamp` as the handler starts.
-let handling: { stamp: number; seen: number } | null = null;
-if (typeof window !== 'undefined') {
-  const note = (e: Event) => {
-    handling = { stamp: e.timeStamp, seen: performance.now() };
-  };
-  window.addEventListener('click', note, true);
-  window.addEventListener('keydown', note, true);
-}
-/** How long ago the press now being handled really happened, in ms (0 when it is not known or looks wrong). */
-const pressAge = (): number => {
-  if (!handling) return 0;
-  const since = performance.now() - handling.seen;
-  const queued = handling.seen - handling.stamp;
-  if (since > 50 || queued < 0 || queued > 10_000) return 0;
-  return queued + since;
+// Whether the window after a stop is open, for the Record button to look resting. Module-level like `lastStopAt`: a chapter change or leaving and re-entering the Booth remounts the
+// page and its hook, while the guard stays up, so the look must stay with it.
+let resting = false;
+let restingTimer: ReturnType<typeof setTimeout> | undefined;
+const restingListeners = new Set<() => void>();
+const setResting = (on: boolean): void => {
+  clearTimeout(restingTimer);
+  restingTimer = on ? setTimeout(() => setResting(false), STOP_GUARD_MS) : undefined;
+  if (resting === on) return;
+  resting = on;
+  restingListeners.forEach((listener) => listener());
+};
+const subscribeResting = (listener: () => void): (() => void) => {
+  restingListeners.add(listener);
+  return () => void restingListeners.delete(listener);
 };
 // When the last take was stopped by a press of this app, accepted by the host or refused by the app's own recorder because no take was left (on `now()`'s clock): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
 let lastStopAt = 0;
@@ -247,11 +246,13 @@ export const forgetAppTake = (): void => {
   appTakeRunWritten = false;
   lastStartAt = 0;
   lastStopAt = 0;
+  setResting(false);
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
   lastStartAt = 0;
   lastStopAt = 0;
+  setResting(false);
 };
 
 export function useRecordControl({
@@ -895,26 +896,16 @@ export function useRecordControl({
 
   // Set by a stop the DAW accepted, so `stop` can say whether its press stopped the take.
   const stopAccepted = useRef(false);
-  // True for STOP_GUARD_MS after a stop, so the button can look resting while a press of it would be ignored (a silent drop reads as a broken button).
-  const [resting, setResting] = useState(false);
-  const restingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const markStopped = useCallback((): void => {
     lastStopAt = now();
     setResting(true);
-    if (restingTimer.current) clearTimeout(restingTimer.current);
-    restingTimer.current = setTimeout(() => setResting(false), STOP_GUARD_MS);
   }, []);
-  useEffect(
-    () => () => {
-      if (restingTimer.current) clearTimeout(restingTimer.current);
-    },
-    [],
-  );
+  const restingNow = useSyncExternalStore(subscribeResting, () => resting);
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
     if (recordingRef.current) return false;
-    const age = pressAge();
+    const age = pressAgeMs();
     const span = now() - age - lastStopAt;
     // A press made before the stop was answered but handled after it (a busy page) is the echo too: its span is negative by at most its age.
     return lastStopAt > 0 && span < STOP_GUARD_MS && (span >= 0 || (age > 0 && span >= -age));
@@ -1179,7 +1170,7 @@ export function useRecordControl({
     toggle,
     echoesStop,
     noteStop: markStopped,
-    resting,
+    resting: restingNow,
     refresh,
     checkAgain: refresh,
     checkedAt,

@@ -13,8 +13,8 @@ type Reason = { readonly note: string };
 
 // Permanent: not a command, so never migrated onto the registry.
 const PERMANENT: Record<string, Reason> = {
-  'src/components/booth/record/useRecordControl.ts': {
-    note: 'notes the own time of the click or key press being handled, so a Record press that a busy page handles after the stop guard is still judged by when it was made (#3633): it reads `timeStamp` and acts on nothing, not a command',
+  'src/components/primitives/echoGuard.ts': {
+    note: 'notes the own `timeStamp` of the click or key press being handled (with the click it already notes for `useEchoGuard`), so an echo guard judges a press by when it was made, not when a busy page got to it (#3633): it acts on nothing, not a command',
   },
   'src/components/primitives/inputModality.ts': { note: 'tracks the last input modality (keyboard vs pointer), not a command' },
   'src/components/primitives/Tooltip.tsx': { note: 'Escape closes the tooltip (WCAG 1.4.13), a widget key owned by the primitive, not a command' },

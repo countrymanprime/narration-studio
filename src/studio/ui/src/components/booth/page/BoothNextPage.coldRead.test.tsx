@@ -458,3 +458,49 @@ describe('cold-read-in-the-jump-menu', () => {
     await waitFor(() => expect(item('booth.cold-read')?.disabledReason).toBe('Not while recording. Stop the take first.'));
   });
 });
+
+// #3633: the second click of a double click on Stop lands on the Cold read this button turns into. Every way a cold read starts is a start the guard refuses.
+describe('the echo of a Stop never starts a cold read (#3633)', () => {
+  const stopTheColdRead = async (page: ReturnType<typeof renderPage>) => {
+    await act(async () => void item('booth.cold-read')!.run());
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Stop'));
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+    expect(page.teleprompterStop).toHaveBeenCalledTimes(1);
+  };
+
+  it('a second click on the Stop of a cold read starts nothing', async () => {
+    const page = renderPage();
+    await ready();
+    await stopTheColdRead(page);
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(mainName()).toBe('Cold read');
+  });
+
+  it('the jump menu and the mode switch right after a stop start nothing and leave the mode alone', async () => {
+    const page = renderPage();
+    await ready();
+    await stopTheColdRead(page);
+    await act(async () => void item('booth.cold-read')!.run());
+    await settle();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    await settle();
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(mainName()).toBe('Cold read');
+  });
+
+  it('the same press once the window has passed starts a cold read', async () => {
+    const page = renderPage();
+    await ready();
+    await stopTheColdRead(page);
+    skipStartGuard();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(2);
+  });
+});

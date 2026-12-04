@@ -1307,7 +1307,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldReadStarting = useRef(false);
   // The same fact as a state, so the Main button choice locks from the press, not only once the listening is up.
   const [coldStarting, setColdStarting] = useState(false);
-  const { noteStop } = control;
+  const { noteStop, echoesStop } = control;
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
     if (now.recording) return notify(coldWhyRef.current);
@@ -1320,6 +1320,8 @@ export function useBoothPage(options: BoothPageOptions) {
       noteStop();
       return;
     }
+    // Every way a cold read starts (the button, Space, the jump menu, the mode switch) is a start: the second click of a double click on Stop is not one (#3633).
+    if (echoesStop()) return;
     if (coldReadStarting.current) return;
     if (now.session.active) return notify('The Booth is already listening. Stop reading first.');
     coldReadStarting.current = true;
@@ -1368,7 +1370,7 @@ export function useBoothPage(options: BoothPageOptions) {
       coldReadStarting.current = false;
       setColdStarting(false);
     }
-  }, [endColdClaim, notify, overlay, realWord, noteStop]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   useEffect(
     () => () => {
@@ -1409,12 +1411,10 @@ export function useBoothPage(options: BoothPageOptions) {
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(async () => {
     const now = latest.current;
-    // The second click of a double click on Stop lands on the Cold read this button turns into, as it would on Record (#3633).
     if (now.coldMode && !now.recording) {
-      if (control.echoesStop()) return;
       await toggleColdRead();
     } else await toggleTake();
-  }, [toggleColdRead, toggleTake, control]);
+  }, [toggleColdRead, toggleTake]);
   // A voice key with no track behind it stops the take before it asks who is in it (#2839): the narrator's own Stop, so the take is kept as
   // a Stop press keeps it. Answers whether no take runs afterwards.
   const stopTake = useCallback(async (): Promise<boolean> => {
@@ -1444,12 +1444,14 @@ export function useBoothPage(options: BoothPageOptions) {
   const switchMode = useCallback(async () => {
     const now = latest.current;
     if (now.takeOut || now.coldRead || coldReadStarting.current || starting.current || keyLayerOpen()) return;
+    // A mode switch right after a stop starts nothing, so it does not change the mode either (#3633).
+    if (echoesStop()) return;
     claimFocusForPage();
     const cold = !now.coldMode;
     setColdMode(cold);
     if (cold) await toggleColdRead();
     else await toggleTake();
-  }, [toggleColdRead, toggleTake]);
+  }, [toggleColdRead, toggleTake, echoesStop]);
   useCommand('booth.mode.switch', () => void switchMode());
   // A take key (Enter, the numpad's Enter, Space) that is about to start a take or a cold read claims the page's focus as `switchMode` does, so a popup still leaving
   // (Escape on the engine panel or Record options a moment ago) does not hand focus to its trigger after the take began and let the Enter that stops it open that control
