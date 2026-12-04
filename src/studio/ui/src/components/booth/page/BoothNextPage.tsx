@@ -130,6 +130,9 @@ type Props = {
 /** The topic of the message that says the chapter is linked (or its track was added): gone once a take starts. */
 const LINKED_TOPIC = 'booth-linked';
 
+/** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
+const LINK_AFTER_POPUP_MS = 250;
+
 export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '' }: Props) {
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
   return (
@@ -822,7 +825,11 @@ function BoothSession({
   const [linkOpen, setLinkOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const createTracks = useCallback(async () => {
-    if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) return setLinkOpen(true);
+    if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) {
+      // The prompt that was pressed is still closing and gives focus back to its button when it is done: the dialog opens after, so focus stays in it.
+      window.setTimeout(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
+      return;
+    }
     const people = withoutTrack(cast.inChapter);
     setCreating(true);
     try {
@@ -1124,6 +1131,7 @@ function BoothSession({
             <ChapterLinkDialog
               chapterId={recordId}
               chapterName={recordName}
+              missing={voices.linkKind === 'unknown'}
               sentence={dest.noVoiceKeys(voices.linkKind)}
               dawName={page.dawName}
               create={capabilities.capabilities.track_create}

@@ -1,0 +1,22 @@
+// The voice prompt of a Voice folders chapter with no folder to make tracks in opens the link dialog; focus lands in the dialog, not behind it on the page
+// or back on the prompt's button, and the dialog is titled for what the link is (#4228).
+import { expect, test } from '@playwright/test';
+import { settlePage } from './helpers/settle';
+
+test('Link or create a folder opens a dialog that has the focus, titled for the missing folder', async ({ page }) => {
+  await page.goto('/booth?mockVoiceFolders=1&mockChapterLink=missing');
+  await settlePage(page);
+  const trigger = page.getByRole('button', { name: /No voice tracks/ });
+  await expect(trigger).toBeVisible();
+  await page.keyboard.press('NumpadDecimal');
+  // The keyboard path: Tab to the button the prompt offers, Enter.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Link or create a folder' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/is not in the project/);
+  // The prompt hands focus back to its button as it leaves, a moment after the dialog opens: focus is judged once that is over.
+  await page.waitForTimeout(1_000);
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+});
