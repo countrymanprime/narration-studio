@@ -494,6 +494,17 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.daw.recordStart.mock.calls.length).toBe(starts);
   });
 
+  it('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', async () => {
+    const page = renderPage();
+    await ready();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
+    expect(page.daw.recordStart).not.toHaveBeenCalled();
+  });
+
   it('with nothing recording, leaving needs no question', async () => {
     const page = renderPage();
     await ready();

@@ -27,6 +27,8 @@ type Args = {
   /** The chapter list in order, the credits included. */
   chapters: readonly { id: string }[];
   toast: (text: string, topic?: string) => void;
+  /** Opens the stop window (#3633): the second Enter or Space of a double press on a chapter row lands on the page the row opens, and must not start a take there (#4262). */
+  openEchoWindow?: () => void;
   /** Why the chapter does not change while a take records (`notWhileRecording`: a take the DAW started is stopped there). */
   whileRecording?: string;
 };
@@ -47,6 +49,7 @@ export function useChapterNavigation({
   choose,
   chapters,
   toast,
+  openEchoWindow,
   whileRecording,
 }: Args): {
   changeChapter: (target: BoothChapterTarget) => void;
@@ -120,6 +123,7 @@ export function useChapterNavigation({
     }
     const go = () => {
       asked.current = { id: target.chapter, at: Date.now() };
+      openEchoWindow?.();
       choose(target);
     };
     // A DAW that went quiet may still be recording: the change asks the same question the address does (it stops the take if the narrator says so), not a silent move.

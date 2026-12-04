@@ -700,6 +700,7 @@ function BoothSession({
     choose,
     chapters: pickerChapters,
     toast: (text, topic) => overlay.toast(text, topic ? { topic } : undefined),
+    openEchoWindow: control.noteStop,
     whileRecording,
   });
 
