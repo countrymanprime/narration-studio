@@ -360,6 +360,8 @@ describe('the toast keys', () => {
     expect(keys('toasts.leave')).toEqual(['Shift+F6', 'Mod+Shift+F6']);
     for (const id of ['toasts.focus', 'toasts.leave']) {
       expect(findCommand(id)!.scope).toBe('global');
+      // F6 reaches the toasts from every layer (keyboard walkthrough of #4253): the router lets these past a menu, popover or dialog.
+      expect(findCommand(id)!.throughLayers).toBe(true);
       expect(commandsFor('help').some((c) => c.id === id)).toBe(true);
     }
   });

@@ -35,6 +35,11 @@ export type CommandDescriptor = {
    * holds its key down cannot fire it twice. Only the rows that step through the text and have no side effect set it.
    */
   repeats?: true;
+  /**
+   * Runs with a menu, popover or dialog open too, as a `dialog` row does (the router lets no other plain key past a popup): only F6 to the toasts, which stand above every layer
+   * and must be reachable from any (#4246, keyboard walkthrough of #4253).
+   */
+  throughLayers?: true;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
   fieldsKeep?: true;
 };
@@ -591,25 +596,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'global',
     defaults: [key('F6'), key('F6', ['Mod'])],
     group: 'View',
+    throughLayers: true,
     surfaces: ['help', 'settings'],
-  },
-  // The same two keys while a layer that claims the `dialog` scope is open (the shortcuts sheet), which shuts every `global` row off (qa-breaker B8 on #4253). Listed in
-  // Settings only, where the key can be changed; on the sheet each key would show twice.
-  {
-    id: 'toasts.focus.overDialog',
-    label: 'Go to the messages over the shortcuts list',
-    scope: 'dialog',
-    defaults: [key('F6'), key('F6', ['Mod'])],
-    group: 'View',
-    surfaces: ['settings'],
-  },
-  {
-    id: 'toasts.leave.overDialog',
-    label: 'Leave the messages over the shortcuts list',
-    scope: 'dialog',
-    defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
-    group: 'View',
-    surfaces: ['settings'],
   },
   {
     id: 'toasts.leave',
@@ -617,6 +605,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'global',
     defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
     group: 'View',
+    throughLayers: true,
     surfaces: ['help', 'settings'],
   },
   // Ctrl+K opens the jump menu everywhere. Ctrl+F opens it scoped to the page (its items and its text, no global commands) on every page, Proof

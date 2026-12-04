@@ -25,7 +25,7 @@ import { usePort } from '../../../ports/usePort';
 import { recorderName, recordsInApp } from '../../../studio/dawNames';
 import { dawShortName, useJournal } from '../../../studio/StudioProvider';
 import { ContextMenuHost } from '../../layout/ContextMenuHost';
-import type { ToastAction } from '../../primitives/Toast';
+import { useOneToast, type ToastAction } from '../../primitives/Toast';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
 import { NeedManuscript } from '../../layout/NeedManuscript';
@@ -129,7 +129,12 @@ type Props = {
 /** The topic of the message that says the chapter is linked (or its track was added): gone once a take starts. */
 const LINKED_TOPIC = 'booth-linked';
 
+/** Under this window height the Booth shows one toast at a time. */
+const BOOTH_ONE_TOAST_BELOW_PX = 700;
+
 export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '' }: Props) {
+  // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
+  useOneToast(BOOTH_ONE_TOAST_BELOW_PX);
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
   return (
     <>

@@ -399,6 +399,44 @@ test('focus on one toast holds every toast in the stack', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(false);
 });
 
+// qa-breaker B12 on #4253: a toast arriving while the pointer rested on the stack moved the toast under it.
+test('a toast arriving while the pointer rests on the stack moves no shown toast', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Info one.', null, 'info');
+  const first = page.locator('[data-toast-region] [data-tone]').first();
+  await first.waitFor();
+  const box = (await first.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await raiseToast(page, 'Info two, with a longer sentence than the first.', null, 'info');
+  await page.waitForTimeout(400);
+  expect(await first.boundingBox()).toEqual(box);
+});
+
+// Small-window walkthrough of #4253 (N1): when only one toast fits, an error waiting behind information takes the spot.
+test('at 960x400 in the Booth an error raised after a notice takes the one spot', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 400 });
+  await page.goto('/?mockNoDevices=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await raiseToast(page, 'A notice.', null, 'info');
+  await raiseToast(page, 'The take could not be saved.', null);
+  await expect(page.locator('[data-toast-region] [data-tone]').first()).toHaveAttribute('data-tone', 'error');
+});
+
+// Keyboard walkthrough of #4253: F6 did nothing with a menu open. It reaches the toasts from a menu too.
+test('F6 reaches a toast with a menu open', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Removed a word.', 'Undo', 'info');
+  await page.locator('[data-toast-region] [data-tone]').first().waitFor();
+  await page.locator('main').click({ button: 'right', position: { x: 300, y: 200 } });
+  await page.locator('[role="menu"]:visible').first().waitFor();
+  await page.keyboard.press('F6');
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(true);
+});
+
 // #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.
 test('Escape on a focused toast dismisses that toast and leaves the Booth where it is', async ({ page }) => {
   await page.goto('/');
@@ -429,18 +467,16 @@ test('Escape on a toast over a dialog dismisses the toast and keeps the dialog o
 
 // #4246 item 6: an Undo was 16 to 26 Tab presses away and gone before a keyboard got there. F6 (Ctrl+F6 from a field or over a dialog) goes to the newest toast.
 test('F6 puts focus on the newest toast, and Ctrl+F6 does from a text field', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?mockNoProject=1');
   await settlePage(page);
   await raiseToast(page, 'Removed a word.', 'Undo', 'info');
   await page.keyboard.press('F6');
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Undo');
-  await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).blur();
-  await page
-    .getByRole('button', { name: /Jump to/ })
-    .first()
-    .click();
-  const field = page.getByRole('combobox').or(page.getByRole('textbox')).first();
-  await field.focus();
+  // From a dialog's text field (the toasts show over it, one at a time), Ctrl+F6: a plain F6 there is the field's.
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('dialog').getByRole('textbox').first().focus();
+  await raiseToast(page, 'Could not read the projects folder.');
+  await page.locator('[data-toast-region] [data-tone]').first().waitFor();
   await page.keyboard.press('Control+F6');
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(true);
 });

@@ -3230,7 +3230,8 @@ describe('App shell mounts', () => {
     await waitFor(async () => expect(await jumpRowIsOff('Undo')).toBe(false));
     await runFromJump('Undo');
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Undid Added a bookmark')).toBeTruthy();
+    // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
+    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
   });
 
   it('jump-undo-follows-the-journal: a refusal shows the journal sentence as a toast', async () => {
@@ -3263,7 +3264,8 @@ describe('App shell mounts', () => {
     await screen.findByRole('heading', { level: 1, name: 'Production' });
     fireEvent.keyDown(document.body, { code: 'KeyZ', key: 'z', ctrlKey: true });
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Undid Added a bookmark')).toBeTruthy();
+    // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
+    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
   });
 
   it('ctrl-z-undoes-the-last-change: with the History panel open Ctrl+Z undoes the newest entry, as the panel says, and the list follows', async () => {
@@ -3277,7 +3279,8 @@ describe('App shell mounts', () => {
     expect(within(dialog).getByText('undoes the newest change')).toBeTruthy();
     fireEvent.keyDown(dialog, { code: 'KeyZ', key: 'z', ctrlKey: true });
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Undid Added a bookmark')).toBeTruthy();
+    // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
+    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
     expect(await within(dialog).findByText('Nothing to undo yet.')).toBeTruthy();
   });
 

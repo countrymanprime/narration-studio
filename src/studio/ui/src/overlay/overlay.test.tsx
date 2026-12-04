@@ -591,6 +591,25 @@ describe('toast queue', () => {
     expect(texts.at(-1)).toBe('info 30');
   });
 
+  // TypeScript review of #4253: the error budget is pinned, and an Undo outlives an offer when the queue is full.
+  it('keeps errors up to 100, then drops the oldest waiting one', () => {
+    for (let n = 1; n <= 101; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    const texts = service.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toHaveLength(100);
+    expect(texts).not.toContain('error 1');
+    expect(texts.at(-1)).toBe('error 101');
+  });
+
+  it('past the limit an offer goes before an Undo', () => {
+    service.toast('Check this recording?', { action: { label: 'Check recordings', onAction: () => undefined } });
+    service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1 });
+    for (let n = 1; n <= 22; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    service.toast('error 23', { tone: 'error' });
+    const texts = service.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toContain('Take saved');
+    expect(texts).not.toContain('Check this recording?');
+  });
+
   // qa-breaker B1b: the app's notices and the Undo toasts used to be two queues of four; one queue must not lose the Undo to a burst of notices.
   it('a burst of plain notices does not push out an Undo toast: the oldest plain notice goes first', () => {
     service.toastUndo('Milestone added.', async () => ({ ok: true }), { entry: 1 });
@@ -686,6 +705,17 @@ describe('toast queue', () => {
     expect(await screen.findByText(UNDO_FAILED, { selector: '[data-toast-text]' })).toBeTruthy();
   });
 
+  // qa-breaker B9 on #4253: after Ctrl+Z the refusal of an older Undo stayed beside "Undone: …".
+  it('an Undo refusal goes once anything is undone', async () => {
+    mount();
+    act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: false, refusal: { reason: 'Something newer changed the DAW.' } }), { entry: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Something newer changed the DAW.', { selector: '[data-toast-text]' })).toBeTruthy();
+    act(() => service.toastUndo('Deleted 2 words.', async () => ({ ok: true }), { entry: 2 }));
+    act(() => service.settleUndo((entry) => entry !== 2));
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Something newer changed the DAW.');
+  });
+
   it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount();
@@ -696,7 +726,7 @@ describe('toast queue', () => {
       await act(async () => void (await Promise.resolve()));
     }
     // The second is a different string (a trailing zero-width space), so a screen reader reads it again.
-    expect(announcer()).toBe('Undid: Deleted 1 word.\u200B');
+    expect(announcer()).toBe('Undone: Deleted 1 word.\u200B');
     act(() => void vi.advanceTimersByTime(SAID_MS));
     expect(announcer()).toBe('');
   });

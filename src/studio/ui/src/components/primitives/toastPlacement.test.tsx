@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastRegion, type ToastMessage } from './Toast';
 import { chooseToastSpot, fitToastStack, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
@@ -204,7 +204,7 @@ describe('fitToastStack', () => {
   const base: Omit<ToastRoom, 'stackHeight'> = room();
 
   it('shows the whole stack where a spot holds it', () => {
-    expect(fitToastStack(base, height, 3)).toEqual({ spot: { x: 330, lift: 16 }, fit: 3 });
+    expect(fitToastStack(base, height, 3)).toEqual({ spot: { x: 330, lift: 16 }, fit: 3, width: 300 });
   });
 
   it('shows fewer, and lets the rest wait, where no spot holds the whole stack clear of the controls', () => {
@@ -219,6 +219,19 @@ describe('fitToastStack', () => {
   it('shows one toast where it covers the fewest when not even one can cover none', () => {
     const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
     expect(fitToastStack({ ...base, controls: [wall] }, height, 3).fit).toBe(1);
+  });
+
+  // Designer review of #4253: at or above 960 wide the owner rule has no "covers the least" exception: with no clear spot at any width down to 20rem, the toast waits.
+  it('strict: with no clear spot at any width, none shows; a narrower stack fits a gap the widest does not', () => {
+    const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
+    expect(fitToastStack({ ...base, controls: [wall] }, height, 3, undefined, { widths: [448, 384, 320], strict: true }).fit).toBe(0);
+    // Controls either side of a 340 px gap at the bottom: 448 does not fit, 320 does.
+    const sides: Box[] = [
+      { left: 0, right: 310, top: 0, bottom: 600 },
+      { left: 650, right: 960, top: 0, bottom: 600 },
+    ];
+    const placed = fitToastStack({ ...base, controls: sides }, height, 1, undefined, { widths: [448, 384, 320], strict: true });
+    expect(placed).toMatchObject({ fit: 1, width: 320 });
   });
 
   it('steps down one at a time: two fit where three do not', () => {
@@ -352,6 +365,61 @@ describe('useToastPlacement in the region', () => {
     await nextFrame();
     expect(drawnCount()).toBe(1);
     expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
+    vi.unstubAllGlobals();
+  });
+
+  // Designer review of #4253: toasts were drawn over the open jump menu. Over a layer they cannot be reached over, none shows; they wait, held, for it to close.
+  it('shows no toast over a layer the toasts cannot be reached over', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('data-toasts-wait', '');
+    menu.getClientRects = () => [new DOMRect(200, 100, 560, 400)] as unknown as DOMRectList;
+    add({ left: 200, right: 760, top: 100, bottom: 500, width: 560, height: 400 }, menu);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  // Small-window walkthrough of #4253 (N3): the stack jumped at every wheel step. A scroll alone keeps the spot while it stays clear.
+  it('a scroll alone does not move the stack while its spot stays clear', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    // A control under bottom-centre moves the stack aside.
+    add({ left: 400, right: 560, top: 540, bottom: 580, width: 160, height: 40 });
+    await nextFrame();
+    const aside = region.style.transform;
+    expect(aside).not.toBe('translate(256px, -16px)');
+    // The page scrolls it away: the stack stays where it is, clear.
+    document.body.lastElementChild!.remove();
+    add({ left: 400, right: 560, top: 100, bottom: 140, width: 160, height: 40 });
+    await act(async () => {
+      window.dispatchEvent(new Event('scroll'));
+      // Placed again once the scroll has stopped (qa-breaker B14), then a frame.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).toBe(aside);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B12 on #4253: a toast arriving while the pointer rested on the stack moved it. Placement is held until the pointer leaves.
+  it('is not placed again while the pointer rests on the stack', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const { rerender } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    fireEvent.pointerMove(region);
+    // A control comes under the stack and a second toast arrives: neither moves what is under the pointer.
+    add({ left: 200, right: 760, top: 500, bottom: 600, width: 560, height: 100 });
+    rerender(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(region.style.transform).toBe(before);
+    expect(drawnCount()).toBe(1);
     vi.unstubAllGlobals();
   });
 

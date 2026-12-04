@@ -81,6 +81,9 @@ const OVERLAY_TOAST_LIMIT = 24;
 /** The most toasts kept when the rest are errors: past `OVERLAY_TOAST_LIMIT` only errors are kept, up to this many, so a burst of errors loses none. */
 const OVERLAY_ERROR_LIMIT = 100;
 
+/** The topic of an Undo's refusal: one at a time, and gone once anything is undone. */
+const UNDO_REFUSED_TOPIC = 'undo-refused';
+
 /** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
 export const UNDO_FAILED = 'The change could not be undone. It is still there.';
 
@@ -98,7 +101,7 @@ type UndoToastOptions = {
   survivesMoves?: number;
   /** The topics of toasts about the change ("Check this recording…" after a take): they go when it is undone, from the toast or anywhere else. */
   clears?: readonly string[];
-  /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the take.". Else "Undid: <the toast's text>". */
+  /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the take.". Else "Undone: <the toast's text>". */
   undone?: string;
   /** The caps of the key that undoes it from anywhere (the narrator's Undo key), drawn beside the Undo (Editing's delete toast, #4246). */
   keys?: readonly string[];
@@ -128,6 +131,8 @@ export type OverlayService = {
    */
   dismissDialogs: () => number;
   announce: (text: string) => void;
+  /** Says an undo is done, the one wording every way to undo uses ("Undone: <what>"): read again when the same, and cleared after `SAID_MS` (#4246). */
+  sayUndone: (what: string) => void;
   open: (spec: DialogSpec) => () => void;
   dismissToast: (id: number) => void;
   /** The toast region says which toasts are on screen after each draw: those are never taken away to make room (#4246). */
@@ -260,12 +265,13 @@ export function createOverlayService(): OverlayService {
               // The toast closes itself when Undo is pressed; a refusal says why in a toast of its own. Done, it is said (#4246), and the toasts about the change go with it.
               void undo().then(
                 (result) => {
-                  if (!result.ok) return toast(result.refusal.reason);
+                  // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
+                  if (!result.ok) return toast(result.refusal.reason, { tone: 'error', topic: UNDO_REFUSED_TOPIC });
                   dismissTopics(options.clears);
-                  sayOnce(withBalancedIsolates(options.undone ?? `Undid: ${text}`));
+                  sayOnce(withBalancedIsolates(options.undone ?? `Undone: ${text}`));
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
-                () => toast(UNDO_FAILED),
+                () => toast(UNDO_FAILED, { tone: 'error' }),
               );
             },
           },
@@ -277,7 +283,7 @@ export function createOverlayService(): OverlayService {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
       const going = snapshot.toasts.filter(gone);
       if (going.length === 0) return;
-      update({ toasts: snapshot.toasts.filter((m) => !gone(m)) });
+      update({ toasts: snapshot.toasts.filter((m) => !gone(m) && m.topic !== UNDO_REFUSED_TOPIC) });
       // Undone from the header, the keys or History: the toasts about the change go too.
       dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));
     },
@@ -300,6 +306,7 @@ export function createOverlayService(): OverlayService {
       });
     },
     announce: (text) => update({ announcement: text }),
+    sayUndone: (what) => sayOnce(withBalancedIsolates(`Undone: ${what}`)),
     open: (spec) => {
       const id = ++lastId;
       const close = () => void removeDialog(id);

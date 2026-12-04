@@ -15,7 +15,9 @@ const SIZES: ReadonlyArray<{ width: number; height: number; pages?: readonly str
   { width: 960, height: 700 },
   { width: 768, height: 1024 },
   { width: 960, height: 600, pages: ['Booth', 'Editing', 'Editing chapter'] },
-  { width: 960, height: 400, pages: ['Booth', 'Editing', 'Editing chapter', 'Production'] },
+  // Every page at 960x400, the smallest supported window (#4227): at or above 960 wide a toast with no clear spot waits rather than cover (#4246 designer).
+  { width: 960, height: 400 },
+  { width: 960, height: 520, pages: ['Settings (scrolled)'] },
   // #4246: Production's stat tiles are large buttons; at 960x400 and 360 wide no row was clear and the stack climbed off the window over the top bar. Below the 960 px
   // minimum (qa-breaker B4), checked so the fallback is seen to keep inside the page. Master & QC at 1100x700: a toast covered the clickable label of a checkbox.
   { width: 360, height: 640, pages: ['Production', 'Story Bible'] },
@@ -46,6 +48,22 @@ const CASES: Case[] = [
   ...['App & updates', 'Appearance & keys', 'Delivery', 'Models & downloads', 'Project', 'Recording & DAW', 'Speech to text', 'Voice & pronunciation'].map(
     (category): Case => ({ name: `Settings: ${category}`, lightOnly: true, open: (page) => openSettings(page, category) }),
   ),
+  // qa-breaker B17 on #4253: Settings scrolled half way, where its "Used by" buttons stand at the bottom of the window.
+  {
+    name: 'Settings (scrolled)',
+    lightOnly: true,
+    open: async (page) => {
+      await goToPage(page, 'Settings');
+      await page.evaluate(() => {
+        const main = document.getElementById('main-content');
+        const scroller = [...(main?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+          (el) => el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY),
+        );
+        if (scroller) scroller.scrollTop = scroller.scrollHeight / 2;
+      });
+      await page.waitForTimeout(300);
+    },
+  },
   // Proof's chapter view (/proof/:chapterId): the title row's Check recordings sits where a toast stands.
   {
     name: 'Proof chapter',
@@ -75,14 +93,6 @@ const TOAST_COVERS_DEBT: Array<{ page: string; widths: number[]; heights?: numbe
   { page: 'Story Bible', widths: [320], reason: 'at 320x300 the first rows leave no clear spot', issue: 4252 },
   // Below the top bar (#4246, the designer's ceiling): Production's tiles and its due-date button, and Story Bible's rows, leave no clear spot in these windows. The toast
   // stands where it covers the least, inside the page and under the bar, an owner question on #4252. Before, it stood clear only by standing over the top bar.
-  {
-    page: 'Production',
-    widths: [960],
-    heights: [400],
-    variants: ['a Retry toast', 'a pasted error of 1,500 characters'],
-    reason: 'at 960x400 no spot under the top bar is clear',
-    issue: 4252,
-  },
   { page: 'Production', widths: [360], heights: [640, 500], reason: 'at 360 wide no spot under the top bar is clear', issue: 4252 },
   {
     page: 'Story Bible',
@@ -150,6 +160,12 @@ const VARIANTS: Array<{ name: string; texts: string[]; pages?: string[]; themes:
   },
 ];
 
+/** The cells where no toast had a clear spot and every one waited: printed at the end for the owner (#4246). */
+const waitingEverywhere: string[] = [];
+test.afterAll(() => {
+  if (waitingEverywhere.length > 0) console.log(`toasts that waited, no clear spot: ${waitingEverywhere.join('; ')}`);
+});
+
 for (const variant of VARIANTS) {
   for (const theme of variant.themes) {
     for (const size of SIZES) {
@@ -169,7 +185,13 @@ for (const variant of VARIANTS) {
           for (const text of variant.texts) {
             await raiseToast(page, text);
           }
-          await page.locator('[data-toast-region] [data-tone="error"]').first().waitFor();
+          // Drawn, or waiting with every one read out: at or above 960 wide a toast with no clear spot waits (#4246).
+          await page.waitForFunction(
+            (n) =>
+              document.querySelector('[data-toast-region] [data-tone="error"]') !== null ||
+              document.querySelectorAll('[data-toast-region] [data-toast-announce]').length >= n,
+            variant.texts.length,
+          );
           await page.mouse.move(size.width - 2, 2);
           // Placed: `useToastPlacement` has set the region's transform.
           await page.waitForFunction(() => (document.querySelector<HTMLElement>('[data-toast-region]')?.style.transform ?? '') !== '');
@@ -242,13 +264,22 @@ for (const variant of VARIANTS) {
               boxes,
               outside,
               count: toasts.length,
+              announced: region.querySelectorAll('[data-toast-announce]').length,
+              waitingLine: region.querySelector('[data-toast-waiting]')?.textContent ?? '',
               more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace(' more', '') ?? 0),
             };
           });
           // Up to three show (fewer where no spot holds the whole stack clear of the page's controls), the rest wait with a count; no toast moves the page.
           expect(result.count, 'the stack is capped').toBeLessThanOrEqual(Math.min(variant.texts.length, 3));
-          expect(result.count, 'a toast shows').toBeGreaterThanOrEqual(1);
-          expect(result.more, 'the rest are counted').toBe(variant.texts.length - result.count);
+          if (result.count === 0) {
+            // None drawn: only where a toast may not cover (960 wide and up), and every one is read out and counted for a screen reader while it waits.
+            expect(size.width, 'below 960 wide one toast always shows').toBeGreaterThanOrEqual(960);
+            expect(result.announced, 'every waiting toast is read out').toBe(variant.texts.length);
+            expect(result.waitingLine, 'the count is read in the polite region').toBe(
+              `${variant.texts.length} more ${variant.texts.length === 1 ? 'message' : 'messages'} waiting`,
+            );
+            waitingEverywhere.push(`${c.name} ${theme} ${size.width}x${size.height} (${variant.name})`);
+          } else expect(result.more, 'the rest are counted').toBe(variant.texts.length - result.count);
           if (size.pages && variant.name === 'a Retry toast')
             await page.screenshot({ path: `screenshots/toast-floats/${theme}/${c.name.replace(/\W+/g, '-')}-${size.width}x${size.height}.png` });
           expect(placesAfter, 'showing toasts moves no button').toEqual(placesBefore);

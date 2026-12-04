@@ -11,6 +11,7 @@ import {
   ACTION_FOCUS_MS,
   focusToasts,
   leaveToasts,
+  useOneToast,
   pickShownToasts,
   retryAction,
   TOAST_ACTION_MS,
@@ -1001,10 +1002,12 @@ describe('a key held on a toast button: its own repeats, and only its, press not
       }
       view.rerender(<ToastRegion messages={[info(2)]} dismiss={vi.fn()} />);
       act(() => void vi.advanceTimersByTime(2_000));
-      expect(document.activeElement).not.toBe(origin);
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Dismiss message' }));
+      // A keyboard dismissal hands focus to the toast that took the place of the one dismissed (keyboard walkthrough of #4253), once the key is let go.
+      const next = screen.getByRole('button', { name: 'Dismiss message' });
+      expect(document.activeElement).not.toBe(next);
+      fireEvent.pointerDown(next);
       act(() => void vi.advanceTimersByTime(1));
-      expect(document.activeElement).toBe(origin);
+      expect(document.activeElement).toBe(next);
     });
 
     it("a chord is the page's own (Ctrl+Enter, Alt+Enter, Meta+Space); Shift+Enter and Shift+Space are consumed; a composition is not consumed", () => {
@@ -2367,6 +2370,8 @@ describe('Escape and a toast', () => {
     const dismiss = vi.fn();
     const layer = document.createElement('div');
     layer.setAttribute('role', 'dialog');
+    // The jump menu's mark (`Dialog`'s palette width).
+    layer.setAttribute('data-toasts-wait', '');
     // Drawn: jsdom lays nothing out, so the layer is given the box a browser would.
     layer.getClientRects = () => [new DOMRect(0, 0, 400, 300)] as unknown as DOMRectList;
     render(<ToastRegion messages={[{ ...info(1, 'Deleted 1 word.'), action: { label: 'Undo', onAction: vi.fn() } }]} dismiss={dismiss} />);
@@ -2400,6 +2405,7 @@ describe('Escape and a toast', () => {
   it('an action hands focus back to the control that had it even when the page drew that control again (the Booth Record after a take is undone)', () => {
     const before = document.createElement('button');
     before.textContent = 'Record';
+    before.id = 'brec-main';
     document.body.append(before);
     const { rerender } = render(<ToastRegion messages={[{ ...info(1, 'Take saved'), action: { label: 'Undo', onAction: vi.fn() } }]} dismiss={vi.fn()} />);
     before.focus();
@@ -2410,6 +2416,7 @@ describe('Escape and a toast', () => {
     before.remove();
     const again = document.createElement('button');
     again.textContent = 'Record';
+    again.id = 'brec-main';
     document.body.append(again);
     fireEvent.click(undo, { detail: 0 });
     rerender(<ToastRegion messages={[]} dismiss={vi.fn()} />);
@@ -2445,6 +2452,37 @@ describe('Escape and a toast', () => {
     rerender(<ToastRegion messages={[{ ...failure(2, 'Beta'), action: retryAction(vi.fn()) }]} dismiss={vi.fn()} />);
     act(() => void vi.advanceTimersByTime(10));
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Retry' }));
+  });
+
+  // TypeScript review of #4253 (HIGH): the hand-back went to the first button of the same name, row 1's Remove for a press that came from row 2's.
+  it('hands focus back only to the same control or one with its id, never to another of the same name', () => {
+    const rows = document.createElement('div');
+    rows.innerHTML = '<button>Remove</button><button>Remove</button>';
+    document.body.append(rows);
+    const second = rows.children[1] as HTMLElement;
+    const { rerender } = render(<ToastRegion messages={[{ ...info(1, 'Removed.'), action: { label: 'Undo', onAction: vi.fn() } }]} dismiss={vi.fn()} />);
+    second.focus();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    fireEvent.focus(undo, { relatedTarget: second });
+    undo.focus();
+    // The page draws both rows again.
+    rows.innerHTML = '<button>Remove</button><button>Remove</button>';
+    fireEvent.click(undo, { detail: 0 });
+    rerender(<ToastRegion messages={[]} dismiss={vi.fn()} />);
+    act(() => void vi.advanceTimersByTime(ACTION_FOCUS_MS + 10));
+    expect(document.activeElement).not.toBe(rows.children[0]);
+    rows.remove();
+  });
+
+  it('a resize across 500 px tall changes how many show', () => {
+    vi.stubGlobal('innerHeight', 800);
+    render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
+    const count = () => document.querySelectorAll('[data-toast-region] [data-tone]').length;
+    expect(count()).toBe(3);
+    vi.stubGlobal('innerHeight', 400);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(count()).toBe(1);
+    vi.unstubAllGlobals();
   });
 
   it('a toast without focus leaves Escape to the page', () => {
@@ -2525,17 +2563,31 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(screen.getByText('1 more')).toBeTruthy();
   });
 
-  it('an error does not push out information with a button (the Booth offer, an Undo): it waits for a free place', () => {
+  // Small-window walkthrough of #4253 (N1, N2): errors stand above information also when they must take its place, an offer included; a newer notice does not push an
+  // offer off, and the newest Undo outranks an older notice.
+  it('a toast of a higher rank takes the place of the lowest-ranked one showing; one of the same rank waits', () => {
     const offers = Array.from({ length: TOAST_STACK_MAX }, (_, i) => ({
       ...info(i + 1, `Offer ${i + 1}.`),
       action: { label: 'Check recordings', onAction: vi.fn() },
     }));
     const { rerender } = render(<ToastRegion messages={offers} dismiss={vi.fn()} />);
-    rerender(<ToastRegion messages={[...offers, failure(8, 'Error A.'), failure(9, 'Error B.')]} dismiss={vi.fn()} />);
+    rerender(<ToastRegion messages={[...offers, info(7, 'Newer notice.')]} dismiss={vi.fn()} />);
     expect(drawn()).toEqual(['Offer 3.', 'Offer 2.', 'Offer 1.']);
-    rerender(<ToastRegion messages={[offers[1]!, offers[2]!, failure(8, 'Error A.'), failure(9, 'Error B.')]} dismiss={vi.fn()} />);
-    // The free place goes to the newest error, above the information.
-    expect(drawn()).toEqual(['Error B.', 'Offer 3.', 'Offer 2.']);
+    rerender(<ToastRegion messages={[...offers, info(7, 'Newer notice.'), failure(8, 'Error A.'), failure(9, 'Error B.')]} dismiss={vi.fn()} />);
+    expect(drawn()).toEqual(['Error B.', 'Error A.', 'Offer 3.']);
+  });
+
+  it('the newest Undo takes the place of an older plain notice when only one shows', () => {
+    document.documentElement.setAttribute('data-modal-open', '');
+    try {
+      const notice = info(1, 'Bookmark added.');
+      const take = { ...info(2, 'Take saved'), action: { label: 'Undo', onAction: vi.fn() }, undo: { entry: 1 } };
+      const { rerender } = render(<ToastRegion messages={[notice]} dismiss={vi.fn()} />);
+      rerender(<ToastRegion messages={[notice, take]} dismiss={vi.fn()} />);
+      expect(drawn()).toEqual(['Take saved']);
+    } finally {
+      document.documentElement.removeAttribute('data-modal-open');
+    }
   });
 
   // TypeScript review of #4236: a group holding only read-out lines counted as drawn, so the errors stood 8 px higher than the stack placement had measured.
@@ -2562,13 +2614,14 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(drawn()[0]).toBe('Could not save.');
   });
 
-  it('an error does not take the place of a notice that has focus, and focus stays on it', () => {
+  it('an error does not take the place of a notice that has focus: it takes another, and focus stays where it is', () => {
     const notes = queue(TOAST_STACK_MAX);
     const { rerender } = render(<ToastRegion messages={notes} dismiss={vi.fn()} />);
     const dismiss = within(screen.getByText('Note 1.').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Dismiss message' });
     act(() => dismiss.focus());
     rerender(<ToastRegion messages={[...notes, failure(9, 'Could not save.')]} dismiss={vi.fn()} />);
-    expect(drawn()).toEqual(['Note 3.', 'Note 2.', 'Note 1.']);
+    // Note 1, the oldest, has focus: Note 2 waits instead.
+    expect(drawn()).toEqual(['Could not save.', 'Note 3.', 'Note 1.']);
     expect(document.activeElement).toBe(dismiss);
   });
 
@@ -2583,11 +2636,127 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     const caps = (text: string) => screen.getByText(text).closest('[data-tone]')!.querySelector('kbd');
     expect(caps('Deleted 2.')).not.toBeNull();
     expect(caps('Deleted 1.')).toBeNull();
-    expect(
-      within(screen.getByText('Deleted 1.').closest('[data-tone]') as HTMLElement)
-        .getByRole('button', { name: 'Undo' })
-        .hasAttribute('aria-keyshortcuts'),
-    ).toBe(false);
+    // The older one offers no Undo at all (qa-breaker B9): nothing there to carry the key.
+    expect(within(screen.getByText('Deleted 1.').closest('[data-tone]') as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  // Screen-reader walkthrough of #4253 (1): a notice sent back to wait by an error was read again when it came back.
+  it('a notice that comes back after waiting is not read again: its text stays hidden from the reader', () => {
+    const notes = queue(TOAST_STACK_MAX);
+    const { rerender } = render(<ToastRegion messages={notes} dismiss={vi.fn()} />);
+    const first = screen.getByText('Note 1.', { selector: '[data-toast-text]' });
+    expect(first.getAttribute('aria-hidden')).toBeNull();
+    rerender(<ToastRegion messages={[...notes, failure(9, 'Could not save.')]} dismiss={vi.fn()} />);
+    expect(drawn()).not.toContain('Note 1.');
+    rerender(<ToastRegion messages={notes} dismiss={vi.fn()} />);
+    expect(screen.getByText('Note 1.', { selector: '[data-toast-text]' }).getAttribute('aria-hidden')).toBe('true');
+    // The notices that stayed are the same nodes: nothing was taken out and put back to be read again.
+    expect(screen.getByText('Note 2.', { selector: '[data-toast-text]' }).getAttribute('aria-hidden')).toBeNull();
+    expect(document.querySelectorAll('[data-toast-announce]')).toHaveLength(0);
+  });
+
+  // Screen-reader walkthrough of #4253 (2, 3): the count of waiting toasts is read in the polite region; waiting toasts are read in the order the stack stands, with their button.
+  it('reads the count of waiting toasts in the polite region, and waiting toasts in stack order with their button', () => {
+    // Showing toasts with a button each, so the waiting ones (no higher rank) wait.
+    const notes = queue(TOAST_STACK_MAX).map((m) => ({ ...m, action: { label: 'Check', onAction: vi.fn() } }));
+    const { rerender } = render(<ToastRegion messages={notes} dismiss={vi.fn()} />);
+    rerender(
+      <ToastRegion
+        messages={[...notes, info(4, 'Older wait.'), { ...info(5, 'Newer wait.'), action: { label: 'Undo', onAction: vi.fn() } }]}
+        dismiss={vi.fn()}
+      />,
+    );
+    const status = document.querySelector('[data-toast-region] [role="status"]')!;
+    expect(status.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting');
+    expect([...status.querySelectorAll('[data-toast-announce]')].map((el) => el.textContent)).toEqual(['Newer wait. (Undo)', 'Older wait.']);
+  });
+
+  it('F6 from a notice reaches an error that came in above first, then the next toast down', () => {
+    const origin = document.createElement('button');
+    document.body.append(origin);
+    const { rerender } = render(<ToastRegion messages={[info(1, 'One.'), info(2, 'Two.')]} dismiss={vi.fn()} />);
+    origin.focus();
+    focusToasts();
+    const textOf = () => document.activeElement?.closest('[data-tone]')?.querySelector('[data-toast-text]')?.textContent;
+    expect(textOf()).toBe('Two.');
+    rerender(<ToastRegion messages={[info(1, 'One.'), info(2, 'Two.'), failure(3, 'Could not save.')]} dismiss={vi.fn()} />);
+    focusToasts();
+    expect(textOf()).toBe('Could not save.');
+    focusToasts();
+    expect(textOf()).toBe('One.');
+    focusToasts();
+    expect(document.activeElement).toBe(origin);
+    origin.remove();
+  });
+
+  it('Tab past the last toast goes back to where focus was before F6, not to the top of the page', () => {
+    const origin = document.createElement('button');
+    document.body.append(origin);
+    render(<ToastRegion messages={[info(1, 'One.')]} dismiss={vi.fn()} />);
+    origin.focus();
+    focusToasts();
+    const last = screen.getByRole('button', { name: 'Dismiss message' });
+    expect(document.activeElement).toBe(last);
+    expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(origin);
+    origin.remove();
+  });
+
+  // Screen-reader walkthrough of #4253 (7): Escape on a toast raised over a question gave focus back to its destructive button.
+  it('back into a question, focus goes to its safe answer, not the destructive one it came from', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div role="alertdialog" id="q"><button data-stay-button>Cancel</button><button id="destroy">Delete 3 words and audio</button></div>',
+    );
+    try {
+      const destroy = document.getElementById('destroy')!;
+      const { rerender } = render(<ToastRegion messages={[failure(1, 'Could not read the takes.')]} dismiss={vi.fn()} />);
+      destroy.focus();
+      const dismiss = screen.getByRole('button', { name: 'Dismiss message' });
+      fireEvent.focus(dismiss, { relatedTarget: destroy });
+      dismiss.focus();
+      fireEvent.keyDown(dismiss, { key: 'Escape' });
+      rerender(<ToastRegion messages={[]} dismiss={vi.fn()} />);
+      act(() => void vi.advanceTimersByTime(10));
+      expect(document.activeElement?.textContent).toBe('Cancel');
+    } finally {
+      document.getElementById('q')?.remove();
+    }
+  });
+
+  it('a page that asks for one toast (the Booth under 700 px) gets one, the rest counted', () => {
+    vi.stubGlobal('innerHeight', 650);
+    function Booth() {
+      useOneToast(700);
+      return null;
+    }
+    const { unmount } = render(
+      <>
+        <Booth />
+        <ToastRegion messages={queue(3)} dismiss={vi.fn()} />
+      </>,
+    );
+    expect(drawn()).toHaveLength(1);
+    unmount();
+    expect(document.documentElement.hasAttribute('data-one-toast')).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B16 on #4253: a shrinking window sent the toast that had focus back to waiting.
+  it('pickShownToasts: fewer places keep the toast that has focus', () => {
+    const q = [failure(1), info(2), info(3)];
+    expect(pickShownToasts(q, 1, new Set([1, 2, 3]), false, new Set([3])).map((m) => m.id)).toEqual([3]);
+  });
+
+  // qa-breaker B9 on #4253: Undo on the older of two delete toasts was refused and the toast went. Only the newest change's toast offers Undo.
+  it('offers Undo only on the toast of the newest change', () => {
+    const undo = (id: number, entry: number) => ({ ...info(id, `Deleted ${id}.`), action: { label: 'Undo', onAction: vi.fn() }, undo: { entry } });
+    const { rerender } = render(<ToastRegion messages={[undo(1, 10), undo(2, 11)]} dismiss={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+    expect(within(screen.getByText('Deleted 2.').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Undo' })).toBeTruthy();
+    // The newer one undone (it goes), the older one offers its Undo again.
+    rerender(<ToastRegion messages={[undo(1, 10)]} dismiss={vi.fn()} />);
+    expect(within(screen.getByText('Deleted 1.').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
   it('pickShownToasts: a message raised again (`replaces`) keeps the place of the one it replaced', () => {
@@ -2610,9 +2779,9 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(pickShownToasts(q, 3, new Set()).map((m) => m.id)).toEqual([5, 3, 4]);
     // 5 takes the free place; 3 takes the place of the oldest showing plain notice (1).
     expect(pickShownToasts(q, 3, new Set([1, 2])).map((m) => m.id)).toEqual([5, 3, 2]);
-    // Information with a button keeps its place: 3 waits.
     const offers = q.map((m) => (m.tone === 'info' ? { ...m, action: { label: 'Undo', onAction: () => undefined } } : m));
-    expect(pickShownToasts(offers, 3, new Set([1, 2])).map((m) => m.id)).toEqual([5, 2, 1]);
+    // An offer is lower than an error: 3 takes the place of the oldest offer, 1.
+    expect(pickShownToasts(offers, 3, new Set([1, 2])).map((m) => m.id)).toEqual([5, 3, 2]);
     // Fewer places (one over a dialog, or no room clear of the controls): the highest of those showing stays.
     expect(pickShownToasts(q, 1, new Set([1, 3])).map((m) => m.id)).toEqual([3]);
   });
@@ -2678,7 +2847,9 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     render(<ToastRegion messages={[...errors, info(9, 'Saved elsewhere.')]} dismiss={vi.fn()} />);
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(TOAST_STACK_MAX);
     expect(screen.queryByText('Saved elsewhere.', { selector: '[data-toast-text]' })).toBeNull();
-    expect(screen.getByText('1 more').closest('[data-toast-more]')!.getAttribute('aria-label')).toBe('1 more message waiting');
+    // The badge is a visual count; a screen reader hears the polite line.
+    expect(screen.getByText('1 more').closest('[data-toast-more]')!.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('1 more message waiting');
     expect(screen.getAllByRole('button', { name: 'Dismiss message' })).toHaveLength(TOAST_STACK_MAX);
   });
 });
@@ -2732,7 +2903,7 @@ describe('a toast is never lost unseen, never pressed twice, and never takes a k
 
   it('names the count for a screen reader, with the plural of the shared helper', () => {
     render(<ToastRegion messages={Array.from({ length: TOAST_STACK_MAX + 2 }, (_, i) => failure(i + 1))} dismiss={vi.fn()} />);
-    expect(document.querySelector('[data-toast-more]')!.getAttribute('aria-label')).toBe('2 more messages waiting');
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting');
   });
 
   it.each(['Dismiss message', 'Retry'])('a key held down on %s presses it once: the repeats are cancelled', (name) => {

@@ -176,8 +176,8 @@ const APP_DEFINED: Record<string, string> = {
   'components/booth/record/RecordSetup.tsx: Name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/booth/toastSentences.ts: name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/connection/useReaperLaunch.ts: name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
-  "App.tsx: newest?.label ?? 'the last change'":
-    'a journal label (the text of an Undo entry): built isolated at its producer (#4129 slice C), so the toast reads it bare',
+  'components/primitives/Toast.tsx: message.action.label':
+    "a toast button's label, appended to the screen-reader line (#4246): the app's own words (Undo, Retry, Check recordings), never a narrator's or author's name",
   'studio/journal/createJournal.ts: blocker.label':
     'a journal label (the text of an Undo entry): built isolated at its producer (#4129 slice C), so the toast reads it bare',
   'studio/journal/createJournal.ts: newest.label':

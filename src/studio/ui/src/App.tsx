@@ -968,7 +968,9 @@ function AppRoutes() {
   const undoLast = async () => {
     const [newest] = await journal.entries();
     const result = await journal.undoLast();
-    overlay.toast(result.ok ? `Undid ${newest?.label ?? 'the last change'}` : result.refusal.reason);
+    // Said, as every undo is (`sayUndone`, #4246: one wording for the toast's Undo, the keys and History); a refusal says why in a toast.
+    if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change');
+    else overlay.toast(result.refusal.reason);
   };
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});
@@ -1020,8 +1022,6 @@ function AppRoutes() {
   // F6: to the newest toast's first button, over a dialog too (Tab already routes between a dialog and the toasts).
   useCommand('toasts.focus', () => void focusToasts());
   useCommand('toasts.leave', () => void leaveToasts());
-  useCommand('toasts.focus.overDialog', () => void focusToasts());
-  useCommand('toasts.leave.overDialog', () => void leaveToasts());
   useCommand('companion.open', () => {
     if (!isModalOpen()) guardedNavigateRef.current('/companion');
   });

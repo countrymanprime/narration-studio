@@ -115,22 +115,40 @@ export function chooseToastSpot(room: ToastRoom, previous?: ToastSpot): ToastSpo
 }
 
 /**
- * How many toasts of a stack of `wanted` show, and where: the most that have a spot covering no control (`chooseToastSpot`), down to one; the rest wait their turn,
- * counted in the top toast. A single toast that cannot cover none stands where it covers the least. `stackHeight(n)` is the height of a stack of `n`.
+ * How many toasts of a stack of `wanted` show, where, and how wide: the most that have a spot covering no control (`chooseToastSpot`), down to one, trying each width of
+ * `widths` (widest first: a narrower stack fits a gap a wide one does not, its text wrapping within its two lines); the rest wait their turn, counted in the top toast.
+ * With no clear spot for even one toast: `strict` (a window at least `STRICT_MIN_WIDTH` wide, or a layer open that the toasts cannot be reached over) shows none and every
+ * toast waits (#4246: the owner rule has no "covers the least" exception there); otherwise one toast stands where it covers the least. `stackHeight(n)` is the height of n.
  */
 export function fitToastStack(
-  room: Omit<ToastRoom, 'stackHeight'>,
+  room: Omit<ToastRoom, 'stackHeight' | 'stackWidth'> & { stackWidth?: number },
   stackHeight: (count: number) => number,
   wanted: number,
   previous?: ToastSpot,
-): { spot: ToastSpot; fit: number } {
-  for (let fit = Math.max(1, wanted); fit > 1; fit -= 1) {
-    const sized = { ...room, stackHeight: stackHeight(fit) };
-    const spot = chooseToastSpot(sized, previous);
-    if (coveredAt(sized, spot) === 0) return { spot, fit };
+  options: { widths?: readonly number[]; strict?: boolean } = {},
+): { spot: ToastSpot; fit: number; width: number } {
+  const widths = options.widths?.length ? options.widths : [room.stackWidth ?? 0];
+  for (let fit = Math.max(1, wanted); fit >= 1; fit -= 1) {
+    for (const width of widths) {
+      const sized = { ...room, stackWidth: width, stackHeight: stackHeight(fit) };
+      // The kept spot holds only at the width it was found at.
+      const spot = chooseToastSpot(sized, width === widths[0] ? previous : undefined);
+      if (coveredAt(sized, spot) === 0) return { spot, fit, width };
+    }
   }
-  return { spot: chooseToastSpot({ ...room, stackHeight: stackHeight(1) }, previous), fit: 1 };
+  const widest = widths[0]!;
+  const spot = chooseToastSpot({ ...room, stackWidth: widest, stackHeight: stackHeight(1) }, previous);
+  return { spot, fit: options.strict && wanted > 0 ? 0 : Math.min(1, wanted), width: widest };
 }
+
+/** From this window width up (the product's minimum, #4227) a toast never covers a control: with no clear spot it waits. */
+const STRICT_MIN_WIDTH = 960;
+/** A layer the toasts wait behind (the jump menu: `Dialog`'s palette width). */
+export const TOASTS_WAIT = '[data-toasts-wait]';
+/** How long the page must be still after a scroll before the stack is placed again. */
+const SCROLL_SETTLE_MS = 150;
+/** The narrowest a toast is drawn to fit a gap: 20rem. */
+const NARROWEST_REM = 20;
 
 /** What a narrator presses or types in: the controls a toast must not cover. */
 const CONTROLS =
@@ -195,13 +213,20 @@ function controlBoxes(region: HTMLElement): Box[] {
   const clips: ClipCache = new Map();
   const boxes: Box[] = [];
   for (const el of found) {
-    if (region.contains(el) || el.closest('[inert], [aria-hidden="true"]') || !isControl(el)) continue;
+    // Behind a dialog the page is out of reach (`[aria-hidden]`); but a menu or popover hides the page from a screen reader too while its controls stay in sight and in
+    // reach of the pointer, so they are kept clear (#4246: a toast stood over Editing's toolbar while its chapter menu was open).
+    if (region.contains(el) || el.closest(layer ? '[inert], [aria-hidden="true"]' : '[inert]') || !isControl(el)) continue;
     const box = visibleBox(el, clips);
     if (box && (box.right - box.left) * (box.bottom - box.top) <= area * AREA_MAX_SHARE) boxes.push(box);
   }
-  for (const layer of document.querySelectorAll(OPEN_LAYERS)) {
-    if (region.contains(layer) || layer.closest('[hidden], [inert], [aria-hidden="true"], [data-ending-style], [data-closed]')) continue;
-    const box = visibleBox(layer, clips);
+  // A layer the toasts wait behind (the jump menu) is kept clear whole (#4246 designer: toasts were drawn over its field and rows).
+  for (const wait of document.querySelectorAll(TOASTS_WAIT)) {
+    const whole = visibleBox(wait, clips);
+    if (whole) boxes.push(whole);
+  }
+  for (const open of document.querySelectorAll(OPEN_LAYERS)) {
+    if (region.contains(open) || open.closest('[hidden], [inert], [aria-hidden="true"], [data-ending-style], [data-closed]')) continue;
+    const box = visibleBox(open, clips);
     if (box) boxes.push(box);
   }
   return boxes;
@@ -230,7 +255,7 @@ export function toastStart(): number {
 }
 
 /** What the last placement saw: the layout (everything but the stack's own width), how many toasts were wanted and fitted, and where the stack stood. */
-type LastPlacement = { layout: string; wanted: number; fit: number; spot: ToastSpot };
+type LastPlacement = { layout: string; wanted: number; fit: number; spot: ToastSpot; transform?: string; maxWidth?: string };
 
 /**
  * Stands the toast region where it covers no control (`fitToastStack`), as a transform on a region fixed to the window's bottom-left corner, so the page keeps its whole
@@ -242,18 +267,30 @@ type LastPlacement = { layout: string; wanted: number; fit: number; spot: ToastS
  * the same, the stack keeps its spot as long as that covers nothing (a toast leaving moves neither the rest nor their centre), and the count only goes down until the
  * toasts wanted or the layout change.
  */
-export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted: number): { fit: number; settled: boolean } {
+export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted: number, held = false): { fit: number; settled: boolean } {
+  // While the pointer rests on the stack nothing re-places it (qa-breaker B12 on #4253: a toast arriving widened the top one and moved the stack under the pointer).
+  const holding = useRef(held);
+  holding.current = held;
   // One toast until the first placement: mounting every toast for one commit and then trimming them would start (and restart) their timers and announcements. `for` is the
   // count wanted when it was placed: until a placement has seen the current count, which toasts wait is not known yet (`settled`).
-  const [placed, setPlaced] = useState({ fit: Math.min(1, wanted), for: -1 });
+  // No toast before the first placement: one that might have no clear spot is never drawn and then taken back.
+  const [placed, setPlaced] = useState({ fit: 0, for: -1 });
   const last = useRef<LastPlacement | null>(null);
   useLayoutEffect(() => {
     const box = region.current;
-    if (!box || wanted === 0) return;
+    if (!box) return;
+    // An empty stack stands nowhere; a stack that changes keeps its transform while it is placed again, so it never jumps back to the default spot from under a pointer
+    // (that jump fired a pointerleave and let go of the hold, qa-breaker B12 on #4253).
+    if (wanted === 0) {
+      box.style.removeProperty('transform');
+      box.style.removeProperty('max-width');
+      return;
+    }
     const root = document.documentElement;
     let frame = 0;
     const place = () => {
       frame = 0;
+
       const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
       const modal = root.hasAttribute('data-modal-open');
       const room = {
@@ -263,8 +300,9 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
         gutter: rem,
         bars: modal ? 0 : Number.parseFloat(root.style.getPropertyValue(TOAST_CLEAR_VAR)) || 0,
         // Never over the top bar: the stack's top stays a gutter below it; nor over the navigation rail.
-        ceiling: toastCeiling() + rem,
-        start: toastStart(),
+        // Over a dialog the page behind its scrim (its top bar and rail included) is out of reach: the stack may stand anywhere off the dialog's own controls.
+        ceiling: modal ? rem : toastCeiling() + rem,
+        start: modal ? 0 : toastStart(),
         controls: controlBoxes(box),
       };
       const layout = JSON.stringify([
@@ -276,22 +314,52 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
         room.start,
         room.controls.map((c) => [c.left, c.top, c.right, c.bottom].map(Math.round)),
       ]);
+      // Scrolling alone does not move the stack while its spot stays clear (small-window walkthrough of #4253: it jumped at every wheel step); any other change places
+      // it afresh, so the spot is a function of the layout.
       const same = last.current?.layout === layout ? last.current : null;
+      // Held while the window keeps its size: the stack stays as it was drawn (put back if the effect started over); only a resize places it.
+      const held = last.current?.transform && last.current.layout.startsWith(JSON.stringify([room.width, room.height]).slice(0, -1)) ? last.current : null;
+      if (holding.current && held) {
+        if (box.style.transform !== held.transform) box.style.transform = held.transform!;
+        if (held.maxWidth && box.style.maxWidth !== held.maxWidth) box.style.maxWidth = held.maxWidth;
+        return;
+      }
+      const keep = same ?? (scrolled ? last.current : null);
+      scrolled = false;
       const most = same && same.wanted === wanted ? same.fit : wanted;
       // Placed as the widest the stack can be (the region's `max-w`: 28rem, less the gutters), not as wide as it is drawn: the drawn width depends on which toasts show,
       // and a count chosen from one width could be wrong at the other (TypeScript review of #4253). The drawn stack is centred in that box, so it covers no more than it.
       const widest = Math.min(28 * rem, room.width - room.start - 2 * room.gutter);
+      // Narrower stacks, 4rem at a time down to 20rem, for a gap the widest does not fit.
+      const widths = [widest];
+      for (let w = 24 * rem; w >= NARROWEST_REM * rem; w -= 4 * rem) if (w < widest) widths.push(w);
+      // Over a layer the toasts cannot be reached over (the jump menu) they wait rather than cover it.
+      const unreachable = document.querySelector(TOASTS_WAIT) !== null;
       const placed = fitToastStack(
-        { ...room, stackWidth: widest },
+        room,
         (count) => Math.ceil((count * TOAST_HEIGHT_REM + (count - 1) * TOAST_GAP_REM) * rem),
         Math.min(most, wanted),
-        same?.spot,
+        keep?.spot,
+        { widths, strict: room.width >= STRICT_MIN_WIDTH || unreachable },
       );
       last.current = { layout, wanted, fit: placed.fit, spot: placed.spot };
       setPlaced((was) => (was.fit === placed.fit && was.for === wanted ? was : { fit: placed.fit, for: wanted }));
+      // The stack is drawn no wider than the width it was placed at, and centred in that box.
+      const maxWidth = `${Math.floor(placed.width)}px`;
+      if (box.style.maxWidth !== maxWidth) box.style.maxWidth = maxWidth;
       const drawn = box.getBoundingClientRect().width;
-      const transform = `translate(${Math.round(placed.spot.x + Math.max(0, widest - drawn) / 2)}px, ${-placed.spot.lift}px)`;
+      const transform = `translate(${Math.round(placed.spot.x + Math.max(0, placed.width - drawn) / 2)}px, ${-placed.spot.lift}px)`;
       if (box.style.transform !== transform) box.style.transform = transform;
+      last.current = { ...last.current!, transform, maxWidth };
+    };
+    let scrolled = false;
+    // A scroll re-places the stack once it stops, not at every step: a toast that loses its room mid-scroll and finds it again a step later was taken away and put back
+    // ten times in nine seconds (qa-breaker B14 on #4253).
+    let settle: number | undefined;
+    const onScroll = () => {
+      scrolled = true;
+      window.clearTimeout(settle);
+      settle = window.setTimeout(later, SCROLL_SETTLE_MS);
     };
     const later = () => {
       if (frame === 0) frame = window.requestAnimationFrame(place);
@@ -305,15 +373,15 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
     changes.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', later);
     // Scroll does not bubble: capture it, so a column's scrolling is heard.
-    window.addEventListener('scroll', later, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       resize?.disconnect();
       changes.disconnect();
       window.removeEventListener('resize', later);
-      window.removeEventListener('scroll', later, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.cancelAnimationFrame(frame);
-      box.style.removeProperty('transform');
+      window.clearTimeout(settle);
     };
   }, [region, wanted]);
-  return { fit: clamp(placed.fit, Math.min(1, wanted), wanted), settled: placed.for === wanted };
+  return { fit: clamp(placed.fit, 0, wanted), settled: placed.for === wanted };
 }

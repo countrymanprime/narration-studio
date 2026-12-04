@@ -651,4 +651,50 @@ describe('a popup that owns the keyboard keeps the page behind it from acting', 
     expect(onFire).toHaveBeenCalledTimes(1);
     expect(onDialog).toHaveBeenCalledTimes(1);
   });
+
+  // qa-breaker B15 on #4253: F6 to the toasts had duplicate dialog-scope rows. The one global row runs past a popup and under a dialog scope, on the narrator's own key.
+  it('a global row that reaches past every layer runs on its rebound key behind a popup and under a dialog scope; another global row does not', () => {
+    const source = fakeSource();
+    const onToasts = vi.fn();
+    const onOther = vi.fn();
+    const TOASTS: CommandDescriptor = { id: 'test.toasts', label: 'Toasts', scope: 'global', defaults: [], throughLayers: true };
+    const OTHER: CommandDescriptor = { id: 'test.other', label: 'Other', scope: 'global', defaults: [] };
+    const keymap: Keymap = { 'test.toasts': [gesture('keyboard', 'F7')], 'test.other': [gesture('keyboard', 'F8')] };
+    render(
+      <CommandRouter source={source} catalog={[TOASTS, OTHER]} keymap={keymap}>
+        <CommandScope kind="dialog">
+          <Registrar id="test.toasts" onFire={onToasts} />
+          <Registrar id="test.other" onFire={onOther} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    const host = mountLayer(LAYERS[0][1]);
+    act(() => source.emit({ gesture: gesture('keyboard', 'F7'), target: document.body }));
+    act(() => source.emit({ gesture: gesture('keyboard', 'F8'), target: document.body }));
+    host.remove();
+    expect(onToasts).toHaveBeenCalledTimes(1);
+    expect(onOther).not.toHaveBeenCalled();
+  });
+
+  // Keyboard walkthrough of #4253: F6 did nothing with a menu open, because focus in the menu kept every plain key. A text field still keeps it (Ctrl+F6 there).
+  it('a row that reaches past every layer runs with focus in a menu, not from a text field', () => {
+    const source = fakeSource();
+    const onToasts = vi.fn();
+    const TOASTS: CommandDescriptor = { id: 'test.toasts', label: 'Toasts', scope: 'global', defaults: [gesture('keyboard', 'F6')], throughLayers: true };
+    render(
+      <CommandRouter source={source} catalog={[TOASTS]}>
+        <Registrar id="test.toasts" onFire={onToasts} />
+      </CommandRouter>,
+    );
+    const host = mountLayer(LAYERS[0][1]);
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const field = document.createElement('input');
+    host.append(menu, field);
+    act(() => source.emit({ gesture: gesture('keyboard', 'F6'), target: menu }));
+    expect(onToasts).toHaveBeenCalledTimes(1);
+    act(() => source.emit({ gesture: gesture('keyboard', 'F6'), target: field }));
+    host.remove();
+    expect(onToasts).toHaveBeenCalledTimes(1);
+  });
 });

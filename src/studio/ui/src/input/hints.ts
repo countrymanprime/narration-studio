@@ -46,7 +46,7 @@ const ARIA_KEYS: Record<string, string> = {
   Quote: "'",
   Backquote: '`',
   Backslash: '\\',
-  NumpadAdd: '+',
+  NumpadAdd: 'Plus',
   NumpadSubtract: '-',
   NumpadMultiply: '*',
   NumpadDivide: '/',

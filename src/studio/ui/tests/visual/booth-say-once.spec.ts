@@ -165,14 +165,12 @@ for (const { width, height } of SIZES.filter((size) => size.width >= 360)) {
 
 // The most toasts the app keeps at once (an error with an action and three notes, two with actions) stay inside a small window with every button reachable, and the
 // bars they rise above give way to them (#3322): a take, its stop (Take saved with Undo, the check offer), a refused start, a bookmark.
-/**
- * The stack each window shows of the four (Take saved with Undo, the check offer, the refused start, Bookmark added with Undo), top first. Under 500 px tall one shows,
- * and Take saved keeps the place it took first (an error takes only a plain notice's place).
- */
+/** The stack each window shows of the four (Take saved with Undo, the check offer, the refused start, Bookmark added with Undo), top first. */
 const EXPECTED_STACK: Record<string, { tones: string[]; waiting: number }> = {
-  '320x300': { tones: ['info'], waiting: 3 },
-  // 500 px tall takes three, but the Booth's bars and controls leave room for one clear of them.
-  '360x500': { tones: ['info'], waiting: 3 },
+  // The refusal, an error, takes the one place ahead of Take saved (#4246 small-window N1).
+  '320x300': { tones: ['error'], waiting: 3 },
+  // Under 700 px tall the Booth shows one at a time (`useOneToast`).
+  '360x500': { tones: ['error'], waiting: 3 },
 };
 
 for (const { width, height } of [

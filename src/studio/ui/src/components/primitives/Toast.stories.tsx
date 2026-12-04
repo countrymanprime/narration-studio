@@ -314,12 +314,13 @@ export const FourToastsAboveTheBoothBarsInTinyWindow: Story = {
   play: async () => {
     // Four raised at once (#4246): the error first, then the newest information (Bookmark added, Dismiss alone; the check offer, Check and Dismiss), five buttons;
     // the oldest, Take saved, waits behind them.
-    // In a window under 500 px tall (the atlas's 320x300) one shows: the error, with three waiting.
+    // Four at once (#4246): by rank, the error, then the two with a button (the newest on top), six buttons; the plain Bookmark added waits. In a window under 500 px
+    // tall (the atlas's 320x300) one shows: the error, with three waiting.
     if (short()) await everyButtonOnScreen(1, 2, 3);
     else {
-      await everyButtonOnScreen(3, 5, 1);
+      await everyButtonOnScreen(3, 6, 1);
       const texts = [...document.body.querySelectorAll('[data-toast-region] [data-tone] [data-toast-text]')].map((el) => el.textContent);
-      await expect(texts.slice(1)).toEqual(['Bookmark added.', 'Check this recording against the script?']);
+      await expect(texts.slice(1)).toEqual(['Check this recording against the script?', 'Take saved.']);
     }
     await expect(document.body.querySelector('[data-toast-region] [data-tone]')?.getAttribute('data-tone')).toBe('error');
   },

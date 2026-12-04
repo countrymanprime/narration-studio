@@ -176,7 +176,7 @@ describe('gestureAriaShortcut', () => {
   it.each([
     [gesture('keyboard', 'KeyZ', ['Ctrl']), 'Control+Z'],
     [gesture('keyboard', 'PageUp', ['Ctrl']), 'Control+PageUp'],
-    [gesture('keyboard', 'NumpadAdd', ['Ctrl', 'Shift']), 'Control+Shift++'],
+    [gesture('keyboard', 'NumpadAdd', ['Ctrl', 'Shift']), 'Control+Shift+Plus'],
     [gesture('keyboard', 'Digit0', ['Meta']), 'Meta+0'],
     [gesture('keyboard', 'F6'), 'F6'],
     [gesture('midi', 'note-60'), ''],

@@ -199,13 +199,7 @@ for (const flow of FLOWS) {
         timeout: 20_000,
       })
       .toBe(true);
-    // Let the queue empty before the last read: a toast raised after the expected one is judged too. A toast's time is held while a layer it cannot be reached over is open
-    // (the stage evidence, the Chapter links panel: #4246), so the flow's layer is closed first, as a narrator leaves it.
-    for (let n = 0; n < 3 && (await page.locator('[role="dialog"]:visible').count()) > 0; n += 1) {
-      await page.locator('[role="dialog"]:visible').last().focus();
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
-    }
+    // Let the queue empty before the last read: a toast raised after the expected one is judged too.
     await expect(page.locator('[data-toast-text]')).toHaveCount(0, { timeout: 30_000 });
     const all = await shown(page);
     // The flow ran on the Arabic data: a toast that names nothing from it means the swap or the driver did nothing.
