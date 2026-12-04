@@ -5,6 +5,7 @@ import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
+import { afterPrompt } from '../voices/afterPrompt';
 import { castOf, hasVoiceFolder, madeTracks, withoutTrack } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
@@ -826,24 +827,14 @@ function BoothSession({
   // The tracks the chapter's characters lack (#4228): a folder to make them in (linked, empty or all off) gets one track per character, one after another;
   // any other link state opens the link dialog to link or create the folder first, whatever the link state and whether or not the dialog opened itself before.
   const [linkOpen, setLinkOpen] = useState(false);
-  const linkTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(linkTimer.current), []);
+  const cancelLink = useRef<() => void>(() => undefined);
+  useEffect(() => () => cancelLink.current(), []);
   const [creating, setCreating] = useState(false);
   const createTracks = useCallback(async () => {
     if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) {
       // The prompt that was pressed is still closing and gives focus back to its button when it is done: the dialog opens after, so focus stays in it.
-      window.clearTimeout(linkTimer.current);
-      // Escape pressed while it waits is a change of mind: the dialog does not open after it.
-      const cancel = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape') return;
-        window.clearTimeout(linkTimer.current);
-        window.removeEventListener('keydown', cancel, true);
-      };
-      window.addEventListener('keydown', cancel, true);
-      linkTimer.current = window.setTimeout(() => {
-        window.removeEventListener('keydown', cancel, true);
-        setLinkOpen(true);
-      }, LINK_AFTER_POPUP_MS);
+      cancelLink.current();
+      cancelLink.current = afterPrompt(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
       return;
     }
     const people = withoutTrack(cast.inChapter);

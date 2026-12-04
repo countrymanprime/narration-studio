@@ -21,7 +21,7 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/script/page/tools/select/SelectionTool.tsx': {
     note: 'Escape dismisses the selection toolbar while focus stays in the reader, a widget key owned by the toolbar, not a command',
   },
-  'src/components/booth/page/BoothNextPage.tsx': {
+  'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
   'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
