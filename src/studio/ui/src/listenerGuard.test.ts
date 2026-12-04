@@ -183,6 +183,7 @@ describe('command listeners stay inside src/input/', () => {
   test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
     const YIELDS: Record<string, string> = {
       'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
+      'src/components/booth/voices/afterPrompt.ts': 'returns while `closableLayerOpen()`: a popup takes the Escape, the pending open waits for the next one',
       'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
       'src/components/recordingcheck/CheckRecordingsDialog.tsx': 'a modal dialog: nothing is open above it that the take key could be closing',
       'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
