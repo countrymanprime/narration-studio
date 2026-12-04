@@ -1,18 +1,22 @@
 // Owner rule: no toast or element may cover a button (#4063). On every page with the sidebar, at 1440x900, 1100x800, 960x700 and 768x1024, in both themes, an error toast
 // with Retry (one, and two stacked), the longest kind the app raises, overlaps no button, link or [role=button] of the page that is visible at that moment, and
-// the toast's own buttons are at least 24 px each way (WCAG 2.2 target size). The shell always keeps a slot for one toast under the page (`--toast-slot`; `AppShell`) that never grows: one toast shows, the rest wait behind it; a page that cannot is listed in TOAST_COVERS_DEBT with a reason and an issue, as `layout-debt.ts` does.
+// the toast's own buttons are at least 24 px each way (WCAG 2.2 target size). The shell keeps no room for a toast (#4227): the stack floats over the page, bottom-centre, and is placed off every
+// control (`useToastPlacement`); up to three show and the rest wait with a count. A page where it cannot is listed in TOAST_COVERS_DEBT with a reason and an issue, as `layout-debt.ts` does.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage, openSettings } from './drivers/shared';
 import { raiseToast, toastHookReady } from './helpers/raiseToast';
 
-// The product's windows: 960 px wide and up (its minimum), and one tablet size. A window 520 px tall or shorter (360x500, 320x300) is far below the minimum and keeps no slot: the toast floats there, so the guard does not hold at those sizes.
-const SIZES = [
+// The product's windows: 960 px wide and up (its minimum), and one tablet size; and the two the owner named for the floating stack (#4227), 960x600 and 960x400, on the Booth and
+// Editing, where the bars along the bottom are tallest. Those two also save a screenshot of the page with the toasts up (`screenshots/toast-floats/`, gitignored) to look at.
+const SIZES: ReadonlyArray<{ width: number; height: number; pages?: readonly string[] }> = [
   { width: 1440, height: 900 },
   { width: 1100, height: 800 },
   { width: 960, height: 700 },
   { width: 768, height: 1024 },
-] as const;
+  { width: 960, height: 600, pages: ['Booth', 'Editing', 'Editing chapter'] },
+  { width: 960, height: 400, pages: ['Booth', 'Editing', 'Editing chapter'] },
+];
 
 const LONG =
   "This chapter's audio couldn't be played. Check that its source files are still where the project expects them, then press Retry or open Settings to see where they are kept.";
@@ -84,7 +88,7 @@ const visibleButtons = (): string[] => {
     .filter((b) => !b.closest('[data-toast-region], [hidden], [inert], [aria-hidden="true"]') && seen(b))
     .map((b) => {
       const name = `${b.getAttribute('aria-label') ?? b.textContent?.trim().slice(0, 30) ?? b.tagName}`;
-      // Reachable once the strip takes its room: a scrolling column holds it, so a narrator scrolls to it. One with none (a fixed rail) would be lost.
+      // Reachable while the toasts show: a scrolling column holds it, so a narrator scrolls to it. One with none (a fixed rail) would be lost.
       let scrolls = false;
       for (let p = b.parentElement; p && !scrolls; p = p.parentElement) scrolls = /auto|scroll/.test(getComputedStyle(p).overflowY);
       return scrolls ? name : `${name} (no scrolling column holds it)`;
@@ -119,7 +123,9 @@ const VARIANTS: Array<{ name: string; texts: string[]; pages?: string[]; themes:
 for (const variant of VARIANTS) {
   for (const theme of variant.themes) {
     for (const size of SIZES) {
-      for (const c of CASES.filter((k) => (!variant.pages || variant.pages.includes(k.name)) && !(k.lightOnly && theme === 'dark'))) {
+      for (const c of CASES.filter(
+        (k) => (!variant.pages || variant.pages.includes(k.name)) && (!size.pages || size.pages.includes(k.name)) && !(k.lightOnly && theme === 'dark'),
+      )) {
         test(`${c.name}: ${variant.name} covers no button (${theme}, ${size.width}x${size.height})`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: theme });
           await page.setViewportSize(size);
@@ -135,11 +141,18 @@ for (const variant of VARIANTS) {
           }
           await page.locator('[data-toast-region] [data-tone="error"]').first().waitFor();
           await page.mouse.move(size.width - 2, 2);
-          await page.waitForFunction(() => Number.parseFloat(document.documentElement.style.getPropertyValue('--toast-h')) > 0);
+          // Placed: `useToastPlacement` has set the region's transform.
+          await page.waitForFunction(() => (document.querySelector<HTMLElement>('[data-toast-region]')?.style.transform ?? '') !== '');
+          // Nothing reserves room for the toasts: the shell's <main> ends at the window's bottom edge, toasts up or not.
+          const mainBottom = await page.evaluate(() => {
+            const main = document.getElementById('main-content');
+            return main ? Math.round(main.getBoundingClientRect().bottom) : null;
+          });
+          expect(mainBottom, 'the page uses the whole height').toBe(size.height);
           const placesAfter = await page.evaluate(buttonPlaces);
           await page.waitForTimeout(250);
           const after = await page.evaluate(visibleButtons);
-          // A button in view before the toast that is out of view after it must be in a scrolling column, so it is still reachable; the page is shorter by the strip.
+          // A button in view before the toast that is out of view after it must be in a scrolling column, so it is still reachable.
           const lost = before.filter((name) => !after.includes(name) && name.endsWith('(no scrolling column holds it)'));
           const result = await page.evaluate(() => {
             const region = document.querySelector('[data-toast-region]')!;
@@ -186,9 +199,12 @@ for (const variant of VARIANTS) {
             });
             return { covered, small, boxes, count: toasts.length, more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace('+', '') ?? 0) };
           });
-          // One toast shows in the slot, and the rest wait behind it with a count; a second or a fourth never resizes the strip or moves the page.
-          expect(result.count, 'one toast is drawn').toBe(1);
-          expect(result.more, 'the rest are counted').toBe(variant.texts.length - 1);
+          // Up to three show (fewer where no spot holds the whole stack clear of the page's controls), the rest wait with a count; no toast moves the page.
+          expect(result.count, 'the stack is capped').toBeLessThanOrEqual(Math.min(variant.texts.length, 3));
+          expect(result.count, 'a toast shows').toBeGreaterThanOrEqual(1);
+          expect(result.more, 'the rest are counted').toBe(variant.texts.length - result.count);
+          if (size.pages && variant.name === 'a Retry toast')
+            await page.screenshot({ path: `screenshots/toast-floats/${theme}/${c.name.replace(/\W+/g, '-')}-${size.width}x${size.height}.png` });
           expect(placesAfter, 'showing toasts moves no button').toEqual(placesBefore);
           const debt = TOAST_COVERS_DEBT.find((d) => d.page === c.name && d.widths.includes(size.width));
           if (debt) {
@@ -198,7 +214,7 @@ for (const variant of VARIANTS) {
           } else {
             expect(result.covered, `toasts ${JSON.stringify(result.boxes)} cover: ${JSON.stringify(result.covered)}`).toEqual([]);
           }
-          expect(lost, 'no button is shut out of reach by the strip').toEqual([]);
+          expect(lost, 'no button is shut out of reach').toEqual([]);
           expect(result.small, 'the toast buttons are at least 24 px each way').toEqual([]);
         });
       }

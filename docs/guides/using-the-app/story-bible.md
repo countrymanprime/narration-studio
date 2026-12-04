@@ -149,7 +149,7 @@ better analysis. **Import entries** opens a dialog headed Story Bible, Import en
 before it adds anything. **Copy prompt** copies the prompt to give your own LLM with the manuscript, and **Show example** shows the format it answers in. Apart from the import's own build (below), nothing builds the Story Bible on its own. The quoted lines are
 found on their own, though: after a manuscript import and at the end of every scan, each quoted line is matched to a
 speaker where a speech tag names an entry whose type speaks ("Ada said"). Such an entry's name within 70 characters of
-the line is suggested too, as a weaker guess. A name still in Needs Review is never a speaker. Every one of these is a
+the line is suggested too, as a weaker guess. The scan never picks a name still in Needs Review; you can give a line to one yourself. Every one of these is a
 suggestion, drawn dashed on Script, the Booth and Editing, until you confirm it; the rest are left without a speaker. The
 scan's log says how many it found. Filing an entry under a type that speaks (or out of one), renaming it, changing its
 aliases, merging or deleting it finds the quoted lines again in the chapters its names appear in; turning **Speaks** on

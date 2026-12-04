@@ -443,6 +443,31 @@ Method (the same fake clock and mock DAW as the section above; the take's own ha
 - The "before" is the first press at or after the answer. With the mock DAW refusing the preview, the app's own audio plays in the same tick as the call, at every row, with one notice and no Retry.
 - **Not measured:** the time from the DAW receiving `previewTake` to sound (a defer cycle plus the audio device), a real REAPER's round trip for the capabilities read and for a refusal (the mock refuses in the same tick, so a real refusal puts the app's first sound later by the DAW's reply time), and other chapter or take counts (the fixture is one line with one take).
 
+## The Booth's lane switch: no read of the saved project while REAPER answers ([#4235](https://github.com/countrymanprime/narration-studio/issues/4235))
+
+A lane switch on a 17 hour project with tens of thousands of items was slow. `node scripts/dev/host-read-bench.mjs lane <book>` makes the first chapter of a seeded book a folder of two voices (in a copy), answers REAPER's track list from the file's tracks as `tracks_read` does (GUID, name and folder depth, no item), and times BoothVoiceSet while stopped, then the two reads the page makes after the answer (BoothVoiceGet, ReadAloudReaperState). Books: 44 chapters at 100 takes (4,400 items, 1.2 MB file) and at 800 takes (35,200 items, 9.9 MB), and 3 chapters (300 items). One run each; the warm median is of 9 switches.
+
+**Did a switch go back to reading a whole track or project?** In REAPER, no: `tracks_read` lists no item, `arm_lane` loops no item, and ReadAloudReaperState reads the state without items (`TrackStateNoItems`). In the host, yes, and it always did: each of the three calls read and hashed the whole saved `.rpp` (`selectedProject`, `liveSelectedProjectFrom`) to use only track names and folders. The read count is 1 per call at every commit measured, so no commit since 20 November added a read.
+
+| Commit measured (44 chapters, 35,200 items) | Warm switch, ms | Saved-project reads per call | Allocated, MB |
+| --- | --- | --- | --- |
+| #3834 (9b81acc89, 20 Nov) | 53 | 1 | 31 |
+| before #4217 (080196d25^) | 75 | 1 | 45 |
+| main with #4222 | 69 | 1 | 45 |
+| this change | 4.6 | 0 | 3.9 |
+
+The 22 ms between #3834 and #4217 is more work on each call (allocations 31 to 45 MB), not more reads; which commit between them added it was not bisected. Neither #4217 nor #4222 changed the host calls of a switch (75 ms before #4217, 69 ms on main). #4185 and #4215 are UI changes and were not measured here. After this change a call reads REAPER's list once and the file not at all while REAPER answers for the selected project.
+
+| Book | Switch, ms before | after | File reads per call before | after |
+| --- | --- | --- | --- | --- |
+| 3 chapters, 300 items, 0.1 MB | 1.4 | 0.4 | 1 | 0 |
+| 44 chapters, 4,400 items, 1.2 MB | 12.3 | 3.9 | 1 | 0 |
+| 44 chapters, 35,200 items, 9.9 MB | 69 | 4.6 | 1 | 0 |
+
+A switch makes three such calls, so the host's share of one fell from about 210 ms to 14 ms at 35,200 items. A call after REAPER saves the file parsed it again before (284 ms, 197 MB at 35,200 items, the first row of the run) and no longer does. The guard is `TestTheBoothLaneCallsDoNotReadTheSavedProjectWhileREAPERAnswers` (a call count: no file read, at most one track-list request a call).
+
+Not measured: a real REAPER (the round trip of `tracks_read` and `arm_lane` on a 17 hour project with its own items, the seconds the owner saw), the UI's share (renders after the answer), and a project over 64 MB (the host refuses to read it).
+
 ## Not measured
 
 - **Windows: pending.** `.github/workflows/host-read-bench-windows.yml` runs the seed and the read table on a Windows runner once it is on `main`; the counts of the budget test run on Windows in CI. Owner: one launch of the real book with debug logging on gives the same `ui.call.ok` lines as the launch table.

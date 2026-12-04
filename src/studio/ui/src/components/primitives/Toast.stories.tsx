@@ -164,7 +164,7 @@ export const HugeWord: Story = {
 };
 
 const action = { label: 'Retry', onAction: fn() };
-// Several toasts at once: one shows in the slot, the rest wait behind it with a +N count (#4063); each one's text is capped at two lines, so no toast's Retry or Dismiss ends up above the window (#2899).
+// Several toasts at once: up to three show in a stack over the page, newest on top, and the rest wait with a +N count (#4227); each one's text is capped at two lines, so no toast's Retry or Dismiss ends up above the window (#2899).
 export const TwoHugeWords: Story = {
   args: {
     messages: [
@@ -202,7 +202,7 @@ export const LongActionLabel: Story = {
   },
 };
 
-/** Stands in for the Booth: in a window 520 px tall or shorter (the tiny-window stories) the toasts rise above its footer and setup notice by `--toast-clear`, which is most of a 300 px window. */
+/** Stands in for the Booth: the toasts stand above its footer and setup notice, `--toast-clear`, which is most of a 300 px window in the tiny-window stories. */
 function WithBoothBars({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--toast-clear', '210px');
@@ -212,14 +212,13 @@ function WithBoothBars({ children }: { children: ReactNode }) {
   }, []);
   return <>{children}</>;
 }
-/** Two long failures with Retry: one shows in the slot under the page with +1 behind it (the decorator sets --toast-clear to 210px to stand in for the Booth's bars). */
+/** Two long failures with Retry: both show, stacked over the page above the bars (the decorator sets --toast-clear to 210px to stand in for the Booth's bars). */
 export const TwoToastsAboveTheBoothBars: Story = {
   decorators: [(Story) => <WithBoothBars>{Story()}</WithBoothBars>],
-  // The count is the shared badge, named for a screen reader.
+  // Both fit in the stack: nothing waits, so no count.
   play: async () => {
-    const count = document.body.querySelector('[data-toast-more]');
-    await expect(count?.getAttribute('aria-label')).toBe('1 more message waiting');
-    await expect(count?.textContent).toBe('+1');
+    await expect(document.body.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(2);
+    await expect(document.body.querySelector('[data-toast-more]')).toBeNull();
   },
   args: {
     messages: [
@@ -235,7 +234,7 @@ async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, wai
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   const buttons = [...document.body.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone] button')];
   await expect(buttons).toHaveLength(buttonCount);
-  // One toast is drawn whatever is queued (#4063); the rest wait behind it, counted by the badge.
+  // Up to three toasts are drawn (#4227); the rest wait, counted by the badge on the top one.
   await expect(document.body.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(toasts);
   await expect(document.body.querySelector('[data-toast-more]')?.textContent ?? null).toBe(waiting > 0 ? `+${waiting}` : null);
   // The unit run has no layout (every size is 0, the window is its own): the measuring below is for the browser, where the story runs in the 320 x 300 window.
@@ -261,7 +260,7 @@ async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, wai
   }
   return true;
 }
-// The most toasts the app keeps (OVERLAY_TOAST_LIMIT, four): one shows, three wait behind it (+3), above the Booth's bars in a short window (#3322).
+// The most toasts the app keeps (OVERLAY_TOAST_LIMIT, four): three show, one waits (+1), above the Booth's bars in a short window (#3322).
 export const FourToastsAboveTheBoothBars: Story = {
   decorators: [(Story) => <WithBoothBars>{Story()}</WithBoothBars>],
   args: {
@@ -286,15 +285,15 @@ export const TwoHugeWordsInTinyWindow: Story = {
   ...TwoHugeWords,
   tags: ['tiny-window'],
   play: async () => {
-    // One toast shows (Retry and Dismiss), the other waits: +1.
-    await everyButtonOnScreen(1, 2, 1);
+    // Both show, each with Retry and Dismiss.
+    await everyButtonOnScreen(2, 4, 0);
   },
 };
 export const FiveLongMessagesInTinyWindow: Story = {
   ...FiveLongMessages,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(1, 2, 4);
+    await everyButtonOnScreen(3, 6, 2);
   },
 };
 export const LongRefusalWithActionInTinyWindow: Story = {
@@ -309,7 +308,7 @@ export const FourToastsAboveTheBoothBarsInTinyWindow: Story = {
   tags: ['tiny-window'],
   play: async () => {
     // The first of four shows with its Retry and Dismiss; three wait behind it.
-    await everyButtonOnScreen(1, 2, 3);
+    await everyButtonOnScreen(3, 6, 1);
   },
 };
 export const LongActionLabelInTinyWindow: Story = {
@@ -323,6 +322,6 @@ export const TwoToastsAboveTheBoothBarsInTinyWindow: Story = {
   ...TwoToastsAboveTheBoothBars,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(1, 2, 1);
+    await everyButtonOnScreen(2, 4, 0);
   },
 };

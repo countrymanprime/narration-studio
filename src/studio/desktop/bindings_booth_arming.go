@@ -70,7 +70,7 @@ func armBoothVoiceLane(ctx context.Context, svc hostServices, name string, recor
 		// A chapter with no or several tracks has the setup notice the Booth already shows.
 		return dawport.Result{OK: true}, nil
 	}
-	project, err := liveSelectedProjectForLane(svc)
+	project, err := liveSelectedTracksForLane(svc)
 	if err != nil {
 		return dawport.Result{}, err
 	}

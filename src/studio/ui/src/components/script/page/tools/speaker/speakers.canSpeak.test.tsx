@@ -9,7 +9,7 @@ import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../../../ap
 import { createMockApi } from '../../../../../api/mockApi';
 import { StudioProvider } from '../../../../../studio/StudioProvider';
 import { useChapterCues, useEntries, useSpeakers } from '../../data/useScriptData';
-import { speakerChoices } from './speakerChoices';
+import { scriptSpeakers } from './scriptSpeakers';
 
 afterEach(cleanup);
 
@@ -30,20 +30,21 @@ const types = (speaking: readonly string[]): GuideType[] =>
     { name: 'Item', colour: 'teal' },
   ].map((row) => ({ ...row, speaks: speaking.includes(row.name) }) as GuideType);
 
-const names = (speaking: readonly string[]) => speakerChoices(entries, types(speaking)).map((choice) => choice.name);
+const names = (speaking: readonly string[]) => scriptSpeakers(entries, types(speaking), [], [], 'chapter-1').names;
 
 describe('speakers follow the Can speak flag', () => {
   it('are the names of entries whose type can speak', () => {
-    expect(names(['Character'])).toEqual(['Queen of Hearts', 'Queen', 'The gardeners', 'Five', 'Seven']);
+    // One row per character (an alias finds its character when typed), listed by name.
+    expect(names(['Character']).sort()).toEqual(['Queen of Hearts', 'The gardeners']);
     expect(names(['Character'])).not.toContain('garden');
   });
 
   it("removing the Can speak flag removes the type's entries; setting it on another type adds them", () => {
     expect(names([])).toEqual([]);
-    expect(names(['Item'])).toEqual(['thimble', 'hookah']);
+    expect(names(['Item']).sort()).toEqual(['hookah', 'thimble']);
     expect(names(['Item'])).not.toContain('Queen');
     // A type no list names is silent, whatever an entry calls it.
-    expect(speakerChoices([entry('x', 'Someone', 'Creature')], types(['Character', 'Item', 'Place']))).toEqual([]);
+    expect(scriptSpeakers([entry('x', 'Someone', 'Creature')], types(['Character', 'Item', 'Place']), [], [], 'chapter-1').names).toEqual([]);
   });
 
   it("Story Bible lines follow the type's Can speak flag", async () => {

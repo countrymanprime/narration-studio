@@ -34,7 +34,7 @@ export const Sections: Story = {
 };
 
 export const ReferenceCharacter: Story = {
-  args: { data: sideData({ reference: { entry: queen, colour: typeHueColour('green') } }) },
+  args: { data: sideData({ reference: { entry: queen, character: true, colour: typeHueColour('green') } }) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('How they talk')).toBeTruthy();
   },

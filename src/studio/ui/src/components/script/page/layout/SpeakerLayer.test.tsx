@@ -6,12 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GuideEntity } from '../../../../api/contracts/storyBible';
 import { Button } from '../../../primitives/Button';
 import { Popover } from '../../../primitives/Popover';
-import { SpeakerPicker } from '../tools/speaker/SpeakerPicker';
-import { speakerChoices } from '../tools/speaker/speakerChoices';
+import { SpeakerPickList } from '../../../booth/reading/SpeakerPickList';
 import { SpeakerLayer } from './SpeakerLayer';
 
 const hatter = { id: 'hatter', canonical_name: 'Hatter', aliases: [], category: 'Character' } as unknown as GuideEntity;
-const choices = speakerChoices([hatter], [{ name: 'Character', colour: 'green', speaks: true }]);
 
 // The speaker picker opened off the bottom of the window (#3823): it was placed under the chip with no look at the room there. jsdom lays nothing
 // out, so the window and the picker are given sizes here; the overlay guard (tests/visual/overlays/script.ts) proves the same in a browser.
@@ -93,15 +91,16 @@ function Reader({ onChoose }: { onChoose: (entryId: string) => void }) {
       </button>
       {anchor && (
         <SpeakerLayer anchor={anchor} onClose={() => setAnchor(null)}>
-          <SpeakerPicker
-            phrase={{ speaker: hatter, state: 'suggested' }}
-            inChapter={choices}
-            everyone={choices}
-            onChoose={(entryId) => {
-              onChoose(entryId);
+          <SpeakerPickList
+            id="t-speakers"
+            speakers={[hatter.canonical_name]}
+            speaker={hatter.canonical_name}
+            confirmed={false}
+            unknown={false}
+            onPick={() => {
+              onChoose(hatter.id);
               setAnchor(null);
             }}
-            onClose={() => setAnchor(null)}
           />
         </SpeakerLayer>
       )}

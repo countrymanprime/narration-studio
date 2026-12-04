@@ -5,7 +5,7 @@ import { Button } from '../../primitives/Button';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { doneText, PAUSED_TEXT, queuedText, runningDetail, runningText } from './backgroundCheckText';
 
-/** The corner's place: bottom left, over the page, the Booth and a slide-over, under a dialog (the toasts keep the bottom right). */
+/** The corner's place: bottom left, over the page, the Booth and a slide-over, under a dialog (the toasts are placed off its controls). */
 const CORNER = 'fixed bottom-[calc(1.25rem+var(--toast-clear,0px))] left-5 z-[var(--z-popover)] shadow-[var(--shadow)]';
 
 /** What the corner shows: a check running, chapters waiting, everything done, or paused. */
@@ -38,7 +38,7 @@ export function cornerFor({
 }
 
 /**
- * The background check's progress, at the bottom left of every page (the toasts keep the bottom right): the chapter being
+ * The background check's progress, at the bottom left of every page (the toasts are placed off its controls): the chapter being
  * checked, how far, which chapter of how many, with which models, with Pause (turns background checks off), Cancel (this check
  * only; the host does not start it again until the chapter changes). With none running it says how many chapters wait and why,
  * that everything waiting was checked, or that checks are paused, with Resume. Hide folds it to a one-line chip that opens it again.

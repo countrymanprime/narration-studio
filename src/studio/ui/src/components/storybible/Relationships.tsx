@@ -1,4 +1,5 @@
 import { plural } from '../../plural';
+import { searchOrder } from '../../nameSearch.selectors';
 import { useUnsavedDraft } from '../../studio/drafts/unsavedDrafts';
 import { useRef, useState, type ReactNode } from 'react';
 import type { GuideEntity, GuideType } from '../../types';
@@ -51,11 +52,6 @@ const relationRows = (entity: GuideEntity, entries: readonly GuideEntity[]): Rel
     ),
 ];
 
-const hasText = (entry: GuideEntity, text: string) => {
-  const needle = text.trim().toLowerCase();
-  return entry.canonical_name.toLowerCase().includes(needle) || entry.aliases.some((alias) => alias.text.toLowerCase().includes(needle));
-};
-
 /** A search box over the entries, because a book can have hundreds: 50 matches, Enter picks the first, the current one is marked. */
 function EntryPicker({
   entries,
@@ -69,7 +65,16 @@ function EntryPicker({
   onPick: (id: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const matches = (query.trim() ? entries.filter((entry) => hasText(entry, query)) : entries).slice(0, PICKER_LIMIT);
+  const matches = (
+    query.trim()
+      ? searchOrder(
+          entries,
+          query,
+          (entry) => entry.canonical_name,
+          (entry) => entry.aliases.map((alias) => alias.text),
+        )
+      : entries
+  ).slice(0, PICKER_LIMIT);
   return (
     <div className="space-y-2">
       <TextField

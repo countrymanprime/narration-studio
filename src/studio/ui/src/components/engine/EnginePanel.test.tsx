@@ -2,7 +2,7 @@
 import { StudioProvider } from '../../studio/StudioProvider';
 import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
-import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -540,6 +540,59 @@ describe("EnginePanel's live track list", () => {
     expect(cell.closest('bdi')).not.toBeNull();
   });
 
+  it('an Audacity project whose link read failed does not read or show REAPER’s tracks', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    renderPanel(
+      {
+        tracksLive,
+        audacityLink: async () => {
+          throw new Error('Audacity did not answer');
+        },
+      },
+      { daw: { daw: 'Audacity' } },
+    );
+    expect(await screen.findByText(/How Audacity is doing could not be read/)).toBeTruthy();
+    expect(screen.queryByText('REAPER tools')).toBeNull();
+    expect(screen.queryByText('Alice.rpp')).toBeNull();
+    expect(tracksLive).not.toHaveBeenCalled();
+  });
+
+  it('a REAPER project whose project-choice read and Audacity link read both fail still has its live track list read', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    renderPanel(
+      {
+        tracksLive,
+        dawChoice: async () => {
+          throw new Error('no answer');
+        },
+        audacityLink: async () => {
+          throw new Error('Audacity did not answer');
+        },
+      },
+      { daw: { daw: 'REAPER' } },
+    );
+    // Neither answer can tell the tool, but both have ended: the panel does not wait for them for ever, it reads the REAPER file it was given.
+    await waitFor(() => expect(tracksLive).toHaveBeenCalled());
+  });
+
+  it('reads no REAPER tracks while neither the project’s choice nor the Audacity link has answered, and reads them once the choice says REAPER', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    const base = createMockApi();
+    let answerChoice: (choice: Awaited<ReturnType<typeof base.dawChoice>>) => void = () => {};
+    renderPanel(
+      {
+        tracksLive,
+        dawChoice: () => new Promise((resolve) => (answerChoice = resolve)),
+        audacityLink: () => new Promise(() => {}),
+      },
+      { daw: { daw: 'REAPER' } },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(tracksLive).not.toHaveBeenCalled();
+    answerChoice({ ...(await base.dawChoice()), daw: 'REAPER', hasProject: true });
+    await waitFor(() => expect(tracksLive).toHaveBeenCalled());
+  });
+
   it('never reads REAPER’s tracks for an Audacity project', async () => {
     const tracksLive = vi.fn(async () => live([]));
     renderPanel(
@@ -548,5 +601,41 @@ describe("EnginePanel's live track list", () => {
     );
     expect(await screen.findByRole('table', { name: 'Chapter links' })).toBeTruthy();
     expect(tracksLive).not.toHaveBeenCalled();
+  });
+
+  it('reads REAPER’s tracks again when the panel opens, though the link answers after it is open and another screen already watches them', async () => {
+    const tracksLive = vi.fn(async () => live([]));
+    const base = createMockApi();
+    // Neither the project's choice nor the link has answered when the panel opens: the tool is not known yet.
+    // Both answers are released by hand once the first reading is counted, so no timer decides the order.
+    let answerLink: () => void = () => {};
+    let answerChoice: () => void = () => {};
+    const lateLink = new Promise<Awaited<ReturnType<typeof base.audacityLink>>>((resolve) => (answerLink = async () => resolve(await base.audacityLink())));
+    const lateChoice = new Promise<Awaited<ReturnType<typeof base.dawChoice>>>((resolve) => (answerChoice = async () => resolve(await base.dawChoice())));
+    const api = createMockApi({ tracksLive, audacityLink: () => lateLink, dawChoice: () => lateChoice }, { daw: { daw: 'REAPER' } });
+    // The Production board's reader: it keeps the reading on, so the panel's own `enabled` turning true does not start one by itself.
+    function Elsewhere() {
+      useChapterTrackState({ enabled: true });
+      return null;
+    }
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+              <Elsewhere />
+              <EnginePanel open onClose={() => {}} notify={() => {}} link={LINKED} onOpenRecordingSettings={() => {}} />
+            </ChapterTrackStateProvider>
+          </StudioProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(tracksLive).toHaveBeenCalled());
+    const beforeAnswer = tracksLive.mock.calls.length;
+    // The answers arrive: the panel knows it is a REAPER project and asks for a fresh reading at once, not the one taken when the app loaded and not
+    // the next timed one (every 5 s), which is why the wait is short.
+    answerLink();
+    answerChoice();
+    await waitFor(() => expect(tracksLive.mock.calls.length).toBeGreaterThan(beforeAnswer), { timeout: 2000 });
   });
 });

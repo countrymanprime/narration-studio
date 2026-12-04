@@ -1,6 +1,7 @@
 import type { Marks } from '../../../api/contracts/marks';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { entryColour } from '../../../kinds/entityColour';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
 import type { GuideType } from '../../../types';
 import { markNote } from './decorations';
 import type { BoothReference } from './sections';
@@ -16,5 +17,12 @@ export function referenceOf(
   if (!target) return null;
   const entry = target.entryId ? entities.find((item) => item.id === target.entryId) : undefined;
   const mark = target.noteId ? marks.marks.find((item) => item.id === target.noteId) : undefined;
-  return entry || mark ? { entry, colour: entry && entryColour(types, entry.category), note: mark && markNote(mark, marks) } : null;
+  return entry || mark
+    ? {
+        entry,
+        character: entry && isCharacter(types, entry.category),
+        colour: entry && entryColour(types, entry.category),
+        note: mark && markNote(mark, marks),
+      }
+    : null;
 }

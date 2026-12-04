@@ -7,6 +7,8 @@ import type { ComingUpWord, ChapterVoice } from './nearby';
 /** What the narrator clicked in the text: a Story Bible entry and/or a note on a marked word, shown read-only. */
 export type BoothReference = {
   entry?: GuideEntity;
+  /** The entry is a character (`isCharacter`), so its voice note is shown. */
+  character?: boolean;
   /** The entry's colour (`entryColour`): its type's, so the chip matches the name's tint in the text. */
   colour?: EntityColour;
   note?: { name: string; quote: string; messages: ReadonlyArray<{ who?: string; text: string }> };

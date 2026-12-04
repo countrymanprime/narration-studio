@@ -2,7 +2,7 @@
 // section 4.2). A surface asks here and never keeps its own type-to-colour map. Every colour is a custom property name from
 // styles.css, bare (`--place`), so a caller wraps it in `var()` itself or hands it to `tint`.
 import { SPEAKER_COLOR_COUNT } from '../components/primitives/speakerColor';
-import { typeColour } from '../storyBibleTypes';
+import { typeColour } from '../storyBibleTypes.selectors';
 import type { GuideType, GuideTypeColour } from '../types';
 
 /** The six hues a Story Bible type can be set to, as the entity tokens of styles.css. */
