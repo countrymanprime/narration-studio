@@ -3,7 +3,7 @@
 // Bible entries (`guideEntities`, which hold every name's pronunciation, #2595) and dialogue cues (`guideDialogueCues`). Each takes plain lists and returns a new value; none
 // mutates its input or reads anything else, so the hooks bind them and a story or test calls them with no host.
 
-import { searchRank } from '../../../../nameSearch';
+import { searchRank } from '../../../../nameSearch.selectors';
 import type { GuideDialogueCue, GuideEntity, GuidePronunciation, GuideType } from '../../../../api/contracts/storyBible';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';

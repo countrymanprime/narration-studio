@@ -1,5 +1,5 @@
 import { plural } from '../../plural';
-import { searchOrder } from '../../nameSearch';
+import { searchOrder } from '../../nameSearch.selectors';
 import { useUnsavedDraft } from '../../studio/drafts/unsavedDrafts';
 import { useRef, useState, type ReactNode } from 'react';
 import type { GuideEntity, GuideType } from '../../types';

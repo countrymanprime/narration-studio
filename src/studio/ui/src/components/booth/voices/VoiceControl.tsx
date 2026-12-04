@@ -10,7 +10,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
-import { searchOrder, searchRank } from '../../../nameSearch';
+import { searchOrder, searchRank } from '../../../nameSearch.selectors';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, EVERYONE_ELSE, IN_CHAPTER, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchOrder, searchRank } from './nameSearch';
+import { searchOrder, searchRank } from './nameSearch.selectors';
 
 describe('searchRank', () => {
   it('ranks the exact name or nickname over a prefix, a name that holds it and a nickname that holds it', () => {

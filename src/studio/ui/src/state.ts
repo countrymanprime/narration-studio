@@ -1,6 +1,6 @@
 import type { Discrepancy, GuideEntity, GuideEvidence, ManuscriptChapter, TranscriptState } from './types';
 import { clamp } from './clamp';
-import { searchOrder } from './nameSearch';
+import { searchOrder } from './nameSearch.selectors';
 
 export const isTranscriptActive = (phase: TranscriptState['phase']) => phase === 'preparing' || phase === 'running' || phase === 'inspecting';
 // Reference-material sections (Contents, Characters, ...) stay in manuscript.json for data

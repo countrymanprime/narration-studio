@@ -1,4 +1,4 @@
-import { searchOrder } from '../../../nameSearch';
+import { searchOrder } from '../../../nameSearch.selectors';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { IconButton } from '../../primitives/IconButton';
 import { Icon } from '../../primitives/Icon';
