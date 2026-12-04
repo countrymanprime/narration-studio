@@ -15,7 +15,7 @@ import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { useBoothLeaveGuard } from '../leave/useBoothLeaveGuard';
-import { forgetAppTake, HELD_TOPIC, POLL_MS, TAKE_TOPIC, useRecordControl } from './useRecordControl';
+import { forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
 
 // #3666: "If the right project is open and the right chapter is armed, the app must treat it properly and start listening, even when the take was
 // started in the DAW." The take is the DAW's own (the narrator pressed Record there); the Booth adopts it as its running take when the linked project
@@ -452,6 +452,8 @@ const appRecords = async (view: Awaited<ReturnType<typeof open>>) => {
     view.world.recording = true;
     return { ok: true, changed: true, undoSteps: 0, message: 'started' };
   });
+  // A press right after a take the DAW ended is inside the stop window and starts nothing (#4261): the narrator here waits a moment.
+  skipStartGuard();
   await act(async () => void (await view.hook.result.current.toggle()));
   expect(view.hook.result.current.startedByApp).toBe(true);
 };
@@ -531,6 +533,7 @@ describe('who started the take (QA B4, B5)', () => {
     let answer: (result: DawRecordStart) => void = () => {};
     view.recordStart.mockImplementation(() => new Promise<DawRecordStart>((resolve) => (answer = resolve)));
     let press: Promise<boolean> = Promise.resolve(false);
+    skipStartGuard();
     act(() => void (press = view.hook.result.current.toggle()));
     await settle();
     expect(view.hook.result.current.starting).toBe(true);
