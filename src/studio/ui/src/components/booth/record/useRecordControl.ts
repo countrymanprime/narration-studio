@@ -728,7 +728,7 @@ export function useRecordControl({
           if (heardRecording.current || misses >= 3) {
             heardRecording.current = false;
             setRecording(false);
-            markStopped();
+            // No stop window here: the poll finds an end seconds after it happened (or when the transport event was lost), so a press now is not the echo of that stop (#4261).
             announceTakeEndRef.current(appStops.current > 0);
           }
         })
@@ -744,7 +744,7 @@ export function useRecordControl({
       current = false;
       window.clearInterval(timer);
     };
-  }, [daw, recording, notify, markStopped]);
+  }, [daw, recording, notify]);
 
   // The DAW answered that it does not record: a claim on a take that was kept through a quiet DAW is dropped (a take that ended while it was quiet is over),
   // so the next take in the DAW is the DAW's and is followed only on this chapter's lane. Not while a press is out or a take runs here.

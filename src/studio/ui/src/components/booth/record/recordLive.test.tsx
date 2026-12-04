@@ -262,7 +262,7 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     expect(daw.notify).toHaveBeenCalledWith(expect.stringMatching(/stopped recording/), TAKE_TOPIC);
   });
 
-  it('a take the DAW ends by itself (the poll) opens the stop window: the press right after is not a new take (#4261)', async () => {
+  it('a take end that only the poll finds opens no stop window: it is found seconds late, so a press now is not the echo of that stop (#4261)', async () => {
     let state: 'recording' | 'stopped' = 'recording';
     const daw = mount(CONNECTED);
     daw.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
@@ -270,12 +270,11 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     await waitFor(() => expect(daw.result.current.disabled).toBe(false));
     await act(() => daw.result.current.toggle());
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
-    expect(daw.result.current.echoesStop()).toBe(false);
     state = 'stopped';
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
     await waitFor(() => expect(daw.result.current.recording).toBe(false));
-    expect(daw.result.current.echoesStop()).toBe(true);
-    expect(daw.result.current.resting).toBe(true);
+    expect(daw.result.current.echoesStop()).toBe(false);
+    expect(daw.result.current.resting).toBe(false);
   });
 
   it('a take whose start and stop were both missed (never heard recording) ends after three quiet reads, not at the first', async () => {
