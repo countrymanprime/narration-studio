@@ -4,9 +4,8 @@ import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/use
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
-import { plural } from '../../../plural';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf, hasVoiceFolder, nameList, withoutTrack } from '../voices/whoIsIn';
+import { castOf, hasVoiceFolder, madeTracks, withoutTrack } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -828,9 +827,11 @@ function BoothSession({
     setCreating(true);
     try {
       if (await voices.createMissing(people)) {
-        const narrator = voices.voices.some((voice) => voice.narrator) ? '' : 'a Narrator track';
-        const who = people.length === 0 ? '' : `${plural(people.length, 'track')} for ${nameList(people.map((each) => each.name))}`;
-        overlay.toast(`Added ${[narrator, who].filter(Boolean).join(' and ')}.`);
+        const made = madeTracks(
+          people.map((each) => each.name),
+          !voices.voices.some((voice) => voice.narrator),
+        );
+        if (made) overlay.toast(`Added ${made}.`);
       }
     } finally {
       setCreating(false);
@@ -1123,7 +1124,7 @@ function BoothSession({
             <ChapterLinkDialog
               chapterId={recordId}
               chapterName={recordName}
-              sentence={`${dest.noVoiceKeys(voices.linkKind)} Link a folder, or have the DAW add one with a Narrator track in it.`}
+              sentence={dest.noVoiceKeys(voices.linkKind)}
               dawName={page.dawName}
               create={capabilities.capabilities.track_create}
               onLinked={(_, created) => {

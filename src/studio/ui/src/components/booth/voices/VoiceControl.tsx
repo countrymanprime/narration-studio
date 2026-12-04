@@ -9,10 +9,10 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
-import { plural } from '../../../plural';
+import { nameList, pluralWord } from '../../../plural';
 import { destinationFor } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, hasVoiceFolder, nameList, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, hasVoiceFolder, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
 /** A "No track" row's option id: a character, never a track GUID. */
 const CHARACTER = 'character:';
@@ -104,8 +104,7 @@ function NoVoices({
   const why = destinationFor('folders').noVoiceKeys(linkKind);
   // A folder to create them in (linked, empty or all off): the tracks are made there; any other link state links or creates the folder first.
   const folder = hasVoiceFolder(linkKind);
-  const adds =
-    missing.length > 0 ? `Adds a Narrator track and ${plural(missing.length, 'track')} for ${nameList(missing, Infinity)}.` : 'Adds a Narrator track.';
+  const adds = `Adds ${madeTracks(missing, true)}.`;
   return (
     <Popover
       label="Voices"
@@ -114,6 +113,8 @@ function NoVoices({
       fitToWindow
       open={open}
       onOpenChange={onOpenChange}
+      // Focus is the prompt, not its button: Num . then Enter must not make tracks nobody asked for.
+      focusPopup
       trigger={
         <Button id={VOICE_CONTROL_ID} variant="secondary" pending={creating} title={why}>
           <TriggerFace>
@@ -257,7 +258,7 @@ export function VoiceControl({
                   <Icon name="add" />
                 </span>
               ),
-              label: `Create ${withoutNames.length === 1 ? 'a track' : 'tracks'} for ${nameList(withoutNames)}`,
+              label: `Create ${pluralWord(withoutNames.length, 'a track', 'tracks')} for ${nameList(withoutNames)}`,
             },
           ]
         : []),

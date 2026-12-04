@@ -1,5 +1,6 @@
 import { linkStateLabel } from '../chapterTracks/chapterLink';
 import { trackName as readable } from '../tracks/trackName';
+import { nameList } from '../../plural';
 import { isolatedIfRtl } from '../../visibleText';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
@@ -11,7 +12,7 @@ export type CreatedDestination = Pick<Extract<ChapterTrackCreateResult, { outcom
 
 /** What a chapter's link points at, as far as the project's tracks say: nothing, a plain track, a folder with no voices, or a track they do not hold yet. */
 /** The one sentence for a link to a track the project does not hold; the host (linkGoneSentence in bindings_booth_voice.go) and the Booth mock say the same. */
-export const LINK_GONE = 'This chapter’s track is gone from the project, so no voice is listed. Link it in the audio engine panel.';
+export const LINK_GONE = 'This chapter’s track is gone from the project, so no voice is listed.';
 
 /** The sentence while the project's tracks have not been read (the first read has not answered or failed): the chapter's link is not known to be missing. */
 export const TRACKS_UNREAD = 'The tracks are still being read, so there is no voice to choose yet. Try again in a moment.';
@@ -101,9 +102,8 @@ export function destinationFor(layout: VoiceTracksLayout) {
 
 /** The names of the tracks a new folder was made with, "Narrator, Alice and Extras", when it has more than the Narrator; null for a plain track or a folder with only its Narrator. */
 export function childNames(created: CreatedDestination): string | null {
-  const names = (created.children ?? []).map((child) => isolatedIfRtl(child.name));
-  if (names.length < 2) return null;
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  const names = (created.children ?? []).map((child) => child.name);
+  return names.length < 2 ? null : nameList(names, 'track', Infinity);
 }
 
 /**

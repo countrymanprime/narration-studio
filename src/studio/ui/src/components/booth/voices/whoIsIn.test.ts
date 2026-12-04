@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { castOf, chordForNewTrack, defaultTrackName, hasVoiceFolder, keyForNewTrack, nameList, voiceChord, withAddedVoices } from './whoIsIn';
+import { castOf, chordForNewTrack, defaultTrackName, hasVoiceFolder, keyForNewTrack, madeTracks, voiceChord, withAddedVoices } from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -166,17 +166,13 @@ describe('the keys of a voice past nine (#3989)', () => {
   });
 });
 
-describe('nameList', () => {
-  it('says one, two and three names as a sentence does, and more as a count', () => {
-    expect(nameList([])).toBe('');
-    expect(nameList(['Alice'])).toBe('Alice');
-    expect(nameList(['Alice', 'Hatter'])).toBe('Alice and Hatter');
-    expect(nameList(['Alice', 'Hatter', 'White Rabbit'])).toBe('Alice, Hatter and White Rabbit');
-    expect(nameList(['a', 'b', 'c', 'd'])).toBe('4 characters');
-  });
-
-  it('keeps a right-to-left name from reordering its neighbours', () => {
-    expect(nameList(['Alice', 'علي'])).not.toBe('Alice and علي');
+describe('madeTracks', () => {
+  it('says what is made, once for the prompt and the toast', () => {
+    expect(madeTracks([], false)).toBe('');
+    expect(madeTracks([], true)).toBe('a Narrator track');
+    expect(madeTracks(['Alice'], false)).toBe('1 track for Alice');
+    expect(madeTracks(['Alice', 'Hatter', 'White Rabbit'], true)).toBe('a Narrator track and 3 tracks for Alice, Hatter and White Rabbit');
+    expect(madeTracks(['a', 'b', 'c', 'd', 'e', 'f'], false)).toBe('6 tracks for 6 characters');
   });
 });
 

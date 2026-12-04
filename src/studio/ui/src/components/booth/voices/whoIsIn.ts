@@ -4,9 +4,8 @@
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import type { Track } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
-import { plural } from '../../../plural';
+import { nameList, plural } from '../../../plural';
 import { trackName } from '../../tracks/trackName';
-import { isolatedIfRtl } from '../../../visibleText';
 
 /** A number-pad key as the Booth names it ("Num 3"). */
 export const keyName = (key: string) => `Num ${key}`;
@@ -120,12 +119,10 @@ export function withAddedVoices(tracks: readonly Track[], folderGuid: string, ad
 /** A track the saved project does not hold: no items, no colour, an index of -1, as REAPER has not written it yet. */
 const blank = (guid: string, name: string): Track => ({ guid, name, index: -1, color: '', muted: false, soloed: false, items: [], depth: 0, isFolder: false });
 
-/** Names the way a sentence says them: "Alice, Hatter and White Rabbit"; past `most` names, a count ("5 characters"). Each name keeps its own direction. */
-export function nameList(names: readonly string[], most = 3): string {
-  const shown = names.map((name) => isolatedIfRtl(name));
-  if (shown.length > most) return plural(shown.length, 'character');
-  if (shown.length < 2) return shown[0] ?? '';
-  return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+/** What creating the missing tracks makes, said once for the prompt ("Adds …") and the toast ("Added …"): "a Narrator track and 3 tracks for Alice, Hatter and Mara"; empty when nothing is made. */
+export function madeTracks(people: readonly string[], narrator: boolean): string {
+  const who = people.length === 0 ? '' : `${plural(people.length, 'track')} for ${nameList(people)}`;
+  return [narrator ? 'a Narrator track' : '', who].filter(Boolean).join(' and ');
 }
 
 /** Whether a chapter with no voice to show still has a folder to make tracks in (empty or every track off); any other link state links or creates one first. */

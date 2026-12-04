@@ -90,7 +90,7 @@ describe('destinationFor names where a chapter records from the project layout',
       'This chapter is linked to one track, not to a folder of voices.',
       'This chapter’s folder has no voice tracks yet, so there is no voice to choose.',
       'Every track in this chapter’s folder is turned off as not a voice. Turn one on in the Voices card.',
-      'This chapter’s track is gone from the project, so no voice is listed. Link it in the audio engine panel.',
+      'This chapter’s track is gone from the project, so no voice is listed.',
       'Ch 1 is not linked to a folder in REAPER, so there is no audio to edit.',
     ]);
     expect(all.filter((sentence) => /records on one track/.test(sentence))).toEqual([]);
