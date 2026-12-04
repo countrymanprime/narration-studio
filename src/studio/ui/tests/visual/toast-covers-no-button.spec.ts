@@ -102,7 +102,7 @@ const TOAST_COVERS_DEBT: Array<{ page: string; widths: number[]; heights?: numbe
     page: 'Story Bible',
     widths: [360],
     heights: [500],
-    variants: ['a Retry toast'],
+    variants: ['a Retry toast', 'focus in the stack, then two errors'],
     reason: 'at 360x500 the March Hare and Hatter rows leave no clear spot',
     issue: 4252,
   },
@@ -148,13 +148,21 @@ const buttonPlaces = () =>
     .filter(({ r }) => r.width > 0 && r.height > 0)
     .map(({ key, r }) => `${key} @${Math.round(r.left)},${Math.round(r.top)}`);
 
-const VARIANTS: Array<{ name: string; texts: string[]; pages?: string[]; themes: ReadonlyArray<'light' | 'dark'> }> = [
+const VARIANTS: Array<{ name: string; texts: string[]; pages?: string[]; themes: ReadonlyArray<'light' | 'dark'>; focusInStack?: boolean }> = [
   { name: 'a Retry toast', texts: [LONG, 'The take could not be saved. Try again.'], themes: ['light', 'dark'] },
   {
     name: 'a pasted error of 1,500 characters',
     texts: [`${'Unexpected failure in the host: '.repeat(48)}end`],
     pages: ['Editing chapter', 'Production', 'Script'],
     themes: ['light'],
+  },
+  // qa-breaker B1 on b32bfd567: with focus in the stack (F6), two errors that arrived grew the stack over the page's buttons, and it stayed there for up to 20 s after
+  // focus left. An information toast, F6 onto it, then the two Retry errors; checked with focus in the stack and again 500 ms after Shift+F6 has taken it out.
+  {
+    name: 'focus in the stack, then two errors',
+    texts: ['Saved the note.', LONG, 'The take could not be saved. Try again.'],
+    themes: ['light'],
+    focusInStack: true,
   },
   {
     name: 'four toasts',
@@ -176,6 +184,74 @@ test.afterAll(() => {
   if (waitingEverywhere.length > 0) console.log(`toasts that waited, no clear spot: ${waitingEverywhere.join('; ')}`);
 });
 
+/** The drawn toasts and what they cover: the page's controls under them, their own buttons under 24 px, their boxes, any outside the window or above the top bar, and the counts. */
+const measureToasts = () => {
+  const region = document.querySelector('[data-toast-region]')!;
+  const toasts = [...region.querySelectorAll<HTMLElement>('[data-tone]')].filter((t) => t.getBoundingClientRect().width > 0);
+  /** The part of a box a page can show: cut by every ancestor that clips, and by the window. */
+  const visible = (el: Element): DOMRect | null => {
+    const r = el.getBoundingClientRect();
+    let left = Math.max(r.left, 0);
+    let top = Math.max(r.top, 0);
+    let right = Math.min(r.right, window.innerWidth);
+    let bottom = Math.min(r.bottom, window.innerHeight);
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === 'none' || s.visibility === 'hidden') return null;
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const b = p.getBoundingClientRect();
+      left = Math.max(left, b.left);
+      top = Math.max(top, b.top);
+      right = Math.min(right, b.right);
+      bottom = Math.min(bottom, b.bottom);
+    }
+    return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
+  };
+  const covered: string[] = [];
+  // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row; so is a table row a narrator presses (`Table`'s
+  // `data-row`, a selectable row: designer review of ebc0c6ecb on #4253).
+  for (const b of document.querySelectorAll(
+    'button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"], tr[data-row], tr[aria-selected], [role="row"][aria-selected]',
+  )) {
+    if (b.closest('[data-toast-region]') || b.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+    if (b instanceof HTMLLabelElement && !b.control) continue;
+    const v = visible(b);
+    if (!v || v.width < 1 || v.height < 1) continue;
+    for (const t of toasts) {
+      const tr = t.getBoundingClientRect();
+      if (v.left < tr.right - 0.5 && v.right > tr.left + 0.5 && v.top < tr.bottom - 0.5 && v.bottom > tr.top + 0.5)
+        covered.push(
+          `${b.getAttribute('aria-label') ?? b.textContent?.trim().slice(0, 30) ?? b.tagName} @${Math.round(v.left)},${Math.round(v.top)} ${Math.round(v.width)}x${Math.round(v.height)}`,
+        );
+    }
+  }
+  const small = [...region.querySelectorAll('button')]
+    .map((b) => ({ n: b.getAttribute('aria-label') ?? b.textContent, r: b.getBoundingClientRect() }))
+    .filter(({ r }) => r.width > 0 && (r.width < 24 || r.height < 24))
+    .map(({ n, r }) => `${n} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+  const boxes = toasts.map((t) => {
+    const r = t.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom].map(Math.round);
+  });
+  // Never outside the window, never over the top bar (#4246). `<main>` holds the top bar, so the line is the bar's bottom edge, not `<main>`'s top (the window's).
+  const bar = document.querySelector('#main-content > header')?.getBoundingClientRect();
+  const ceiling = bar && bar.height > 0 ? bar.bottom : 0;
+  const outside = toasts
+    .map((t) => t.getBoundingClientRect())
+    .filter((r) => r.left < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight || r.top < ceiling - 0.5)
+    .map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
+  return {
+    covered,
+    small,
+    boxes,
+    outside,
+    count: toasts.length,
+    announced: region.querySelectorAll('[data-toast-announce]').length,
+    waitingLine: region.querySelector('[data-toast-waiting]')?.textContent ?? '',
+    more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace(' more', '') ?? 0),
+  };
+};
+
 for (const variant of VARIANTS) {
   for (const theme of variant.themes) {
     for (const size of SIZES) {
@@ -192,7 +268,14 @@ for (const variant of VARIANTS) {
           await toastHookReady(page);
           const before = await page.evaluate(visibleButtons);
           const placesBefore = await page.evaluate(buttonPlaces);
-          for (const text of variant.texts) {
+          for (const [i, text] of variant.texts.entries()) {
+            if (variant.focusInStack && i === 0) {
+              await raiseToast(page, text, null, 'info');
+              await page.waitForFunction(() => document.querySelector('[data-toast-region] [data-tone], [data-toast-region][data-toasts-waiting]') !== null);
+              await page.keyboard.press('F6');
+              await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-toast-region]') !== null)).toBe(true);
+              continue;
+            }
             await raiseToast(page, text);
           }
           // Drawn, or waiting with every one read out: at or above 960 wide a toast with no clear spot waits (#4246).
@@ -216,72 +299,7 @@ for (const variant of VARIANTS) {
           const after = await page.evaluate(visibleButtons);
           // A button in view before the toast that is out of view after it must be in a scrolling column, so it is still reachable.
           const lost = before.filter((name) => !after.includes(name) && name.endsWith('(no scrolling column holds it)'));
-          const result = await page.evaluate(() => {
-            const region = document.querySelector('[data-toast-region]')!;
-            const toasts = [...region.querySelectorAll<HTMLElement>('[data-tone]')].filter((t) => t.getBoundingClientRect().width > 0);
-            /** The part of a box a page can show: cut by every ancestor that clips, and by the window. */
-            const visible = (el: Element): DOMRect | null => {
-              const r = el.getBoundingClientRect();
-              let left = Math.max(r.left, 0);
-              let top = Math.max(r.top, 0);
-              let right = Math.min(r.right, window.innerWidth);
-              let bottom = Math.min(r.bottom, window.innerHeight);
-              for (let p = el.parentElement; p; p = p.parentElement) {
-                const s = getComputedStyle(p);
-                if (s.display === 'none' || s.visibility === 'hidden') return null;
-                if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
-                const b = p.getBoundingClientRect();
-                left = Math.max(left, b.left);
-                top = Math.max(top, b.top);
-                right = Math.min(right, b.right);
-                bottom = Math.min(bottom, b.bottom);
-              }
-              return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
-            };
-            const covered: string[] = [];
-            // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row; so is a table row a narrator presses (`Table`'s
-            // `data-row`, a selectable row: designer review of ebc0c6ecb on #4253).
-            for (const b of document.querySelectorAll(
-              'button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"], tr[data-row], tr[aria-selected], [role="row"][aria-selected]',
-            )) {
-              if (b.closest('[data-toast-region]') || b.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
-              if (b instanceof HTMLLabelElement && !b.control) continue;
-              const v = visible(b);
-              if (!v || v.width < 1 || v.height < 1) continue;
-              for (const t of toasts) {
-                const tr = t.getBoundingClientRect();
-                if (v.left < tr.right - 0.5 && v.right > tr.left + 0.5 && v.top < tr.bottom - 0.5 && v.bottom > tr.top + 0.5)
-                  covered.push(
-                    `${b.getAttribute('aria-label') ?? b.textContent?.trim().slice(0, 30) ?? b.tagName} @${Math.round(v.left)},${Math.round(v.top)} ${Math.round(v.width)}x${Math.round(v.height)}`,
-                  );
-              }
-            }
-            const small = [...region.querySelectorAll('button')]
-              .map((b) => ({ n: b.getAttribute('aria-label') ?? b.textContent, r: b.getBoundingClientRect() }))
-              .filter(({ r }) => r.width > 0 && (r.width < 24 || r.height < 24))
-              .map(({ n, r }) => `${n} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
-            const boxes = toasts.map((t) => {
-              const r = t.getBoundingClientRect();
-              return [r.left, r.top, r.right, r.bottom].map(Math.round);
-            });
-            // Never outside the window, never over the top bar (#4246). `<main>` holds the top bar, so the line is the bar's bottom edge, not `<main>`'s top (the window's).
-            const bar = document.querySelector('#main-content > header')?.getBoundingClientRect();
-            const ceiling = bar && bar.height > 0 ? bar.bottom : 0;
-            const outside = toasts
-              .map((t) => t.getBoundingClientRect())
-              .filter((r) => r.left < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight || r.top < ceiling - 0.5)
-              .map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
-            return {
-              covered,
-              small,
-              boxes,
-              outside,
-              count: toasts.length,
-              announced: region.querySelectorAll('[data-toast-announce]').length,
-              waitingLine: region.querySelector('[data-toast-waiting]')?.textContent ?? '',
-              more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace(' more', '') ?? 0),
-            };
-          });
+          const result = await page.evaluate(measureToasts);
           // Up to three show (fewer where no spot holds the whole stack clear of the page's controls), the rest wait with a count; no toast moves the page.
           expect(result.count, 'the stack is capped').toBeLessThanOrEqual(Math.min(variant.texts.length, 3));
           // A toast shows, at every size (TypeScript review and small-window walkthrough of ebc0c6ecb on #4253: at 960x400 on Proof none ever did): full where a spot is
@@ -314,6 +332,14 @@ for (const variant of VARIANTS) {
             expect(result.covered, `toasts ${JSON.stringify(result.boxes)} cover: ${JSON.stringify(result.covered)}`).toEqual([]);
           }
           expect(lost, 'no button is shut out of reach').toEqual([]);
+          if (variant.focusInStack) {
+            // Focus leaves the stack (Shift+F6 from the top toast goes back to where it was): the stack is placed again and still covers nothing.
+            for (let n = 0; n < 4 && (await page.evaluate(() => document.activeElement?.closest('[data-toast-region]') !== null)); n += 1)
+              await page.keyboard.press('Shift+F6');
+            await page.waitForTimeout(500);
+            const left = await page.evaluate(measureToasts);
+            if (!debt) expect(left.covered, `after focus left, toasts ${JSON.stringify(left.boxes)} cover: ${JSON.stringify(left.covered)}`).toEqual([]);
+          }
           expect(result.small, 'the toast buttons are at least 24 px each way').toEqual([]);
         });
       }

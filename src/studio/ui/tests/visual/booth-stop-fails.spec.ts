@@ -50,7 +50,7 @@ test('a listening stop refused once is sent again and nothing is said', async ({
   await recordThenStop(page);
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(2);
   await page.waitForTimeout(1000);
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0);
 });
 
 test('a listening stop refused twice is said once, with Retry, and Retry stops it', async ({ page }) => {
@@ -60,7 +60,7 @@ test('a listening stop refused twice is said once, with Retry, and Retry stops i
   expect(await stops(page)).toBe(2);
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
 });
 
 test('a Retry refused twice more says the sentence again', async ({ page }) => {
@@ -83,10 +83,10 @@ test('the sentence goes when the Booth is left, and is not there when it is ente
     .first();
   if (await leave.isVisible({ timeout: 1500 }).catch(() => false)) await leave.click();
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0);
   await goToPage(page, 'Booth');
   await page.waitForTimeout(1000);
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0);
 });
 
 /** Escape, then "Stop and leave" (the question about the running listening), to Script. */
@@ -116,7 +116,7 @@ test('leaving with "Stop and leave" when the stop is taken says nothing', async 
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await stopAndLeave(page);
   await page.waitForTimeout(3000);
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 test('Retry says it is trying and then that listening stopped, and Record has focus again', async ({ page }) => {
@@ -151,7 +151,7 @@ test('leaving mid-take with "Stop and leave" when the listening stop is taken sa
   await openBooth(page, 0);
   await stopTakeAndLeave(page);
   await page.waitForTimeout(4000);
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 async function openCompanionWithRefusedStops(page: Page, refusals: number): Promise<void> {
@@ -205,7 +205,7 @@ test('in the Companion, pressing Stop reading again when the host takes it clear
   await openCompanionWithRefusedStops(page, 2);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
   await page.getByRole('button', { name: 'Stop reading' }).click();
-  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('[data-toast-region]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
 });
 
 test('a leave retry is not sent once the narrator is back and a take joined the running session within the 1.5 s', async ({ page }) => {
@@ -260,7 +260,7 @@ test('Ctrl+Alt+C to the Companion with the sentence up tries the stop once more,
   await page.getByRole('heading', { level: 1, name: 'Companion' }).waitFor({ timeout: 8000 });
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
   await page.waitForTimeout(3000);
-  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 for (const how of ['refused', 'hung'] as const) {

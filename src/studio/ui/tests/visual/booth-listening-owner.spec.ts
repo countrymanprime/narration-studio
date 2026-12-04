@@ -491,7 +491,7 @@ test('a report that waits for adoption says nothing when the page then starts it
   await expect(stop).toBeVisible({ timeout: 8000 });
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(1500);
-  await expect(page.locator('[data-toast-stack]').getByText('The text could not follow your voice for this take. Press Stop, then record again.')).toHaveCount(
+  await expect(page.locator('[data-toast-region]').getByText('The text could not follow your voice for this take. Press Stop, then record again.')).toHaveCount(
     0,
   );
 });
@@ -533,7 +533,8 @@ test('a report that waits for adoption says nothing when the adopting page ends 
   });
   // The cold read ends and the page asks for the take's own listening.
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(3);
-  const sentence = page.locator('[data-toast-stack]').getByText('The text could not follow your voice for this take. Press Stop, then record again.');
+  // The drawn toast and its read-out line: nothing is said (TypeScript review of b32bfd567: the stack alone missed a toast that waits).
+  const sentence = page.locator('[data-toast-region]').getByText('The text could not follow your voice for this take. Press Stop, then record again.');
   await page.waitForTimeout(1000);
   await expect(sentence).toHaveCount(0);
   // It follows the take.

@@ -2290,6 +2290,30 @@ describe('a-take-is-undone-in-the-daw', () => {
     expect(screen.queryByText(/Stopped\. Recorded/)).toBeNull();
   });
 
+  // Walkthrough of b32bfd567 on #4253 (B1), owner rule: in the Booth the take keys are the take's. F6 to "Take saved", then Space for the next take, pressed Undo and
+  // removed the take. Space, Enter and the numpad's Enter on a toast's button start the next take and keep the last one.
+  it.each([
+    [' ', 'Space'],
+    ['Enter', 'Enter'],
+    ['Enter', 'NumpadEnter'],
+  ])('%s (%s) on the Undo of Take saved starts the next take and keeps the last one', async (key, code) => {
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    const undo = await waitFor(() => {
+      const toast = [...document.querySelectorAll<HTMLElement>('[data-toast-stack] > [data-tone]')].find((t) => t.textContent?.startsWith('Take saved'));
+      const button = toast && within(toast).getByRole('button', { name: /^Undo/ });
+      expect(button).toBeTruthy();
+      return button!;
+    });
+    act(() => undo.focus());
+    await press(key, code, {}, undo);
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
+    expect(page.daw.undoLast).not.toHaveBeenCalled();
+    expect((await page.journal.entries()).map((row) => row.label)).toEqual(['Recorded a take of Chapter One']);
+  });
+
   // TypeScript review of f49600f8e (b2): the timer is cleared for an undone take, not for the next one: recording again after an Undo counts from 00:00 up.
   it('after an undone take, the next take counts its length beside Record while it records', async () => {
     let now = 1_000_000;

@@ -149,3 +149,21 @@ test("Take saved is on the page landed on when REAPER's stop reply trails its tr
   await expect(saved(page)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
+
+// Walkthrough of b32bfd567 on #4253 (B1), owner rule: the take keys are the take's in the Booth. F6 to "Take saved", then Space for the next take, pressed Undo and
+// removed the take. Now the key starts the next take, and the take is kept; Undo is pressed with the pointer or the Undo key.
+for (const key of ['Space', 'Enter']) {
+  test(`F6 to Take saved, then ${key}, starts the next take and keeps the last one`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 400 });
+    await recording(page);
+    await page.keyboard.press('Space');
+    await expect(record(page)).toBeVisible({ timeout: 8000 });
+    await expect(saved(page)).toBeVisible();
+    await page.keyboard.press('F6');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-toast-region]') !== null)).toBe(true);
+    await pastStartGuard(page);
+    await page.keyboard.press(key);
+    await expect(stop(page)).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('[data-toast-region]').getByText('Removed the take')).toHaveCount(0);
+  });
+}

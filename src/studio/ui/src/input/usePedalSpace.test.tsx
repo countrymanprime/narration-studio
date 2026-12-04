@@ -30,7 +30,7 @@ function pressSpace(target: HTMLElement, code = 'Space'): KeyboardEvent {
   return event;
 }
 
-describe('the pedal Space (#4094)', () => {
+describe('the pedal Space (#4094, and the toast rule of #4253)', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
@@ -58,12 +58,52 @@ describe('the pedal Space (#4094)', () => {
     expect(toggle).toHaveBeenLastCalledWith(true);
   });
 
-  it.each([['Retry'], ['Dismiss message']])('leaves Space to the toast button %s: it presses the button and starts no take', (name) => {
+  // Owner rule (walkthrough of b32bfd567 on #4253, B1): F6 to "Take saved", then Space for the next take pressed Undo and removed the take. A take key on a toast's
+  // button is the take's, as on any other control of the Booth, and presses nothing. This replaces #4094's rule, where Space pressed the toast's button.
+  it.each([
+    ['Retry', 'Space'],
+    ['Retry', 'Enter'],
+    ['Dismiss message', 'Space'],
+    ['Dismiss message', 'NumpadEnter'],
+  ])('gives the take key on the toast button %s (%s) to the take, and does not press the button', (name, code) => {
     const toggle = vi.fn();
     const { getByRole } = render(<Harness toggle={toggle} />);
-    const event = pressSpace(getByRole('button', { name }));
+    const button = getByRole('button', { name });
+    const click = vi.fn();
+    button.addEventListener('click', click);
+    const event = pressSpace(button, code);
+    expect(toggle).toHaveBeenCalledExactlyOnceWith(false);
+    expect(event.defaultPrevented).toBe(true);
+    const up = new KeyboardEvent('keyup', { key: code === 'Space' ? ' ' : 'Enter', code, bubbles: true, cancelable: true });
+    button.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(code === 'Space');
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('leaves the take keys to a toast button over a dialog: no take starts behind a question', () => {
+    const toggle = vi.fn();
+    const { getByRole } = render(<Harness toggle={toggle} />);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+    document.documentElement.setAttribute('data-modal-open', '');
+    try {
+      const event = pressSpace(getByRole('button', { name: 'Retry' }));
+      expect(toggle).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    } finally {
+      document.documentElement.removeAttribute('data-modal-open');
+    }
+  });
+
+  it('Shift+Enter on a toast button is no take key', () => {
+    const toggle = vi.fn();
+    const { getByRole } = render(<Harness toggle={toggle} />);
+    const retry = getByRole('button', { name: 'Retry' });
+    retry.focus();
+    retry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
     expect(toggle).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(false);
   });
 
   it('stops a running take from a toast button: the pedal always stops the take', () => {
@@ -72,51 +112,6 @@ describe('the pedal Space (#4094)', () => {
     const event = pressSpace(getByRole('button', { name: 'Retry' }));
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('takes a second Space within a moment of one that pressed a toast button as the same tap, and starts no take', () => {
-    const toggle = vi.fn();
-    const { getByRole } = render(<Harness toggle={toggle} />);
-    pressSpace(getByRole('button', { name: 'Retry' }));
-    const second = pressSpace(getByRole('button', { name: 'Chapter list' }));
-    expect(toggle).not.toHaveBeenCalled();
-    expect(second.defaultPrevented).toBe(true);
-  });
-
-  it('swallows an Enter and a numpad Enter on the page just after a toast press, as the same tap', () => {
-    for (const code of ['Enter', 'NumpadEnter']) {
-      const toggle = vi.fn();
-      const { getByRole, unmount } = render(<Harness toggle={toggle} />);
-      pressSpace(getByRole('button', { name: 'Retry' }), code);
-      document.body.focus();
-      const second = pressSpace(document.body, code);
-      expect(second.defaultPrevented).toBe(true);
-      expect(toggle).not.toHaveBeenCalled();
-      unmount();
-    }
-  });
-
-  it('leaves a Space just after a toast press to a radio and to the next toast button', () => {
-    const toggle = vi.fn();
-    const { getByRole } = render(<Harness toggle={toggle} />);
-    pressSpace(getByRole('button', { name: 'Retry' }));
-    const radio = pressSpace(getByRole('radio', { name: 'Main button choice' }));
-    const dismiss = pressSpace(getByRole('button', { name: 'Dismiss message' }));
-    expect(radio.defaultPrevented).toBe(false);
-    expect(dismiss.defaultPrevented).toBe(false);
-    expect(toggle).not.toHaveBeenCalled();
-  });
-
-  it('swallows a Space or an Enter on the Record button just after a toast press, as the same tap', () => {
-    for (const code of ['Space', 'Enter', 'NumpadEnter']) {
-      const toggle = vi.fn();
-      const { getByRole, unmount } = render(<Harness toggle={toggle} />);
-      pressSpace(getByRole('button', { name: 'Retry' }), code);
-      const second = pressSpace(getByRole('button', { name: 'Record' }), code);
-      expect(second.defaultPrevented).toBe(true);
-      expect(toggle).not.toHaveBeenCalled();
-      unmount();
-    }
   });
 });
 

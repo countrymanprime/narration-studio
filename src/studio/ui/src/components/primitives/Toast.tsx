@@ -1290,7 +1290,8 @@ export function ToastRegion({
       .sort((a, b) => a.id - b.id)
       .map((message) => (
         // `data-toast-drawn`: its toast is drawn too, so for the moment the line stays the same words are in the page twice (what tests leave out of text queries).
-        <span key={`announce-${message.id}`} data-toast-announce data-toast-drawn={shownIds.includes(message.id) || undefined} className="sr-only">
+        // `data-toast-announce` holds the toast's id, so a test can tell one message from another whether it is drawn or only read out.
+        <span key={`announce-${message.id}`} data-toast-announce={message.id} data-toast-drawn={shownIds.includes(message.id) || undefined} className="sr-only">
           {/* The message as a sentence, then its button's label apart from it ("Take saved. Undo"), screen-reader walkthrough of #4253. */}
           {/* Text only, no element inside: a line is left out of text queries whole (`test-setup.ts`). */}
           {message.text}

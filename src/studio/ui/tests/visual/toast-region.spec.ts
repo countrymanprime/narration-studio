@@ -7,6 +7,7 @@ import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 import { boothChapterReady } from './helpers/viewTop';
 import { raiseToast } from './helpers/raiseToast';
+import { controlsUnderToasts } from './helpers/toastQuery';
 
 const SIZES = [...VIEWPORTS, REFLOW_VIEWPORT];
 const regions = (page: Page) => page.locator('[data-toast-region]');
@@ -531,30 +532,6 @@ test('a toast dismissed by key from under the pointer does not leave the stack h
   await page.mouse.click(5, 450);
   await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
 });
-
-/**
- * The page's controls under the drawn toasts, found by hit-testing every 4 px of each toast with the stack hidden, so what is hit is what the toast stands over. A label
- * that labels nothing, plain text and a row nobody presses are not controls; a toast may stand over them.
- */
-const controlsUnderToasts = (): string[] => {
-  const region = document.querySelector<HTMLElement>('[data-toast-region]');
-  if (!region) return [];
-  const boxes = [...region.querySelectorAll<HTMLElement>('[data-tone]')].map((t) => t.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
-  const control =
-    'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="radio"], [role="menuitem"], [role="option"], label, tr[data-row], tr[aria-selected], [role="row"][aria-selected]';
-  const was = region.style.visibility;
-  region.style.visibility = 'hidden';
-  const hit = new Set<string>();
-  for (const r of boxes)
-    for (let y = r.top + 1; y < r.bottom - 1; y += 4)
-      for (let x = r.left + 1; x < r.right - 1; x += 4) {
-        const el = document.elementFromPoint(x, y)?.closest(control);
-        if (!el || (el instanceof HTMLLabelElement && el.control === null)) continue;
-        hit.add(`${el.tagName} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`);
-      }
-  region.style.visibility = was;
-  return [...hit];
-};
 
 /** Scrolls the page under the pointer by `steps` wheel steps, then lets the stack settle. */
 async function wheel(page: Page, steps: number): Promise<void> {

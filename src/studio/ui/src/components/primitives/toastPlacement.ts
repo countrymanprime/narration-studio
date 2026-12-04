@@ -353,6 +353,8 @@ export function useToastPlacement(
     holding.current = held;
   }, [held]);
   const focusHold = useRef(focused);
+  // Asks the placement for a frame (set by the placement effect while it runs).
+  const placeAgain = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     focusHold.current = focused;
   }, [focused]);
@@ -407,8 +409,14 @@ export function useToastPlacement(
       // Held while the window keeps its size: the stack stays as it was drawn (put back if the effect started over); only a resize places it.
       const size = `${room.width}x${room.height}`;
       const held = last.current?.transform && last.current.size === size ? last.current : null;
-      // A hold gives way to a menu or popover opened under the stack (qa-breaker B19 on #4253); a page that changes under it is placed again once the pointer leaves (B18).
-      const heldClear = held !== null && !(layerOpen() && coveredAt({ ...room, stackWidth: held.stack.width, stackHeight: held.stack.height }, held.spot) > 0);
+      // A hold gives way to a menu or popover opened under the stack (qa-breaker B19 on #4253), and from 960 px wide to any control the page draws under it: no toast
+      // covers a control, held or not (qa-breaker B1 on b32bfd567). Below 960 a page that changes under it is placed again once the pointer leaves (B18).
+      const heldClear =
+        held !== null &&
+        !(
+          (layerOpen() || room.width >= STRICT_MIN_WIDTH) &&
+          coveredAt({ ...room, stackWidth: held.stack.width, stackHeight: held.stack.height }, held.spot) > 0
+        );
       if (holding.current && held && heldClear) {
         if (box.style.transform !== held.transform) box.style.transform = held.transform!;
         if (held.maxWidth && box.style.maxWidth !== held.maxWidth) box.style.maxWidth = held.maxWidth;
@@ -459,7 +467,8 @@ export function useToastPlacement(
         focusHold.current && keep?.transform && keep.size === size && keep.spot.x === placed.spot.x && keep.spot.lift === placed.spot.lift
           ? Number(/translate\((-?\d+)px/.exec(keep.transform)?.[1] ?? Number.NaN)
           : Number.NaN;
-      const fits = keptX >= room.gutter && keptX + drawn <= room.width - room.gutter;
+      // Inside the box placement checked clear of the controls: a stack that grew at a held x would stand past it, over a control (qa-breaker B1 on b32bfd567).
+      const fits = keptX >= placed.spot.x - 0.5 && keptX + drawn <= placed.spot.x + placed.width + 0.5;
       const x = fits ? keptX : Math.round(placed.spot.x + Math.max(0, placed.width - drawn) / 2);
       const transform = `translate(${x}px, ${-placed.spot.lift}px)`;
       if (box.style.transform !== transform) box.style.transform = transform;
@@ -491,24 +500,28 @@ export function useToastPlacement(
       window.clearTimeout(settle);
       if (frame === 0) frame = window.requestAnimationFrame(place);
     };
+    placeAgain.current = resized;
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(resized);
     resize?.observe(box);
     // The bars' clearance and a dialog opening are attributes of the root; a page that draws new controls changes the body's tree.
     const changes = new MutationObserver(later);
     changes.observe(root, { attributes: true, attributeFilter: ['style', 'data-modal-open'] });
-    changes.observe(document.body, { childList: true, subtree: true });
-    // A panel, sheet or drawer that opens by an attribute rather than by being added (Script's Chapters panel, the navigation drawer) places the stack again, and once
-    // more when its slide has ended (small-window walkthrough of f49600f8e: a toast already showing stayed over the chapter rows).
+    // One call: a second `observe` of the same node replaces the first one's options (qa-breaker B3 on b32bfd567: the attributes call had dropped `childList`, so a
+    // control drawn under a showing toast was avoided only after a resize). A panel, sheet or drawer that opens by an attribute rather than by being added (Script's
+    // Chapters panel, the navigation drawer) places the stack again, and once more when its slide has ended; so does an element that becomes a control (`role`,
+    // `tabindex`).
     changes.observe(document.body, {
-      attributes: true,
+      childList: true,
       subtree: true,
-      attributeFilter: ['aria-expanded', 'data-open', 'data-closed', 'hidden', 'open', 'data-state'],
+      attributes: true,
+      attributeFilter: ['aria-expanded', 'data-open', 'data-closed', 'hidden', 'open', 'data-state', 'role', 'tabindex'],
     });
     document.addEventListener('transitionend', later, true);
     window.addEventListener('resize', resized);
     // Scroll does not bubble: capture it, so a column's scrolling is heard.
     window.addEventListener('scroll', onScroll, true);
     return () => {
+      placeAgain.current = null;
       resize?.disconnect();
       changes.disconnect();
       window.removeEventListener('resize', resized);
@@ -519,5 +532,9 @@ export function useToastPlacement(
     };
     // Placed again when the hold ends: a stack held through a page change stood over its controls after the pointer left (qa-breaker B18 on #4253).
   }, [region, wanted, force, held]);
+  // When focus leaves the stack, a stack whose x was held for the focused toast is placed again (qa-breaker B1 on b32bfd567: it stood over controls for 20 s).
+  useLayoutEffect(() => {
+    if (!focused) placeAgain.current?.();
+  }, [focused]);
   return { fit: clamp(placed.fit, 0, wanted), settled: placed.for === wanted, compact: placed.compact && placed.fit > 0 };
 }

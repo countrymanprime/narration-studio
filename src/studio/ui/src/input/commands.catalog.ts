@@ -588,7 +588,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   },
   // F6 moves focus to the newest message (#4246): a toast's Undo or Retry was 16 to 26 Tab presses away and gone before a keyboard got there. F6 is the platform's key
   // for the next pane; Ctrl+F6 does the same from a text field or over a dialog, where a plain key stays theirs. Not in `jumpMenu`: the menu would take focus back as it closes.
-  // Pressed again it goes to the next message down, and past the last back to where focus was; Shift+F6 goes back at once. Escape with focus in a message dismisses it (a key of
+  // Pressed again it goes to the next message down, and past the last back to where focus was; Shift+F6 goes to the message above, and from the top one back to where focus was. Escape with focus in a message dismisses it (a key of
   // the toast itself, not a row). Over a dialog only the Ctrl chord reaches it: a plain key there is the dialog's.
   {
     id: 'toasts.focus',

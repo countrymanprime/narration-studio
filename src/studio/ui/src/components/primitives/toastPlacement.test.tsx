@@ -15,6 +15,11 @@ const room = (over: Partial<ToastRoom> = {}): ToastRoom => ({
   controls: [],
   ...over,
 });
+/** Two walls of controls with one gap 37 px tall between them (303 to 340): a 36 px compact toast fits at lifts 260 and 261 only, which the placement grid steps over. */
+const walls37: Box[] = [
+  { left: 0, right: 960, top: 0, bottom: 303 },
+  { left: 0, right: 960, top: 340, bottom: 600 },
+];
 /** The box a spot gives the stack in `r`. */
 const boxOf = (r: ToastRoom, spot: { x: number; lift: number }): Box => ({
   left: spot.x,
@@ -254,22 +259,29 @@ describe('fitToastStack', () => {
 
   // Designer, TypeScript and qa-breaker reviews of f49600f8e (B-1, Q1): the 8 px by 24 px grid, kept above the bars, missed clear spots between rows and low in the
   // window. A fine scan finds them; only where none exists does the toast wait.
-  it('uses a clear spot when one exists: a 40 px gap between rows the coarse grid steps over, and a spot low beside a short bar', () => {
+  // TypeScript review of b32bfd567 (block 3): the earlier case was found by the 8 px grid already. Here only the fine scan finds the spot: one gap 37 px tall between
+  // two walls of controls, so a 36 px compact toast fits at two lifts only (260 and 261 px), and the grid's lifts (16 px up, then 8 px at a time) step over both.
+  it('uses a clear spot only the fine scan finds: a 37 px gap the 8 px grid steps over', () => {
     const compact = { height: 36, widths: [256] };
-    // Rows 40 px tall every 79 px across the window: gaps of 39 px whose tops are not on the 8 px grid from the bottom.
-    const rows: Box[] = Array.from({ length: 8 }, (_, i) => ({ left: 0, right: 960, top: i * 79 - 3, bottom: i * 79 + 37 }));
-    const placed = fitToastStack({ ...base, controls: rows }, height, 2, undefined, { widths: [448], strict: true, compact });
+    const placed = fitToastStack({ ...base, controls: walls37 }, height, 2, undefined, { widths: [448], strict: true, compact });
     expect(placed).toMatchObject({ fit: 1, compact: true });
-    const box = boxOf({ ...room(), stackWidth: placed.width, stackHeight: 36, controls: rows }, placed.spot);
-    expect(rows.some((b) => covers(box, b))).toBe(false);
+    expect([260, 261]).toContain(placed.spot.lift);
+    const box = boxOf({ ...room(), stackWidth: placed.width, stackHeight: 36, controls: walls37 }, placed.spot);
+    expect(walls37.some((b) => covers(box, b))).toBe(false);
+  });
+
+  it('uses a spot low beside a short bar: the fine scan ignores the bars clearance, not their controls', () => {
     // Everything above 520 is controls; along the bottom, a bar (the inflated clearance says 168 px) whose only controls stand at its left end.
     const low: Box[] = [
       { left: 0, right: 960, top: 0, bottom: 520 },
       { left: 0, right: 300, top: 540, bottom: 590 },
     ];
-    const lowSpot = fineClearSpot({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: low, bars: 168 });
-    expect(lowSpot).not.toBeNull();
-    expect(low.some((b) => covers(boxOf({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: low }, lowSpot!), b))).toBe(false);
+    const compact = { height: 36, widths: [256] };
+    const placed = fitToastStack({ ...base, bars: 168, controls: low }, height, 1, undefined, { widths: [448], strict: true, compact });
+    expect(placed).toMatchObject({ fit: 1, compact: true });
+    expect(low.some((b) => covers(boxOf({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: low }, placed.spot), b))).toBe(false);
+    // Lowest first, centred where it can be: the first clear lift from the gutter up, not the top of the window.
+    expect(placed.spot.lift).toBeLessThan(60);
   });
 
   it('fineClearSpot: null where every spot covers a control, so a strict toast waits', () => {
@@ -580,9 +592,10 @@ describe('useToastPlacement in the region', () => {
     vi.unstubAllGlobals();
   });
 
-  // qa-breaker B18 on #4253: a stack held through a page change stood over its controls after the pointer left. It is placed again when the hold ends.
+  // qa-breaker B18 on #4253: a stack held through a page change stood over its controls after the pointer left. It is placed again when the hold ends. Below 960 px
+  // wide: from 960 a control under a held stack moves it at once (next test).
   it('placement runs again when the hold ends', async () => {
-    const add = page([], () => 448, { w: 960, h: 600 });
+    const add = page([], () => 448, { w: 959, h: 600 });
     render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     await nextFrame();
     const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
@@ -650,9 +663,9 @@ describe('useToastPlacement in the region', () => {
     vi.unstubAllGlobals();
   });
 
-  // qa-breaker B12 on #4253: a toast arriving while the pointer rested on the stack moved it. Placement is held until the pointer leaves.
+  // qa-breaker B12 on #4253: a toast arriving while the pointer rested on the stack moved it. Placement is held until the pointer leaves, below 960 px wide.
   it('is not placed again while the pointer rests on the stack', async () => {
-    const add = page([], () => 448, { w: 960, h: 600 });
+    const add = page([], () => 448, { w: 959, h: 600 });
     const { rerender } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     await nextFrame();
     const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
@@ -663,6 +676,23 @@ describe('useToastPlacement in the region', () => {
     rerender(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
     await nextFrame();
     expect(region.style.transform).toBe(before);
+    expect(drawnCount()).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B1 on b32bfd567, owner rule: from 960 px wide no toast covers a control, held or not. A control drawn under a stack the pointer holds moves the stack at
+  // once; a toast that arrives still waits (the count is held).
+  it('from 960 px wide a control drawn under a held stack moves it at once', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const { rerender } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    fireEvent.pointerMove(region);
+    add({ left: 200, right: 760, top: 500, bottom: 600, width: 560, height: 100 });
+    rerender(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(region.style.transform).not.toBe(before);
     expect(drawnCount()).toBe(1);
     vi.unstubAllGlobals();
   });
@@ -711,6 +741,48 @@ describe('useToastPlacement in the region', () => {
     expect(drawnCount()).toBe(1);
     expect(document.querySelector('[data-toast-region] [data-tone]')!.getAttribute('data-tone')).toBe('error');
     expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
+    vi.unstubAllGlobals();
+  });
+
+  // TypeScript review of b32bfd567 (block 3): through the hook, the spot only the fine scan finds is used, and the toast shows rather than wait.
+  it('through placement, a toast shows in a gap only the fine scan finds', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    // Each wall tiled with buttons 120x40 (a box as big as a wall would be a reading area, not a control).
+    for (const wall of walls37)
+      for (let top = wall.top; top < wall.bottom; top += 40)
+        for (let left = 0; left < 960; left += 120) {
+          const bottom = Math.min(top + 40, wall.bottom);
+          add({ left, right: left + 120, top, bottom, width: 120, height: bottom - top });
+        }
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(true);
+    const [, lift] = document.querySelector<HTMLElement>('[data-toast-region]')!.style.transform.match(/-?\d+/g)!.map(Number);
+    expect([260, 261]).toContain(-lift!);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B3 on b32bfd567: a control drawn under a showing toast was avoided only after a resize. A control added under the placed stack (a new element, or an
+  // element given a control's role) places it again, with no resize.
+  it.each(['childList', 'role and tabindex'] as const)('a control added under the placed stack places it again (%s)', async (how) => {
+    const add = page([], () => 300, { w: 960, h: 600 });
+    const text = document.createElement('p');
+    add({ left: 0, right: 960, top: 520, bottom: 600, width: 960, height: 80 }, text);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    expect(region.style.transform).toBe('translate(330px, -16px)');
+    if (how === 'childList') add({ left: 300, right: 660, top: 540, bottom: 590, width: 360, height: 50 });
+    else {
+      text.setAttribute('role', 'button');
+      text.setAttribute('tabindex', '0');
+    }
+    await act(async () => {
+      await Promise.resolve();
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).not.toBe('translate(330px, -16px)');
     vi.unstubAllGlobals();
   });
 

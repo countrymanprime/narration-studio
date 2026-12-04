@@ -47,7 +47,9 @@ const MESSAGE = [
   '/booth?chapter=chapter-1&para=p1&at=abc',
 ];
 const question = (page: Page) => page.getByRole('alertdialog', { name: 'Stop recording?' });
-const said = (page: Page) => page.getByText('The Booth stays as it is.');
+// Drawn (`said`), and anywhere a reader can hear it, the read-out line included (`heard`, for the checks that nothing is said).
+const said = (page: Page) => page.locator('[data-toast-stack]').getByText('The Booth stays as it is.');
+const heard = (page: Page) => page.locator('[data-toast-region]').getByText('The Booth stays as it is.');
 
 for (const address of ASKS) {
   test(`${address} during a take asks like any chapter, and Keep recording leaves the take running`, async ({ page }) => {
@@ -56,7 +58,7 @@ for (const address of ASKS) {
     await expect(question(page)).toBeVisible();
     // One answer, never the question and a message that contradicts it.
     await expect(page.getByRole('alertdialog')).toHaveCount(1);
-    await expect(said(page)).toHaveCount(0);
+    await expect(heard(page)).toHaveCount(0);
     await expect(page.getByText('This link could not be opened')).toHaveCount(0);
     expect(await dawRecording(page)).toBe(true);
     expect(await stops(page)).toBe(0);
@@ -96,7 +98,7 @@ test("an ignored link is put back: the address stays the Booth's, a plain Stop l
   await expect(said(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.location.pathname + window.location.search)).toBe(before);
   // A second identical link is answered like the first: the first message goes, the second comes.
-  await expect(said(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(heard(page)).toHaveCount(0, { timeout: 20_000 });
   await arrive(page, '/booth?chapter=');
   await expect(said(page)).toBeVisible();
   // Ending the take does not turn the ignored address into the "could not be opened" card.

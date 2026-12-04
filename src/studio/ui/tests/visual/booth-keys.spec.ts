@@ -74,10 +74,21 @@ async function behindTheOverlay(page: Page) {
     cursor: document.querySelector('[data-highlight="Cursor"]')?.closest('[data-word]')?.getAttribute('data-word') ?? null,
     chapter: document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label') ?? null,
     // A status inside an open dialog is the dialog's own (the jump menu announces its result count as keys are typed), not the page behind it.
-    toasts: Array.from(document.querySelectorAll('[data-toast-stack] > [data-tone="info"], [role="status"]:not([data-toast-region] *)'))
-      .filter((e) => !e.closest('[role="dialog"]'))
-      .map((e) => e.textContent?.trim() ?? '')
-      .filter(Boolean)
+    // A toast by its id, drawn (`data-toast-id`) or only read out (its line, `data-toast-announce`): one that waits behind the jump menu is still counted (TypeScript
+    // review of b32bfd567), and one whose line has gone once it showed is still the same toast. Plus the page's own statuses.
+    toasts: [
+      ...new Set([
+        ...Array.from(document.querySelectorAll<HTMLElement>('[data-toast-stack] > [data-tone="info"]')).map((e) => `toast ${e.dataset.toastId}`),
+        ...Array.from(document.querySelectorAll<HTMLElement>('[data-toast-region] [role="status"] [data-toast-announce]')).map(
+          (e) => `toast ${e.dataset.toastAnnounce}`,
+        ),
+      ]),
+      ...Array.from(document.querySelectorAll('[role="status"]:not([data-toast-region] *)'))
+        .filter((e) => !e.closest('[role="dialog"]'))
+        .map((e) => e.textContent?.trim() ?? '')
+        .filter(Boolean),
+    ]
+      .sort()
       .join('|'),
     dialogs: document.querySelectorAll('[role="alertdialog"]').length,
     bookmarks: document.querySelectorAll('[data-bookmark]').length,
@@ -417,40 +428,32 @@ test.describe('a pedal Space with a popup open, by the control that has focus', 
   });
 });
 
-test.describe('a toast button keeps its Space (#4094)', () => {
+// Owner rule (walkthrough of b32bfd567 on #4253, B1): in the Booth a toast's buttons keep no take key. F6 to "Take saved" and then Space for the next take pressed
+// Undo and removed the take. Space, Enter and the numpad's Enter on a toast's Retry or Dismiss start or stop the take and press nothing. This replaces #4094's rule
+// (Space pressed the toast's button, and a second take key just after it was the same tap), whose tests are gone with it.
+test.describe('a toast button keeps no take key in the Booth', () => {
   const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 
-  for (const name of ['Retry', 'Dismiss message']) {
-    test(`Space on the toast's ${name} presses it and starts no take`, async ({ page }) => {
+  for (const [name, key] of [
+    ['Retry', 'Space'],
+    ['Dismiss message', 'Space'],
+    ['Retry', 'Enter'],
+    ['Dismiss message', 'NumpadEnter'],
+  ] as const) {
+    test(`${key} on the toast's ${name} starts the take and presses nothing`, async ({ page }) => {
       await openBooth(page);
       await pastStartGuard(page);
       await raiseToast(page, 'The save failed. Try again.');
-      const button = page.locator('[data-toast-region]').getByRole('button', { name });
+      const button = page.locator('[data-toast-stack]').getByRole('button', { name });
       await expect(button).toBeVisible();
       await button.focus();
-      await page.keyboard.press('Space');
-      // The button was pressed (the toast is gone) and the pedal's take never started: Record is still Record and the DAW is not recording.
-      await expect(page.getByText('The save failed. Try again.')).toHaveCount(0);
-      await expect(record(page)).toBeVisible();
-      expect(await dawRecording(page)).toBe(false);
+      await page.keyboard.press(key);
+      await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
+      expect(await dawRecording(page)).toBe(true);
+      // Not pressed: the toast is still there.
+      await expect(page.locator('[data-toast-stack]').getByText('The save failed. Try again.')).toBeVisible();
     });
   }
-
-  test("Space on the toast's Dismiss with Text settings open presses it and starts no take", async ({ page }) => {
-    await openBooth(page);
-    await pastStartGuard(page);
-    await page.getByRole('button', { name: 'Text settings' }).click();
-    const popup = page.getByRole('dialog', { name: /text settings/i });
-    await focusSettled(page, popup);
-    await raiseToast(page, 'The save failed. Try again.');
-    const dismiss = page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' });
-    await expect(dismiss).toBeVisible();
-    await dismiss.focus();
-    await page.keyboard.press('Space');
-    await expect(page.getByText('The save failed. Try again.')).toHaveCount(0);
-    await expect(record(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(false);
-  });
 
   test("during a take, Space on the toast's Dismiss still stops the take", async ({ page }) => {
     await openBooth(page);
@@ -465,39 +468,6 @@ test.describe('a toast button keeps its Space (#4094)', () => {
     await expect(record(page)).toBeVisible();
     expect(await dawRecording(page)).toBe(false);
   });
-
-  for (const name of ['Retry', 'Dismiss message']) {
-    test(`a second Space just after one on the toast's ${name} starts no take`, async ({ page }) => {
-      await openBooth(page);
-      await pastStartGuard(page);
-      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      // Both show in the stack (#4227): the older one's button, so the newer one stays up as the next toast focus can go to.
-      const button = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name });
-      await expect(button).toBeVisible();
-      await button.focus();
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(30);
-      await page.keyboard.press('Space');
-      await expect(record(page)).toBeVisible();
-      expect(await dawRecording(page)).toBe(false);
-    });
-  }
-
-  for (const code of ['Enter', 'NumpadEnter']) {
-    test(`a second ${code} just after one on the toast's Retry starts no take`, async ({ page }) => {
-      await openBooth(page);
-      await pastStartGuard(page);
-      for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      const retry = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name: 'Retry' });
-      await expect(retry).toBeVisible();
-      await retry.focus();
-      await page.keyboard.press(code);
-      await page.waitForTimeout(30);
-      await page.keyboard.press(code);
-      await expect(record(page)).toBeVisible();
-      expect(await dawRecording(page)).toBe(false);
-    });
-  }
 
   for (const name of ['Retry', 'Dismiss message']) {
     test(`during a cold read, Space on the toast's ${name} stops the cold read`, async ({ page }) => {
@@ -518,21 +488,6 @@ test.describe('a toast button keeps its Space (#4094)', () => {
       await expect(page.getByText('Mic on · cold read', { exact: true })).toHaveCount(0);
     });
   }
-
-  test("a second Space just after one on a toast's Dismiss, with Record the control that had focus, starts no take", async ({ page }) => {
-    await openBooth(page);
-    await pastStartGuard(page);
-    await record(page).focus();
-    for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-    const dismiss = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name: 'Dismiss message' });
-    await expect(dismiss).toBeVisible();
-    await dismiss.focus();
-    await page.keyboard.press('Space');
-    await page.waitForTimeout(30);
-    await page.keyboard.press('Space');
-    await expect(record(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(false);
-  });
 });
 
 // A pedal's Space on a Booth control that has focus (#4184, #4175 item 1): it starts the take, and focus leaves the control for the page's <main>, so the next footswitch Enter
