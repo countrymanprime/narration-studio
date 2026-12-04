@@ -499,13 +499,14 @@ describe('every-way-out-asks-while-recording', () => {
   describe('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', () => {
     const rawKey = (key: string, code: string) => act(async () => void fireEvent.keyDown(document.body, { key, code }));
 
-    it('a chapter row picked with Enter, then a second Enter at once and a Space a moment later', async () => {
+    it('a chapter row picked with Shift+Enter, then an Enter at once and a Space a moment later', async () => {
       const page = renderPage();
       await ready();
       await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
       const rows = await screen.findAllByRole('menuitemradio');
       rows[1].focus();
-      await userEvent.keyboard('{Enter}');
+      // Enter on a menu row is the take key here (#4175), so the keyboard picks the row with Shift+Enter.
+      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
       await rawKey('Enter', 'Enter');
       await settle();
       await rawKey(' ', 'Space');
