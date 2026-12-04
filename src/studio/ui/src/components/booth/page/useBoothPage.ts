@@ -1116,6 +1116,7 @@ export function useBoothPage(options: BoothPageOptions) {
 
   // Leaving. The question holds the take while it is open; Yes stops the recording the app started and the listening with it.
   const markStopped = control.stopped;
+  const { noteStop } = control;
   const latestDaw = useRef(control.capabilities?.daw);
   latestDaw.current = control.capabilities?.daw;
   const stopRecording = useCallback(
@@ -1142,6 +1143,8 @@ export function useBoothPage(options: BoothPageOptions) {
       if (result.ok && !recordsInApp(latestDaw.current)) await keepTake(result);
       // The take is over now: the leave guard that asked is waiting to go, and it must not see a take still running until the DAW's next heartbeat.
       if (result.ok) markStopped();
+      // The Stop and leave / Stop and open press is a stop like any other: its second Enter or Space must not start a take on the page it opens (#3633).
+      if (result.ok) noteStop();
       if (result.ok && latest.current.session.active) latest.current.session.stop();
       // Stopped on the way out: the take is told as saved, with its Undo, as after a plain Stop, and the toast outlives the move (#3529). A take that marked pickups, or added suspected
       // lines, says it was saved in their toast ("Take saved · N pickups marked recorded", raised by the same stop with the same `survivesMoves`), so this page adds nothing then.
@@ -1156,7 +1159,7 @@ export function useBoothPage(options: BoothPageOptions) {
       }
       return result;
     },
-    [daw, tellStopped, later, markStopped, keepTake, appStop, overlay],
+    [daw, tellStopped, later, markStopped, noteStop, keepTake, appStop, overlay],
   );
   const askedByShell = useRef(false);
   const shellGuard = useMemo<Pick<LeaveGuardStore, 'setLeaveGuard'>>(
@@ -1307,7 +1310,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldReadStarting = useRef(false);
   // The same fact as a state, so the Main button choice locks from the press, not only once the listening is up.
   const [coldStarting, setColdStarting] = useState(false);
-  const { noteStop, echoesStop } = control;
+  const { echoesStop } = control;
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
     if (now.recording) return notify(coldWhyRef.current);

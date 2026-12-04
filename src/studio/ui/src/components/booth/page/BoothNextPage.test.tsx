@@ -477,6 +477,21 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.passageMapRecordRun).toHaveBeenCalledTimes(1);
   });
 
+  it('a second Enter or Space on Stop and open starts no take on the chapter it opens (#3633)', async () => {
+    const page = renderPage();
+    await record(page);
+    await act(async () => driver.go('/booth?chapter=c2'));
+    await waitFor(() => expect(page.dialog()?.spec.title).toBe('Stop recording?'));
+    await act(async () => page.dialog()!.answer(true));
+    await screen.findByText('court.', { exact: false });
+    expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
+    const starts = page.daw.recordStart.mock.calls.length;
+    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    expect(page.daw.recordStart.mock.calls.length).toBe(starts);
+  });
+
   it('with nothing recording, leaving needs no question', async () => {
     const page = renderPage();
     await ready();
