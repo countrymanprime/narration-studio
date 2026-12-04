@@ -1,7 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { pressAgeMs } from '../../primitives/echoGuard';
+import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
@@ -247,12 +247,14 @@ export const forgetAppTake = (): void => {
   lastStartAt = 0;
   lastStopAt = 0;
   setResting(false);
+  forgetEchoClicks();
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
   lastStartAt = 0;
   lastStopAt = 0;
   setResting(false);
+  forgetEchoClicks();
 };
 
 export function useRecordControl({
@@ -908,6 +910,8 @@ export function useRecordControl({
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
     if (recordingRef.current) return false;
+    // The second press of a click-through (a click on a control that opened the Booth and has gone) is not a take key either (#4268): nothing stands after the double-click interval.
+    if (pressIsClickThrough()) return true;
     const age = pressAgeMs();
     const span = now() - age - lastStopAt;
     // A press made before the stop was answered but handled after it (a busy page) is the echo too: its span is negative by at most its age.

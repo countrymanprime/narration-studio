@@ -416,3 +416,59 @@ describe('a press handled late (#3633)', () => {
     expect(answer).toBe(true);
   });
 });
+
+describe('the second half of a click-through (#4268)', () => {
+  /** Whether a press of `type` made on the body is a take key, asked as a handler of that event would; `detail` is the click count of a click. */
+  const asked = (result: { current: { echoesStop: () => boolean } }, type: 'click' | 'keydown', detail = 1) => {
+    let answer = false;
+    const listen = () => {
+      answer = result.current.echoesStop();
+    };
+    document.addEventListener(type, listen, { once: true });
+    document.body.dispatchEvent(
+      type === 'click' ? new MouseEvent('click', { bubbles: true, detail }) : new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    return answer;
+  };
+  const clickOnControl = (stays: boolean) => {
+    const control = document.createElement('button');
+    document.body.append(control);
+    control.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    if (!stays) control.remove();
+    return control;
+  };
+  const mounted = async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+    return result;
+  };
+
+  it('the second click of a double click on a control that opened the Booth and has gone is not a take press; a single click, or a late one, is', async () => {
+    const result = await mounted();
+    clickOnControl(false);
+    expect(asked(result, 'click', 2)).toBe(true);
+    clickOnControl(false);
+    expect(asked(result, 'click', 1)).toBe(false);
+    clickOnControl(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(asked(result, 'click', 2)).toBe(false);
+  });
+
+  it('a key at once after such a click is not a take key; a key a moment later, or after a control that stays, is', async () => {
+    const result = await mounted();
+    clickOnControl(false);
+    expect(asked(result, 'keydown')).toBe(true);
+    clickOnControl(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    // The narrator's own press, even right after a menu item went (nothing stands after the gesture).
+    expect(asked(result, 'keydown')).toBe(false);
+    const stays = clickOnControl(true);
+    expect(asked(result, 'keydown')).toBe(false);
+    stays.remove();
+  });
+});
