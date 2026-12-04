@@ -1375,11 +1375,20 @@ export function useBoothPage(options: BoothPageOptions) {
     }
   }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
+  // A cold read that ends by any road (a chapter change, another project, the host ending it) is a stop too: the next press must not start a take or a cold read (#3633).
+  const coldWasOn = useRef(false);
+  useEffect(() => {
+    if (coldWasOn.current && !coldRead) noteStop();
+    coldWasOn.current = coldRead;
+  }, [coldRead, noteStop]);
   useEffect(
     () => () => {
-      if (latest.current.coldRead) latest.current.session.stop();
+      if (!latest.current.coldRead) return;
+      latest.current.session.stop();
+      // The page remounts for the next chapter, so the effect above is not there to see this end: it is a stop too (#3633).
+      noteStop();
     },
-    [recordId],
+    [recordId, noteStop],
   );
 
   // F11: the window's fullscreen; a window the Booth made fullscreen goes back when the Booth is left.
