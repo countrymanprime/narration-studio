@@ -63,6 +63,14 @@ describe('characterChoices', () => {
     expect(groups).toEqual(expect.arrayContaining(['In this chapter:Hatter', 'In this chapter:Mara', 'Everyone else:Queen']));
   });
 
+  it('a character named only in the chapter heading is in the chapter, as the Booth reads it', () => {
+    const entries = [entity('e-alice', 'Alice'), entity('e-hatter', 'Hatter')];
+    const heading = { title: 'Alice', subtitle: 'at the party' };
+    const text = [{ id: 'p-1', text: 'Nothing happened.' }];
+    const groups = characterChoices(entries, [], 'c-1', TYPES, text, heading).map((c) => `${c.group}:${c.name}`);
+    expect(groups).toEqual(expect.arrayContaining(['In this chapter:Alice', 'Everyone else:Hatter']));
+  });
+
   it('a character with nothing visible in its name is no choice', () => {
     const blank = [entity('e-zw', '\u200b'), entity('e-sp', '   '), entity('e-ok', 'Alice')];
     expect(characterChoices(blank, [], 'c-1', TYPES).map((c) => c.name)).toEqual(['Alice', 'Narration']);

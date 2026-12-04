@@ -48,3 +48,25 @@ for (const size of [
     expect(where.top! >= 0 && where.top! < where.height, JSON.stringify(where)).toBe(true);
   });
 }
+
+test('a focus that only passes through an off-screen chip does not move the view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('Shift');
+  const moved = async () =>
+    page.evaluate(() => {
+      const chip = document.querySelector('[data-speaker-chip]') as HTMLElement | null;
+      return chip ? Math.round(chip.getBoundingClientRect().top) : null;
+    });
+  const before = await moved();
+  await page.evaluate(() => {
+    const chip = document.querySelector('[data-speaker-chip]') as HTMLElement | null;
+    chip?.focus({ preventScroll: true });
+    chip?.blur();
+  });
+  await page.waitForTimeout(1_500);
+  expect(await moved()).toBe(before);
+});

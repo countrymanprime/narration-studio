@@ -218,6 +218,9 @@ function focusedByKeyboard(element: HTMLElement): boolean {
   }
 }
 
+/** How long a chip must keep the focus before the view goes to it: a focus that only passes through is not the narrator arriving. */
+const CHIP_SETTLE_MS = 120;
+
 export function BoothText({
   paragraphs: given,
   position,
@@ -298,10 +301,13 @@ export function BoothText({
       onFocus={(event) => {
         const target = event.target;
         if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
-        // A chip already in view stays: focus coming back to it after its list closed must not set the view again (a take that starts then would be pulled back to it).
-        if (inView(target, box.current)) return;
         const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
-        if (id) show(id);
+        if (!id) return;
+        // Focus that passes through a chip on its way somewhere else (a dialog closing, a list returning it) is not the narrator arriving: only a chip that
+        // still has the focus a moment later brings its paragraph into view. A chip already in view stays where it is.
+        window.setTimeout(() => {
+          if (document.activeElement === target && !inView(target, box.current)) show(id);
+        }, CHIP_SETTLE_MS);
       }}
       onClick={(event) => {
         if (!(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();

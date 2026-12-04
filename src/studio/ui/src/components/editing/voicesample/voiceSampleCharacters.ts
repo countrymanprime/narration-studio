@@ -1,7 +1,7 @@
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../api/contracts/storyBible';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
 import { boothUnits } from '../../booth/reading/boothUnits';
-import { readingParagraphsOf } from '../../booth/page/readingSource';
+import { headingParagraphs, readingParagraphsOf } from '../../booth/page/readingSource';
 import { chapterCast, chapterPeople } from '../../booth/voices/chapterCast';
 import { EVERYONE_ELSE, IN_CHAPTER } from '../../booth/voices/whoIsIn';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
@@ -23,9 +23,11 @@ export function characterChoices(
   chapterId: string,
   types: readonly GuideType[],
   paragraphs: readonly { id: string; text: string }[] = [],
+  /** The chapter's heading: the Booth reads it as its first lines, and a name in it counts there, so it counts here. */
+  heading: { title: string; subtitle?: string } = { title: '' },
 ): CharacterChoice[] {
   const own = cues.filter((cue) => cue.chapterId === chapterId);
-  const reading = readingParagraphsOf(paragraphs, own, cueSpeakerEntries(entities, types));
+  const reading = [...headingParagraphs(heading), ...readingParagraphsOf(paragraphs, own, cueSpeakerEntries(entities, types))];
   const cast = chapterCast(chapterPeople({ paragraphs: reading, units: boothUnits(reading), entities, types }), []);
   const listed = (group: string) => (character: { id: string; name: string }) => ({ id: character.id, name: character.name, group });
   const visible = (character: { name: string }) => hasVisibleText(character.name);
