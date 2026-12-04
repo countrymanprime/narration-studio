@@ -24,6 +24,7 @@ function setup(
     endUnconfirmed?: () => boolean;
     whileRecording?: string;
     leave?: (path: string, proceed: () => void) => Promise<unknown>;
+    openEchoWindow?: () => void;
   } = {},
 ) {
   const args = {
@@ -55,6 +56,27 @@ describe('changing chapter during a take REAPER started (A1)', () => {
 });
 
 describe('changing chapter', () => {
+  it('opens the echo window with every chapter it goes to (#4262)', () => {
+    const openEchoWindow = vi.fn();
+    const { args, view } = setup({ openEchoWindow });
+    act(() => view.result.current.step(1));
+    expect(openEchoWindow).toHaveBeenCalledTimes(1);
+    expect(args.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no echo window when it goes nowhere: the chapter on screen, past either end, or during a take (#4262)', () => {
+    const openEchoWindow = vi.fn();
+    const onScreen = setup({ openEchoWindow });
+    act(() => onScreen.view.result.current.changeChapter({ chapter: 'a' }));
+    const atStart = setup({ openEchoWindow });
+    act(() => atStart.view.result.current.step(-1));
+    const atEnd = setup({ chapterId: 'c', openEchoWindow });
+    act(() => atEnd.view.result.current.step(1));
+    const recording = setup({ recording: true, openEchoWindow });
+    act(() => recording.view.result.current.step(1));
+    expect(openEchoWindow).not.toHaveBeenCalled();
+  });
+
   it('queues presses of Next from the chapter last asked for, not the one still on screen', () => {
     const { args, view } = setup();
     act(() => view.result.current.step(1));
@@ -257,6 +279,46 @@ describe('a chapter the narrator said yes to opens without a second question', (
     const previous = run((api) => api.step(-1), 'b');
     expect(previous.leave).toHaveBeenCalledTimes(1);
     expect(previous.adopt).toHaveBeenCalledWith({ chapter: 'a' });
+  });
+});
+
+// qa-breaker (#4262): a pickup or bookmark jump writes the address directly and the leave question holds the chapter, so the window its press opened has closed when the
+// chapter opens: it opens again where the answer lets the chapter in.
+describe('a chapter requested through the address with the end unconfirmed', () => {
+  const requestedB = (answer: 'yes' | 'stay') => {
+    const openEchoWindow = vi.fn();
+    const leave = vi.fn((_path: string, proceed: () => void) => {
+      if (answer === 'yes') proceed();
+      return Promise.resolve(answer === 'yes');
+    });
+    const adopt = vi.fn();
+    const base = {
+      chapterId: 'a',
+      recording: false,
+      endUnconfirmed: () => true,
+      leave,
+      adopt,
+      choose: vi.fn(),
+      restore: vi.fn(),
+      chapters: CHAPTERS,
+      toast: vi.fn(),
+      openEchoWindow,
+    };
+    const view = renderHook((props: { requested: BoothChapterTarget | null }) => useChapterNavigation({ ...base, ...props }), {
+      initialProps: { requested: null as BoothChapterTarget | null },
+    });
+    view.rerender({ requested: { chapter: 'b' } });
+    return { openEchoWindow, adopt };
+  };
+  it('opens the echo window when the answer lets the chapter in', () => {
+    const { openEchoWindow, adopt } = requestedB('yes');
+    expect(adopt).toHaveBeenCalledWith({ chapter: 'b' });
+    expect(openEchoWindow).toHaveBeenCalledTimes(1);
+  });
+  it('opens none when the narrator stays', () => {
+    const { openEchoWindow, adopt } = requestedB('stay');
+    expect(adopt).not.toHaveBeenCalled();
+    expect(openEchoWindow).not.toHaveBeenCalled();
   });
 });
 
