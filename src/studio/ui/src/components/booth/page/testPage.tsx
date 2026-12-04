@@ -154,7 +154,7 @@ export function BoothHost({
   children: ReactNode;
 }) {
   return (
-    <MemoryRouter initialEntries={[`/booth${search}`]}>
+    <MemoryRouter initialEntries={[{ pathname: '/booth', search }]}>
       <ApiProvider api={api}>
         <PortOverrides clients={{ daw }}>
           <CommandRouter>

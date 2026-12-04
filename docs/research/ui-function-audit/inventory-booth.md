@@ -201,7 +201,7 @@ No controls. `playThrough(providers, request, rule)` ordered providers (DAW firs
 | Take start tone | localStorage `narration-ui-take-tone` | read in `playTakeTone` (useRecordControl.ts:444) | Settings `settings/controls/TakeToneBody.tsx` writes |
 | Booth text size | localStorage `narration.booth.textSize` | useTextChoices.ts | none |
 | Font/width | localStorage via `loadTextPrefs/saveTextPrefs` | BoothTop popover | Script text tool (`script/page/tools/text/useTextPrefs.ts`), Settings `controls/readerText.ts` |
-| Last place/chapter place | localStorage `narration.booth.lastPlace.<folder>`, `chapterPlaces.<folder>` | page/lastPlace.ts | none |
+| Last place/chapter place | localStorage `narration.proof.lastChapter.<folder>` (the project's one last chapter, shared) and `narration.booth.chapterPlaces.<folder>` | page/lastPlace.ts | none |
 | Mic device/source/engine/model | global settings `Teleprompter.*` | useTeleprompterSession.ts:401-440 | Settings (`MicBody`, rows.ts:62) |
 | Punch pre-roll | global `Teleprompter.punch_preroll_seconds` | LevelsMenu | Settings `PageSettingPanel` |
 | words_per_page | project `Booth.words_per_page` | read only (pages/useWordsPerPage.ts) | Settings rows.ts:477 |

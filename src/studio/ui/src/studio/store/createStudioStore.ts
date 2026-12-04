@@ -123,11 +123,18 @@ export type StudioStore<R extends SlotRegistry> = {
   setProject(folder: string): void;
   /** The project the store was last told it is on (`setProject`, or the first reader that named one); undefined before. */
   project(): string | undefined;
+  /** True from `reset()` until `setProject` answers, and while a stamped answer from a project the window has not heard of waits for it (up to 15 s): nothing a page shows or writes has a known project yet. */
+  awaitingProject(): boolean;
+  /** True from `reset()` until `setProject` answers: the host attached a project and the app has not heard which (unlike `awaitingProject`, a stamped answer from an unheard project does not count). */
+  unheard(): boolean;
   /** The project the held value of `slot` was read for: the host's stamp, or for a slot without one the project the store believed it was on; undefined when nothing is held (or, without a stamp, when the store was never told a project). */
   projectOf(slot: keyof R & string): string | undefined;
   /** How many times the store was reset: a read made under an earlier number belongs to the project before the switch. Subscribers hear each reset. */
   generation(): number;
 };
+
+/** How long a stamped answer from a project the window has not heard of keeps `awaitingProject()` true with no `setProject` to end it. */
+const AHEAD_GIVE_UP_MS = 15_000;
 
 const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
@@ -192,6 +199,16 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   // until `reset` or `setProject` clears it; `aheadSeq` counts the answers dropped this way so a reader whose read was dropped reads again (#4040).
   let ahead: string | undefined;
   let aheadSeq = 0;
+  // Set by the timer below once `AHEAD_GIVE_UP_MS` passed with `ahead` still set: `awaitingProject()` then stops saying so, so a host that never sends the matching bootstrap cannot leave
+  // the app waiting for ever. (Readers still wait for `ahead` to clear: only what waits on the project to be confirmed is let go.)
+  let aheadGaveUp = false;
+  // Tells the subscribers when that give-up passes (`awaitingProject()` reads the clock, so nothing else would): a write that waited for the project is applied then.
+  let aheadTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearAheadTimer = () => {
+    if (aheadTimer !== undefined) clearTimeout(aheadTimer);
+    aheadTimer = undefined;
+    aheadGaveUp = false;
+  };
   const owners = new Map<string, string | undefined>();
   // Slots holding a value that was read without a stamp while unconfirmed (it may be another project's), and the reads in flight that started unconfirmed: a
   // `setProject` that confirms the project treats each like a held foreign value and empties the store (#4085).
@@ -412,6 +429,13 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
         // The host answered from a project the window has not heard of (its folder changed before `system:attached`): holding it under the project the
         // store is on would serve it to that project's readers. The slot keeps what it holds, which is that project's, and every reader waits for the news.
         ahead = stamp;
+        aheadGaveUp = false;
+        clearAheadTimer();
+        aheadTimer = setTimeout(() => {
+          aheadTimer = undefined;
+          aheadGaveUp = true;
+          emit();
+        }, AHEAD_GIVE_UP_MS);
         aheadSeq += 1;
         return undefined;
       }
@@ -689,12 +713,16 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       for (const [event, names] of keyedByEvent) stops.push(subscribeEvent(event, () => names.forEach((name) => caches.get(name)!.invalidate())));
       if (onFocus.length > 0) stops.push(subscribeFocus(() => onFocus.forEach(refresh)));
       if (keyedOnFocus.length > 0) stops.push(subscribeFocus(() => keyedOnFocus.forEach((name) => caches.get(name)!.invalidate())));
-      return () => stops.forEach((stop) => stop());
+      return () => {
+        stops.forEach((stop) => stop());
+        clearAheadTimer();
+      };
     },
     generation: () => epoch,
     reset() {
       clearHeld();
       ahead = undefined;
+      clearAheadTimer();
       // The host attached a project and has not said which: readers that name theirs wait for `setProject`.
       if (onProject !== undefined) confirmed = false;
       unheard = true;
@@ -703,22 +731,28 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     },
     setProject(raw) {
       const folder = folderKey(raw);
+      // Ending the wait for the host's answer is itself news (a write that waited for the project is applied then), even when nothing held has to be dropped.
+      const wasAwaiting = unheard || ahead !== undefined;
       const changed = onProject !== undefined && onProject !== folder;
       onProject = folder;
       confirmed = true;
       unheard = false;
       ahead = undefined;
+      clearAheadTimer();
       // What is held for a project other than `folder` is not served under it, whatever the store believed before: a list read from B and held while the
       // store was unconfirmed (or never told a project) stays only when the store turns out to be on B.
       const foreign = [...owners.values()].some((owner) => owner !== undefined && owner !== folder);
       // So is a value read without a stamp while unconfirmed, a read in flight that started unconfirmed, and text read then: each may be another project's (#4085).
       const doubtful = unsure.size > 0 || unconfirmedReads.size > 0 || keyedUnsure;
       if (changed || foreign || doubtful) clearHeld();
+      else if (wasAwaiting) emit();
       newsAt = Date.now();
       [...newsWaiters].forEach((heard) => heard());
       wake();
     },
     project: () => onProject,
+    awaitingProject: () => unheard || (ahead !== undefined && !aheadGaveUp),
+    unheard: () => unheard,
     projectOf: (name) => (holds(name, undefined) ? owners.get(name) : undefined),
   };
 }

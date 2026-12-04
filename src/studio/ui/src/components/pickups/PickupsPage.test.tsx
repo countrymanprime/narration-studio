@@ -22,6 +22,7 @@ import { onPickupListChanged } from './pickupListChanged';
 import { readBoothQuery, readPickupIds } from '../booth/page/boothQuery';
 import { CHAPTERS, MIXED, pickup } from './list/pickupFixtures';
 import { boothSessionPath, PickupsPage } from './PickupsPage';
+import { rememberSessionLeft } from './pickupReturn';
 import { chaptersOf } from '../../api/chaptersOf';
 
 afterEach(() => {
@@ -36,6 +37,7 @@ function renderPage(
   chapters: readonly object[] = CHAPTERS.map((chapter, index) => ({ id: chapter.id, title: chapter.name, index, wordCount: 100, status: 'recording' })),
   journal: Journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' }),
   dawFileLinked = true,
+  projectFolder = '/p',
 ) {
   vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chaptersOf(chapters as never));
   const goTo = vi.fn();
@@ -47,7 +49,7 @@ function renderPage(
           <TooltipProvider>
             <CommandRouter>
               <DawFileLinkedContext.Provider value={dawFileLinked}>
-                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} />
+                <PickupsPage hasManuscript goTo={goTo} goToScript={goToScript} projectFolder={projectFolder} />
               </DawFileLinkedContext.Provider>
             </CommandRouter>
             <OverlayHost />
@@ -78,6 +80,48 @@ describe('pickups-route-draws-the-mock-page', () => {
     expect(await screen.findByRole('heading', { name: 'Pickups' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Pickup session' })).toBeTruthy();
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open in Booth at this line' }).length).toBeGreaterThan(0));
+  });
+
+  it('the chapter the narrator works the pickups of becomes the project\u2019s last chapter, which Editing and the others open on (#4099)', async () => {
+    window.localStorage.clear();
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[0].id));
+    // Per project: the same pick in another project's page is kept under that project's key and leaves this one's alone.
+    cleanup();
+    window.localStorage.removeItem('narration.proof.lastChapter./p');
+    renderPage(undefined, undefined, undefined, true, '/q');
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(window.localStorage.getItem('narration.proof.lastChapter./q')).toBe(CHAPTERS[0].id));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBeNull();
+    window.localStorage.clear();
+  });
+
+  it('a step from All chapters goes to the project\u2019s last chapter, as Proof\u2019s does, and the first chapter when none is kept', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Chapter: / }).textContent).toContain(CHAPTERS[2].name));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[2].id);
+    window.localStorage.clear();
+  });
+
+  it('a return from the Booth puts the scope back and writes nothing: the last chapter another page made since is not replaced', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);
+    rememberSessionLeft(CHAPTERS[0].id, '/p');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Chapter: / }).textContent).toContain(CHAPTERS[0].name));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[2].id);
+    window.localStorage.clear();
+    rememberSessionLeft('all', '/nobody'); // the return is used up: no later test is a return to it
   });
 
   it('"Open in Booth at this line" goes to the Booth with that pickup', async () => {

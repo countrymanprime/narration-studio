@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoothChapterTarget } from './boothQuery';
 import { useChapterNavigation } from './useChapterNavigation';
 
-type Base = Omit<Parameters<typeof useChapterNavigation>[0], 'requested' | 'choose'>;
+type Base = Omit<Parameters<typeof useChapterNavigation>[0], 'requested' | 'choose' | 'restore'>;
 // The hook with a real address: `choose` puts the target in `requested`, as writing it to the URL does.
 const withAddress = (base: Base) =>
   renderHook(() => {
     const [requested, setRequested] = useState<BoothChapterTarget | null>(null);
-    return useChapterNavigation({ ...base, requested, choose: setRequested });
+    return useChapterNavigation({ ...base, requested, choose: setRequested, restore: setRequested });
   });
 
 const CHAPTERS = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -36,6 +36,7 @@ function setup(
     }),
     adopt: vi.fn(),
     choose: vi.fn(),
+    restore: vi.fn(),
     chapters: CHAPTERS,
     toast: vi.fn(),
     ...over,
@@ -105,7 +106,16 @@ describe('a chapter asked for in the address', () => {
     const { args } = setup({ requested: { chapter: 'b' }, recording: true, leave });
     await act(async () => undefined);
     expect(args.adopt).not.toHaveBeenCalled();
-    expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+  });
+
+  // The chapter on screen is not a choice: putting the address back writes no last chapter (the page's `choose` does; its `restore` does not).
+  it('putting the chapter back after a declined leave question writes no last chapter', async () => {
+    const leave = vi.fn(() => Promise.resolve());
+    const { args } = setup({ requested: { chapter: 'b' }, recording: true, leave });
+    await act(async () => undefined);
+    expect(args.restore).toHaveBeenCalledExactlyOnceWith({ chapter: 'a' });
+    expect(args.choose).not.toHaveBeenCalled();
   });
 
   // #3555 (second chapter change while Stop and leave waits): a later address replaces what the open question opens, and asks nothing itself.
@@ -148,8 +158,9 @@ describe('a chapter asked for in the address', () => {
       view.rerender({ ...args, requested: { chapter: 'c' } });
       await act(async () => answer(false));
       expect(args.adopt).not.toHaveBeenCalled();
-      expect(args.choose).toHaveBeenCalledTimes(1);
-      expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+      expect(args.restore).toHaveBeenCalledTimes(1);
+      expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+      expect(args.choose).not.toHaveBeenCalled();
     });
   });
 });
@@ -209,7 +220,8 @@ describe('every route to another chapter asks when the DAW went quiet and the en
     await act(async () => {});
     expect(leave).toHaveBeenCalledTimes(1);
     expect(args.adopt).not.toHaveBeenCalled();
-    expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.choose).not.toHaveBeenCalled();
   });
   it('a take whose end is confirmed changes chapter with no question', () => {
     const { args, view } = setup({ endUnconfirmed: () => false });
@@ -257,7 +269,17 @@ describe('a chapter requested through the address with the end unconfirmed', () 
       return Promise.resolve(answer === 'yes');
     });
     const adopt = vi.fn();
-    const base = { chapterId: 'a', recording: false, endUnconfirmed: () => true, leave, adopt, choose: vi.fn(), chapters: CHAPTERS, toast: vi.fn() };
+    const base = {
+      chapterId: 'a',
+      recording: false,
+      endUnconfirmed: () => true,
+      leave,
+      adopt,
+      choose: vi.fn(),
+      restore: vi.fn(),
+      chapters: CHAPTERS,
+      toast: vi.fn(),
+    };
     const view = renderHook((props: { requested: BoothChapterTarget | null }) => useChapterNavigation({ ...base, ...props }), {
       initialProps: { requested: null as BoothChapterTarget | null },
     });
@@ -304,6 +326,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
       });
       const adopt = vi.fn();
       const choose = vi.fn();
+      const restore = vi.fn();
       renderHook(() =>
         useChapterNavigation({
           requested: { chapter: 'b' },
@@ -313,6 +336,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
           leave,
           adopt,
           choose,
+          restore,
           chapters: CHAPTERS,
           toast: vi.fn(),
         }),
@@ -320,7 +344,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
       await act(async () => {});
       expect(leave).toHaveBeenCalledTimes(1);
       if (answer === 'yes') expect(adopt).toHaveBeenCalledWith({ chapter: 'b' });
-      else expect(choose).toHaveBeenCalledWith({ chapter: 'a' });
+      else expect(restore).toHaveBeenCalledWith({ chapter: 'a' });
     });
   }
 });
@@ -339,9 +363,21 @@ describe('a yes the address then overrides leaves no marker behind', () => {
     });
     const adopt = vi.fn();
     const choose = vi.fn();
+    const restore = vi.fn();
     const view = renderHook(
       ({ requested, recording }: Props) =>
-        useChapterNavigation({ requested, chapterId: 'a', recording, endUnconfirmed: () => true, leave, adopt, choose, chapters: CHAPTERS, toast: vi.fn() }),
+        useChapterNavigation({
+          requested,
+          chapterId: 'a',
+          recording,
+          endUnconfirmed: () => true,
+          leave,
+          adopt,
+          choose,
+          restore,
+          chapters: CHAPTERS,
+          toast: vi.fn(),
+        }),
       { initialProps: { requested: null, recording: false } as Props },
     );
     return { leave, adopt, choose, view, answer };
@@ -385,6 +421,7 @@ describe('a yes the address then overrides leaves no marker behind', () => {
         leave,
         adopt,
         choose: setRequested,
+        restore: setRequested,
         chapters: CHAPTERS,
         toast: vi.fn(),
       });

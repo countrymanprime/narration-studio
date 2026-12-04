@@ -73,6 +73,7 @@ export function FilesDemo({
   chapters = [],
   texts,
   chapterRows = false,
+  noProfile = false,
 }: {
   files: readonly MeasureFileResult[];
   actions?: FileActions;
@@ -84,6 +85,8 @@ export function FilesDemo({
   texts?: Readonly<Record<string, TextMatch>>;
   /** One row per chapter (the page's table), so a chapter's Text figure can reach its file. */
   chapterRows?: boolean;
+  /** The delivery profile has not been read yet: the table has no rows. */
+  noProfile?: boolean;
 }) {
   const [selected, setSelected] = useState<string | undefined>(initial);
   const pick = (id: string) => {
@@ -97,7 +100,7 @@ export function FilesDemo({
     <div className="flex flex-col gap-4">
       <FilesTable
         files={labelled}
-        profile={profile}
+        profile={noProfile ? undefined : profile}
         slots={chapterRows ? chapters : undefined}
         texts={texts}
         selected={selected}

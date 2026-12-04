@@ -362,6 +362,18 @@ export async function captureAcrossViewports(page: Page, entry: StateEntry, shar
         if (index > 0) {
           if (current !== page) await current.close();
           current = await page.context().newPage();
+          // A page of its own is a fresh load of the app: what the first one kept in the browser's storage (a chapter the driver picked is the project's last chapter, which Proof, the
+          // Booth and the others then open on) is not there. The context is shared, so the storage is emptied once, at this page's first document.
+          await current.addInitScript(() => {
+            try {
+              if (!window.sessionStorage.getItem('__visualFresh')) {
+                window.localStorage.clear();
+                window.sessionStorage.setItem('__visualFresh', '1');
+              }
+            } catch {
+              // Storage refused: the page starts as it is.
+            }
+          });
           problems = [];
         }
         await boot(current, viewport, driver, problems);
