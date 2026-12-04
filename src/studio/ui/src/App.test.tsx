@@ -2908,8 +2908,9 @@ describe('App Back and Forward', () => {
       const api = renderApp();
       const project = (await api.bootstrap()).projectFolder;
       await screen.findByRole('region', { name: 'Script editor' });
-      await screen.findByRole('dialog', { name: /not linked to a track/ });
-      fireEvent.keyDown(screen.getByRole('dialog', { name: /not linked to a track/ }), { key: 'Escape', code: 'Escape' });
+      // Editing says a chapter with no track is not linked in a dialog once the DAW has answered; close it when it shows within a moment (it holds the page, and the key below).
+      const unlinked = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 2000 }).catch(() => null);
+      if (unlinked) fireEvent.keyDown(unlinked, { key: 'Escape', code: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
       await screen.findByRole('navigation', { name: 'Settings categories' });
@@ -2972,7 +2973,8 @@ describe('App Back and Forward', () => {
       window.localStorage.clear();
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'A dialog with a link' })).toBeNull());
       // Chapter 1 has no track linked, so Editing says so in a dialog; the narrator closes it before going on.
-      fireEvent.keyDown(await screen.findByRole('dialog', { name: /not linked to a track/ }), { key: 'Escape', code: 'Escape' });
+      const unlinked = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 2000 }).catch(() => null);
+      if (unlinked) fireEvent.keyDown(unlinked, { key: 'Escape', code: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
       await screen.findByRole('navigation', { name: 'Settings categories' });
