@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ariaKeyShortcuts, pickKeysOf, takeKeyChords } from '../../../input/hints';
 import { BoothPickKeysProvider } from '../frame/BoothPickKeys';
+import { useChapterArrival, type ChapterArrival } from './useChapterArrival';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -194,6 +195,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     // moved to it once it can follow (#3428, A12). Only a chapter that nothing remembered is one the DAW is assumed to be on.
     if (!openedByAddress.current && kept?.chapterId !== shownChapter) selfOpened.current.add(shownChapter);
   }
+  const chapterArrival = useChapterArrival(shownChapter);
   const lastChapter = useRef('');
   useEffect(() => {
     if (lastChapter.current !== '' && lastChapter.current !== shownChapter) selfOpened.current.delete(lastChapter.current);
@@ -241,8 +243,12 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const measurements = usePort('measurements');
   // A chapter is changed in the address (replacing it, so Back leaves the Booth rather than stepping through chapters).
   const choose = useCallback(
-    (target: BoothChapterTarget) => setParams(new URLSearchParams(boothQuery(target, pickupIds).slice(1)), { replace: true }),
-    [setParams, pickupIds],
+    (target: BoothChapterTarget) => {
+      // From here until the chapter is on screen a take key waits for it (`useChapterArrival`): it never starts a take in the chapter being left.
+      chapterArrival.begin(target.chapter);
+      setParams(new URLSearchParams(boothQuery(target, pickupIds).slice(1)), { replace: true });
+    },
+    [setParams, pickupIds, chapterArrival],
   );
 
   const { source } = data;
@@ -292,6 +298,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     <>
       <BoothSession
         key={key}
+        chapterArrival={chapterArrival}
         source={source}
         from={shown?.from}
         requested={asked}
@@ -320,6 +327,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
 }
 
 type SessionProps = {
+  /** A chapter asked for and still arriving; lives above the session, which a chapter change replaces. */
+  chapterArrival: ChapterArrival;
   /** Set by the session: the DAW records a take the app did not start (the leave sends it nothing then). */
   holdsTake: { current: boolean };
   /** Set by the session: the app's take is starting or running, or the DAW records. */
@@ -370,6 +379,7 @@ function BoothSession({
   measurements,
   holdsTake,
   takeBusy,
+  chapterArrival,
 }: SessionProps) {
   const overlay = useOverlay();
   const journal = useJournal();
@@ -407,6 +417,7 @@ function BoothSession({
   // Set below, once the listening microphone is known (it is built after the page): why Record cannot begin on a microphone, or null.
   const micProblem = useRef<string | null>(null);
   const page = useBoothPage({
+    chapterArrival,
     micProblem: () => micProblem.current,
     projectFolder,
     recordId,

@@ -6,6 +6,7 @@ import { gesture } from './gestures';
 import type { GestureEvent, InputSource } from './InputSource';
 import type { Keymap } from './keymap';
 import { CommandRouter, CommandScope, type CommandClaims } from './router';
+import { takeKeyClaim } from './takeKeys';
 import { useCommand } from './useCommand';
 
 function fakeSource(): InputSource & { emit: (event: Partial<GestureEvent> & Pick<GestureEvent, 'gesture'>) => void } {
@@ -284,5 +285,76 @@ describe('the claim pass for a command that beats focus', () => {
     act(() => source.emit(gone));
     expect(claims).toHaveBeenCalledTimes(1);
     expect(gone.stop).not.toHaveBeenCalled();
+  });
+});
+
+// B2 (#4209): a question keeps the take key, and it is modal in effect: the key never reaches a focused control outside it (Next chapter behind "REAPER is not connected").
+describe('a take key a question keeps never reaches a focused control outside it', () => {
+  const TAKE: CommandDescriptor = { id: 'test.take', label: 'Take', scope: 'booth', defaults: [], beatsFocus: true };
+  const keymap: Keymap = { 'test.take': [gesture('keyboard', 'Enter')] };
+
+  function TakeRegistrar({ onFire }: { onFire: () => void }) {
+    useCommand('test.take', onFire, true, takeKeyClaim);
+    return null;
+  }
+
+  function setup(onFire: () => void) {
+    const source = fakeSource();
+    render(
+      <CommandRouter source={source} catalog={[TAKE]} keymap={keymap}>
+        <CommandScope kind="booth">
+          <TakeRegistrar onFire={onFire} />
+        </CommandScope>
+      </CommandRouter>,
+    );
+    return source;
+  }
+
+  const holder = document.createElement('div');
+  holder.innerHTML =
+    '<button id="behind">Next chapter</button><div role="alertdialog" aria-label="REAPER is not connected"><button id="inside">Check again</button></div>';
+  const event = (target: Element | null) => ({ gesture: gesture('keyboard', 'Enter'), early: true, stop: vi.fn(), preventDefault: vi.fn(), target });
+
+  it('takes the key away from the control behind the question and runs nothing', () => {
+    document.body.append(holder);
+    try {
+      const onFire = vi.fn();
+      const source = setup(onFire);
+      const behind = event(holder.querySelector('#behind'));
+      act(() => source.emit(behind));
+      expect(behind.stop).toHaveBeenCalledTimes(1);
+      expect(behind.preventDefault).toHaveBeenCalledTimes(1);
+      expect(onFire).not.toHaveBeenCalled();
+    } finally {
+      holder.remove();
+    }
+  });
+
+  it("leaves the key to the question's own control, and starts no take either", () => {
+    document.body.append(holder);
+    try {
+      const onFire = vi.fn();
+      const source = setup(onFire);
+      const inside = event(holder.querySelector('#inside'));
+      act(() => source.emit(inside));
+      expect(inside.stop).not.toHaveBeenCalled();
+      expect(onFire).not.toHaveBeenCalled();
+    } finally {
+      holder.remove();
+    }
+  });
+
+  it('with no question open the take key is the take, wherever focus is', () => {
+    const behind = document.createElement('button');
+    document.body.append(behind);
+    try {
+      const onFire = vi.fn();
+      const source = setup(onFire);
+      const taken = event(behind);
+      act(() => source.emit(taken));
+      expect(onFire).toHaveBeenCalledTimes(1);
+    } finally {
+      behind.remove();
+    }
   });
 });

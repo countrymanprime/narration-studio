@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
-import { closableLayerOpen, questionLayerOpen, takesTypedText } from './targets';
+import { closableLayerOpen, insideQuestionLayer, questionLayerOpen, takesTypedText } from './targets';
 
 /**
  * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) always start or stop a take, whatever has focus or is open
@@ -44,7 +44,9 @@ function focusedAnswerButton(code: string): HTMLButtonElement | null {
 
 /** The answer for one take gesture: `take`, or `null` where a question or a text field keeps the key. */
 export function takeKeyClaim(event: ClaimEvent): CommandClaim {
-  if (questionLayerOpen()) return null;
+  // A question keeps the key, and it is modal in effect: a take key that would press a control outside it (Next chapter behind "REAPER is not connected") is taken and does nothing, so
+  // the key never reaches what the question covers. Inside the question the key is the question's own.
+  if (questionLayerOpen()) return event.target instanceof Element && !insideQuestionLayer(event.target) ? 'swallow' : null;
   // Enter and the numpad's Enter are the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
   const typed = event.types === true && event.code !== 'Enter' && event.code !== 'NumpadEnter';
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;

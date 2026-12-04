@@ -856,3 +856,59 @@ test('a footswitch bound to F8 starts a take from the speaker search', async ({ 
   await endExits(page);
   await expect(open(page)).toHaveCount(0);
 });
+
+// A take key pressed while a chapter that was asked for is still arriving (a 5000-chapter book takes 100 to 300 ms to open one) waits for it and records there: never in the chapter being left,
+// and never silently dropped. This is not a standing hold: it ends the moment the chapter is on screen (`useChapterArrival`).
+for (const route of ['Next chapter', 'the chapter list'] as const) {
+  test(`a take key while the picked chapter is still arriving records in the picked chapter, never the one left (${route})`, async ({ page }) => {
+    // The popup's exit runs at its own pace here (no `holdExits`): the case is the chapter arriving, not a popup held open.
+    await page.goto('/?mockBooth=many-chapters&mockCallLog=1');
+    await page.waitForLoadState('networkidle');
+    await goToPage(page, 'Booth');
+    await boothChapterReady(page);
+    await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+    if (route === 'Next chapter') await page.getByRole('button', { name: 'Next chapter' }).click();
+    else {
+      await chapterButton(page).focus();
+      await page.keyboard.press('Shift+Enter');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Shift+Enter');
+    }
+    // A separate press while the pick is still arriving.
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Enter');
+    // The press is never dropped in silence: it starts the take (REC) or, when the new chapter's listening is not ready yet, says why (the toast); either way the DAW was asked in chapter-2 only.
+    await expect(stop(page).or(page.locator('[data-toast-region] [data-tone]').first())).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('chapter')).toBe('chapter-2');
+    const starts = await page.evaluate(() =>
+      ((window as unknown as { __hostCalls?: { name: string; args?: string }[] }).__hostCalls ?? [])
+        .filter((call) => call.name === 'readAloudRecordStart')
+        .map((call) => call.args ?? ''),
+    );
+    expect(starts.length).toBeGreaterThanOrEqual(1);
+    for (const args of starts) {
+      expect(args).toContain('chapter-2');
+      expect(args).not.toContain('chapter-1');
+    }
+  });
+}
+
+// B2 (#4209): "REAPER is not connected" is a question that keeps the take key, and it covers the page: Enter or Space with focus on a control behind it presses nothing (a take key a question
+// keeps never reaches a focused control outside it).
+for (const key of ['Enter', 'Space'] as const) {
+  test(`${key} on a control behind "REAPER is not connected" presses nothing`, async ({ page }) => {
+    await openBooth(page, '?mockDaw=live', false);
+    const question = page.getByRole('dialog', { name: 'REAPER is not connected' });
+    await expect(question).toBeVisible({ timeout: 15_000 });
+    await page
+      .getByRole('button', { name: 'Text settings' })
+      .focus({ timeout: 2000 })
+      .catch(() => undefined);
+    await page.evaluate(() => (document.querySelector('[aria-label="Text settings"]') as HTMLElement | null)?.focus());
+    await page.keyboard.press(key);
+    await quiet(page);
+    await expect(page.locator('[data-popover-popup]')).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Text settings' })).toHaveCount(0);
+  });
+}

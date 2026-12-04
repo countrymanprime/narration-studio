@@ -478,6 +478,8 @@ test.describe('a toast button and the take key (#4175)', () => {
         await retry.focus();
         await page.keyboard.press(how);
       }
+      // A separate press: main's click-through guard drops a key within 80 ms of the click (the same gesture, #4268), so the take key comes after it.
+      await page.waitForTimeout(150);
       await page.keyboard.press(key);
       await expect(page.getByText('REC', { exact: true })).toBeVisible();
       expect(await dawRecording(page)).toBe(true);

@@ -117,6 +117,13 @@ export function questionLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(QUESTION_LAYER)).some((layer) => !layer.closest(GONE));
 }
 
+/** Whether `target` is inside the question that is open (the layer `questionLayerOpen` found), as the control that has focus there is. */
+export function insideQuestionLayer(target: EventTarget | null, root: ParentNode = document): boolean {
+  if (!(target instanceof Element)) return false;
+  const layer = target.closest(QUESTION_LAYER);
+  return layer !== null && !layer.closest(GONE) && root.contains(layer);
+}
+
 /** The topmost dialog or alert dialog on screen (not hidden, inert, aria-hidden or closing), or null. */
 export function openModalLayer(root: ParentNode = document): HTMLElement | null {
   return (

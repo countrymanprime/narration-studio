@@ -63,6 +63,9 @@ export const START_GUARD_SENTENCE = 'Recording just started. Press again in a mo
 /** What the Booth says when a take key lands inside the second after "Stop recording?" was answered with Keep recording or its Close (`takeKeys.ts`): the press is ignored, and it says so. */
 export const KEEP_HOLD_SENTENCE = 'You kept the take going. Press again in a moment if you meant to stop.';
 
+/** What the Booth says when a take key waited for a chapter that was asked for and the chapter did not arrive in time (`useChapterArrival`): nothing started, and it says so. */
+export const CHAPTER_OPENING_SENTENCE = 'The chapter is still opening, so nothing started. Press again in a moment.';
+
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
 

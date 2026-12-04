@@ -3,6 +3,7 @@ import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
 import { useTakeKey } from '../../../input/takeKeys';
+import type { ChapterArrival } from './useChapterArrival';
 import { claimFocusForPage } from '../releaseFocusToPage';
 import { pageTakesFocusFromLeavingPopups } from '../../primitives/focusReturn';
 import { useCommand } from '../../../input/useCommand';
@@ -60,7 +61,15 @@ import { claimListening, joinListening, type ListeningClaim, ownsListening, rele
 import { useTextChoices } from './useTextChoices';
 import { clock } from '../../../clock';
 import { pageNameFor } from '../../layout/railPages';
-import { CHECK_OFFER, KEEP_HOLD_SENTENCE, listeningFailedSentence, rollLandedSentence, rollTimeoutSentence, TAKE_UNFOLLOWED } from '../toastSentences';
+import {
+  CHAPTER_OPENING_SENTENCE,
+  CHECK_OFFER,
+  KEEP_HOLD_SENTENCE,
+  listeningFailedSentence,
+  rollLandedSentence,
+  rollTimeoutSentence,
+  TAKE_UNFOLLOWED,
+} from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
@@ -84,6 +93,8 @@ const MENU_GRACE_MS = 1000;
 type Punch = { paragraph: number; seconds: number };
 
 export type BoothPageOptions = {
+  /** A chapter asked for and still arriving: a take key waits for it (`useChapterArrival`). */
+  chapterArrival?: ChapterArrival;
   /** The open project's folder; another project puts the main button back on Record. */
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
@@ -1482,10 +1493,27 @@ export function useBoothPage(options: BoothPageOptions) {
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
   // A popup that is already leaving (Escape a moment ago) hands focus to its trigger once its exit ends, after the take has begun: told the page has focus, it hands it to <main>.
-  const pressMainByKey = useCallback(() => {
+  // A take key pressed while a chapter that was asked for is still arriving waits for it and acts there, never in the chapter being left (`useChapterArrival`). A second press while one waits
+  // is the same press again: it is not a second take key (it would stop what the first starts). A chapter that does not arrive says so and starts nothing.
+  const pressMainRef = useRef(pressMain);
+  pressMainRef.current = pressMain;
+  const keyWaiting = useRef(false);
+  const arrivalPress = options.chapterArrival?.setPress;
+  useEffect(() => arrivalPress?.(() => pressMainRef.current(), recordId), [arrivalPress, recordId]);
+  const pressMainByKey = useCallback(async () => {
     pageTakesFocusFromLeavingPopups();
-    return pressMain();
-  }, [pressMain]);
+    const arrival = options.chapterArrival;
+    if (!arrival?.pending()) return pressMain();
+    if (keyWaiting.current) return;
+    keyWaiting.current = true;
+    try {
+      // The chapter that arrived has a new session: its key acts, not this one's (this one is gone).
+      if (await arrival.wait()) await arrival.press();
+      else notify(CHAPTER_OPENING_SENTENCE);
+    } finally {
+      keyWaiting.current = false;
+    }
+  }, [pressMain, options.chapterArrival, notify]);
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
   const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);

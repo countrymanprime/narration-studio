@@ -13,7 +13,8 @@ export type CommandHandlerEvent = { target: EventTarget | null };
 type CommandHandler = (event: CommandHandlerEvent) => void;
 
 /** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), or leaves it to the page. */
-export type CommandClaim = 'take' | null;
+/** `take`: the command runs and the gesture is taken. `swallow`: the gesture is taken and nothing runs (a question keeps the key, and the focused control behind it must not act on it). */
+export type CommandClaim = 'take' | 'swallow' | null;
 /** What a claim is asked about. */
 export type ClaimEvent = {
   target: EventTarget | null;
@@ -172,7 +173,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         event.stop?.();
         event.preventDefault();
         // A held key never starts or stops a take again: it is taken so the focused control does not act on it either (#4200).
-        if (!event.repeat) handlers.current.get(command.id)!({ target: event.target });
+        if (!event.repeat && verdict === 'take') handlers.current.get(command.id)!({ target: event.target });
         return true;
       }
       return false;

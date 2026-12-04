@@ -500,6 +500,9 @@ describe('every-way-out-asks-while-recording', () => {
   describe('a take key right after a chapter is chosen', () => {
     const rawKey = (key: string, code: string, extra: { repeat?: boolean } = {}) =>
       act(async () => void fireEvent.keyDown(document.body, { key, code, ...extra }));
+    // Main's click-through guard drops a key within 80 ms of the click or press that opened the chapter (`SAME_GESTURE_MS`, #4268): the same gesture, not a separate press. A separate press is one
+    // made after it, so the tests wait past it, 120 ms of real time, instead of racing it.
+    const pastSameGesture = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 120))));
 
     it('the picking press repeating starts no take, and a separate press right after starts one at once', async () => {
       const page = renderPage();
@@ -512,6 +515,7 @@ describe('every-way-out-asks-while-recording', () => {
       await rawKey('Enter', 'Enter', { repeat: true });
       await settle();
       expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await pastSameGesture();
       await rawKey('Enter', 'Enter');
       await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
@@ -523,6 +527,7 @@ describe('every-way-out-asks-while-recording', () => {
         await act(async () => void fireEvent.click(await screen.findByRole('button', { name })));
         await settle();
       }
+      await pastSameGesture();
       await rawKey('Enter', 'Enter');
       await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
