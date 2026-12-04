@@ -20,7 +20,7 @@ function takeKeyClauses(takeKeys: string[][]): { gives: string; always: string }
 }
 
 /** The words beside the take keys in "Stop recording?": the guide quotes them for the default keys (`booth.md`, and a test holds it to `TAKE_KEY_LINE`). */
-export const takeKeyLine = (takeKeys: string[][]): string => {
+const takeKeyLine = (takeKeys: string[][]): string => {
   const { gives, always } = takeKeyClauses(takeKeys);
   return `Stops the take and stays${gives}.${always}`;
 };
