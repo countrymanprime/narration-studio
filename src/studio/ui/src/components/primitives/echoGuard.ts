@@ -4,6 +4,8 @@ import { useRef, type MouseEvent } from 'react';
 export const ECHO_WINDOW_MS = 500;
 
 type Click = { at: number; target: EventTarget | null };
+/** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
+const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
 let previous: Click | undefined;
 
@@ -21,7 +23,8 @@ if (typeof window !== 'undefined') {
     handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
     if (event.type !== 'click') return;
     previous = current;
-    current = { at: Date.now(), target: event.target };
+    // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
+    current = { at: Date.now() - pressAgeMs(), target: event.target };
     sequence = detail >= 2 && sequence ? { target: sequence.target, at: current.at } : current;
   };
   window.addEventListener('click', note, true);
@@ -56,7 +59,7 @@ export function pressIsClickThrough(): boolean {
   const isClick = handling.type === 'click';
   // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
   const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
-  if (!before || !(before.target instanceof Node) || before.target.isConnected) return false;
+  if (!wentAway(before)) return false;
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }
@@ -74,7 +77,7 @@ export function useEchoGuard(enabled: boolean | undefined): (event: MouseEvent) 
   return (event) => {
     if (!enabled || !previous || Date.now() - previous.at >= ECHO_WINDOW_MS || mountedAt.current < previous.at) return false;
     // Only a click on a control that has since left the page is an echo: the old button was replaced by this one.
-    if (!(previous.target instanceof Node) || previous.target.isConnected) return false;
+    if (!wentAway(previous)) return false;
     // The ignored click is not the new "click before": a third press, and every repeat of a held key, meets the same echo and is ignored too.
     current = previous;
     event.preventDefault();

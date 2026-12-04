@@ -465,6 +465,18 @@ describe('the second half of a click-through (#4268)', () => {
     expect(asked(result, 'click', 2)).toBe(false);
   });
 
+  it('a click a busy page handled late is aged from when it was made: a key a second after it is not the same gesture (#4268)', async () => {
+    const result = await mounted();
+    const control = document.createElement('button');
+    document.body.append(control);
+    const click = new MouseEvent('click', { bubbles: true, detail: 1 });
+    // Made 900 ms ago, handled now.
+    Object.defineProperty(click, 'timeStamp', { value: performance.now() - 900 });
+    control.dispatchEvent(click);
+    control.remove();
+    expect(asked(result, 'keydown')).toBe(false);
+  });
+
   it('a key at once after such a click is not a take key; a key a moment later, or after a control that stays, is', async () => {
     const result = await mounted();
     clickOnControl(false);
