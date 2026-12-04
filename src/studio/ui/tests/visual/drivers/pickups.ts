@@ -72,7 +72,10 @@ export const pickupsDrivers: Record<string, Driver> = {
     await openPickups(page);
     await addByHand(page);
     await page.getByRole('button', { name: /^Add 3 as markers in / }).click();
-    await page.getByText(/^Pickup markers for 3 of 4 lines are in .+ 1 line has no place in the recording yet and was left out\.$/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/^Pickup markers for 3 of 4 lines are in .+ 1 line has no place in the recording yet and was left out\.$/)
+      .waitFor();
   },
   'marked-recorded': async (page) => {
     await openPickups(page);

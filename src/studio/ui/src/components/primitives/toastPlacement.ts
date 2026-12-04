@@ -117,15 +117,16 @@ export function chooseToastSpot(room: ToastRoom, previous?: ToastSpot): ToastSpo
 /**
  * How many toasts of a stack of `wanted` show, where, and how wide: the most that have a spot covering no control (`chooseToastSpot`), down to one, trying each width of
  * `widths` (widest first: a narrower stack fits a gap a wide one does not, its text wrapping within its two lines); the rest wait their turn, counted in the top toast.
- * With no clear spot for even one toast: `strict` (a window at least `STRICT_MIN_WIDTH` wide, or a menu or popover open) shows none and every
- * toast waits (#4246: the owner rule has no "covers the least" exception there); otherwise one toast stands where it covers the least. `stackHeight(n)` is the height of n.
+ * With no clear spot for even one full toast, one `compact` toast is tried at each of its widths, on the grid and then by `fineClearSpot` over the whole window. With no
+ * clear spot even for that: `strict` (a window at least `STRICT_MIN_WIDTH` wide, or a menu or popover open) shows none and every toast waits until a spot clears (#4246,
+ * owner rule: no toast covers a control); otherwise one toast stands where it covers the least. `stackHeight(n)` is the height of n.
  */
 export function fitToastStack(
   room: Omit<ToastRoom, 'stackHeight' | 'stackWidth'> & { stackWidth?: number },
   stackHeight: (count: number) => number,
   wanted: number,
   previous?: ToastSpot,
-  options: { widths?: readonly number[]; strict?: boolean; mustShow?: boolean; compact?: { height: number; widths: readonly number[] } } = {},
+  options: { widths?: readonly number[]; strict?: boolean; compact?: { height: number; widths: readonly number[] } } = {},
 ): { spot: ToastSpot; fit: number; width: number; compact: boolean; stackHeight: number } {
   const widths = options.widths?.length ? options.widths : [room.stackWidth ?? 0];
   for (let fit = Math.max(1, wanted); fit >= 1; fit -= 1) {
@@ -143,15 +144,50 @@ export function fitToastStack(
       const sized = { ...room, stackWidth: width, stackHeight: compact.height };
       const spot = chooseToastSpot(sized, previous);
       if (coveredAt(sized, spot) === 0) return { spot, fit: 1, width, compact: true, stackHeight: compact.height };
+      // The grid steps 8 px up and 24 px across and stays above the bars along the bottom: a gap between rows, or low in the page beside a short bar, can fall between its
+      // steps. A fine scan over the whole window finds it (designer, TypeScript and qa-breaker reviews of f49600f8e: hundreds of clear spots went unused).
+      const fine = fineClearSpot(sized);
+      if (fine) return { spot: fine, fit: 1, width, compact: true, stackHeight: compact.height };
     }
   }
-  // Not even that: one toast stands where it covers the least, compact when it can be, so a message is never left unseen (`mustShow`: small-window walkthrough of
-  // 2145a9bfe, Proof at 960x400 scrolled, where every row is a control); it waits only where it may not cover at all (`strict` without `mustShow`: an open menu or popover).
+  // Not even that: where a toast may never cover a control (`strict`: 960 px wide and up, or a menu or popover open) every toast waits, read out and counted, and shows
+  // as soon as a spot is clear (owner rule: no toast covers a control); below 960 one stands where it covers the least.
   const width = compact?.widths[0] ?? widths[0]!;
   const height = compact?.height ?? stackHeight(1);
   const spot = chooseToastSpot({ ...room, stackWidth: width, stackHeight: height }, previous);
-  const waits = options.strict === true && options.mustShow !== true && wanted > 0;
-  return { spot, fit: waits ? 0 : Math.min(1, wanted), width, compact: compact !== undefined, stackHeight: height };
+  return { spot, fit: options.strict && wanted > 0 ? 0 : Math.min(1, wanted), width, compact: compact !== undefined, stackHeight: height };
+}
+
+/** The steps of the fine scan for a clear spot (`fineClearSpot`), in px: up and across. */
+const FINE_RISE = 2;
+const FINE_SLIDE = 4;
+
+/**
+ * The lowest, most central spot over the whole window (the bars along the bottom included: their controls are among `controls`) where the stack covers no control, at a
+ * fine step; null when there is none. It may stand over text and over rows nobody presses.
+ */
+export function fineClearSpot(room: ToastRoom): ToastSpot | null {
+  const { width, stackWidth, gutter } = room;
+  const ceiling = Math.max(gutter, room.ceiling ?? gutter);
+  const highest = room.height - ceiling - room.stackHeight;
+  const start = Math.max(0, room.start ?? 0);
+  const right = width - gutter - stackWidth;
+  const left = Math.max(start + gutter, gutter);
+  if (highest < gutter || right < left) return null;
+  const centre = clamp(Math.round((start + width - stackWidth) / 2), left, right);
+  const xs = [centre];
+  for (let step = FINE_SLIDE; centre - step >= left || centre + step <= right; step += FINE_SLIDE) {
+    if (centre - step >= left) xs.push(centre - step);
+    if (centre + step <= right) xs.push(centre + step);
+  }
+  for (let lift = gutter; lift <= highest; lift += FINE_RISE) {
+    const band = { ...room, controls: room.controls.filter((c) => c.top < room.height - lift && c.bottom > room.height - lift - room.stackHeight) };
+    for (const x of xs) {
+      const spot = { x, lift };
+      if (coveredAt(band, spot) === 0) return spot;
+    }
+  }
+  return null;
 }
 
 /** From this window width up (the product's minimum, #4227) a toast never covers a control: with no clear spot it waits. */
@@ -308,12 +344,18 @@ export function useToastPlacement(
   held = false,
   // F6 asked for a toast that waits: one is drawn where it covers the least, compact, while focus is on it.
   force = false,
+  // Focus is in the stack: its x stays as it was while its spot does.
+  focused = false,
 ): { fit: number; settled: boolean; compact: boolean } {
   // While the pointer rests on the stack nothing re-places it (qa-breaker B12 on #4253: a toast arriving widened the top one and moved the stack under the pointer).
   const holding = useRef(held);
   useLayoutEffect(() => {
     holding.current = held;
   }, [held]);
+  const focusHold = useRef(focused);
+  useLayoutEffect(() => {
+    focusHold.current = focused;
+  }, [focused]);
   // One toast until the first placement: mounting every toast for one commit and then trimming them would start (and restart) their timers and announcements. `for` is the
   // count wanted when it was placed: until a placement has seen the current count, which toasts wait is not known yet (`settled`).
   // No toast before the first placement: one that might have no clear spot is never drawn and then taken back.
@@ -395,8 +437,6 @@ export function useToastPlacement(
         {
           widths,
           strict,
-          // Where only the window's width makes it strict, a message still shows: compact, where it covers the least.
-          mustShow: !force && room.width >= STRICT_MIN_WIDTH && !layerOpen(),
           // The compact form is for where a toast would otherwise wait, or F6 asks for one that waits; below 960 wide a full toast stands where it covers the least.
           ...(strict || force
             ? { compact: { height: Math.ceil(TOAST_COMPACT_HEIGHT_REM * rem), widths: [...new Set(COMPACT_WIDTHS_REM.map((w) => Math.min(w * rem, widest)))] } }
@@ -410,8 +450,18 @@ export function useToastPlacement(
       // The stack is drawn no wider than the width it was placed at, and centred in that box.
       const maxWidth = `${Math.floor(placed.width)}px`;
       if (box.style.maxWidth !== maxWidth) box.style.maxWidth = maxWidth;
-      const drawn = box.getBoundingClientRect().width;
-      const transform = `translate(${Math.round(placed.spot.x + Math.max(0, placed.width - drawn) / 2)}px, ${-placed.spot.lift}px)`;
+      // Nothing drawn yet (the first pass, before the toast it places is drawn): the stack is taken as its placed width, so the toast does not appear off centre.
+      const drawn = box.getBoundingClientRect().width || placed.width;
+      // With focus in the stack and the spot kept, the stack is not centred again on its new width: a focused toast does not slide sideways when another joins or leaves
+      // (qa-breaker B32 on 2145a9bfe: a focused Dismiss moved 191 px).
+      // Only while the window keeps its size, and only where the stack still fits inside it (atlas: a resize with focus in the stack had kept it past the edge).
+      const keptX =
+        focusHold.current && keep?.transform && keep.size === size && keep.spot.x === placed.spot.x && keep.spot.lift === placed.spot.lift
+          ? Number(/translate\((-?\d+)px/.exec(keep.transform)?.[1] ?? Number.NaN)
+          : Number.NaN;
+      const fits = keptX >= room.gutter && keptX + drawn <= room.width - room.gutter;
+      const x = fits ? keptX : Math.round(placed.spot.x + Math.max(0, placed.width - drawn) / 2);
+      const transform = `translate(${x}px, ${-placed.spot.lift}px)`;
       if (box.style.transform !== transform) box.style.transform = transform;
       last.current = { ...last.current!, transform, maxWidth };
     };
@@ -447,6 +497,14 @@ export function useToastPlacement(
     const changes = new MutationObserver(later);
     changes.observe(root, { attributes: true, attributeFilter: ['style', 'data-modal-open'] });
     changes.observe(document.body, { childList: true, subtree: true });
+    // A panel, sheet or drawer that opens by an attribute rather than by being added (Script's Chapters panel, the navigation drawer) places the stack again, and once
+    // more when its slide has ended (small-window walkthrough of f49600f8e: a toast already showing stayed over the chapter rows).
+    changes.observe(document.body, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['aria-expanded', 'data-open', 'data-closed', 'hidden', 'open', 'data-state'],
+    });
+    document.addEventListener('transitionend', later, true);
     window.addEventListener('resize', resized);
     // Scroll does not bubble: capture it, so a column's scrolling is heard.
     window.addEventListener('scroll', onScroll, true);
@@ -455,6 +513,7 @@ export function useToastPlacement(
       changes.disconnect();
       window.removeEventListener('resize', resized);
       window.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('transitionend', later, true);
       window.cancelAnimationFrame(frame);
       window.clearTimeout(settle);
     };

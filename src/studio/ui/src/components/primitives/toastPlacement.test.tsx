@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusToasts, leaveToasts, ToastRegion, type ToastMessage } from './Toast';
-import { chooseToastSpot, fitToastStack, TOAST_COMPACT_HEIGHT_REM, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
+import { focusToasts, leaveToasts, setToastFocusKeys, ToastRegion, WAITING_SAY_MS, type ToastMessage } from './Toast';
+import { chooseToastSpot, fineClearSpot, fitToastStack, TOAST_COMPACT_HEIGHT_REM, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
 
 // #4227: the toasts float over the page and take no room from it; a toast covers no control because of where it stands, not because space is kept for it.
 const room = (over: Partial<ToastRoom> = {}): ToastRoom => ({
@@ -250,6 +250,34 @@ describe('fitToastStack', () => {
     });
     const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
     expect(fitToastStack({ ...base, controls: [wall] }, height, 2, undefined, { widths: [448], strict: true, compact }).fit).toBe(0);
+  });
+
+  // Designer, TypeScript and qa-breaker reviews of f49600f8e (B-1, Q1): the 8 px by 24 px grid, kept above the bars, missed clear spots between rows and low in the
+  // window. A fine scan finds them; only where none exists does the toast wait.
+  it('uses a clear spot when one exists: a 40 px gap between rows the coarse grid steps over, and a spot low beside a short bar', () => {
+    const compact = { height: 36, widths: [256] };
+    // Rows 40 px tall every 79 px across the window: gaps of 39 px whose tops are not on the 8 px grid from the bottom.
+    const rows: Box[] = Array.from({ length: 8 }, (_, i) => ({ left: 0, right: 960, top: i * 79 - 3, bottom: i * 79 + 37 }));
+    const placed = fitToastStack({ ...base, controls: rows }, height, 2, undefined, { widths: [448], strict: true, compact });
+    expect(placed).toMatchObject({ fit: 1, compact: true });
+    const box = boxOf({ ...room(), stackWidth: placed.width, stackHeight: 36, controls: rows }, placed.spot);
+    expect(rows.some((b) => covers(box, b))).toBe(false);
+    // Everything above 520 is controls; along the bottom, a bar (the inflated clearance says 168 px) whose only controls stand at its left end.
+    const low: Box[] = [
+      { left: 0, right: 960, top: 0, bottom: 520 },
+      { left: 0, right: 300, top: 540, bottom: 590 },
+    ];
+    const lowSpot = fineClearSpot({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: low, bars: 168 });
+    expect(lowSpot).not.toBeNull();
+    expect(low.some((b) => covers(boxOf({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: low }, lowSpot!), b))).toBe(false);
+  });
+
+  it('fineClearSpot: null where every spot covers a control, so a strict toast waits', () => {
+    const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
+    expect(fineClearSpot({ ...room({ stackWidth: 256, stackHeight: 36 }), controls: [wall] })).toBeNull();
+    expect(
+      fitToastStack({ ...base, controls: [wall] }, height, 1, undefined, { widths: [448], strict: true, compact: { height: 36, widths: [256] } }).fit,
+    ).toBe(0);
   });
 
   it('steps down one at a time: two fit where three do not', () => {
@@ -510,10 +538,9 @@ describe('useToastPlacement in the region', () => {
       for (let left = 0; left < w; left += 120) add({ left, right: left + 120, top, bottom: top + 40, width: 120, height: 40 });
   };
 
-  // TypeScript review of ebc0c6ecb (H1): the strict path at the hook. From 960 wide a toast with no clear spot waits; below it one stands where it covers the least.
-  // Small-window walkthrough of 2145a9bfe (P2): on Proof at 960x400 scrolled, no message showed for 12 s. From 960 px wide with no clear spot, one compact toast stands
-  // where it covers the least, so a message is never left unseen; below 960 a full one does.
-  it('shows a message with no clear spot at any width: compact from 960 px wide, full below it', async () => {
+  // TypeScript review of ebc0c6ecb (H1): the strict path at the hook. Owner rule, restored after the designer, TypeScript and qa-breaker reviews of f49600f8e: from 960
+  // wide no toast covers a control; with no clear spot anywhere it waits (counted and read out) and shows when one clears. Below 960 one stands where it covers the least.
+  it('waits from 960 px wide with no clear spot; below it one stands where it covers the least', async () => {
     tiled(
       page([], () => 448, { w: 960, h: 600 }),
       960,
@@ -521,8 +548,8 @@ describe('useToastPlacement in the region', () => {
     );
     const { unmount } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     await nextFrame();
-    expect(drawnCount()).toBe(1);
-    expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(true);
+    expect(drawnCount()).toBe(0);
+    expect(document.querySelector('[data-toast-region]')!.getAttribute('data-toasts-waiting')).toBe('1');
     unmount();
     cleanup();
     vi.restoreAllMocks();
@@ -684,6 +711,95 @@ describe('useToastPlacement in the region', () => {
     expect(drawnCount()).toBe(1);
     expect(document.querySelector('[data-toast-region] [data-tone]')!.getAttribute('data-tone')).toBe('error');
     expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
+    vi.unstubAllGlobals();
+  });
+
+  // Small-window walkthrough of f49600f8e (B1, B2): a toast already showing stayed over Script's Chapters panel and the navigation drawer, which open by an attribute
+  // and a slide, not by being added. Either places the stack again at once.
+  it('a panel that opens by an attribute places the stack again, off its controls, without a resize', async () => {
+    const add = page([], () => 300, { w: 960, h: 400 });
+    const panel = document.createElement('aside');
+    panel.setAttribute('data-closed', '');
+    document.body.append(panel);
+    const row = document.createElement('button');
+    panel.append(row);
+    // Closed, its row is off the window; open, it stands where the stack is.
+    let open = false;
+    add({}, row);
+    const spy = vi.mocked(Element.prototype.getBoundingClientRect);
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation(function (this: Element) {
+      if (this === row)
+        return (
+          open
+            ? { left: 0, right: 960, top: 300, bottom: 400, width: 960, height: 100 }
+            : { left: -400, right: -100, top: 0, bottom: 40, width: 300, height: 40 }
+        ) as DOMRect;
+      return base.call(this);
+    });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    expect(region.style.transform).toBe('translate(330px, -16px)');
+    open = true;
+    panel.removeAttribute('data-closed');
+    panel.setAttribute('data-open', '');
+    await act(async () => {
+      await Promise.resolve();
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    const [, lift] = region.style.transform.match(/-?\d+/g)!.map(Number);
+    // Above the panel's row (top 300 of 400): lifted at least 100 px.
+    expect(-lift).toBeGreaterThanOrEqual(100);
+    // And once its slide has ended, again, from where it came to rest.
+    open = false;
+    await act(async () => {
+      panel.dispatchEvent(new Event('transitionend', { bubbles: true }));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).toBe('translate(330px, -16px)');
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B32 on f49600f8e: a focused Dismiss slid sideways as toasts joined and left, because the stack was centred again on its new width.
+  it('the control with focus in a toast does not move when toasts join or leave', async () => {
+    page([], (count) => 200 + 100 * count, { w: 960, h: 600 });
+    const { rerender } = render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const dismiss = document.querySelector<HTMLElement>('[data-toast-id="1"] [data-toast-dismiss]')!;
+    act(() => dismiss.focus());
+    const before = region.style.transform;
+    rerender(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(region.style.transform).toBe(before);
+    rerender(<ToastRegion messages={[info(1), info(2), info(4)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(region.style.transform).toBe(before);
+    // The newcomer stood above the focused toast: nothing came in under it.
+    const ids = [...region.querySelectorAll<HTMLElement>('[data-tone]')].map((el) => el.dataset.toastId);
+    expect(ids.indexOf('1')).toBe(ids.length - 1);
+    expect(document.activeElement).toBe(dismiss);
+    vi.unstubAllGlobals();
+  });
+
+  // TypeScript review of f49600f8e (t2): from a text field a plain F6 is the field's, so the waiting line names no key there.
+  it('the waiting line names F6 only where the key works', async () => {
+    act(() => setToastFocusKeys(['F6']));
+    const add = page([], () => 448, { w: 960, h: 600 });
+    tiled(add, 960, 600);
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    act(() => button.focus());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, WAITING_SAY_MS + 50))));
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('1 message waiting; F6 shows the first.');
+    act(() => field.focus());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, WAITING_SAY_MS + 50))));
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('1 message waiting.');
     vi.unstubAllGlobals();
   });
 

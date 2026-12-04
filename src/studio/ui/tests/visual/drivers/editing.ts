@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { type Driver, openCheckingLink, clickNav, goToPage, openWithoutManuscript } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 /** Chapter 1 linked to its track, so its words carry their heard times. */
 const LINKED = '?mockChapterLink=confirmed';
@@ -225,7 +226,7 @@ export const editingDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Save sample' }).click();
     await dialog.waitFor({ state: 'hidden' });
     // The header has an Undo button of its own (the journal's), so this scopes to the toast's.
-    const toast = page.getByRole('status').filter({ hasText: /^Saved voice sample for / });
+    const toast = statuses(page).filter({ hasText: /^Saved voice sample for / });
     await toast.waitFor();
     await toast.getByRole('button', { name: 'Undo' }).waitFor();
   },
@@ -233,7 +234,7 @@ export const editingDrivers: Record<string, Driver> = {
     await saveSample(page);
     await sampleDot(page).waitFor();
     // The mark is the subject: the toast that confirmed the save is dismissed so the picture differs from voice-sample-saved's.
-    const toast = page.getByRole('status').filter({ hasText: /^Saved voice sample for / });
+    const toast = statuses(page).filter({ hasText: /^Saved voice sample for / });
     await toast.getByRole('button', { name: 'Dismiss message' }).click();
     await toast.waitFor({ state: 'hidden' });
   },
@@ -290,7 +291,7 @@ export const editingDrivers: Record<string, Driver> = {
     const dialog = await openReplace(page);
     await dialog.getByRole('button', { name: /^Replace \d+ words$/ }).click();
     await dialog.waitFor({ state: 'hidden' });
-    const toast = page.getByRole('status').filter({ hasText: /^Replaced \d+ words with Eric Leach's audio/ });
+    const toast = statuses(page).filter({ hasText: /^Replaced \d+ words with Eric Leach's audio/ });
     await toast.getByRole('button', { name: 'Dismiss message' }).click();
     await toast.waitFor({ state: 'hidden' });
     // The replaced words stay selected (to play them at once); in a narrow window the selection's toolbar sits over the name, so Escape lets

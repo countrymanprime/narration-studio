@@ -2290,6 +2290,23 @@ describe('a-take-is-undone-in-the-daw', () => {
     expect(screen.queryByText(/Stopped\. Recorded/)).toBeNull();
   });
 
+  // TypeScript review of f49600f8e (b2): the timer is cleared for an undone take, not for the next one: recording again after an Undo counts from 00:00 up.
+  it('after an undone take, the next take counts its length beside Record while it records', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    now += 2000;
+    await space();
+    await act(async () => void (await page.journal.undoLast()));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:00'));
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    now += 3000;
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1100))));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).not.toBe('00:00'));
+  });
+
   it('an Undo after something else came on top of the take in the DAW is refused in the DAW words, and the take stays', async () => {
     const page = renderPage({ journal: () => createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'other' }) });
     await record(page);

@@ -74,7 +74,7 @@ for (const [key, gap] of [
 ] as const) {
   test(`Editing / ${key} twice ${gap} ms apart on a toast's Dismiss opens no dialog, starts no playback and keeps no take`, async ({ page }) => {
     await editingDrivers['voice-sample-saved'](page);
-    const toast = page.getByRole('status').filter({ hasText: /^Saved voice sample for / });
+    const toast = page.locator('[data-toast-stack] [data-tone]').filter({ hasText: /^Saved voice sample for / });
     await toast.getByRole('button', { name: 'Dismiss message' }).focus();
     await page.keyboard.press(key);
     if (gap > 0) await page.waitForTimeout(gap);

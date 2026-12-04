@@ -13,6 +13,7 @@ import {
   openWithoutManuscript,
   showSettingsRow,
 } from './shared';
+import { alerts } from '../helpers/toastQuery';
 
 const RAIL = 'Words, Story Bible and marks';
 
@@ -85,7 +86,7 @@ export const scriptDrivers: Record<string, Driver> = {
     await page.goto('/?mockCuesRead=fails');
     await settlePage(page);
     await goToPage(page, 'Script');
-    await page.getByRole('alert').filter({ hasText: 'The dialogue cues could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
+    await alerts(page).filter({ hasText: 'The dialogue cues could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
   },
   reader: async (page) => {
     await goToPage(page, 'Script');
@@ -234,7 +235,7 @@ export const scriptDrivers: Record<string, Driver> = {
     await goToPage(page, 'Script');
     await page.getByRole('region', { name: /^Script reader/ }).focus();
     await page.keyboard.press('b');
-    await page.getByText('Bookmark added.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('Bookmark added.').waitFor();
     // The new bookmark's editor opens by itself; the picture is the toast and the ribbon, so close the editor.
     await page.keyboard.press('Escape');
     // Focus returns to the ribbon after the popover has closed, not with the Escape press, and its tooltip would be portalled outside the

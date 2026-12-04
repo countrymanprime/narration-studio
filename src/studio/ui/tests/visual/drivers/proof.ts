@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { type Driver, closeDawDialogOnArrival, confirmDialog, openCheckingLink, clickNav, goToPage, openWithoutManuscript } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 const notes = (page: Page): Locator => page.getByRole('region', { name: 'Notes' });
 const inspector = (page: Page): Locator => page.getByRole('complementary', { name: 'Note' });
@@ -110,7 +111,7 @@ export const proofDrivers: Record<string, Driver> = {
     await page.goto('/?mockChapters=loading');
     await settlePage(page);
     await clickNav(page, 'Proof');
-    await page.getByRole('status').filter({ hasText: 'Reading the chapters and notes' }).waitFor({ state: 'attached' });
+    await statuses(page).filter({ hasText: 'Reading the chapters and notes' }).waitFor({ state: 'attached' });
   },
   default: async (page) => {
     await openProof(page);
@@ -172,7 +173,7 @@ export const proofDrivers: Record<string, Driver> = {
   'treat-as-same-added': async (page) => {
     const button = await openMisread(page, 'misread', /Dinah/);
     await button.click();
-    await page.getByRole('status').getByText('Added equivalence: Dinah = Dina').waitFor();
+    await statuses(page).getByText('Added equivalence: Dinah = Dina').waitFor();
     await button.and(page.locator(':not([aria-busy])')).waitFor();
   },
   'treat-as-same-long': async (page) => {

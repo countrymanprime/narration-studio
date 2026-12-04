@@ -93,7 +93,7 @@ test('a second exit while the stop is pending says "Stopping the take…" again 
   await recording(page);
   await page.keyboard.press('Escape');
   await question(page).getByRole('button', { name: /^Stop/ }).click();
-  const stopping = page.getByText('Stopping the take…');
+  const stopping = page.locator('[data-toast-stack]').getByText('Stopping the take…');
   await expect(stopping).toBeVisible();
   await page
     .getByRole('button', { name: /^Dismiss/ })
@@ -110,7 +110,7 @@ test('a take that ends in the DAW while the stop is pending leaves without the "
   await recording(page);
   await page.keyboard.press('Escape');
   await question(page).getByRole('button', { name: /^Stop/ }).click();
-  await expect(page.getByText('Stopping the take…')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('Stopping the take…')).toBeVisible();
   await page.waitForTimeout(1500);
   await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
   await expect(page.locator('[data-booth-text]')).toHaveCount(0, { timeout: 6000 });
@@ -170,7 +170,7 @@ test('a DAW that goes quiet while the stop is pending is not an ended take: "Cou
   await recording(page);
   await page.keyboard.press('Escape');
   await question(page).getByRole('button', { name: /^Stop/ }).click();
-  await expect(page.getByText('Stopping the take…')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('Stopping the take…')).toBeVisible();
   await page.waitForTimeout(1000);
   await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
   const refused = page.getByRole('alertdialog', { name: /^Could not stop the take$/ });

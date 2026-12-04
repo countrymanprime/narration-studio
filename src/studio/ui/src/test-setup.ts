@@ -12,7 +12,9 @@ import { trackIntervals } from './leakedIntervals';
 // tests take a few hundred milliseconds alone. A wait ends the moment its condition holds, so a longer limit costs nothing
 // on a passing run and only lets a slow one finish; it stays below `testTimeout` (15 s, vite.config.ts) so a real
 // hang still fails on the wait's own message rather than as a bare test timeout.
-configure({ asyncUtilTimeout: 5_000 });
+// A toast's read-out line (`data-toast-announce`, screen-reader only) says the same words as the drawn toast for a moment after it shows (`LINE_KEEP_MS`,
+// `data-toast-drawn`): text queries then find the drawn toast, as a sighted reader does. A waiting toast's line is the only place its words are, and is found.
+configure({ asyncUtilTimeout: 5_000, defaultIgnore: 'script, style, [data-toast-drawn]' });
 
 // `vi.useRealTimers()` after fake ones, with the fake clock ticked once first. jsdom 31 runs `requestAnimationFrame` (and the focus fix-up after a focused
 // element is removed) from one interval it starts with the global `setInterval` when the first frame is asked for, and stops it when nothing is pending.

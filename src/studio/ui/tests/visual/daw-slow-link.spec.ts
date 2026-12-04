@@ -56,7 +56,7 @@ async function collectErrorToasts(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const seen = ((window as unknown as { __errorToasts: string[] }).__errorToasts = [] as string[]);
     const read = () => {
-      for (const toast of document.querySelectorAll('[data-toast-region] [role="alert"] [data-toast-text]')) {
+      for (const toast of document.querySelectorAll('[data-toast-stack] > [data-tone="error"] [data-toast-text]')) {
         const text = (toast.textContent ?? '').trim();
         if (text && !seen.includes(text)) seen.push(text);
       }

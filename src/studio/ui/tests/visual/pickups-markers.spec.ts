@@ -22,7 +22,7 @@ test('Pickups / markers-partial-toast / the toast fits a 390 px window', async (
   await settlePage(page);
   await pickupsDrivers['markers-partial-toast']!(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  const toast = page.getByText(/^Pickup markers for 3 of 4 lines/);
+  const toast = page.locator('[data-toast-stack]').getByText(/^Pickup markers for 3 of 4 lines/);
   const box = (await toast.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);

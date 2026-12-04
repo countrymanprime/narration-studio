@@ -17,6 +17,7 @@ import {
   openTrackPanel,
   productionLoaded,
 } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 const PIPELINE_ROWS = 'table[aria-label="Chapter pipeline"] tbody tr[data-chapter-id]';
 
@@ -228,12 +229,11 @@ export const productionDrivers: Record<string, Driver> = {
     await page.goto('/?mockChapterSync=linked');
     await settlePage(page);
     await productionLoaded(page);
-    await page
-      .getByRole('status')
+    await statuses(page)
       .getByText(/^Linked /)
       .waitFor();
     // The header has an Undo button of its own (the journal's), so this scopes to the toast's.
-    await page.getByRole('status').getByRole('button', { name: 'Undo' }).waitFor();
+    await statuses(page).getByRole('button', { name: 'Undo' }).waitFor();
   },
   'chapter-track-panel-linked': async (page) => {
     const dialog = await openTrackPanel(page, 'Chapter 1', 'mockChapterLink=confirmed');

@@ -94,7 +94,7 @@ export const UnbreakableWord: Story = {
   args: { messages: [info(1, `Added equivalence: ${'a'.repeat(10_000)} = b`)] },
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
-    const toast = within(canvasElement.ownerDocument.body).getByRole('status').firstElementChild;
+    const toast = canvasElement.ownerDocument.querySelector('[data-toast-stack] > [data-tone]');
     const box = toast?.getBoundingClientRect();
     if (!box || box.width === 0) return;
     await expect(box.left).toBeGreaterThanOrEqual(0);
@@ -102,14 +102,19 @@ export const UnbreakableWord: Story = {
   },
 };
 
-// Two live regions are always in the page: errors interrupt (alert), everything else waits (status).
+// Two live regions are always in the page: errors interrupt (alert), everything else waits (status). Each holds a read-out line per toast; the drawn toasts stand
+// in the stack outside them, so drawing or moving a toast reads nothing again.
 export const LiveRegions: Story = {
   args: { messages: [failure(1, 'Could not save.'), info(2, 'Saved.')] },
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
     const canvas = within(canvasElement.ownerDocument.body);
-    await expect(within(canvas.getByRole('alert')).getByText('Could not save.')).toBeInTheDocument();
-    await expect(within(canvas.getByRole('status')).getByText('Saved.')).toBeInTheDocument();
+    const lines = (role: string) => [...canvas.getByRole(role).querySelectorAll('[data-toast-announce]')].map((line) => line.textContent);
+    await expect(lines('alert')).toEqual(['Could not save.']);
+    await expect(lines('status')).toEqual(['Saved.']);
+    const stack = within(canvasElement.ownerDocument.querySelector<HTMLElement>('[data-toast-stack]')!);
+    await expect(stack.getByText('Could not save.')).toBeInTheDocument();
+    await expect(stack.getByText('Saved.')).toBeInTheDocument();
   },
 };
 
@@ -123,7 +128,8 @@ export const DismissRemovesOne: Story = {
   render: () => <DismissableToasts />,
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
-    const canvas = within(canvasElement.ownerDocument.body);
+    // The drawn toasts, not their read-out lines, which say the same words for a moment.
+    const canvas = within(canvasElement.ownerDocument.querySelector<HTMLElement>('[data-toast-stack]')!);
     const first = canvas.getByText('First failure.').closest('[data-tone]') as HTMLElement;
     await userEvent.click(within(first).getByRole('button', { name: 'Dismiss message' }));
     await expect(canvas.queryByText('First failure.')).toBeNull();

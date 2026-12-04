@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 import { boothChapterReady } from './helpers/viewTop';
+import { statuses } from './helpers/toastQuery';
 
 type Case = { name: string; width: number; height: number; larger: number; query: string };
 const CASES: Case[] = [
@@ -89,7 +90,7 @@ for (const c of [
     await dialog.waitFor({ state: 'detached' });
     // Any message will do: Next bookmark with none says so as a toast.
     await page.keyboard.press('Alt+BracketRight');
-    const toast = page.getByRole('status').getByText('No bookmarks yet.').first();
+    const toast = statuses(page).getByText('No bookmarks yet.').first();
     await expect(toast).toBeVisible();
     const notice = (await page.locator('#brec-setup').boundingBox())!;
     const hit = (await toast.boundingBox())!;

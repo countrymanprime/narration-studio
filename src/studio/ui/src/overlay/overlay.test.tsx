@@ -412,7 +412,9 @@ describe('overlay.toast', () => {
     vi.useFakeTimers();
     mount();
     act(() => service.toast('Could not save.', { tone: 'error' }));
-    expect(within(screen.getByRole('alert')).getByText('Could not save.')).toBeTruthy();
+    // Read from the assertive region (its line), drawn as an error.
+    expect(screen.getByRole('alert').querySelector('[data-toast-announce]')?.textContent).toBe('Could not save.');
+    expect(screen.getByText('Could not save.').closest('[data-tone="error"]')).not.toBeNull();
     act(() => void vi.advanceTimersByTime(TOAST_INFO_MS * 2));
     expect(screen.getByText('Could not save.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));

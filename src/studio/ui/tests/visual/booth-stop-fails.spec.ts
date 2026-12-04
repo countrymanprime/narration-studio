@@ -50,32 +50,32 @@ test('a listening stop refused once is sent again and nothing is said', async ({
   await recordThenStop(page);
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(2);
   await page.waitForTimeout(1000);
-  await expect(page.getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
 });
 
 test('a listening stop refused twice is said once, with Retry, and Retry stops it', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   expect(await stops(page)).toBe(2);
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
-  await expect(page.getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
 });
 
 test('a Retry refused twice more says the sentence again', async ({ page }) => {
   await openBooth(page, 4);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(4);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
 });
 
 test('the sentence goes when the Booth is left, and is not there when it is entered again', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Escape');
   const leave = page
     .getByRole('alertdialog')
@@ -83,10 +83,10 @@ test('the sentence goes when the Booth is left, and is not there when it is ente
     .first();
   if (await leave.isVisible({ timeout: 1500 }).catch(() => false)) await leave.click();
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-  await expect(page.getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
   await goToPage(page, 'Booth');
   await page.waitForTimeout(1000);
-  await expect(page.getByText(SENTENCE)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0);
 });
 
 /** Escape, then "Stop and leave" (the question about the running listening), to Script. */
@@ -104,27 +104,27 @@ const STILL_OPEN = /Quit and reopen the app/;
 test('leaving with "Stop and leave" while every stop is refused says on the next page that the microphone may be open', async ({ page }) => {
   await openBooth(page, 99);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await stopAndLeave(page);
-  await expect(page.getByText(STILL_OPEN)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 });
 
 test('leaving with "Stop and leave" when the stop is taken says nothing', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await stopAndLeave(page);
   await page.waitForTimeout(3000);
-  await expect(page.getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 test('Retry says it is trying and then that listening stopped, and Record has focus again', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(page.getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
   await expect(record(page)).toBeFocused({ timeout: 3000 });
 });
 
@@ -144,14 +144,14 @@ async function stopTakeAndLeave(page: Page): Promise<void> {
 test('leaving mid-take with "Stop and leave" while every listening stop is refused says it on the next page', async ({ page }) => {
   await openBooth(page, 99);
   await stopTakeAndLeave(page);
-  await expect(page.getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
 });
 
 test('leaving mid-take with "Stop and leave" when the listening stop is taken says nothing', async ({ page }) => {
   await openBooth(page, 0);
   await stopTakeAndLeave(page);
   await page.waitForTimeout(4000);
-  await expect(page.getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 async function openCompanionWithRefusedStops(page: Page, refusals: number): Promise<void> {
@@ -181,7 +181,7 @@ async function openCompanionWithRefusedStops(page: Page, refusals: number): Prom
 
 test('in the Companion the stop-failed message can be used: it is not inert, Retry is clicked and reached with Shift+Tab', async ({ page }) => {
   await openCompanionWithRefusedStops(page, 2);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
   // Found by its text, not its role: an inert or aria-hidden Retry has no role in the page, and this must fail at once, not by timeout.
   const retry = page.locator('button', { hasText: /^Retry$/ });
   await expect(retry).toHaveCount(1);
@@ -198,21 +198,21 @@ test('in the Companion the stop-failed message can be used: it is not inert, Ret
   expect(reached.has('Dismiss message')).toBe(true);
   await retry.click();
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
-  await expect(page.getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
 });
 
 test('in the Companion, pressing Stop reading again when the host takes it clears the message', async ({ page }) => {
   await openCompanionWithRefusedStops(page, 2);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
   await page.getByRole('button', { name: 'Stop reading' }).click();
-  await expect(page.getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toHaveCount(0, { timeout: 8000 });
 });
 
 test('a leave retry is not sent once the narrator is back and a take joined the running session within the 1.5 s', async ({ page }) => {
   // Stops 1 and 2 (the take's end) and 3 (the leave) are refused; the leave retry, stop 4, would be taken and end the session under the new take.
   await openBooth(page, 3, 4000);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await stopAndLeave(page);
   await goToPage(page, 'Booth');
   await expect(record(page)).toBeEnabled();
@@ -240,7 +240,7 @@ test('after a "Stop and leave" the DAW refused and "Keep recording", ending the 
   await refused.getByRole('button', { name: /Keep recording|Cancel/ }).click();
   // The narrator ends the take themselves; the listening stops are refused twice and the sentence shows.
   await page.keyboard.press('Space');
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 12_000 });
   // Leaves by the jump menu (a plain move, no question), as the narrator who stayed and carried on might.
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Jump menu' }).fill('Script');
@@ -249,18 +249,18 @@ test('after a "Stop and leave" the DAW refused and "Keep recording", ending the 
     .first()
     .click();
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-  await expect(page.getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 15_000 });
 });
 
 test('Ctrl+Alt+C to the Companion with the sentence up tries the stop once more, and says it only if that is refused too', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
-  await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Control+Alt+KeyC');
   await page.getByRole('heading', { level: 1, name: 'Companion' }).waitFor({ timeout: 8000 });
   await expect.poll(() => stops(page), { timeout: 8000 }).toBe(3);
   await page.waitForTimeout(3000);
-  await expect(page.getByText(STILL_OPEN)).toHaveCount(0);
+  await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
 for (const how of ['refused', 'hung'] as const) {
@@ -271,7 +271,7 @@ for (const how of ['refused', 'hung'] as const) {
     // Stops 1 and 2 (the take's end) are refused at once; every later one is refused, after 20 s (past the call's 12 s limit) in the hung case.
     await openBooth(page, 99, how === 'hung' ? 20_000 : 0);
     await recordThenStop(page);
-    await expect(page.getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.keyboard.press('Control+KeyK');
     await page.getByRole('combobox', { name: 'Jump menu' }).fill('Script');
@@ -280,6 +280,6 @@ for (const how of ['refused', 'hung'] as const) {
       .first()
       .click();
     await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 8000 });
-    await expect(page.getByText(STILL_OPEN)).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-toast-stack]').getByText(STILL_OPEN)).toBeVisible({ timeout: 60_000 });
   });
 }

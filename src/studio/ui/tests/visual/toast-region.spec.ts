@@ -451,6 +451,7 @@ for (const kind of ['an error', 'the startup update notice'] as const) {
     await settlePage(page);
     if (kind === 'an error') await raiseToast(page, 'The take could not be saved.');
     await expect(page.locator('[data-toast-region] [data-tone]').first()).toBeVisible({ timeout: 1000 });
+    expect(await page.evaluate(controlsUnderToasts), 'no control under a toast').toEqual([]);
     // Its buttons are whole, the action's label not cut (designer review of 2145a9bfe: a compact Retry read "R…").
     const clipped = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone] button')]
@@ -531,21 +532,145 @@ test('a toast dismissed by key from under the pointer does not leave the stack h
   await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
 });
 
-// Small-window walkthrough of 2145a9bfe (P2): on Proof at 960x400 scrolled a few wheel steps, a new toast was not drawn for over 12 s. A message always shows.
-for (const steps of [2, 3, 7]) {
-  test(`Proof at 960x400 scrolled ${steps} wheel steps: an info and an error are visible within a second`, async ({ page }) => {
+/**
+ * The page's controls under the drawn toasts, found by hit-testing every 4 px of each toast with the stack hidden, so what is hit is what the toast stands over. A label
+ * that labels nothing, plain text and a row nobody presses are not controls; a toast may stand over them.
+ */
+const controlsUnderToasts = (): string[] => {
+  const region = document.querySelector<HTMLElement>('[data-toast-region]');
+  if (!region) return [];
+  const boxes = [...region.querySelectorAll<HTMLElement>('[data-tone]')].map((t) => t.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  const control =
+    'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="radio"], [role="menuitem"], [role="option"], label, tr[data-row], tr[aria-selected], [role="row"][aria-selected]';
+  const was = region.style.visibility;
+  region.style.visibility = 'hidden';
+  const hit = new Set<string>();
+  for (const r of boxes)
+    for (let y = r.top + 1; y < r.bottom - 1; y += 4)
+      for (let x = r.left + 1; x < r.right - 1; x += 4) {
+        const el = document.elementFromPoint(x, y)?.closest(control);
+        if (!el || (el instanceof HTMLLabelElement && el.control === null)) continue;
+        hit.add(`${el.tagName} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`);
+      }
+  region.style.visibility = was;
+  return [...hit];
+};
+
+/** Scrolls the page under the pointer by `steps` wheel steps, then lets the stack settle. */
+async function wheel(page: Page, steps: number): Promise<void> {
+  await page.mouse.move(500, 300);
+  for (let n = 0; n < steps; n += 1) {
+    await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(300);
+}
+
+// Small-window walkthrough of 2145a9bfe (P2): on Proof at 960x400 scrolled, no message showed for 12 s. Designer, TypeScript and qa-breaker reviews of f49600f8e (B-1,
+// Q1): the fallback that followed stood the toast over controls where clear spots existed. Owner rule: from 960 wide no toast covers a control. A message shows within a
+// second where a spot is clear, and covers no control; where none is, it waits, counted and read out.
+for (const where of [
+  { name: 'Proof', steps: 3 },
+  { name: 'Proof', steps: 8 },
+  { name: 'Story Bible', steps: 2 },
+] as const) {
+  test(`${where.name} at 960x400 scrolled ${where.steps} wheel steps: a message covers no control, and shows within a second or waits`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 400 });
-    await page.goto('/proof');
-    await settlePage(page);
-    await page.mouse.move(500, 300);
-    for (let n = 0; n < steps; n += 1) {
-      await page.mouse.wheel(0, 120);
-      await page.waitForTimeout(60);
+    if (where.name === 'Proof') await page.goto('/proof');
+    else {
+      await page.goto('/');
+      await goToPage(page, 'Story Bible');
     }
-    await page.waitForTimeout(300);
+    await settlePage(page);
+    await wheel(page, where.steps);
     await raiseToast(page, 'Saved the note.', null, 'info');
     await raiseToast(page, 'The take could not be saved.');
-    await expect(page.locator('[data-toast-region] [data-tone]').first()).toBeVisible({ timeout: 1000 });
+    // Within a second, either drawn or counted as waiting.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.querySelectorAll('[data-toast-region] [data-tone]').length > 0 || document.querySelector('[data-toasts-waiting]') !== null,
+          ),
+        {
+          timeout: 1000,
+        },
+      )
+      .toBe(true);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(controlsUnderToasts), 'no control under a toast').toEqual([]);
+    if ((await page.locator('[data-toast-region] [data-tone]').count()) === 0)
+      await expect(page.locator('[data-toast-waiting]'), 'a toast that waits is counted for a screen reader').toHaveText(/waiting/);
+  });
+}
+
+// Small-window walkthrough of f49600f8e (B1, B2): a toast already showing stayed over Script's Chapters panel and the navigation drawer as they opened.
+test("a toast showing when Script's Chapters panel opens at 960x400 moves off its controls at once", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 400 });
+  await page.goto('/');
+  await goToPage(page, 'Script');
+  await settlePage(page);
+  await raiseToast(page, 'Saved the note.', null, 'info');
+  await page.locator('[data-toast-region] [data-tone]').first().waitFor();
+  await page
+    .getByRole('button', { name: /Chapters/ })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(controlsUnderToasts), 'no control under a toast').toEqual([]);
+});
+
+test('a toast showing when the navigation drawer opens at 800x500 moves off its controls at once', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Saved the note.', null, 'info');
+  await page.locator('[data-toast-region] [data-tone]').first().waitFor();
+  await page
+    .getByRole('button', { name: /navigation|menu/i })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(controlsUnderToasts), 'no control under a toast').toEqual([]);
+});
+
+// Keyboard walkthrough of f49600f8e: Tab past the last toast went back to the control F6 came from, so Tab looped between the page's last control and the toasts and the
+// sidebar, the project switcher and Jump were never reached again. With toasts up, 60 Tabs reach all three, and the toasts. The Booth draws no sidebar, switcher or Jump
+// (it is a full-window page): there Tab goes round to its first control, the chapter picker.
+for (const name of ['Editing', 'Production', 'Booth'] as const) {
+  test(`with toasts up, 60 Tabs on ${name} go round the whole page: the sidebar, the project switcher and Jump where drawn, and the toasts`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await goToPage(page, name);
+    await settlePage(page);
+    await raiseToast(page, 'Saved the note.', null, 'info');
+    await raiseToast(page, 'The take could not be saved.');
+    await page.locator('[data-toast-region] [data-tone]').first().waitFor();
+    // Close a dialog that opened by itself on arrival, if any.
+    if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape');
+    const reached: string[] = [];
+    for (let n = 0; n < 60; n += 1) {
+      await page.keyboard.press('Tab');
+      reached.push(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el) return '';
+          if (el.closest('nav')) return 'sidebar';
+          if (el.closest('[data-toast-region]')) return 'toast';
+          const name = `${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`;
+          if (/jump/i.test(name)) return 'jump';
+          if (el.closest('[data-project-switcher]') || /project/i.test(el.getAttribute('aria-label') ?? '')) return 'project switcher';
+          if (el.getAttribute('aria-label') === 'Previous chapter') return 'first control';
+          return 'page';
+        }),
+      );
+    }
+    // After the toasts, Tab goes on round the page: what stands before the toasts in the page is reached again.
+    const wanted = name === 'Booth' ? ['first control'] : ['jump', 'project switcher', 'sidebar'];
+    const afterToasts = reached.slice(reached.indexOf('toast'));
+    expect(reached, 'the toasts are reached').toContain('toast');
+    expect([...new Set(afterToasts)].filter((r) => wanted.includes(r)).sort()).toEqual(wanted);
   });
 }
 

@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
 import { boothChapterReady, readFromStart, showChapterTop } from '../helpers/viewTop';
 import { type Driver, chooseMicrophone, openCheckingLink, chooseTheme, clickNav, goToPage, openBooth, selectReaderWord, openWithoutManuscript } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 // Where the page clock stops once Record is pressed, so the timer reads 00:00 at every viewport.
 const REC_START = new Date('2026-09-28T10:00:00Z').getTime();
@@ -275,7 +276,7 @@ export const boothDrivers: Record<string, Driver> = {
     const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
     await dialog.getByRole('combobox', { name: /^Track for / }).waitFor();
     await dialog.getByRole('button', { name: 'Link track' }).click();
-    await page.getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
   },
   // The chapter's linked track was deleted in the DAW: the host answers track_missing and the dialog says the track is not in the project.
   'record-track-missing': async (page) => {
@@ -296,8 +297,7 @@ export const boothDrivers: Record<string, Driver> = {
     const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
     await dialog.getByRole('button', { name: 'Create a new track' }).click();
     await dialog.waitFor({ state: 'detached' });
-    await page
-      .getByRole('status')
+    await statuses(page)
       .getByText(/is in REAPER, linked here/)
       .first()
       .waitFor();
@@ -387,7 +387,7 @@ export const boothDrivers: Record<string, Driver> = {
     await page.getByRole('button', { name: /^Stop$/ }).waitFor();
     await page.getByText('REC · REAPER', { exact: true }).waitFor();
     await page.getByRole('button', { name: /^Stop$/ }).click();
-    await page.getByText('REAPER started this take, so stop it in REAPER.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('REAPER started this take, so stop it in REAPER.').waitFor();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   },
   // Stopped through Stop once the start guard has passed: the take is in the history, and the message offers its Undo.
@@ -627,7 +627,7 @@ export const boothDrivers: Record<string, Driver> = {
     await page.locator('[data-booth-text] [data-paragraph]:has([data-current]):not([data-heading]) [data-word="0"]').first().click();
     await page.keyboard.press('b');
     await page.locator('[data-bmk-margin] [data-bm]').first().waitFor();
-    await page.getByText('Bookmark added.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('Bookmark added.').waitFor();
   },
   // The first page break: Down steps the reading a phrase at a time until the "Page 2" marker is well inside the view, then its right-click
   // menu's Read to here marks the stopping place there (a chequered-flag ribbon beside the line).
@@ -645,7 +645,7 @@ export const boothDrivers: Record<string, Driver> = {
     await label.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Read to here' }).click();
     await page.locator('[data-bmk-margin] [data-bm-kind="stop"]').waitFor();
-    await page.getByText('Stopping place marked.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('Stopping place marked.').waitFor();
     // The closed menu hands focus to the top bar's first button, whose hint would cover the text; the shot is of the margin.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   },

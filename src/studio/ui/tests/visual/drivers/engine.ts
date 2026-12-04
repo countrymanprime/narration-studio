@@ -169,7 +169,7 @@ export const engineDrivers: Record<string, Driver> = {
     const row = table.locator('tbody tr').nth(1);
     await row.getByRole('combobox', { name: /^Track for / }).selectOption({ label: 'Click Track' });
     await row.getByRole('button', { name: /^Use this track/ }).click();
-    await page.getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
   },
   'folder-tracks-picker': async (page) => {
     await page.goto('/?mockTrackFolders=1&mockChapterLink=none');

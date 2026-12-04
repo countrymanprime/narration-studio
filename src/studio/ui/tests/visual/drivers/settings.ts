@@ -15,6 +15,7 @@ import {
   showSettingsRow,
 } from './shared';
 import { brand } from '../../../src/brand.gen';
+import { alerts } from '../helpers/toastQuery';
 
 const WHISPER_SMALL = 'whisper/small';
 
@@ -352,7 +353,7 @@ export const settingsDrivers: Record<string, Driver> = {
       .locator('[data-asset="tts/en_US-ljspeech-high"]')
       .getByRole('button', { name: /^Download / })
       .click();
-    await page.getByRole('alert').filter({ hasText: 'did not match the approved one' }).first().waitFor();
+    await alerts(page).filter({ hasText: 'did not match the approved one' }).first().waitFor();
   },
   'models-needs-repair': async (page) => {
     await openModels(page, '?mockAssets=damaged');
@@ -401,13 +402,13 @@ export const settingsDrivers: Record<string, Driver> = {
   'models-move-failed': async (page) => {
     await openModels(page, '?mockMove=fails');
     await startMove(page);
-    await page.getByRole('alert').filter({ hasText: 'The disk filled up' }).waitFor();
+    await alerts(page).filter({ hasText: 'The disk filled up' }).waitFor();
   },
   'models-remove-refused': async (page) => {
     await openModels(page);
     await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).click();
     await confirmDialog(page, 'Remove Small?').getByRole('button', { name: 'Remove', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: 'was not removed' }).waitFor();
+    await alerts(page).filter({ hasText: 'was not removed' }).waitFor();
   },
   'models-empty': async (page) => {
     await openModels(page, '?mockAssets=missing');
@@ -682,7 +683,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'about-download-failed': async (page) => {
     await openUpdates(page, 'download-fails');
     await startUpdateDownload(page);
-    await page.getByRole('alert').filter({ hasText: 'so the update was not used' }).waitFor();
+    await alerts(page).filter({ hasText: 'so the update was not used' }).waitFor();
   },
   'about-update-ready': async (page) => {
     await openUpdates(page, 'ready');
@@ -703,7 +704,7 @@ export const settingsDrivers: Record<string, Driver> = {
     await openUpdates(page, 'install-refused');
     await page.getByRole('button', { name: 'Install and restart' }).click();
     await confirmDialog(page, 'Install version 0.2.7 and restart?').getByRole('button', { name: 'Install and restart' }).click();
-    await page.getByRole('alert').filter({ hasText: 'The app is busy' }).waitFor();
+    await alerts(page).filter({ hasText: 'The app is busy' }).waitFor();
   },
   'about-install-blocked': async (page) => {
     await openUpdates(page, 'install-blocked');
@@ -834,7 +835,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   unreadable: async (page) => {
     await openSettings(page, undefined, '?mockSettings=unreadable');
-    await page.getByRole('alert').filter({ hasText: 'Your settings could not be read.' }).waitFor();
+    await alerts(page).filter({ hasText: 'Your settings could not be read.' }).waitFor();
   },
   'save-failed': async (page) => {
     await openSettings(page, 'App & updates', '?mockSettings=save-fails');

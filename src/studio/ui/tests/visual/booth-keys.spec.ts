@@ -74,7 +74,7 @@ async function behindTheOverlay(page: Page) {
     cursor: document.querySelector('[data-highlight="Cursor"]')?.closest('[data-word]')?.getAttribute('data-word') ?? null,
     chapter: document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label') ?? null,
     // A status inside an open dialog is the dialog's own (the jump menu announces its result count as keys are typed), not the page behind it.
-    toasts: Array.from(document.querySelectorAll('[role="status"]'))
+    toasts: Array.from(document.querySelectorAll('[data-toast-stack] > [data-tone="info"], [role="status"]:not([data-toast-region] *)'))
       .filter((e) => !e.closest('[role="dialog"]'))
       .map((e) => e.textContent?.trim() ?? '')
       .filter(Boolean)

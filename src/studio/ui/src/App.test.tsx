@@ -88,10 +88,17 @@ function renderApp(overrides: Parameters<typeof createMockApi>[0] = {}, initial:
 
 // The toast region's live lists (Toast.tsx), told apart from a page's own status lines by announcing additions only.
 // The one toast region (the overlay host's) is portalled to <body>.
-const appToasts = (role: 'status' | 'alert') => {
-  const regions = screen.getAllByRole(role).filter((node) => node.getAttribute('aria-relevant') === 'additions');
-  return regions.find((node) => node.childElementCount > 0) ?? regions[0]!;
+/**
+ * The drawn toasts of one kind: an error (`alert`: read from the assertive region) or anything else (`status`). Drawn toasts stand in one stack outside the live regions,
+ * which hold only their read-out lines (#4253); this is the one toast of that kind, or the stack where there are more or none.
+ */
+const appToasts = (role: 'status' | 'alert'): HTMLElement => {
+  const stack = document.querySelector<HTMLElement>('[data-toast-stack]')!;
+  const mine = [...stack.querySelectorAll<HTMLElement>(`:scope > [data-tone="${role === 'alert' ? 'error' : 'info'}"]`)];
+  return mine.length === 1 ? mine[0]! : stack;
 };
+/** The stack of drawn toasts. */
+const toastStack = (): HTMLElement => document.querySelector<HTMLElement>('[data-toast-stack]')!;
 
 // The header carries only the jump button now (the research mock's top bar): Back, Forward, Undo, History and the zoom steps are jump-menu commands.
 // Opens the menu from its button, narrows to commands, and returns the row named `label` (its name starts with the label).
@@ -340,15 +347,15 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     await screen.findByRole('heading', { name: /^Proof · / });
 
     fireEvent.click(await screen.findByRole('button', { name: /Suggest from manuscript/ }));
-    await waitFor(() => expect(appToasts('status').firstElementChild).not.toBeNull());
-    const first = appToasts('status').firstElementChild;
-    const text = appToasts('status').textContent;
+    await waitFor(() => expect(toastStack().firstElementChild).not.toBeNull());
+    const first = toastStack().firstElementChild;
+    const text = toastStack().textContent;
     fireEvent.click(screen.getByRole('button', { name: /Suggest from manuscript/ }));
 
     // The same text replaces the message that is showing, as a new element that starts its time again, and does not stack a copy.
-    await waitFor(() => expect(appToasts('status').firstElementChild).not.toBe(first));
-    expect(appToasts('status').textContent).toBe(text);
-    expect(appToasts('status').children).toHaveLength(1);
+    await waitFor(() => expect(toastStack().firstElementChild).not.toBe(first));
+    expect(toastStack().textContent).toBe(text);
+    expect(toastStack().children).toHaveLength(1);
   });
 
   it('tells the narrator a rebuild finished after they left the Story Bible, and keeps a failure until it is dismissed', async () => {

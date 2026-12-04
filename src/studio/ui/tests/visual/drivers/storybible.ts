@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { WIRE_ENTITIES } from '../../../src/api/mockFixtures';
 import { settlePage } from '../helpers/settle';
 import { type Driver, askForThePreviewVoice, clickNav, clickVisible, confirmDialog, goToPage, saveMerriamWebsterKey } from './shared';
+import { alerts } from '../helpers/toastQuery';
 
 /** Ticks the Filter menu's choices named (a kind, "None yet", "Needs review"...) and closes the menu, so the list and the chips show. */
 async function filterBy(page: Page, ...choices: string[]) {
@@ -74,7 +75,7 @@ export const storybibleDrivers: Record<string, Driver> = {
   'voice-download-failed': async (page) => {
     await askForThePreviewVoice(page, '/?mockAssets=download-fails');
     await page.getByRole('button', { name: 'Download voice' }).click();
-    await page.getByRole('alert').filter({ hasText: 'did not match the approved one' }).waitFor();
+    await alerts(page).filter({ hasText: 'did not match the approved one' }).waitFor();
   },
   'category-all': async (page) => {
     await goToPage(page, 'Story Bible');
@@ -304,7 +305,7 @@ export const storybibleDrivers: Record<string, Driver> = {
     await clickVisible(page, 'button', 'Add property');
     await page.getByRole('textbox', { name: 'Property 3 value' }).fill('Wren');
     await clickVisible(page, 'button', 'Save changes to this entry');
-    await page.getByRole('alert').filter({ hasText: 'Give property 3 a name' }).waitFor();
+    await alerts(page).filter({ hasText: 'Give property 3 a name' }).waitFor();
     // The properties table is below the fold of the detail panel: bring it into view for the screenshot.
     await page.getByRole('table', { name: 'Properties' }).scrollIntoViewIfNeeded();
   },
