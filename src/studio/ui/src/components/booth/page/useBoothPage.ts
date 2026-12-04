@@ -95,6 +95,8 @@ type Punch = { paragraph: number; seconds: number };
 export type BoothPageOptions = {
   /** A chapter asked for and still arriving: a take key waits for it (`useChapterArrival`). */
   chapterArrival?: ChapterArrival;
+  /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
+  listeningReady?: () => boolean;
   /** The open project's folder; another project puts the main button back on Record. */
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
@@ -1499,7 +1501,17 @@ export function useBoothPage(options: BoothPageOptions) {
   pressMainRef.current = pressMain;
   const keyWaiting = useRef(false);
   const arrivalPress = options.chapterArrival?.setPress;
-  useEffect(() => arrivalPress?.(() => pressMainRef.current(), recordId), [arrivalPress, recordId]);
+  const readyRef = useRef(options.listeningReady);
+  readyRef.current = options.listeningReady;
+  useEffect(
+    () =>
+      arrivalPress?.(
+        () => pressMainRef.current(),
+        recordId,
+        () => readyRef.current?.() ?? true,
+      ),
+    [arrivalPress, recordId],
+  );
   const pressMainByKey = useCallback(async () => {
     pageTakesFocusFromLeavingPopups();
     const arrival = options.chapterArrival;
@@ -1507,9 +1519,10 @@ export function useBoothPage(options: BoothPageOptions) {
     if (keyWaiting.current) return;
     keyWaiting.current = true;
     try {
-      // The chapter that arrived has a new session: its key acts, not this one's (this one is gone).
-      if (await arrival.wait()) await arrival.press();
-      else notify(CHAPTER_OPENING_SENTENCE);
+      // The chapter that arrived has a new session: its key acts, not this one's (this one is gone). A wait that is not over says so and starts nothing; a pick that is gone starts nothing.
+      const outcome = await arrival.wait();
+      if (outcome === 'go') await arrival.press();
+      else if (outcome === 'late') notify(CHAPTER_OPENING_SENTENCE);
     } finally {
       keyWaiting.current = false;
     }

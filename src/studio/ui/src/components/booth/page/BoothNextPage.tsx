@@ -197,6 +197,9 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     if (!openedByAddress.current && kept?.chapterId !== shownChapter) selfOpened.current.add(shownChapter);
   }
   const chapterArrival = useChapterArrival(shownChapter);
+  // The address is what asks for a chapter: once it has asked for the one on its way and then asks for something else (the leave question was answered Stay, another pick), the wait is over.
+  const askedChapter = asked?.chapter ?? null;
+  useEffect(() => chapterArrival.noteAsked(askedChapter), [chapterArrival, askedChapter, shownChapter]);
   const lastChapter = useRef('');
   useEffect(() => {
     if (lastChapter.current !== '' && lastChapter.current !== shownChapter) selfOpened.current.delete(lastChapter.current);
@@ -426,9 +429,12 @@ function BoothSession({
   }>({});
   // Set below, once the listening microphone is known (it is built after the page): why Record cannot begin on a microphone, or null.
   const micProblem = useRef<string | null>(null);
+  // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
+  const listeningReady = useRef(false);
   const page = useBoothPage({
     chapterArrival,
     micProblem: () => micProblem.current,
+    listeningReady: () => listeningReady.current,
     projectFolder,
     recordId,
     title,
@@ -890,6 +896,7 @@ function BoothSession({
     devices: session.devices,
     listenOn: session.listenOn,
   });
+  listeningReady.current = listening.ready && !session.devicesLoading;
   micProblem.current =
     !capabilities || !standalone
       ? null

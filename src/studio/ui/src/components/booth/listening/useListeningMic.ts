@@ -12,6 +12,8 @@ export type ListeningMic = ResolvedMic & {
   answer: TeleprompterReaperInput | null;
   /** The narrator chose a different microphone than the DAW's (`input_source: chosen`). */
   overridden: boolean;
+  /** Everything the microphone is resolved from has been read: the saved choice, the speech listener's devices' answer to the host, the DAW's input or the recorder's own list. A press before it can be refused for a microphone that is only not read yet. */
+  ready: boolean;
 };
 
 type Options = {
@@ -41,6 +43,7 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
   const [recordsOn, setRecordsOn] = useState('');
   // The microphones the built-in recorder lists, the list the Levels select shows and the recorder opens from; null until they are read.
   const [recorderMics, setRecorderMics] = useState<readonly string[] | null>(null);
+  const [recordsOnRead, setRecordsOnRead] = useState(false);
   const [input, setInput] = useState<TeleprompterReaperInput | null>(null);
 
   useEffect(() => {
@@ -68,15 +71,24 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
     if (!appRecords) {
       setRecordsOn('');
       setRecorderMics(null);
+      setRecordsOnRead(false);
       return;
     }
     let live = true;
     const read = () => {
       void recording
         .recorderState()
-        .then((state) => live && setRecordsOn(state.device.trim()))
+        .then((state) => {
+          if (!live) return;
+          setRecordsOn(state.device.trim());
+          setRecordsOnRead(true);
+        })
         // A read that fails is no remembered microphone: nothing is named on a guess, and Record asks for one.
-        .catch(() => live && setRecordsOn(''));
+        .catch(() => {
+          if (!live) return;
+          setRecordsOn('');
+          setRecordsOnRead(true);
+        });
       void recording
         .recorderDevices()
         .then((list) => live && setRecorderMics(list.devices.map((d) => d.name)))
@@ -100,5 +112,6 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
     listenOn(device);
   }, [device, listenOn]);
 
-  return { ...resolved, micNames: names, note: answer ? answer.message : null, answer, overridden: dawRecords && source === 'chosen' };
+  const ready = settingsLoaded && (!dawRecords || input !== null) && (!appRecords || (recorderMics !== null && recordsOnRead));
+  return { ...resolved, micNames: names, note: answer ? answer.message : null, answer, overridden: dawRecords && source === 'chosen', ready };
 }

@@ -862,6 +862,8 @@ test('a footswitch bound to F8 starts a take from the speaker search', async ({ 
 for (const route of ['Next chapter', 'the chapter list'] as const) {
   test(`a take key while the picked chapter is still arriving records in the picked chapter, never the one left (${route})`, async ({ page }) => {
     // The popup's exit runs at its own pace here (no `holdExits`): the case is the chapter arriving, not a popup held open.
+    // A slow machine: the page's work takes six times as long, which is when a press meets a chapter that is not ready.
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
     await page.goto('/?mockBooth=many-chapters&mockCallLog=1');
     await page.waitForLoadState('networkidle');
     await goToPage(page, 'Booth');
@@ -877,8 +879,8 @@ for (const route of ['Next chapter', 'the chapter list'] as const) {
     // A separate press while the pick is still arriving.
     await page.waitForTimeout(150);
     await page.keyboard.press('Enter');
-    // The press is never dropped in silence: it starts the take (REC) or, when the new chapter's listening is not ready yet, says why (the toast); either way the DAW was asked in chapter-2 only.
-    await expect(stop(page).or(page.locator('[data-toast-region] [data-tone]').first())).toBeVisible({ timeout: 10_000 });
+    // The take starts in the picked chapter, and only once its page is ready (the microphone read): REC shows, and the DAW was asked in chapter-2 only, once.
+    await expect(stop(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get('chapter')).toBe('chapter-2');
     const starts = await page.evaluate(() =>
@@ -886,11 +888,10 @@ for (const route of ['Next chapter', 'the chapter list'] as const) {
         .filter((call) => call.name === 'readAloudRecordStart')
         .map((call) => call.args ?? ''),
     );
-    expect(starts.length).toBeGreaterThanOrEqual(1);
-    for (const args of starts) {
-      expect(args).toContain('chapter-2');
-      expect(args).not.toContain('chapter-1');
-    }
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toContain('chapter-2');
+    expect(starts[0]).not.toContain('chapter-1');
+    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
   });
 }
 
