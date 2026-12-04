@@ -30,7 +30,15 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'voices-list',
     description:
-      "Booth's voice list open from the voice control (?mockVoiceFolders=1, Num . or a press): a search box over the folder's voices in REAPER's order with their keys, Narrator (checked, the voice the take records on), White Rabbit (its character by name) and Extras (Hatter and Cheshire Cat, assigned), then under No track the chapter's speakers no voice records, each with its lines (#2839)",
+      "Booth's voice list open from the voice control (?mockVoiceFolders=1, Num . or a press): a search box over the folder's voices in REAPER's order with their keys, Narrator (checked, the voice the take records on), White Rabbit (its character by name) and Extras (Hatter and Cheshire Cat, assigned), then every character, one list: under In this chapter those the chapter names or gives a line to (Alice, with her line and no track), under Everyone else the rest of the story (#2839, #3970)",
+    ...POPUP_ANCHORED_AT_FIRST_WIDTH,
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'voices-none-yet',
+    description:
+      'Booth on a chapter linked to a folder that holds no voice track yet (?mockVoiceFolders=empty, #4228): the voice control is still on the record bar, "No voice tracks", and its popup says why in a sentence and offers Create tracks for the chapter\'s characters',
     ...POPUP_ANCHORED_AT_FIRST_WIDTH,
     ...REFLOW,
   },
@@ -45,7 +53,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'voices-who-records',
     description:
-      'Booth\'s "Who records …?" for a character with no track (?mockVoiceFolders=1, a "No track" row picked in the voice list while stopped): the same three answers for that one character, the new track named after it; Cancel and Add track',
+      'Booth\'s "Who records …?" for a character with no track (?mockVoiceFolders=1, a character with no track, Alice, picked in the voice list while stopped): the same three answers for that one character, the new track named after it; Cancel and Add track',
     ...REFLOW,
   },
   {
@@ -375,12 +383,6 @@ export const boothStates: StateEntry[] = [
     state: 'levels-menu-preroll-about',
     description:
       'Booth, the Levels menu\'s Punch line ("Pre-roll off · 2 measures (4.0 s)") with its info button opened from the keyboard: the note under it, inside the menu, says what REAPER\'s pre-roll does, how long one measure is at the cursor, and where to change it in REAPER',
-    sameAs: {
-      of: 'booth/levels-menu-preroll',
-      reason:
-        'At 1024x768 the 80 px the shell keeps for a toast (#4063) leaves the menu too little height: the note sits below its fold, and the menu opens at the top again when the capture resizes the window, so the picture is the menu without the note. The note shows at the desktop, tablet and reflow widths.',
-      viewports: ['small-desktop'],
-    },
     ...REFLOW,
   },
   {

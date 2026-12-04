@@ -471,7 +471,8 @@ test.describe('a toast button keeps its Space (#4094)', () => {
       await openBooth(page);
       await pastStartGuard(page);
       for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      const button = page.locator('[data-toast-region]').getByRole('button', { name });
+      // Both show in the stack (#4227): the older one's button, so the newer one stays up as the next toast focus can go to.
+      const button = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name });
       await expect(button).toBeVisible();
       await button.focus();
       await page.keyboard.press('Space');
@@ -487,7 +488,7 @@ test.describe('a toast button keeps its Space (#4094)', () => {
       await openBooth(page);
       await pastStartGuard(page);
       for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-      const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
+      const retry = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name: 'Retry' });
       await expect(retry).toBeVisible();
       await retry.focus();
       await page.keyboard.press(code);
@@ -523,7 +524,7 @@ test.describe('a toast button keeps its Space (#4094)', () => {
     await pastStartGuard(page);
     await record(page).focus();
     for (const text of ['One.', 'Two.']) await raiseToast(page, text);
-    const dismiss = page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' });
+    const dismiss = page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name: 'Dismiss message' });
     await expect(dismiss).toBeVisible();
     await dismiss.focus();
     await page.keyboard.press('Space');

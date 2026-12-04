@@ -198,20 +198,11 @@ func liveProject(ctx context.Context, name string, lister dawport.TrackLister, s
 // liveSelectedProject is the selected project as the engine has it now (liveProject), or the saved file when the engine is not
 // answering, has another project open or cannot list: a track renamed, added or deleted in the engine and not yet saved is seen. It waits
 // as long as the pages' own live read (tracksLiveTimeout), so the Booth page and the host decide from the same answer. The matcher, the
-// folder check, the Booth's voices and the record target use it; chapter sync and chapterTrackLinksIn still read the saved file.
+// folder check and the record's edit use it; the Booth's voices and the record target use liveSelectedTracks. Chapter sync and chapterTrackLinksIn
+// still read the saved file.
 // Items, regions and colours are the saved file's (mergeLiveTracks). The error is selectedProject's.
 func liveSelectedProject(svc hostServices) (tracks.Project, error) {
 	return liveSelectedProjectFrom(svc, func(lister dawport.TrackLister) dawport.TrackLister { return lister })
-}
-
-// liveSelectedProjectForLane is liveSelectedProject for choosing the lane a voice choice or the Booth's arm is for (#3752): it may answer
-// from a list between liveTracksMaxAge and liveTracksStaleAge old while REAPER is asked again behind it (servingStale), so the narrator's
-// lane switch on a slow DAW does not wait a round trip for the list. Those two arm a track by its GUID, which REAPER refuses when the
-// track has gone; the arm picks the chapter's voice from this list (the chosen one, else the Narrator by name, else the first), and a record
-// start checks that choice again against REAPER's own list. A voice chosen during a take, a read a page shows, a take, and an edit of the
-// project all use liveSelectedProject and wait for REAPER's own list.
-func liveSelectedProjectForLane(svc hostServices) (tracks.Project, error) {
-	return liveSelectedProjectFrom(svc, servingStale)
 }
 
 func liveSelectedProjectFrom(svc hostServices, through func(dawport.TrackLister) dawport.TrackLister) (tracks.Project, error) {
@@ -223,6 +214,42 @@ func liveSelectedProjectFrom(svc hostServices, through func(dawport.TrackLister)
 	ctx, cancel := context.WithTimeout(context.Background(), tracksLiveTimeout)
 	defer cancel()
 	project, _, _ := liveProject(ctx, readAloudAdapterName(svc), through(lister), support, saved.Path, saved)
+	return project, nil
+}
+
+// liveSelectedTracks is liveSelectedProject for a caller that reads only the tracks (a track's GUID, name, folder and depth): the Booth's
+// voices, its lane choice and the record target (#4235). While the engine answers for the selected project, the list it gives is the whole
+// answer and the saved file is not read, so a switch on a 17-hour project does not read and hash the whole .rpp (10 MB at 35,000 items) on
+// every call. Items, regions, colours, mute and solo are not set; a caller that reads one uses liveSelectedProject. When the engine does not
+// answer for the file, it is liveSelectedProject's saved file.
+func liveSelectedTracks(svc hostServices) (tracks.Project, error) {
+	return liveSelectedTracksFrom(svc, func(lister dawport.TrackLister) dawport.TrackLister { return lister })
+}
+
+// liveSelectedTracksForLane is liveSelectedTracks for choosing the lane a voice choice or the Booth's arm is for (#3752): it may answer
+// from a list between liveTracksMaxAge and liveTracksStaleAge old while REAPER is asked again behind it (servingStale), so the narrator's
+// lane switch on a slow DAW does not wait a round trip for the list. Those two arm a track by its GUID, which REAPER refuses when the
+// track has gone; the arm picks the chapter's voice from this list (the chosen one, else the Narrator by name, else the first), and a record
+// start checks that choice again against REAPER's own list. A voice chosen during a take, a read a page shows, a take, and an edit of the
+// project wait for REAPER's own list.
+func liveSelectedTracksForLane(svc hostServices) (tracks.Project, error) {
+	return liveSelectedTracksFrom(svc, servingStale)
+}
+
+func liveSelectedTracksFrom(svc hostServices, through func(dawport.TrackLister) dawport.TrackLister) (tracks.Project, error) {
+	selected, err := selectedProjectFile(svc.config.projectFolder, svc.settings)
+	if err != nil {
+		return tracks.Project{}, err
+	}
+	lister, support := trackListerFrom(svc)
+	ctx, cancel := context.WithTimeout(context.Background(), tracksLiveTimeout)
+	defer cancel()
+	project, reason, _ := liveProject(ctx, readAloudAdapterName(svc), through(lister), support, selected, tracks.Project{Path: selected})
+	if reason != "" {
+		// The engine has another project open, did not answer or cannot list (liveProject asked it once): the saved file's tracks, as
+		// liveSelectedProject has them, with no second request.
+		return selectedProject(svc)
+	}
 	return project, nil
 }
 

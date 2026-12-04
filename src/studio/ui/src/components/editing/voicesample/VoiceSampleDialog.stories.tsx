@@ -8,7 +8,7 @@ import { VoiceSampleDialog } from './VoiceSampleDialog';
 const CHOICES = [
   { id: 'e-queen', name: 'The Queen of Hearts', group: 'In this chapter' as const },
   { id: 'e-alice', name: 'Alice', group: 'In this chapter' as const },
-  { id: 'e-hatter', name: 'The Hatter', group: 'All characters' as const },
+  { id: 'e-hatter', name: 'The Hatter', group: 'Everyone else' as const },
   { id: 'narration', name: 'Narration' },
 ];
 

@@ -18,6 +18,22 @@ function renderChip(props: Partial<Parameters<typeof EngineChip>[0]> = {}, openE
   );
 }
 
+const link = (over: Partial<AudacityLink>): AudacityLink => ({
+  hasProject: true,
+  chosen: true,
+  state: 'answering',
+  message: 'Audacity is open and answering.',
+  action: 'none',
+  steps: [],
+  installed: true,
+  running: true,
+  openProject: 'linked',
+  linked: true,
+  linkedFile: 'Book One.aup3',
+  heardSecondsAgo: 0,
+  ...over,
+});
+
 // The chip says which recorder the project is connected to, by the name the DAW capabilities give; whether it is running is in the
 // tooltip (the research mock's top bar). A click still opens the engine panel, which holds the link and relink action.
 describe('EngineChip label', () => {
@@ -26,7 +42,8 @@ describe('EngineChip label', () => {
     ['Audacity', 'Audacity'],
     ['none', 'Built-in'],
   ] as const)('shows %s as "%s"', (daw, label) => {
-    renderChip({ daw, dawReachable: true, dawProjectMatches: true });
+    // An Audacity project is worded from the Audacity link (answering, linked), never from REAPER's heartbeat.
+    renderChip({ daw, dawReachable: true, dawProjectMatches: true, audacity: daw === 'Audacity' ? link({}) : undefined });
     expect(screen.getByText(label)).toBeTruthy();
   });
 
@@ -135,21 +152,6 @@ describe('EngineChip built-in recorder', () => {
 
 // An Audacity project has no .rpp and no REAPER heartbeat: its chip is worded from the Audacity link state.
 describe('EngineChip for Audacity', () => {
-  const link = (over: Partial<AudacityLink>): AudacityLink => ({
-    hasProject: true,
-    chosen: true,
-    state: 'answering',
-    message: 'Audacity is open and answering.',
-    action: 'none',
-    steps: [],
-    installed: true,
-    running: true,
-    openProject: 'linked',
-    linked: true,
-    linkedFile: 'Book One.aup3',
-    heardSecondsAgo: 0,
-    ...over,
-  });
   const label = (over: Partial<AudacityLink>) => {
     cleanup();
     renderChip({ daw: 'Audacity', dawFileLinked: false, audacity: link(over) });
@@ -182,9 +184,51 @@ describe('EngineChip for Audacity', () => {
     expect(text).toContain('The panel has the steps.');
   });
 
-  it("keeps REAPER's words for REAPER, and for an Audacity not chosen for the project", () => {
+  it("keeps REAPER's words for REAPER", () => {
     cleanup();
-    renderChip({ daw: 'Audacity', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, audacity: link({ chosen: false, state: 'not_running' }) });
+    renderChip({ daw: 'REAPER', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, audacity: link({ chosen: true, state: 'not_running' }) });
     expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Linked');
+  });
+
+  // The project records with Audacity but the host has not said how Audacity is doing (the choice was just made, the read is on its way, or the
+  // link says the project is not on Audacity yet): the chip words its own tool as not running, never REAPER's link and heartbeat under Audacity's name.
+  it.each([
+    ['an Audacity link that is not chosen yet', link({ chosen: false, state: 'not_running' }), true],
+    ['no Audacity link read yet', undefined, true],
+    // The REAPER facts that stand in say "no project file is linked": the whole name is still the waiting state's, with no REAPER sentence after it.
+    ['no Audacity link read yet, REAPER not linked', undefined, false],
+  ])("an Audacity chip never shows REAPER's facts: %s", (_name, audacity, reaperLinked) => {
+    cleanup();
+    renderChip({ daw: 'Audacity', dawFileLinked: reaperLinked, dawReachable: reaperLinked, dawProjectMatches: reaperLinked, audacity });
+    const chip = screen.getByRole('button');
+    expect(chip.getAttribute('aria-label')).toBe('Audacity: Not running');
+    expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
+  });
+
+  // The word and the tooltip come from one status of the link: an open project that is not known to be the linked one is "not linked" in both.
+  it.each([
+    [
+      'an open project not known to be the linked one',
+      { linked: true, openProject: 'unlabelled' as const },
+      'Audacity: Not linked. Audacity is answering. Link the open project.',
+    ],
+    [
+      'another project open',
+      { linked: true, openProject: 'other' as const },
+      'Audacity: Other project. A different project is open than the one linked here. Link the open project, or switch to the linked file.',
+    ],
+    ['no project linked', { linked: false, openProject: 'unlabelled' as const }, 'Audacity: Not linked. Audacity is answering. Link the open project.'],
+  ])('an Audacity chip with %s: its tooltip agrees with its word', (_name, facts, label) => {
+    cleanup();
+    renderChip({ daw: 'Audacity', dawFileLinked: true, audacity: link({ state: 'answering', ...facts }) });
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(label);
+  });
+
+  it('a REAPER chip whose facts are still the previous tool’s words none of them, though they say linked and answering', () => {
+    cleanup();
+    renderChip({ daw: 'REAPER', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, dawFactsKnown: false });
+    const chip = screen.getByRole('button');
+    expect(chip.getAttribute('aria-label')).toBe('REAPER: Not running');
+    expect(chip.getAttribute('style') ?? '').not.toContain('ok-soft');
   });
 });

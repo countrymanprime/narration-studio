@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
 import { goToPage, selectReaderWord } from './drivers/shared';
+import { pastStartGuard } from './helpers/startGuard';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(120_000);
@@ -78,6 +79,7 @@ test('after a take, going back to the phrase the chapter opened on chooses it, l
   await expect.poll(() => reading(page), { timeout: 60_000 }).not.toBe(opened); // the voice carries the reading on
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible();
+  await pastStartGuard(page);
   const stopped = await reading(page);
   for (let i = 0; i < 20 && (await reading(page)) !== opened; i++) await page.keyboard.press('ArrowUp');
   expect(await reading(page)).toBe(opened);
@@ -196,6 +198,7 @@ test("a failed press after a take does not bring back that take's start: Record 
   await page.waitForTimeout(1500);
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible({ timeout: 10_000 });
+  await pastStartGuard(page);
   await failNextPress(page);
   await page.keyboard.press('Space'); // listening fails, DAW refuses
   await failedPress(page);

@@ -201,6 +201,26 @@ function estimatedEm(text: string): number {
   return Math.max(1, Math.ceil(text.length / 45)) * 1.5;
 }
 
+/** Whether `element` lies wholly inside `area` on screen. */
+function inView(element: HTMLElement, area: HTMLElement | null): boolean {
+  if (!area) return false;
+  const inner = element.getBoundingClientRect();
+  const outer = area.getBoundingClientRect();
+  return inner.top >= outer.top && inner.bottom <= outer.bottom;
+}
+
+/** Whether the focus came from the keyboard (a click focuses where the pointer already is). */
+function focusedByKeyboard(element: HTMLElement): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
+/** How long a chip must keep the focus before the view goes to it: a focus that only passes through is not the narrator arriving. */
+const CHIP_SETTLE_MS = 120;
+
 export function BoothText({
   paragraphs: given,
   position,
@@ -241,7 +261,7 @@ export function BoothText({
 
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
-  const { onWheel } = useBrowseView({
+  const { onWheel, show } = useBrowseView({
     box,
     text,
     cur: followed.cur,
@@ -276,6 +296,19 @@ export function BoothText({
     <div
       ref={box}
       onWheel={onWheel}
+      // Tab can land on a speaker chip far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
+      // reading position stays where it was.
+      onFocus={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
+        const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
+        if (!id) return;
+        // Focus that passes through a chip on its way somewhere else (a dialog closing, a list returning it) is not the narrator arriving: only a chip that
+        // still has the focus a moment later brings its paragraph into view. A chip already in view stays where it is.
+        window.setTimeout(() => {
+          if (document.activeElement === target && !inView(target, box.current)) show(id);
+        }, CHIP_SETTLE_MS);
+      }}
       onClick={(event) => {
         if (!(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
       }}

@@ -57,8 +57,8 @@ const CASES: Case[] = [
       await page.goto('/?mockChapters=fails&mockProfileRead=fails');
       await settlePage(page);
       await goToPage(page, 'Master & QC');
-      // One error shows, the other waits behind it with a count (#4063).
-      await expect(page.locator('[data-toast-more]')).toHaveCount(1);
+      // Both errors show in the stack, each with Retry (#4227).
+      await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' })).toHaveCount(2);
       await expect(page.getByRole('button', { name: 'Retry' }).first()).toBeVisible();
     },
   },
@@ -105,10 +105,11 @@ for (const theme of ['light', 'dark'] as const) {
         await settleLayout(page);
         await expect(regions(page)).toHaveCount(1);
         // Not an empty wrapper: the raised toasts are in that one region, visible, with text.
-        // One toast is drawn, the rest wait behind it with a count (#4063); a waiting toast is not drawn (its text is read out from a hidden line).
+        // Up to three are drawn, the rest wait with a count (#4227); a waiting toast is not drawn (its text is read out from a hidden line). Over a dialog one is drawn.
         const toasts = regions(page).locator('[data-tone]:not([hidden])');
-        await expect.poll(() => toasts.count(), `${size.name}: a toast in the region`).toBe(1);
-        if (c.toasts > 1) await expect(regions(page).locator('[data-toast-more]'), `${size.name}: the rest are counted`).toHaveText(`+${c.toasts - 1}`);
+        const drawn = c.name === 'with-dialog' ? 1 : Math.min(c.toasts, 3);
+        await expect.poll(() => toasts.count(), `${size.name}: the toasts in the region`).toBe(drawn);
+        if (c.toasts > drawn) await expect(regions(page).locator('[data-toast-more]'), `${size.name}: the rest are counted`).toHaveText(`+${c.toasts - drawn}`);
         for (let i = 0; i < (await toasts.count()); i += 1) {
           await expect(toasts.nth(i)).toBeVisible();
           expect(((await toasts.nth(i).textContent()) ?? '').trim().length, `${size.name}: toast ${i} has text`).toBeGreaterThan(0);
@@ -138,12 +139,13 @@ for (const theme of ['light', 'dark'] as const) {
         }
         if (c.footer) {
           await boothChapterReady(page);
-          // The page ends above the toasts (`--toast-h`, the shell's strip), so the Booth's bars rise above the region and it covers none of them (#4063); the bars still register their height for what is fixed over the edge.
+          // The toasts float over the page and stand above the Booth's bars (`--toast-clear`), as high as the window lets them (#4227); nothing is reserved for them.
           const clear = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue('--toast-clear')) || 0);
           expect(clear, `${size.name}: the Booth's bottom bars set the clearance`).toBeGreaterThan(0);
-          const strip = await page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue('--toast-h')) || 0);
-          expect(strip, `${size.name}: the shell reserves a strip for the toasts`).toBeGreaterThan(0);
-          expect(region.y, `${size.name}: the region stands in the strip under the page and its bars`).toBeGreaterThanOrEqual(size.height - strip - 1);
+          expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--toast-h')), `${size.name}: no room is published`).toBe('');
+          const placed = (await regions(page).boundingBox())!;
+          const lift = size.height - (placed.y + placed.height);
+          expect(lift, `${size.name}: the stack stands above the bars`).toBeGreaterThanOrEqual(Math.min(16 + clear, size.height - 16 - placed.height) - 1);
         }
         await page.screenshot({ path: `screenshots/toast-region/${theme}/${c.name}/${size.name}.png` });
       }
@@ -225,34 +227,42 @@ test.describe('a modal with a toast showing, 320x300', () => {
   });
 });
 
-// `Dialog` takes what is left above the toasts in a window under 300 px tall (#3605, #3601; `dialog-toast-room.spec.ts`), so a toast showing over an open dialog publishes `--toast-h`: the room
-// from the window's bottom edge up to its top (plus 8 px). It is set while a toast shows, over a dialog or not (with no dialog the shell ends the page above it); not with no toast.
-test('a toast publishes the room it takes while it shows, and a dialog reads it', async ({ page }) => {
-  const toastHeight = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--toast-h'));
-  await page.setViewportSize({ width: 320, height: 290 });
-  await page.goto('/?mockNoProject=1');
-  await settlePage(page);
-  await page.getByRole('button', { name: /^Remove Voltage and the Undercroft from recent projects/ }).click();
-  await page.getByRole('button', { name: 'Undo' }).waitFor();
-  await expect.poll(toastHeight, "a toast with no dialog open: the shell's strip").not.toBe('');
-  await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByRole('dialog').waitFor();
-  await expect.poll(toastHeight).not.toBe('');
-  const expected = await page.evaluate(() =>
-    Math.ceil(window.innerHeight - document.querySelector('[data-toast-region] [data-tone]')!.getBoundingClientRect().top + 8),
-  );
-  expect(await toastHeight()).toBe(`${expected}px`);
-  await page.setViewportSize({ width: 320, height: 261 });
-  const again = await page.evaluate(() =>
-    Math.ceil(window.innerHeight - document.querySelector('[data-toast-region] [data-tone]')!.getBoundingClientRect().top + 8),
-  );
-  await expect.poll(toastHeight).toBe(`${again}px`);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(toastHeight).not.toBe('');
-  await page.getByRole('button', { name: 'Dismiss message' }).click();
-  await expect.poll(toastHeight, 'no toast, no room').toBe('');
-});
+// No room is kept for a toast, over a dialog or not (#4227): a dialog keeps its size while a toast shows over it, and the toast is placed off the dialog's buttons
+// (`useToastPlacement`). It replaced the room a toast published (`--toast-h`) and the dialog that shrank to it in a window 400 px tall or less (#3605, #3601).
+for (const size of [
+  { width: 960, height: 400 },
+  { width: 320, height: 290 },
+]) {
+  test(`a toast over a dialog changes no size and covers no dialog button, ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/?mockNoProject=1');
+    await settlePage(page);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    const before = (await dialog.boundingBox())!;
+    await raiseToast(page, 'Could not read the projects folder.');
+    await page.locator('[data-toast-region] [data-tone]').first().waitFor();
+    await page.waitForFunction(() => (document.querySelector<HTMLElement>('[data-toast-region]')?.style.transform ?? '') !== '');
+    await page.waitForTimeout(100);
+    expect(await dialog.boundingBox(), 'the dialog keeps its size and place').toEqual(before);
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--toast-h'))).toBe('');
+    const covered = await page.evaluate(() => {
+      const toast = document.querySelector('[data-toast-region] [data-tone]')!.getBoundingClientRect();
+      const popup = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>('[role="dialog"] button, [role="dialog"] input, [role="dialog"] select, [role="dialog"] textarea')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          // A control the dialog's body has scrolled out of sight is not on screen to be covered.
+          const top = Math.max(r.top, popup.top);
+          const bottom = Math.min(r.bottom, popup.bottom);
+          return r.width > 0 && bottom > top && r.left < toast.right && r.right > toast.left && top < toast.bottom && bottom > toast.top;
+        })
+        .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName);
+    });
+    expect(covered, 'the toast covers no dialog control').toEqual([]);
+  });
+}
 
 // A key held down on a toast's Retry presses it once and hands focus to nothing that would repeat (#4063): both recent projects stay.
 test("holding Enter on a toast's Retry activates no other control", async ({ page }) => {
@@ -274,17 +284,18 @@ test("holding Enter on a toast's Retry activates no other control", async ({ pag
   await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
 });
 
-// A double click on a toast's Retry or Dismiss acts on one toast: the next one takes the slot under the pointer between the clicks (#4063).
-test('a double click on Dismiss dismisses one toast of a queue', async ({ page }) => {
+// A double click on a toast's Retry or Dismiss acts on one toast: when the bottom toast goes, the one above slides down under the pointer between the clicks (#4063, #4227).
+test('a double click on Dismiss dismisses one toast of a stack', async ({ page }) => {
   await page.goto('/?mockNoProject=1');
   await settlePage(page);
   for (const text of ['Alpha failed', 'Beta failed', 'Gamma failed']) await raiseToast(page, text);
   const toast = page.locator('[data-toast-region] [data-tone]:not([hidden]) [data-toast-text]');
-  await expect(toast).toHaveText('Alpha failed');
-  await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).dblclick();
-  await expect(toast).toHaveText('Beta failed');
+  // Newest on top: Alpha, the oldest, is the bottom toast.
+  await expect(toast).toHaveText(['Gamma failed', 'Beta failed', 'Alpha failed']);
+  await page.locator('[data-toast-region] [data-tone]', { hasText: 'Alpha failed' }).getByRole('button', { name: 'Dismiss message' }).dblclick();
+  await expect(toast).toHaveText(['Gamma failed', 'Beta failed']);
   await page.waitForTimeout(600);
-  await expect(toast).toHaveText('Beta failed');
+  await expect(toast).toHaveText(['Gamma failed', 'Beta failed']);
 });
 
 // An Undo moves focus onto what it restored (the picker's Remove button of the row that came back): the key's repeats must not press that (#4063), both recent projects stay.

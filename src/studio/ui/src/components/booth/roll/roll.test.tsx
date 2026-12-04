@@ -207,6 +207,18 @@ describe('useRoll', () => {
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith(10);
   });
 
+  // #3633: the echo of a Stop (the second click of a double click on it) ends the press before the lookup of a chosen phrase and before any note about it.
+  it('the echo of a Stop is refused before the lookup: no note, no voice, no take (#3633)', async () => {
+    const punchTarget = vi.fn(async (): Promise<BoothPunch> => ({ outcome: 'never_recorded' }));
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 4, punchTarget });
+    (actions as { echoesStop?: () => boolean }).echoesStop = () => true;
+    await act(() => hook.result.current.startTake());
+    expect(punchTarget).not.toHaveBeenCalled();
+    expect(actions.notify).not.toHaveBeenCalled();
+    expect(actions.chooseVoice).not.toHaveBeenCalled();
+    expect(actions.beginTake).not.toHaveBeenCalled();
+  });
+
   it('a passage nobody recorded says the take goes on from the end', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 4 });
     await act(() => hook.result.current.startTake());
