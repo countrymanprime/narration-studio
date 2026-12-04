@@ -89,17 +89,24 @@ export const masterCases: OverlayCase[] = [
       // The files table is a capped box that scrolls inside its card (#2639), and the guard's scroll passes can scroll it: bring the first row
       // back into view in its box before looking for a point on it.
       await firstRow(page).scrollIntoViewIfNeeded();
-      // A real right-click on a point of the first row the open picker leaves uncovered.
-      const box = await firstRow(page).boundingBox();
-      if (!box) throw new Error('the first row has no box');
-      for (let x = box.x + box.width - 4; x > box.x; x -= 8) {
-        const reachable = await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest('tr[data-row]') != null, [x, box.y + box.height / 2]);
-        if (!reachable) continue;
-        await page.mouse.click(x, box.y + box.height / 2, { button: 'right' });
-        await page.locator('[role="menu"]:visible').last().waitFor({ timeout: 2000 });
-        return;
+      // A real right-click on a point of a row the open picker leaves uncovered: the first row, else the next ones. With no strip kept for a toast (#4227) the page is
+      // taller at 360x500 and the open picker can cover the whole first row there, but not the rows under it.
+      const rows = grid(page).getByRole('row');
+      for (let i = 1; i < Math.min(await rows.count(), 6); i += 1) {
+        const box = await rows.nth(i).boundingBox();
+        if (!box) continue;
+        for (let x = box.x + box.width - 4; x > box.x; x -= 8) {
+          const reachable = await page.evaluate(
+            ([px, py]) => document.elementFromPoint(px!, py!)?.closest('tr[data-row]') != null,
+            [x, box.y + box.height / 2],
+          );
+          if (!reachable) continue;
+          await page.mouse.click(x, box.y + box.height / 2, { button: 'right' });
+          await page.locator('[role="menu"]:visible').last().waitFor({ timeout: 2000 });
+          return;
+        }
       }
-      throw new Error('the picker covers the whole first row');
+      throw new Error('the picker covers every row in view');
     },
   },
   afterMeasuring(clickCase('chapter picker', 'menu', picker)),
