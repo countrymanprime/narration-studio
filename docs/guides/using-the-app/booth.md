@@ -409,10 +409,11 @@ chapter that records on one track, or that is not linked to a folder of voices y
 In a Voice folders project the voice control is on the record bar in every state the chapter's link can be in, so there is always a way to the chapter's
 voices. When the chapter has no voice to show (its folder holds no track yet, it is linked to one plain track, to nothing or to a track the project no
 longer has, or every track of its folder is turned off) the control reads **No voice tracks**. Open it for the reason in a sentence and the next step:
-**Create tracks for Alice, Hatter and White Rabbit** (the chapter's characters with no track, by name for up to three, else counted) adds a Narrator track
-when the folder has none and then one track for each of them, one after another, in the linked folder, and **Link or create the chapter's folder** opens the
-window of the Record notice. Whenever a character of the chapter has no track, the voice list has the same **Create tracks for …** row after the tracks.
-Making tracks never changes the voice the take records on, and a toast says what was made. Neither is offered during a take or a cold read.
+**Create tracks** (under a line that names who gets one: "Adds a Narrator track and 3 tracks for Alice, Hatter and White Rabbit.") adds a Narrator
+track when the folder has none and then one track for each character of the chapter with no track, one after another, in the linked folder, and **Link or
+create a folder** opens the window of the Record notice. The reason is the sentence the voice keys say too, and **Num .** opens this same prompt. Whenever a
+character of the chapter has no track, the voice list has a **Create a track for Alice** (**Create tracks for Alice, Hatter and White Rabbit**) row after the
+tracks. Making tracks never changes the voice the take records on, and a toast says what was made. Neither is offered during a take or a cold read.
 
 ![Booth - the voice control reading No voice tracks, with the reason and Create tracks for the chapter's characters](../../images/ui/booth-voices-none-yet.webp)
 
