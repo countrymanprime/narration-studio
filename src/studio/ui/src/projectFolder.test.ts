@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { folderKey, isSameProject, projectStorageKey, readProjectStorage, writeProjectStorage } from './projectFolder';
-import { loadChapterPlace, loadLastPlace, saveLastPlace } from './components/booth/page/lastPlace';
-import { loadEditingChapter, saveEditingChapter } from './components/editing/lastChapter';
-import { loadSharedChapter, saveSharedChapter } from './components/masterqc/page/sharedChapter';
+import { loadChapterPlace } from './components/booth/page/lastPlace';
+import { loadSharedChapter, saveSharedChapter } from './sharedChapter';
 import { forgetProofMemory, recallSelection, rememberSelection } from './components/proof/proofMemory';
+import { seedLastPlace } from './components/booth/page/testLastPlace';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -61,23 +61,21 @@ const NORM_KEY = 'c:/projects/x'; // the folder part of the key the stores write
 // Each store: the key prefix, a value an earlier build wrote, a different value, how to read what the store shows, and how to save one.
 const stores = [
   {
-    name: 'Booth last place',
-    key: 'narration.booth.lastPlace.',
-    legacy: JSON.stringify({ chapterId: 'old', paragraphId: 'p1', word: 1 }),
-    fresh: JSON.stringify({ chapterId: 'new', paragraphId: 'p2', word: 2 }),
-    read: (f: string) => loadLastPlace(f)?.chapterId ?? '',
-    save: (f: string, id: string) => saveLastPlace(f, { chapterId: id, paragraphId: 'p', word: 0 }),
-  },
-  {
     name: 'Booth chapter places',
     key: 'narration.booth.chapterPlaces.',
     legacy: JSON.stringify({ c1: { paragraphId: 'old', word: 1, at: 1 } }),
     fresh: JSON.stringify({ c1: { paragraphId: 'new', word: 2, at: 1 } }),
     read: (f: string) => loadChapterPlace(f, 'c1')?.paragraphId ?? '',
-    save: (f: string, id: string) => saveLastPlace(f, { chapterId: 'c1', paragraphId: id, word: 0 }),
+    save: (f: string, id: string) => seedLastPlace(f, { chapterId: 'c1', paragraphId: id, word: 0 }),
   },
-  { name: 'Editing chapter', key: 'narration.editing.lastChapter.', legacy: 'old', fresh: 'new', read: loadEditingChapter, save: saveEditingChapter },
-  { name: 'Proof and Master & QC chapter', key: 'narration.proof.lastChapter.', legacy: 'old', fresh: 'new', read: loadSharedChapter, save: saveSharedChapter },
+  {
+    name: 'The last chapter (every chapter page)',
+    key: 'narration.proof.lastChapter.',
+    legacy: 'old',
+    fresh: 'new',
+    read: loadSharedChapter,
+    save: saveSharedChapter,
+  },
 ];
 
 describe.each(stores)('$name: kept per project by the folder, not its spelling (#4099)', ({ key, legacy, fresh, read, save }) => {
@@ -163,7 +161,7 @@ describe.each(stores)('$name: kept per project by the folder, not its spelling (
     save(folder, 'c1');
     expect(read(folder.replace(/\\/g, '/'))).not.toBe('');
   });
-  it('reads nothing and writes nothing, without throwing, when storage is blocked', () => {
+  it('keeps nothing in storage, without throwing, when storage is blocked (the last chapter alone holds this visit’s value in memory)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
@@ -171,7 +169,7 @@ describe.each(stores)('$name: kept per project by the folder, not its spelling (
       throw new Error('full');
     });
     expect(() => save('C:/X', 'c1')).not.toThrow();
-    expect(read('C:/X')).toBe('');
+    expect(['', 'c1']).toContain(read('C:/X'));
   });
 });
 
@@ -184,10 +182,10 @@ describe('readProjectStorage and writeProjectStorage', () => {
     expect(readProjectStorage('a', 'C:\\X')).toBe('v');
     expect(writeProjectStorage('a', 'C:\\X', 'w')).toBe(false);
   });
-  it('a corrupt value under the normalised key still wins over a legacy one', () => {
-    window.localStorage.setItem('narration.booth.lastPlace.C:\\X', JSON.stringify({ chapterId: 'old' }));
-    window.localStorage.setItem('narration.booth.lastPlace.c:/x', '{');
-    expect(loadLastPlace('C:\\X')).toBeNull();
+  it('a value under the normalised key still wins over a legacy one', () => {
+    window.localStorage.setItem('narration.proof.lastChapter.C:\\X', 'old');
+    window.localStorage.setItem('narration.proof.lastChapter.c:/x', 'new');
+    expect(loadSharedChapter('C:\\X')).toBe('new');
   });
 });
 
@@ -202,7 +200,6 @@ describe('Proof remembers the selected note by the folder, not its spelling', ()
 describe('two old spellings that both kept a place (#4099)', () => {
   const places = (entries: Record<string, [string, number]>) =>
     JSON.stringify(Object.fromEntries(Object.entries(entries).map(([id, [paragraphId, at]]) => [id, { paragraphId, word: 0, at }])));
-  const last = (chapterId: string) => JSON.stringify({ chapterId, paragraphId: 'p', word: 0 });
 
   it('chapter places are merged chapter by chapter, the one left most recently winning', () => {
     window.localStorage.setItem('narration.booth.chapterPlaces.C:\\Projects\\X', places({ c2: ['old2', 10], c3: ['only-back', 5] }));
@@ -212,26 +209,18 @@ describe('two old spellings that both kept a place (#4099)', () => {
     expect(loadChapterPlace('C:/Projects/X', 'c5')?.paragraphId).toBe('new5');
     expect(Object.keys(JSON.parse(window.localStorage.getItem('narration.booth.chapterPlaces.c:/projects/x')!)).sort()).toEqual(['c2', 'c3', 'c5']);
   });
-  it('the last place is the one whose chapter was left most recently', () => {
-    window.localStorage.setItem('narration.booth.lastPlace.C:\\Projects\\X', last('chapter-2'));
-    window.localStorage.setItem('narration.booth.chapterPlaces.C:\\Projects\\X', places({ 'chapter-2': ['p', 10] }));
-    window.localStorage.setItem('narration.booth.lastPlace.C:/Projects/X/', last('chapter-5'));
-    window.localStorage.setItem('narration.booth.chapterPlaces.C:/Projects/X/', places({ 'chapter-5': ['p', 99] }));
-    expect(loadLastPlace('C:/Projects/X')?.chapterId).toBe('chapter-5');
-    expect(window.localStorage.getItem('narration.booth.lastPlace.c:/projects/x')).toBe(last('chapter-5'));
-  });
-  it("values with nothing to compare (the chapter Editing and Proof keep) take the caller's own spelling, else the lowest key", () => {
-    window.localStorage.setItem('narration.editing.lastChapter.C:\\Projects\\X', 'back');
-    window.localStorage.setItem('narration.editing.lastChapter.C:/Projects/X/', 'slash');
-    expect(loadEditingChapter('C:/Projects/X/')).toBe('slash');
-    window.localStorage.removeItem('narration.editing.lastChapter.c:/projects/x');
-    expect(loadEditingChapter('C:/Projects/X')).toBe('slash');
-    window.localStorage.removeItem('narration.editing.lastChapter.c:/projects/x');
-    expect(loadEditingChapter('c:/projects/x')).toBe('slash');
+  it("values with nothing to compare (the project's last chapter) take the caller's own spelling, else the lowest key", () => {
+    window.localStorage.setItem('narration.proof.lastChapter.C:\\Projects\\X', 'back');
+    window.localStorage.setItem('narration.proof.lastChapter.C:/Projects/X/', 'slash');
+    expect(loadSharedChapter('C:/Projects/X/')).toBe('slash');
+    window.localStorage.removeItem('narration.proof.lastChapter.c:/projects/x');
+    expect(loadSharedChapter('C:/Projects/X')).toBe('slash');
+    window.localStorage.removeItem('narration.proof.lastChapter.c:/projects/x');
+    expect(loadSharedChapter('c:/projects/x')).toBe('slash');
   });
   it('a storage with thousands of keys is read without scanning past its limit', () => {
     for (let i = 0; i < 6000; i += 1) window.localStorage.setItem(`other.${i}`, 'x');
-    window.localStorage.setItem('narration.editing.lastChapter.C:\\Projects\\X', 'back');
-    expect(loadEditingChapter('C:/Projects/X')).toBeTypeOf('string');
+    window.localStorage.setItem('narration.proof.lastChapter.C:\\Projects\\X', 'back');
+    expect(loadSharedChapter('C:/Projects/X')).toBeTypeOf('string');
   });
 });

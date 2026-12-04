@@ -1,19 +1,42 @@
 // @vitest-environment jsdom
 // A page's address names a chapter of the project it was written under (`?chapter=` on the Booth, `/editing/:chapterId`). Changing project drops it, so the
 // other project opens on its own remembered chapter and the first project's chapter is not written down as the other's (#4059).
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { projectStorageKey } from './projectFolder';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { contextItemsFor } from './registries/context';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { CommandRouter } from './input/router';
 import { overlay } from './overlay/overlayService';
 import { ThemeProvider } from './theme/ThemeContext';
 import { loadChapterPlace, loadLastPlace } from './components/booth/page/lastPlace';
-import { loadEditingChapter } from './components/editing/lastChapter';
+import { loadSharedChapter as loadEditingChapter, saveSharedChapter } from './sharedChapter';
 
 configure({ asyncUtilTimeout: 12_000 });
 const OTHER = 'C:/Projects/Voltage-and-the-Undercroft';
+
+// The first mount of Editing in a process pays for loading the page and its first chapter read, far more than the 12 s a case waits (a case run alone, or first, would fail where the same case run
+// after another passes). It is paid here, once, with a limit of its own, so no case depends on another having run.
+beforeAll(async () => {
+  window.history.replaceState(null, '', '/editing');
+  const api = createMockApi();
+  render(
+    <ThemeProvider>
+      <ApiProvider api={api}>
+        <CommandRouter>
+          <App />
+        </CommandRouter>
+      </ApiProvider>
+    </ThemeProvider>,
+  );
+  await screen.findByRole('region', { name: 'Script editor' });
+  await screen.findByRole('button', { name: /^Chapter: /, hidden: true });
+  cleanup();
+  window.localStorage.clear();
+}, 60_000);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -25,10 +48,11 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-async function openAt(address: string, seed?: () => void) {
+async function openAt(address: string, seed?: () => void, prepare?: (api: ReturnType<typeof createMockApi>) => void) {
   window.history.replaceState(null, '', address);
   seed?.();
   const api = createMockApi();
+  prepare?.(api);
   render(
     <ThemeProvider>
       <ApiProvider api={api}>
@@ -41,7 +65,8 @@ async function openAt(address: string, seed?: () => void) {
   return { api, first: (await api.bootstrap()).projectFolder };
 }
 
-const onChapter = (label: RegExp) => screen.findByRole('button', { name: label });
+// `hidden`: a chapter with no track makes Editing say so in a dialog over the page, which takes the page's buttons out of the accessibility tree while they are still there to press.
+const onChapter = (label: RegExp) => screen.findByRole('button', { name: label, hidden: true });
 // A move the narrator makes inside the app (a push), through the jump menu: the Booth has no rail.
 const jumpTo = async (page: string) => {
   fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
@@ -61,6 +86,15 @@ const back = () =>
       new Promise<void>((resolve) => {
         window.addEventListener('popstate', () => resolve(), { once: true });
         window.history.back();
+      }),
+  );
+// The browser's Forward, resolved the same way.
+const forward = () =>
+  act(
+    () =>
+      new Promise<void>((resolve) => {
+        window.addEventListener('popstate', () => resolve(), { once: true });
+        window.history.forward();
       }),
   );
 // Runs `move` outside act, as a click and a host answer arrive in the app: React then renders a router move in a transition, after history has changed.
@@ -113,14 +147,22 @@ const stepTo = (label: RegExp) =>
     expect(screen.getByRole('button', { name: label })).toBeTruthy();
   });
 const address = () => window.location.pathname + window.location.search;
+// A chapter with no track makes Editing say so in a dialog over the page, once the DAW's answer has come: it holds the page (a typed address is not followed while it is open). Whether and when it
+// shows depends on how long the DAW takes to answer, so a case that leaves Editing closes it first when it shows within a moment.
+const dismissNotLinked = async () => {
+  const dialog = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 1500 }).catch(() => null);
+  if (!dialog) return;
+  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /not linked to a track/ })).toBeNull());
+};
 
 describe('the chapter in the address is not carried into another project (#4059)', () => {
   it('the Booth: A to B to A opens each project on its own chapter, and B never keeps A\u2019s', async () => {
     const { api, first } = await openAt('/booth?chapter=chapter-9');
     await onChapter(/^Chapter: Chapter 9:/);
-    await waitFor(() => expect(loadLastPlace(first)?.chapterId).toBe('chapter-9'));
+    saveSharedChapter(first, 'chapter-9'); // the narrator's own earlier pick: opening on an address writes nothing
     // Voltage's own pick, made on an earlier visit.
-    window.localStorage.setItem(`narration.booth.lastPlace.${OTHER}`, JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-3');
 
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await onChapter(/^Chapter: Chapter 3:/);
@@ -138,8 +180,8 @@ describe('the chapter in the address is not carried into another project (#4059)
   it('Editing: A to B to A opens each project on its own chapter, and B never keeps A\u2019s', async () => {
     const { api, first } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
-    await waitFor(() => expect(loadEditingChapter(first)).toBe('chapter-7'));
-    window.localStorage.setItem(`narration.editing.lastChapter.${OTHER}`, 'chapter-4');
+    saveSharedChapter(first, 'chapter-7'); // the narrator's own earlier pick: opening on an address writes nothing
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-4');
 
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await onChapter(/^Chapter: Chapter 4:/);
@@ -156,15 +198,15 @@ describe('the chapter in the address is not carried into another project (#4059)
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await onChapter(/^Chapter: Chapter 1:/);
     await waitFor(() => expect(address()).toBe('/editing'));
-    await waitFor(() => expect(loadEditingChapter(OTHER)).toBe('chapter-1'));
+    expect(loadEditingChapter(OTHER)).toBe(''); // the first chapter it fell back to is nobody's choice, so nothing is kept
   });
 
   it('Back onto an entry written under the other project drops its chapter too: the Booth', async () => {
     const { api, first } = await openAt('/booth?chapter=chapter-9');
     await onChapter(/^Chapter: Chapter 9:/);
-    await waitFor(() => expect(loadLastPlace(first)?.chapterId).toBe('chapter-9'));
+    saveSharedChapter(first, 'chapter-9'); // the narrator's own earlier pick: opening on an address writes nothing
     await jumpTo('Script');
-    window.localStorage.setItem(`narration.booth.lastPlace.${OTHER}`, JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-3');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('heading', { level: 1, name: 'Script' });
     await back();
@@ -179,7 +221,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     await onChapter(/^Chapter: Chapter 7:/);
     fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Script' });
-    window.localStorage.setItem(`narration.editing.lastChapter.${OTHER}`, 'chapter-4');
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-4');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('heading', { level: 1, name: 'Script' });
     await back();
@@ -196,12 +238,411 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(address()).toBe('/master');
   });
 
-  it('a Settings anchor names a category, not project content: it stays across a project change', async () => {
-    const { api } = await openAt('/settings#credits');
+  it('a Settings row anchor is a one-time ask of the old project: it is dropped across a project change (#4099)', async () => {
+    const { api } = await openAt('/settings#cleanup');
     await screen.findByRole('heading', { level: 1, name: 'Settings' });
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('heading', { level: 1, name: 'Settings' });
-    expect(window.location.hash).toBe('#credits');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+  });
+
+  it('Settings: a jump-menu category the narrator moved off neither opens in another project nor overwrites its kept category', async () => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('settings.lastCategory', OTHER), 'delivery');
+    const { api } = await openAt('/settings#category-speech');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Appearance & keys/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Appearance & keys' });
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Delivery' })).toBeTruthy();
+    expect(window.localStorage.getItem(projectStorageKey('settings.lastCategory', OTHER))).toBe('delivery');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(window.localStorage.getItem(projectStorageKey('settings.lastCategory', alice))).toBe('appearance');
+  });
+
+  it('a category picked after the jump menu\u2019s #category-<id> is the one a reload and a Back onto that entry open', async () => {
+    await openAt('/settings#category-speech');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Delivery/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Delivery' });
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    cleanup();
+    await openAt(window.location.pathname + window.location.hash);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Delivery' })).toBeTruthy();
+  });
+
+  it('Proof: a Back onto the old project’s All chapters entry after a switch opens the new project’s kept chapter', async () => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', OTHER), 'chapter-6');
+    const { api } = await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-4'));
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    await jumpTo('Script');
+    await screen.findByRole('heading', { level: 1, name: 'Script' });
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    await screen.findByRole('heading', { level: 1, name: 'Script' });
+    await back();
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-6'));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', OTHER))).toBe('chapter-6');
+  });
+
+  it('one last chapter per project: edit chapter 7 in Editing, then the Booth and Proof open on chapter 7, and the other project keeps its own', async () => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', OTHER), 'chapter-4');
+    const { api } = await openAt('/editing/chapter-7');
+    await onChapter(/^Chapter: Chapter 7:/);
+    saveSharedChapter(alice, 'chapter-7'); // the narrator's own earlier pick: opening on an address writes nothing
+    typeAddress('/booth');
+    await onChapter(/^Chapter: Chapter 7:/);
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-7'));
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-4'));
+    expect(loadEditingChapter(alice)).toBe('chapter-7');
+  });
+
+  it('the chapter worked in Pickups is where Editing opens on a direct visit, and an address with a chapter still wins', async () => {
+    const alice = await aliceFolder();
+    await openAt('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 7/ }));
+    saveSharedChapter(alice, 'chapter-7'); // the narrator's own earlier pick: opening on an address writes nothing
+    typeAddress('/editing');
+    await onChapter(/^Chapter: Chapter 7:/);
+    await dismissNotLinked();
+    typeAddress('/editing/chapter-3');
+    await onChapter(/^Chapter: Chapter 3:/);
+    await dismissNotLinked();
+    typeAddress('/proof?chapter=chapter-2');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+  });
+
+  it('opening a pickup session in the Booth from Pickups is where Editing opens on a direct visit (the owner’s flow)', async () => {
+    const alice = await aliceFolder();
+    await openAt('/pickups');
+    const open = await screen.findByRole('button', { name: /^Open \d+ in Booth$/ });
+    fireEvent.click(open); // the click that opens the session: the app carries out the narrator's move
+    await waitFor(() => expect(address()).toContain('/booth?'));
+    const chapter = loadEditingChapter(alice);
+    expect(chapter).toMatch(/^chapter-\d+$/);
+    typeAddress('/editing');
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe(chapter));
+    // Editing says a chapter with no track is not linked in a dialog over the page, which hides the button from the tree: it is still there.
+    await screen.findByRole('button', { name: new RegExp(`^Chapter: ${chapter.replace('chapter-', 'Chapter ')}:`), hidden: true });
+  });
+
+  // The owner's rule: opening a page never overwrites the project's last chapter. With nothing usable kept, a page opens on its own fallback and writes nothing.
+  it.each([
+    ['Editing', '/editing'],
+    ['Booth', '/booth'],
+    ['Companion', '/companion'],
+    ['Proof', '/proof'],
+    ['Master & QC', '/master'],
+    ['Pickups', '/pickups'],
+  ])('%s: opening with nothing usable kept writes nothing', async (_page, path) => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'a-chapter-the-book-never-had');
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('a-chapter-the-book-never-had');
+    window.localStorage.removeItem(projectStorageKey('proof.lastChapter', alice));
+    cleanup();
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
+  });
+
+  it.each([
+    ['Editing', '/editing'],
+    ['Booth', '/booth'],
+    ['Companion', '/companion'],
+    ['Proof', '/proof'],
+    ['Master & QC', '/master'],
+    ['Pickups', '/pickups'],
+  ])('%s: opening on the kept chapter writes it zero times', async (_page, path) => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await openAt(path);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(setItem.mock.calls.filter(([key]) => String(key).includes('proof.lastChapter'))).toEqual([]);
+    setItem.mockRestore();
+  });
+
+  it('All chapters survives another page opening on the kept chapter', async () => {
+    const alice = await aliceFolder();
+    saveSharedChapter(alice, 'chapter-2'); // the narrator's own earlier pick
+    await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    typeAddress('/booth'); // opens on the kept chapter and writes nothing
+    await onChapter(/^Chapter: Chapter 2:/);
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(address()).toBe('/proof');
+  });
+
+  it('scoping Pickups to the chapter already kept ends All chapters, and so does picking it again in Editing; merely opening a page does not', async () => {
+    const alice = await aliceFolder();
+    saveSharedChapter(alice, 'chapter-2');
+    await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    const chooseAll = async () => {
+      fireEvent.click(await onChapter(/^Chapter: /));
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+      await waitFor(() => expect(address()).toBe('/proof'));
+    };
+    await chooseAll();
+    typeAddress('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    await chooseAll();
+    typeAddress('/editing'); // opens on the kept chapter: All holds
+    await onChapter(/^Chapter: Chapter 2:/);
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof'));
+  });
+
+  it('a pick made in the gap after the host re-attaches the same project lands when the app confirms it, through the real store and bootstrap', async () => {
+    const alice = await aliceFolder();
+    const { api } = await openAt('/pickups');
+    await onChapter(/^Chapter: /);
+    const real = api.bootstrap.bind(api);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.bootstrap = async () => {
+      await held;
+      return real();
+    };
+    await api.switchProject(alice, 'Alice in Wonderland'); // the host attaches; the bootstrap has not answered
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 3/ }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull(); // unconfirmed: nothing written yet
+    release();
+    await waitFor(() => expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('chapter-3'));
+  });
+
+  it('a transcript event while a project switch waits for its bootstrap does not confirm the project being left: the pick made meanwhile is dropped, and the new project confirms and keeps its own', async () => {
+    const alice = await aliceFolder();
+    let hear: (state: unknown) => void = () => undefined;
+    let last: unknown;
+    const { api } = await openAt('/pickups', undefined, (made) => {
+      const real = made.subscribeTranscript.bind(made);
+      made.subscribeTranscript = (listener) =>
+        real((state) => {
+          hear = listener as (state: unknown) => void;
+          last = state;
+          listener(state);
+        });
+    });
+    await onChapter(/^Chapter: /);
+    const real = api.bootstrap.bind(api);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.bootstrap = async () => {
+      await held;
+      return real();
+    };
+    await api.switchProject(OTHER, 'Voltage and the Undercroft'); // the host attaches the other project; the bootstrap has not answered
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 3/ })); // made while the app still shows the first project
+    act(() => hear(structuredClone(last))); // a transcript event changes the app's data, and is the host's answer to nothing
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
+    release();
+    await waitFor(() => expect(screen.getByText('Voltage and the Undercroft')).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull(); // dropped for good, not applied later
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+    await waitFor(() => expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', OTHER))).toBe('chapter-2')); // the new project is confirmed
+  });
+
+  // The structural rule: a page never writes the project's last chapter from reading its address or from opening. A Back onto an entry, and a reload or a typed deep link, write nothing.
+  it.each([
+    ['Editing', '/editing/chapter-2'],
+    ['Booth', '/booth?chapter=chapter-2'],
+    ['Companion', '/companion?chapter=chapter-2'],
+    ['Proof', '/proof?chapter=chapter-2'],
+    ['Master & QC', '/master#file=chapter-2'],
+    ['Pickups', '/pickups'],
+  ])('%s: opening on a deep link, then a Back onto its entry and a Forward, writes nothing', async (_page, path) => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await openAt('/script');
+    typeAddress(path);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    typeAddress('/script');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await back();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await forward(); // and a Forward onto /script again: no page writes for it either
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(setItem.mock.calls.filter(([key]) => String(key).includes('proof.lastChapter'))).toEqual([]);
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('chapter-4');
+    setItem.mockRestore();
+  });
+
+  it('a Back onto a Proof entry that drew All chapters shows All chapters, not the chapter picked since: the app tells Proof it has moved', async () => {
+    const alice = await aliceFolder();
+    await openAt('/proof'); // nothing kept: Proof opens on All chapters, with no choice of All made
+    await screen.findByText('Open notes, by chapter');
+    await jumpTo('Pickups'); // the app has a second address now
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe('chapter-2'));
+    await back();
+    await screen.findByText('Open notes, by chapter');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(address()).toBe('/proof'); // the entry as it was left, not rewritten to the chapter picked since
+    expect(loadEditingChapter(alice)).toBe('chapter-2'); // and nothing was written for the Back
+  });
+
+  it('the click that opens a link into a chapter page makes its chapter the last one; a typed address does not', async () => {
+    const alice = await aliceFolder();
+    await openAt('/production');
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    typeAddress('/booth?chapter=chapter-3'); // typed: nothing (the Booth, which has no question of its own over a chapter without a track)
+    await onChapter(/^Chapter: Chapter 3:/);
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
+    typeAddress('/production');
+    const table = await screen.findByRole('table', { name: 'Chapter pipeline' });
+    const row = within(table).getAllByRole('row')[3]!;
+    await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'proof')).toBeTruthy());
+    act(() =>
+      contextItemsFor(row)!
+        .find((item) => item.key === 'proof')!
+        .onSelect(),
+    ); // the row menu's "Open Proof": a click that opens a link
+    await waitFor(() => expect(address()).toMatch(/^\/proof\?chapter=chapter-\d+$/));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe(address().split('=')[1]);
+  });
+
+  it('the Companion opens on the project’s last chapter; a project with none kept does not inherit it', async () => {
+    const alice = await aliceFolder();
+    const { api } = await openAt('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /)); // the narrator's own pick of the chapter to work on
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 7/ }));
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe('chapter-7'));
+    typeAddress('/companion');
+    // The Companion draws the chapter's own heading line; the fallback chapters (the DAW's, the last read, the first) read Chapter 1.
+    expect(await screen.findByText('Chapter 7: A Mad Tea-Party')).toBeTruthy();
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    typeAddress('/editing');
+    await onChapter(/^Chapter: Chapter 1:/);
+  });
+
+  // One table over the pages that work in a chapter: picking the chapter already shown (or kept) is a choice on every one of them, so it ends Proof's All chapters.
+  const repicks: [string, string, () => Promise<void>][] = [
+    [
+      'the Booth’s picker',
+      '/booth?chapter=chapter-2',
+      async () => {
+        fireEvent.click(await onChapter(/^Chapter: Chapter 2:/));
+        fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+      },
+    ],
+    [
+      'the Booth’s jump menu (Ctrl+K)',
+      '/booth?chapter=chapter-2',
+      async () => {
+        await onChapter(/^Chapter: Chapter 2:/);
+        fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
+        fireEvent.change(await screen.findByRole('combobox', { name: 'Jump menu' }), { target: { value: 'Chapter 2' } });
+        const options = await screen.findAllByRole('option');
+        fireEvent.click(options.find((o) => /^Chapter 2\b(?!\d)/.test(o.textContent ?? ''))!);
+      },
+    ],
+    [
+      'Editing’s picker',
+      '/editing',
+      async () => {
+        await screen.findByRole('region', { name: 'Script editor' }); // Proof's chapter button reads the same until the address has moved
+        await userEvent.setup().click(await screen.findByRole('button', { name: /^Chapter: Chapter 2:/, hidden: true })); // Editing's picker opens on a real pointer press
+        await userEvent.setup().click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+      },
+    ],
+    [
+      'Pickups’ scope',
+      '/pickups',
+      async () => {
+        fireEvent.click(await onChapter(/^Chapter: /));
+        fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+      },
+    ],
+    [
+      'Master & QC’s table',
+      '/master',
+      async () => {
+        fireEvent.click(await screen.findByRole('row', { name: /Chapter 2 /, selected: true }));
+      },
+    ],
+  ];
+  it.each(repicks)('re-choosing the chapter already kept on %s ends Proof’s All chapters', async (_page, path, repick) => {
+    const alice = await aliceFolder();
+    saveSharedChapter(alice, 'chapter-2');
+    await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    typeAddress(path); // opens on the kept chapter and writes nothing
+    await repick();
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+  });
+
+  it('Proof’s choice of All chapters holds only until another page of the project has a choice make a chapter the last one', async () => {
+    const alice = await aliceFolder();
+    saveSharedChapter(alice, 'chapter-2');
+    await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await waitFor(() => expect(address()).toBe('/proof'));
+    expect(loadEditingChapter(alice)).toBe('chapter-2'); // choosing All does not erase the stored chapter
+    typeAddress('/pickups');
+    fireEvent.click(await onChapter(/^Chapter: /));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Chapter 7/ }));
+    await waitFor(() => expect(loadEditingChapter(alice)).toBe('chapter-7'));
+    typeAddress('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-7'));
+  });
+
+  it('Proof: rapid A, V, A, V switches never forget either project’s kept chapter', async () => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', alice), 'chapter-4');
+    window.localStorage.setItem(projectStorageKey('proof.lastChapter', OTHER), 'chapter-5');
+    const { api } = await openAt('/proof');
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-4'));
+    await sameTask(async () => {
+      for (const [at, folder] of [OTHER, alice, OTHER, alice, OTHER, alice].map((folder, index) => [index * 15, folder] as const)) {
+        await new Promise((resolve) => setTimeout(resolve, at === 0 ? 0 : 15));
+        void api.switchProject(folder, folder === alice ? 'Alice in Wonderland' : 'Voltage and the Undercroft');
+      }
+    });
+    await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-4'));
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBe('chapter-4');
+    expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', OTHER))).toBe('chapter-5');
+  });
+
+  it('Settings opens a project on its own last category, not the other project’s spot (#4099)', async () => {
+    window.localStorage.setItem(`narration.settings.lastCategory.${OTHER}`, 'delivery');
+    const { api } = await openAt('/settings#cleanup');
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    await api.switchProject(OTHER, 'Voltage and the Undercroft');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect((await screen.findByRole('heading', { level: 2, name: 'Delivery' })).textContent).toBe('Delivery');
   });
 
   it('Settings\u2019 Back to a page goes to the bare page after a project change, not to the old project\u2019s chapter', async () => {
@@ -209,7 +650,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     await onChapter(/^Chapter: Chapter 9:/);
     fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
     await screen.findByRole('heading', { level: 1, name: 'Settings' });
-    window.localStorage.setItem(`narration.booth.lastPlace.${OTHER}`, JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-3');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('heading', { level: 1, name: 'Settings' });
     fireEvent.click(await screen.findByRole('button', { name: /^Back to Booth/ }));
@@ -237,7 +678,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     const alice = await aliceFolder();
     const { api } = await openAt('/booth?chapter=chapter-9', seedReloadedHistory('/booth?chapter=chapter-9', alice));
     await screen.findByRole('heading', { level: 1, name: 'Script' });
-    window.localStorage.setItem(`narration.booth.lastPlace.${OTHER}`, JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-3');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await back();
     await onChapter(/^Chapter: Chapter 3:/);
@@ -249,10 +690,10 @@ describe('the chapter in the address is not carried into another project (#4059)
   it('A to B to A: Back across the entries keeps each project\u2019s own chapter and cuts the other\u2019s', async () => {
     const { api, first } = await openAt('/booth?chapter=chapter-9');
     await onChapter(/^Chapter: Chapter 9:/);
-    await waitFor(() => expect(loadLastPlace(first)?.chapterId).toBe('chapter-9'));
+    saveSharedChapter(first, 'chapter-9'); // the narrator's own earlier pick: opening on an address writes nothing
     await jumpTo('Script');
     await screen.findByRole('heading', { level: 1, name: 'Script' });
-    window.localStorage.setItem(`narration.booth.lastPlace.${OTHER}`, JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-3');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('heading', { level: 1, name: 'Script' });
     await jumpTo('Booth');
@@ -275,8 +716,9 @@ describe('the chapter in the address is not carried into another project (#4059)
     await waitFor(() => expect(stamp()).toBe(first));
     // The step can be pressed before the page has its chapters (it then does nothing): press it again until it moves.
     await waitFor(() => {
-      if (!screen.queryByRole('button', { name: /^Chapter: Chapter 8:/ })) fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
-      expect(screen.getByRole('button', { name: /^Chapter: Chapter 8:/ })).toBeTruthy();
+      if (!screen.queryByRole('button', { name: /^Chapter: Chapter 8:/, hidden: true }))
+        fireEvent.click(screen.getByRole('button', { name: 'Next chapter', hidden: true }));
+      expect(screen.getByRole('button', { name: /^Chapter: Chapter 8:/, hidden: true })).toBeTruthy();
     });
     await waitFor(() => expect(stamp()).toBe(first));
     const entries = window.history.length;
@@ -302,11 +744,8 @@ describe('the chapter in the address is not carried into another project (#4059)
   });
 
   describe('a page move pending when the project changes', () => {
-    const seedOther = (chapterKey: 'editing' | 'booth', chapter: string) =>
-      window.localStorage.setItem(
-        chapterKey === 'editing' ? `narration.editing.lastChapter.${OTHER}` : `narration.booth.lastPlace.${OTHER}`,
-        chapterKey === 'editing' ? chapter : JSON.stringify({ chapterId: chapter, paragraphId: '', word: 0 }),
-      );
+    // One last chapter per project, shared by every page that works in a chapter.
+    const seedOther = (_page: 'editing' | 'booth', chapter: string) => window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, chapter);
 
     it('is kept, not cut back to the page it left: Editing', async () => {
       const { api } = await openAt('/editing/chapter-7');
@@ -365,7 +804,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     it('a Back held by the shortcut sheet with the switch in the same tick leaves the Booth on the new project\u2019s remembered chapter', async () => {
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });
-      window.localStorage.setItem(`narration.booth.lastPlace.${await aliceFolder()}`, JSON.stringify({ chapterId: 'chapter-2', paragraphId: '', word: 0 }));
+      window.localStorage.setItem(`narration.proof.lastChapter.${await aliceFolder()}`, 'chapter-2');
       await jumpTo('Booth');
       await onChapter(/^Chapter: Chapter 2:/);
       await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-2'));
@@ -397,8 +836,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });
       fireEvent.click(screen.getAllByRole('button', { name: 'Editing' })[0]!);
-      fireEvent.click(await screen.findByRole('button', { name: 'Next chapter' }));
-      await onChapter(/^Chapter: Chapter 2:/);
+      await stepTo(/^Chapter: Chapter 2:/); // the step is pressed again until Editing has its chapters
       expect(address()).toBe('/editing/chapter-2');
       act(() => void overlay.open({ kind: 'dialog', title: 'Open question', dismissOnOutsidePress: false, render: () => <p>A form</p> }));
       // The switch is sent as the Back arrives (a capture listener runs before the guard's), so it renders between the guard stopping the pop and its restore.
@@ -409,7 +847,7 @@ describe('the chapter in the address is not carried into another project (#4059)
         await new Promise((resolve) => setTimeout(resolve, 300));
       });
       // The page itself, not the shell around it: B's page is drawn at once on its own first chapter, and the address is cut when the guard restores history.
-      await onChapter(/^Chapter: Chapter 1:/);
+      await screen.findByRole('button', { name: /^Chapter: Chapter 1:/, hidden: true });
       await waitFor(() => expect(address()).toBe('/editing'));
       expect(empty()).toMatchObject({ empty: 0, foreign: false });
     });
@@ -417,12 +855,12 @@ describe('the chapter in the address is not carried into another project (#4059)
 
   // The other project's page is drawn in the first render after the switch, on its own page with no chapter in the address, never an empty page between.
   it.each([
-    ['Editing', '/editing/chapter-7', /^Chapter: Chapter 7:/, 'narration.editing.lastChapter', 'chapter-4', /^Chapter: Chapter 4:/],
-    ['Booth', '/booth?chapter=chapter-9', /^Chapter: Chapter 9:/, 'narration.booth.lastPlace', 'chapter-3', /^Chapter: Chapter 3:/],
+    ['Editing', '/editing/chapter-7', /^Chapter: Chapter 7:/, 'narration.proof.lastChapter', 'chapter-4', /^Chapter: Chapter 4:/],
+    ['Booth', '/booth?chapter=chapter-9', /^Chapter: Chapter 9:/, 'narration.proof.lastChapter', 'chapter-3', /^Chapter: Chapter 3:/],
   ])('%s: the new project\u2019s page is drawn at once, never an empty page', async (_page, start, chapter, key, kept, expected) => {
     const { api } = await openAt(start);
     await onChapter(chapter);
-    window.localStorage.setItem(`${key}.${OTHER}`, key.includes('booth') ? JSON.stringify({ chapterId: kept, paragraphId: '', word: 0 }) : kept);
+    window.localStorage.setItem(`${key}.${OTHER}`, kept);
     const empty = watchPage();
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await onChapter(expected);
@@ -451,13 +889,18 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(window.location.hash).toBe('');
   });
 
-  it('a switch while Settings shows a category from the jump menu keeps Settings on that category', async () => {
-    const { api } = await openAt('/settings#category-delivery');
-    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+  // Each project keeps its own category (#4099), so a category link of the old project is not the new project's ask: it opens on its own, and neither project's kept one changes.
+  it('a switch while Settings shows a category from the jump menu opens the new project on its own category', async () => {
+    const alice = await aliceFolder();
+    window.localStorage.setItem(projectStorageKey('settings.lastCategory', OTHER), 'delivery');
+    window.localStorage.setItem(projectStorageKey('settings.lastCategory', alice), 'models');
+    const { api } = await openAt('/settings#category-speech');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
-    await screen.findByRole('heading', { level: 1, name: 'Settings' });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(window.location.hash).toBe('#category-delivery');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Delivery' })).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(window.localStorage.getItem(projectStorageKey('settings.lastCategory', OTHER))).toBe('delivery');
+    expect(window.localStorage.getItem(projectStorageKey('settings.lastCategory', alice))).toBe('models');
   });
 
   // What the dev mock's states panel does: it rewrites the entry with no state at all, so history holds no key and no index while the router shows an entry that has both.
@@ -465,17 +908,14 @@ describe('the chapter in the address is not carried into another project (#4059)
     ['Booth', 'booth', /^Chapter: Chapter 3:/, '/booth?chapter=chapter-3'],
     ['Editing', 'editing', /^Chapter: Chapter 4:/, '/editing'],
   ] as const)('%s: an entry rewritten with no state does not keep the new project\u2019s page from being drawn', async (_page, page, expected, cut) => {
-    window.localStorage.setItem(`narration.booth.lastPlace.${await aliceFolder()}`, JSON.stringify({ chapterId: 'chapter-9', paragraphId: '', word: 0 }));
+    window.localStorage.setItem(`narration.proof.lastChapter.${await aliceFolder()}`, 'chapter-9');
     const { api } = await openAt(page === 'booth' ? '/booth' : '/editing/chapter-7');
     if (page === 'booth') await onChapter(/^Chapter: Chapter 9:/);
     else await stepTo(/^Chapter: Chapter 8:/);
     // The page set its own address, so the entry on screen has a router key.
     expect((window.history.state as { key?: string }).key).toBeDefined();
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    window.localStorage.setItem(
-      page === 'booth' ? `narration.booth.lastPlace.${OTHER}` : `narration.editing.lastChapter.${OTHER}`,
-      page === 'booth' ? JSON.stringify({ chapterId: 'chapter-3', paragraphId: '', word: 0 }) : 'chapter-4',
-    );
+    window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, page === 'booth' ? 'chapter-3' : 'chapter-4');
     await api.switchProject(OTHER, 'Voltage and the Undercroft');
     await screen.findByRole('button', { name: expected }, { timeout: 1000 });
     await waitFor(() => expect(address()).toBe(cut), { timeout: 1000 });
@@ -531,7 +971,7 @@ describe('the chapter in the address is not carried into another project (#4059)
   it('rapid A, B, A, B, A switches: the last project\u2019s Booth opens on its own kept chapter, and nothing of B is written under A', async () => {
     const { api, first } = await openAt('/booth?chapter=chapter-3');
     await onChapter(/^Chapter: Chapter 3:/);
-    await waitFor(() => expect(loadLastPlace(first)?.chapterId).toBe('chapter-3'));
+    saveSharedChapter(first, 'chapter-3'); // the narrator's own earlier pick: opening on an address writes nothing
     // As the host sends them (jsdom shows the break only some of the time without the fix; the browser run showed it on both tries): each switch is asked without waiting for the one before to be drawn.
     const switches = [OTHER, first.replace(/\//g, '\\') + '\\', OTHER, `${first}/`];
     for (const [i, folder] of switches.entries()) {

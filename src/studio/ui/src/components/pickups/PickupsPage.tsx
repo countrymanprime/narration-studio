@@ -31,6 +31,7 @@ import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 import { useReadChapters } from '../../studio/useChapters';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
 /** How often a list that could not be read is tried again. */
@@ -56,10 +57,13 @@ export function PickupsPage({
   hasManuscript,
   goTo,
   goToScript,
+  projectFolder = '',
 }: {
   hasManuscript: boolean;
   goTo: (path: string) => void;
   goToScript: (chapterId: string) => void;
+  /** Keys the project's last chapter, which a chapter this page is scoped to becomes. */
+  projectFolder?: string;
 }) {
   const pickupsApi = usePort('pickups');
   const manuscriptApi = usePort('manuscript');
@@ -82,7 +86,7 @@ export function PickupsPage({
   const [list, setList] = useState<PickupList>({ pickups: [], leftOut: [] });
   const [read, setRead] = useState<PickupsRead>({ kind: 'loading' });
   /* Back from the Booth: the page returns to what the narrator left, the chapter the stepper was on included. */
-  const [back] = useState(pickupToReturnTo);
+  const [back] = useState(() => pickupToReturnTo(projectFolder));
   const [scopeChoice, setScope] = useState(back?.scope ?? ALL_SCOPE);
   const [current, setCurrent] = useState(back && back.scope !== ALL_SCOPE ? back.scope : '');
   /* The jump menu's pick of a line: the table selects it. `n` makes a second pick of the same line count. */
@@ -183,11 +187,18 @@ export function PickupsPage({
   const firstWithText = chapters.find((c) => !c.credits);
   const choose = (next: string) => {
     setScope(next);
-    if (next !== ALL_SCOPE) setCurrent(next);
+    if (next !== ALL_SCOPE) {
+      setCurrent(next);
+      // The chapter the narrator works the pickups of is the project's last chapter (#4099). Only their own pick writes it: a scope put back by a return from the Booth is
+      // what they left, and must not replace a chapter another page made the last since.
+      saveSharedChapter(projectFolder, next);
+    }
   };
   const step = (direction: -1 | 1) => {
     if (scope === ALL_SCOPE) {
-      const back = chapters.find((c) => c.id === current) ?? firstWithText ?? chapters[0];
+      // From All chapters a step goes to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
+      const kept = loadSharedChapter(projectFolder);
+      const back = chapters.find((c) => c.id === current) ?? chapters.find((c) => c.id === kept) ?? firstWithText ?? chapters[0];
       if (back) choose(back.id);
       return;
     }
@@ -296,8 +307,8 @@ export function PickupsPage({
 
   /* One way into the Booth for the button, a row and the jump menu, so Back keeps the chapter and focus whichever was used. */
   const openInBooth = (picked: PickupItem[]) => {
-    if (picked.length === 1) rememberPickupLeft(picked[0].id, scope);
-    else rememberSessionLeft(scope);
+    if (picked.length === 1) rememberPickupLeft(picked[0].id, scope, projectFolder);
+    else rememberSessionLeft(scope, projectFolder);
     goTo(boothSessionPath(picked));
   };
 

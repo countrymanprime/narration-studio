@@ -10,14 +10,25 @@ import { openingId, type FileRow } from './rows';
  * `Table` has no roving tabindex or grid role of its own, so `bind` puts both on the table it holds: one row in the tab order,
  * the selected one, and `role="grid"`.
  */
-export function useMasterSelection({ rows, selected, onSelect }: { rows: readonly FileRow[]; selected: string | undefined; onSelect: (id: string) => void }) {
+export function useMasterSelection({
+  rows,
+  selected,
+  onSelect,
+  onOpening,
+}: {
+  rows: readonly FileRow[];
+  selected: string | undefined;
+  onSelect: (id: string) => void;
+  /** The page's own opening pick, which is not the narrator's: a caller that keeps what the narrator chose passes this to take it without keeping it. */
+  onOpening?: (id: string) => void;
+}) {
   const opening = openingId(rows);
   const current = selected ?? opening;
   const container = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (selected === undefined && opening !== undefined) onSelect(opening);
-  }, [selected, opening, onSelect]);
+    if (selected === undefined && opening !== undefined) (onOpening ?? onSelect)(opening);
+  }, [selected, opening, onSelect, onOpening]);
 
   useEffect(() => {
     const table = container.current?.querySelector('table');

@@ -22,7 +22,7 @@ const NO_TYPES: GuideType[] = [];
 type Props = {
   /** Opens Settings > Credits, where a token with no value is filled in. */
   onFixCredits?: () => void;
-  /** The open project's folder: the key of the place the Booth remembers (`loadLastPlace`). */
+  /** The open project's folder: keys the project's last chapter and the Booth's place in it (`loadLastPlace`). */
   projectFolder?: string;
 };
 

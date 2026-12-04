@@ -29,7 +29,7 @@ import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
-import { loadEditingChapter, saveEditingChapter } from './lastChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 
 /** At or below this window width the legend is short and the drawer lies over the text (the mock's `layout.medium`). */
@@ -163,14 +163,9 @@ function EditingLoaded({
   const first = list.find((c) => !chapters?.find((item) => item.id === c.id && isCreditsChapter(item))) ?? list[0];
   // With no chapter in the address, the chapter the narrator was last on in this project comes first, so the DAW is taken back to it after a restart
   // (#3428, A12); a chapter the book no longer has opens the first one. An address always wins, and a bad one opens the first chapter.
-  const remembered = useMemo(() => loadEditingChapter(projectFolder), [projectFolder]);
+  const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder]);
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
-  const shownId = chapter?.id;
-  // Saved only for the project the chapters were read for: a project that changed under the page has not read its own chapters yet.
-  useEffect(() => {
-    if (projectFolder && shownId && chaptersOf === folderId) saveEditingChapter(projectFolder, shownId);
-  }, [projectFolder, folderId, shownId, chaptersOf]);
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
   usePrefetchPeaks(
     list.map((c) => c.id),
@@ -178,11 +173,14 @@ function EditingLoaded({
   );
   const choose = useCallback(
     (id: string) => {
+      // The narrator's own pick or step: the one place Editing makes a chapter the project's last (opening on the kept chapter, a link's address and a fallback are not written here;
+      // a link's click writes where the app carries it out). Picking the chapter already shown is a choice too.
+      if (projectFolder && id) saveSharedChapter(projectFolder, id);
       setChosen(id);
       setMoved(true);
       onChapter?.(id);
     },
-    [onChapter],
+    [onChapter, projectFolder],
   );
   const step = useCallback(
     (d: 1 | -1) => {
