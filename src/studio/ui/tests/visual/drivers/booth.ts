@@ -171,7 +171,7 @@ export const boothDrivers: Record<string, Driver> = {
     await readyToRecord(page, '?mockVoiceFolders=1');
     await page.getByRole('button', { name: /^Voice:.*Narrator/ }).click();
     const list = page.getByRole('listbox', { name: 'Voices of this chapter' });
-    await list.getByRole('option').last().click();
+    await list.getByRole('option', { name: /Alice/ }).click();
     await page
       .getByRole('dialog', { name: /^Who records / })
       .getByRole('textbox', { name: 'Track name' })

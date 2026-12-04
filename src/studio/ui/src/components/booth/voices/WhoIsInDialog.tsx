@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -10,7 +10,18 @@ import { SectionLabel } from '../../primitives/SectionLabel';
 import { Select } from '../../primitives/Select';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { CharacterBadge } from './CharacterBadge';
-import { chordForNewTrack, chordText, defaultTrackName, keyName, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
+import {
+  chordForNewTrack,
+  chordText,
+  defaultTrackName,
+  EVERYONE_ELSE,
+  IN_CHAPTER,
+  keyName,
+  voiceChord,
+  voiceName,
+  type Cast,
+  type WhoCharacter,
+} from './whoIsIn';
 import { hasVisibleText } from '../../../visibleText';
 
 /** What opened the dialog: a number key with no track behind it, or a character with no track (the voice list's row, the side list's +). */
@@ -22,6 +33,8 @@ export type WhoChoice = 'new' | 'existing' | 'narrator';
 
 /** The longest track name the voice setup keeps (voicetracks.MaxTrackName, in characters). */
 const TRACK_NAME_MAX = 120;
+/** How long after it opens the dialog takes no Enter as its answer. */
+const SETTLE_MS = 400;
 
 export type WhoIsInDialogProps = {
   ask: WhoAsk;
@@ -153,6 +166,7 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
     },
   ];
 
+  const openedAt = useRef(Date.now());
   const press = async () => {
     if (busy || blocked) return;
     const ids = tickedCharacters.map((character) => character.id);
@@ -197,8 +211,14 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
     >
       <form
         className="flex flex-col gap-4"
+        // A held Enter (the one that picked the character, still down) repeats into the Track name box and would answer a dialog nobody has read: only a fresh press answers.
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
+          // The Enter that picked the character can arrive twice (a double press): the second one is not an answer to a dialog nobody has read yet.
+          if (Date.now() - openedAt.current < SETTLE_MS) return;
           void press();
         }}
       >
@@ -219,8 +239,8 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
         ) : null}
         {!asked && choice !== 'narrator' ? (
           <>
-            <CharacterGroup label="In this chapter" characters={cast.inChapter} ticked={ticked} onTick={tick} />
-            <CharacterGroup label="Elsewhere in the book" characters={cast.elsewhere} ticked={ticked} onTick={tick} />
+            <CharacterGroup label={IN_CHAPTER} characters={cast.inChapter} ticked={ticked} onTick={tick} />
+            <CharacterGroup label={EVERYONE_ELSE} characters={cast.elsewhere} ticked={ticked} onTick={tick} />
           </>
         ) : null}
       </form>

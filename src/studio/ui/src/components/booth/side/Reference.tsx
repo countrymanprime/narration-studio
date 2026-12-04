@@ -8,9 +8,18 @@ import { DIM_CLASS, ROW_CLASS, SIDE_LABEL_CLASS, SideSection } from './SideSecti
 
 const FIELD = SIDE_LABEL_CLASS;
 
-function Entry({ entry, colour, onOpenEntry }: { entry: GuideEntity; colour?: EntityColour; onOpenEntry: (id: string) => void }) {
+function Entry({
+  entry,
+  character,
+  colour,
+  onOpenEntry,
+}: {
+  entry: GuideEntity;
+  character: boolean;
+  colour?: EntityColour;
+  onOpenEntry: (id: string) => void;
+}) {
   const summary = entry.description.text.trim();
-  const isCharacter = entry.category.toLowerCase() === 'character';
   const voice = voiceNote(entry);
   const names = [
     { text: entry.canonical_name, ipa: entry.pronunciation.ipa },
@@ -25,7 +34,7 @@ function Entry({ entry, colour, onOpenEntry }: { entry: GuideEntity; colour?: En
         <IconButton action="openInStoryBible" size="sm" onClick={() => onOpenEntry(entry.id)} />
       </div>
       <div className={`whitespace-pre-wrap ${summary ? '' : 'text-[var(--text-muted)]'}`}>{summary || '—'}</div>
-      {isCharacter ? (
+      {character ? (
         <div className="flex flex-col gap-0.5">
           <span className={FIELD}>How they talk</span>
           <div className={`whitespace-pre-wrap ${voice ? '' : 'text-[var(--text-muted)]'}`}>{voice || '—'}</div>
@@ -50,7 +59,7 @@ export function Reference({ reference, onOpenEntry }: { reference: BoothReferenc
   const { entry, note } = reference;
   return (
     <SideSection title="Reference" id="booth-reference">
-      {entry ? <Entry entry={entry} colour={reference.colour} onOpenEntry={onOpenEntry} /> : null}
+      {entry ? <Entry entry={entry} character={reference.character ?? false} colour={reference.colour} onOpenEntry={onOpenEntry} /> : null}
       {note ? (
         <div className="flex flex-col gap-1.5" data-ref="note">
           <div className="flex items-baseline gap-2">

@@ -16,6 +16,11 @@ export function canSpeak(types: readonly GuideType[], category: string): boolean
   return typeOf(types, category)?.speaks ?? false;
 }
 
+/** Whether an entry of this category is a character the Booth lists: its type speaks, or it is a system state (`Needs Review`, `Draft`) and so not yet told apart from one. Every character can speak, whatever its status; a type set not to speak (a place, an item) is not one. */
+export function isCharacter(types: readonly GuideType[], category: string): boolean {
+  return SYSTEM_CATEGORIES.has(category) || canSpeak(types, category);
+}
+
 /** The colour an entry of this category is drawn in: its type's, `review` for a system state, `faint` for a name no type has. */
 export function typeColour(types: readonly GuideType[], category: string): GuideTypeColour | 'review' | 'faint' {
   if (SYSTEM_CATEGORIES.has(category)) return 'review';

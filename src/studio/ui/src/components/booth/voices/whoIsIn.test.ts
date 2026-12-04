@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { castOf, chordForNewTrack, defaultTrackName, hasVoiceFolder, keyForNewTrack, madeTracks, voiceChord, withAddedVoices } from './whoIsIn';
+import {
+  EVERYONE_ELSE,
+  IN_CHAPTER,
+  castOf,
+  chordForNewTrack,
+  defaultTrackName,
+  hasVoiceFolder,
+  inCastOrder,
+  keyForNewTrack,
+  madeTracks,
+  voiceChord,
+  withAddedVoices,
+} from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -27,6 +39,35 @@ const track = (guid: string, name: string, depth: number, isFolder = false): Tra
 
 describe('who is in it', () => {
   const voices = [voice('0', 'Narrator'), voice('1', 'Alice', ['alice']), voice('2', 'Gardeners', ['two', 'five'])];
+
+  it("gives a character of the chapter the story's nicknames, so a search finds it", () => {
+    const cast = castOf({
+      inThisChapter: [{ id: 'h', name: 'Hatter' }],
+      characters: [{ id: 'h', name: 'Hatter', aliases: ['Mad Hatter'] }],
+      lines: new Map(),
+      voices: [],
+    });
+    expect(cast.inChapter[0]?.aliases).toEqual(['Mad Hatter']);
+  });
+
+  it('leaves out a character with no visible name, in the chapter or not', () => {
+    const cast = castOf({
+      inThisChapter: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: '   ' },
+      ],
+      characters: [
+        { id: 'a', name: 'Alice' },
+        { id: 'b', name: '   ' },
+        { id: 'c', name: String.fromCodePoint(0x200b, 0x200d) },
+        { id: 'd', name: 'Dinah' },
+      ],
+      lines: new Map(),
+      voices: [],
+    });
+    expect(cast.inChapter.map((c) => c.name)).toEqual(['Alice']);
+    expect(cast.elsewhere.map((c) => c.name)).toEqual(['Dinah']);
+  });
 
   it('lists the chapter characters with lines first, each with its key or its lines, then the rest of the book', () => {
     const cast = castOf({
@@ -163,6 +204,32 @@ describe('the keys of a voice past nine (#3989)', () => {
     expect(chordForNewTrack([...nine, tenth], 'X')).toEqual(['Shift', 'Num 1']);
     const twenty = Array.from({ length: 19 }, (_, i) => ({ ...tenth, guid: `{t${i}}` }));
     expect(chordForNewTrack(twenty, 'X')).toEqual([]);
+  });
+});
+
+describe('the one list of characters (#3970)', () => {
+  it('names its two groups once, for the voice list, the speaker picker and the dialog', () => {
+    expect([IN_CHAPTER, EVERYONE_ELSE]).toEqual(['In this chapter', 'Everyone else']);
+  });
+
+  it('puts the side panel in the order of the voice list: those with lines first, most lines first, then the ones only named', () => {
+    const named = [
+      { id: 'dormouse', name: 'Dormouse' },
+      { id: 'alice', name: 'Alice' },
+      { id: 'queen', name: 'Queen' },
+    ];
+    const cast = castOf({
+      inThisChapter: named,
+      characters: named,
+      lines: new Map([
+        ['queen', 5],
+        ['alice', 2],
+      ]),
+      voices: [],
+    });
+    expect(inCastOrder(named, cast).map((row) => row.name)).toEqual(['Queen', 'Alice', 'Dormouse']);
+    // Someone the cast does not hold goes last, not first.
+    expect(inCastOrder([{ id: 'stranger' }, ...named], cast).map((row) => row.id)).toEqual(['queen', 'alice', 'dormouse', 'stranger']);
   });
 });
 

@@ -131,6 +131,14 @@ describe("the Booth's voices", () => {
     expect((await api.readAloudRecordStart(chapterId)).trackGuid).toBe('{V01CE-EXTRAS}');
   });
 
+  it('a track for a character still in Needs Review names that character, as it does for any other', async () => {
+    const { hook } = await mount({ voiceFolders: true });
+    await act(async () => void (await hook.current.add('March Hare', [])));
+    await waitFor(() => expect(hook.current.voices.some((voice) => voice.name === 'March Hare')).toBe(true));
+    const track = hook.current.voices.find((voice) => voice.name === 'March Hare');
+    expect(track?.characters.map((character) => character.name)).toEqual(['March Hare']);
+  });
+
   it('making the missing tracks leaves the voice the take records on as it was (#4228)', async () => {
     const { hook } = await mount({ voiceFolders: true });
     expect(hook.current.current?.name).toBe('Narrator');

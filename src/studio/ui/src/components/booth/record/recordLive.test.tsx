@@ -262,6 +262,21 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     expect(daw.notify).toHaveBeenCalledWith(expect.stringMatching(/stopped recording/), TAKE_TOPIC);
   });
 
+  it('a take end that only the poll finds opens no stop window: it is found seconds late, so a press now is not the echo of that stop (#4261)', async () => {
+    let state: 'recording' | 'stopped' = 'recording';
+    const daw = mount(CONNECTED);
+    daw.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
+    daw.client.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: state, playPosition: 3 });
+    await waitFor(() => expect(daw.result.current.disabled).toBe(false));
+    await act(() => daw.result.current.toggle());
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
+    state = 'stopped';
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
+    await waitFor(() => expect(daw.result.current.recording).toBe(false));
+    expect(daw.result.current.echoesStop()).toBe(false);
+    expect(daw.result.current.resting).toBe(false);
+  });
+
   it('a take whose start and stop were both missed (never heard recording) ends after three quiet reads, not at the first', async () => {
     const daw = mount(CONNECTED);
     daw.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
@@ -307,6 +322,15 @@ describe('a DAW that went quiet is not said to have ended the take', () => {
     expect(daw.result.current.recording).toBe(true);
     return { daw, state, transport: (t: { playing: boolean; recording: boolean }) => act(() => emitTransport(t)) };
   }
+
+  it('a take the DAW ends by itself (the transport event) opens the stop window (#4261)', async () => {
+    const { daw, transport } = await running();
+    expect(daw.result.current.echoesStop()).toBe(false);
+    transport({ playing: false, recording: false });
+    await waitFor(() => expect(daw.result.current.recording).toBe(false));
+    expect(daw.result.current.echoesStop()).toBe(true);
+    expect(daw.result.current.resting).toBe(true);
+  });
 
   it('the DAW stops answering and its play state reads stopped: the Booth says it cannot tell, and what to do', async () => {
     const { daw, state } = await running();

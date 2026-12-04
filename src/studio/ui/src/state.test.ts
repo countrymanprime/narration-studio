@@ -98,6 +98,11 @@ describe('Story Bible alias-to-entity matching', () => {
     const many = Array.from({ length: 8 }, (_, i) => entity({ id: `entity-${i}`, canonical_name: `Match ${i}` }));
     expect(findAliasMatches(many, 'match')).toHaveLength(5);
   });
+  it('lists the entry named exactly what was typed before a longer name that contains it', () => {
+    const cat = entity({ id: 'cat', canonical_name: 'Caterpillar' });
+    const cheshire = entity({ id: 'cheshire', canonical_name: 'Cheshire Cat', aliases: [alias('Cat')] });
+    expect(findAliasMatches([cat, cheshire], 'cat').map((e) => e.id)).toEqual(['cheshire', 'cat']);
+  });
 });
 
 describe('Story Bible evidence: merging and highlighting', () => {

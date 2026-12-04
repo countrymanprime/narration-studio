@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSpeak, typeColour, typeOf } from './storyBibleTypes';
+import { canSpeak, isCharacter, typeColour, typeOf } from './storyBibleTypes.selectors';
 import type { GuideType } from './types';
 
 const TYPES: GuideType[] = [
@@ -9,6 +9,14 @@ const TYPES: GuideType[] = [
 ];
 
 describe('the Story Bible types', () => {
+  it('isCharacter is a speaking type or a system state, never a place', () => {
+    expect(isCharacter(TYPES, 'Person')).toBe(true);
+    expect(isCharacter(TYPES, 'Needs Review')).toBe(true);
+    expect(isCharacter(TYPES, 'Draft')).toBe(true);
+    expect(isCharacter(TYPES, 'Place')).toBe(false);
+    expect(isCharacter(TYPES, 'No such type')).toBe(false);
+  });
+
   it('canSpeak and typeColour read the list, and an unknown type is faint and silent', () => {
     expect(canSpeak(TYPES, 'Person')).toBe(true);
     expect(canSpeak(TYPES, 'Creature')).toBe(true);

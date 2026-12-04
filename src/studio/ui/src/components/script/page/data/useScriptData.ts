@@ -14,7 +14,7 @@ import { apiErrorMessage } from '../../../../api/errorMessage';
 import type { ChapterNameInput } from '../../../../chapterName';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
-import { canSpeak } from '../../../../storyBibleTypes';
+import { canSpeak } from '../../../../storyBibleTypes.selectors';
 import { useJournal, useOptionalStoreHandle } from '../../../../studio/StudioProvider';
 import { pronounceOwn, subscribePronunciationChanged } from '../../../../studio/commands/pronounce';
 import { removeFromMyDictionary, saveToMyDictionary } from '../../../../studio/commands/userDictionary';
