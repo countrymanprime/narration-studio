@@ -237,7 +237,8 @@ describe('around a take REAPER started (QA B4, A4)', () => {
     await stopShown();
     await inDaw(false);
     await ready();
-
+    // A press right after a take the DAW ended is inside the stop window (#4261): the narrator waits a moment.
+    skipStartGuard();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Record$/ })));
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
     expect(await screen.findByText('Leave while a take is starting?')).toBeTruthy();
