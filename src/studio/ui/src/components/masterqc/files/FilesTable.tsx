@@ -49,9 +49,9 @@ const STAT = {
 } as const;
 /** The message of a row with no measurements: under the name, from the second column on; empty when the card says it once. */
 const NARROW_MESSAGE = '@max-[44rem]:col-[1/-1] @max-[44rem]:row-2 @max-[44rem]:empty:hidden';
-/** More chapters than this scroll inside the card, which shows about ten rows (rule 6, #2639). */
 /** The sticky header row is 36 px (2.25rem): a row scrolled into view stops below it, not under it (`scrollIntoView` honours `scroll-padding-top` of the scrolling box). */
 export const HEADER_CLEARANCE = '[scroll-padding-top:2.25rem]';
+/** More chapters than this scroll inside the card, which shows about ten rows (rule 6, #2639). */
 const SCROLL_AFTER = 9;
 const NOWRAP = 'whitespace-nowrap';
 
