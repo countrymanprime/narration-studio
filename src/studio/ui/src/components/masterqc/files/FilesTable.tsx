@@ -50,6 +50,8 @@ const STAT = {
 /** The message of a row with no measurements: under the name, from the second column on; empty when the card says it once. */
 const NARROW_MESSAGE = '@max-[44rem]:col-[1/-1] @max-[44rem]:row-2 @max-[44rem]:empty:hidden';
 /** More chapters than this scroll inside the card, which shows about ten rows (rule 6, #2639). */
+/** The sticky header row is 36 px (2.25rem): a row scrolled into view stops below it, not under it (`scrollIntoView` honours `scroll-padding-top` of the scrolling box). */
+export const HEADER_CLEARANCE = '[scroll-padding-top:2.25rem]';
 const SCROLL_AFTER = 9;
 const NOWRAP = 'whitespace-nowrap';
 
@@ -254,7 +256,7 @@ export function FilesTable({
         <div
           ref={bindBox}
           onKeyDown={onKeyDown}
-          className="scroll-x-edges @container relative max-h-[26rem] [scrollbar-gutter:auto] overflow-auto"
+          className={`scroll-x-edges @container relative max-h-[26rem] [scrollbar-gutter:auto] overflow-auto ${HEADER_CLEARANCE}`}
           tabIndex={rows.length > SCROLL_AFTER ? 0 : undefined}
           role="group"
           aria-label="Per-file checks scroll area"

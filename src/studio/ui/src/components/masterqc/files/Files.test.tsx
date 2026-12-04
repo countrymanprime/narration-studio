@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { contextItemsFor } from '../../../registries/context';
 import { CHAPTERS, FilesDemo, Host, TWO_FAIL, ALL_PASS, failingTwo, passing, profile, rowsOf, waiting } from './testFiles';
 import { buildRows, openingId } from './rows';
+import { HEADER_CLEARANCE } from './FilesTable';
 import type { MeasureFileResult } from '../../../types';
 
 afterEach(cleanup);
@@ -89,6 +90,16 @@ describe('Master & QC files', () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+
+  // jsdom has no layout: this checks the clearance is set on the scrolling box (the real heights are checked by hand, see the pull request). With the sticky header 36 px tall, a row scrolled
+  // into view upwards would otherwise stop under it.
+  it('keeps the scrolling box clear of the sticky header, so a row scrolled into view stops below it', () => {
+    mount();
+    const box = screen.getByRole('group', { name: 'Per-file checks scroll area' });
+    expect(box.className).toContain(HEADER_CLEARANCE);
+    expect(HEADER_CLEARANCE).toBe('[scroll-padding-top:2.25rem]'); // 2.25rem is the header row's 36 px
+    expect(box.querySelector('thead')?.className).toContain('sticky');
   });
 
   it('chapter-4-fails-two-checks-the-cells-are-red-and-the-detail-says-why', async () => {

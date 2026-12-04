@@ -573,6 +573,17 @@ describe('proof-route-draws-the-mock-page', () => {
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
   });
 
+  it('a click on the note that is already selected, on a fresh All chapters view, still opens its chapter and keeps it', async () => {
+    renderPage();
+    await noteRows();
+    const fresh = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
+    await waitFor(() => expect(fresh()[0].getAttribute('aria-selected')).toBe('true'));
+    expect(where()).toBe('/proof');
+    fireEvent.click(fresh()[0]);
+    await waitFor(() => expect(where()).toMatch(/^\/proof\?chapter=chapter-\d+$/));
+    expect(loadSharedChapter('/p')).toBe(where()!.split('=')[1]);
+  });
+
   it('shows the Inspector for the selected note', async () => {
     renderPage();
     const user = userEvent.setup();
