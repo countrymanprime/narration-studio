@@ -92,7 +92,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   const recordedRead = useRef(0);
   const refreshRecorded = useCallback(() => {
     const mine = ++recordedRead.current;
-    void readChapters(true)
+    void readChapters('afterWrite')
       .then((all) => mine === recordedRead.current && setRecorded(recordedOf(all)))
       .catch(() => {});
   }, [readChapters]);

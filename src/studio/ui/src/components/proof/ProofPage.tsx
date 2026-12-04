@@ -603,7 +603,7 @@ export function ProofPage({
                 // Pressing the note that is already selected (the first one, on a fresh All chapters view) still opens its chapter from All chapters: a press is a choice.
                 if (id === selectedRef.current && !(open && all)) return;
                 guarded(() => {
-                  if (id !== selectedRef.current) select(id);
+                  select(id); // the same note again changes nothing
                   const note = findings.find((f) => f.id === id);
                   if (open && all && note && chapterOf(note)) choose(chapterOf(note));
                 });

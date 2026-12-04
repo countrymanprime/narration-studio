@@ -1,7 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { pressAgeMs } from '../../primitives/echoGuard';
+import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
@@ -96,7 +96,9 @@ export type RecordControlState = {
   /** Start or stop a take (the `reading.toggle` command), a start at `at` seconds when it is a punch. A start that a precondition stops says why through `notify` and starts nothing. Answers whether the take started. A narrator's press within `START_GUARD_MS` of a start is ignored (a double click or key repeat is not a Stop); an `automatic` stop, the Booth's own, is never. */
   toggle: (at?: number, how?: { automatic?: boolean; current?: () => boolean }) => Promise<boolean>;
   /**
-   * Whether a start pressed now is the echo of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633); the press is then ignored without a message. A press asks this
+   * Whether a start pressed now is an echo: of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633), whose window shows as `resting`; or the second half of a
+   * click-through (the second click of a double click, or a key at the same instant, on a control that opened the Booth and has gone, #4268), which stands for nothing after the
+   * gesture and so shows no look. Either way the press is then ignored without a message. A press asks this
    * first, before any wait (the model check, the listening session's stop, the start tone), since those can outlast the window and let the second click of a double
    * click through; `toggle` asks it again for a start that comes by another way.
    */
@@ -247,12 +249,14 @@ export const forgetAppTake = (): void => {
   lastStartAt = 0;
   lastStopAt = 0;
   setResting(false);
+  forgetEchoClicks();
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
   lastStartAt = 0;
   lastStopAt = 0;
   setResting(false);
+  forgetEchoClicks();
 };
 
 export function useRecordControl({
@@ -908,6 +912,8 @@ export function useRecordControl({
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
     if (recordingRef.current) return false;
+    // The second press of a click-through (a click on a control that opened the Booth and has gone) is not a take key either (#4268): nothing stands after the double-click interval.
+    if (pressIsClickThrough()) return true;
     const age = pressAgeMs();
     const span = now() - age - lastStopAt;
     // A press made before the stop was answered but handled after it (a busy page) is the echo too: its span is negative by at most its age.
