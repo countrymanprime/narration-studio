@@ -125,10 +125,11 @@ describe('ProgressChart date axis', () => {
 });
 
 describe('ProgressChart dates years away', () => {
-  it('names the year of a due date in another year, and the axis names months and years over a long span', () => {
+  it("keeps the year off the drawing's labels, names it in the spoken summary, and the axis names months and years over a long span", () => {
     atWidth(520);
     const { container } = draw(new Date(2031, 5, 15));
-    expect(labelled(container, /^due /).textContent).toBe('due Jun 15, 2031');
+    expect(labelled(container, /^due /).textContent).toBe('due Jun 15');
+    expect(container.textContent).toContain('due Jun 15, 2031');
     const ticks = [...container.querySelectorAll('text')].filter((t) => /^[A-Z][a-z]{2} \d{4}$/.test(t.textContent ?? ''));
     expect(ticks.length).toBeGreaterThan(2);
     expect(new Set(ticks.map((t) => t.textContent)).size).toBe(ticks.length);
@@ -140,22 +141,17 @@ describe('ProgressChart dates years away', () => {
   });
 });
 
-describe('ProgressChart labels with a year', () => {
-  const bigBook = [{ status: 'not_started' as const, words: 300_000, kind: 'narration' as const }];
-  const drawBig = (px: number) => {
-    atWidth(px);
-    const due = new Date(2027, 5, 1);
-    const start = addDays(STORY_TODAY, -14);
-    return render(<ProgressChart k={calc(bigBook, STORY_TODAY, due, 0)} wph={9300} start={start} today={STORY_TODAY} due={due} recordedHours={21} />);
-  };
-
-  it('year-suffixed due and done labels do not overlap at width 280 to 340', () => {
-    for (const px of [280, 300, 320, 340]) {
-      const { container, unmount } = drawBig(px);
-      const due = rectOf(labelled(container, /^due /));
-      const done = rectOf(labelled(container, /^done/));
-      const apart = done.x2 <= due.x1 || done.x1 >= due.x2 || done.y2 <= due.y1 || done.y1 >= due.y2;
-      expect(apart, `at ${px}px: due ${due.x1}..${due.x2}, done ${done.x1}..${done.x2}`).toBe(true);
+describe('ProgressChart labels carry no year', () => {
+  it('writes due and done as on main, a short date, even a year away, so the labels stay short in a narrow card', () => {
+    const bigBook = [{ status: 'not_started' as const, words: 300_000, kind: 'narration' as const }];
+    for (const px of [280, 320]) {
+      atWidth(px);
+      const due = new Date(2027, 5, 1);
+      const { container, unmount } = render(
+        <ProgressChart k={calc(bigBook, STORY_TODAY, due, 0)} wph={9300} start={addDays(STORY_TODAY, -14)} today={STORY_TODAY} due={due} recordedHours={21} />,
+      );
+      expect(labelled(container, /^due /).textContent).toBe('due Jun 1');
+      expect(labelled(container, /^done /).textContent).toMatch(/^done [A-Z][a-z]{2} \d{1,2} \(est\.\)$/);
       unmount();
     }
   });

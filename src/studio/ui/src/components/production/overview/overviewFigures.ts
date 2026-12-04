@@ -3,7 +3,7 @@
 import type { ProductionChapter } from '../composeOverview';
 import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
-import { fmtDY, hm } from '../../schedule/dates';
+import { daysText, fmtDY, hm } from '../../schedule/dates';
 import { timesLabel } from '../../../timesLabel';
 import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
@@ -11,7 +11,6 @@ import { stageDone } from '../../../chapterStatus';
 import { recordedWords } from '../../../recordedThrough';
 import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
-import { plural } from '../../../plural';
 
 /** The page a figure goes to. The components import no router; the page maps this to a route. */
 export type OverviewTarget = 'script' | 'booth' | 'editing' | 'pickups' | 'master' | 'schedule';
@@ -38,6 +37,8 @@ export type KpiTile = {
   /** The tooltip: the ratio behind an estimate, or what the figure counts. */
   tip: string;
   tone: 'neutral' | 'success' | 'warning' | 'danger';
+  /** The value is a date that may need its year: it wraps in a narrow tile instead of being cut. */
+  wrapValue?: boolean;
 };
 
 /** What the delivery review found per chapter; absent where the host has no chapter-level source. */
@@ -80,7 +81,6 @@ const TONE_TILE: Record<Tone, KpiTile['tone']> = {
   warn: tileTone('warn'),
   danger: tileTone('danger'),
 };
-const days = (n: number): string => `${plural(Math.abs(n), 'day')}`;
 
 /** The six KPI tiles of the mock's Production page. */
 export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, delivery }: KpiInputs): KpiTile[] {
@@ -95,7 +95,8 @@ export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, deli
           target: 'schedule',
           label: 'Due',
           value: fmtDY(due, today),
-          hint: `${days(k.daysLeft)}${k.daysLeft < 0 ? ' past' : ''} · ${mark ? `${mark.glyph} ` : ''}${verdictWord}`,
+          wrapValue: true,
+          hint: `${daysText(k.daysLeft)} · ${mark ? `${mark.glyph} ` : ''}${verdictWord}`,
           tip: 'The delivery date, and what the pace says about reaching it',
           tone: TONE_TILE[tone],
         }

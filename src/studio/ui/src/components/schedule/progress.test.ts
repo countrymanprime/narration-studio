@@ -379,5 +379,7 @@ describe('an absurd book', () => {
     const status = milestoneStatus({ dueDate: '2026-12-01', measure: 'all', done: false }, book, TODAY);
     expect(status.sentence).not.toMatch(/Invalid|NaN/);
     expect(fmtDY(k.finish, TODAY)).not.toMatch(/Invalid/);
+    // The cap is a hundred years of days: raising it would fail here.
+    expect(k.finish.getTime()).toBe(addDays(TODAY, 36_500).getTime());
   });
 });

@@ -102,8 +102,8 @@ export function ProgressChart({
     if (planDays > 0) lines.push({ x1: x(start), y1: y(0), x2: x(due), y2: y(finishedHours) });
   }
   lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.finish), y2: y(finishedHours) });
-  // A date in another year says so, so a due date years away is not read as this year's.
-  const dueText = due ? `due ${fmtDY(due, today)}` : '';
+  // The labels on the drawing are short ("due Oct 14"): the year is on the text surfaces (the summary below, the pill, the Due tile), where a label's width does not matter.
+  const dueText = due ? `due ${fmtD(due)}` : '';
   const dueLabel: Placement | null = due
     ? keepInside({ x: x(due) + (x(due) < 96 ? 4 : -4), y: PAD.top + 10, anchor: x(due) < 96 ? 'start' : 'end' }, dueText, bounds)
     : null;
@@ -126,20 +126,8 @@ export function ProgressChart({
   const doneAt = { x: x(k.finish), y: y(finishedHours) };
   const doneSides: Side[] =
     doneAt.x < 130 ? ['right-above', 'left-above', 'right-below', 'left-below'] : ['left-above', 'right-above', 'left-below', 'right-below'];
-  // A date in another year makes the label long: in a narrow card the due label may leave no room for it, so it gives up its "(est.)" and then its date, the estimate still being in the summary and the worked-out list.
-  const doneTexts = k.finished ? ['done'] : [`done ${fmtDY(k.finish, today)} (est.)`, `done ${fmtDY(k.finish, today)}`, 'done'];
-  const dueRect = dueLabel ? labelRect(dueLabel, dueText) : null;
-  const clashes = (p: Placement, text: string): boolean => {
-    const r = labelRect(p, text);
-    return dueRect !== null && r.x1 < dueRect.x2 && r.x2 > dueRect.x1 && r.y1 < dueRect.y2 && r.y2 > dueRect.y1;
-  };
-  let doneText = doneTexts[0];
-  let doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
-  for (const text of doneTexts.slice(1)) {
-    if (!clashes(doneLabel, doneText)) break;
-    doneText = text;
-    doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
-  }
+  const doneText = k.finished ? 'done' : `done ${fmtD(k.finish)} (est.)`;
+  const doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
   // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
   const rowStep = Math.max(1, Math.ceil(yMax / 4));
   const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);

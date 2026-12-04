@@ -2,7 +2,7 @@
 // The milestone table's status cells read the same work as the verdict: the open pickups count in a Whole book row and in Final delivery.
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MilestoneTable } from './MilestoneTable';
+import { MilestoneTable, STATUS_COLUMN_REM } from './MilestoneTable';
 import { parseIso } from './dates';
 import { WPH } from './estimates';
 import type { ScheduleChapter } from './progress';
@@ -36,5 +36,11 @@ describe('MilestoneTable statuses', () => {
   it('does not read Done in a Whole book row or in Final delivery while a pickup is open', () => {
     const { container } = draw(4);
     expect(kinds(container)).not.toContain('done');
+  });
+
+  it('gives the Status column room for the longest cell text whole', () => {
+    // 12 px mono is 7.2 px a character; the cell adds 4 px of padding each side.
+    const longest = 'est. 99 d after due';
+    expect(longest.length * 7.2 + 8).toBeLessThanOrEqual(STATUS_COLUMN_REM * 16);
   });
 });

@@ -7,6 +7,7 @@ import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { NextUp } from './NextUp';
 import { NoManuscript } from './NoManuscript';
+import { calcOf } from '../../schedule/calcOf.testkit';
 import { PageHeader } from './PageHeader';
 import { PipelineTable } from './PipelineTable';
 import { buildPipelineRows } from './pipelineRows';
@@ -289,6 +290,16 @@ describe('PageHeader', () => {
     return handlers;
   };
 
+  it.each([
+    [3, /\(3 days left\)/],
+    [0, /\(today\)/],
+    [-6, /\(6 days overdue\)/],
+  ])('counts %s days to the due date as the Schedule does', (daysLeft, said) => {
+    header({ k: calcOf({ daysLeft }) });
+    expect(document.body.textContent).toMatch(said);
+    expect(document.body.textContent).not.toMatch(/ past\)|\(0 days/);
+  });
+
   it('names the year of a delivery due date that is not in the year of the day', () => {
     header({ due: new Date(STORY_TODAY.getFullYear() + 5, 9, 16) });
     expect(screen.getByText(`Oct 16, ${STORY_TODAY.getFullYear() + 5}`)).toBeTruthy();
@@ -299,7 +310,7 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
     expect(screen.getByText(/5 chapters · 46,500 words · delivery due/)).toBeTruthy();
     expect(screen.getByText('Oct 31')).toBeTruthy();
-    expect(screen.getByText(/30 days/)).toBeTruthy();
+    expect(screen.getByText(/30 days left/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /(On track|Tight|Behind)/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Export status report' }));
     await userEvent.click(screen.getByRole('button', { name: 'Start session' }));

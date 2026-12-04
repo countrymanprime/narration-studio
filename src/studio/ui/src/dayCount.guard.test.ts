@@ -17,13 +17,20 @@ function* sources(dir: string): Generator<string> {
 const files = [...sources(SRC)]
   .map((path) => relative(SRC, path).split(sep).join('/'))
   .filter((file) => file !== 'components/schedule/dates.ts' && !/^(api|fixtures)\//.test(file));
-// A placeholder then " d" (a template or JSX), or " d" held alone in a string (a constant, a concatenation).
-const HAND_WRITTEN = [/\}\s+d(?![\w/])/, /['"`]\s+d['"`]/];
+// A placeholder then " d" (a template or JSX), " d" held alone in a string, or the days to a due date spelled out (`plural(n, 'day')`, or a string that is only " past").
+const HAND_WRITTEN = [/\}\s+d(?![\w/])/, /['"`]\s+d['"`]/, /plural\([^)]*['"]day['"]\s*\)[^\n]{0,40}\b(?:past|left|overdue)\b/, /['"`]\s*past['"`]/];
 const hits = (text: string): boolean => HAND_WRITTEN.some((pattern) => pattern.test(text));
 
 describe('a count of days goes through daysShort', () => {
   it('sees each way of writing one by hand', () => {
-    for (const sample of ['`Late by ${late} d`', '<b>{late} d late</b>', "String(n) + ' d'", 'const UNIT = " d";']) {
+    for (const sample of [
+      "plural(Math.abs(k.daysLeft), 'day') + ' past'",
+      "`${n}${late ? ' past' : ''}`",
+      '`Late by ${late} d`',
+      '<b>{late} d late</b>',
+      "String(n) + ' d'",
+      'const UNIT = " d";',
+    ]) {
       expect(hits(sample), sample).toBe(true);
     }
     expect(hits('daysShort(late)')).toBe(false);

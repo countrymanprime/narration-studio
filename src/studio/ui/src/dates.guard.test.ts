@@ -8,8 +8,8 @@ import { calc, milestoneStatus, scheduleChapters } from './components/schedule/p
 
 // Class guard: every due or estimate date on Production and the Schedule is printed through `fmtDY` (`schedule/dates.ts`), which adds the year when it is not the year
 // of the day the page reads from, so a due date of Jan 11 read on Dec 28 says "Jan 11, 2027" everywhere and never "Jan 11" in one place and the year in another.
-// `fmtD` as a name (a call, a reference like `.map(fmtD)`, an import alias) is not allowed in these two folders except in the chart's axis ticks, one use in one file
-// (a short label on a scale, not a due or estimate date). The chart's own dates (its labels and its spoken summary) go through `fmtDY` like every other.
+// `fmtD` as a name (a call, a reference like `.map(fmtD)`, an import alias) is not allowed in these two folders except in the chart's drawing (its due and done labels and its axis ticks: short labels on a scale
+// that carry no year; the year is on the text surfaces and in the chart's spoken summary). The chart's spoken summary goes through `fmtDY` like every other date.
 const SRC = __dirname;
 function* sources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -34,12 +34,12 @@ describe('Production and the Schedule print every due and estimate date through 
     expect(uses('fmtDY(d, today)')).toBe(0);
   });
 
-  it('names fmtD nowhere but the chart’s axis tick: the import and its one use', () => {
+  it('names fmtD nowhere but the chart’s drawing: the import, the due and done labels and the axis tick', () => {
     expect(files.length).toBeGreaterThan(40);
     const offenders = files.filter((file) => file !== AXIS_TICK_FILE && uses(readFileSync(join(SRC, file), 'utf8')) > 0);
     expect(offenders, 'print dates with fmtDY(date, today)').toEqual([]);
-    // In the chart: the import and the axis tick, nothing else.
-    expect(uses(readFileSync(join(SRC, AXIS_TICK_FILE), 'utf8'))).toBe(2);
+    // In the chart: the import, the due label, the done label and the axis tick, nothing else (a label on the drawing is short, with no year).
+    expect(uses(readFileSync(join(SRC, AXIS_TICK_FILE), 'utf8'))).toBe(4);
   });
 
   it('formats no date by hand: toLocaleDateString only in the chart’s month-and-year tick', () => {

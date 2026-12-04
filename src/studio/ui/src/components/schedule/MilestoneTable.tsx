@@ -8,7 +8,7 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { fmtIso, isIsoDate } from './dates';
-import { measureText } from './measures';
+import { measOf, measureText } from './measures';
 import { milestoneStatus, type MilestoneStatus, type ScheduleChapter } from './progress';
 
 const STATUS_ID: Record<MilestoneStatus['kind'], StatusId> = { done: 'done', ok: 'on_track', risk: 'at_risk', late: 'late', none: 'no_estimate' };
@@ -59,7 +59,7 @@ export function MilestoneTable({ milestones, chapters, today, wph, openPickups, 
        In a narrower card (a phone) each row stacks instead (#1941): the name and status on one line, the due date and the buttons under them, so nothing
        is reachable only by a sideways scroll that gives no cue. The box is the container the narrow rows ask about. */
     <div className={`scroll-x-edges @container overflow-x-auto ${MEASURES_WIDTH}`} tabIndex={0} role="group" aria-label="Milestones scroll area">
-      <Table label="Milestones" flush columns={COLUMNS} className={`min-w-[36.5rem] lg:min-w-[46.5rem] ${NARROW_TABLE}`}>
+      <Table label="Milestones" flush columns={COLUMNS} className={`min-w-[39rem] lg:min-w-[49rem] ${NARROW_TABLE}`}>
         <TableHead>
           <TableRow>
             <TableHeader>Milestone</TableHeader>
@@ -76,7 +76,13 @@ export function MilestoneTable({ milestones, chapters, today, wph, openPickups, 
                 <NameBlock name={m.name} measure={measureText(m.measure)} data={{ 'data-name': String(index) }} />
               </TableCell>
               <TableCell className={NARROW_HIDDEN}>
-                <span data-measure={index}>{measureText(m.measure)}</span>
+                {measOf(m.measure) === 'chN' ? (
+                  <TooltipTarget text={FIRST_N_NOTE}>
+                    <span data-measure={index}>{measureText(m.measure)}</span>
+                  </TooltipTarget>
+                ) : (
+                  <span data-measure={index}>{measureText(m.measure)}</span>
+                )}
               </TableCell>
               <TableCell numeric align="left">
                 {fmtIso(m.dueDate, today)}
@@ -154,7 +160,12 @@ const NARROW_TABLE = [
 // Fixed columns (alignment audit XSH-3): only Milestone takes what is left, so Due and Status stand at the same x in every state
 // whatever the milestones are called. Due is the mock's 152 px; Actions holds four 36 px buttons 8 px apart.
 // Below 1024 px Measures folds to nothing and its words move under the name (R4SM-13), so Due and Status stay on screen.
-const COLUMNS = ['auto', 'var(--ms-measures)', '9.5rem', '8rem', '12rem'] as const;
+/** The Status column's width in rem: the longest cell text ("est. 99 d after due", in 12 px mono with its padding) fits whole, so the cell never clips it. */
+/** What a "First N chapters" milestone counts, as its measure's tooltip. */
+const FIRST_N_NOTE = 'Counts the opening credits first, then the first N numbered chapters with words';
+
+export const STATUS_COLUMN_REM = 10.5;
+const COLUMNS = ['auto', 'var(--ms-measures)', '9.5rem', `${STATUS_COLUMN_REM}rem`, '12rem'] as const;
 const MEASURES_WIDTH = '[--ms-measures:0px] lg:[--ms-measures:9rem]';
 // A folded column keeps its cells for a screen reader (the copy under the name is hidden from it) but draws nothing.
 const NARROW_HIDDEN = 'max-lg:overflow-hidden max-lg:p-0 max-lg:whitespace-nowrap max-lg:text-transparent';
