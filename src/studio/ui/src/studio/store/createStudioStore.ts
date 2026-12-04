@@ -81,8 +81,13 @@ export type StudioStore<R extends SlotRegistry> = {
   /**
    * Reads one slot now: one host read per slot at a time (#4202), so a load that arrives while a read of the slot is out (a mount, an event, an `ensure`, another
    * load) waits for it and takes its answer; if something was announced since that read began (an event, a topic) the load reads once more and the loads after it
-   * join that read, and a read out as long as the stuck age (5 s) without an answer is no longer waited for. `afterWrite` is for a load that follows a write the caller made and nothing announced (the bookmark commands, a chapter's kind): it never takes a read that began before the call, it starts a new one, and the loads after it join that. Rejects when the loader fails or the payload has the wrong shape; the failure is also recorded. A read that a reset dropped
-   * is read again, whatever the number of resets (each drops the read in flight and the caller reads once more), so the caller's answer is the project it is on, never a dropped one; only an answer from another project counts against the reader, and three of them in all end it with the slot empty. `project` is the folder the reader is on.
+   * join that read, and a read out as long as the stuck age (5 s) without an answer is no longer waited for. `afterWrite` is for a load that follows
+   * a write the caller made and nothing announced (the bookmark commands, a chapter's kind): it never takes a read that began before the call, it
+   * starts a new one, and the loads after it join that. Rejects when the loader fails or the payload has the wrong shape; the failure is also
+   * recorded. A read that a reset dropped
+   * is read again, whatever the number of resets (each drops the read in flight and the caller reads once more), so the caller's answer is the
+   * project it is on, never a dropped one; only an answer from another project counts against the reader, and three of them in all end it with the
+   * slot empty. `project` is the folder the reader is on.
    */
   load(slot: keyof R & string, options?: LoadOptions): Promise<void>;
   /**
@@ -90,7 +95,8 @@ export type StudioStore<R extends SlotRegistry> = {
    * already in flight, and otherwise reads it. A page that needs the list calls this on mount instead of `load`, so mounting does not read what is held.
    * Rejects when the read it started or joined fails. With `settled`, a value that is held while a read of it is in flight (an event made it stale) is not
    * served: the call waits for that read and rejects when it fails (a page that works on what it read shows the failure with its Retry, as it did before the
-   * store, and the store keeps the held list for the pages that only show it). A read that a reset dropped is read again; a reader whose reads answer another project three times in all (resets in between do not undo the count)
+   * store, and the store keeps the held list for the pages that only show it). A read that a reset dropped is read again; a reader whose reads answer
+   * another project three times in all (resets in between do not undo the count)
    * resolves with the slot still empty, so a caller that needs the value checks the state after it resolves.
    */
   ensure(slot: keyof R & string, options?: ReadOptions & { settled?: boolean }): Promise<void>;
@@ -198,7 +204,19 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   const releases = new Set<() => void>();
   const requests = new Map<string, number>();
   const listeners = new Set<() => void>();
-  const emit = () => listeners.forEach((l) => l());
+  // A listener that throws must not stop the others, or the read that wrote the slot: it is reported like any failure the store hears (and a reporter that throws too is ignored).
+  const emit = () =>
+    listeners.forEach((listener) => {
+      try {
+        listener();
+      } catch (e) {
+        try {
+          onError('store listener', toError(e));
+        } catch {
+          // a reporter that throws has nobody left to tell
+        }
+      }
+    });
 
   const setSlot = (name: string, value: unknown) => {
     const errors = { ...state.errors } as Record<string, Error>;
@@ -230,7 +248,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     /** The read that replaced this one for the callers that stopped waiting for it, so they share it. */ next?: Flight;
   };
   /**
-   * A read of a slot that has not settled yet (a reset forgets those of an earlier epoch): when it began, its request number, and whether the host answered it (a good answer, even one a
+   * A read of a slot that has not settled yet (a reset forgets those of an earlier epoch): when it began, its request number, and whether the host
+   * answered it (a good answer, even one a
    * reset dropped, teaches `graceOf`). A failure while a younger read of the same epoch is out is held back (`reevaluate`).
    */
   type Pending = { at: number; request: number; ok: boolean };
@@ -253,7 +272,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   /** The last time a read of each slot took to answer. */
   const tookMs = new Map<string, number>();
   /**
-   * How long after the news a gap read is still waited for: twice what a read of the slot took last (the last one that answered, not an average; a slow host's read is not read twice), at least
+   * How long after the news a gap read is still waited for: twice what a read of the slot took last (the last one that answered, not an average; a
+   * slow host's read is not read twice), at least
    * `NEWS_GRACE_MS`. No ceiling: a gap read is let go at the stuck age at the latest (its own timer fires first), so a longer grace is never reached.
    */
   const graceOf = (name: string) => (graceReads === 0 ? 0 : Math.max(NEWS_GRACE_MS, graceReads * (tookMs.get(name) ?? 0)));
@@ -273,7 +293,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       // What a gap read is given after the news (`graceOf`) is what a read of this slot takes when the host answers, even when the answer comes after a reset
       // dropped it (a host whose reads are slower than the attaches would never teach it otherwise); a failure or a discarded read teaches nothing.
       if (mark.ok && outcome !== DISCARDED) tookMs.set(name, Date.now() - startedAt);
-      reevaluate(name);
+      guardedReevaluate(name);
       if (flights.get(name)?.promise !== flight) return;
       flights.delete(name);
       if (again.delete(name)) refresh(name);
@@ -281,6 +301,15 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     // A throwing `onError` or listener rejects the read: the entry is cleaned all the same and the rejection is handled here (the callers still hear it).
     void flight.then(settled, () => settled(undefined));
     return flight;
+  }
+
+  /** `reevaluate` for the callers that must go on whatever the reporter does: a throwing `onError` leaves the failure recorded and the read released. */
+  function guardedReevaluate(name: string) {
+    try {
+      reevaluate(name);
+    } catch {
+      // the reporter threw after the failure was recorded: nothing more to do, and the read must still be released by the caller
+    }
   }
 
   /**
@@ -305,7 +334,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       const wait = Math.min(...holders.map((other) => other.at + STUCK_READ_MS - now));
       holdTimers.set(
         name,
-        setTimeout(() => reevaluate(name), Math.max(0, wait) + 1),
+        setTimeout(() => guardedReevaluate(name), Math.max(0, wait) + 1),
       );
       return;
     }
@@ -329,11 +358,13 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   }
 
   async function runRead(name: keyof R & string, seq: number, mark: Pending): Promise<Outcome> {
+    // The flags `readOnce` set for this read are consumed first: an unknown slot name must not leave them for the next read.
+    const replacement = replacements.delete(name);
+    const afterWrite = afterWrites.delete(name);
     const config = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (!config) return new Error(`studio: no slot named ${name}`);
     const { load, read } = config;
     const myEpoch = epoch;
-    const replacement = replacements.delete(name);
     const goodAtStart = goodSeq.get(name) ?? 0;
     // A value read while the host's answer to an attach is not heard belongs to no known project: named readers read again for theirs.
     const owner = confirmed ? onProject : undefined;
@@ -344,7 +375,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     requests.set(name, request);
     mark.request = request;
     // A read after a write supersedes every read that began before it: what they answer, or fail with, is never written, whatever becomes of this one.
-    if (afterWrites.delete(name)) floors.set(name, request - 1);
+    if (afterWrite) floors.set(name, request - 1);
     // A reset, a newer load of the same slot or a write after this read began makes this answer stale: it writes nothing, not even its failure.
     const current = () => myEpoch === epoch && request > (applied.get(name) ?? 0) && request > (floors.get(name) ?? 0);
     let value: unknown;
@@ -368,7 +399,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       if (replacement && (goodSeq.get(name) ?? 0) !== goodAtStart) return undefined;
       // Not the slot's last word while another read of it is out to answer (`reevaluate` records it when that read settles or ages out, at the latest at the give-up time).
       held.set(name, { error, request, epoch: myEpoch, goodAt: goodSeq.get(name) ?? 0, unconfirmedRead });
-      reevaluate(name);
+      guardedReevaluate(name);
       return error;
     }
     if (current()) {
@@ -479,11 +510,13 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
    * and takes its answer, failure included. The lock ends with the read. Every caller, the one that started the read too, stops waiting for it once it is as
    * old as the stuck age without an answer, and the callers that stopped share one read that replaces it (the older read stays in the race, so a slow read
    * that answers first still serves them): a host that never answers does not wedge the next read, and a read another caller's replacement filled is
-   * everyone's answer. A gap read (one that began before the host's answer to an attach was heard) is let go sooner: `graceOf` (twice what a read of the slot took last, at least a second) after the news is
+   * everyone's answer. A gap read (one that began before the host's answer to an attach was heard) is let go sooner: `graceOf` (twice what a read of
+   * the slot took last, at least a second) after the news is
    * heard, so its readers are not held for the stuck age by a read that will never answer. A `fresh` caller (a `load`: it wants what the host holds now) does
    * not take a read that began before a change was announced (`again`): it reads once more, and callers after it join that one. An `afterWrite` caller
    * (a write the caller made and nothing announced) never takes a read that began before the call at all. A read that was `DISCARDED` is read again. A reset
-   * ends the call (the caller reads again for the project it is on), and so does the give-up time.
+   * ends the call (the caller reads again for the project it is on), and so does the give-up time. A read that a newer read superseded (a reset, or a read after a
+   * write) resolves its callers with success and the slot holds what the newer read writes: that is intended, the callers read the state after the call.
    */
   async function readOnce(name: keyof R & string, fresh: boolean, afterWrite = false): Promise<Error | undefined> {
     const mine = epoch;
