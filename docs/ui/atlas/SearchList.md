@@ -6,8 +6,10 @@ Storybook title: `Primitives/SearchList`. Source: `src/components/primitives/Sea
 
 - Search
 - No Match
+- One Pick Per Enter
+- Long List
 
 ## Used by
 
-- `src/components/booth/reading/SpeakerChip.tsx`
+- `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`

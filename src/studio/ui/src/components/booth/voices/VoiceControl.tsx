@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { hasVisibleText } from '../../../visibleText';
 import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
@@ -9,18 +10,21 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
+import { searchOrder, searchRank } from '../../../nameSearch.selectors';
 import { nameList } from '../../../plural';
 import { destinationFor } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, hasVoiceFolder, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, EVERYONE_ELSE, hasVoiceFolder, IN_CHAPTER, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
-/** A "No track" row's option id: a character, never a track GUID. */
+/** A character row's option id, never a track GUID. */
 const CHARACTER = 'character:';
 /** The empty search's "add a track" row: no number to type, so the narrator need not know which lanes exist. */
 const ADD_LANE = 'add-lane';
 /** The prompt row that creates the tracks the chapter's characters lack. */
 const CREATE_TRACKS = 'create-tracks';
 
+/** The leading cell of every row, a track's key or a character's mark, so the names start in one column. */
+const LEADING = 'inline-flex min-w-6 flex-none justify-center';
 const keyLabel = (voice: Voice) => chordText(voiceChord(voice));
 /** The number-pad key as the number alone ("2"); a screen reader still hears which key it is ("Num 2"). */
 function KeyNumber({ voice }: { voice: Voice }) {
@@ -65,7 +69,7 @@ function Who({ voice }: { voice: Voice }) {
 function matches(voice: Voice, needle: string): boolean {
   if (!needle) return true;
   if (voice.key && (needle === voice.key || needle === `num ${voice.key}`)) return true;
-  return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => character.name.toLocaleLowerCase().includes(needle));
+  return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => searchRank(needle, character.name) !== null);
 }
 
 /** The face of the voice button: an icon or a voice, then the caret that says it opens a list. */
@@ -160,7 +164,6 @@ export function VoiceControl({
   onChoose,
   open,
   onOpenChange,
-  noTrack = [],
   cast,
   onAddLane,
   onPickCharacter,
@@ -180,13 +183,11 @@ export function VoiceControl({
   onChoose: (voice: Voice) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The chapter's speakers no voice records: the list's "No track" rows (the mock's #list). */
-  noTrack?: readonly WhoCharacter[];
-  /** Everyone a search reaches: this chapter's characters first, then the rest of the story (#3970). */
+  /** Every character, one list: those known to be in this chapter first, then the rest of the story (#3970). Each row names the track that records it, or asks who does. */
   cast?: Pick<Cast, 'inChapter' | 'elsewhere'>;
   /** The "add a track" row of a search that matches nothing: asks who the next new track is for. */
   onAddLane?: (name: string) => void;
-  /** A "No track" row picked: while stopped the page asks who records it; during a take the Narrator voice records it (`standIn`). */
+  /** A character with no track picked: while stopped the page asks who records it; during a take the Narrator voice records it (`standIn`). */
   onPickCharacter?: (character: WhoCharacter) => void;
   /** The character with no track the Narrator voice records (decision 5): the control shows "King → Narrator" as a warning. */
   standIn?: WhoCharacter;
@@ -207,23 +208,25 @@ export function VoiceControl({
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
   const picked = useRef(false);
   const needle = query.trim().toLocaleLowerCase();
-  // A search reaches every character (the chapter's first, then the story's), so a wrong attribution never blocks a pick; with nothing typed
-  // the list shows only the chapter's speakers with no track.
-  const missing = useMemo(() => {
-    const named = (list: readonly WhoCharacter[]) => list.filter((character) => !needle || character.name.toLocaleLowerCase().includes(needle));
-    if (!needle || !cast) {
-      // Nothing typed: the speakers with no track, then the chapter's characters only named (no line to speak) with none, so "Mara said" is offered too.
-      const named0 = cast ? cast.inChapter.filter((character) => character.key === undefined && !noTrack.some((each) => each.id === character.id)) : [];
-      return named([...noTrack, ...named0]).map((character) => ({ character, group: 'No track' }));
-    }
+  // Every character is a row, the chapter's first and the rest of the story after, so a wrong attribution or a gap in "In this chapter" never blocks a pick;
+  // typing narrows the same list by name.
+  const characters = useMemo(() => {
+    // A character with no name is no row: there is nothing to read or to ask "Who records …?" about.
+    const named = (list: readonly WhoCharacter[]) =>
+      searchOrder(
+        list.filter((character) => hasVisibleText(character.name)),
+        needle,
+        (character) => character.name,
+        (character) => character.aliases ?? [],
+      );
     return [
-      ...named(cast.inChapter).map((character) => ({ character, group: 'In this chapter' })),
-      ...named(cast.elsewhere).map((character) => ({ character, group: 'Everyone else' })),
+      ...named(cast?.inChapter ?? []).map((character) => ({ character, group: IN_CHAPTER })),
+      ...named(cast?.elsewhere ?? []).map((character) => ({ character, group: EVERYONE_ELSE })),
     ];
-  }, [noTrack, cast, needle]);
-  const grouped = noTrack.length > 0 || (needle !== '' && missing.length > 0);
+  }, [cast, needle]);
+  const grouped = characters.length > 0;
   // Every character of the chapter with no track, whatever is typed: the prompt to create their tracks shows while there is one.
-  const withoutNames = useMemo(() => (cast ? withoutTrack(cast.inChapter) : noTrack).map((character) => character.name), [cast, noTrack]);
+  const withoutNames = useMemo(() => (cast ? withoutTrack(cast.inChapter) : []).map((character) => character.name), [cast]);
   const without = withoutNames.length;
   const options = useMemo<ListboxOption[]>(() => {
     const rows: ListboxOption[] = [
@@ -233,7 +236,7 @@ export function VoiceControl({
           group: grouped ? 'Tracks' : undefined,
           id: voice.guid,
           leading: (
-            <span className="inline-flex min-w-6 flex-none justify-center">
+            <span className={LEADING}>
               <KeyNumber voice={voice} />
             </span>
           ),
@@ -263,11 +266,11 @@ export function VoiceControl({
             },
           ]
         : []),
-      // The chapter's speakers with no track: a pick asks who records them (the mock's "No track" section).
-      ...missing.map(({ character, group }) => ({
+      // The characters: a pick chooses the track that records one, or asks who records it.
+      ...characters.map(({ character, group }) => ({
         id: `${CHARACTER}${character.id}`,
         group,
-        leading: <span className="inline-flex min-w-14 flex-none text-[var(--text-muted)]">{character.key === undefined ? <Icon name="add" /> : null}</span>,
+        leading: <span className={`${LEADING} text-[var(--text-muted)]`}>{character.key === undefined ? <Icon name="add" /> : null}</span>,
         label: (
           <span className="truncate" title={character.name}>
             <bdi>{character.name}</bdi>
@@ -282,14 +285,14 @@ export function VoiceControl({
       rows.push({
         id: ADD_LANE,
         leading: (
-          <span className="inline-flex min-w-6 flex-none justify-center text-[var(--text-muted)]">
+          <span className={`${LEADING} text-[var(--text-muted)]`}>
             <Icon name="add" />
           </span>
         ),
         label: 'Add a track',
       });
     return rows;
-  }, [voices, needle, current, arm.state, missing, grouped, onAddLane, without, withoutNames, onCreateTracks]);
+  }, [voices, needle, current, arm.state, characters, grouped, onAddLane, without, withoutNames, onCreateTracks]);
   if (!current)
     return folders ? (
       <NoVoices linkKind={linkKind} missing={withoutNames} creating={creating} onCreateTracks={onCreateTracks} open={open} onOpenChange={onOpenChange} />
@@ -324,7 +327,7 @@ export function VoiceControl({
       return;
     }
     if (guid.startsWith(CHARACTER)) {
-      const character = [...noTrack, ...(cast?.inChapter ?? []), ...(cast?.elsewhere ?? [])].find((each) => `${CHARACTER}${each.id}` === guid);
+      const character = [...(cast?.inChapter ?? []), ...(cast?.elsewhere ?? [])].find((each) => `${CHARACTER}${each.id}` === guid);
       picked.current = true;
       changeOpen(false);
       // A character a track already records is chosen by that track; the others are asked who records them.
@@ -388,7 +391,7 @@ export function VoiceControl({
         </Button>
       }
     >
-      <div className="max-h-[min(50vh,24rem)] min-w-[18rem] overflow-auto">
+      <div className="min-w-[min(18rem,100%)]">
         <SearchList
           id="booth-voices"
           label="Voices of this chapter"

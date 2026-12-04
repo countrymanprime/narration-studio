@@ -3,10 +3,11 @@
 // Bible entries (`guideEntities`, which hold every name's pronunciation, #2595) and dialogue cues (`guideDialogueCues`). Each takes plain lists and returns a new value; none
 // mutates its input or reads anything else, so the hooks bind them and a story or test calls them with no host.
 
+import { searchRank } from '../../../../nameSearch.selectors';
 import type { GuideDialogueCue, GuideEntity, GuidePronunciation, GuideType } from '../../../../api/contracts/storyBible';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';
-import { cueSpeakerState, cueSuggestionReason, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
+import { cueSpeakerEntries, cueSpeakerState, cueSuggestionReason, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
 import { plural } from '../../../../plural';
 
 /** A flagged word's key as the host stores it: the text trimmed and lower-cased. */
@@ -130,9 +131,14 @@ const namesOf = (entry: GuideEntity): string[] => [entry.canonical_name, ...entr
 
 /** Entries whose name or another name contains the search, ignoring case, of one category or of all (`'All'`). */
 export function findEntries(entries: readonly GuideEntity[], query: string, category: string): GuideEntity[] {
-  const q = query.trim().toLowerCase();
   return entries.filter(
-    (entry) => (category === 'All' || entry.category === category) && (!q || namesOf(entry).some((name) => name.toLowerCase().includes(q))),
+    (entry) =>
+      (category === 'All' || entry.category === category) &&
+      searchRank(
+        query,
+        entry.canonical_name,
+        entry.aliases.map((alias) => alias.text),
+      ) !== null,
   );
 }
 
@@ -167,11 +173,9 @@ export function entriesInChapter(entries: readonly GuideEntity[], paragraphs: re
 
 /* ---------- Speakers ---------- */
 
-/** Entries that can be picked as a speaker: those whose Story Bible type can speak, so the type's Can speak flag decides. An
- * entry whose type the list lacks is silent, as `canSpeak` in `storyBibleTypes.ts` reads it. */
+/** Entries that can be picked as a speaker: every character (`cueSpeakerEntries`, the one rule a line's chip, the Booth and Editing draw by). */
 export function speakerCandidates(entries: readonly GuideEntity[], types: readonly GuideType[]): GuideEntity[] {
-  const speaking = new Set(types.filter((type) => type.speaks).map((type) => type.name));
-  return entries.filter((entry) => speaking.has(entry.category));
+  return cueSpeakerEntries(entries, types);
 }
 
 /** A quoted phrase of a paragraph, from the Story Bible's dialogue cues; `state` is the chip's (`cueSpeakerState`), and `reason`

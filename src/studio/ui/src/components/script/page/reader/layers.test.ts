@@ -150,8 +150,8 @@ describe('who a phrase chip can name', () => {
     expect(chip('e1', 'correction')).toMatchObject({ state: 'confirmed', label: 'Mina' });
   });
 
-  it('a Needs Review name is nobody: speakers come from the Story Bible characters', () => {
-    expect(chip('e3', 'tag')).toMatchObject({ state: 'unknown', label: '?' });
+  it('a Needs Review name is a character like any other: its chip names it', () => {
+    expect(chip('e3', 'tag')).toMatchObject({ state: 'suggested', label: 'Wren' });
   });
 
   it('a speaker found near the line is a suggestion', () => {

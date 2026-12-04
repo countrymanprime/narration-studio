@@ -21,7 +21,6 @@ Storybook title: `Primitives/Swatch`. Source: `src/components/primitives/Swatch.
 - `src/components/script/page/tools/select/KindMenu.tsx`
 - `src/components/script/page/tools/select/MarkMenu.tsx`
 - `src/components/script/page/tools/select/MarksDialog.tsx`
-- `src/components/script/page/tools/speaker/SpeakerPicker.tsx`
 - `src/components/settings/page/MarksPanel.tsx`
 - `src/components/settings/page/StoryBibleTypesPanel.tsx`
 - `src/components/storybible/EntryTable.tsx`
