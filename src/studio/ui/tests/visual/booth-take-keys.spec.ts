@@ -390,6 +390,99 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     expect(await dawRecording(page)).toBe(true);
   });
 
+  test('a question opened by a click on a jump menu row opens on Stop with the focus ring, and the take key stops the take', async ({ page }) => {
+    await openBooth(page);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await page.keyboard.press('Control+KeyK');
+    await page.getByRole('combobox', { name: 'Jump menu' }).fill('Script');
+    await page
+      .getByRole('option', { name: /Script/ })
+      .first()
+      .click();
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    const stopButton = question.getByRole('button', { name: /^Stop and/ });
+    await expect(stopButton).toBeFocused();
+    // Script focus after a pointer press is not :focus-visible, so the ring comes from the button's own rule.
+    await expect(stopButton).toHaveCSS('outline-style', 'solid');
+    await expect(stopButton).toHaveCSS('outline-width', '2px');
+    await pastStartGuard(page);
+    await enterHoldOver(question);
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    await expect.poll(() => dawRecording(page)).toBe(false);
+  });
+
+  test('each button of "Stop recording?" names its key in its hint, and a plain Enter on Keep recording still stops the take', async ({ page }) => {
+    await openBooth(page);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Escape');
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    await expect(question.getByRole('button', { name: 'Keep recording' })).toHaveAttribute('title', 'Escape');
+    await expect(question.getByRole('button', { name: /^Stop and/ })).toHaveAttribute('title', 'Enter, Space or your pedal');
+    // The take key stops the take wherever focus sits in the question, Keep recording included: the hints say so, since the label alone does not.
+    await question.getByRole('button', { name: 'Keep recording' }).focus();
+    await pastStartGuard(page);
+    await enterHoldOver(question);
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    await expect.poll(() => dawRecording(page)).toBe(false);
+  });
+
+  // A bouncing pedal or a double press on the question stops the take once: the second press, inside 400 ms, is consumed and starts no new take.
+  test('a double press of the take key on "Stop recording?" stops the take once and starts no new one', async ({ page }) => {
+    await openBooth(page, '?mockVoiceFolders=1&mockCallLog=1');
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Escape');
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    await pastStartGuard(page);
+    // Two presses a few milliseconds apart, as a bouncing pedal (sent in one task: a driver's own round trips between two presses are not the bounce): the answer holds off the next take key.
+    await page.evaluate(() => {
+      const press = () => {
+        const target = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup'])
+          target.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      };
+      press();
+      press();
+    });
+    await expect(question).toHaveCount(0);
+    await page.waitForTimeout(700);
+    const seen = await page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name).filter((n) => n.startsWith('readAloudRecord')));
+    expect(seen, 'the second press starts nothing').toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
+    expect(await dawRecording(page)).toBe(false);
+    await expect(stop(page)).toHaveCount(0);
+  });
+
+  test('after a refused stop the question opens on Keep recording, has no take key marker, and Enter keeps the take running', async ({ page }) => {
+    await openBooth(page);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect(stop(page)).toBeVisible();
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.refuseNextRecord('Disk full.', 'stop'));
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Escape');
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    await enterHoldOver(question);
+    await question.getByRole('button', { name: /^Stop and leave/ }).click();
+    const refused = page.getByRole('alertdialog', { name: 'Could not stop the take' });
+    await expect(refused).toBeVisible();
+    await expect(refused).not.toHaveAttribute('data-take-key', /.*/);
+    await expect(refused.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+    await enterHoldOver(refused);
+    await page.keyboard.press('Enter');
+    await expect(refused).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Booth' })).toBeVisible();
+    expect(await dawRecording(page)).toBe(true);
+  });
+
   test('with the shortcut sheet open the take key closes it and starts the take; during a take it stops it', async ({ page }) => {
     await openBooth(page);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

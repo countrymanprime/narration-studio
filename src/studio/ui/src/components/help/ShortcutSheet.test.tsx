@@ -59,6 +59,11 @@ describe('ShortcutSheet', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
 
+  it('is information the Booth\'s take key closes: it carries data-take-key="close"', () => {
+    renderSheet();
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' }).getAttribute('data-take-key')).toBe('close');
+  });
+
   it('sheet-lists-the-help-surface: lists exactly the rows of commandsFor("help"), and a new help row appears with no other edit', () => {
     renderSheet();
     const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });

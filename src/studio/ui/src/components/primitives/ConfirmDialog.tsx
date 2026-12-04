@@ -68,6 +68,8 @@ export function ConfirmDialog({
   returnFocus,
   children,
 }: ConfirmDialogProps) {
+  // A question the take key answers: its two buttons say which key reaches them (a native hint and `aria-keyshortcuts`, not a `Tooltip`: the focused button's tooltip would open on arrival and take the first Escape).
+  const hinted = takeKey === 'act';
   return (
     <Dialog
       title={title}
@@ -82,7 +84,15 @@ export function ConfirmDialog({
       description={body}
       actions={
         <>
-          <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+          <Button
+            variant="secondary"
+            disabled={pending}
+            onClick={cancel}
+            autoFocus={focusCancel}
+            data-stay-button
+            title={hinted ? 'Escape' : undefined}
+            aria-keyshortcuts={hinted ? 'Escape' : undefined}
+          >
             {cancelLabel}
           </Button>
           <div className="flex gap-2 [@media(max-height:400px)]:gap-1">
@@ -97,7 +107,15 @@ export function ConfirmDialog({
               </Button>
             )}
             {/* A confirm that destroys data is the filled red, heavier than Cancel's outline (alignment audit R4SB-4, R3SB1-14). */}
-            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm} autoFocus={focusConfirm}>
+            <Button
+              variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'}
+              pending={pending}
+              onClick={confirm}
+              autoFocus={focusConfirm}
+              data-take-button={focusConfirm || undefined}
+              title={hinted ? 'Enter, Space or your pedal' : undefined}
+              aria-keyshortcuts={hinted ? 'Enter Space' : undefined}
+            >
               {confirmLabel}
             </Button>
           </div>

@@ -59,14 +59,27 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
   };
 }
 
+/** A take key that answered "Stop recording?" (it stopped the take) is followed by no other take key for this long: a pedal that bounces or a double press would otherwise start a new take at once (#3349's hold, for the key that is now the answer). */
+const ANSWER_BOUNCE_MS = 400;
+let answeredAt = -Infinity;
+
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
 export function useTakeKey(act: () => unknown, closing: () => void | (() => void) = () => {}): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
-  useEffect(() => () => cancelRetry.current(), []);
+  useEffect(
+    () => () => {
+      cancelRetry.current();
+      // The hold-off belongs to the Booth that answered: a Booth opened next starts with none.
+      answeredAt = -Infinity;
+    },
+    [],
+  );
   const run = useCallback(() => {
     // A question keeps the take keys, also for a gesture the router lets through a popup without the claim (Ctrl+Alt+Space is not held back by an open layer) and for a pedal that is not the keyboard.
     if (questionLayerOpen()) return;
+    if (Date.now() - answeredAt < ANSWER_BOUNCE_MS) return;
+    if (document.querySelector('[data-take-key="act"]')) answeredAt = Date.now();
     cancelRetry.current();
     cancelRetry.current = closeTopLayer(closing);
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).

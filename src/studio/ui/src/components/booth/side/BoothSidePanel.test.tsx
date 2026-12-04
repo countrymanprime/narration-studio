@@ -187,6 +187,21 @@ describe('the panel can be hidden', () => {
     expect(panel().hidden).toBe(true);
   });
 
+  it('an Escape with a take-key dialog above the drawer (the shortcut sheet, "Stop recording?") leaves the drawer open: the dialog takes it first', async () => {
+    matchMedia(true);
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: /side panel/i }));
+    const sheet = document.createElement('div');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('data-take-key', 'close');
+    document.body.append(sheet);
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(false);
+    sheet.remove();
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(true);
+  });
+
   it('closes on a click outside, not on a click inside or on the toggle, and returns no focus trap', async () => {
     matchMedia(true);
     render(<Harness />);

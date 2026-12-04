@@ -283,6 +283,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             confirmLabel: destination === 'Booth' ? CHAPTER_OPEN_ANYWAY : 'Leave anyway',
             // A double-click on "Stop and leave" must not land on the "Leave anyway" that replaces it before the sentence can be read.
             armAfterMs: LEAVE_ANYWAY_ARM_MS,
+            // The take key answers only the running take's "Stop recording?" (by stopping the take): this question's confirm leaves with the DAW still recording, so it keeps Keep recording as its default.
+            stopsTake: false,
           };
         }
       };

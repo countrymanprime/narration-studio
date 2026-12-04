@@ -107,6 +107,38 @@ describe('overlay.confirm', () => {
   });
 });
 
+describe('a question the take key answers (stopsTake, #4175)', () => {
+  it('marks only a stopsTake question: data-take-key="act" and focus on its confirm; any other safeDefault question has no marker and opens on its decline button', async () => {
+    mount();
+    const stopping = service.confirm({
+      title: 'Stop recording?',
+      body: 'REAPER is recording.',
+      confirmLabel: 'Stop and leave',
+      cancelLabel: 'Keep recording',
+      safeDefault: true,
+      stopsTake: true,
+    });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    expect(dialog.getAttribute('data-take-key')).toBe('act');
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Stop and leave' })));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }));
+    await expect(stopping).resolves.toBe(false);
+
+    const refusal = service.confirm({
+      title: 'Could not stop the take',
+      body: 'Disk full.',
+      confirmLabel: 'Leave anyway',
+      cancelLabel: 'Keep recording',
+      safeDefault: true,
+    });
+    const refused = await screen.findByRole('alertdialog', { name: 'Could not stop the take' });
+    expect(refused.hasAttribute('data-take-key')).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(within(refused).getByRole('button', { name: 'Keep recording' })));
+    await userEvent.click(within(refused).getByRole('button', { name: 'Keep recording' }));
+    await expect(refusal).resolves.toBe(false);
+  });
+});
+
 describe('a question that arms its confirm after a moment', () => {
   it('ignores the confirm press until armAfterMs has passed (#3325)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

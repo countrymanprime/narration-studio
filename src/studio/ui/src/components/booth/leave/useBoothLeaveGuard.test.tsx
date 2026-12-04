@@ -106,6 +106,20 @@ describe('useBoothLeaveGuard', () => {
       act(() => t.dialog()!.answer(false));
     });
 
+    it("the refused-stop question has no stopsTake and keeps safeDefault: Leave anyway is never the take key's answer", async () => {
+      const t = setup({}, refusal);
+      act(() => void t.hook.result.current.leave('/script', t.go));
+      expect(t.dialog()?.spec).toMatchObject({ title: 'Stop recording?', stopsTake: true });
+      act(() => t.dialog()!.answer(true));
+      await flush();
+      await flush();
+      const spec = t.dialog()?.spec as { title: string; stopsTake?: boolean; safeDefault?: boolean; cancelLabel?: string };
+      expect(spec).toMatchObject({ title: 'Could not stop the take', safeDefault: true, cancelLabel: 'Keep recording' });
+      expect(spec.stopsTake).toBeFalsy();
+      expect(t.go).not.toHaveBeenCalled();
+      act(() => t.dialog()!.answer(false));
+    });
+
     // QA B-D: the end check is a read of the DAW, and a read can hang. It is bounded like every other wait, and a timeout is "not confirmed".
     it('a stop wait whose end check never answers falls to the Could not stop the take question after LEAVE_WAIT_MS', async () => {
       vi.useFakeTimers();

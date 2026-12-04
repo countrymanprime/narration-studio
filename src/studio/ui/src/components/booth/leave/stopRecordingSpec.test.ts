@@ -65,4 +65,37 @@ describe('stopRecordingSpec', () => {
       expect(spec.returnFocus).toBeUndefined();
     }
   });
+
+  // Class guard (#4175): the take key answers a question by stopping the take, so only the question about a take the app runs and can stop may say so. Every other variant keeps
+  // Enter and its safe button (a question whose confirm leaves with the DAW still recording must never be answered by a pedal).
+  it("every branch but the running take's has no stopsTake at all (not false: the host treats any value as the take key's)", () => {
+    expect(stopRecordingSpec('REAPER', false, false, 'Script').stopsTake).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', false, false, 'Booth', true).stopsTake).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', true, true, 'Script').stopsTake).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', true, false, 'Script', true).stopsTake).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', true, false, 'Script').stopsTake).toBe(true);
+  });
+
+  it('only the running take\'s "Stop recording?" has stopsTake, whichever way the exit goes', () => {
+    const variants: Array<[string, ReturnType<typeof stopRecordingSpec>]> = [];
+    for (const destination of [undefined, 'Script', 'Booth']) {
+      for (const startedByApp of [true, false]) {
+        for (const startPending of [false, true]) {
+          for (const endUnconfirmed of [false, true]) {
+            variants.push([
+              `${destination} app=${startedByApp} pending=${startPending} unconfirmed=${endUnconfirmed}`,
+              stopRecordingSpec('REAPER', startedByApp, startPending, destination, endUnconfirmed),
+            ]);
+          }
+        }
+      }
+    }
+    const stopping = variants.filter(([, spec]) => spec.stopsTake);
+    for (const [name, spec] of variants) {
+      if (spec.stopsTake) expect(spec.title, name).toBe('Stop recording?');
+      else expect(spec.safeDefault, name).toBe(true);
+    }
+    expect(stopping.length).toBeGreaterThan(0);
+    expect(stopping.every(([name]) => name.includes('app=true pending=false unconfirmed=false'))).toBe(true);
+  });
 });

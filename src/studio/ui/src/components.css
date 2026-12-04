@@ -53,7 +53,9 @@ label.field-label {
 /* The mock's keyboard focus ring (rebuilt app.css): a 2 px outline in --focus, offset 2 px, on whatever takes focus. */
 :focus-visible,
 /* The way to stay in a ConfirmDialog (Cancel, Keep editing) takes the focus when the question opens; script focus is not always :focus-visible, and a keyboard user must see which button Enter presses (#3446). */
-[data-stay-button]:focus {
+[data-stay-button]:focus,
+/* The same for the stop button of a question the take key answers (the Booth's "Stop recording?"): focus opens on it, so a pointer-opened question still shows it. */
+[data-take-button]:focus {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

@@ -99,7 +99,7 @@ export function keyContextOf(event: Event): KeyContext | undefined {
 
 const SOFT_LAYER = '[role="menu"], [data-popover-popup]';
 // A popup a take key closes before it acts (`takeKeys.ts`): a menu or popover, the slide-over (the engine panel), which is a dialog the narrator opened to look at something, not a question, and a dialog marked
-// `data-take-key` (the shortcut sheet: information, closed and then the take acts; "Stop recording?": closed like a Keep recording, and then the take stops, so no question is left behind).
+// `data-take-key` (the shortcut sheet: information, closed and then the take acts; "Stop recording?": the Escape `closeTopLayer` sends answers it as Keep recording, which closes it, and then the take stops, so no question is left behind).
 const CLOSABLE_LAYER = `${SOFT_LAYER}, [data-slide-over], [data-take-key]`;
 // A question the narrator has to answer: an alert dialog, or a dialog that is neither a popover's popup nor a slide-over, and that no take key answers (`data-take-key`: the sheet is closed by one, "Stop recording?" is answered by
 // stopping the take). It keeps Enter, and Space with it (`takeKeys.ts`).
@@ -107,12 +107,12 @@ const QUESTION_LAYER = '[role="alertdialog"]:not([data-take-key]), [role="dialog
 // Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
 
-/** Whether a menu, a popover or the slide-over (a popup a take key closes before it acts) is on screen and not closing. */
+/** Whether a menu, a popover, the slide-over or a dialog marked `data-take-key` (the shortcut sheet, "Stop recording?": a layer a take key closes before it acts) is on screen and not closing. */
 export function closableLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(CLOSABLE_LAYER)).some((layer) => !layer.closest(GONE));
 }
 
-/** Whether a question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over) is on screen and not closing. */
+/** Whether a question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over) is on screen and not closing; a dialog marked `data-take-key` is not one, since the take key answers or closes it. */
 export function questionLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(QUESTION_LAYER)).some((layer) => !layer.closest(GONE));
 }
