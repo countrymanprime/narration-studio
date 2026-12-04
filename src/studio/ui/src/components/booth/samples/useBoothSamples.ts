@@ -32,6 +32,8 @@ export type BoothSamples = {
   /** What a failed read said, when the last read failed; the last list that was read stays. */
   readProblem: string | undefined;
   inChapter: ReadonlySet<string>;
+  /** The other names of each character, which typing in a speaker list finds. */
+  aliases?: ReadonlyMap<string, readonly string[]>;
   /** A speaker's samples in the host's order (the primary first), including a sample whose clip is missing. */
   samplesOf: (speaker: string) => VoiceSample[];
   /** The sample the quick play uses: the primary when its clip is there, otherwise the first one that can play. */
@@ -233,10 +235,12 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   );
 
   const activeId = waiting ?? player.id;
+  const aliases = useMemo(() => new Map(characters.map((entity) => [entity.canonical_name, entity.aliases.map((alias) => alias.text)])), [characters]);
   return {
     loaded: read.status !== 'loading',
     readProblem: read.status === 'failed' ? read.message : undefined,
     inChapter,
+    aliases,
     samplesOf,
     primaryOf,
     refusal,

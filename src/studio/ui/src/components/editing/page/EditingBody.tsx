@@ -324,6 +324,7 @@ export function EditingBody(props: EditingBodyProps) {
   // Mark the selected words as how a character sounds: the dialog plays a range of its own, so the page's playback stops as it opens.
   const voice = useVoiceSample({
     chapterId,
+    heading: props.checkChapter,
     workspace: read.workspace,
     items: read.items,
     mediaUrl: tracks.mediaUrl,

@@ -66,7 +66,10 @@ beforeEach(() => {
   changed = undefined;
   unsubscribed = 0;
   read = () => Promise.resolve(list(sample('a')));
-  entities = () => Promise.resolve([{ id: 'e-queen', canonical_name: 'The Queen of Hearts', category: 'Character' } as GuideEntity]);
+  entities = () =>
+    Promise.resolve([
+      { id: 'e-queen', canonical_name: 'The Queen of Hearts', category: 'Character', aliases: [], personality_notes: [] } as unknown as GuideEntity,
+    ]);
 });
 afterEach(() => {
   act(() => stopSample());

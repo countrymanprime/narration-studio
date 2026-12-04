@@ -29,6 +29,15 @@ describe('who is in the chapter (not who speaks near the reading)', () => {
     expect(voicesInChapter(none, units(none), entities, guideTypes)).toEqual([]);
   });
 
+  it('lists-an-entry-still-in-needs-review-or-draft-like-any-character', () => {
+    const text: ReadingParagraph[] = [{ id: 'a', text: 'The Hare and the Dormouse had tea.' }];
+    const entry = (id: string, name: string, category: string): GuideEntity => ({ ...queen, id, canonical_name: name, category, aliases: [] });
+    const names = voicesInChapter(text, units(text), [entry('h', 'Hare', 'Needs Review'), entry('d', 'Dormouse', 'Draft')], guideTypes).map(
+      (voice) => voice.name,
+    );
+    expect(names).toEqual(['Hare', 'Dormouse']);
+  });
+
   it('finds-someone-by-an-alias-and-lists-the-labels-the-chapter-speaks-them-under', () => {
     const text: ReadingParagraph[] = [{ id: 'a', text: '“Off with her head,” said Her Majesty.' }];
     const [voice] = voicesInChapter(text, units(text), [queen], guideTypes);
