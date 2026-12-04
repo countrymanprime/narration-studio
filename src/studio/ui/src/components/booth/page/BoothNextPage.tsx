@@ -833,7 +833,17 @@ function BoothSession({
     if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) {
       // The prompt that was pressed is still closing and gives focus back to its button when it is done: the dialog opens after, so focus stays in it.
       window.clearTimeout(linkTimer.current);
-      linkTimer.current = window.setTimeout(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
+      // Escape pressed while it waits is a change of mind: the dialog does not open after it.
+      const cancel = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape') return;
+        window.clearTimeout(linkTimer.current);
+        window.removeEventListener('keydown', cancel, true);
+      };
+      window.addEventListener('keydown', cancel, true);
+      linkTimer.current = window.setTimeout(() => {
+        window.removeEventListener('keydown', cancel, true);
+        setLinkOpen(true);
+      }, LINK_AFTER_POPUP_MS);
       return;
     }
     const people = withoutTrack(cast.inChapter);

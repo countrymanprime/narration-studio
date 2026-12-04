@@ -26,3 +26,14 @@ test('Link or create a folder opens a dialog that has the focus, titled for the 
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test('Escape pressed right after Link or create a folder cancels it: the dialog does not open', async ({ page }) => {
+  await page.goto('/booth?mockVoiceFolders=1&mockChapterLink=missing');
+  await settlePage(page);
+  await page.keyboard.press('NumpadDecimal');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ })).toHaveCount(0);
+});
