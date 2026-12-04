@@ -318,7 +318,7 @@ func (p Project) ChapterMembers(guid string) ([]Track, bool) {
 // answers itself alone; a guid the project does not hold answers false.
 func (p Project) WithDescendants(guid string) ([]Track, bool) {
 	for index, track := range p.Tracks {
-		if track.GUID != guid {
+		if !strings.EqualFold(track.GUID, guid) {
 			continue
 		}
 		out := []Track{track}

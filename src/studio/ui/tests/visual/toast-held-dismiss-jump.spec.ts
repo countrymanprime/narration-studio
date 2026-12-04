@@ -194,7 +194,8 @@ test('Enter held after Retry, a pointer press on the next toast: its repeats sti
   const opener = await raiseWithOpenerFocused(page);
   await raiseToast(page, 'The second message.');
   const region = page.locator('[data-toast-region]');
-  const retry = region.getByRole('button', { name: 'Retry' });
+  // Both show in the stack (#4227): the first toast's Retry.
+  const retry = region.locator('[data-tone]').filter({ hasNotText: 'The second message.' }).getByRole('button', { name: 'Retry' });
   await expect(retry).toBeVisible();
   await retry.focus();
   await page.keyboard.down('Enter');
