@@ -34,7 +34,7 @@ const SCOPE_APPLIES: Record<Scope, string> = {
 // What a group's heading says is not enough for: the Booth's take keys beat a popup and a focused control (the "?" beside its heading).
 const SCOPE_NOTE: Partial<Record<Scope, string>> = {
   booth:
-    'The take keys (Record / Stop and the mode switch) also win over a popup that is open and over a control that has focus, so a footswitch always starts or stops the take.',
+    'The take keys (Record / Stop and the mode switch) win over a popup that is open and over a control that has focus, except in a question or dialog that keeps them (Roll again, Check recordings, the jump menu), in a text box (Space types) and in "Stop recording?" (Enter, Num Enter and Space press a focused button).',
 };
 // What a narrator types for these rows besides their name (the same words the Shortcuts row has in Settings search): the take key is a pedal's and a footswitch's too.
 const SEARCH_TERMS: Partial<Record<CommandId, string[]>> = {

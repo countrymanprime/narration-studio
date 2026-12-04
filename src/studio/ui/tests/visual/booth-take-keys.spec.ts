@@ -511,22 +511,6 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     expect(Math.abs((await top('hint-booth.exit')) - (await top('hint-reading.toggle')))).toBeLessThan(2);
   });
 
-  // Small window (persona): the full strip is not drawn at 960x400, but a one-line strip names the way out and the way to every key.
-  test('at 960x400 the Booth shows a one-line strip with Esc Exit and Shift+/ Shortcuts', async ({ page }) => {
-    await page.setViewportSize({ width: 960, height: 400 });
-    await openBooth(page);
-    const line = page.locator('#bkeys-short');
-    await expect(line).toBeVisible();
-    await expect(line.getByText('Exit')).toBeVisible();
-    await expect(line.getByText('Shortcuts')).toBeVisible();
-    await expect(line.locator('kbd', { hasText: 'Esc' }).first()).toBeVisible();
-    // The full strip is drawn off screen (sr-only): its wrapper is one pixel.
-    expect(await page.locator('#bkeys').evaluate((bar) => bar.parentElement!.getBoundingClientRect().height)).toBeLessThanOrEqual(2);
-    // At a tall size the full strip is the one drawn.
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.locator('#bkeys-short')).not.toBeVisible();
-  });
-
   // The question's text takes focus, but a ring on plain text reads as a field: no ring unless the body scrolls.
   test('the focus ring is not drawn around the text of "Stop recording?" when it does not scroll', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

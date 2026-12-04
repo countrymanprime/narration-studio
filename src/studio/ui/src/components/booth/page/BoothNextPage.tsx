@@ -435,11 +435,8 @@ function BoothSession({
   const { seek, pick } = page;
   const jumpToLine = (line: PickupItem) => {
     onPick(line.id);
-    if (line.chapterId !== chapterId) {
-      // A chosen chapter opens the stop window like the picker (#4262): the second Enter of a double press on this row lands on the page it opens.
-      control.noteStop();
-      choose({ chapter: line.chapterId });
-    } else if (line.paragraphId) pick(line.paragraphId, 0);
+    if (line.chapterId !== chapterId) choose({ chapter: line.chapterId });
+    else if (line.paragraphId) pick(line.paragraphId, 0);
   };
   const pickups = usePickupSession({
     ids: pickupIds,
@@ -489,10 +486,7 @@ function BoothSession({
     paragraphIndex: (id) => session.paragraphs?.find((item) => item.id === id)?.index ?? null,
     seek,
     blocked: page.moveBlocked,
-    goToChapter: (chapterId, at) => {
-      control.noteStop();
-      choose({ chapter: chapterId, from: at });
-    },
+    goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: at }),
   });
   parts.current.menuItems = chapter ? bookmarks.menuItems : undefined;
   // A page break after the paragraph that brings a page to Booth.words_per_page words; the credits chapters have no paragraphs and so none.
@@ -708,7 +702,6 @@ function BoothSession({
     choose,
     chapters: pickerChapters,
     toast: (text, topic) => overlay.toast(text, topic ? { topic } : undefined),
-    openEchoWindow: control.noteStop,
     whileRecording,
   });
 
@@ -887,73 +880,73 @@ function BoothSession({
 
   return (
     <CommandScope kind="booth">
-      {/* The shell gives the Booth the whole window and none of its chrome, its context menu included: the page hosts its own. */}
-      <ContextMenuHost className="size-full" focusPageOnClose>
-        <div ref={page.root} className="flex size-full flex-col bg-[var(--bg)] text-[var(--text)]">
-          <div role="status" aria-label="Take status" className="sr-only">
-            {page.takeNote}
-          </div>
-          {/* The top bar keeps the drawer open: its toggle opens and closes it, and nothing else on it is the text. */}
-          <div data-booth-side-keep="">
-            <BoothTop
-              chapter={
-                // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
-                <fieldset className={`m-0 min-w-0 border-0 p-0 ${side.drawer ? MEDIUM_PICKER : ''}`}>
-                  <legend className="sr-only">Chapter</legend>
-                  <ChapterStepper
-                    chapters={pickerChapters}
-                    value={pickerValue}
-                    disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
-                    pickKeys={pickKeysOf(keymap)}
-                    onChange={(id) => changeChapter({ chapter: id })}
-                    onStep={step}
-                  />
-                </fieldset>
-              }
-              progress={progress}
-              pickupsOpen={pickups.active ? pickups.open : null}
-              resume={
-                source.kind === 'credits' ? (
-                  <CreditsWarning tokens={source.preview.unresolved} onFix={() => void page.goTo(`${BOOTH_LINKS.settings}#credits`)} />
-                ) : (
-                  <>{recordedLabel ? <RecordedThroughChip label={recordedLabel} /> : null}</>
-                )
-              }
-              setup={
-                capabilities ? (
-                  <SetupChip
-                    capabilities={capabilities}
-                    standaloneName={dawShortName('none')}
-                    project={control.project}
-                    choice={dawChoice}
-                    tool={projectTool}
-                    toolFacts={toolFacts}
-                    otherProject={setupPlan?.kind === 'other-project'}
-                    problem={setupProblem}
-                    notFollowed={control.notFollowed}
-                  />
-                ) : undefined
-              }
-              recording={control.recording}
-              paused={page.paused}
-              startedIn={control.recording && !control.startedByApp ? recorderName(control.capabilities?.daw) : undefined}
-              coldRead={page.coldRead.on}
-              panelOpen={side.open}
-              onTogglePanel={side.toggle}
-              panelId="booth-side"
-              text={{
-                keymap,
-                font: page.text.font,
-                size: page.text.size,
-                width: page.text.width,
-                onFont: page.text.setFont,
-                onSize: page.text.setSize,
-                onWidth: page.text.setWidth,
-              }}
-            />
-          </div>
-          <BoothSamplesProvider value={samples}>
-            <BoothPickKeysProvider value={pickKeysOf(keymap)}>
+      <BoothPickKeysProvider value={pickKeysOf(keymap)}>
+        {/* The shell gives the Booth the whole window and none of its chrome, its context menu included: the page hosts its own. */}
+        <ContextMenuHost className="size-full" focusPageOnClose>
+          <div ref={page.root} className="flex size-full flex-col bg-[var(--bg)] text-[var(--text)]">
+            <div role="status" aria-label="Take status" className="sr-only">
+              {page.takeNote}
+            </div>
+            {/* The top bar keeps the drawer open: its toggle opens and closes it, and nothing else on it is the text. */}
+            <div data-booth-side-keep="">
+              <BoothTop
+                chapter={
+                  // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
+                  <fieldset className={`m-0 min-w-0 border-0 p-0 ${side.drawer ? MEDIUM_PICKER : ''}`}>
+                    <legend className="sr-only">Chapter</legend>
+                    <ChapterStepper
+                      chapters={pickerChapters}
+                      value={pickerValue}
+                      disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
+                      pickKeys={pickKeysOf(keymap)}
+                      onChange={(id) => changeChapter({ chapter: id })}
+                      onStep={step}
+                    />
+                  </fieldset>
+                }
+                progress={progress}
+                pickupsOpen={pickups.active ? pickups.open : null}
+                resume={
+                  source.kind === 'credits' ? (
+                    <CreditsWarning tokens={source.preview.unresolved} onFix={() => void page.goTo(`${BOOTH_LINKS.settings}#credits`)} />
+                  ) : (
+                    <>{recordedLabel ? <RecordedThroughChip label={recordedLabel} /> : null}</>
+                  )
+                }
+                setup={
+                  capabilities ? (
+                    <SetupChip
+                      capabilities={capabilities}
+                      standaloneName={dawShortName('none')}
+                      project={control.project}
+                      choice={dawChoice}
+                      tool={projectTool}
+                      toolFacts={toolFacts}
+                      otherProject={setupPlan?.kind === 'other-project'}
+                      problem={setupProblem}
+                      notFollowed={control.notFollowed}
+                    />
+                  ) : undefined
+                }
+                recording={control.recording}
+                paused={page.paused}
+                startedIn={control.recording && !control.startedByApp ? recorderName(control.capabilities?.daw) : undefined}
+                coldRead={page.coldRead.on}
+                panelOpen={side.open}
+                onTogglePanel={side.toggle}
+                panelId="booth-side"
+                text={{
+                  keymap,
+                  font: page.text.font,
+                  size: page.text.size,
+                  width: page.text.width,
+                  onFont: page.text.setFont,
+                  onSize: page.text.setSize,
+                  onWidth: page.text.setWidth,
+                }}
+              />
+            </div>
+            <BoothSamplesProvider value={samples}>
               <div className="relative flex min-h-0 flex-1">
                 {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
                 <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
@@ -1054,127 +1047,127 @@ function BoothSession({
                   />
                 </PickupSessionProvider>
               </div>
-            </BoothPickKeysProvider>
-          </BoothSamplesProvider>
-          <SamplePlayerAnnouncement text={samples.announcement} />
-          <BoothFooter
-            record={
-              <RecordControl
-                control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
-                cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
-                keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
-                takeKeys={takeKeyChords(keymap)}
-              />
-            }
-            seconds={page.seconds}
-            recording={control.recording}
-            why={footerWhy || undefined}
-            // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
-            // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
-            quietWhy={noticeShown || control.told}
-            listenWhy={listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
-            mic={{
-              engine: standalone ? 'builtin' : 'daw',
-              // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.
-              recorderMeter: recordsInApp(capabilities?.daw),
-              dawName: page.dawName,
-              reachable: capabilities?.reachable ?? true,
-              offReason: capabilities?.capabilities.record?.message,
-              device: session.device,
-              onDevice: session.changeDevice,
-              micNote: standalone && listening.origin === 'last' ? 'The microphone this project last recorded with, until you choose one.' : undefined,
-              listen: standalone
-                ? undefined
-                : {
-                    devices: session.devices,
-                    mic: { ...listening, outputDevice: listening.answer?.outputDevice },
-                    onPick: session.changeDevice,
-                    onChooseOverDaw: session.chooseOverDaw,
-                    onFollowDaw: session.followDaw,
-                  },
-              levels: capabilities
-                ? {
-                    monitor: capabilities.capabilities.monitor_level,
-                    input: capabilities.capabilities.input_level,
-                    preroll: capabilities.capabilities.punch_preroll,
-                    meters: capabilities.capabilities.daw_meters,
+            </BoothSamplesProvider>
+            <SamplePlayerAnnouncement text={samples.announcement} />
+            <BoothFooter
+              record={
+                <RecordControl
+                  control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
+                  cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
+                  keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
+                  takeKeys={takeKeyChords(keymap)}
+                />
+              }
+              seconds={page.seconds}
+              recording={control.recording}
+              why={footerWhy || undefined}
+              // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
+              // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
+              quietWhy={noticeShown || control.told}
+              listenWhy={listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
+              mic={{
+                engine: standalone ? 'builtin' : 'daw',
+                // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.
+                recorderMeter: recordsInApp(capabilities?.daw),
+                dawName: page.dawName,
+                reachable: capabilities?.reachable ?? true,
+                offReason: capabilities?.capabilities.record?.message,
+                device: session.device,
+                onDevice: session.changeDevice,
+                micNote: standalone && listening.origin === 'last' ? 'The microphone this project last recorded with, until you choose one.' : undefined,
+                listen: standalone
+                  ? undefined
+                  : {
+                      devices: session.devices,
+                      mic: { ...listening, outputDevice: listening.answer?.outputDevice },
+                      onPick: session.changeDevice,
+                      onChooseOverDaw: session.chooseOverDaw,
+                      onFollowDaw: session.followDaw,
+                    },
+                levels: capabilities
+                  ? {
+                      monitor: capabilities.capabilities.monitor_level,
+                      input: capabilities.capabilities.input_level,
+                      preroll: capabilities.capabilities.punch_preroll,
+                      meters: capabilities.capabilities.daw_meters,
+                    }
+                  : undefined,
+              }}
+              roomTone={roomTone.label}
+              roomToneOk={roomTone.ok}
+              roomToneHint={roomTone.hint}
+              keymap={keymap}
+              pickupSession={pickups.active}
+              coldRead={page.coldRead}
+              voiceFolders={voices.voices.length > 0}
+              takeInDaw={control.recording && !control.startedByApp}
+              dawName={recorderName(control.capabilities?.daw)}
+              voice={
+                <VoiceControl
+                  voices={voices.voices}
+                  current={voices.current}
+                  choosing={voices.choosing}
+                  arm={voices.arm}
+                  onChoose={voices.choose}
+                  open={voiceListOpen}
+                  onOpenChange={(next) => {
+                    // A cold read needs no voice: the list would only refuse every pick, so the click says so, as Num . does.
+                    if (next && coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
+                    if (next) voices.reload();
+                    setVoiceListOpen(next);
+                  }}
+                  cast={cast}
+                  onAddLane={
+                    control.recording ? undefined : (name) => askWho({ kind: 'key', key: voices.voices.filter((voice) => !voice.narrator).length + 1, name })
                   }
-                : undefined,
-            }}
-            roomTone={roomTone.label}
-            roomToneOk={roomTone.ok}
-            roomToneHint={roomTone.hint}
-            keymap={keymap}
-            pickupSession={pickups.active}
-            coldRead={page.coldRead}
-            voiceFolders={voices.voices.length > 0}
-            takeInDaw={control.recording && !control.startedByApp}
-            dawName={recorderName(control.capabilities?.daw)}
-            voice={
-              <VoiceControl
-                voices={voices.voices}
-                current={voices.current}
-                choosing={voices.choosing}
-                arm={voices.arm}
-                onChoose={voices.choose}
-                open={voiceListOpen}
-                onOpenChange={(next) => {
-                  // A cold read needs no voice: the list would only refuse every pick, so the click says so, as Num . does.
-                  if (next && coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
-                  if (next) voices.reload();
-                  setVoiceListOpen(next);
+                  // A character with no track: while stopped, who records it; during a take the Narrator voice does at once (decision 5).
+                  onPickCharacter={(character) => (control.recording ? voices.standInFor(character) : askWho({ kind: 'character', character }))}
+                  standIn={voices.standIn}
+                  recording={control.recording}
+                  onAddFor={(character) => askWho({ kind: 'character', character, choice: 'new' })}
+                  onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
+                  folders={voices.folders}
+                  linkKind={voices.linkKind}
+                  creating={creating}
+                  onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
+                />
+              }
+            />
+            {linkOpen && capabilities && recordId ? (
+              <ChapterLinkDialog
+                chapterId={recordId}
+                chapterName={recordName}
+                missing={voices.linkKind === 'unknown'}
+                sentence={dest.noVoiceKeys(voices.linkKind)}
+                dawName={page.dawName}
+                create={capabilities.capabilities.track_create}
+                onLinked={(_, created) => {
+                  setLinkOpen(false);
+                  linked(created);
                 }}
-                cast={cast}
-                onAddLane={
-                  control.recording ? undefined : (name) => askWho({ kind: 'key', key: voices.voices.filter((voice) => !voice.narrator).length + 1, name })
-                }
-                // A character with no track: while stopped, who records it; during a take the Narrator voice does at once (decision 5).
-                onPickCharacter={(character) => (control.recording ? voices.standInFor(character) : askWho({ kind: 'character', character }))}
-                standIn={voices.standIn}
-                recording={control.recording}
-                onAddFor={(character) => askWho({ kind: 'character', character, choice: 'new' })}
-                onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
-                folders={voices.folders}
-                linkKind={voices.linkKind}
-                creating={creating}
-                onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
+                onCheckedAgain={control.checkAgain}
+                returnFocus={() => document.getElementById(VOICE_CONTROL_ID)}
+                onClose={() => setLinkOpen(false)}
               />
-            }
-          />
-          {linkOpen && capabilities && recordId ? (
-            <ChapterLinkDialog
-              chapterId={recordId}
-              chapterName={recordName}
-              missing={voices.linkKind === 'unknown'}
-              sentence={dest.noVoiceKeys(voices.linkKind)}
-              dawName={page.dawName}
-              create={capabilities.capabilities.track_create}
-              onLinked={(_, created) => {
-                setLinkOpen(false);
-                linked(created);
-              }}
-              onCheckedAgain={control.checkAgain}
-              returnFocus={() => document.getElementById(VOICE_CONTROL_ID)}
-              onClose={() => setLinkOpen(false)}
-            />
-          ) : null}
-          {whoAsk && voices.voices.length > 0 ? (
-            <WhoIsInDialog
-              ask={whoAsk}
-              voices={voices.voices}
-              cast={cast}
-              onAdd={voices.add}
-              onUse={voices.use}
-              onNarrator={(narrator) => {
-                voices.choose(narrator);
-                setWhoAsk(null);
-              }}
-              onClose={() => setWhoAsk(null)}
-            />
-          ) : null}
-        </div>
-        <ListeningModelPrompt session={session} />
-      </ContextMenuHost>
+            ) : null}
+            {whoAsk && voices.voices.length > 0 ? (
+              <WhoIsInDialog
+                ask={whoAsk}
+                voices={voices.voices}
+                cast={cast}
+                onAdd={voices.add}
+                onUse={voices.use}
+                onNarrator={(narrator) => {
+                  voices.choose(narrator);
+                  setWhoAsk(null);
+                }}
+                onClose={() => setWhoAsk(null)}
+              />
+            ) : null}
+          </div>
+          <ListeningModelPrompt session={session} />
+        </ContextMenuHost>
+      </BoothPickKeysProvider>
     </CommandScope>
   );
 }

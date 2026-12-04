@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { gestureKeys } from '../../../input/hints';
+import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
 import { useTakeKey } from '../../../input/takeKeys';
@@ -60,7 +60,7 @@ import { claimListening, joinListening, type ListeningClaim, ownsListening, rele
 import { useTextChoices } from './useTextChoices';
 import { clock } from '../../../clock';
 import { pageNameFor } from '../../layout/railPages';
-import { CHECK_OFFER, listeningFailedSentence, rollLandedSentence, rollTimeoutSentence, TAKE_UNFOLLOWED } from '../toastSentences';
+import { CHECK_OFFER, KEEP_HOLD_SENTENCE, listeningFailedSentence, rollLandedSentence, rollTimeoutSentence, TAKE_UNFOLLOWED } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
@@ -1231,7 +1231,7 @@ export function useBoothPage(options: BoothPageOptions) {
       startPending: control.starting && !recording,
       startedByApp: control.startedByApp,
       daw: { name: dawName },
-      takeKeys: (keymap['reading.toggle'] ?? []).map(gestureKeys),
+      takeKeys: takeKeyChords(keymap),
       stopRecording,
       settle: control.settle,
       endConfirmed: control.endConfirmed,
@@ -1486,9 +1486,10 @@ export function useBoothPage(options: BoothPageOptions) {
     pageTakesFocusFromLeavingPopups();
     return pressMain();
   }, [pressMain]);
-  const toggleKey = useTakeKey(pressMainByKey, closingPopup);
+  const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
+  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey);
+  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));

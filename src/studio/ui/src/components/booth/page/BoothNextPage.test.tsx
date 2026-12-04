@@ -496,34 +496,35 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.daw.recordStart.mock.calls.length).toBe(starts);
   });
 
-  describe('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', () => {
-    const rawKey = (key: string, code: string) => act(async () => void fireEvent.keyDown(document.body, { key, code }));
+  // Owner rule (#4175): a chapter change opens no standing hold on the take key. Only the press that picked the row, and that same press repeating, starts nothing; the next separate press works at once.
+  describe('a take key right after a chapter is chosen', () => {
+    const rawKey = (key: string, code: string, extra: { repeat?: boolean } = {}) =>
+      act(async () => void fireEvent.keyDown(document.body, { key, code, ...extra }));
 
-    it('a chapter row picked with Shift+Enter, then an Enter at once and a Space a moment later', async () => {
+    it('the picking press repeating starts no take, and a separate press right after starts one at once', async () => {
       const page = renderPage();
       await ready();
       await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
       const rows = await screen.findAllByRole('menuitemradio');
       rows[1].focus();
-      // Enter on a menu row is the take key here (#4175), so the keyboard picks the row with Shift+Enter.
+      // Enter on a menu row is the take key (#4175), so the keyboard picks the row with Shift+Enter.
       await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
-      await rawKey('Enter', 'Enter');
-      await settle();
-      await rawKey(' ', 'Space');
+      await rawKey('Enter', 'Enter', { repeat: true });
       await settle();
       expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await rawKey('Enter', 'Enter');
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
 
-    it('Next chapter and Previous chapter, then a key at once', async () => {
+    it('Next chapter and Previous chapter, then a take key at once, starts the take', async () => {
       const page = renderPage();
       await ready();
       for (const name of ['Next chapter', 'Previous chapter']) {
         await act(async () => void fireEvent.click(await screen.findByRole('button', { name })));
         await settle();
-        await rawKey('Enter', 'Enter');
-        await settle();
       }
-      expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await rawKey('Enter', 'Enter');
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
   });
 
@@ -1380,10 +1381,9 @@ describe('bookmarks on the page', () => {
     await press(']', 'BracketRight', { altKey: true });
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     await waitFor(() => expect(bodyText()).toContain('A new day began in the court.'));
-    // The jump into another chapter opens the stop window: a key right after it starts no take there (#4262). A raw key, since `press` clears the guard.
+    // The jump into another chapter opens no hold (owner rule, #4175): a key right after it starts the take there at once.
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
   });
 
   it('right-click offers Bookmark here on a word, and Edit and Delete on a ribbon', async () => {
@@ -1468,7 +1468,7 @@ describe('a pickup session on the page', () => {
     await waitFor(() => expect(page.navigate).toHaveBeenCalledWith('/pickups'));
   });
 
-  it('a pickup line in another chapter, opened from its card, starts no take on the next key press (#4262)', async () => {
+  it('a pickup line in another chapter, opened from its card, leaves the next key press to start the take at once', async () => {
     const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: pickupHost() });
     await ready();
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
@@ -1476,8 +1476,7 @@ describe('a pickup session on the page', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /A new day began/ })));
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
   });
 
   it('the first pickup line is the explicit start: Record looks that line up and records over it, with no mark chosen (#3858)', async () => {

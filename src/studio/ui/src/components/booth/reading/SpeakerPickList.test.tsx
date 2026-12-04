@@ -86,13 +86,13 @@ describe('the speaker list of a phrase (Booth and Script)', () => {
 describe('SpeakerPickList pick keys, per page', () => {
   it('on a page where Enter picks (the Script page) it names no pick key', () => {
     show();
-    expect(screen.queryByText('Picks the highlighted one')).toBeNull();
+    expect(screen.queryByText(/Picks the highlighted one/)).toBeNull();
     expect(screen.getByRole('combobox').hasAttribute('aria-describedby')).toBe(false);
   });
 
   it("on a page where Enter is the take key (the Booth) it names Shift+Enter, on screen and as the box's description", () => {
     show({ pickKeys: ['Shift', 'Enter'] });
-    expect(screen.getByText('Picks the highlighted one')).toBeTruthy();
+    expect(screen.getByText(/Picks the highlighted one; Enter starts a take/)).toBeTruthy();
     const described = screen.getByRole('combobox').getAttribute('aria-describedby');
     expect(document.getElementById(described ?? 'none')?.textContent).toContain('Picks the highlighted one');
   });

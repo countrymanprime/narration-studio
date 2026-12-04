@@ -29,9 +29,9 @@ export function listeningProblem(session: Session): string | undefined {
   if (session.modelMissing && !session.prompt && session.recording)
     return 'The text cannot follow your voice: the speech model is not downloaded. The take is still recording; the next take asks again, or download it in Settings.';
   if (session.modelMissing && !session.prompt)
-    return 'The text cannot follow your voice: the speech model is not downloaded. Press Space to be asked again, or download it in Settings.';
+    return 'The text cannot follow your voice: the speech model is not downloaded. Start a take to be asked again, or download it in Settings.';
   if (session.modelNotInstalled && !session.prompt)
-    return 'The text cannot follow your voice yet: the speech model is not downloaded. Download it in Settings, or press Space and you will be asked.';
+    return 'The text cannot follow your voice yet: the speech model is not downloaded. Download it in Settings, or start a take and you will be asked.';
   if (session.canStart || session.devicesLoading || !session.settingsLoaded) return undefined;
   if (session.device === '' && session.startReason === NO_MIC)
     return 'Choose the microphone the Booth listens to in Record options, so the text follows your voice.';

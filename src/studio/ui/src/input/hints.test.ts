@@ -49,15 +49,15 @@ describe('footerHints', () => {
 
   it('footer-spec-is-the-mocks: the Booth footer follows the mock, from the keymap, with pickups off', () => {
     expect(footerHints('booth', keymap)).toEqual([
-      { keys: ['Space'], also: [['Enter'], ['Num Enter']], label: 'Record / stop', id: 'hint-reading.toggle', short: true },
+      { keys: ['Space'], also: [['Enter'], ['Num Enter']], label: 'Record / stop', id: 'hint-reading.toggle' },
       { keys: ['↑', '↓'], label: 'Phrase', id: 'hint-booth.phrase.prev' },
       { keys: ['←', '→'], label: 'Word', id: 'hint-booth.word.prev' },
       { keys: ['B'], label: 'Bookmark', id: 'hint-bookmark.here' },
       { keys: ['Alt', '[', ']'], label: 'Bookmarks', id: 'hint-bookmark.prev' },
       { keys: ['F11'], label: 'Full screen', id: 'hint-booth.fullscreen' },
       { keys: ['Shift', 'Enter'], label: 'Press the focused control', id: 'hint-booth.focused.press' },
-      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts', short: true },
-      { keys: ['Esc'], label: 'Exit to Script', id: 'hint-booth.exit', pin: true, short: true },
+      { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts' },
+      { keys: ['Esc'], label: 'Exit to Script', id: 'hint-booth.exit', pin: true },
     ]);
   });
 

@@ -91,3 +91,36 @@ test('the chapter menu keeps its pick-key line at the top, on screen, with the m
   expect(scrolled!.y).toBeGreaterThanOrEqual(menuBox!.y - 1);
   expect(scrolled!.y + scrolled!.height).toBeLessThanOrEqual(menuBox!.y + menuBox!.height + 1);
 });
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 320, height: 300 },
+] as const) {
+  test(`the highlighted chapter row is never under the pick line, with Home, End and ArrowUp from End, at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/?mockVoiceFolders=1');
+    await settlePage(page);
+    await goToPage(page, 'Booth');
+    await boothChapterReady(page);
+    await page.getByRole('button', { name: /^Chapter: .*Change chapter/ }).focus();
+    await page.keyboard.press('Shift+Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const described = await menu.getAttribute('aria-describedby');
+    const clear = async (step: string) => {
+      await page.waitForTimeout(150);
+      const [line, row] = await page.evaluate((id) => {
+        const hint = document.getElementById(id!)!.parentElement!.getBoundingClientRect();
+        const focused = document.activeElement!.getBoundingClientRect();
+        return [hint.bottom, focused.top];
+      }, described);
+      expect(row, `${step}: the focused row starts at ${row}, the pick line ends at ${line}`).toBeGreaterThanOrEqual(line - 1);
+    };
+    await page.keyboard.press('Home');
+    await clear('Home');
+    await page.keyboard.press('End');
+    await clear('End');
+    await page.keyboard.press('ArrowUp');
+    await clear('ArrowUp from End');
+  });
+}

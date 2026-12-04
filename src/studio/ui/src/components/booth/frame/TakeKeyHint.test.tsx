@@ -52,3 +52,22 @@ describe("Record's tooltip names the same keys", () => {
     expect(tip).not.toContain('Plus');
   });
 });
+
+describe("Record's cold-read tooltip names the narrator's keys too", () => {
+  it('says the bound key, not a fixed Space', async () => {
+    const keymap = { ...defaultKeymap(), 'reading.toggle': [gesture('keyboard', 'F8', [])] };
+    render(<RecordControl control={control} cold={{ mode: true, on: false }} takeKeys={takeKeyChords(keymap)} />);
+    await userEvent.setup().hover(screen.getByRole('button', { name: 'Cold read' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Start a cold read (F8). Nothing is recorded.');
+  });
+});
+
+describe('a key bound twice is named once (B37)', () => {
+  it('takeKeyChords drops the duplicate, so no line says "Space or Space"', () => {
+    const keymap = {
+      ...defaultKeymap(),
+      'reading.toggle': [gesture('keyboard', 'Space', []), gesture('keyboard', 'Space', []), gesture('keyboard', 'Enter', [])],
+    };
+    expect(takeKeyChords(keymap)).toEqual([['Space'], ['Enter']]);
+  });
+});

@@ -1,9 +1,31 @@
 import { keyName } from '../../primitives/KeyCap';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
 
-/** The words beside the take keys in "Stop recording?": the guide quotes them (`booth.md`, and a test holds it to this). Only Enter, Num Enter and Space give way to a button the narrator moved to. */
-export const TAKE_KEY_LINE =
-  'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.';
+/** The three take keys that press a focused button instead of stopping the take, in the order the line names them. */
+const BUTTON_KEYS = ['Enter', 'Num Enter', 'Space'];
+
+const joined = (names: string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * What the question says the narrator's take keys do in it, built from the keys they have bound (`takeKeys`, caps by chord): Enter, Num Enter and Space give way to a focused button, and only
+ * those of them that are bound take keys are named; a take key bound to a chord, a rebound key or a pedal always stops, and only when one is bound. No chord that is not bound is said to stop.
+ */
+function takeKeyClauses(takeKeys: string[][]): { gives: string; always: string } {
+  const bound = BUTTON_KEYS.filter((name) => takeKeys.some((chord) => chord.length === 1 && chord[0] === name));
+  const others = takeKeys.filter((chord) => !(chord.length === 1 && BUTTON_KEYS.includes(chord[0])));
+  return {
+    gives: bound.length > 0 ? `, unless a button has focus: then ${joined(bound)} ${bound.length === 1 ? 'presses' : 'press'} it` : '',
+    always: others.length > 0 ? ' A rebound key, a chord you bound or a MIDI or HID pedal always stops.' : '',
+  };
+}
+
+/** The words beside the take keys in "Stop recording?": the guide quotes them for the default keys (`booth.md`, and a test holds it to `TAKE_KEY_LINE`). */
+export const takeKeyLine = (takeKeys: string[][]): string => {
+  const { gives, always } = takeKeyClauses(takeKeys);
+  return `Stops the take and stays${gives}.${always}`;
+};
+
+export const TAKE_KEY_LINE = takeKeyLine([['Space'], ['Enter'], ['Num Enter']]);
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
@@ -23,7 +45,8 @@ export const IGNORE_ENTER_MS = 400;
  */
 /** The keys as a screen reader should hear them in a sentence: "Space", "Space or Enter", "Space, Enter or Num Enter". */
 const spokenKeys = (chords: string[][]): string => {
-  const names = chords.map((chord) => chord.map(keyName).join(' + '));
+  // A pedal's gesture is a code (`midi:note:60`), never read out: it is "a MIDI or HID pedal".
+  const names = chords.map((chord) => (/^(midi|hid):/.test(chord[0]) ? 'a MIDI or HID pedal' : chord.map(keyName).join(' + ')));
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 };
 
@@ -99,9 +122,9 @@ export function stopRecordingSpec(
           keyHint: {
             keys: takeKeys[0],
             also: takeKeys.slice(1),
-            action: TAKE_KEY_LINE,
+            action: takeKeyLine(takeKeys),
             // What a screen reader reads, in the question's description: the same words with every key named the same way.
-            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.`,
+            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth${takeKeyClauses(takeKeys).gives}.${takeKeyClauses(takeKeys).always}`,
           },
         }
       : {}),

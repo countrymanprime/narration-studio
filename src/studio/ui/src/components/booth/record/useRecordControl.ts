@@ -103,7 +103,7 @@ export type RecordControlState = {
   echoesStop: () => boolean;
   /** True for `STOP_GUARD_MS` after a stop: the Record button looks resting meanwhile, so the ignored press is not a silent one. */
   resting: boolean;
-  /** A press that is not a Stop but must be followed by a quiet second (the cold read's stop, a chapter chosen, #4262) starts the same guard window. */
+  /** A press that is not a Stop but must be followed by a quiet second (the cold read's stop) starts the same guard window. */
   noteStop: () => void;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
    * it stopped or none was running, false when the stop was refused, failed or another press was being answered. */

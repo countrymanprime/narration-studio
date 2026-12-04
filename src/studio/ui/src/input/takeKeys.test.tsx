@@ -147,8 +147,18 @@ describe('takeKeyClaim: a toast button is no exception', () => {
   );
 });
 
-function Harness({ act, closing, inQuestion }: { act: () => unknown; closing?: () => void | (() => void); inQuestion?: () => unknown }) {
-  const key = takeKeys.useTakeKey(act, closing, inQuestion);
+function Harness({
+  act,
+  closing,
+  inQuestion,
+  onHeld,
+}: {
+  act: () => unknown;
+  closing?: () => void | (() => void);
+  inQuestion?: () => unknown;
+  onHeld?: () => void;
+}) {
+  const key = takeKeys.useTakeKey(act, closing, inQuestion, onHeld);
   return (
     <>
       <button type="button" onClick={key.run}>
@@ -312,6 +322,35 @@ describe('useTakeKey', () => {
           expect(act).not.toHaveBeenCalled();
           vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS);
           take('F8', getByText('run'));
+          expect(act).toHaveBeenCalledTimes(1);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it.each(['#keep', '#close'])(
+      'a take key inside the hold after %s is ignored out loud: onHeld is called at 300 and 900 ms, and not once the hold is over',
+      (focus) => {
+        vi.useFakeTimers();
+        try {
+          const act = vi.fn();
+          const onHeld = vi.fn();
+          const { getByText } = render(<Harness act={act} onHeld={onHeld} />);
+          open(
+            `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="close" data-dialog-close aria-label="Close">x</button><button id="keep" data-stay-button>Keep recording</button></div>`,
+            focus,
+          );
+          take('Enter', getByText('run'));
+          expect(onHeld).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(300);
+          take('F8', getByText('run'));
+          vi.advanceTimersByTime(600);
+          take('F8', getByText('run'));
+          expect(onHeld).toHaveBeenCalledTimes(2);
+          vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS);
+          take('F8', getByText('run'));
+          expect(onHeld).toHaveBeenCalledTimes(2);
           expect(act).toHaveBeenCalledTimes(1);
         } finally {
           vi.useRealTimers();

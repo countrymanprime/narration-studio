@@ -296,13 +296,13 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     await act(async () => release());
   });
 
-  it('shows the cold-read mode unmistakably: the cold tone, and a hint that names Space and says nothing is recorded', async () => {
+  it('shows the cold-read mode unmistakably: the cold tone, and a hint that names the take keys and says nothing is recorded', async () => {
     renderPage();
     await ready();
     await chooseCold();
     expect(main().className).toContain('border-[var(--info)]');
     await act(async () => void main().focus());
-    expect((await screen.findAllByText(/Start a cold read \(Space\)\. Nothing is recorded\./)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Start a cold read \(Space or Enter or Num Enter\)\. Nothing is recorded\./)).length).toBeGreaterThan(0);
   });
 
   it("does not blame Record for a cold read: with the recorder unavailable, the footer sentence is Record's only, and a cold read still starts", async () => {

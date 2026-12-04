@@ -75,9 +75,8 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: TAKE_KEY_LINE,
-      spoken:
-        'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
+      action: 'Stops the take and stays, unless a button has focus: then Enter and Space press it.',
+      spoken: 'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter and Space press it.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
@@ -116,20 +115,43 @@ describe('stopRecordingSpec', () => {
     expect(stopping.every(([name]) => name.includes('app=true pending=false unconfirmed=false'))).toBe(true);
   });
 
-  it('the keys line says only Enter, Num Enter and Space give way to a focused button, and its spoken form agrees in number', () => {
-    const one = stopRecordingSpec('REAPER', true, false, 'Script', false, [['F8']]).keyHint!;
-    const several = stopRecordingSpec('REAPER', true, false, 'Script', false, [['Space'], ['Enter'], ['Num Enter']]).keyHint!;
-    for (const hint of [one, several]) {
-      expect(hint.action).toBe(TAKE_KEY_LINE);
-      expect(hint.action).toMatch(/then Enter, Num Enter and Space press it/);
-      expect(hint.action).not.toMatch(/unless a button is focused/);
-    }
-    expect(one.spoken).toBe(
-      'The take key is F8. It stops the take and stays in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
-    );
-    expect(several.spoken).toBe(
-      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
-    );
+  // The line is built from the keys the narrator has bound: only the bound ones of Enter, Num Enter and Space are said to press a focused button, and "always stops" is said only of a bound
+  // chord, a rebound key or a pedal. Four keymaps: the default, F8 only, Space plus a pedal, and Alt+R (a chord).
+  it.each([
+    {
+      name: 'the default keys',
+      keys: [['Space'], ['Enter'], ['Num Enter']],
+      action: TAKE_KEY_LINE,
+      spoken:
+        'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it.',
+    },
+    {
+      name: 'F8 only',
+      keys: [['F8']],
+      action: 'Stops the take and stays. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+      spoken: 'The take key is F8. It stops the take and stays in the Booth. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+    },
+    {
+      name: 'Space plus a pedal',
+      keys: [['Space'], ['midi:note:60']],
+      action:
+        'Stops the take and stays, unless a button has focus: then Space presses it. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+      spoken:
+        'The take keys are Space or a MIDI or HID pedal. They stop the take and stay in the Booth, unless a button has focus: then Space presses it. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+    },
+    {
+      name: 'Alt+R, a chord',
+      keys: [['Alt', 'R']],
+      action: 'Stops the take and stays. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+      spoken: 'The take key is Alt + R. It stops the take and stays in the Booth. A rebound key, a chord you bound or a MIDI or HID pedal always stops.',
+    },
+  ])('the keys line under $name says only what is true of them', ({ keys, action, spoken }) => {
+    const hint = stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint!;
+    expect(hint.action).toBe(action);
+    expect(hint.spoken).toBe(spoken);
+    // No chord that is not bound is said to stop, and no key that is not bound is said to press a button.
+    expect(hint.action).not.toMatch(/Ctrl, Alt or Shift/);
+    if (!keys.some((chord) => chord.join() === 'Enter')) expect(hint.action).not.toMatch(/Enter,|Enter and|then Enter/);
   });
 
   it('the guide quotes the keys line exactly as the question draws it', () => {

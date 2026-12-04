@@ -9,7 +9,7 @@ import { useDawMeterLease } from '../../../daw/useDawSession';
 import { LevelsInline, LevelsMenu, type LevelsMenuProps } from './LevelsMenu';
 import { timerText } from './progressLine';
 import { useLevels } from './useLevels';
-import { GIVES_WAY_IN_A_SHORT_WINDOW, SHOWN_ONLY_IN_A_SHORT_WINDOW } from './shortWindow';
+import { GIVES_WAY_IN_A_SHORT_WINDOW } from './shortWindow';
 
 /**
  * "Room −58.6 dB" (a real minus sign, one decimal), or "Room not measured yet": the mock's room tone label. A read that failed says
@@ -200,10 +200,6 @@ export function BoothFooter({
           like the shell's footer below 860 px wide, they are not drawn, though a screen reader still has them (the side panel at 320x300 was 32 px tall). */}
       <div className={GIVES_WAY_IN_A_SHORT_WINDOW}>
         <KeyHints id="bkeys" hints={hints} />
-      </div>
-      {/* ...and in that window the way out and the way to every key stay as one line: the strip's own hints that are marked `short`, with no id of their own and no second keys (the full strip has them): the one line must stay two lines at 320 px, or the toasts above the footer ride up over the top bar. */}
-      <div className={SHOWN_ONLY_IN_A_SHORT_WINDOW}>
-        <KeyHints id="bkeys-short" decorative hints={hints.filter((hint) => hint.short).map(({ id: _id, also: _also, ...hint }) => hint)} />
       </div>
     </div>
   );

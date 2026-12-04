@@ -124,40 +124,47 @@ export function ChapterStepper({
               {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
               aria-describedby={pickKeys ? pickHintId : undefined}
               finalFocus={() => menuFinalFocus(popup.current)}
-              className={`max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
+              className={`flex max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] flex-col overflow-hidden rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
             >
               {pickKeys ? (
-                // Stuck to the top of the menu's box: on screen however far the list is scrolled and however short the window is.
-                <div className="sticky top-0 z-10 -mx-[0.35rem] -mt-[0.35rem] mb-1 overflow-hidden border-b border-[var(--border)] bg-[var(--surface)] px-[0.9rem] py-1.5 whitespace-nowrap">
-                  <KeyHint id={pickHintId} keys={pickKeys} action="Chooses the highlighted chapter" className="flex-nowrap!" />
+                // Above the scrolling list, not in it: on screen however far the list is scrolled and however short the window is, and no row can be scrolled under it.
+                <div className="mb-1 flex-none overflow-hidden border-b border-[var(--border)] px-[0.55rem] pb-1.5 whitespace-nowrap">
+                  <KeyHint
+                    id={pickHintId}
+                    keys={pickKeys}
+                    action={pickKeys.includes('Shift') ? 'Chooses the highlighted chapter; Enter starts a take' : 'Chooses the highlighted chapter'}
+                    className="flex-nowrap!"
+                  />
                 </div>
               ) : null}
-              <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
-                {items.map((item) => (
-                  <BaseMenu.RadioItem
-                    key={item.id}
-                    value={item.id}
-                    disabled={leaving}
-                    onKeyDown={ignoreChordPress}
-                    closeOnClick
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-[0.3rem] px-[0.55rem] py-[0.45rem] text-left text-[0.82rem] outline-none data-[checked]:font-semibold data-[highlighted]:bg-[var(--surface-2)]"
-                  >
-                    {item.detail ? (
-                      <>
-                        <span className="min-w-0 flex-1 truncate" title={item.name}>
-                          {item.name}
-                        </span>
-                        {/* The note is muted and never wraps, so the names keep one left edge and the notes one right edge. */}
-                        <span data-chapter-detail="" className="flex-none font-mono text-[0.72rem] font-normal text-[var(--text-muted)]">
-                          {item.detail}
-                        </span>
-                      </>
-                    ) : (
-                      item.name
-                    )}
-                  </BaseMenu.RadioItem>
-                ))}
-              </BaseMenu.RadioGroup>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
+                  {items.map((item) => (
+                    <BaseMenu.RadioItem
+                      key={item.id}
+                      value={item.id}
+                      disabled={leaving}
+                      onKeyDown={ignoreChordPress}
+                      closeOnClick
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[0.3rem] px-[0.55rem] py-[0.45rem] text-left text-[0.82rem] outline-none data-[checked]:font-semibold data-[highlighted]:bg-[var(--surface-2)]"
+                    >
+                      {item.detail ? (
+                        <>
+                          <span className="min-w-0 flex-1 truncate" title={item.name}>
+                            {item.name}
+                          </span>
+                          {/* The note is muted and never wraps, so the names keep one left edge and the notes one right edge. */}
+                          <span data-chapter-detail="" className="flex-none font-mono text-[0.72rem] font-normal text-[var(--text-muted)]">
+                            {item.detail}
+                          </span>
+                        </>
+                      ) : (
+                        item.name
+                      )}
+                    </BaseMenu.RadioItem>
+                  ))}
+                </BaseMenu.RadioGroup>
+              </div>
             </BaseMenu.Popup>
           </BaseMenu.Positioner>
         </BaseMenu.Portal>

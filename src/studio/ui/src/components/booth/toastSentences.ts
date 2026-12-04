@@ -60,6 +60,9 @@ export const heldInDawSentence = (daw: DawKind | undefined, what: 'stop it' | 'r
 /** What the Booth says when a press inside the start guard is ignored. */
 export const START_GUARD_SENTENCE = 'Recording just started. Press again in a moment if you meant to stop.';
 
+/** What the Booth says when a take key lands inside the second after "Stop recording?" was answered with Keep recording or its Close (`takeKeys.ts`): the press is ignored, and it says so. */
+export const KEEP_HOLD_SENTENCE = 'You kept the take going. Press again in a moment if you meant to stop.';
+
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
 

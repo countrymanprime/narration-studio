@@ -41,7 +41,7 @@ export function SearchList({
   /** Shown instead of the list when no option matches. */
   empty?: string;
   onKey?: (event: KeyboardEvent<HTMLInputElement>, active: ListboxOption | undefined) => boolean;
-  /** The keys that pick the highlighted row, drawn under the list with what they do: where Enter is taken (the Booth's take key), it is Shift+Enter. */
+  /** The keys that pick the highlighted row, drawn in the header row beside the box with what they do: where Enter is taken (the Booth's take key) they are Shift and Enter, and the line says Enter starts a take there. */
   pickKeys?: string[];
   /** Classes of the box around the list alone: by default it scrolls inside the room the popup has, so the search box stays in view however long the list is. */
   listClassName?: string;
@@ -122,7 +122,12 @@ export function SearchList({
         </div>
         {pickKeys ? (
           <div className="min-w-0 shrink overflow-hidden whitespace-nowrap">
-            <KeyHint id={`${id}-pick-hint`} keys={pickKeys} action="Picks the highlighted one" className="flex-nowrap!" />
+            <KeyHint
+              id={`${id}-pick-hint`}
+              keys={pickKeys}
+              action={pickKeys.includes('Shift') ? 'Picks the highlighted one; Enter starts a take (Space types here)' : 'Picks the highlighted one'}
+              className="flex-nowrap!"
+            />
           </div>
         ) : null}
       </div>

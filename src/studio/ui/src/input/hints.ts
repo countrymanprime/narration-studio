@@ -75,17 +75,17 @@ export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefin
 
 /** The narrator's take keys as caps, first the one drawn and then the alternatives: Space, Enter and Num Enter by default, a rebound F8 or a pedal as they are bound. */
 export function takeKeyChords(keymap: Keymap): string[][] {
-  return (keymap['reading.toggle'] ?? []).map(gestureKeys);
+  const seen = new Set<string>();
+  // A key bound twice is one key: it is named once.
+  return (keymap['reading.toggle'] ?? []).map(gestureKeys).filter((chord) => !seen.has(chord.join('+')) && seen.add(chord.join('+')) !== undefined);
 }
 
 /**
- * The keys that pick in a Booth list that a take key beats: Shift+Enter where plain Enter is a take key (it is bound to `reading.toggle`), plain Enter where it is not (a keymap with only F8:
- * Enter then picks, as in any list). The pick lines of the speaker and voice pickers and of the chapter menu say this, so none names a key that is not the narrator's.
+ * The keys that pick in a Booth list that a take key beats: Shift+Enter where plain Enter is a take key (it is bound to `reading.toggle`), plain Enter where it is not (a keymap with only F8, or
+ * with only the numpad's Enter: Enter then picks, as in any list). The pick lines of the speaker and voice pickers and of the chapter menu say this, so none names a key that is not the narrator's.
  */
 export function pickKeysOf(keymap: Keymap): string[] {
-  const enterIsTheTake = (keymap['reading.toggle'] ?? []).some(
-    (each) => each.source === 'keyboard' && (each.code === 'Enter' || each.code === 'NumpadEnter') && each.modifiers.length === 0,
-  );
+  const enterIsTheTake = (keymap['reading.toggle'] ?? []).some((each) => each.source === 'keyboard' && each.code === 'Enter' && each.modifiers.length === 0);
   return enterIsTheTake ? ['Shift', 'Enter'] : ['Enter'];
 }
 
@@ -105,8 +105,6 @@ export type FooterSpec = readonly {
   every?: true;
   /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
   pin?: true;
-  /** The hint is also on the short window's one-line strip (`KeyHintItem.short`). */
-  short?: true;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
 }[];
@@ -134,7 +132,7 @@ const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This tak
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW], short: true },
+    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW] },
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
@@ -147,8 +145,8 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
     { id: 'booth.fullscreen', label: 'Full screen' },
     { id: 'booth.focused.press', label: 'Press the focused control' },
-    { id: 'help.shortcuts', label: 'Shortcuts', short: true },
-    { id: 'booth.exit', label: 'Exit to Script', pin: true, short: true },
+    { id: 'help.shortcuts', label: 'Shortcuts' },
+    { id: 'booth.exit', label: 'Exit to Script', pin: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
@@ -199,7 +197,7 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, when, off, every, pin, short } of spec) {
+  for (const { id, with: more = [], label, when, off, every, pin } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
@@ -210,7 +208,6 @@ export function footerHints(
         label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
-        ...(short ? { short: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
       });
     }

@@ -22,8 +22,6 @@ export interface KeyHintItem {
   offReason?: string;
   /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
   pin?: boolean;
-  /** The hint is also on the one-line strip of a short window (`short`), where the full strip is not drawn (the Booth's Exit and Shortcuts). */
-  short?: boolean;
 }
 
 // The standard footer of key reminders (rule 3): a row of small hints along the bottom of the page, in the shell's page
@@ -36,7 +34,7 @@ export interface KeyHintItem {
 const SHELL_FOOTER = 'max-[860px]:hidden';
 const NOT_IN_SHELL: RefObject<HTMLElement | null> = { current: null };
 
-export function KeyHints({ hints, id, children, decorative = false }: { hints: KeyHintItem[]; id?: string; children?: ReactNode; decorative?: boolean }) {
+export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: string; children?: ReactNode }) {
   const footer = useContext(PageFooterContext);
   const ref = useRef<HTMLDivElement>(null);
   // In the shell's page footer it is a bar along the bottom of the window; the registration tells what is fixed over its edge (alignment audit XED-25).
@@ -45,9 +43,8 @@ export function KeyHints({ hints, id, children, decorative = false }: { hints: K
     <div
       ref={ref}
       id={id}
-      role={decorative ? undefined : 'note'}
-      aria-label={decorative ? undefined : 'Keyboard shortcuts'}
-      aria-hidden={decorative ? true : undefined}
+      role="note"
+      aria-label="Keyboard shortcuts"
       className={`${footer ? SHELL_FOOTER : ''} flex flex-wrap items-center justify-start gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_5%,var(--bg))] px-4 py-2 font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-xs leading-snug text-[var(--text-muted)]`}
     >
       {[...hints.filter((hint) => hint.pin), ...hints.filter((hint) => !hint.pin)].map((hint) => (
@@ -59,7 +56,12 @@ export function KeyHints({ hints, id, children, decorative = false }: { hints: K
           className="inline-flex items-center gap-1 whitespace-nowrap"
         >
           <KeyChord keys={hint.keys} />
-          {hint.also && hint.also.length > 0 && <KeyAlternatives chords={hint.also} leadingOr />}
+          {hint.also && hint.also.length > 0 && (
+            // Under 30 rem wide the other keys give way (the strip keeps the row count it has always had: a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
+            <span className="[@media(max-width:30rem)]:hidden">
+              <KeyAlternatives chords={hint.also} leadingOr />
+            </span>
+          )}
           {/* Only the words are struck, so the caps stay readable ("Num -" would otherwise lose its glyph under the line); a plain hint keeps its label as bare text, as before. */}
           {hint.off ? <span className="line-through decoration-1">{hint.label}</span> : hint.label}
           {hint.off && hint.offReason ? <span className="sr-only"> ({hint.offReason})</span> : null}

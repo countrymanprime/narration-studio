@@ -31,7 +31,7 @@ let mounted = 0;
 /**
  * The one exception inside "Stop recording?" (owner's decision, #4175): Enter, the numpad's Enter or Space with focus on a button of that question the narrator moved to does what that button
  * says, so a focused Keep recording keeps recording and a focused Stop and leave stops and leaves. Focus opens on the question itself (no button), so the body and any place that is not a button
- * are the take's: it stops the take and the question closes. Any other take key (a rebound key, a dead key, a pedal) always stops the take, with a button focused too. Returns the button to press, or null.
+ * are the take's: it stops the take and the question closes. Any other take key (a rebound key, a bound chord, a dead key, a MIDI or HID pedal; a footswitch that sends Space or Enter is that key) always stops the take, with a button focused too. Returns the button to press, or null.
  */
 function focusedAnswerButton(code: string): HTMLButtonElement | null {
   // A run that came with no claimed gesture (code '') is not a key press: it stops the take.
@@ -92,6 +92,8 @@ export function useTakeKey(
   closing: () => void | (() => void) = () => {},
   /** What the command does instead while "Stop recording?" is open: the mode switch has nothing to do mid-take, but the narrator's gesture in that question is a take key, so it stops the take. */
   inQuestion?: () => unknown,
+  /** Called when the press is ignored because it came inside the second after Keep recording or Close answered the question: the page says so, so the press is not met with silence. */
+  onHeld?: () => void,
 ): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
@@ -111,7 +113,10 @@ export function useTakeKey(
     if (questionLayerOpen()) return;
     const code = claimed.current;
     claimed.current = '';
-    if (Date.now() - keptAt < KEEP_HOLD_MS) return;
+    if (Date.now() - keptAt < KEEP_HOLD_MS) {
+      onHeld?.();
+      return;
+    }
     const answer = focusedAnswerButton(code);
     if (answer) {
       // The press inside the question's first moments answers nothing (the hold), as it did before.
@@ -131,7 +136,7 @@ export function useTakeKey(
     } catch (error) {
       failed(error);
     }
-  }, [act, closing, inQuestion]);
+  }, [act, closing, inQuestion, onHeld]);
   const claims = useCallback<CommandClaims>((event) => {
     const claim = takeKeyClaim(event);
     claimed.current = claim && !event.repeat ? gestureName(event) : '';

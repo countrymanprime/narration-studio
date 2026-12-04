@@ -67,6 +67,11 @@ describe.each(KEYMAPS)('under the $name keymap', ({ keymap, named, unnamed, pick
     expect(spoken).toBeDefined();
     expect(spoken).toContain(spokenKeys);
     expect(spoken).not.toContain('F8 always');
-    expect(spoken).toContain('A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.');
+  });
+});
+
+describe('Num Enter alone (B36)', () => {
+  it('leaves a plain Enter to pick, so the pick lines name Enter', () => {
+    expect(pickKeysOf(withTake(gesture('keyboard', 'NumpadEnter')))).toEqual(['Enter']);
   });
 });
