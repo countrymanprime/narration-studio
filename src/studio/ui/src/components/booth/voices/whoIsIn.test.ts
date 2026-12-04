@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { EVERYONE_ELSE, IN_CHAPTER, castOf, inCastOrder, chordForNewTrack, defaultTrackName, keyForNewTrack, voiceChord, withAddedVoices } from './whoIsIn';
+import {
+  EVERYONE_ELSE,
+  IN_CHAPTER,
+  castOf,
+  chordForNewTrack,
+  defaultTrackName,
+  hasVoiceFolder,
+  inCastOrder,
+  keyForNewTrack,
+  madeTracks,
+  voiceChord,
+  withAddedVoices,
+} from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -218,5 +230,21 @@ describe('the one list of characters (#3970)', () => {
     expect(inCastOrder(named, cast).map((row) => row.name)).toEqual(['Queen', 'Alice', 'Dormouse']);
     // Someone the cast does not hold goes last, not first.
     expect(inCastOrder([{ id: 'stranger' }, ...named], cast).map((row) => row.id)).toEqual(['queen', 'alice', 'dormouse', 'stranger']);
+  });
+});
+
+describe('madeTracks', () => {
+  it('says what is made, once for the prompt and the toast', () => {
+    expect(madeTracks([], false)).toBe('');
+    expect(madeTracks([], true)).toBe('a Narrator track');
+    expect(madeTracks(['Alice'], false)).toBe('1 track for Alice');
+    expect(madeTracks(['Alice', 'Hatter', 'White Rabbit'], true)).toBe('a Narrator track and 3 tracks for Alice, Hatter and White Rabbit');
+    expect(madeTracks(['a', 'b', 'c', 'd', 'e', 'f'], false)).toBe('6 tracks for 6 characters');
+  });
+});
+
+describe('hasVoiceFolder', () => {
+  it('is a folder to make tracks in only when the link is empty or every track is off', () => {
+    expect(['none', 'track', 'empty', 'marked', 'unknown', 'unread'].filter(hasVoiceFolder)).toEqual(['empty', 'marked']);
   });
 });

@@ -36,6 +36,14 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'voices-none-yet',
+    description:
+      'Booth on a chapter linked to a folder that holds no voice track yet (?mockVoiceFolders=empty, #4228): the voice control is still on the record bar, "No voice tracks", and its popup says why in a sentence and offers Create tracks for the chapter\'s characters',
+    ...POPUP_ANCHORED_AT_FIRST_WIDTH,
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'voices-who-is-in',
     description:
       "Booth's \"Who is in Num 7?\" (?mockVoiceFolders=1, Num 7 pressed with three voices, #2839): how to record them (A new track, its key Num 3; An existing track; The Narrator, this time, Num 0), the chapter's characters with their lines or their key and the speakers with no track ticked, the rest of the book in its own capped group, and the track name (the one character's, or Extras); Cancel and Add track",
