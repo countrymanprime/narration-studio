@@ -19,6 +19,8 @@ import { isAnyChanged, isBrowserChanged, overrideValue } from '../data/values';
 import { isResettable, useRowResets, type RowReset } from '../data/rowResets';
 import { AssetsStoreProvider } from '../models/AssetsStore';
 import { AboutSection } from '../controls/AboutSection';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { loadSettingsCategory, saveSettingsCategory } from './lastCategory';
 import { DiagnosticsSection } from '../controls/DiagnosticsSection';
 import { CATEGORIES, categoryLabel } from '../registry/categories';
 import { ROWS } from '../registry/rows';
@@ -47,6 +49,8 @@ export type SettingsPageProps = {
   onLinkDawFile: () => void;
   /** Navigates the app through its leave guard. */
   go: (path: string) => void;
+  /** "Back to <page>": the same move as `go`, for returning to where the narrator came from (it chooses no chapter of that page). Falls back to `go`. */
+  goBack?: (path: string) => void;
   /** Re-reads the shared application state after an import commits. */
   refreshBootstrap: () => Promise<void>;
   /** A deep link's name for where to open (App.tsx's `SETTINGS_ANCHORS`): the category, with the row lit. */
@@ -70,14 +74,15 @@ function pageNameOf(path: string): string {
   return page ? PAGE_LABEL[page] : 'the previous page';
 }
 
-function Body({ initialCategory, cameFrom }: { initialCategory?: string; cameFrom?: string }) {
+function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string; cameFrom?: string; goBack?: (path: string) => void }) {
   const store = useSettingsStore();
   // A window-kept setting is written outside the store: redraw the Changed counts when one is.
   const browserVersion = useBrowserSettingsVersion();
   const { data, go } = useSettingsHost();
   const hasProject = useHasProject();
   const target = initialCategory ? ANCHOR_TARGETS[initialCategory] : undefined;
-  const [cat, setCat] = useState<CategoryId>(target?.cat ?? 'recording');
+  // A link's category wins; with none asked for, the one this project's Settings was last on, else the first.
+  const [cat, setCat] = useState<CategoryId>(() => target?.cat ?? loadSettingsCategory(data.projectFolder) ?? 'recording');
   const [query, setQuery] = useState('');
   // Letters typed while the question is open, which has not let them apply yet. They show in the box only until it is answered: Cancel puts the applied query back (`onCancel`),
   // and every write of `query` clears them, so whenever no question is open the box reads exactly what the results are for (#3456).
@@ -171,16 +176,22 @@ function Body({ initialCategory, cameFrom }: { initialCategory?: string; cameFro
 
   // Another category replaces the panel that holds a draft (the credits template), so it asks first like a move to another page.
   const guarded = useGuardedAction();
+  // A hash that named a category (the jump menu's `#category-<id>`) says nothing once the narrator picks another: it is replaced away, so a reload or a Back onto this entry
+  // opens the category they picked and not the one the link asked for (#4099).
+  const navigate = useNavigate();
+  const hash = useLocation().hash;
   const showCategory = useCallback(
     (id: CategoryId) =>
       guarded(() => {
         setCat(id);
+        saveSettingsCategory(data.projectFolder, id); // only a pick the narrator makes is kept, never a category an address asked for (#4099)
         setQuery('');
         setPending(null);
         setFilter('all');
         setNavOpen(false);
+        if (hash !== '') navigate({ hash: '' }, { replace: true });
       }),
-    [guarded],
+    [guarded, data.projectFolder, hash, navigate],
   );
 
   // A search, or a filter other than All, replaces the category's panel with the results, and the panel's editor (the credits template, the key being pasted)
@@ -341,7 +352,7 @@ function Body({ initialCategory, cameFrom }: { initialCategory?: string; cameFro
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Heading title="Settings" />
             {cameFrom && (
-              <Button variant="secondary" size="sm" id="settings-back" onClick={() => go(cameFrom)}>
+              <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
                 <Icon name="previous" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
               </Button>
             )}
@@ -470,6 +481,7 @@ export function SettingsPage({
   onProjectDataCleared,
   onLinkDawFile,
   go,
+  goBack,
   refreshBootstrap,
   initialCategory,
   cameFrom,
@@ -483,7 +495,7 @@ export function SettingsPage({
       <SettingsFormsProvider notify={notify} onDirtyChange={onDirtyChange} registerActions={registerActions}>
         <SettingsStoreLoader>
           <AssetsStoreProvider>
-            <Body initialCategory={initialCategory} cameFrom={cameFrom} />
+            <Body initialCategory={initialCategory} cameFrom={cameFrom} goBack={goBack} />
           </AssetsStoreProvider>
         </SettingsStoreLoader>
       </SettingsFormsProvider>

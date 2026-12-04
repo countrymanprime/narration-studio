@@ -101,6 +101,7 @@ import { TooltipProvider } from './components/primitives/Tooltip';
 import { ErrorBoundary } from './components/primitives/ErrorBoundary';
 import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
+import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -327,8 +328,12 @@ export function App({ journal }: { journal?: Journal } = {}) {
 // A pending guarded move, either a path (the nav, a "go to" link) or a Back/Forward delta; the two guards below
 // (unsaved Settings, leaving a Proof chapter view with a run) apply to both the same way (`guardedNavigate` and
 // `attemptDelta` in `App`).
+/** How a path move is made. `write` has no default: true only for the narrator's own click (a link, a menu row), false for a return to where they came from; a caller says which. */
+type MoveOptions = { write: boolean; state?: unknown; after?: () => void; settled?: boolean };
+
 type PendingMove =
-  | { kind: 'path'; path: string; state?: unknown; after?: () => void }
+  // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
+  | ({ kind: 'path' } & PathMove)
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
@@ -418,6 +423,10 @@ function AppRoutes() {
   const [pendingMove, setPendingMove] = useState<PendingMove>();
   // A question that replaces another one (Back with a question open) cancels the first: what its move would have undone on Cancel (the Settings search box) is put back (#3456 D).
   const openMoveRef = useRef<PendingMove | undefined>(undefined);
+  // The project the open question was asked under: a question outlives a project switch (the host attaches while it is up), and its move belongs to the project it was made in.
+  const moveUnder = useRef<string | undefined>(undefined);
+  const projectNow = useRef<string | undefined>(undefined);
+  projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
     const replaced = openMoveRef.current;
@@ -429,6 +438,7 @@ function AppRoutes() {
       setResolving(false);
     }
     openMoveRef.current = next;
+    moveUnder.current = projectNow.current;
     setPendingMove(next);
   };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -676,7 +686,13 @@ function AppRoutes() {
   // A job-end toast may carry one button that takes the narrator to what the job made (the scan's new suggestions).
   const announce = useCallback(
     ({ text, tone, follow, durationMs }: { text: string; tone: ToastTone; follow?: JobEndFollow; durationMs?: number }) =>
-      setNotice(text, tone, follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, follow.state) }, undefined, durationMs),
+      setNotice(
+        text,
+        tone,
+        follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, { state: follow.state, write: true }) },
+        undefined,
+        durationMs,
+      ),
     [setNotice],
   );
   useEffect(() => {
@@ -909,15 +925,20 @@ function AppRoutes() {
   // replaces a cached value"), where the local state emptied it.
   const projectFolder = data?.projectFolder;
   // `refreshBootstrap` tells the store which project each answer names; the first bootstrap, read outside it, is told here.
+  const startupConfirmed = useRef(false);
   useEffect(() => {
-    if (data && studio.project() === undefined) studio.setProject(data.projectFolder);
+    // The startup bootstrap names the project the app is on, and confirms it even where a reader already named it (a project attached before the first answer). Once: a later `data`
+    // (a transcript event, an attach in progress) is not the host's answer to anything, and must not confirm the project that is being left.
+    if (!data || startupConfirmed.current) return;
+    startupConfirmed.current = true;
+    if (studio.project() === undefined || studio.unheard()) studio.setProject(data.projectFolder);
   }, [studio, data]);
   useEffect(() => {
     if (hasManuscript) void studio.ensure('chapters').catch(() => {});
   }, [studio, hasManuscript, projectFolder]);
   const slotChapters = useStudio((state) => state.slots.chapters);
   const chapters = hasManuscript && !noProject ? (slotChapters ?? NO_CHAPTERS) : NO_CHAPTERS;
-  const guardedNavigateRef = useRef<(next: string, state?: unknown, after?: () => void, settled?: boolean) => void>(() => {});
+  const guardedNavigateRef = useRef<(next: string, options: MoveOptions) => void>(() => {});
   // Opening the project picker draws it in place of the shell, which takes the page down: it is an exit like any other, so a page's leave guard asks
   // first (the Booth while a take records or a start is out). Set below, where the guard's answer is read.
   const guardedPickerRef = useRef<(settled?: boolean) => void>(() => {});
@@ -927,7 +948,7 @@ function AppRoutes() {
   // chapter is only a `#` change, and "Go to" the page under the picker changes nothing), nothing else would close it, so it closes here.
   const jumpTo = (path: string) => {
     if (path.split(/[?#]/)[0] === location.pathname) setProjectPickerOpen(false);
-    guardedNavigateRef.current(path);
+    guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
   const openSettings = () => {
@@ -1018,7 +1039,7 @@ function AppRoutes() {
     if (!isModalOpen()) openHistory();
   });
   useCommand('companion.open', () => {
-    if (!isModalOpen()) guardedNavigateRef.current('/companion');
+    if (!isModalOpen()) guardedNavigateRef.current('/companion', { write: true });
   });
   // The History panel says Ctrl Z "undoes the newest change", so it is the one layer Ctrl+Z reaches through; any other dialog keeps it out.
   const onlyHistoryOpen = () => {
@@ -1061,7 +1082,7 @@ function AppRoutes() {
           label: page.label,
           checked: isActivePath(location.pathname, page.id),
           unavailable: page.disabledReason,
-          onSelect: () => guardedNavigateRef.current(page.id),
+          onSelect: () => guardedNavigateRef.current(page.id, { write: true }),
         })),
       },
       ...contextTail,
@@ -1148,8 +1169,14 @@ function AppRoutes() {
   const questionOpen = pendingMove !== undefined;
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;
+  // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
   useEffect(() => {
-    if (!nothingLeftToAsk || !pendingMove) return;
+    if (!pendingMove || moveUnder.current === data?.projectFolder) return;
+    cancelPendingMove(); // as Cancel does: an in-page change gives back what it took (the Settings search text), and the focus goes back
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the project changes.
+  }, [data?.projectFolder]);
+  useEffect(() => {
+    if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
     resolvePendingMove(pendingMove);
     setPendingMove(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
@@ -1214,7 +1241,7 @@ function AppRoutes() {
   useEffect(() => {
     setShell({
       ask: (run, options) => askRef.current(run, options),
-      go: (to, state, after) => guardedNavigateRef.current(to, state, after),
+      go: (to, state, after) => guardedNavigateRef.current(to, { state, after, write: true }),
       lateFailure: (outcome) => {
         const message = 'error' in outcome ? notSaved(outcome.error) : saveVerdict({ saved: false, failed: outcome.failed, kept: [] }).message;
         overlay.toast(keptNote(message ?? 'Not saved.'), { tone: 'error' });
@@ -1244,7 +1271,7 @@ function AppRoutes() {
       if (leftPathname === '/settings' && settingsDirty) {
         const landedAt = location.pathname + location.hash;
         navigate('/settings');
-        openMove({ kind: 'path', path: landedAt });
+        openMove({ kind: 'path', path: landedAt, write: false });
       } else if (leavesCompareRun(leftPathname, location.pathname, transcriptPhaseRef.current)) {
         void api.transcriptReset().catch(() => {});
       }
@@ -1307,25 +1334,25 @@ function AppRoutes() {
   // The page's own question when it has one (the Booth's stops the take and keeps the narrator in the Booth when the DAW refuses), else the plain confirm.
   const answerLeave = (verdict: Exclude<ReturnType<typeof journal.checkLeave>, 'allow'>) => (verdict.decide ? verdict.decide() : overlay.confirm(verdict.ask));
   // `after` is the caller's side effect of the move (closing the panel the link was in): it runs only when the move goes ahead, never when the question is cancelled.
-  const guardedMove = (next: string, state?: unknown, after?: () => void, settled = false) => {
+  const guardedMove = (next: string, { state, after, write, settled = false }: MoveOptions) => {
     // A box that saves on blur reports its edit a moment after it loses the focus: the exit is decided then, with the flags it set. Once: a field that
     // takes the focus back on blur would otherwise be settled for ever and the question never open (#3541).
     if (!settled && settleFocusedField()) {
-      setTimeout(() => guardedNavigateRef.current(next, state, after, true), SETTLE_MS);
+      setTimeout(() => guardedNavigateRef.current(next, { state, after, write, settled: true }), SETTLE_MS);
       return;
     }
     const nextPath = next.split(/[?#]/)[0] || '/';
     const verdict = nextPath === location.pathname ? 'allow' : journal.checkLeave(nextPath);
     if (verdict === 'allow') {
-      moveTo(next, state, after);
+      moveTo(next, { state, after, write });
       return;
     }
     void answerLeave(verdict).then((confirmed) => {
-      if (confirmed) moveTo(next, state, after);
+      if (confirmed) moveTo(next, { state, after, write });
     });
   };
   // The one-argument form is what pages receive as a prop, so a caller that passes it on as a callback never hands it a second argument as state.
-  const guardedNavigate = (next: string) => guardedMove(next);
+  const guardedNavigate = (next: string) => guardedMove(next, { write: true });
   // Settings > Recording & DAW, from the engine panel's gear and the Built-in chips: the panel closes behind it.
   const openRecordingSettings = () => {
     setEnginePanelOpen(false);
@@ -1353,18 +1380,20 @@ function AppRoutes() {
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
-  const moveTo = (next: string, state?: unknown, after?: () => void) => {
+  const moveTo = (next: string, { state, after, write }: Omit<MoveOptions, 'settled'>) => {
     const nextPath = next.split(/[?#]/)[0] || '/';
     // A link to another Settings category is a change of the hash alone, and it replaces the panel that holds the edit.
     const switchesSettingsCategory =
       nextPath === location.pathname && nextPath === '/settings' && next.includes('#') && `#${next.split('#')[1]}` !== location.hash;
     if ((nextPath !== location.pathname || switchesSettingsCategory) && pageHolds()) {
-      openMove({ kind: 'path', path: next, state, after });
+      openMove({ kind: 'path', path: next, state, after, write });
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
-    navigate(next, state === undefined ? undefined : { state });
-    after?.();
+    carryOutPathMove(
+      { path: next, state, after, write },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+    );
   };
 
   // Back and Forward run the same two guards as the nav: dirty Settings asks first, leaving
@@ -1429,6 +1458,8 @@ function AppRoutes() {
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
+    // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
+    goBack: (next: string) => guardedMove(next, { write: false }),
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };
@@ -1723,7 +1754,7 @@ function AppRoutes() {
                                   <BoothNextPage
                                     hasManuscript={Boolean(data.manuscript)}
                                     // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
-                                    navigate={(next) => moveTo(next)}
+                                    navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                   />,
@@ -1768,6 +1799,7 @@ function AppRoutes() {
                                     hasManuscript={Boolean(data.manuscript)}
                                     goTo={guardedNavigate}
                                     goToScript={(chapterId) => goToScript(chapterId)}
+                                    projectFolder={data.projectFolder}
                                   />
                                 }
                               />
@@ -1879,8 +1911,7 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      navigate(move.path, move.state === undefined ? undefined : { state: move.state });
-      move.after?.();
+      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }

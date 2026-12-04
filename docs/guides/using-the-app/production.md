@@ -134,7 +134,7 @@ check, Proof, Pickups or Master & QC. The board grows with the chapter list, and
 The round chip inside the chapter's current-stage cell, beside the stage, is its [readiness](#stage-readiness). A chapter that has not started has no chip: its Prep cell's tip says the verdict instead.
 
 Right-click a row (or press the Menu key or Shift+F10 on one of its cells) for the chapter's menu:
-**Open prep in Script**, **Open in Booth**, **Open Proof**, **Open Master & QC**, **Go to this
+**Open prep in Script**, **Open in Booth**, **Open Proof**, **Open Master & QC** (it opens Master & QC on that chapter, and a link like this wins over the chapter the project was last on; the click also makes that chapter the project's last one), **Go to this
 chapter in** your DAW (it selects the chapter's linked track there, and says why it is off when the
 DAW cannot select a track or no track is linked yet), then the tools
 the page kept: **Chapter track…** (see [A chapter's track](#a-chapters-track)), **Recording

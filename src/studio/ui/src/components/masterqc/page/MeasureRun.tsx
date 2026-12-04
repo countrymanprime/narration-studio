@@ -10,6 +10,9 @@ import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { plural } from '../../../plural';
 
+/** Why the buttons that start a check are off while one runs: shown by the Master & QC page and by Diagnostics. */
+export const CHECK_RUNNING_REASON = 'A check is running';
+
 /** How often a running measurement is read. */
 const POLL_MS = 500;
 /** How often a read that failed is tried again. */
@@ -140,7 +143,7 @@ export function MeasureControls({ run }: { run: MeasureRun }) {
           action="openFolder"
           label="Choose other files…"
           onClick={() => void run.chooseOther()}
-          disabledReason={run.running || run.checking ? (run.running ? 'A check is running' : 'Starting the check') : undefined}
+          disabledReason={run.running || run.checking ? (run.running ? CHECK_RUNNING_REASON : 'Starting the check') : undefined}
         />
       )}
       <IconButton
@@ -149,7 +152,7 @@ export function MeasureControls({ run }: { run: MeasureRun }) {
         label={run.paths.length > 0 ? `Re-check ${plural(run.paths.length, 'file', 'files')}` : 'Check files…'}
         onClick={() => void run.check()}
         pending={run.checking}
-        disabledReason={run.running ? 'A check is running' : undefined}
+        disabledReason={run.running ? CHECK_RUNNING_REASON : undefined}
         data-measure-check
       />
     </div>

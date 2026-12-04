@@ -649,6 +649,86 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
     expect(store.getState().slots.a).toBeUndefined();
   });
 
+  it('says it is awaiting while a stamped answer from a project the window has not heard of waits, until the news comes or 15 s pass (#4099)', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = { project: 'A' };
+      const read = vi.fn(async () => ({ project: host.project, payload: { count: 1 } }));
+      const { store, events } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+      store.start();
+      store.setProject('A');
+      await store.ensure('a', { project: 'A' });
+      expect(store.awaitingProject()).toBe(false);
+      host.project = 'B'; // the host changed project; system:attached is not out yet
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.awaitingProject()).toBe(true);
+      expect(store.unheard()).toBe(false); // a stamped answer from an unheard project is not an attach nobody answered
+      const heard = vi.fn();
+      store.subscribe(heard);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(store.awaitingProject()).toBe(true);
+      expect(heard).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000); // a host that never sends the bootstrap cannot hold the app for ever
+      expect(store.awaitingProject()).toBe(false);
+      expect(heard).toHaveBeenCalledTimes(1); // and the subscribers are told when it lets go, so what waited for the project is not left until something else happens
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.awaitingProject()).toBe(true);
+      store.reset();
+      store.setProject('B');
+      expect(store.awaitingProject()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the 15 s give-up tells nobody once setProject, a reset or stop has ended the wait (#4099)', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = { project: 'A' };
+      const read = vi.fn(async () => ({ project: host.project, payload: { count: 1 } }));
+      const { store, events } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+      const stop = store.start();
+      store.setProject('A');
+      await store.ensure('a', { project: 'A' });
+      host.project = 'B';
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      const heard = vi.fn();
+      store.subscribe(heard);
+      store.setProject('B'); // the bootstrap came: the wait ended, and this was told
+      const told = heard.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(heard.mock.calls.length).toBe(told);
+      host.project = 'C';
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      stop(); // the store goes away: the timer goes with it
+      const afterStop = heard.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(heard.mock.calls.length).toBe(afterStop);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says it is awaiting a project from a reset until setProject answers, and tells subscribers when the answer ends the wait even with nothing held to drop (#4099)', async () => {
+    const { slot } = hostOn('A');
+    const { store } = make({ a: slot });
+    expect(store.awaitingProject()).toBe(false);
+    store.setProject('A');
+    expect(store.awaitingProject()).toBe(false);
+    store.reset();
+    expect(store.awaitingProject()).toBe(true);
+    expect(store.unheard()).toBe(true);
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.setProject('A'); // the same project, no slot read meanwhile: nothing to drop, and still news
+    expect(store.awaitingProject()).toBe(false);
+    expect(heard).toHaveBeenCalled();
+  });
+
   it('the folder changes before the store resets: the store is told, empties, and reads fresh for the new folder (R10-10)', async () => {
     const { host, read, slot } = hostOn('A');
     const { store } = make({ a: slot });

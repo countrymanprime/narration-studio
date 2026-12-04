@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Resume: the Booth opened with no chapter named opens the chapter the narrator last left in this project, at the place they left.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { useLocation } from 'react-router-dom';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
@@ -13,9 +13,10 @@ import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 import { loadLastPlace } from './lastPlace';
 import type { NarrationApi } from '../../../types';
+import { seedLastPlace } from './testLastPlace';
 
-const KEY = 'narration.booth.lastPlace./proj';
-const keep = (place: object) => window.localStorage.setItem(KEY, JSON.stringify(place));
+const KEY = 'narration.proof.lastChapter./proj';
+const keep = (place: { chapterId: string; paragraphId: string; word: number }) => seedLastPlace('/proj', place);
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -25,8 +26,11 @@ afterEach(() => {
 });
 
 let address = '';
+let navigateTo: (to: string) => void = () => undefined;
 function Address() {
-  address = useLocation().search;
+  const location = useLocation();
+  address = location.search;
+  navigateTo = useNavigate();
   return null;
 }
 
@@ -68,12 +72,13 @@ describe('the Booth returns to where the narrator left it', () => {
     await waitFor(() => expect(loadLastPlace('/proj')).toMatchObject({ chapterId: 'c1', paragraphId: 'p3', word: 4 }));
   });
 
-  it('a-chapter-named-in-the-address-wins-and-becomes-the-place', async () => {
+  it('a-chapter-named-in-the-address-wins-and-the-address-alone-writes-nothing', async () => {
     keep({ chapterId: 'c2', paragraphId: 'q1', word: 2 });
     renderPage({ search: '?chapter=c1' });
     await waitFor(() => expect(document.body.textContent).toContain('Off with her head'));
     expect(address).toContain('chapter=c1');
-    await waitFor(() => expect(loadLastPlace('/proj')).toMatchObject({ chapterId: 'c1' }));
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBe('c2'); // only the narrator's own pick, or the app carrying out their link, makes a chapter the last one
   });
 
   it('a-reload-keeps-the-chapter-in-the-address-and-the-place-in-it', async () => {
@@ -115,7 +120,7 @@ describe('the Booth returns to where the narrator left it', () => {
     keep({ chapterId: 'c2', paragraphId: 'q1', word: 2 });
     renderPage({ projectFolder: '' });
     await waitFor(() => expect(document.body.textContent).toContain('The Garden was quiet'));
-    expect(window.localStorage.getItem('narration.booth.lastPlace.')).toBeNull();
+    expect(window.localStorage.getItem('narration.proof.lastChapter.')).toBeNull();
   });
 
   it('blocked-storage-opens-the-Booth-as-it-did', async () => {
@@ -166,15 +171,47 @@ describe('the DAW goes back to the chapter the narrator left after a restart (#3
     await waitFor(() => expect(address).toContain('chapter=c2'));
     await settle();
     expect(dawGoToChapter).not.toHaveBeenCalled();
+    // The chapter it fell back to is nobody's choice: the kept (gone) value is not overwritten by it.
+    expect(window.localStorage.getItem(KEY)).toBe('deleted');
   });
 
   it('garbage in the kept place is nothing remembered too', async () => {
-    window.localStorage.setItem(KEY, '{"chapterId": 7}');
+    window.localStorage.setItem(KEY, '');
     const dawGoToChapter = goTo();
     renderPage({ api: { dawGoToChapter, dawPlace: dawOn('c2') } });
     await waitFor(() => expect(address).toContain('chapter=c2'));
     await settle();
     expect(dawGoToChapter).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(KEY)).toBe('');
+  });
+
+  it('opening with nothing kept writes no last chapter, so it does not move the other pages or end Proof\u2019s All chapters (#4099)', async () => {
+    renderPage({ search: '', api: { dawPlace: dawOn('c2') } });
+    await waitFor(() => expect(address).toContain('chapter=c2'));
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('an address that names a chapter writes nothing, however it got there: a reload, a Back, a typed or a pushed one', async () => {
+    renderPage({ search: '?chapter=c2' });
+    await waitFor(() => expect(reading()).toBeTruthy());
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    act(() => navigateTo('/booth?chapter=c1'));
+    await waitFor(() => expect(address).toContain('chapter=c1'));
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('opening with nothing kept, then picking another chapter, keeps the picked chapter and not the one it opened on', async () => {
+    renderPage({ api: { dawPlace: dawOn('c1') } });
+    await waitFor(() => expect(address).toContain('chapter=c1'));
+    await settle();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(address).toContain('chapter=c2'));
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBe('c2'));
   });
 });
 
