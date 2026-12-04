@@ -53,4 +53,12 @@ describe('the Script speaker list is the Booth cast', () => {
     const none: GuideType[] = [{ name: 'Character', colour: 'green', speaks: false }];
     expect(scriptSpeakers(entries, none, [], text, 'c1').names).toEqual(['March Hare']);
   });
+
+  it("counts a name in the chapter's heading like the Booth, which reads the heading as its first lines", () => {
+    const cues = [cue('h'), cue('a')];
+    const body = paragraphsFor(cues);
+    const withHeading = scriptSpeakers(entries, types, cues, body, 'c1', { title: 'Alice', subtitle: 'Alice and the Caterpillar' });
+    expect(withHeading.names[0]).toBe('Alice');
+    expect(withHeading.inChapter.has('Caterpillar')).toBe(true);
+  });
 });

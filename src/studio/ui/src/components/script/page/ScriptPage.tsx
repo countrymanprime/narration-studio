@@ -545,9 +545,9 @@ function ScriptWorkspace({
     if (!phrase) return null;
     return {
       phrase,
-      ...scriptSpeakers(entries.entries, entries.types, speakers.value ?? [], paragraphs.paragraphsOf(cue.chapterId) ?? [], cue.chapterId),
+      ...scriptSpeakers(entries.entries, entries.types, speakers.value ?? [], paragraphs.paragraphsOf(cue.chapterId) ?? [], cue.chapterId, chapterById.get(cue.chapterId)),
     };
-  }, [picking, speakers, entries.entries, entries.types, paragraphs]);
+  }, [picking, speakers, entries.entries, entries.types, paragraphs, chapterById]);
 
   const [attributing, setAttributing] = useState(false);
   const attributeSpeakers = useCallback(async () => {

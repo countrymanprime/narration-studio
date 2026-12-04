@@ -10,6 +10,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
+import { searchOrder } from '../reading/speakerSearch';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, EVERYONE_ELSE, IN_CHAPTER, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
 
@@ -118,12 +119,11 @@ export function VoiceControl({
   const characters = useMemo(() => {
     // A character with no name is no row: there is nothing to read or to ask "Who records …?" about.
     const named = (list: readonly WhoCharacter[]) =>
-      list.filter(
-        (character) =>
-          hasVisibleText(character.name) &&
-          (!needle ||
-            character.name.toLocaleLowerCase().includes(needle) ||
-            (character.aliases ?? []).some((alias) => alias.toLocaleLowerCase().includes(needle))),
+      searchOrder(
+        list.filter((character) => hasVisibleText(character.name)),
+        needle,
+        (character) => character.name,
+        (character) => character.aliases ?? [],
       );
     return [
       ...named(cast?.inChapter ?? []).map((character) => ({ character, group: IN_CHAPTER })),

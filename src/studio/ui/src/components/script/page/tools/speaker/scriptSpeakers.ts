@@ -3,7 +3,7 @@
 
 import type { ManuscriptParagraph } from '../../../../../api/contracts/manuscript';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../../../api/contracts/storyBible';
-import { readingParagraphsOf } from '../../../../booth/page/readingSource';
+import { headingParagraphs, readingParagraphsOf } from '../../../../booth/page/readingSource';
 import { boothUnits } from '../../../../booth/reading/boothUnits';
 import { linesInChapter, voicesInChapter } from '../../../../booth/side/nearby';
 import { castOf } from '../../../../booth/voices/whoIsIn';
@@ -26,13 +26,15 @@ export function scriptSpeakers(
   cues: readonly GuideDialogueCue[],
   paragraphs: readonly Pick<ManuscriptParagraph, 'id' | 'text'>[],
   chapterId: string,
+  /** The chapter's heading: the Booth reads it as its first lines, and a name in it counts there, so it counts here. */
+  heading: { title: string; subtitle?: string } = { title: '' },
 ): ScriptSpeakers {
   const characters = speakerCandidates(entries, types);
   // The Booth's own chain (its reading lines, then who is named or speaks in them), so the same chapter lists the same characters in the same order on both pages.
   const own = cues.filter((cue) => cue.chapterId === chapterId);
-  const units = boothUnits(readingParagraphsOf(paragraphs, own, characters));
+  const units = boothUnits([...headingParagraphs(heading), ...readingParagraphsOf(paragraphs, own, characters)]);
   const lines = linesInChapter(units, characters);
-  const present = voicesInChapter(paragraphs, units, characters, types).map((voice) => voice.id);
+  const present = voicesInChapter([...headingParagraphs(heading), ...paragraphs], units, characters, types).map((voice) => voice.id);
   const nameOf = new Map(characters.map((entry) => [entry.id, entry.canonical_name]));
   const cast = castOf({
     inThisChapter: present.flatMap((id) => (nameOf.has(id) ? [{ id, name: nameOf.get(id) as string }] : [])),

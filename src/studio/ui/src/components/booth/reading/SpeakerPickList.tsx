@@ -1,3 +1,4 @@
+import { searchOrder } from './speakerSearch';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { IconButton } from '../../primitives/IconButton';
 import { Icon } from '../../primitives/Icon';
@@ -43,9 +44,11 @@ export function SpeakerPickList({
   const samples = useBoothSamplesContext();
   const options = useMemo<ListboxOption[]>(() => {
     const needle = query.trim().toLowerCase();
-    const matches = speakers.filter(
-      (name) =>
-        hasVisibleText(name) && (name.toLowerCase().includes(needle) || (aliases?.get(name) ?? []).some((alias) => alias.toLowerCase().includes(needle))),
+    const matches = searchOrder(
+      speakers.filter(hasVisibleText),
+      needle,
+      (name) => name,
+      (name) => aliases?.get(name) ?? [],
     );
     // The chapter's characters come first, under their own heading, then everyone else: the voice list's two groups, whenever the page knows who is in the chapter.
     const grouped = inChapter !== undefined;
