@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../../../api/contracts/storyBible';
 import { scriptSpeakers } from './scriptSpeakers';
+import { chapterCast, chapterPeople } from '../../../../booth/voices/chapterCast';
+import { boothUnits } from '../../../../booth/reading/boothUnits';
+import { headingParagraphs, readingParagraphsOf } from '../../../../booth/page/readingSource';
+import { cueSpeakerEntries } from '../../../../manuscript/dialogueCues.selectors';
 
 const types: GuideType[] = [
   { name: 'Character', colour: 'green', speaks: true },
@@ -60,5 +64,16 @@ describe('the Script speaker list is the Booth cast', () => {
     const withHeading = scriptSpeakers(entries, types, cues, body, 'c1', { title: 'Alice', subtitle: 'Alice and the Caterpillar' });
     expect(withHeading.names[0]).toBe('Alice');
     expect(withHeading.inChapter.has('Caterpillar')).toBe(true);
+  });
+
+  it("lists exactly what the Booth's own builder lists for the same chapter, in the same order", () => {
+    const cues = [cue('h'), cue('h'), cue('a'), cue('m')];
+    const body = paragraphsFor(cues);
+    const heading = { title: 'Alice', subtitle: 'and the Caterpillar' };
+    const reading = [...headingParagraphs(heading), ...readingParagraphsOf(body, cues, cueSpeakerEntries(entries, types))];
+    const boothCast = chapterCast(chapterPeople({ paragraphs: reading, units: boothUnits(reading), entities: entries, types }), []);
+    const list = scriptSpeakers(entries, types, cues, body, 'c1', heading);
+    expect(list.names).toEqual([...boothCast.inChapter, ...boothCast.elsewhere].map((character) => character.name));
+    expect([...list.inChapter]).toEqual(boothCast.inChapter.map((character) => character.name));
   });
 });

@@ -5,7 +5,8 @@ import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf, inCastOrder } from '../voices/whoIsIn';
+import { chapterCast } from '../voices/chapterCast';
+import { inCastOrder } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -62,7 +63,7 @@ import { useCurrentProjectTool } from '../../engine/useProjectTool';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
-import { comingUpWords, linesInChapter } from '../side/nearby';
+import { comingUpWords } from '../side/nearby';
 import { useBoothMarks } from '../side/useBoothMarks';
 import { referenceOf } from '../side/referenceOf';
 import { useBoothReference } from '../side/useBoothReference';
@@ -550,7 +551,7 @@ function BoothSession({
   // Only a take this app started counts: a take started by hand may be on another chapter's track, which a solo here would silence, and a project still
   // loading is not a recording (unlike the conservative dawRecording above).
   useDawSoloesChapter(chapterId, control.recording && control.startedByApp);
-  const { inThisChapter, characters, inChapter, colourOf, setSpeaker } = useBoothSpeakers({
+  const { people, inThisChapter, characters, lines, inChapter, colourOf, setSpeaker } = useBoothSpeakers({
     paragraphs,
     units,
     entities,
@@ -621,17 +622,7 @@ function BoothSession({
     [coldMode, voiceToast, voices.voices.length],
   );
   const [voiceListOpen, setVoiceListOpen] = useState(false);
-  const lines = useMemo(() => linesInChapter(units, entities), [units, entities]);
-  const cast = useMemo(
-    () =>
-      castOf({
-        inThisChapter: inThisChapter.map((voice) => ({ id: voice.id, name: voice.name })),
-        characters: characters.map((entity) => ({ id: entity.id, name: entity.canonical_name, aliases: entity.aliases.map((alias) => alias.text) })),
-        lines,
-        voices: voices.voices,
-      }),
-    [inThisChapter, characters, lines, voices.voices],
-  );
+  const cast = useMemo(() => chapterCast(people, voices.voices), [people, voices.voices]);
   // The side panel lists the chapter's characters in the one order the voice list and the speaker picker use.
   const sideVoices = useMemo(() => inCastOrder(inThisChapter, cast), [inThisChapter, cast]);
   // Another chapter is another folder: a question about this one's voices goes.
