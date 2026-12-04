@@ -88,6 +88,7 @@ import { useBoothData, type BoothSource } from './useBoothData';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
+import { saveSharedChapter } from '../../../sharedChapter';
 import { openingChapter } from '../openingChapter';
 import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
@@ -243,9 +244,17 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   }, [data.source, holding]);
   const measurements = usePort('measurements');
   // A chapter is changed in the address (replacing it, so Back leaves the Booth rather than stepping through chapters).
-  const choose = useCallback(
+  const restore = useCallback(
     (target: BoothChapterTarget) => setParams(new URLSearchParams(boothQuery(target, pickupIds).slice(1)), { replace: true }),
     [setParams, pickupIds],
+  );
+  const choose = useCallback(
+    (target: BoothChapterTarget) => {
+      // The narrator's own pick or step is the one place the Booth makes a chapter the project's last (the DAW's, the kept one and a link's address are not written here).
+      saveSharedChapter(projectFolder, target.chapter);
+      restore(target);
+    },
+    [restore, projectFolder],
   );
 
   const { source } = data;
@@ -309,6 +318,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         adopt={setShown}
         data={data}
         choose={choose}
+        restore={restore}
         navigate={navigate}
         exitTo={pickupIds.length > 0 ? BOOTH_LINKS.pickups : exitTo}
         pickupIds={pickupIds}
@@ -342,6 +352,7 @@ type SessionProps = {
   adopt: (target: BoothChapterTarget) => void;
   data: ReturnType<typeof useBoothData>;
   choose: (target: BoothChapterTarget) => void;
+  restore: (target: BoothChapterTarget) => void;
   navigate: (next: string) => void;
   exitTo: string;
   /** The pickup session's lines (empty: none), the line it is on, and how the page is told it moved. */
@@ -365,6 +376,7 @@ function BoothSession({
   adopt,
   data,
   choose,
+  restore,
   navigate,
   exitTo,
   pickupIds,
@@ -712,6 +724,8 @@ function BoothSession({
     leave: page.leave,
     adopt,
     choose,
+    restore,
+    repicked: (target) => saveSharedChapter(projectFolder, target.chapter),
     chapters: pickerChapters,
     toast: (text, topic) => overlay.toast(text, topic ? { topic } : undefined),
     openEchoWindow: control.noteStop,

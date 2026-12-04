@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { contextItemsFor } from '../../../registries/context';
 import { CHAPTERS, FilesDemo, Host, TWO_FAIL, ALL_PASS, failingTwo, passing, profile, rowsOf, waiting } from './testFiles';
 import { buildRows, openingId } from './rows';
+import { HEADER_CLEARANCE } from './FilesTable';
 import type { MeasureFileResult } from '../../../types';
 
 afterEach(cleanup);
@@ -49,6 +50,56 @@ describe('Master & QC files', () => {
     await waitFor(() => expect(onSelected).toHaveBeenCalledWith(failingTwo().path));
     expect(row('Chapter 04').getAttribute('aria-selected')).toBe('true');
     expect(openingId(rowsOf(ALL_PASS))).toBe(ALL_PASS[0]!.path);
+  });
+
+  it('brings the selected row into the capped, scrolling box, the opening one and a chapter restored later', async () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      mount();
+      await waitFor(() => expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // The kept chapter, or a `#file=` link, is selected before the delivery profile and the files are read: the box and its rows come later, and the selected row is still brought into view.
+  it('scrolls a row selected before the table existed once the table and its rows arrive', () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      const target = failingTwo().path;
+      const view = render(
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={target} noProfile />
+        </Host>,
+      );
+      expect(scrolled).toEqual([]);
+      view.rerender(
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={target} />
+        </Host>,
+      );
+      expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // jsdom has no layout: this checks the clearance is set on the scrolling box (the real heights are checked by hand, see the pull request). With the sticky header 36 px tall, a row scrolled
+  // into view upwards would otherwise stop under it.
+  it('keeps the scrolling box clear of the sticky header, so a row scrolled into view stops below it', () => {
+    mount();
+    const box = screen.getByRole('group', { name: 'Per-file checks scroll area' });
+    expect(box.className).toContain(HEADER_CLEARANCE);
+    expect(HEADER_CLEARANCE).toBe('[scroll-padding-top:2.25rem]'); // 2.25rem is the header row's 36 px
+    expect(box.querySelector('thead')?.className).toContain('sticky');
   });
 
   it('chapter-4-fails-two-checks-the-cells-are-red-and-the-detail-says-why', async () => {

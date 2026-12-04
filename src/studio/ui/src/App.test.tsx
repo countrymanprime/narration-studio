@@ -29,6 +29,7 @@ import { brand } from './brand.gen';
 import { claimAttachRefusal } from './components/connection/attachRefusal';
 import { outwaitEcho } from './components/primitives/outwaitEcho';
 import { chaptersOf } from './api/chaptersOf';
+import { loadSharedChapter } from './sharedChapter';
 
 // BrowserRouter reads/writes the real window.location via history.pushState,
 // which jsdom keeps alive across tests in this file - reset it so each test
@@ -45,6 +46,8 @@ const resetDocument = () => {
 let appKeptAcrossTests = false;
 let unmountKeptApp = () => {};
 beforeEach(() => {
+  // Settings and Proof keep their place per project in storage now, so one test's pick must not open the next test's page.
+  if (!appKeptAcrossTests) window.localStorage.clear();
   if (!appKeptAcrossTests) resetDocument();
 });
 afterEach(cleanup);
@@ -1209,7 +1212,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       const windowCloseGuard = vi.fn(async () => {});
       const windowCloseAsked = vi.fn(async () => {});
       const windowCloseAnswer = vi.fn(async () => {});
-      renderApp({
+      const api = renderApp({
         windowCloseGuard,
         windowCloseAsked,
         windowCloseAnswer,
@@ -1218,7 +1221,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
           return base.subscribeWindowCloseRequested(listener);
         },
       });
-      return { request: () => act(() => request!()), windowCloseGuard, windowCloseAsked, windowCloseAnswer };
+      return { api, request: () => act(() => request!()), windowCloseGuard, windowCloseAsked, windowCloseAnswer };
     };
     const editSettings = async () => {
       const check = await openKeptPanel('stt.rules', 'Recording check');
@@ -1272,6 +1275,22 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       await screen.findByText('Save or discard changes before leaving?');
       fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
       await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
+    });
+
+    // An open question is dropped when the project changes (its move belongs to the project it was made in); it is cancelled as the button does, so the host is told the window stays.
+    it('a close question open when the project changes is cancelled: the host is told the window stays, once', async () => {
+      const host = mountWithHost();
+      await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
+      await editSettings();
+      await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
+      host.request();
+      expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
+      expect(host.windowCloseAnswer).not.toHaveBeenCalled();
+      await act(async () => void (await host.api.switchProject('C:/Projects/Voltage-and-the-Undercroft', 'Voltage and the Undercroft')));
+      await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
+      await waitFor(() => expect(screen.queryByText('Save or discard changes before leaving?')).toBeNull());
+      expect(host.windowCloseAnswer).toHaveBeenCalledTimes(1);
+      expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
     });
   });
 
@@ -1735,8 +1754,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight.
-const MOUNT_BUDGET = 49;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm).
+const MOUNT_BUDGET = 54;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2875,6 +2894,139 @@ describe('App Back and Forward', () => {
     // Settings never unmounted, so Cancel leaves the edit where it was.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(within(screen.getByRole('region', { name: 'Recording check' })).getByDisplayValue('5')).toBeTruthy();
+  });
+
+  // The project's last chapter is written only by the narrator's own click (#4099); what the app does itself when it brings the narrator back is not one.
+  describe('what dirty Settings holds back, and the chapter it names (#4099)', () => {
+    const dirty = async (path: string) => {
+      window.history.replaceState(null, '', path);
+      const api = renderApp();
+      await screen.findByRole('region', { name: 'Script editor' });
+      const check = await openKeptPanel('stt.rules', 'Recording check');
+      fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
+      return (await api.bootstrap()).projectFolder;
+    };
+
+    it('a link followed while Settings holds edits writes its chapter once the question is answered, not before', async () => {
+      const project = await dirty('/editing/chapter-1');
+      const Link = () => {
+        const navigate = useGuardedNavigate();
+        return <button onClick={() => navigate('/editing/chapter-3')}>Open chapter 3</button>;
+      };
+      let close = () => {};
+      act(() => {
+        close = overlay.open({ kind: 'dialog', dismissOnOutsidePress: false, title: 'A dialog with a link', render: () => <Link /> });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Open chapter 3' }));
+      expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
+      expect(loadSharedChapter(project)).toBe(''); // asked, not yet answered: nothing is the last chapter
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard & continue' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/editing/chapter-3'));
+      expect(loadSharedChapter(project)).toBe('chapter-3');
+      act(() => close());
+    });
+
+    it('Settings’ Back to the page, held by the Unsaved changes question and answered, writes nothing either', async () => {
+      window.history.replaceState(null, '', '/editing/chapter-3');
+      const api = renderApp();
+      const project = (await api.bootstrap()).projectFolder;
+      await screen.findByRole('region', { name: 'Script editor' });
+      // Editing says a chapter with no track is not linked in a dialog once the DAW has answered; close it when it shows within a moment (it holds the page, and the key below).
+      const unlinked = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 2000 }).catch(() => null);
+      if (unlinked) fireEvent.keyDown(unlinked, { key: 'Escape', code: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
+      await screen.findByRole('navigation', { name: 'Settings categories' });
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Speech to text/ }));
+      const entry = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('[data-row="stt.rules"]');
+        if (!found) throw new Error('row not drawn yet');
+        return found;
+      });
+      const check = await within(entry).findByRole('region', { name: 'Recording check' });
+      fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Back to Editing/ }));
+      expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard & continue' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/editing/chapter-3'));
+      expect(loadSharedChapter(project)).toBe('');
+    });
+
+    it('a pending path move made under project A is dropped when the project changes', async () => {
+      const api = renderApp();
+      const first = (await api.bootstrap()).projectFolder;
+      await screen.findByRole('heading', { level: 1, name: 'Production' });
+      const check = await openKeptPanel('stt.rules', 'Recording check');
+      fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
+      const Link = () => {
+        const navigate = useGuardedNavigate();
+        return <button onClick={() => navigate('/editing/chapter-3')}>Open chapter 3</button>;
+      };
+      let close = () => {};
+      act(() => {
+        close = overlay.open({ kind: 'dialog', dismissOnOutsidePress: false, title: 'A dialog with a link', render: () => <Link /> });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Open chapter 3' }));
+      act(() => close());
+      expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
+      await act(async () => void (await api.switchProject('C:/Projects/Voltage-and-the-Undercroft', 'Voltage and the Undercroft')));
+      await waitFor(() => expect(screen.queryByText('Save or discard changes before leaving Settings?')).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(window.location.pathname).not.toBe('/editing/chapter-3');
+      expect(loadSharedChapter(first)).toBe('');
+      expect(loadSharedChapter('C:/Projects/Voltage-and-the-Undercroft')).toBe('');
+    });
+
+    it('a browser Back the app did not start, from dirty Settings onto an Editing chapter and answered Discard & continue, writes nothing', async () => {
+      // Reached by an entry the router made (a click), so the browser's Back lands on an entry the app knows; the click's own write is cleared before the check.
+      const api = renderApp();
+      const project = (await api.bootstrap()).projectFolder;
+      await screen.findByRole('heading', { level: 1, name: 'Production' });
+      const Link = () => {
+        const navigate = useGuardedNavigate();
+        return <button onClick={() => navigate('/editing/chapter-1')}>Open chapter 1</button>;
+      };
+      let close = () => {};
+      act(() => {
+        close = overlay.open({ kind: 'dialog', dismissOnOutsidePress: false, title: 'A dialog with a link', render: () => <Link /> });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Open chapter 1' }));
+      act(() => close());
+      await screen.findByRole('region', { name: 'Script editor' });
+      window.localStorage.clear();
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'A dialog with a link' })).toBeNull());
+      // Chapter 1 has no track linked, so Editing says so in a dialog; the narrator closes it before going on.
+      const unlinked = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 2000 }).catch(() => null);
+      if (unlinked) fireEvent.keyDown(unlinked, { key: 'Escape', code: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
+      await screen.findByRole('navigation', { name: 'Settings categories' });
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Speech to text/ }));
+      const entry = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('[data-row="stt.rules"]');
+        if (!found) throw new Error('row not drawn yet');
+        return found;
+      });
+      const check = await within(entry).findByRole('region', { name: 'Recording check' });
+      fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
+      act(() => window.history.back()); // to the entry before Settings: the app pushes Settings back and asks
+      expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard & continue' }));
+      await waitFor(() => expect(window.location.pathname).not.toBe('/settings'));
+      expect(loadSharedChapter(project)).toBe('');
+    });
+
+    it('Settings’ Back to the page the narrator came from is not a choice: it writes nothing for a typed deep link’s chapter', async () => {
+      window.history.replaceState(null, '', '/editing/chapter-3');
+      const api = renderApp();
+      const project = (await api.bootstrap()).projectFolder;
+      await screen.findByRole('region', { name: 'Script editor' });
+      fireEvent.keyDown(document.body, { key: ',', code: 'Comma', ctrlKey: true });
+      fireEvent.click(await screen.findByRole('button', { name: /^Back to Editing/ }));
+      await waitFor(() => expect(window.location.pathname).toBe('/editing/chapter-3'));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(loadSharedChapter(project)).toBe('');
+    });
   });
 
   it('Back from a Proof chapter view with a run resets the transcript run, like the nav', async () => {
