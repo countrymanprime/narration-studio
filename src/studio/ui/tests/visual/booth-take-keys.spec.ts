@@ -433,7 +433,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect.poll(() => dawRecording(page)).toBe(false);
   });
 
-  // A bouncing pedal or a double press on the question stops the take once: the second press, inside 400 ms, is consumed and starts no new take.
+  // A bouncing pedal or a double press on the question stops the take once: the second press, inside the stop guard (#3633), starts no new take.
   test('a double press of the take key on "Stop recording?" stops the take once and starts no new one', async ({ page }) => {
     await openBooth(page, '?mockVoiceFolders=1&mockCallLog=1');
     await page.getByRole('button', { name: /^Record$/ }).click();
@@ -595,7 +595,7 @@ test.describe('a MIDI pedal is a take key', () => {
   test('right after a toast button was clicked it starts the take', async ({ page }) => {
     await learnMidiPedal(page);
     await raiseToast(page, 'One.');
-    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).click();
+    await page.locator('[data-toast-region] [data-tone]', { hasText: 'One.' }).getByRole('button', { name: 'Dismiss message' }).click();
     await pedal(page);
     await expect(stop(page)).toBeVisible();
   });

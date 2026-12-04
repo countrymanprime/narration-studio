@@ -1,6 +1,6 @@
 // A message raised on the Editing page rises above the bar at the foot of the script and never covers Play or the bar's other buttons (owner rule:
 // no toast covers a button; #4043's Retry toast is taller than an information toast, which at 360x500 reached over Play). The bar registers with the
-// shared toast clearance (`useToastClearance`), as the Booth's footer does.
+// shared toast clearance (`useToastClearance`), as the Booth's footer does, and the stack is placed off any control (`useToastPlacement`, #4227).
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 

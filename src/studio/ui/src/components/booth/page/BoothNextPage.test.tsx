@@ -2616,6 +2616,45 @@ describe('a-record-press-while-listening-starts', () => {
     expect(page.daw.recordStop).not.toHaveBeenCalled();
   });
 
+  // #3633: the second click of a double click on Stop lands on the Record that takes its place. It is refused at the top of the press, before the model check or the
+  // listening session's stop (which can take seconds), so no wait can carry it past the guard's window.
+  it("the echo of a Stop starts nothing: no take and no listening, and no message to queue behind the Stop's own (#3633)", async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    const before = toasts(page);
+    await rawSpace();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
+    expect(host.start).toHaveBeenCalledTimes(1);
+    // No message: the toasts are what they were before the echo.
+    expect(toasts(page)).toEqual(before);
+    expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
+  });
+
+  it('Record starts a take after a stop once the press is let through (the window itself is timed in recordBuiltIn.test.tsx)', async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    // `space` lets a press through the guards, as the narrator waiting a moment does.
+    await space();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(2);
+  });
+
   it('a Stop refused by the start guard keeps the listening and the take (#3321)', async () => {
     const host = manual();
     const page = renderPage({ api: host.api as never });

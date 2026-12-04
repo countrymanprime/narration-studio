@@ -96,20 +96,12 @@ export const DIALOG_WIDTHS: Record<Exclude<DialogSize, 'full'>, string> = {
   wide: 'max-w-[56rem]',
 };
 
-// The popup hangs 8vh down (12vh for the palette), so a tall window's cap leaves at least 4.75rem under it for a toast (`ToastRegion`): 80dvh, or 92dvh less 4.75rem when that is less. That
-// holds down to 300 px of height, where tests/visual/toast-region.spec.ts keeps a toast off the action row (320x300). Below 300 px the toast's room is given back gradually: the cap grows
+// The popup hangs 8vh down (12vh for the palette), so a tall window's cap leaves at least 4.75rem under it: 80dvh, or 92dvh less 4.75rem when that is less. That
+// holds down to 300 px of height. Below 300 px that room is given back gradually: the cap grows
 // by 2.26 px for every px the window loses (up to 6rem), so at 261 px it is the whole window less 0.5rem, which is what a window 260 px tall or less (400% zoom is 275 x 200) gets, so a
-// short question fits whole (#2998). The cap is continuous in the window's height (with no toast showing; a toast over a dialog has its own rule below), so there is no height at which the room falls off a cliff (the body was 56 px tall at 260 px and 20 px
-// at 261, and a sentence was cut mid-line from 262 to 292 px; #3548, #3549). Between 261 and 300 px a shorter window gets a taller popup, up to the window's own height, and the toast room shrinks with it.
+// short question fits whole (#2998). The cap is continuous in the window's height so there is no height at which the room falls off a cliff (the body was 56 px tall at 260 px and 20 px
+// at 261, and a sentence was cut mid-line from 262 to 292 px; #3548, #3549). Between 261 and 300 px a shorter window gets a taller popup, up to the window's own height, and the room under it shrinks.
 const DIALOG_MAX_HEIGHT = 'max-h-[min(calc(100dvh_-_0.5rem),calc(min(80dvh,calc(92dvh_-_4.75rem))_+_clamp(0px,calc(2.26*(300px_-_100dvh)),6rem)))]';
-
-// While a toast shows over an open dialog, `ToastRegion` publishes `--toast-h`, the room it takes from the window's bottom edge (#3622). In a window 400 px tall or less (under 300 px the ramp above has given the toast's
-// static room back) the popup takes only what is left above the toast: the window less the toast's room less the popup's 0.5rem margin above it, so a toast never sits on the title, a focused field or the action row
-// (#3605, #3601). With no toast the property is unset and the term is the window less 0.5rem, which the ramp never exceeds, so nothing changes; above 400 px the rule is not applied (it stopped at 299 px until #3605 item 2: a toast 100 px tall covered the action row from 300 to 380 px). The popup is
-// top-aligned while the toast shows (`DIALOG_SHORT_ALIGN`, only when the root carries `--toast-h`), so its bottom edge is its top margin plus its height.
-const DIALOG_TOAST_ROOM =
-  '[@media(max-height:400px)]:max-h-[min(calc(100dvh_-_0.5rem),calc(min(80dvh,calc(92dvh_-_4.75rem))_+_clamp(0px,calc(2.26*(300px_-_100dvh)),6rem)),calc(100dvh_-_var(--toast-h,0px)_-_0.5rem))]';
-const DIALOG_SHORT_ALIGN = '[@media(max-height:400px)]:[:root[style*=--toast-h]_&]:items-start';
 
 // The one horizontal inset of the header, the body and the action row. In a window under 360 px wide it is 12 px (#3457); in a window 360 px wide or less and 400 px
 // tall or less it is 8 px, and 6 px on the action row (#3521). At 320 x 300 the question row's two widest labels (Discard & continue 145.16 px, Save & continue 125.34 px)
@@ -192,8 +184,8 @@ export function Dialog({
   const dismiss = escapeCloses ? (onClose ?? onEscape) : undefined;
   const width = size ?? (variant === 'alert' ? 'confirm' : 'form');
   const top = (placement ?? 'top') === 'top';
-  // Toasts keep to the window's bottom-right corner while a dialog is open, under its action row, rather than rising above the page's bottom bars.
-  // A full-size dialog covers that corner whatever the toast does, and the jump menu has no action row.
+  // While a dialog is open one toast shows at a time, placed off the dialog's controls and its action row, and the page's bottom bars behind the scrim do not lift it.
+  // A full-size dialog and the jump menu leave the toasts as they are.
   useToastsClearOfModal(width !== 'full' && width !== 'palette');
 
   const initialFocus = () => {
@@ -339,7 +331,7 @@ export function Dialog({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) event.preventDefault();
           }}
-          className={`fixed inset-0 z-[var(--z-dialog)] flex justify-center p-4 [@media(max-height:260px)]:p-1! [@media(max-height:400px)]:p-2 ${width !== 'full' ? DIALOG_SHORT_ALIGN : ''} ${top && width !== 'full' ? `items-start ${width === 'palette' ? 'pt-[12vh]' : 'pt-[8vh]'}` : 'items-center'}`}
+          className={`fixed inset-0 z-[var(--z-dialog)] flex justify-center p-4 [@media(max-height:260px)]:p-1! [@media(max-height:400px)]:p-2 ${top && width !== 'full' ? `items-start ${width === 'palette' ? 'pt-[12vh]' : 'pt-[8vh]'}` : 'items-center'}`}
         >
           <Parts.Popup
             ref={popupRef}
@@ -370,7 +362,7 @@ export function Dialog({
             // At 260 px of height or less (400% zoom is 275 x 200) the header, the body's floor and a wrapped action row can add up to more than the dialog's room, and the
             // clipped footer would hold buttons the narrator cannot reach: the dialog itself then scrolls (#2998).
             className={`flex w-full flex-col overflow-hidden rounded-[var(--radius-card)] border focus:outline-none [@media(max-height:260px)]:overflow-y-auto ${
-              width === 'full' ? 'max-w-[calc(100vw-2rem)]' : `${DIALOG_WIDTHS[width]} ${DIALOG_MAX_HEIGHT} ${DIALOG_TOAST_ROOM}`
+              width === 'full' ? 'max-w-[calc(100vw-2rem)]' : `${DIALOG_WIDTHS[width]} ${DIALOG_MAX_HEIGHT}`
             }`}
             style={{
               height: width === 'full' ? 'calc(100dvh - 2rem)' : undefined,
