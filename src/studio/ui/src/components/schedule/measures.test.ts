@@ -2,11 +2,27 @@
 import { describe, expect, it } from 'vitest';
 import { measOf, measureOptions, measureText, MEASURES } from './measures';
 
+describe('the measure labels the dialog lists', () => {
+  it('pins each label, the chapter one saying it counts recording as well', () => {
+    expect(MEASURES.map((m) => m.label)).toEqual([
+      'Custom: no estimate',
+      'All recorded',
+      'All edited',
+      'All proofed',
+      'All edited and proofed',
+      'First N chapters recorded, edited and proofed',
+      'First N finished minutes, recorded, edited and proofed',
+      '15-minute checkpoint',
+      'Whole book',
+    ]);
+  });
+});
+
 describe('measures', () => {
   it('read as the value the narrator chose, never as an N', () => {
     expect(measureText('checkpoint')).toBe('First 15 finished minutes');
     expect(measureText('min20')).toBe('First 20 finished minutes');
-    expect(measureText('ch4')).toBe('First 4 chapters edited and proofed');
+    expect(measureText('ch4')).toBe('First 4 chapters recorded, edited and proofed');
     expect(measureText('all')).toBe('Whole book');
     expect(measureText('rec')).toBe('All recorded');
     expect(measureText(undefined)).toBe('Custom');

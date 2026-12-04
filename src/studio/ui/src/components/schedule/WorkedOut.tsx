@@ -1,12 +1,13 @@
+import { timesLabel } from '../../timesLabel';
 import { HelpButton } from '../primitives/HelpButton';
 import { Panel } from '../primitives/Panel';
 import { SpokenFigure } from '../primitives/SpokenFigure';
-import { fmtD, hm, num } from './dates';
+import { fmtDY, hm, hoursPerDay, num } from './dates';
 import { PACE, RATIO, WPH } from './estimates';
 import type { Calc } from './progress';
 
 /** "How this is worked out" (the mock's panel): the work left by stage at the fixed inputs, and when it is done at the daily pace. */
-export function WorkedOut({ k, wph = WPH }: { k: Calc; wph?: number }) {
+export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?: number }) {
   const rows: [string, string][] = [
     ['Recording left', hm(k.recLeft)],
     ['Editing left', hm(k.editLeft)],
@@ -18,7 +19,7 @@ export function WorkedOut({ k, wph = WPH }: { k: Calc; wph?: number }) {
       title="How this is worked out"
       actions={
         <HelpButton label="About these figures">
-          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${RATIO.rec}×, editing ${RATIO.edit}× and proofing ${RATIO.proof}× the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${PACE.toFixed(1)} h of work a day.`}
+          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}.`}
         </HelpButton>
       }
     >
@@ -39,16 +40,16 @@ export function WorkedOut({ k, wph = WPH }: { k: Calc; wph?: number }) {
         </div>
         <div className="flex justify-between gap-3">
           <dt>Your pace (estimate)</dt>
-          <dd className="font-mono">{PACE.toFixed(1)} h/day</dd>
+          <dd className="font-mono">{hoursPerDay(PACE)}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt>Pace needed for the due date</dt>
           <dd className={Number.isFinite(k.reqPace) ? 'font-mono' : 'text-[var(--text-muted)]'}>{requiredPace(k)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt>At your pace, done (estimate)</dt>
+          <dt>{k.finished ? 'At your pace, done' : 'At your pace, done (estimate)'}</dt>
           {/* The column's mono face, as every other figure in it (XSH-14). */}
-          <dd className="font-mono font-semibold">{fmtD(k.finish)}</dd>
+          <dd className="font-mono font-semibold">{k.finished ? 'Done' : fmtDY(k.finish, today)}</dd>
         </div>
       </dl>
     </Panel>
@@ -57,7 +58,8 @@ export function WorkedOut({ k, wph = WPH }: { k: Calc; wph?: number }) {
 
 /** The pace the due date needs, or in words why there is none (R3SH-4: a bare dash read as a missing number). */
 function requiredPace(k: Calc): string {
-  if (Number.isFinite(k.reqPace)) return `${k.reqPace.toFixed(1)} h/day`;
+  if (k.remain <= 0) return 'None needed';
+  if (Number.isFinite(k.reqPace)) return hoursPerDay(k.reqPace);
   if (k.daysLeft === null) return 'Set a due date';
   return k.daysLeft < 0 ? 'Past the due date' : 'Due today';
 }

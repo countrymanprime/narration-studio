@@ -34,7 +34,7 @@ export const LateAtRiskAndDone: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('img', { name: 'Done' })).toBeTruthy();
-    await expect(canvas.getByRole('img', { name: /^Late by \d+ d/ })).toBeTruthy();
+    await expect(canvas.getByRole('img', { name: /^Estimated .*, \d+ d after the due date$/ })).toBeTruthy();
     await expect(canvas.getByRole('img', { name: /^At risk/ })).toBeTruthy();
     await expect(canvas.getByRole('img', { name: 'Not estimated' })).toBeTruthy();
     await expect(canvas.getByRole('button', { name: 'Mark Contract signed complete' }).getAttribute('aria-pressed')).toBe('true');

@@ -8,7 +8,6 @@ Storybook title: `Production/ProgressChart`. Source: `src/components/production/
 
 - Mid Way
 - Late
-- No Take Log
 - Nothing Recorded
 - No Due Date
 - Due Tomorrow

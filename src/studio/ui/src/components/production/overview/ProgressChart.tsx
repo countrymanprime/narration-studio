@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
-import type { Measured } from '../../../api/schemas/base';
-import { addDays, diffDays, fmtD, fmtDY } from '../../schedule/dates';
+import { spokenMarked } from '../../../clock';
+import { addDays, diffDays, fmtD, fmtDY, hm } from '../../schedule/dates';
 import type { Calc } from '../../schedule/progress';
-import { NOT_MEASURED } from '../measured/measured.selectors';
 import { keepInside, labelRect, leaderEnd, placeLabel, type Bounds, type Placement, type Seg, type Side } from './chartLabels';
 
 const MIN_WIDTH = 280;
@@ -35,10 +34,8 @@ type Props = {
   start: Date;
   today: Date;
   due: Date | null;
-  /** The finished hours recorded so far (the measured total). */
+  /** The finished hours recorded so far: each chapter's share recorded, whole once recording is marked done (the figure Production's Recorded audio prints). */
   recordedHours: number;
-  /** Cumulative finished hours at the end of each recorded day, in days from `start`; the reason when there is no take log. */
-  series: Measured<Array<[number, number]>>;
   /** The fixed height in px; the chart draws to the width it is given. */
   height?: number;
   /** Fill the card's height (the Schedule's chart stretches beside the Contract and the work left); `height` is then the least it takes. */
@@ -49,7 +46,7 @@ type Props = {
   onOpenSchedule?: () => void;
 };
 
-/** "Recorded vs plan": the plan dashed, the recorded days solid, the projection dotted, with the due line, today and the estimated finish. */
+/** "Recorded vs plan": the plan dashed, today's recorded point, the projection dotted to the day the whole book is done (the verdict pill's date), with the due line and today. */
 export function ProgressChart({
   k,
   wph,
@@ -57,7 +54,6 @@ export function ProgressChart({
   today,
   due,
   recordedHours,
-  series,
   height: minHeight = 200,
   fill = false,
   title = 'Recorded vs plan',
@@ -89,7 +85,6 @@ export function ProgressChart({
   const x = (d: Date): number => PAD.left + (diffDays(d, start) / span) * (width - PAD.left - PAD.right);
   const y = (v: number): number => height - PAD.bottom - (v / yMax) * (height - PAD.bottom - PAD.top);
   const nowDay = diffDays(today, start);
-  const actual: Array<[number, number]> = series.ok ? [...series.value.filter((p) => p[0] < nowDay), [nowDay, recordedHours]] : [];
   const weeks: number[] = [];
   // A week apart, or wider when the labels would touch (a narrow card) or the plan runs for years: a due date far away must not draw a tick for every week of it.
   const pxPerDay = (width - PAD.left - PAD.right) / span;
@@ -107,11 +102,8 @@ export function ProgressChart({
     if (planDays > 0) lines.push({ x1: x(start), y1: y(0), x2: x(due), y2: y(finishedHours) });
   }
   lines.push({ x1: x(today), y1: y(recordedHours), x2: x(k.finish), y2: y(finishedHours) });
-  for (let i = 1; i < actual.length; i++) {
-    lines.push({ x1: x(addDays(start, actual[i - 1][0])), y1: y(actual[i - 1][1]), x2: x(addDays(start, actual[i][0])), y2: y(actual[i][1]) });
-  }
-  // A date in another year says so, so a due date years away is not read as this year's.
-  const dueText = due ? `due ${fmtDY(due, today)}` : '';
+  // The labels on the drawing are short ("due Oct 14"): the year is on the text surfaces (the summary below, the pill, the Due tile), where a label's width does not matter.
+  const dueText = due ? `due ${fmtD(due)}` : '';
   const dueLabel: Placement | null = due
     ? keepInside({ x: x(due) + (x(due) < 96 ? 4 : -4), y: PAD.top + 10, anchor: x(due) < 96 ? 'start' : 'end' }, dueText, bounds)
     : null;
@@ -130,15 +122,16 @@ export function ProgressChart({
     const end = leaderEnd(todayDot, todayLabel, 'today');
     lines.push({ x1: todayDot.x, y1: todayDot.y, x2: end.x, y2: end.y });
   }
-  const doneText = `done ${fmtD(k.finish)} (est.)`;
+  // A finished book has nothing to estimate: the label says done, with no date.
   const doneAt = { x: x(k.finish), y: y(finishedHours) };
   const doneSides: Side[] =
     doneAt.x < 130 ? ['right-above', 'left-above', 'right-below', 'left-below'] : ['left-above', 'right-above', 'left-below', 'right-below'];
+  const doneText = k.finished ? 'done' : `done ${fmtD(k.finish)} (est.)`;
   const doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
   // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
   const rowStep = Math.max(1, Math.ceil(yMax / 4));
   const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);
-  const summary = `Plan starts ${fmtD(start)}${due ? `, due ${fmtD(due)}` : ', no due date'}. Today is ${fmtD(today)}, ${recordedHours.toFixed(1)} of ${finishedHours.toFixed(1)} finished hours recorded. Estimated finish ${fmtD(k.finish)}.`;
+  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. ${k.finished ? 'The book is finished.' : `Estimated finish ${fmtDY(k.finish, today)}.`}`;
 
   return (
     <Panel
@@ -215,15 +208,6 @@ export function ProgressChart({
                 )}
               </>
             )}
-            {actual.length > 0 && (
-              <polyline
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth="3"
-                data-line="actual"
-                points={actual.map((p) => `${x(addDays(start, p[0]))},${y(p[1])}`).join(' ')}
-              />
-            )}
             <line
               x1={x(today)}
               y1={y(recordedHours)}
@@ -247,12 +231,6 @@ export function ProgressChart({
             </text>
           </svg>
         </div>
-        {!series.ok && (
-          <p className="mt-1 flex-none text-[0.75rem] text-[var(--text-muted)]" data-chart-note>
-            {/* With no due date the plan line is missing; the "?" in the header says what draws it (XSH-18). */}
-            {`Recorded days ${NOT_MEASURED}`}
-          </p>
-        )}
       </div>
       <p id={describedBy} className="sr-only">
         {summary}

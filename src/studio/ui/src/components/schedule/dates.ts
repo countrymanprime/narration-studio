@@ -28,6 +28,9 @@ export const hm = (h: number): string => clock(h * 3600, { marked: true });
 
 export const num = (n: number): string => n.toLocaleString('en-US');
 
+/** A count of days in a cell or a sentence, "3 d": the one form every status writes (guard: dayCount.guard.test.ts). */
+export const daysShort = (days: number): string => `${num(days)} d`;
+
 /** "Oct 14" in the year of `ref`, "Oct 14, 2031" in any other, so a date years away is not read as this year's. */
 export const fmtDY = (d: Date, ref: Date): string =>
   d.getFullYear() === ref.getFullYear() ? fmtD(d) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -64,4 +67,11 @@ export const agoText = (ms: number): string => {
   if (min < 1) return 'less than a minute ago';
   if (min < 60) return `${min} min ago`;
   return `${Math.floor(min / 60)} h ago`;
+};
+
+/** Hours of work a day as every page writes it: "1.5 h/day", "<0.1 h/day" for a small positive pace. */
+export const hoursPerDay = (hours: number): string => {
+  if (!Number.isFinite(hours)) return '—';
+  // A pace under a twentieth of an hour would round to "0.0": say it is under a tenth.
+  return hours > 0 && hours < 0.05 ? '<0.1 h/day' : `${hours.toFixed(1)} h/day`;
 };

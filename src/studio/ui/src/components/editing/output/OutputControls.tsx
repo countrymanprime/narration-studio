@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { RATES, rateLabel, type OutputPrefs } from '../../engine/outputPrefs';
+import { RATES, type OutputPrefs } from '../../engine/outputPrefs';
 import type { MonitorLevelState } from '../../booth/frame/useMonitorLevel';
+import { timesLabel } from '../../../timesLabel';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { Popover } from '../../primitives/Popover';
@@ -113,7 +114,7 @@ export function OutputControls({ prefs, onChange, devices, onCheckDevices, defau
               look="segmented"
               value={String(prefs.rate)}
               onChange={(rate) => onChange({ rate: Number(rate) })}
-              options={RATES.map((rate) => ({ value: String(rate), label: rateLabel(rate) }))}
+              options={RATES.map((rate) => ({ value: String(rate), label: timesLabel(rate) }))}
             />
             <Note>The pitch of the voice is kept.</Note>
           </div>
@@ -122,7 +123,7 @@ export function OutputControls({ prefs, onChange, devices, onCheckDevices, defau
           {children}
         </div>
       </Popover>
-      {prefs.rate === 1 ? null : <span className="font-mono text-[13px] whitespace-nowrap text-[var(--text-muted)]">{rateLabel(prefs.rate)}</span>}
+      {prefs.rate === 1 ? null : <span className="font-mono text-[13px] whitespace-nowrap text-[var(--text-muted)]">{timesLabel(prefs.rate)}</span>}
     </div>
   );
 }

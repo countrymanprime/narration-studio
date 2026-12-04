@@ -13,7 +13,6 @@ const meta = {
     today: STORY_TODAY,
     due: figures.kpi.due,
     recordedHours: figures.recordedHours,
-    series: figures.series,
   },
 } satisfies Meta<typeof ProgressChart>;
 
@@ -28,11 +27,10 @@ export const Late: Story = {
     return { k: late.k, due: late.kpi.due };
   })(),
 };
-export const NoTakeLog: Story = { args: { series: overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).series } };
 export const NothingRecorded: Story = {
   args: (() => {
     const none = overviewFor(NOTHING_RECORDED, undefined, NO_TAKE_LOG);
-    return { k: none.k, recordedHours: 0, series: none.series };
+    return { k: none.k, recordedHours: 0 };
   })(),
 };
 // No due date: no plan or due line, and a caption under the plot says what draws them (alignment audit XSH-18).
