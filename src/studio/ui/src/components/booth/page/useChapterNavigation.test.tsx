@@ -69,6 +69,8 @@ describe('changing chapter', () => {
     act(() => onScreen.view.result.current.changeChapter({ chapter: 'a' }));
     const atStart = setup({ openEchoWindow });
     act(() => atStart.view.result.current.step(-1));
+    const atEnd = setup({ chapterId: 'c', openEchoWindow });
+    act(() => atEnd.view.result.current.step(1));
     const recording = setup({ recording: true, openEchoWindow });
     act(() => recording.view.result.current.step(1));
     expect(openEchoWindow).not.toHaveBeenCalled();
