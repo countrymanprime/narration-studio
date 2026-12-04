@@ -10,7 +10,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
-import { searchOrder } from '../../../nameSearch';
+import { searchOrder, searchRank } from '../../../nameSearch';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, EVERYONE_ELSE, IN_CHAPTER, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
 
@@ -65,7 +65,7 @@ function Who({ voice }: { voice: Voice }) {
 function matches(voice: Voice, needle: string): boolean {
   if (!needle) return true;
   if (voice.key && (needle === voice.key || needle === `num ${voice.key}`)) return true;
-  return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => character.name.toLocaleLowerCase().includes(needle));
+  return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => searchRank(needle, character.name) !== null);
 }
 
 /**

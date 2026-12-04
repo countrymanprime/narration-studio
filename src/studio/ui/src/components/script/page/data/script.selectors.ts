@@ -3,6 +3,7 @@
 // Bible entries (`guideEntities`, which hold every name's pronunciation, #2595) and dialogue cues (`guideDialogueCues`). Each takes plain lists and returns a new value; none
 // mutates its input or reads anything else, so the hooks bind them and a story or test calls them with no host.
 
+import { searchRank } from '../../../../nameSearch';
 import type { GuideDialogueCue, GuideEntity, GuidePronunciation, GuideType } from '../../../../api/contracts/storyBible';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';
@@ -130,9 +131,14 @@ const namesOf = (entry: GuideEntity): string[] => [entry.canonical_name, ...entr
 
 /** Entries whose name or another name contains the search, ignoring case, of one category or of all (`'All'`). */
 export function findEntries(entries: readonly GuideEntity[], query: string, category: string): GuideEntity[] {
-  const q = query.trim().toLowerCase();
   return entries.filter(
-    (entry) => (category === 'All' || entry.category === category) && (!q || namesOf(entry).some((name) => name.toLowerCase().includes(q))),
+    (entry) =>
+      (category === 'All' || entry.category === category) &&
+      searchRank(
+        query,
+        entry.canonical_name,
+        entry.aliases.map((alias) => alias.text),
+      ) !== null,
   );
 }
 
