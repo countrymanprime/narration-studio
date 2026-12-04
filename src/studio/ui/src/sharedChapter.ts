@@ -64,7 +64,8 @@ function flush(): void {
 /**
  * Tells the module which store knows the confirmed project; the provider every page sits under does it. Between the host attaching a project and the app hearing which, a page still shows
  * the old folder with the new project's chapters: its write waits, here in the one place every page writes through, and is applied only if the store then confirms the same project (#4099).
- * Returns its own unbind, which does nothing once another binder took over.
+ * Returns its own unbind, which does nothing once another binder took over. The latest binder wins whatever the order of unbinding (a provider mounted inside another, or one remounted
+ * before the old one's cleanup ran, keeps the gate); with none bound, a write is applied at once, as for a page rendered outside the app.
  */
 export function bindProjectGate(next: ProjectGate): () => void {
   gate = next;

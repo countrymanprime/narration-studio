@@ -659,16 +659,50 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
       events.emit('job:ended');
       await vi.advanceTimersByTimeAsync(0);
       expect(store.awaitingProject()).toBe(true);
+      const heard = vi.fn();
+      store.subscribe(heard);
       await vi.advanceTimersByTimeAsync(14_000);
       expect(store.awaitingProject()).toBe(true);
+      expect(heard).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(2_000); // a host that never sends the bootstrap cannot hold the app for ever
       expect(store.awaitingProject()).toBe(false);
+      expect(heard).toHaveBeenCalledTimes(1); // and the subscribers are told when it lets go, so what waited for the project is not left until something else happens
       events.emit('job:ended');
       await vi.advanceTimersByTimeAsync(0);
       expect(store.awaitingProject()).toBe(true);
       store.reset();
       store.setProject('B');
       expect(store.awaitingProject()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the 15 s give-up tells nobody once setProject, a reset or stop has ended the wait (#4099)', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = { project: 'A' };
+      const read = vi.fn(async () => ({ project: host.project, payload: { count: 1 } }));
+      const { store, events } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+      const stop = store.start();
+      store.setProject('A');
+      await store.ensure('a', { project: 'A' });
+      host.project = 'B';
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      const heard = vi.fn();
+      store.subscribe(heard);
+      store.setProject('B'); // the bootstrap came: the wait ended, and this was told
+      const told = heard.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(heard.mock.calls.length).toBe(told);
+      host.project = 'C';
+      events.emit('job:ended');
+      await vi.advanceTimersByTimeAsync(0);
+      stop(); // the store goes away: the timer goes with it
+      const afterStop = heard.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(heard.mock.calls.length).toBe(afterStop);
     } finally {
       vi.useRealTimers();
     }

@@ -330,7 +330,8 @@ export function App({ journal }: { journal?: Journal } = {}) {
 // (unsaved Settings, leaving a Proof chapter view with a run) apply to both the same way (`guardedNavigate` and
 // `attemptDelta` in `App`).
 type PendingMove =
-  | { kind: 'path'; path: string; state?: unknown; after?: () => void }
+  // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
+  | { kind: 'path'; path: string; state?: unknown; after?: () => void; write?: boolean }
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
@@ -929,7 +930,7 @@ function AppRoutes() {
   }, [studio, hasManuscript, projectFolder]);
   const slotChapters = useStudio((state) => state.slots.chapters);
   const chapters = hasManuscript && !noProject ? (slotChapters ?? NO_CHAPTERS) : NO_CHAPTERS;
-  const guardedNavigateRef = useRef<(next: string, state?: unknown, after?: () => void, settled?: boolean) => void>(() => {});
+  const guardedNavigateRef = useRef<(next: string, state?: unknown, after?: () => void, settled?: boolean, write?: boolean) => void>(() => {});
   // Opening the project picker draws it in place of the shell, which takes the page down: it is an exit like any other, so a page's leave guard asks
   // first (the Booth while a take records or a start is out). Set below, where the guard's answer is read.
   const guardedPickerRef = useRef<(settled?: boolean) => void>(() => {});
@@ -1319,21 +1320,21 @@ function AppRoutes() {
   // The page's own question when it has one (the Booth's stops the take and keeps the narrator in the Booth when the DAW refuses), else the plain confirm.
   const answerLeave = (verdict: Exclude<ReturnType<typeof journal.checkLeave>, 'allow'>) => (verdict.decide ? verdict.decide() : overlay.confirm(verdict.ask));
   // `after` is the caller's side effect of the move (closing the panel the link was in): it runs only when the move goes ahead, never when the question is cancelled.
-  const guardedMove = (next: string, state?: unknown, after?: () => void, settled = false) => {
+  const guardedMove = (next: string, state?: unknown, after?: () => void, settled = false, write = true) => {
     // A box that saves on blur reports its edit a moment after it loses the focus: the exit is decided then, with the flags it set. Once: a field that
     // takes the focus back on blur would otherwise be settled for ever and the question never open (#3541).
     if (!settled && settleFocusedField()) {
-      setTimeout(() => guardedNavigateRef.current(next, state, after, true), SETTLE_MS);
+      setTimeout(() => guardedNavigateRef.current(next, state, after, true, write), SETTLE_MS);
       return;
     }
     const nextPath = next.split(/[?#]/)[0] || '/';
     const verdict = nextPath === location.pathname ? 'allow' : journal.checkLeave(nextPath);
     if (verdict === 'allow') {
-      moveTo(next, state, after);
+      moveTo(next, state, after, write);
       return;
     }
     void answerLeave(verdict).then((confirmed) => {
-      if (confirmed) moveTo(next, state, after);
+      if (confirmed) moveTo(next, state, after, write);
     });
   };
   // The one-argument form is what pages receive as a prop, so a caller that passes it on as a callback never hands it a second argument as state.
@@ -1365,21 +1366,23 @@ function AppRoutes() {
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
-  const moveTo = (next: string, state?: unknown, after?: () => void) => {
+  const moveTo = (next: string, state?: unknown, after?: () => void, write = true) => {
     const nextPath = next.split(/[?#]/)[0] || '/';
     // A link to another Settings category is a change of the hash alone, and it replaces the panel that holds the edit.
     const switchesSettingsCategory =
       nextPath === location.pathname && nextPath === '/settings' && next.includes('#') && `#${next.split('#')[1]}` !== location.hash;
     if ((nextPath !== location.pathname || switchesSettingsCategory) && pageHolds()) {
-      openMove({ kind: 'path', path: next, state, after });
+      openMove({ kind: 'path', path: next, state, after, write });
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
-    openChapterIn(
-      data.projectFolder,
-      next,
-      slotChapters?.map((chapter) => chapter.id),
-    );
+    if (write) {
+      openChapterIn(
+        data.projectFolder,
+        next,
+        slotChapters?.map((chapter) => chapter.id),
+      );
+    }
     navigate(next, state === undefined ? undefined : { state });
     after?.();
   };
@@ -1446,6 +1449,8 @@ function AppRoutes() {
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
+    // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
+    goBack: (next: string) => guardedMove(next, undefined, undefined, false, false),
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };
@@ -1897,11 +1902,13 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      openChapterIn(
-        data?.projectFolder ?? '',
-        move.path,
-        slotChapters?.map((chapter) => chapter.id),
-      );
+      if (move.write) {
+        openChapterIn(
+          data?.projectFolder ?? '',
+          move.path,
+          slotChapters?.map((chapter) => chapter.id),
+        );
+      }
       navigate(move.path, move.state === undefined ? undefined : { state: move.state });
       move.after?.();
     } else if (move.direction === -1) history.back();

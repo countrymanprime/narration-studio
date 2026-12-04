@@ -11,11 +11,12 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { loadLastPlace, saveLastPlace } from './lastPlace';
+import { loadLastPlace } from './lastPlace';
 import type { NarrationApi } from '../../../types';
+import { seedLastPlace } from './testLastPlace';
 
 const KEY = 'narration.proof.lastChapter./proj';
-const keep = (place: { chapterId: string; paragraphId: string; word: number }) => saveLastPlace('/proj', place, true);
+const keep = (place: { chapterId: string; paragraphId: string; word: number }) => seedLastPlace('/proj', place);
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {

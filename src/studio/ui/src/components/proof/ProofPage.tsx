@@ -151,9 +151,10 @@ export function ProofPage({
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
   const all = scope === ALL_CHAPTERS;
-  // With no chapter and no note in the address, Proof opens on the chapter it last showed in this project (#4099): the project's last chapter every chapter page shares, unless the
-  // narrator chose All chapters this session and no other page of the project has made a chapter the last one since (`proofMemory`). Once the chapters are read, a kept chapter the book still has is written into the address (replacing the entry, as the
-  // Booth does); one the book no longer has opens All chapters and is left kept (never erased from a list that may not be this project's). An address that names a chapter is kept as the last one.
+  // With no chapter and no note in the address, Proof opens on the project's last chapter, the one every chapter page shares (#4099), unless the narrator chose All chapters this
+  // session and no other page of the project has had a choice make a chapter the last one since (`proofMemory`). Once the chapters are read, a kept chapter the book still has is put in
+  // the address (replacing the entry, as the Booth does) and nothing is written; one the book no longer has opens All chapters and is left kept (never erased from a list that may not
+  // be this project's). An address that names a chapter is shown and writes nothing: only the narrator's own pick or step does (`choose`).
   const navigationType = useNavigationType();
   const locationKey = useLocation().key;
   const [restored, setRestored] = useState(false);
@@ -166,8 +167,7 @@ export function ProofPage({
     // makes (the rail, a link), opens on the kept chapter.
     // Only an entry that drew All chapters here is shown as that: one left before the chapters were read, or written under another project, opens on the kept chapter.
     if (navigationType === 'POP' && appHasMoved() && showedAll(projectFolder, locationKey) && !params.has('chapter') && !params.has('finding')) {
-      chooseAll(projectFolder, true);
-      return;
+      return; // only a view: a Back writes nothing, so the project's last chapter and All chapters' flag stay as the narrator's own choices left them
     }
     if (params.has('chapter') || params.has('finding') || chosenAll(projectFolder)) return;
     const kept = loadSharedChapter(projectFolder);

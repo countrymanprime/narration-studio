@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { folderKey, isSameProject, projectStorageKey, readProjectStorage, writeProjectStorage } from './projectFolder';
-import { loadChapterPlace, saveLastPlace } from './components/booth/page/lastPlace';
+import { loadChapterPlace } from './components/booth/page/lastPlace';
 import { loadSharedChapter, saveSharedChapter } from './sharedChapter';
 import { forgetProofMemory, recallSelection, rememberSelection } from './components/proof/proofMemory';
+import { seedLastPlace } from './components/booth/page/testLastPlace';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -65,7 +66,7 @@ const stores = [
     legacy: JSON.stringify({ c1: { paragraphId: 'old', word: 1, at: 1 } }),
     fresh: JSON.stringify({ c1: { paragraphId: 'new', word: 2, at: 1 } }),
     read: (f: string) => loadChapterPlace(f, 'c1')?.paragraphId ?? '',
-    save: (f: string, id: string) => saveLastPlace(f, { chapterId: 'c1', paragraphId: id, word: 0 }, true),
+    save: (f: string, id: string) => seedLastPlace(f, { chapterId: 'c1', paragraphId: id, word: 0 }),
   },
   {
     name: 'The last chapter (every chapter page)',

@@ -7,7 +7,7 @@
 // would have without it.
 
 import { readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
-import { loadSharedChapter, saveSharedChapter } from '../../../sharedChapter';
+import { loadSharedChapter } from '../../../sharedChapter';
 
 export type LastPlace = { chapterId: string; paragraphId: string; word: number };
 
@@ -56,11 +56,9 @@ export function keptChapterIn(place: LastPlace | null, chapterIds: readonly stri
 
 /**
  * Keeps the narrator's place in a chapter (the paragraph and the word), which is all the Booth keeps by itself: the project's last chapter is written only at the narrator's own action, in
- * `choose` and at the click of a link (`navigation/openChapterIn.ts`), never from opening or from the address (#4099). `keepChapter` also makes the chapter the last one, for a caller that
- * seeds both (a test), never for the page.
+ * `choose` and at the click of a link (`navigation/openChapterIn.ts`), never from opening or from the address (#4099).
  */
-export function saveLastPlace(projectFolder: string, place: LastPlace, keepChapter = false): void {
-  if (keepChapter) saveSharedChapter(projectFolder, place.chapterId); // unavailable storage: the Booth then opens on the DAW's chapter or the first, as it did
+export function saveLastPlace(projectFolder: string, place: LastPlace): void {
   saveChapterPlace(projectFolder, place);
 }
 

@@ -9,8 +9,8 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { CommandRouter } from '../../../input/router';
 import type { NarrationApi } from '../../../types';
-import { saveLastPlace } from '../page/lastPlace';
 import { CompanionPage } from './CompanionPage';
+import { seedLastPlace } from '../page/testLastPlace';
 
 const spies = vi.hoisted(() => ({ shellProps: vi.fn() }));
 
@@ -65,7 +65,7 @@ async function open(entry = '/companion', overrides: Partial<NarrationApi> = {},
 
 describe('the Companion opens on the chapter the Booth remembers', () => {
   it('opens-on-the-chapter-the-booth-saved-and-full-app-goes-there', async () => {
-    saveLastPlace('/proj', place('chapter-3'), true);
+    seedLastPlace('/proj', place('chapter-3'));
     await open('/companion', { readerState: ON_CHAPTER_1 });
     await waitFor(() => expect(shown()).toBe('chapter-3'));
     await userEvent.setup().click(await screen.findByRole('button', { name: /full app/i }));
@@ -73,32 +73,32 @@ describe('the Companion opens on the chapter the Booth remembers', () => {
   });
 
   it('a-running-session-chapter-still-wins', async () => {
-    saveLastPlace('/proj', place('chapter-3'), true);
+    seedLastPlace('/proj', place('chapter-3'));
     const base = createMockApi();
     await open('/companion', { teleprompterState: async () => ({ ...(await base.teleprompterState()), phase: 'running', chapter: 'chapter-2' }) });
     await waitFor(() => expect(shown()).toBe('chapter-2'));
   });
 
   it('a-chapter-in-the-address-wins-over-everything', async () => {
-    saveLastPlace('/proj', place('chapter-3'), true);
+    seedLastPlace('/proj', place('chapter-3'));
     await open('/companion?chapter=chapter-2', { readerState: ON_CHAPTER_1 });
     await waitFor(() => expect(shown()).toBe('chapter-2'));
   });
 
   it('an-unknown-saved-chapter-falls-through-to-the-reader-state', async () => {
-    saveLastPlace('/proj', place('no-such-chapter'), true);
+    seedLastPlace('/proj', place('no-such-chapter'));
     await open('/companion', { readerState: async () => ({ ...(await createMockApi().readerState()), activeChapter: 'chapter-2' }) });
     await waitFor(() => expect(shown()).toBe('chapter-2'));
   });
 
   it('an-unknown-saved-chapter-and-reader-state-fall-through-to-the-first-chapter', async () => {
-    saveLastPlace('/proj', place('no-such-chapter'), true);
+    seedLastPlace('/proj', place('no-such-chapter'));
     await open('/companion', { readerState: async () => ({ ...(await createMockApi().readerState()), activeChapter: 'nothing' }) });
     await waitFor(() => expect(shown()).toBe('chapter-1'));
   });
 
   it('a-place-saved-for-another-project-is-ignored', async () => {
-    saveLastPlace('/other', place('chapter-3'), true);
+    seedLastPlace('/other', place('chapter-3'));
     await open('/companion', { readerState: ON_CHAPTER_1 });
     await waitFor(() => expect(shown()).toBe('chapter-1'));
   });
@@ -110,7 +110,7 @@ describe('the Companion opens on the chapter the Booth remembers', () => {
   });
 
   it('blocked-storage-falls-through', async () => {
-    saveLastPlace('/proj', place('chapter-3'), true);
+    seedLastPlace('/proj', place('chapter-3'));
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
@@ -119,8 +119,8 @@ describe('the Companion opens on the chapter the Booth remembers', () => {
   });
 
   it('a-project-switch-reads-the-new-projects-place', async () => {
-    saveLastPlace('/a', place('chapter-3'), true);
-    saveLastPlace('/b', place('chapter-2'), true);
+    seedLastPlace('/a', place('chapter-3'));
+    seedLastPlace('/b', place('chapter-2'));
     const api = createMockApi();
     const view = render(tree(api, '/companion', '/a'));
     await waitFor(() => expect(shown()).toBe('chapter-3'));

@@ -168,6 +168,12 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   let aheadSeq = 0;
   // When `ahead` was set: `awaitingProject()` stops saying so after `AHEAD_GIVE_UP_MS`, so a host that never sends the matching bootstrap cannot leave the app waiting for ever.
   let aheadAt = 0;
+  // Tells the subscribers when that give-up passes (`awaitingProject()` reads the clock, so nothing else would): a write that waited for the project is applied then.
+  let aheadTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearAheadTimer = () => {
+    if (aheadTimer !== undefined) clearTimeout(aheadTimer);
+    aheadTimer = undefined;
+  };
   const owners = new Map<string, string | undefined>();
   // Slots holding a value that was read without a stamp while unconfirmed (it may be another project's), and the reads in flight that started unconfirmed: a
   // `setProject` that confirms the project treats each like a held foreign value and empties the store (#4085).
@@ -271,6 +277,11 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
         // store is on would serve it to that project's readers. The slot keeps what it holds, which is that project's, and every reader waits for the news.
         ahead = stamp;
         aheadAt = Date.now();
+        clearAheadTimer();
+        aheadTimer = setTimeout(() => {
+          aheadTimer = undefined;
+          emit();
+        }, AHEAD_GIVE_UP_MS);
         aheadSeq += 1;
         return undefined;
       }
@@ -472,12 +483,16 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       for (const [event, names] of keyedByEvent) stops.push(subscribeEvent(event, () => names.forEach((name) => caches.get(name)!.invalidate())));
       if (onFocus.length > 0) stops.push(subscribeFocus(() => onFocus.forEach(refresh)));
       if (keyedOnFocus.length > 0) stops.push(subscribeFocus(() => keyedOnFocus.forEach((name) => caches.get(name)!.invalidate())));
-      return () => stops.forEach((stop) => stop());
+      return () => {
+        stops.forEach((stop) => stop());
+        clearAheadTimer();
+      };
     },
     generation: () => epoch,
     reset() {
       clearHeld();
       ahead = undefined;
+      clearAheadTimer();
       // The host attached a project and has not said which: readers that name theirs wait for `setProject`.
       if (onProject !== undefined) confirmed = false;
       unheard = true;
@@ -492,6 +507,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       confirmed = true;
       unheard = false;
       ahead = undefined;
+      clearAheadTimer();
       // What is held for a project other than `folder` is not served under it, whatever the store believed before: a list read from B and held while the
       // store was unconfirmed (or never told a project) stays only when the store turns out to be on B.
       const foreign = [...owners.values()].some((owner) => owner !== undefined && owner !== folder);

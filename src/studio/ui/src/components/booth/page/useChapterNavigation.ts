@@ -24,6 +24,8 @@ type Args = {
   adopt: (target: BoothChapterTarget) => void;
   /** Puts `target` in the address. */
   choose: (target: BoothChapterTarget) => void;
+  /** The narrator picked the chapter already on screen: nothing moves, but it is a choice like any other (it ends Proof's All chapters), so the page records it. */
+  repicked?: (target: BoothChapterTarget) => void;
   /** The chapter list in order, the credits included. */
   chapters: readonly { id: string }[];
   toast: (text: string, topic?: string) => void;
@@ -45,6 +47,7 @@ export function useChapterNavigation({
   leave,
   adopt,
   choose,
+  repicked,
   chapters,
   toast,
   whileRecording,
@@ -109,7 +112,10 @@ export function useChapterNavigation({
   const changeChapter = (target: BoothChapterTarget) => {
     confirmed.current = null;
     // Back onto the chapter on screen while another is still loading is a request too: the address has to go back to it.
-    if (sameSource(target, current) && !asked.current) return;
+    if (sameSource(target, current) && !asked.current) {
+      repicked?.(target);
+      return;
+    }
     if (recording) {
       toast(whileRecording ?? NOT_WHILE_RECORDING, HELD_TOPIC);
       return;

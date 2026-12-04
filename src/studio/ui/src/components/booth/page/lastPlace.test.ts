@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHAPTER_PLACES_KEPT, keptChapterIn, loadChapterPlace, loadLastPlace, saveLastPlace } from './lastPlace';
+import { CHAPTER_PLACES_KEPT, keptChapterIn, loadChapterPlace, loadLastPlace } from './lastPlace';
+import { seedLastPlace } from './testLastPlace';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -9,14 +10,14 @@ afterEach(() => {
 
 describe('the Booth remembers where the narrator left it, per project', () => {
   it('returns what was saved, for that project only', () => {
-    saveLastPlace('/books/a', { chapterId: 'c2', paragraphId: 'p9', word: 4 }, true);
+    seedLastPlace('/books/a', { chapterId: 'c2', paragraphId: 'p9', word: 4 });
     expect(loadLastPlace('/books/a')).toEqual({ chapterId: 'c2', paragraphId: 'p9', word: 4 });
     expect(loadLastPlace('/books/b')).toBeNull();
   });
 
   it('keeps projects with spaces, Unicode and a trailing dot apart', () => {
-    saveLastPlace('/books/my book', { chapterId: 'c1', paragraphId: 'p1', word: 0 }, true);
-    saveLastPlace('/books/日本.', { chapterId: 'c3', paragraphId: 'p2', word: 1 }, true);
+    seedLastPlace('/books/my book', { chapterId: 'c1', paragraphId: 'p1', word: 0 });
+    seedLastPlace('/books/日本.', { chapterId: 'c3', paragraphId: 'p2', word: 1 });
     expect(loadLastPlace('/books/my book')?.chapterId).toBe('c1');
     expect(loadLastPlace('/books/日本.')?.chapterId).toBe('c3');
     expect(loadLastPlace('/books/日本')).toBeNull();
@@ -25,7 +26,7 @@ describe('the Booth remembers where the narrator left it, per project', () => {
   it('takes the chapter from the project\u2019s one last chapter, and the place from what the Booth kept for it', () => {
     window.localStorage.setItem('narration.proof.lastChapter./p', 'c1');
     expect(loadLastPlace('/p')).toEqual({ chapterId: 'c1', paragraphId: '', word: 0 });
-    saveLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 3 }, true);
+    seedLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 3 });
     expect(loadLastPlace('/p')).toEqual({ chapterId: 'c1', paragraphId: 'p1', word: 3 });
     // Another page moved the project to another chapter: the Booth opens there, at its own place in that chapter (none here).
     window.localStorage.setItem('narration.proof.lastChapter./p', 'c2');
@@ -46,14 +47,14 @@ describe('the Booth remembers where the narrator left it, per project', () => {
       throw new Error('full');
     });
     expect(loadLastPlace('/p')).toBeNull();
-    expect(() => saveLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 0 }, true)).not.toThrow();
+    expect(() => seedLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 0 })).not.toThrow();
   });
 });
 
 describe('the Booth remembers the place in every chapter, not only the last one', () => {
   it('keeps each chapter its own place when the narrator moves between chapters', () => {
-    saveLastPlace('/books/a', { chapterId: 'c1', paragraphId: 'p4', word: 7 }, true);
-    saveLastPlace('/books/a', { chapterId: 'c2', paragraphId: 'p20', word: 1 }, true);
+    seedLastPlace('/books/a', { chapterId: 'c1', paragraphId: 'p4', word: 7 });
+    seedLastPlace('/books/a', { chapterId: 'c2', paragraphId: 'p20', word: 1 });
     expect(loadChapterPlace('/books/a', 'c1')).toEqual({ paragraphId: 'p4', word: 7 });
     expect(loadChapterPlace('/books/a', 'c2')).toEqual({ paragraphId: 'p20', word: 1 });
     expect(loadChapterPlace('/books/a', 'c3')).toBeNull();
@@ -73,7 +74,7 @@ describe('the Booth remembers the place in every chapter, not only the last one'
   });
 
   it('keeps the most recent chapters when a project has more than it can hold', () => {
-    for (let i = 0; i < CHAPTER_PLACES_KEPT + 5; i += 1) saveLastPlace('/big', { chapterId: `c${i}`, paragraphId: 'p', word: i }, true);
+    for (let i = 0; i < CHAPTER_PLACES_KEPT + 5; i += 1) seedLastPlace('/big', { chapterId: `c${i}`, paragraphId: 'p', word: i });
     expect(loadChapterPlace('/big', 'c0')).toBeNull();
     expect(loadChapterPlace('/big', `c${CHAPTER_PLACES_KEPT + 4}`)).toEqual({ paragraphId: 'p', word: CHAPTER_PLACES_KEPT + 4 });
   });
@@ -85,7 +86,7 @@ describe('the Booth remembers the place in every chapter, not only the last one'
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(() => saveLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 0 }, true)).not.toThrow();
+    expect(() => seedLastPlace('/p', { chapterId: 'c1', paragraphId: 'p1', word: 0 })).not.toThrow();
     expect(loadChapterPlace('/p', 'c1')).toBeNull();
   });
 });

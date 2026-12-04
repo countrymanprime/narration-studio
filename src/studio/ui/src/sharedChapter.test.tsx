@@ -44,6 +44,10 @@ function realStore(books: Record<string, string[]>) {
     unbind,
     /** The host attached a project and the app has not heard which. */
     attach: () => store.reset(),
+    /** The host's folder changed and `system:attached` is not out yet: the next read is stamped with the new project. */
+    hostMovesTo: (project: string) => {
+      current = project;
+    },
     /** The bootstrap answers: the store is told the project, and its book is read. */
     confirm: async (project: string) => {
       current = project;
@@ -128,6 +132,26 @@ describe('a write while the project is unconfirmed, through the real store (#409
     expect(stored('/a')).toBeNull();
     expect(stored('/v')).toBeNull();
     rig.unbind();
+  });
+
+  it('waits while a stamped answer from an unheard project is held, and lands once the 15 s give-up lets go, with nothing else to wake it', async () => {
+    vi.useFakeTimers();
+    try {
+      const rig = realStore({ '/a': ['c1', 'c2'], '/b': ['c1'] });
+      await rig.confirm('/a');
+      rig.hostMovesTo('/b');
+      await rig.store.load('chapters', { project: '/a' }).catch(() => undefined); // answered from /b: the store waits for the news
+      expect(rig.store.awaitingProject()).toBe(true);
+      saveSharedChapter('/a', 'c2', true);
+      expect(stored('/a')).toBeNull();
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(stored('/a')).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000); // the bootstrap never came
+      expect(stored('/a')).toBe('c2');
+      rig.unbind();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is applied for the first project after an attach before any bootstrap answered', async () => {

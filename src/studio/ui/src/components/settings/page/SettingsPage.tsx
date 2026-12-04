@@ -49,6 +49,8 @@ export type SettingsPageProps = {
   onLinkDawFile: () => void;
   /** Navigates the app through its leave guard. */
   go: (path: string) => void;
+  /** "Back to <page>": the same move as `go`, for returning to where the narrator came from (it chooses no chapter of that page). Falls back to `go`. */
+  goBack?: (path: string) => void;
   /** Re-reads the shared application state after an import commits. */
   refreshBootstrap: () => Promise<void>;
   /** A deep link's name for where to open (App.tsx's `SETTINGS_ANCHORS`): the category, with the row lit. */
@@ -72,7 +74,7 @@ function pageNameOf(path: string): string {
   return page ? PAGE_LABEL[page] : 'the previous page';
 }
 
-function Body({ initialCategory, cameFrom }: { initialCategory?: string; cameFrom?: string }) {
+function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string; cameFrom?: string; goBack?: (path: string) => void }) {
   const store = useSettingsStore();
   // A window-kept setting is written outside the store: redraw the Changed counts when one is.
   const browserVersion = useBrowserSettingsVersion();
@@ -350,7 +352,7 @@ function Body({ initialCategory, cameFrom }: { initialCategory?: string; cameFro
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Heading title="Settings" />
             {cameFrom && (
-              <Button variant="secondary" size="sm" id="settings-back" onClick={() => go(cameFrom)}>
+              <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
                 <Icon name="previous" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
               </Button>
             )}
@@ -479,6 +481,7 @@ export function SettingsPage({
   onProjectDataCleared,
   onLinkDawFile,
   go,
+  goBack,
   refreshBootstrap,
   initialCategory,
   cameFrom,
@@ -492,7 +495,7 @@ export function SettingsPage({
       <SettingsFormsProvider notify={notify} onDirtyChange={onDirtyChange} registerActions={registerActions}>
         <SettingsStoreLoader>
           <AssetsStoreProvider>
-            <Body initialCategory={initialCategory} cameFrom={cameFrom} />
+            <Body initialCategory={initialCategory} cameFrom={cameFrom} goBack={goBack} />
           </AssetsStoreProvider>
         </SettingsStoreLoader>
       </SettingsFormsProvider>

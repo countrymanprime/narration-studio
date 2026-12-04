@@ -55,10 +55,11 @@ The project's name is a button (**Switch project**): it opens the project picker
 recent project there switches to it. Like every other way out of a page, it asks first when the page holds something: unsaved changes in [Settings](settings.md) (**Unsaved changes**), text typed in an editor that has not been saved yet (**Unsaved changes**; each page's own guide says which of its editors do this), or a take recording in the Booth (**Stop recording?**, which names the page you are going to, by the name the rail gives it: "Leaving the Booth for Script stops it."; after **Stop and leave** stops the take, **Take saved** shows on that page, with its **Undo** unless the take marked pickups or added suspected lines to them, see [the Booth](booth.md)). **Save & continue** never drops anything: when a save fails it keeps you where you are, with what you typed, and says so; when a save does not answer within 15 seconds it stops waiting and gives you **Cancel** and **Discard & continue** back. When something typed cannot be saved from the question at all, the question says so in one sentence ("... still needs ...") and offers only **Keep editing** and **Discard & continue**; a page's guide names which of its editors can be in that state. A way out that is not a button saying it discards (going to another page) asks; where an editor holds text, its own Escape and closing its panel ask the same way (each page's guide says which editors do); a button that says it discards or deletes (**Discard changes**, **Delete**, **Discard**) does not. Only **Discard & continue** drops what you typed. Closing the app window asks the same question when unsaved changes or text in an editor are held (not for a take that is recording): **Cancel** keeps the window open with what you typed, **Save & continue** saves and then closes it, and **Discard & continue** closes it and drops what you typed. Closing the app to install an update does not ask: save or discard before you accept it.
 
 Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
-the chapter of a running reading session first. Otherwise they reopen on the project's remembered chapter, else on
-the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing, Proof and Master & QC reopen on that project's remembered chapter too (Proof on All chapters when that
-was your last choice there). With none kept, Editing opens its first chapter with text, Proof opens on All
-chapters and Master & QC opens with no chapter picked. Pickups opens on All chapters.
+the chapter of a running reading session first. Otherwise every chapter page reopens on that project's last chapter, the one you last chose
+on any of them (a pick or a step, or the click on a link into a chapter page), then falls back on its own: the Booth and the Companion to the chapter the DAW is on,
+else the chapter you last had open in the Script, else the first chapter with text; Editing to its first chapter with text; Proof to All chapters (it also
+opens on All chapters when that was your last choice there); Master & QC to its first failing file. Pickups always opens on All chapters.
+A chapter named only by a typed or pasted address, or reached with Back or Forward, is shown but not remembered.
 
 In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, and a [credit template](settings.md#credits) edited and not yet saved, are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before leaving?"), and **Cancel** keeps the text, with the Search box showing what the results are for.
 
@@ -67,12 +68,6 @@ On [Proof](proof.md), a note typed on a finding and not yet added, or an edit of
 In the [Story Bible](story-bible.md), an entry being edited, a relationship, a name typed in **Add a name**, a note beside **Approve**, a suggestion's edit and a name typed in **New type** (Settings) are held this way; a new entry before a category is chosen and the ones that cannot be saved from the question say so ("... still needs a category chosen." or "... can't be saved yet.").
 
 On the [Script](script.md), a reply or an edit of a note message typed and not yet saved, and a pronunciation typed under **Save to my dictionary**, are held this way, and so is a note being written in the Mark dialog.
-
-Switching project reopens the Booth, Editing and the [Companion](booth.md#companion-mode) on the new project. The Booth and the Companion take
-the chapter of a running reading session first. Otherwise they reopen on the project's remembered chapter, else on
-the chapter the DAW is on, else on the chapter you last had open in the Script, else on the first chapter with text. Editing, Proof and Master & QC reopen on that project's remembered chapter too (Proof on All chapters when that
-was your last choice there). With none kept, Editing opens its first chapter with text, Proof opens on All
-chapters and Master & QC opens with no chapter picked. Pickups opens on All chapters.
 
 On a page with keys of its own (Script, Proof, Editing), the keys are listed in a footer along the bottom of the window, the full width of the page like the header, under the page's own content. It stays put while the page scrolls. The Booth fills the window, and its keys are the bottom row of the Booth.
 

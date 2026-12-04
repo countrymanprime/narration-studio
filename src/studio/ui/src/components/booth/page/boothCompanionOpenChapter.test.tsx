@@ -24,8 +24,8 @@ import { forgetAppTake } from '../record/useRecordControl';
 import { CompanionPage } from '../companion/CompanionPage';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { saveLastPlace } from './lastPlace';
 import type { NarrationApi } from '../../../types';
+import { seedLastPlace } from './testLastPlace';
 
 beforeEach(() => forgetAppTake());
 afterEach(() => {
@@ -97,7 +97,7 @@ describe('the Booth and the Companion open on the same chapter (#4087)', () => {
   });
 
   it('a remembered chapter wins over the DAW in both', async () => {
-    saveLastPlace('/proj', { chapterId: 'c1', paragraphId: 'p3', word: 1 }, true);
+    seedLastPlace('/proj', { chapterId: 'c1', paragraphId: 'p3', word: 1 });
     const overrides = { dawPlace: async () => place('c2') };
     const booth = await boothOpensOn(overrides);
     cleanup();

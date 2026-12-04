@@ -703,6 +703,7 @@ function BoothSession({
     leave: page.leave,
     adopt,
     choose,
+    repicked: (target) => saveSharedChapter(projectFolder, target.chapter, true),
     chapters: pickerChapters,
     toast: (text, topic) => overlay.toast(text, topic ? { topic } : undefined),
     whileRecording,
