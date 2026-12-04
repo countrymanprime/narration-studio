@@ -573,43 +573,83 @@ describe('OverlayProvider', () => {
 });
 
 describe('toast queue', () => {
-  it('keeps four, dropping the oldest information toast before any error', () => {
-    service.toast('boom', { tone: 'error' });
-    for (const n of [1, 2, 3, 4]) service.toast(`info ${n}`);
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['boom', 'info 2', 'info 3', 'info 4']);
+  // #4246 (qa-breaker B2): a burst used to keep four and lose the rest unseen and unheard. Twenty fit the queue; past its limit a waiting plain notice goes first.
+  it('keeps a burst of twenty, and past the limit drops the oldest waiting information before any error', () => {
+    for (let n = 1; n <= 20; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    expect(service.getSnapshot().toasts).toHaveLength(20);
+    const busy = createOverlayService();
+    busy.toast('boom', { tone: 'error' });
+    for (let n = 1; n <= 30; n += 1) busy.toast(`info ${n}`);
+    const texts = busy.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toHaveLength(24);
+    expect(texts[0]).toBe('boom');
+    expect(texts).not.toContain('info 1');
+    expect(texts.at(-1)).toBe('info 30');
   });
 
   // qa-breaker B1b: the app's notices and the Undo toasts used to be two queues of four; one queue must not lose the Undo to a burst of notices.
-  it('four plain notices do not push out an Undo toast: the oldest plain notice goes first', () => {
+  it('a burst of plain notices does not push out an Undo toast: the oldest plain notice goes first', () => {
     service.toastUndo('Milestone added.', async () => ({ ok: true }), { entry: 1 });
-    for (const n of [1, 2, 3, 4]) service.toast(`info ${n}`);
+    for (let n = 1; n <= 30; n += 1) service.toast(`info ${n}`);
     const toasts = service.getSnapshot().toasts;
-    expect(toasts).toHaveLength(4);
-    expect(toasts.map((t) => t.text)).toEqual(['Milestone added.', 'info 2', 'info 3', 'info 4']);
+    expect(toasts).toHaveLength(24);
+    expect(toasts[0]?.text).toBe('Milestone added.');
   });
 
-  it('a toast with an action outlasts plain notices, and an error outlasts both kinds of information', () => {
+  it('a toast with an action outlasts plain notices, and an error outlasts every kind of information', () => {
     service.toast('Saved.', { action: { label: 'Retry', onAction: () => undefined } });
     service.toast('boom', { tone: 'error' });
-    for (const n of [1, 2, 3]) service.toast(`info ${n}`);
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['Saved.', 'boom', 'info 2', 'info 3']);
-    // Nothing plain is left to push out: with only Undo toasts, the oldest that is not on screen goes, never past four. The one on screen (the oldest Undo) is never taken from under a hand (#4063).
-    const full = createOverlayService();
-    for (const n of [1, 2, 3, 4, 5]) full.toast(`act ${n}`, { action: { label: 'Undo', onAction: () => undefined } });
-    expect(full.getSnapshot().toasts.map((t) => t.text)).toEqual(['act 1', 'act 3', 'act 4', 'act 5']);
+    for (let n = 1; n <= 30; n += 1) service.toast(`info ${n}`);
+    expect(
+      service
+        .getSnapshot()
+        .toasts.slice(0, 2)
+        .map((t) => t.text),
+    ).toEqual(['Saved.', 'boom']);
+    const undos = createOverlayService();
+    undos.toast('boom', { tone: 'error' });
+    for (let n = 1; n <= 30; n += 1) undos.toastUndo(`Removed ${n}.`, async () => ({ ok: true }), { entry: n });
+    expect(undos.getSnapshot().toasts[0]?.text).toBe('boom');
   });
 
-  it('the limit never takes the toast on screen: an error with a Retry shown stays through a burst of errors, and an Undo outlasts them', () => {
-    const retry = { label: 'Retry', onAction: () => undefined };
-    service.toast('first', { tone: 'error', action: retry });
-    for (const n of [1, 2, 3, 4]) service.toast(`error ${n}`, { tone: 'error' });
-    const texts = service.getSnapshot().toasts.map((t) => t.text);
-    expect(texts).toHaveLength(4);
-    expect(texts[0]).toBe('first');
-    const undone = createOverlayService();
-    undone.toastUndo('Removed.', async () => ({ ok: true }), { entry: 1 });
-    for (const n of [1, 2, 3, 4]) undone.toast(`error ${n}`, { tone: 'error' });
-    expect(undone.getSnapshot().toasts[0]?.text).toBe('Removed.');
+  // #4246 (qa-breaker B1): positions 0 to 2 all show now; the limit took a showing toast from under the pointer and slid the next one there.
+  it('never takes away a toast that is showing when newer ones arrive', () => {
+    for (let n = 1; n <= 4; n += 1) service.toast(`info ${n}`);
+    const showing = service
+      .getSnapshot()
+      .toasts.slice(0, 3)
+      .map((t) => t.id);
+    service.markShown(showing);
+    for (let n = 5; n <= 40; n += 1) service.toast(`info ${n}`);
+    const ids = service.getSnapshot().toasts.map((t) => t.id);
+    expect(ids).toHaveLength(24);
+    for (const id of showing) expect(ids).toContain(id);
+  });
+
+  it('keeps or announces every error raised in a burst: each one is in the assertive region', () => {
+    mount();
+    act(() => {
+      for (let n = 1; n <= 20; n += 1) service.toast(`Take ${n} failed.`, { tone: 'error' });
+    });
+    const alert = document.querySelector('[data-toast-region] [role="alert"]')!;
+    for (let n = 1; n <= 20; n += 1) expect(alert.textContent).toContain(`Take ${n} failed.`);
+    // Three show and the other seventeen are counted.
+    expect(document.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(3);
+    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('+17');
+  });
+
+  it('Undo says it is done, and takes away the toasts about the change it undid (#4246)', async () => {
+    mount();
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, clears: ['check'] }));
+    act(() => service.toast('Check this recording against the script?', { topic: 'check', action: { label: 'Check recordings', onAction: () => undefined } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toBe('Undone: Take saved'));
+    expect(screen.queryByText('Check this recording against the script?')).toBeNull();
+    // Undone from anywhere else (the keys, History): the offer goes with the Undo toast.
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
+    act(() => service.toast('Check this recording against the script?', { topic: 'check' }));
+    act(() => service.settleUndo(() => false));
+    expect(service.getSnapshot().toasts).toEqual([]);
   });
 
   it.each(['\u200B', '\u200D', '\u2800', '\u3164', '\uFEFF', '\u00A0', ' \u200B\u2800 ', '\u034F', '\uFE0F', '\u17B4', '\u0301\u0301'])(

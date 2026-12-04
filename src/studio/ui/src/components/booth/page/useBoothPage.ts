@@ -1057,7 +1057,8 @@ export function useBoothPage(options: BoothPageOptions) {
         if (followed) overlay.dismissTopic(TAKE_TOPIC);
         return;
       }
-      if (take.undoTake && take.entry !== undefined) overlay.toastUndo(TAKE_SAVED, take.undoTake, { entry: take.entry });
+      // Undoing the take takes its check offer away too: there is no recording left to check (#4246).
+      if (take.undoTake && take.entry !== undefined) overlay.toastUndo(TAKE_SAVED, take.undoTake, { entry: take.entry, clears: [CHECK_OFFER_TOPIC] });
       else if (said) notify(TAKE_SAVED);
       // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
       if (!latest.current.checkGate) {

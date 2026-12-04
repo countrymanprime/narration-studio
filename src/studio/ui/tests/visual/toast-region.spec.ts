@@ -328,3 +328,102 @@ test('on the project picker, Dismiss of the last toast by keyboard puts focus on
   await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('main-content');
 });
+
+// #4246 item 1 (qa-breaker B3): an error raised behind three information toasts waited behind them; it shows at once, on top.
+test('an error raised behind three information toasts shows at once, above them', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  for (const text of ['Note one.', 'Note two.', 'Note three.']) await raiseToast(page, text, null, 'info');
+  const drawn = page.locator('[data-toast-region] [data-tone] [data-toast-text]');
+  await expect(drawn).toHaveCount(3);
+  await raiseToast(page, 'The take could not be saved.', null);
+  await expect(drawn.first()).toHaveText('The take could not be saved.');
+  await expect(drawn).toHaveCount(3);
+});
+
+// #4246 (qa-breaker B1): a fifth toast took a showing one from under the pointer and slid the next one there.
+test('the toast under the pointer stays when a fifth arrives', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  for (const text of ['Info one.', 'Info two.', 'Info three.', 'Info four.']) await raiseToast(page, text, null, 'info');
+  const second = page.locator('[data-toast-region] [data-tone]').nth(1);
+  const box = (await second.getByRole('button', { name: 'Dismiss message' }).boundingBox())!;
+  const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.mouse.move(point[0], point[1]);
+  const under = () =>
+    page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-tone]')?.querySelector('[data-toast-text]')?.textContent, point);
+  const before = await under();
+  expect(before).toBeTruthy();
+  await raiseToast(page, 'Info five.', null, 'info');
+  await page.waitForTimeout(300);
+  expect(await under()).toBe(before);
+});
+
+// #4246 item 3: light and dark placed the same toast in different spots. The spot is a function of the layout, so the theme cannot change it.
+for (const where of [
+  { name: 'Production', size: { width: 960, height: 400 } },
+  { name: 'Master & QC', size: { width: 1100, height: 700 } },
+] as const) {
+  test(`the same layout gives the same spot in light and dark: ${where.name} ${where.size.width}x${where.size.height}`, async ({ page }) => {
+    const spots: string[] = [];
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize(where.size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, where.name);
+      await raiseToast(page, 'The take could not be saved. Try again.');
+      await page.waitForFunction(() => (document.querySelector<HTMLElement>('[data-toast-region]')?.style.transform ?? '') !== '');
+      await page.mouse.move(where.size.width - 2, 2);
+      await page.waitForTimeout(300);
+      spots.push(await page.evaluate(() => document.querySelector<HTMLElement>('[data-toast-region]')!.style.transform));
+    }
+    expect(spots[1], `light ${spots[0]}, dark ${spots[1]}`).toBe(spots[0]);
+  });
+}
+
+// #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.
+test('Escape on a focused toast dismisses that toast and leaves the Booth where it is', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const url = page.url();
+  await raiseToast(page, 'Keep me.', null, 'info');
+  await raiseToast(page, 'The take could not be saved.');
+  await page.locator('[data-toast-region] [data-tone="error"]').getByRole('button', { name: 'Retry' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-toast-region] [data-tone="error"]')).toHaveCount(0);
+  await expect(page.locator('[data-toast-region] [data-tone="info"]')).toHaveCount(1);
+  expect(page.url()).toBe(url);
+});
+
+test('Escape on a toast over a dialog dismisses the toast and keeps the dialog open', async ({ page }) => {
+  await page.goto('/?mockNoProject=1');
+  await settlePage(page);
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('dialog').waitFor();
+  await raiseToast(page, 'Could not read the projects folder.');
+  await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+// #4246 item 6: an Undo was 16 to 26 Tab presses away and gone before a keyboard got there. F6 (Ctrl+F6 from a field or over a dialog) goes to the newest toast.
+test('F6 puts focus on the newest toast, and Ctrl+F6 does from a text field', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Removed a word.', 'Undo', 'info');
+  await page.keyboard.press('F6');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Undo');
+  await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).blur();
+  await page
+    .getByRole('button', { name: /Jump to/ })
+    .first()
+    .click();
+  const field = page.getByRole('combobox').or(page.getByRole('textbox')).first();
+  await field.focus();
+  await page.keyboard.press('Control+F6');
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(true);
+});

@@ -15,7 +15,12 @@ const SIZES: ReadonlyArray<{ width: number; height: number; pages?: readonly str
   { width: 960, height: 700 },
   { width: 768, height: 1024 },
   { width: 960, height: 600, pages: ['Booth', 'Editing', 'Editing chapter'] },
-  { width: 960, height: 400, pages: ['Booth', 'Editing', 'Editing chapter'] },
+  { width: 960, height: 400, pages: ['Booth', 'Editing', 'Editing chapter', 'Production'] },
+  // #4246: Production's stat tiles are large buttons; at 960x400 and 360 wide no row was clear and the stack climbed off the window over the top bar. Below the 960 px
+  // minimum (qa-breaker B4), checked so the fallback is seen to keep inside the page. Master & QC at 1100x700: a toast covered the clickable label of a checkbox.
+  { width: 360, height: 640, pages: ['Production', 'Story Bible'] },
+  { width: 320, height: 300, pages: ['Production', 'Story Bible'] },
+  { width: 1100, height: 700, pages: ['Master & QC'] },
 ];
 
 const LONG =
@@ -62,7 +67,11 @@ const CASES: Case[] = [
 ];
 
 /** A page and the widths a toast is known to cover one of its buttons at, with why and where it is tracked. The list may only shrink. */
-const TOAST_COVERS_DEBT: Array<{ page: string; widths: number[]; reason: string; issue: number }> = [];
+const TOAST_COVERS_DEBT: Array<{ page: string; widths: number[]; reason: string; issue: number }> = [
+  // Below the 960 px minimum: at 320x300 no spot clears every control, so the toast stands where it covers the least, inside the page and below the top bar (an owner question).
+  { page: 'Production', widths: [320], reason: 'at 320x300 the Recorded audio tile leaves no clear spot', issue: 4252 },
+  { page: 'Story Bible', widths: [320], reason: 'at 320x300 the first rows leave no clear spot', issue: 4252 },
+];
 
 /** The buttons of the page a person can see right now (not clipped away by a scroller, not under the toast region): named by label and place in the page. */
 const visibleButtons = (): string[] => {
@@ -177,8 +186,10 @@ for (const variant of VARIANTS) {
               return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
             };
             const covered: string[] = [];
-            for (const b of document.querySelectorAll('button, a[href], [role="button"]')) {
+            // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row.
+            for (const b of document.querySelectorAll('button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"]')) {
               if (b.closest('[data-toast-region]') || b.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+              if (b instanceof HTMLLabelElement && !b.control) continue;
               const v = visible(b);
               if (!v || v.width < 1 || v.height < 1) continue;
               for (const t of toasts) {
@@ -197,7 +208,20 @@ for (const variant of VARIANTS) {
               const r = t.getBoundingClientRect();
               return [r.left, r.top, r.right, r.bottom].map(Math.round);
             });
-            return { covered, small, boxes, count: toasts.length, more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace('+', '') ?? 0) };
+            // Never outside the window, never over the top bar: every toast inside the page's <main> (#4246).
+            const main = document.getElementById('main-content')?.getBoundingClientRect();
+            const outside = toasts
+              .map((t) => t.getBoundingClientRect())
+              .filter((r) => r.left < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight || r.top < Math.max(0, main?.top ?? 0) - 0.5)
+              .map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(','));
+            return {
+              covered,
+              small,
+              boxes,
+              outside,
+              count: toasts.length,
+              more: Number(region.querySelector('[data-toast-more]')?.textContent?.replace('+', '') ?? 0),
+            };
           });
           // Up to three show (fewer where no spot holds the whole stack clear of the page's controls), the rest wait with a count; no toast moves the page.
           expect(result.count, 'the stack is capped').toBeLessThanOrEqual(Math.min(variant.texts.length, 3));
@@ -206,6 +230,7 @@ for (const variant of VARIANTS) {
           if (size.pages && variant.name === 'a Retry toast')
             await page.screenshot({ path: `screenshots/toast-floats/${theme}/${c.name.replace(/\W+/g, '-')}-${size.width}x${size.height}.png` });
           expect(placesAfter, 'showing toasts moves no button').toEqual(placesBefore);
+          expect(result.outside, 'every toast is inside the window and below the top bar').toEqual([]);
           const debt = TOAST_COVERS_DEBT.find((d) => d.page === c.name && d.widths.includes(size.width));
           if (debt) {
             expect(result.covered.length, `${c.name} is listed as covered (${debt.reason}, #${debt.issue}); delete the entry once it is not`).toBeGreaterThan(

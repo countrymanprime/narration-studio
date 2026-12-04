@@ -73,10 +73,11 @@ type OverlaySnapshot = {
 };
 
 /**
- * How many toasts are kept: the one showing and three behind it. Past that the oldest plain notice goes first, then information with a button that is not an Undo, then an error, and an Undo last (never the one showing,
- * never the newest); toasts show in the order they were raised, one at a time, each for its whole time.
+ * How many toasts are kept, showing and waiting (#4246): enough that a burst (twenty failures at once) loses none, each shown in turn for its whole time and counted in the
+ * `+N` meanwhile. Past that a waiting toast goes: the oldest plain notice first, then information with a button that is not an Undo, then an Undo, and an error last. Never a
+ * toast that is showing (the region says which, `markShown`), and never the newest.
  */
-const OVERLAY_TOAST_LIMIT = 4;
+const OVERLAY_TOAST_LIMIT = 24;
 
 /**
  * What an Undo toast is tied to (audit cluster 21): the journal entry it undoes, so it goes when that entry is undone from the header,
@@ -87,6 +88,10 @@ type UndoToastOptions = {
   entry: number;
   /** The toast outlives this many moves: one raised as the narrator leaves ("Take saved" after Stop and leave) is about a change they are leaving, and must be there on the page they land on. */
   survivesMoves?: number;
+  /** The topics of toasts about the change ("Check this recording…" after a take): they go when it is undone, from the toast or anywhere else. */
+  clears?: readonly string[];
+  /** The caps of the key that undoes it from anywhere (the narrator's Undo key), drawn beside the Undo (Editing's delete toast, #4246). */
+  keys?: readonly string[];
 };
 
 /** What counts as an open layer on screen: a dialog, a question or a slide-over, whoever holds it. */
@@ -113,6 +118,8 @@ export type OverlayService = {
   announce: (text: string) => void;
   open: (spec: DialogSpec) => () => void;
   dismissToast: (id: number) => void;
+  /** The toast region says which toasts are on screen after each draw: those are never taken away to make room (#4246). */
+  markShown: (ids: readonly number[]) => void;
   /** Takes away the message on a topic, for a message that has stopped being true ("REAPER is starting" once REAPER answers). */
   dismissTopic: (topic: string) => void;
   subscribe: (listener: () => void) => () => void;
@@ -153,6 +160,8 @@ export function createOverlayService(): OverlayService {
     return true;
   };
 
+  // The ids the toast region drew last: what is on screen is never taken away to make room.
+  let shown = new Set<number>();
   const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo']) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
@@ -177,16 +186,23 @@ export function createOverlayService(): OverlayService {
       (options.topic !== undefined && old.topic === options.topic) || (old.action?.label === options.action?.label && old.text === text && old.tone === tone);
     // The same message again takes the place of the old one in the queue (its time starts again when it shows), so a repeated press never stacks the same sentence and the toast on screen is the one replaced, not skipped.
     const place = snapshot.toasts.findIndex(again);
-    const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? message : old));
-    if (place < 0) queue.push(message);
+    const replaced = place < 0 ? undefined : snapshot.toasts[place];
+    const newest = replaced ? { ...message, replaces: replaced.id } : message;
+    const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? newest : old));
+    if (place < 0) queue.push(newest);
     while (queue.length > OVERLAY_TOAST_LIMIT) {
-      // Never the toast showing (the first) and never the newest. The oldest plain notice goes first; then the oldest information toast with a button that is not an Undo, then the oldest error, and an Undo last.
-      const older = queue.slice(1, -1);
-      const cost = (m: ToastMessage) => (m.tone === 'info' && !m.action && !m.undo ? 0 : m.tone === 'info' && !m.undo ? 1 : m.tone === 'error' ? 2 : 3);
+      // Never a toast that is showing and never the newest. The oldest waiting plain notice goes first; then information with a button that is not an Undo, then an Undo, and an error last.
+      const cost = (m: ToastMessage) => (m.tone === 'error' ? 3 : m.undo ? 2 : m.action ? 1 : 0);
+      const waiting = queue.filter((m) => m !== newest && !shown.has(m.id));
+      const older = waiting.length > 0 ? waiting : queue.filter((m) => m !== newest);
       const evict = older.reduce<ToastMessage | undefined>((best, m) => (!best || cost(m) < cost(best) ? m : best), undefined);
-      queue.splice(queue.indexOf(evict ?? queue[1]!), 1);
+      queue.splice(queue.indexOf(evict ?? queue[0]!), 1);
     }
     update({ toasts: queue });
+  };
+  const dismissTopics = (topics: readonly string[] | undefined) => {
+    if (!topics?.length || !snapshot.toasts.some((m) => m.topic !== undefined && topics.includes(m.topic))) return;
+    update({ toasts: snapshot.toasts.filter((m) => m.topic === undefined || !topics.includes(m.topic)) });
   };
 
   return {
@@ -209,22 +225,29 @@ export function createOverlayService(): OverlayService {
           durationMs: options?.durationMs,
           action: {
             label: 'Undo',
+            ...(options.keys ? { keys: options.keys } : {}),
             onAction: () => {
               if (pressed) return;
               pressed = true;
-              // The toast closes itself when Undo is pressed; a refusal says why in a toast of its own.
+              // The toast closes itself when Undo is pressed; a refusal says why in a toast of its own. Done, it is said (#4246), and the toasts about the change go with it.
               void undo().then((result) => {
-                if (!result.ok) toast(result.refusal.reason);
+                if (!result.ok) return toast(result.refusal.reason);
+                dismissTopics(options.clears);
+                update({ announcement: `Undone: ${text}` });
               });
             },
           },
         },
-        { entry: options.entry, survives: options.survivesMoves },
+        { entry: options.entry, survives: options.survivesMoves, ...(options.clears ? { clears: options.clears } : {}) },
       );
     },
     settleUndo: (live) => {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
-      if (snapshot.toasts.some(gone)) update({ toasts: snapshot.toasts.filter((m) => !gone(m)) });
+      const going = snapshot.toasts.filter(gone);
+      if (going.length === 0) return;
+      update({ toasts: snapshot.toasts.filter((m) => !gone(m)) });
+      // Undone from the header, the keys or History: the toasts about the change go too.
+      dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));
     },
     dismissDialogs: () => {
       const open = [...snapshot.dialogs];
@@ -256,9 +279,10 @@ export function createOverlayService(): OverlayService {
       return close;
     },
     dismissToast: (id) => update({ toasts: snapshot.toasts.filter((message) => message.id !== id) }),
-    dismissTopic: (topic) => {
-      if (snapshot.toasts.some((message) => message.topic === topic)) update({ toasts: snapshot.toasts.filter((message) => message.topic !== topic) });
+    markShown: (ids) => {
+      shown = new Set(ids);
     },
+    dismissTopic: (topic) => dismissTopics([topic]),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);

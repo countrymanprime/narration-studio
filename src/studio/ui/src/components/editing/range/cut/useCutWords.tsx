@@ -28,6 +28,8 @@ export interface CutWordsOptions {
   locator: RangeLocator;
   /** The chapter's cuts after a cut, an undo or a forgotten record; the page rebuilds its document from them. */
   onCuts: (cuts: EditCut[]) => void;
+  /** The caps of the narrator's Undo key (`undo.last` in their keymap), shown beside the delete toast's Undo; none when it has no keyboard gesture. */
+  undoKeys?: readonly string[];
 }
 
 export interface CutWords {
@@ -53,7 +55,7 @@ const undoThere = (dawName: string): string => `Undo it in ${dawName} (Edit > Un
  * Delete words and audio, and Mute: registers the bar and toolbar actions, the word menu section and the flag card's slot, and answers the
  * Delete and M keys. Every way in opens the same question; nothing reaches the DAW until it is answered.
  */
-export function useCutWords({ journal, chapterId, chapterName, cuts, locator, onCuts }: CutWordsOptions): CutWords {
+export function useCutWords({ journal, chapterId, chapterName, cuts, locator, onCuts, undoKeys }: CutWordsOptions): CutWords {
   const { doc, selected, state } = useEditingPage();
   const daw = usePort('daw');
   const log = usePort('editCuts');
@@ -84,11 +86,12 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
           if (undone.ok) value.ids.forEach((cut) => entries.current.delete(cut));
           return undone;
         },
-        { entry: id },
+        // The narrator's Undo key beside the Undo: the toast is short-lived and far from the script in Tab order, and the key reaches it from where the narrator is (#4246).
+        { entry: id, ...(undoKeys ? { keys: undoKeys } : {}) },
       );
       if (value.refused) overlay.toast(value.refused, { tone: 'error' });
     },
-    [plan, journal, daw, log, onCuts, chapterId, locator],
+    [plan, journal, daw, log, onCuts, chapterId, locator, undoKeys],
   );
 
   const ask = useCallback(

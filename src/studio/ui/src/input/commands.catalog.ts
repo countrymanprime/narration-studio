@@ -581,6 +581,16 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'View',
     surfaces: ['jumpMenu', 'help', 'settings'],
   },
+  // F6 moves focus to the newest message (#4246): a toast's Undo or Retry was 16 to 26 Tab presses away and gone before a keyboard got there. F6 is the platform's key
+  // for the next pane; Ctrl+F6 does the same from a text field or over a dialog, where a plain key stays theirs. Not in `jumpMenu`: the menu would take focus back as it closes.
+  {
+    id: 'toasts.focus',
+    label: 'Go to the newest message',
+    scope: 'global',
+    defaults: [key('F6'), key('F6', ['Mod'])],
+    group: 'View',
+    surfaces: ['help', 'settings'],
+  },
   // Ctrl+K opens the jump menu everywhere. Ctrl+F opens it scoped to the page (its items and its text, no global commands) on every page, Proof
   // included (#2251 item 23: no page row takes Mod+F; Proof's notes are a search source in it). Neither is in `jumpMenu`: the menu would list the
   // command that opened it.

@@ -782,10 +782,15 @@ createRoot(document.getElementById('root')!).render(
 if (import.meta.env.VITE_USE_MOCK_API === '1') {
   // `actionLabel`: undefined is a Retry button; null is no button; a string is a button with that label (`tests/visual/booth-refusals-two-lines.spec.ts` passes "Check again",
   // the longest label a Booth message carries).
-  (window as unknown as { __raiseToast?: (text: string, actionLabel?: string | null) => void }).__raiseToast = (text, actionLabel) => {
-    if (actionLabel === undefined) overlay.toast(text, { tone: 'error', action: retryAction(() => undefined) });
-    else if (actionLabel === null) overlay.toast(text, { tone: 'error' });
-    else overlay.toast(text, { tone: 'error', action: { label: actionLabel, onAction: () => undefined } });
+  // `tone`: an error unless 'info' is asked for (`tests/visual/toast-region.spec.ts` raises information behind and before errors, #4246).
+  (window as unknown as { __raiseToast?: (text: string, actionLabel?: string | null, tone?: 'info' | 'error') => void }).__raiseToast = (
+    text,
+    actionLabel,
+    tone = 'error',
+  ) => {
+    if (actionLabel === undefined) overlay.toast(text, { tone, action: retryAction(() => undefined) });
+    else if (actionLabel === null) overlay.toast(text, { tone });
+    else overlay.toast(text, { tone, action: { label: actionLabel, onAction: () => undefined } });
   };
 }
 

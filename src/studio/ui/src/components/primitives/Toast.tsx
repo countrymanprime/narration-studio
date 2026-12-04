@@ -3,7 +3,8 @@ import { openModalLayer, takesTypedText } from '../../input/targets';
 import { HIT_AREA } from './hitArea';
 import { StatusBadge } from './StatusBadge';
 import { TooltipTarget } from './Tooltip';
-import { useToastPlacement } from './toastPlacement';
+import { Kbd } from './Kbd';
+import { TOAST_GAP_REM, TOAST_HEIGHT_REM, useToastPlacement } from './toastPlacement';
 import { formatCount, plural } from '../../plural';
 import { textDirection } from '../../visibleText';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -13,8 +14,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export type ToastTone = 'info' | 'error';
-/** A toast's one action (for example Undo): its own label, run when pressed, which also dismisses the toast. */
-export type ToastAction = { label: string; onAction: () => void };
+/**
+ * A toast's one action (for example Undo): its own label, run when pressed, which also dismisses the toast. `keys` are the caps of a shortcut that does the same from
+ * anywhere (Editing's delete toast shows Ctrl Z beside its Undo, #4246), drawn after the button and given to it as `aria-keyshortcuts`.
+ */
+export type ToastAction = { label: string; onAction: () => void; keys?: readonly string[] };
 /** The Retry a failure toast carries where repeating the action is safe (a start that the host guards or an idempotent save). */
 export const retryAction = (retry: () => void): ToastAction => ({ label: 'Retry', onAction: retry });
 /** `durationMs` is how long a message stays when it needs a different time than its tone's (an Undo the narrator may want ten seconds for); `toastLifetimeMs` bounds it. */
@@ -27,7 +31,13 @@ export type ToastMessage = {
   topic?: string;
   durationMs?: number;
   /** Set on an Undo toast by the overlay service: the toast offers to take a change back, and goes when that change is no longer there to take back. */
-  undo?: { entry?: number; /** How many more moves (a page or chapter change that dismisses Undo toasts) the toast outlives. */ survives?: number };
+  undo?: {
+    entry?: number;
+    /** How many more moves (a page or chapter change that dismisses Undo toasts) the toast outlives. */ survives?: number;
+    /** The topics of the toasts about the change it undoes ("Check this recording…" after a take): they go when it is undone (#4246). */ clears?: readonly string[];
+  };
+  /** The message this one took the place of (the same sentence raised again): a toast that was showing goes on showing as this one, focus included. */
+  replaces?: number;
 };
 /** How a page or a component tells the narrator something. An error is announced at once and stays until it is dismissed or `TOAST_ERROR_MS` has passed.
  * `action` adds one button (for example Undo) before the dismiss button; pressing it runs the action and dismisses the toast.
@@ -259,7 +269,7 @@ function watchFocusTaken(): { taken: () => boolean; stop: () => void } {
  */
 function handBackTargets(origin: HTMLElement | null): HTMLElement[] {
   const layer = openModalLayer();
-  const found = [origin, document.querySelector<HTMLElement>('[data-toast-region] [aria-label="Dismiss message"]'), document.getElementById('main-content')];
+  const found = [origin, document.querySelector<HTMLElement>('[data-toast-region] [data-toast-dismiss]'), document.getElementById('main-content')];
   return found.filter((el): el is HTMLElement => el !== null && el.isConnected && (!layer || layer.contains(el) || el.closest('[data-toast-region]') !== null));
 }
 
@@ -272,7 +282,26 @@ function focusFirst(candidates: HTMLElement[]): boolean {
   return false;
 }
 
-function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessage; dismiss: (id: number) => void; owner: HandBacks; more?: number }) {
+/** The selector of a toast's Dismiss. */
+const DISMISS = '[data-toast-dismiss]';
+
+/** `aria-keyshortcuts` for key caps as the app draws them ("Ctrl", "Z"): the attribute names Ctrl `Control`. */
+const ariaShortcut = (keys: readonly string[]): string => keys.map((key) => (key === 'Ctrl' ? 'Control' : key)).join('+');
+
+function ToastItem({
+  message,
+  dismiss,
+  owner,
+  more = 0,
+  announced = false,
+}: {
+  message: ToastMessage;
+  dismiss: (id: number) => void;
+  owner: HandBacks;
+  more?: number;
+  /** Its text was read out already, from the line kept for it while it waited (`ToastRegion`): the drawn text is not read again. */
+  announced?: boolean;
+}) {
   // A message of more than two lines is read by scrolling its text, which then needs the keyboard too: the text takes focus only while it overflows (#2793).
   const text = useRef<HTMLSpanElement>(null);
   const [scrolls, setScrolls] = useState(false);
@@ -298,8 +327,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       }
       // The text is a Tab stop only while it scrolls: if it had focus when it stops, focus goes to the toast's Dismiss, never to its action (the text owned the keys that page it, so the next Space the narrator
       // presses would run an action they never chose), and never to <body> (focus is never left on <body>).
-      if (!overflows && document.activeElement === el)
-        el.closest<HTMLElement>('[data-tone]')?.querySelector<HTMLElement>('[aria-label="Dismiss message"]')?.focus();
+      if (!overflows && document.activeElement === el) el.closest<HTMLElement>('[data-tone]')?.querySelector<HTMLElement>(DISMISS)?.focus();
       setScrolls(overflows);
     };
     measure();
@@ -323,6 +351,8 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   const [leaving, setLeaving] = useState(false);
   const isError = message.tone === 'error';
   const { id } = message;
+  // The text describes the toast's buttons, so a screen reader tells one Undo or Dismiss from another (#4246).
+  const textId = `toast-text-${id}`;
   const stays = toastLifetimeMs(message);
   // A pointer resting on the toast or focus inside it holds the timer; leaving starts the full time again, so a message is never taken from under a hand or a key.
   const hover = useRef(false);
@@ -368,10 +398,11 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
         owner.release(cancel);
         const active = document.activeElement;
         if (active && active !== document.body) return;
+        // Only the toast that took this one's place (the same message raised again) has the same control: another toast's Dismiss is not where the narrator was (#4246).
         const same =
           name === null
             ? null
-            : [...document.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone] button')].find(
+            : [...document.querySelectorAll<HTMLElement>(`[data-toast-region] [data-toast-replaces="${id}"] button`)].find(
                 (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
               );
         if (same) same.focus();
@@ -380,7 +411,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       const cancel = () => window.clearTimeout(timer);
       owner.hold(cancel);
     },
-    [owner],
+    [owner, id],
   );
   // `act` is the press's action, run once the watch for focus moving is up, so focus the action moves itself is seen by it.
   const settle = (always: boolean, act?: () => void) => {
@@ -444,6 +475,15 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
   return (
     <div
       data-tone={message.tone}
+      data-toast-replaces={message.replaces}
+      style={{ height: `${TOAST_HEIGHT_REM}rem` }}
+      // Escape with focus in a toast dismisses that toast and nothing else (#4246): it is stopped here, so the Booth does not leave for Script and a dialog behind does not close.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        settle(true);
+      }}
       onPointerMove={pointerOn}
       // A press with the pointer gives up on a held key whose keyup never came: its repeats are let through and any hand-back waiting for it goes ahead.
       onPointerDown={() => owner.endLost()}
@@ -464,7 +504,7 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       // Inverted in both themes (src/studio/ui/src/styles.css's --toast-bg/--toast-text), 56 px tall (room for two lines of text) with a leading glyph, radius 6
       // (daw-chapter-track-auto-sync/03). An error's 4 px --danger edge is a strip inside the clipped box, not a border, so it runs straight
       // down the left and the box's corners clip it, rather than a border bending round the radius (alignment audit R3PF-4).
-      className={`relative flex h-[3.5rem] max-w-full items-center gap-[0.625rem] overflow-hidden rounded-[var(--radius-button)] bg-[var(--toast-bg)] py-1.5 pr-1.5 pl-4 text-[0.85rem] text-[var(--toast-text)] shadow-[var(--shadow)] motion-ok:animate-[toast-in_var(--motion-fast)_var(--ease-enter)] motion-ok:transition-[opacity,transform] motion-ok:duration-(--motion-fast) motion-ok:ease-(--ease-exit) ${leaving ? 'translate-y-1 opacity-0' : 'opacity-100'}`}
+      className={`relative flex max-w-full items-center gap-[0.625rem] overflow-hidden rounded-[var(--radius-button)] bg-[var(--toast-bg)] py-1.5 pr-1.5 pl-4 text-[0.85rem] text-[var(--toast-text)] shadow-[var(--shadow)] motion-ok:animate-[toast-in_var(--motion-fast)_var(--ease-enter)] motion-ok:transition-[opacity,transform] motion-ok:duration-(--motion-fast) motion-ok:ease-(--ease-exit) ${leaving ? 'translate-y-1 opacity-0' : 'opacity-100'}`}
     >
       {isError && <span data-toast-edge aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-[var(--danger)]" />}
       {/* The time left (#3667): a 3 px bar along the bottom edge inside the clipped box, so it takes no room and sits under no button (the buttons end 6 px above it). It shrinks over the
@@ -492,7 +532,13 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
           never grows past its cap. The text takes focus only while it scrolls, so the keyboard reaches all of it; a screen reader reads all of it from the live region. */}
       <span
         ref={text}
+        id={textId}
         data-toast-text
+        // Read out once (#4246): a message that waited was read from its own line then, and its drawn text is not read again as it shows. Not while it scrolls: a tab stop is never hidden.
+        aria-hidden={(announced && !scrolls) || undefined}
+        // While it scrolls it is a tab stop, and a tab stop is a named group, not a bare span.
+        role={scrolls ? 'group' : undefined}
+        aria-label={scrolls ? 'Message text' : undefined}
         // The app's own sentences are English: `dir="auto"` took the direction of the first strong character, so a sentence that began with a right-to-left chapter or track name ("<Arabic> is linked
         // to its track. Press Record…") turned the whole line around and sent the full stop to the start (#4113). `textDirection` reads it left to right when the app's own words outnumber (or equal)
         // the right-to-left ones, outside the names the builders isolate, and leaves `auto` to a message that is mostly right to left (#2957).
@@ -516,6 +562,8 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
       {message.action && (
         <button
           title={message.action.label}
+          aria-describedby={textId}
+          aria-keyshortcuts={message.action.keys ? ariaShortcut(message.action.keys) : undefined}
           className={`min-h-6 max-w-[40%] min-w-6 flex-none truncate py-0.5 text-left font-semibold underline underline-offset-2 ${HIT_AREA}`}
           onKeyDown={onButtonKey}
           onClick={(event) => {
@@ -534,9 +582,17 @@ function ToastItem({ message, dismiss, owner, more = 0 }: { message: ToastMessag
           {message.action.label}
         </button>
       )}
+      {message.action?.keys && (
+        // The design system's key cap, hidden from a screen reader: the button says the same with `aria-keyshortcuts`.
+        <span aria-hidden="true" className="flex-none">
+          <Kbd keys={[...message.action.keys]} />
+        </span>
+      )}
       {/* A 32 px square, the small IconButton's size, where the bare glyph was a 17 x 20 target (XBO-13, R3SE2-4, R3PF-4). */}
       <button
         aria-label="Dismiss message"
+        aria-describedby={textId}
+        data-toast-dismiss=""
         className="inline-flex size-[var(--button-height-sm)] flex-none items-center justify-center rounded-[var(--radius-button)] hover:opacity-75"
         onKeyDown={onButtonKey}
         onClick={(event) => {
@@ -618,32 +674,110 @@ export function routeTabAcrossToasts(event: { key: string; shiftKey: boolean; pr
 // The messages the app shows, in the order they were raised; the first few show. Neither region is atomic: a new message is read on its own, not every message again. Two live regions that are always mounted, so a screen reader hears a message that arrives
 // later: errors interrupt (alert), everything else waits its turn (status). Base UI hides everything outside an open dialog from
 // assistive technology except live regions carrying `aria-live`, and an error raised from inside a dialog is announced here.
-export function ToastRegion({ messages: queued, dismiss }: { messages: readonly ToastMessage[]; dismiss: (id: number) => void }) {
+/** How a toast ranks for a place in the stack: an error, then information with a button (an Undo, an offer), then a plain notice. */
+const toastRank = (message: ToastMessage): number => (message.tone === 'error' ? 2 : message.action ? 1 : 0);
+
+/**
+ * Which toasts show, in the order they stand, top first (#4246). The rule:
+ * - A toast that is showing keeps its place until its time ends or it is dismissed: a newer toast never pushes it off (the Booth's "Check recordings" offer stays its
+ *   ten seconds whatever arrives), nor does placement (`useToastPlacement` never fits fewer than are showing). Only a dialog opening, which shows one, sends the lowest back.
+ * - A free place goes to a waiting error before waiting information, the newest first within each.
+ * - With no place free, a waiting error takes the place of the oldest showing plain notice (information with no button), which waits again; information with a button keeps its place.
+ * - They stand errors above information, the newest on top within each.
+ * `showing` holds the ids on screen at the last draw; a message that replaced one of them (`replaces`) is that toast.
+ */
+export function pickShownToasts(queue: readonly ToastMessage[], fit: number, showing: ReadonlySet<number>, cap = fit): ToastMessage[] {
+  const newestFirst = (a: ToastMessage, b: ToastMessage) => b.id - a.id;
+  const isShowing = (m: ToastMessage) => showing.has(m.id) || (m.replaces !== undefined && showing.has(m.replaces));
+  // Placement fits no fewer than are showing (`useToastPlacement`'s `showing`); only the cap (one over a dialog) sends a showing toast back.
+  let shown = queue
+    .filter(isShowing)
+    .sort((a, b) => toastRank(b) - toastRank(a) || a.id - b.id)
+    .slice(0, Math.max(0, cap));
+  const waiting = queue.filter((m) => !shown.includes(m)).sort((a, b) => Number(b.tone === 'error') - Number(a.tone === 'error') || newestFirst(a, b));
+  for (const message of waiting) {
+    if (shown.length < fit) {
+      shown.push(message);
+      continue;
+    }
+    if (message.tone !== 'error') break;
+    const plain = shown.filter((m) => toastRank(m) === 0).sort((a, b) => a.id - b.id)[0];
+    if (!plain) break;
+    shown = [...shown.filter((m) => m !== plain), message];
+  }
+  return shown.sort((a, b) => Number(b.tone === 'error') - Number(a.tone === 'error') || newestFirst(a, b));
+}
+
+/** Focuses the newest toast's first control (its action, else its Dismiss): the key that reaches the toasts from anywhere (`toasts.focus`, F6). False when none shows. */
+export function focusToasts(): boolean {
+  const first = document.querySelector<HTMLElement>('[data-toast-region] [data-tone] button');
+  if (!first) return false;
+  first.focus();
+  return document.activeElement === first;
+}
+
+export function ToastRegion({
+  messages: queued,
+  dismiss,
+  onShown,
+}: {
+  messages: readonly ToastMessage[];
+  dismiss: (id: number) => void;
+  /** Told the ids on screen after each draw: the overlay service never takes away a toast that is showing (#4246). */
+  onShown?: (ids: readonly number[]) => void;
+}) {
   const region = useRef<HTMLDivElement>(null);
   const [owner] = useState(() => new HandBacks());
   useEffect(() => {
     owner.reopen();
     return () => owner.close();
   }, [owner]);
-  // A short stack floats over the page, bottom-centre, and takes no room from it (#4227): the first `TOAST_STACK_MAX` messages in the queue show, newest on top, and the
-  // rest wait, counted in the top toast (`+N`). A waiting toast is not mounted, so its time starts when it shows and every toast is on screen for its whole time; a waiting
-  // message is read out at once (`data-toast-announce`). Over a dialog one toast shows at a time. Errors stand above information, each tone in its own live region.
-  // The stack stands where it covers no control: above the bars along the bottom of the page, and off any button, field or the control that raised it; where no spot
-  // holds the whole stack, fewer show and the rest wait (`useToastPlacement`).
+  // A short stack floats over the page, bottom-centre, and takes no room from it (#4227): up to `TOAST_STACK_MAX` show (`pickShownToasts` says which), errors above
+  // information and the newest on top, and the rest wait, counted in the top toast (`+N`). A waiting toast is not mounted, so its time starts when it shows and every toast
+  // is on screen for its whole time; a waiting message is read out at once from a line of its own (`data-toast-announce`), kept while it is queued so it is read once.
+  // Over a dialog one toast shows at a time. The stack stands where it covers no control: above the bars along the bottom of the page, and off any button, field, clickable
+  // label or the control that raised it; where no spot holds the whole stack, fewer show and the rest wait (`useToastPlacement`).
   const modal = useModalOpen();
-  const fit = useToastPlacement(region, Math.min(queued.length, modal ? 1 : TOAST_STACK_MAX));
-  const shown = queued.slice(0, fit);
-  const waiting = queued.slice(shown.length);
-  const errors = shown.filter((message) => message.tone === 'error').reverse();
-  const infos = shown.filter((message) => message.tone === 'info').reverse();
-  const top = (errors[0] ?? infos[0])?.id;
-  const announce = (message: ToastMessage) => (
-    <span key={`announce-${message.id}`} data-toast-announce className="sr-only">
-      {message.text}
-    </span>
-  );
+  const cap = Math.min(queued.length, modal ? 1 : TOAST_STACK_MAX);
+  const showing = useRef<ReadonlySet<number>>(new Set());
+  const stillShowing = queued.filter((m) => showing.current.has(m.id) || (m.replaces !== undefined && showing.current.has(m.replaces))).length;
+  const { fit, settled } = useToastPlacement(region, cap, Math.min(stillShowing, cap));
+  const shown = pickShownToasts(queued, fit, showing.current, cap);
+  const shownIds = shown.map((m) => m.id);
+  showing.current = new Set(shownIds);
+  // A message read out while it waited keeps its line until it leaves the queue: its drawn text is then not read a second time.
+  // One drawn before it ever waited was read out as it was drawn, and gets no line. Until placement has seen this many toasts, a new one is not yet known to wait.
+  const readWhileWaiting = useRef(new Set<number>());
+  const everShown = useRef(new Set<number>());
+  for (const id of shownIds) everShown.current.add(id);
+  if (settled) for (const message of queued) if (!everShown.current.has(message.id)) readWhileWaiting.current.add(message.id);
+  const queuedIds = new Set(queued.map((m) => m.id));
+  for (const seen of [readWhileWaiting.current, everShown.current]) for (const id of seen) if (!queuedIds.has(id)) seen.delete(id);
+  const waiting = queued.length - shown.length;
+  const shownKey = shownIds.join(',');
+  useEffect(() => {
+    onShown?.(shownKey === '' ? [] : shownKey.split(',').map(Number));
+  }, [onShown, shownKey]);
+  const errors = shown.filter((message) => message.tone === 'error');
+  const infos = shown.filter((message) => message.tone === 'info');
+  const top = shown[0]?.id;
+  const lines = (tone: ToastTone) =>
+    queued
+      .filter((message) => message.tone === tone && readWhileWaiting.current.has(message.id))
+      .map((message) => (
+        <span key={`announce-${message.id}`} data-toast-announce className="sr-only">
+          {message.text}
+        </span>
+      ));
   const item = (message: ToastMessage) => (
-    <ToastItem key={message.id} message={message} dismiss={dismiss} owner={owner} more={message.id === top ? waiting.length : 0} />
+    <ToastItem
+      key={message.id}
+      message={message}
+      dismiss={dismiss}
+      owner={owner}
+      more={message.id === top ? waiting : 0}
+      announced={readWhileWaiting.current.has(message.id)}
+    />
   );
   // Portalled to <body>: #root is an isolated stacking context (index.html), so a region inside it never beats the dialogs and slide-overs
   // the primitives portal to <body>, and a toast raised from one was drawn underneath it.
@@ -659,14 +793,30 @@ export function ToastRegion({ messages: queued, dismiss }: { messages: readonly 
           event.preventDefault();
       }}
       // Fixed to the window's bottom-left corner and moved by a transform (`useToastPlacement`); before it is placed, it stands bottom-centre at the gutter.
-      className="fixed bottom-0 left-0 z-[var(--z-toast)] flex w-max max-w-[min(28rem,calc(100vw-2*var(--page-gutter)))] [transform:translate(calc(50vw-50%),calc(-1*var(--page-gutter)))] flex-col [&>div:not(:empty)+div:not(:empty)]:mt-2"
+      className="fixed bottom-0 left-0 z-[var(--z-toast)] flex w-max max-w-[min(28rem,calc(100vw-2*var(--page-gutter)))] [transform:translate(calc(50vw-50%),calc(-1*var(--page-gutter)))] flex-col"
     >
-      <div role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col gap-2">
-        {waiting.filter((message) => message.tone === 'error').map(announce)}
+      {/* The gap between two toasts is `TOAST_GAP_REM`, the size placement counts with; the groups are apart by it only when both draw a toast (a group of read-out
+          lines alone draws nothing, and must not move the stack: it did by 8 px, so the drawn stack stood higher than the placed one). */}
+      <div
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="false"
+        aria-relevant="additions"
+        className="flex max-w-full flex-col"
+        style={{ gap: `${TOAST_GAP_REM}rem` }}
+      >
+        {lines('error')}
         {errors.map(item)}
       </div>
-      <div role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" className="flex max-w-full flex-col gap-2">
-        {waiting.filter((message) => message.tone === 'info').map(announce)}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="false"
+        aria-relevant="additions"
+        className="flex max-w-full flex-col"
+        style={{ gap: `${TOAST_GAP_REM}rem`, marginTop: errors.length > 0 && infos.length > 0 ? `${TOAST_GAP_REM}rem` : undefined }}
+      >
+        {lines('info')}
         {infos.map(item)}
       </div>
     </div>,
