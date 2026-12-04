@@ -21,7 +21,7 @@ const files = [...sources(SRC)]
 
 const WORD = `(?:not_started|recording|editing|proofing|finalized)`;
 // A status word compared (either side, also after destructuring: `st === 'finalized'`), in a searched array or a switch case, in an array or a Set made of status words (a constant that
-// lists the done statuses); a call or an import of `reached`; the status order walked by position. A comparison split over lines is found too (see `splitOverLines`).
+// lists the done statuses), an object keyed by two or more status words (a record looked up by `c.status`); a call or an import of `reached`; the status order walked by position. A comparison split over lines is found too (see `splitOverLines`).
 const ON_STATUS = new RegExp(
   [
     String.raw`[=!]==?\s*'${WORD}'`,
@@ -29,6 +29,7 @@ const ON_STATUS = new RegExp(
     String.raw`\[[^\]]*'${WORD}'[^\]]*\]\s*\.(?:includes|some|indexOf)`,
     String.raw`\bcase\s+'${WORD}'`,
     String.raw`(?<![\w\])])\[(?:\s*'${WORD}'\s*,?)+\s*\]`,
+    String.raw`\{[^{}]*['"]?\b${WORD}['"]?\s*:[^{}]*['"]?\b${WORD}['"]?\s*:`,
   ].join('|'),
 );
 const ON_STATUS_ALL = new RegExp(ON_STATUS.source, 'g');
@@ -96,6 +97,11 @@ const ALLOWED: ReadonlyArray<{ file: string; line: string; reason: string }> = [
     line: "(open?.kind === 'track' ? open.chapterId : open?.kind === 'editing' ? open.chapter.id : open?.kind === 'credits' ? `credits-${open.credits}` : undefined);",
     reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
   },
+  {
+    file: 'components/production/productionFormat.ts',
+    line: "const STAGE_WORD: Record<ChapterStatus, string> = { not_started: 'prep', recording: 'record', editing: 'edit', proofing: 'proof', finalized: 'final' };",
+    reason: 'a word to draw for each stage, not a done decision',
+  },
 ];
 
 const offenders = (file: string, text: string): string[] =>
@@ -122,6 +128,9 @@ describe('no stage-done decision outside chapterStatus.ts', () => {
       "switch (c.status) { case 'finalized': return 1; }",
       "const { status: st } = c; return st === 'finalized';",
       "const DONE = new Set(['proofing', 'finalized']);",
+      "new Set(['proofing', 'finalized']).has(chapter.status)",
+      '({ not_started: 0, recording: 0, editing: 0, proofing: 1, finalized: 1 })[c.status]',
+      "({ 'not_started': 0, 'finalized': 1 })[c.status]",
       "const DONE = ['editing', 'proofing', 'finalized'];",
     ]) {
       expect(DONE_DECISION.test(sample), sample).toBe(true);

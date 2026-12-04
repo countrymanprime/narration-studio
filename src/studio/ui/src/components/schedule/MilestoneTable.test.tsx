@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+// The milestone table's status cells read the same work as the verdict: the open pickups count in a Whole book row and in Final delivery.
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MilestoneTable } from './MilestoneTable';
+import { parseIso } from './dates';
+import { WPH } from './estimates';
+import type { ScheduleChapter } from './progress';
+
+afterEach(cleanup);
+
+const finalized: ScheduleChapter[] = [{ status: 'finalized', words: WPH, kind: 'narration' }];
+const noop = () => undefined;
+const draw = (openPickups: number) =>
+  render(
+    <MilestoneTable
+      milestones={[{ name: 'Whole book', dueDate: '2026-11-30', measure: 'all', done: false }]}
+      chapters={finalized}
+      today={parseIso('2026-10-01')}
+      openPickups={openPickups}
+      due="2026-12-31"
+      onToggleDone={noop}
+      onEdit={noop}
+      onRemove={noop}
+      onDueChange={noop}
+    />,
+  );
+const kinds = (container: HTMLElement) => [...container.querySelectorAll('[data-status]')].map((e) => e.getAttribute('data-status'));
+
+describe('MilestoneTable statuses', () => {
+  it('reads Done in a Whole book row and in Final delivery when every chapter is Finalized and no pickup is open', () => {
+    const { container } = draw(0);
+    expect(kinds(container)).toEqual(['done', 'done']);
+  });
+
+  it('does not read Done in a Whole book row or in Final delivery while a pickup is open', () => {
+    const { container } = draw(4);
+    expect(kinds(container)).not.toContain('done');
+  });
+});

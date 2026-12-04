@@ -203,6 +203,12 @@ describe('telling a screen reader what the due date became', () => {
     expect(said()).toMatch(/On track|Tight|Behind/);
   });
 
+  it('announces a saved date in another year with its year', async () => {
+    await mountSchedule({ seed: { deadline: '2026-10-31' } });
+    await commit('2031-10-16');
+    await waitFor(() => expect(said()).toMatch(/^Due date saved: Oct 16, 2031\. /));
+  });
+
   it('announces a due date in the past as overdue', async () => {
     await mountSchedule();
     await commit('2026-09-29');
