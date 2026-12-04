@@ -312,3 +312,21 @@ describe('the keys', () => {
     expect(samples!.play).toHaveBeenCalledWith(odds[0], odd);
   });
 });
+
+describe('a chip reached by the keyboard', () => {
+  it('scrolls into view, so the list opens where the narrator is looking; a click does not scroll', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    setup(null);
+    const chip = screen.getByRole('button', { name: /Change speaker/ });
+    const matches = vi.spyOn(chip, 'matches');
+    matches.mockImplementation((selector: string) => selector === ':focus-visible');
+    chip.focus();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+    chip.blur();
+    matches.mockImplementation(() => false);
+    chip.focus();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
