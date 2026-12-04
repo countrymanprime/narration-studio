@@ -4,6 +4,8 @@ import { useRef, type MouseEvent } from 'react';
 export const ECHO_WINDOW_MS = 500;
 
 type Click = { at: number; target: EventTarget | null };
+/** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
+const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
 let previous: Click | undefined;
 
@@ -11,13 +13,19 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { stamp: number; seen: number } | undefined;
+let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+// The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
+// "click before", and the first is the control that left.
+let sequence: Click | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
-    handling = { stamp: event.timeStamp, seen: performance.now() };
+    const detail = event instanceof MouseEvent ? event.detail : 0;
+    handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
     if (event.type !== 'click') return;
     previous = current;
-    current = { at: Date.now(), target: event.target };
+    // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
+    current = { at: Date.now() - pressAgeMs(), target: event.target };
+    sequence = detail >= 2 && sequence ? { target: sequence.target, at: current.at } : current;
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
@@ -33,6 +41,29 @@ export function pressAgeMs(): number {
   return queued + since;
 }
 
+/** The slowest double click the system can be set to count (Windows allows 900 ms): the click count already says it is one, this only stops an old click from counting. */
+const DOUBLE_CLICK_MAX_MS = 1000;
+/** How soon after a click on a control that has gone a key counts as the same gesture (a key bounce or a key sent with the click), not a press of the narrator's own. */
+const SAME_GESTURE_MS = 80;
+
+/**
+ * Whether the click or key press now being handled is the second half of a click-through (#4268): the click before it was on a control that has since left the page
+ * (Script's "Record in Booth", a pickup's "Open in Booth", the nav's Booth item: each opens the Booth, so the control is gone), and
+ * - for a click, this one is the second click of a double click (the system counts it: `detail` 2 or more) made less than `DOUBLE_CLICK_MAX_MS` after that click;
+ * - for a key, it came within `SAME_GESTURE_MS` of that click (an Enter on a button is a click).
+ * Nothing stands: a key a moment later, a single click, or a press on a control that is still there goes through. For a click "the click before" is the one before its own; for a key it
+ * is the last click. False when no press is being handled (a call from a timer or after an await).
+ */
+export function pressIsClickThrough(): boolean {
+  if (!handling || performance.now() - handling.seen > 50) return false;
+  const isClick = handling.type === 'click';
+  // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
+  const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
+  if (!wentAway(before)) return false;
+  const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
+  return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
+}
+
 /**
  * For a button that takes the place of the one just pressed (Download becomes Cancel, Export becomes Done). A double click lands its second
  * press on the new button and would undo or close what the first press started, so a press on such a button is ignored when the click
@@ -46,7 +77,7 @@ export function useEchoGuard(enabled: boolean | undefined): (event: MouseEvent) 
   return (event) => {
     if (!enabled || !previous || Date.now() - previous.at >= ECHO_WINDOW_MS || mountedAt.current < previous.at) return false;
     // Only a click on a control that has since left the page is an echo: the old button was replaced by this one.
-    if (!(previous.target instanceof Node) || previous.target.isConnected) return false;
+    if (!wentAway(previous)) return false;
     // The ignored click is not the new "click before": a third press, and every repeat of a held key, meets the same echo and is ignored too.
     current = previous;
     event.preventDefault();
@@ -58,4 +89,5 @@ export function useEchoGuard(enabled: boolean | undefined): (event: MouseEvent) 
 export function forgetEchoClicks() {
   current = undefined;
   previous = undefined;
+  sequence = undefined;
 }

@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createScriptData, failedRead } from './scriptData';
 import { chaptersOf } from '../../../../api/chaptersOf';
+import { createStudioStore } from '../../../../studio/store/createStudioStore';
 
 function ports() {
   let name = 'Alice';
@@ -371,5 +372,53 @@ describe('a project switch made while no Script page reads', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(storyBible.guideDialogueCuesIn).not.toHaveBeenCalledWith(expect.arrayContaining(['c2']));
     leave();
+  });
+});
+
+describe('Script over the store when the host does not answer its first read of the chapters', () => {
+  it('a list held by the store is not replaced by the host-did-not-answer card', async () => {
+    vi.useFakeTimers();
+    try {
+      const chapters = [{ id: 'c1', title: 'One' }];
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined)) // Script's own mount read never answers
+        .mockResolvedValue({ chapters });
+      const schema = { '~standard': { version: 1 as const, vendor: 'test', validate: (value: unknown) => ({ value }) } };
+      const store = createStudioStore({
+        registry: { chapters: { schema, load } },
+        subscribe: () => () => undefined,
+        subscribeFocus: () => () => undefined,
+        onError: () => undefined,
+      });
+      const heldChapters = () => (store.getState().slots.chapters as unknown as { chapters: never[] } | undefined)?.chapters;
+      const data = createScriptData({
+        generation: () => store.generation(),
+        // The page's own reader, as `useReadChapters` builds it.
+        readChapters: async (fresh?: boolean) => {
+          await (fresh ? store.load('chapters') : store.ensure('chapters'));
+          const held = heldChapters();
+          if (!held) throw store.getState().errors.chapters ?? new Error('The chapter list could not be read just now. Try again.');
+          return [...held];
+        },
+        followChapters: (onList: (list: never[]) => void) => store.subscribe(() => heldChapters() && onList([...heldChapters()!])),
+        manuscript: {},
+        marks: { marksList: async () => ({ marks: [] }) },
+        scriptPrep: { scriptPrepList: async () => ({ chapters: [], words: [] }) },
+        storyBible: { guideEntities: async () => [], guideTypes: async () => [], guideDialogueCuesIn: async () => [] },
+        system: { subscribeJobEnded: () => () => undefined, subscribeProjectAttach: () => () => undefined },
+      } as never);
+      const stop = data.start();
+      data.ensure('chapters');
+      await vi.advanceTimersByTimeAsync(1_000);
+      void store.ensure('chapters'); // another page reads the list: it is served by the replacement read at the stuck age
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(data.getState().chapters?.status).toBe('ready');
+      await vi.advanceTimersByTimeAsync(20_000); // past the give-up time of the read the page started
+      expect(data.getState().chapters?.status).toBe('ready');
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

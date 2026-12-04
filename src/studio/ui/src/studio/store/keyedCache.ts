@@ -30,7 +30,7 @@ export type KeyedCache<V = unknown> = {
    * joins a read of the key already in flight, and otherwise reads. Marks the key as the most recently used. Rejects when the read it started or joined fails.
    */
   ensure(key: string): Promise<void>;
-  /** Reads the key now, whatever is held. */
+  /** Reads the key now, whatever is held; joins a read of the key already in flight unless something changed since it began (with no release for a read that never answers: the store's slots have one, a keyed cache joins only the reads no page starts a second time today). */
   load(key: string): Promise<void>;
   /**
    * Marks a key as shown by a mounted reader: it is never dropped for the budget while pinned (the budget is a soft limit for what is on screen), so two
@@ -77,7 +77,7 @@ export function createKeyedCache<S extends StandardSchemaV1>(name: string, confi
   const requests = new Map<string, number>();
   /** The newest read of each key whose answer or failure was written: an older read that answers after it writes nothing; one merely slower than a newer read's start still does. */
   const applied = new Map<string, number>();
-  const inFlight = new Map<string, { promise: Promise<void>; at: number }>();
+  const inFlight = new Map<string, { promise: Promise<void>; at: number; startedAt: number }>();
   /** A read out longer than this is not joined and does not stop a stale key being read again (a host call that never answers must not freeze a key). */
   const STUCK_READ_MS = 5000;
   const young = (at: number) => {
@@ -160,7 +160,7 @@ export function createKeyedCache<S extends StandardSchemaV1>(name: string, confi
       const shown = pins.has(key) || (keyListeners.get(key)?.size ?? 0) > 0;
       if (shown && mine === epoch && changed > startedAt) void attempt(key).catch(() => undefined);
     });
-    inFlight.set(key, { promise: read, at: Date.now() });
+    inFlight.set(key, { promise: read, at: Date.now(), startedAt });
     return read;
   };
 
@@ -187,7 +187,11 @@ export function createKeyedCache<S extends StandardSchemaV1>(name: string, confi
       }
       return youngFlight(key)?.promise ?? attempt(key);
     },
-    load: (key) => attempt(key),
+    // One read of a key at a time (#4202): a load joins the read in flight unless a change was announced since it began (it would take an answer older than the change).
+    load(key) {
+      const flight = youngFlight(key);
+      return flight && flight.startedAt >= changed ? flight.promise : attempt(key);
+    },
     pin(key) {
       pins.set(key, (pins.get(key) ?? 0) + 1);
       let released = false;

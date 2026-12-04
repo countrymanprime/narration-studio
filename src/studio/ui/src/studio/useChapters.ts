@@ -65,19 +65,19 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
 
 /**
  * One read of the chapter list for a page that works on what it read (the Editor, the Booth, Master, Proof, a dialog), from the same store slot as `useChapters`:
- * `read()` serves what the store holds, or waits for the read of it in flight, and `read(true)` (a Retry, a Check again, a refresh after a take) reads it now.
+ * `read()` serves what the store holds, or waits for the read of it in flight, and `read(true)` (a Retry, a Check again, a refresh after an event) reads it now, joining a read in flight when nothing was announced since it began; `read('afterWrite')` is the read after a write this page made that no event announced (a chapter's kind, a take that ended): it never takes a read that began before the call.
  * A page that keys its own state by the project (the Editor's saved chapter) passes its project folder: the list it gets was read for that project, or the
  * read fails with "The project changed while its chapters were being read." A re-read of a held list that failed is a failure of the read, as before the store.
  * `settled` (the default) waits for a re-read in flight and fails when it failed; a page that only shows the list (Production's pipeline cells) passes false and keeps
  * the held list. Without a <StudioProvider> it reads the port, as every reader did before the slot.
  */
-export function useReadChapters(project?: string, settled = true): (fresh?: boolean) => Promise<ManuscriptChapter[]> {
+export function useReadChapters(project?: string, settled = true): (fresh?: boolean | 'afterWrite') => Promise<ManuscriptChapter[]> {
   const store = useOptionalStoreHandle();
   const manuscript = usePort('manuscript');
   return useCallback(
     async (fresh = false) => {
       if (!store) return (await manuscript.manuscriptChapters()).chapters;
-      await (fresh ? store.load('chapters', { project }) : store.ensure('chapters', { project, settled }));
+      await (fresh ? store.load('chapters', { project, afterWrite: fresh === 'afterWrite' }) : store.ensure('chapters', { project, settled }));
       const held = store.getState().slots.chapters;
       if (!held) throw store.getState().errors.chapters ?? new Error('The chapter list could not be read just now. Try again.');
       return [...held];

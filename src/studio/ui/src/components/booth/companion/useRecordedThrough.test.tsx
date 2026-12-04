@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { StudioProvider, useStoreHandle } from '../../../studio/StudioProvider';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import type { RecordedThrough } from '../../../api/contracts/manuscript';
@@ -69,5 +70,26 @@ describe('useRecordedThrough', () => {
     const failed = renderHook(() => useRecordedThrough('c1', false), { wrapper: wrap(failing) });
     await waitFor(() => expect(failed.result.current.reading).toBe(false));
     expect(failed.result.current.chapter).toBeNull();
+  });
+});
+
+describe('useRecordedThrough over the store (#4202)', () => {
+  it('the read after a session ends never takes a chapter read that began before the take ended', async () => {
+    const api = { ...createMockApi(), manuscriptChapters: async () => chaptersOf(CHAPTERS) } as NarrationApi;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result, rerender } = renderHook(({ active }) => ({ read: useRecordedThrough('c1', active), store: useStoreHandle() }), {
+      wrapper,
+      initialProps: { active: false },
+    });
+    await waitFor(() => expect(result.current.read.reading).toBe(false));
+    const load = vi.spyOn(result.current.store, 'load');
+    rerender({ active: true });
+    rerender({ active: false });
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(load).toHaveBeenCalledWith('chapters', expect.objectContaining({ afterWrite: true }));
   });
 });

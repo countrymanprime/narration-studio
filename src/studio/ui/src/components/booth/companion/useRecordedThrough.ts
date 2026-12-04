@@ -26,7 +26,7 @@ export function useRecordedThrough(
     // Active ends when a take ends: that read is of what the take changed, so it reads now; the first one serves what the store holds.
     const fresh = ran.current;
     ran.current = true;
-    readChapters(fresh).then(
+    readChapters(fresh ? 'afterWrite' : false).then(
       (chapters) => {
         if (!live) return;
         const found = chapters.find((chapter) => chapter.id === chapterId);
