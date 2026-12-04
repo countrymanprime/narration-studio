@@ -55,18 +55,23 @@ describe('changing chapter during a take REAPER started (A1)', () => {
 });
 
 describe('changing chapter', () => {
-  it('opens the echo window with every chapter it goes to, and not when it goes nowhere (#4262)', () => {
+  it('opens the echo window with every chapter it goes to (#4262)', () => {
     const openEchoWindow = vi.fn();
     const { args, view } = setup({ openEchoWindow });
     act(() => view.result.current.step(1));
     expect(openEchoWindow).toHaveBeenCalledTimes(1);
     expect(args.choose).toHaveBeenCalledTimes(1);
-    // Onto the chapter on screen: nothing changes, so nothing opens.
-    act(() => view.result.current.changeChapter({ chapter: 'a' }));
-    const calls = openEchoWindow.mock.calls.length;
-    const setupRecording = setup({ recording: true, openEchoWindow });
-    act(() => setupRecording.view.result.current.step(1));
-    expect(openEchoWindow.mock.calls.length).toBe(calls);
+  });
+
+  it('opens no echo window when it goes nowhere: the chapter on screen, past either end, or during a take (#4262)', () => {
+    const openEchoWindow = vi.fn();
+    const onScreen = setup({ openEchoWindow });
+    act(() => onScreen.view.result.current.changeChapter({ chapter: 'a' }));
+    const atStart = setup({ openEchoWindow });
+    act(() => atStart.view.result.current.step(-1));
+    const recording = setup({ recording: true, openEchoWindow });
+    act(() => recording.view.result.current.step(1));
+    expect(openEchoWindow).not.toHaveBeenCalled();
   });
 
   it('queues presses of Next from the chapter last asked for, not the one still on screen', () => {

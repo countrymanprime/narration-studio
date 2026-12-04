@@ -494,15 +494,34 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.daw.recordStart.mock.calls.length).toBe(starts);
   });
 
-  it('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', async () => {
-    const page = renderPage();
-    await ready();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
-    await settle();
-    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
-    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+  describe('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', () => {
+    const rawKey = (key: string, code: string) => act(async () => void fireEvent.keyDown(document.body, { key, code }));
+
+    it('a chapter row picked with Enter, then a second Enter at once and a Space a moment later', async () => {
+      const page = renderPage();
+      await ready();
+      await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
+      const rows = await screen.findAllByRole('menuitemradio');
+      rows[1].focus();
+      await userEvent.keyboard('{Enter}');
+      await rawKey('Enter', 'Enter');
+      await settle();
+      await rawKey(' ', 'Space');
+      await settle();
+      expect(page.daw.recordStart).not.toHaveBeenCalled();
+    });
+
+    it('Next chapter and Previous chapter, then a key at once', async () => {
+      const page = renderPage();
+      await ready();
+      for (const name of ['Next chapter', 'Previous chapter']) {
+        await act(async () => void fireEvent.click(await screen.findByRole('button', { name })));
+        await settle();
+        await rawKey('Enter', 'Enter');
+        await settle();
+      }
+      expect(page.daw.recordStart).not.toHaveBeenCalled();
+    });
   });
 
   it('with nothing recording, leaving needs no question', async () => {

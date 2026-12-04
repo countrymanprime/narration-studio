@@ -433,8 +433,11 @@ function BoothSession({
   const { seek, pick } = page;
   const jumpToLine = (line: PickupItem) => {
     onPick(line.id);
-    if (line.chapterId !== chapterId) choose({ chapter: line.chapterId });
-    else if (line.paragraphId) pick(line.paragraphId, 0);
+    if (line.chapterId !== chapterId) {
+      // A chosen chapter opens the stop window like the picker (#4262): the second Enter of a double press on this row lands on the page it opens.
+      control.noteStop();
+      choose({ chapter: line.chapterId });
+    } else if (line.paragraphId) pick(line.paragraphId, 0);
   };
   const pickups = usePickupSession({
     ids: pickupIds,
@@ -484,7 +487,10 @@ function BoothSession({
     paragraphIndex: (id) => session.paragraphs?.find((item) => item.id === id)?.index ?? null,
     seek,
     blocked: page.moveBlocked,
-    goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: at }),
+    goToChapter: (chapterId, at) => {
+      control.noteStop();
+      choose({ chapter: chapterId, from: at });
+    },
   });
   parts.current.menuItems = chapter ? bookmarks.menuItems : undefined;
   // A page break after the paragraph that brings a page to Booth.words_per_page words; the credits chapters have no paragraphs and so none.
