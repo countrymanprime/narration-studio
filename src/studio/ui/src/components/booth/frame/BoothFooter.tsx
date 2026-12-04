@@ -200,9 +200,9 @@ export function BoothFooter({
       <div className={GIVES_WAY_IN_A_SHORT_WINDOW}>
         <KeyHints id="bkeys" hints={hints} />
       </div>
-      {/* ...and in that window the way out and the way to every key stay as one line: the strip's own hints that are marked `short`, with no id of their own (the full strip has them). */}
+      {/* ...and in that window the way out and the way to every key stay as one line: the strip's own hints that are marked `short`, with no id of their own and no second keys (the full strip has them): the one line must stay two lines at 320 px, or the toasts above the footer ride up over the top bar. */}
       <div className={SHOWN_ONLY_IN_A_SHORT_WINDOW}>
-        <KeyHints id="bkeys-short" decorative hints={hints.filter((hint) => hint.short).map(({ id: _id, ...hint }) => hint)} />
+        <KeyHints id="bkeys-short" decorative hints={hints.filter((hint) => hint.short).map(({ id: _id, also: _also, ...hint }) => hint)} />
       </div>
     </div>
   );
