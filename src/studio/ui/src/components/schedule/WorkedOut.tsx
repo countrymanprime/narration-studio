@@ -19,7 +19,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
       title="How this is worked out"
       actions={
         <HelpButton label="About these figures">
-          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${PACE.toFixed(1)} h of work a day.`}
+          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}.`}
         </HelpButton>
       }
     >
@@ -58,6 +58,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
 
 /** The pace the due date needs, or in words why there is none (R3SH-4: a bare dash read as a missing number). */
 function requiredPace(k: Calc): string {
+  if (k.remain <= 0) return 'None needed';
   if (Number.isFinite(k.reqPace)) return hoursPerDay(k.reqPace);
   if (k.daysLeft === null) return 'Set a due date';
   return k.daysLeft < 0 ? 'Past the due date' : 'Due today';

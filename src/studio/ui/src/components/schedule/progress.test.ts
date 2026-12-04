@@ -38,25 +38,49 @@ describe('Done is only what the narrator marked', () => {
   const ms = (measure: string, dueDate = '2026-09-20') => ({ dueDate, measure, done: false });
   const finalized = [ch('finalized'), ch('finalized')];
 
-  it('the Whole book is not Done by work alone, even with every chapter Finalized: delivery is not read from stages', () => {
+  it('the Whole book is Done when every chapter is Finalized, even past its due date, and is never late', () => {
     const status = milestoneStatus(ms('all'), finalized, TODAY);
-    expect(status.kind).not.toBe('done');
-    expect(status.kind).not.toBe('late');
-    expect(status.sentence).toContain('nothing left to do');
-    // The proofing measure, set by the stage, is Done.
+    expect(status.kind).toBe('done');
+    expect(status.sentence).not.toMatch(/late|past due/i);
+    expect(calc(finalized, TODAY, parseIso('2026-09-20')).finished).toBe(true);
     expect(milestoneStatus(ms('proof'), finalized, TODAY).kind).toBe('done');
   });
 
-  it('a chapter the host reports recorded to the end but whose stage still says Recording leaves "All recorded" on track, not late and not Done', () => {
+  it('a chapter the host reports recorded but whose stage still says Recording is on track before the date and Past due after it, never Done', () => {
     const complete: ScheduleChapter = {
       ...ch('recording'),
       recordedSeconds: 0,
       recordedThrough: { paragraphId: 'p', word: 1, percent: 100, complete: true, source: 'booth', confident: true },
     };
     expect(remainFor([complete], 'rec')).toBe(0);
-    const status = milestoneStatus(ms('rec', '2026-09-01'), [complete], TODAY);
-    expect(status.kind).toBe('ok');
-    expect(status.kind).not.toBe('late');
+    const before = milestoneStatus(ms('rec', '2026-10-20'), [complete], TODAY);
+    expect(before.kind).toBe('ok');
+    expect(before.sentence).toContain('not marked done yet');
+    const after = milestoneStatus(ms('rec', '2026-09-01'), [complete], TODAY);
+    expect(after.kind).toBe('late');
+    expect(after.short).toBe('Past due');
+  });
+
+  it('an unknown stored measure reads Not estimated', () => {
+    expect(milestoneStatus(ms('nonsense'), finalized, TODAY).kind).toBe('none');
+  });
+
+  it('chapters with no words are ignored in every scope, and a scope with none left reads Not estimated', () => {
+    const empty = [ch('not_started', 0)];
+    for (const measure of ['ch1', 'min15', 'all', 'rec']) expect(milestoneStatus(ms(measure), empty, TODAY).kind, measure).toBe('none');
+    expect(milestoneStatus(ms('ch1'), [ch('not_started', 0), ch('finalized')], TODAY).kind).toBe('done');
+  });
+
+  it('a rate of 0 or NaN and pickups of NaN or negative are read like the standard rate and no pickups', () => {
+    const book = [ch('not_started'), ch('recording')];
+    for (const rate of [0, NaN, -5]) {
+      expect(remainFor(book, 'all', rate)).toBe(remainFor(book, 'all', WPH));
+      expect(milestoneStatus(ms('all', '2026-12-01'), book, TODAY, rate)).toEqual(milestoneStatus(ms('all', '2026-12-01'), book, TODAY, WPH));
+    }
+    for (const open of [NaN, -3]) {
+      expect(remainFor(book, 'all', WPH, open)).toBe(remainFor(book, 'all', WPH, 0));
+      expect(calc(book, TODAY, day(30), open).remain).toBe(calc(book, TODAY, day(30), 0).remain);
+    }
   });
 
   it('a window of the book with no chapters in it reads Not estimated, not Done', () => {

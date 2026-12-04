@@ -109,6 +109,7 @@ describe('the verdict for each deadline', () => {
   it('does not read Finished while open pickups remain, and says when the work is done instead', async () => {
     const text = await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized']);
     expect(text).not.toMatch(/Finished/);
+    expect(text).toMatch(/done /);
   });
 
   it('counts the credits as narration: finalized chapters with the credits not started are not Finished', async () => {
@@ -136,7 +137,7 @@ describe('the recorded audio against the plan', () => {
     expect(chart.querySelector('[data-line="plan"]')).not.toBeNull();
     expect(chart.querySelector('[data-marker="today"]')).not.toBeNull();
     expect(chart.textContent).toMatch(/due Oct 14/);
-    expect(chart.textContent).toMatch(/recorded by .* \(est\.\)/);
+    expect(chart.textContent).toMatch(/done .* \(est\.\)/);
   });
   it('draws the chart for a book with nothing recorded, with no due line when no date is set', async () => {
     await mount({ seed: { deadline: null } });

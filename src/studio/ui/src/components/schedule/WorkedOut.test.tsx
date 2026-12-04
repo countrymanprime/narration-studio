@@ -15,7 +15,6 @@ describe('WorkedOut', () => {
       remain: 11 + 24 / 60,
       days: 3,
       finish: new Date(2026, 9, 5),
-      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
@@ -36,7 +35,6 @@ describe('WorkedOut', () => {
       remain: 3,
       days: 2,
       finish: new Date(2027, 0, 5),
-      recFinish: new Date(2027, 0, 5),
       daysLeft: null,
       reqPace: Infinity,
     } as unknown as Calc;
@@ -54,7 +52,6 @@ describe('WorkedOut', () => {
       remain: 0.016,
       days: 1,
       finish: new Date(2026, 9, 5),
-      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
@@ -75,7 +72,6 @@ describe('WorkedOut', () => {
       remain: part * 4,
       days: 1,
       finish: new Date(2026, 9, 5),
-      recFinish: new Date(2026, 9, 3),
       daysLeft: null,
     } as unknown as Calc;
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
@@ -83,5 +79,23 @@ describe('WorkedOut', () => {
     const parts = ['Recording left', 'Editing left', 'Proofing left', 'Pickups'].map(text);
     expect(parts).toEqual(['1h 00m', '1h 00m', '1h 00m', '1h 00m']);
     expect(text('Work left')).toBe('4h 03m');
+  });
+
+  it('says nothing is needed, not 0.0 h/day, once there is no work left', () => {
+    const k = {
+      recLeft: 0,
+      editLeft: 0,
+      proofLeft: 0,
+      pickH: 0,
+      remain: 0,
+      days: 0,
+      finish: new Date(2026, 9, 1),
+      daysLeft: 5,
+      reqPace: 0,
+      finished: true,
+    } as unknown as Calc;
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
+    expect(screen.getByText('None needed')).toBeTruthy();
+    expect(screen.queryByText('0.0 h/day')).toBeNull();
   });
 });

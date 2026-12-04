@@ -26,6 +26,9 @@ const pickup = (n: number): PickupItem => ({
   waiting: false,
 });
 
+/** A date as fmtDY prints it: the month, the day, and the year only when it is not the year of the day. */
+const DATE = /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?:[1-9]|[12]\d|3[01])(?:, \d{4})?/;
+
 describe('the Final delivery row and the verdict say one date', () => {
   it('counts the open pickups in the row, the pill and "At your pace, done", so the three dates are the same day', async () => {
     await mountSchedule({
@@ -36,10 +39,10 @@ describe('the Final delivery row and the verdict say one date', () => {
     await screen.findByText(/At your pace, done/);
     const pill = await waitFor(() => {
       const text = document.querySelector('[data-verdict]')?.textContent ?? '';
-      expect(text).toMatch(/done [A-Z][a-z]{2} \d+/);
+      expect(text).toMatch(new RegExp(`done ${DATE.source}`));
       return text;
     });
-    const pillDate = /done ([A-Z][a-z]{2} \d+)/.exec(pill)![1];
+    const pillDate = new RegExp(`done (${DATE.source})`).exec(pill)![1];
     const row = [...document.querySelectorAll('[data-status]')].map((e) => e.getAttribute('aria-label') ?? '').find((l) => /est\. /.test(l)) ?? '';
     expect(row).toContain(`est. ${pillDate}`);
     const paceRow = screen.getByText('At your pace, done (estimate)').closest('div')!.textContent ?? '';

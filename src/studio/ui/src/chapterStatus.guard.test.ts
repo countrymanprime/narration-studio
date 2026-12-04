@@ -20,20 +20,22 @@ const files = [...sources(SRC)]
   .filter((file) => /^(components\/(production|schedule)\/|recordedThrough\.ts$)/.test(file));
 
 const WORD = `(?:not_started|recording|editing|proofing|finalized)`;
-// A status word compared (either side), in a searched array or a switch case, on a line that names a status; a call or an import of `reached`; the status order walked by position.
-// (A page target or a tile key that happens to be called 'editing' is not a chapter's status and is not matched.)
+// A status word compared (either side, also after destructuring: `st === 'finalized'`), in a searched array or a switch case, in an array or a Set made of status words (a constant that
+// lists the done statuses); a call or an import of `reached`; the status order walked by position. A comparison split over lines is found too (see `splitOverLines`).
 const ON_STATUS = new RegExp(
   [
     String.raw`[=!]==?\s*'${WORD}'`,
     String.raw`'${WORD}'\s*[=!]==?`,
     String.raw`\[[^\]]*'${WORD}'[^\]]*\]\s*\.(?:includes|some|indexOf)`,
     String.raw`\bcase\s+'${WORD}'`,
+    String.raw`(?<![\w\])])\[(?:\s*'${WORD}'\s*,?)+\s*\]`,
   ].join('|'),
 );
+const ON_STATUS_ALL = new RegExp(ON_STATUS.source, 'g');
 const ANYWHERE = new RegExp(
   [String.raw`\breached\(`, String.raw`import\s*\{[^}]*\breached\b`, String.raw`\bSTATUS_ORDER\.(?:indexOf|findIndex|slice)`].join('|'),
 );
-const DONE_DECISION = { test: (line: string): boolean => ANYWHERE.test(line) || (ON_STATUS.test(line) && /[sS]tatus/.test(line)) };
+const DONE_DECISION = { test: (line: string): boolean => ANYWHERE.test(line) || ON_STATUS.test(line) };
 
 /** The lines that say which stage a chapter is IN, not whether a stage is done: file, the trimmed line, and why it stays. */
 const ALLOWED: ReadonlyArray<{ file: string; line: string; reason: string }> = [
@@ -69,6 +71,31 @@ const ALLOWED: ReadonlyArray<{ file: string; line: string; reason: string }> = [
     line: "if (status === 'proofing') return openPickups > 0 ? 'pickups' : 'proof';",
     reason: 'the column the chapter is in',
   },
+  {
+    file: 'components/production/ProductionPage.tsx',
+    line: "if (target === 'editing') return chapterId ? tools.openEditingCheck(chapterId) : go('/editing');",
+    reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
+  },
+  {
+    file: 'components/production/overview/KpiRow.tsx',
+    line: "{key === 'recording' && targetInfo}",
+    reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
+  },
+  {
+    file: 'components/production/readiness/ReadinessPanel.tsx',
+    line: "model.verdict === 'notchecked' && recommendation.from === 'recording' && checkRecording && (",
+    reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
+  },
+  {
+    file: 'components/production/useChapterTools.tsx',
+    line: "{open?.kind === 'editing' && (",
+    reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
+  },
+  {
+    file: 'components/production/useChapterTools.tsx',
+    line: "(open?.kind === 'track' ? open.chapterId : open?.kind === 'editing' ? open.chapter.id : open?.kind === 'credits' ? `credits-${open.credits}` : undefined);",
+    reason: 'a page target, tile key or tool kind named like a stage, not a chapter status',
+  },
 ];
 
 const offenders = (file: string, text: string): string[] =>
@@ -77,6 +104,9 @@ const offenders = (file: string, text: string): string[] =>
     .map((line, index) => ({ line: line.trim(), number: index + 1 }))
     .filter(({ line }) => DONE_DECISION.test(line) && !ALLOWED.some((a) => a.file === file && a.line === line))
     .map(({ line, number }) => `${file}:${number}: ${line}`);
+
+/** The comparisons written over more than one line (`status ===\n 'finalized'`): a match that holds a line break. */
+const splitOverLines = (text: string): string[] => [...text.matchAll(ON_STATUS_ALL)].map((m) => m[0]).filter((m) => m.includes('\n'));
 
 describe('no stage-done decision outside chapterStatus.ts', () => {
   it('sees each way of restating the rule', () => {
@@ -90,12 +120,17 @@ describe('no stage-done decision outside chapterStatus.ts', () => {
       "import { reached as past } from '../../chapterStatus';",
       'STATUS_ORDER.indexOf(c.status) >= 2',
       "switch (c.status) { case 'finalized': return 1; }",
+      "const { status: st } = c; return st === 'finalized';",
+      "const DONE = new Set(['proofing', 'finalized']);",
+      "const DONE = ['editing', 'proofing', 'finalized'];",
     ]) {
       expect(DONE_DECISION.test(sample), sample).toBe(true);
     }
     expect(DONE_DECISION.test('STATUS_ORDER.map((status) => status)')).toBe(false);
     expect(DONE_DECISION.test("const label = STATUS_LABELS['finalized'];")).toBe(false);
-    expect(DONE_DECISION.test("if (target === 'editing') return go('/editing');")).toBe(false);
+    expect(splitOverLines("const done = c.status !==\n  'recording';")).toHaveLength(1);
+    expect(splitOverLines("c.status ===\n  'finalized'")).toHaveLength(1);
+    expect(splitOverLines("const a = 1;\nconst b = 'editing';")).toHaveLength(0);
   });
   it('keeps every allowed line real', () => {
     for (const a of ALLOWED)
@@ -108,7 +143,10 @@ describe('no stage-done decision outside chapterStatus.ts', () => {
   });
   it('asks stageDone in Production, the Schedule and recordedThrough', () => {
     expect(files.length).toBeGreaterThan(20);
-    const found = files.flatMap((file) => offenders(file, readFileSync(join(SRC, file), 'utf8')));
+    const found = files.flatMap((file) => {
+      const text = readFileSync(join(SRC, file), 'utf8');
+      return [...offenders(file, text), ...splitOverLines(text).map((m) => `${file}: ${m.replace(/\s+/g, ' ')}`)];
+    });
     expect(found, 'use stageDone(status, stage) from chapterStatus.ts, or list a "which stage is it in" line in ALLOWED with its reason').toEqual([]);
   });
 });

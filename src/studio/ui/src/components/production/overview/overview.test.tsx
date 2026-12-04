@@ -280,12 +280,12 @@ describe('ProgressChart', () => {
 
   it('chart-plan-actual-projection', () => {
     const { container } = chart();
-    // The fixture's plan starts on today, so no day of the take log lies before today and the history line is not drawn (the retakes test in ProgressChart.test.tsx draws it).
+    // The chart draws the plan, the projection and the due line.
     for (const line of ['plan', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
     expect(container.querySelector('[data-marker="today"]')).toBeTruthy();
-    expect(screen.getByText(/^recorded by .* \(est\.\)$/)).toBeTruthy();
+    expect(screen.getByText(/^done .* \(est\.\)$/)).toBeTruthy();
     const svg = screen.getByRole('img', { name: 'Recorded audio versus plan' });
-    expect(document.getElementById(svg.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/starts .*due .*Today is .*All recorded is estimated for/);
+    expect(document.getElementById(svg.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/starts .*due .*Today is .*Estimated finish/);
   });
 
   it('chart-today-label-clears-the-estimate-line: never centred over the dot, where the projection runs up and right from it', () => {

@@ -96,17 +96,16 @@ export type Calc = {
   proofLeft: number;
   pickH: number;
   remain: number;
-  /** Days of work left at the daily pace, and the day it finishes if the work starts today; `recFinish` is the day the recording alone is done at that pace (the "All recorded" estimate). */
+  /** Days of work left at the daily pace, and the day it finishes if the work starts today. */
   days: number;
   finish: Date;
-  recFinish: Date;
   /** Whole days to the due date, negative once passed; null until a due date is set. */
   daysLeft: number | null;
   /** Days of slack: the days left less the days of work. */
   slack: number | null;
   /** ok at 3 days of slack or more, tight from 0 to under 3, behind below 0; null until a due date is set. */
   verdict: Verdict | null;
-  /** Work-hours a day the due date needs. */
+  /** The daily pace (work-hours per calendar day) the due date needs. */
   reqPace: number;
   /** Every chapter is finalized (and there is one) and no pickup is open. */
   finished: boolean;
@@ -115,10 +114,15 @@ export type Calc = {
 /** The day a number of work-hours is done if the work starts today, at the daily pace: the one estimate behind the finish, "All recorded" and every milestone. */
 const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
 
+/** The words per finished hour the estimates divide by: a rate of 0, a negative or not a number would divide the book by nothing, so the standard stands in. One place for every estimate. */
+const effectiveRate = (rate: number): number => (rate > 0 && Number.isFinite(rate) ? rate : WPH);
+/** The open pickups as a count: a negative or not a number is none. */
+const openCount = (openPickups: number): number => (Number.isFinite(openPickups) && openPickups > 0 ? openPickups : 0);
+
 /** The work left and what it means for the due date, from the fixed inputs (src/studio/ui/src/components/schedule/progress.ts). `wph` is the words per finished hour of the chosen schedule basis; it defaults to the standard. */
-export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, openPickups = 0, rate: number = WPH): Calc {
-  // A rate of 0 or not a number would divide the book by nothing: the standard stands in.
-  const wph = rate > 0 && Number.isFinite(rate) ? rate : WPH;
+export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Date | null, pickups = 0, rate: number = WPH): Calc {
+  const wph = effectiveRate(rate);
+  const openPickups = openCount(pickups);
   const words = chapters.reduce((a, c) => a + c.words, 0);
   const left = (stage: DoneStage): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
   const recLeft = left('rec');
@@ -140,7 +144,6 @@ export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Dat
     remain,
     days,
     finish: estimateDate(remain, today),
-    recFinish: estimateDate(recLeft, today),
     daysLeft,
     slack,
     verdict,
@@ -187,6 +190,7 @@ function scopeOf(chapters: readonly ScheduleChapter[], stored: string, wph: numb
     let numbered = 0;
     const items: Scoped[] = [];
     for (const c of chapters) {
+      if (!c.words) continue;
       if (c.credits === 'opening') items.push({ c, share: 1 });
       else if (isNumbered(c)) {
         numbered += 1;
@@ -204,7 +208,7 @@ function scopeOf(chapters: readonly ScheduleChapter[], stored: string, wph: numb
     all: 'proof',
   };
   const isStaged = (value: string): value is keyof typeof through => Object.hasOwn(through, value);
-  return isStaged(measure) ? { items: chapters.map((c) => ({ c, share: 1 })), last: through[measure] } : undefined;
+  return isStaged(measure) ? { items: chapters.filter((c) => c.words > 0).map((c) => ({ c, share: 1 })), last: through[measure] } : undefined;
 }
 
 /**
@@ -212,7 +216,9 @@ function scopeOf(chapters: readonly ScheduleChapter[], stored: string, wph: numb
  * one it depends on (recorded, then edited, then proofed): "All edited" includes the recording still to do. The whole book also counts the open pickups, so it is the one
  * whole-book figure `calc` and the verdict use. Only the whole book waits on the pickups: they are redone after the stages.
  */
-export function remainFor(chapters: readonly ScheduleChapter[], stored: string, wph: number = WPH, openPickups = 0): number {
+export function remainFor(chapters: readonly ScheduleChapter[], stored: string, rate: number = WPH, pickups = 0): number {
+  const wph = effectiveRate(rate);
+  const openPickups = openCount(pickups);
   const scope = scopeOf(chapters, stored, wph);
   const work = scope ? scope.items.reduce((a, { c, share }) => a + share * workLeft(c, scope.last, wph), 0) : 0;
   return measOf(stored) === 'all' ? work + openPickups * PICKUP_HOURS : work;
@@ -232,9 +238,10 @@ export function milestoneStatus(
   m: Pick<ProductionMilestone, 'dueDate' | 'measure' | 'done'>,
   chapters: readonly ScheduleChapter[],
   today: Date,
-  wph: number = WPH,
-  openPickups = 0,
+  rate: number = WPH,
+  pickups = 0,
 ): MilestoneStatus {
+  const wph = effectiveRate(rate);
   if (m.done) return { kind: 'done', sentence: 'Done', short: '✓' };
   if (measOf(m.measure) === 'custom') {
     // A custom milestone has no estimate, but a date that has passed with the box unticked is a miss the narrator should see, not a dash.
@@ -244,14 +251,18 @@ export function milestoneStatus(
   }
   if (!isIsoDate(m.dueDate)) return { kind: 'none', sentence: `Not estimated: ${m.dueDate || 'no date'} is not a real date`, short: '—' };
   const scope = scopeOf(chapters, m.measure ?? '', wph);
+  // A measure the page does not know has nothing to estimate.
+  if (!scope) return { kind: 'none', sentence: 'Not estimated', short: '—' };
   // A window of the book with no chapters in it (ch0, min0, chapters with no words) has nothing to estimate.
-  if (scope && scope.items.length === 0) return { kind: 'none', sentence: 'Not estimated: no chapter is in this measure', short: '—' };
-  const remain = remainFor(chapters, m.measure ?? '', wph, openPickups);
-  if (scope && remain <= 0) {
-    // Done only when the narrator has marked every chapter the measure reaches: recording from Editing, editing from Proofing, proofing from Finalized. The whole book is never done by work
-    // alone (delivery is a passing master, which the Schedule does not read); a measure with nothing left that is not marked reads on track, never late.
-    if (measOf(m.measure) !== 'all' && scope.items.every(({ c }) => stageDone(c, scope.last))) return { kind: 'done', sentence: 'Done', short: '✓' };
-    return { kind: 'ok', sentence: 'On track (nothing left to do; the stage is not marked done)', short: 'nothing left' };
+  if (scope.items.length === 0) return { kind: 'none', sentence: 'Not estimated: no chapter is in this measure', short: '—' };
+  const remain = remainFor(chapters, m.measure ?? '', wph, pickups);
+  if (remain <= 0) {
+    // Done when the narrator has marked every stage the measure covers (recording from Editing, editing from Proofing, proofing from Finalized): the whole book is every chapter Finalized,
+    // the meaning the Finished pill has. Nothing left but a stage not marked (a chapter the host says is recorded, still at Recording) is not done, and not late until its date has passed.
+    if (scope.items.every(({ c }) => stageDone(c, scope.last))) return { kind: 'done', sentence: 'Done', short: '✓' };
+    const over = diffDays(today, parseIso(m.dueDate));
+    if (over > 0) return { kind: 'late', sentence: `Past due by ${num(over)} d: nothing left to do, not marked done yet`, short: 'Past due' };
+    return { kind: 'ok', sentence: 'On track (nothing left to do; not marked done yet)', short: 'nothing left' };
   }
   const projected = estimateDate(remain, today);
   const est = fmtDY(projected, today);

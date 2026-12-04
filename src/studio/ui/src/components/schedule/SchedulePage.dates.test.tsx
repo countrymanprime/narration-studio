@@ -236,7 +236,7 @@ describe('the pace is an estimate', () => {
     expect(screen.getByText('Your pace (estimate)')).toBeTruthy();
     expect(screen.getByText('At your pace, done (estimate)')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'About these figures' }));
-    expect(await screen.findByText(/not measured from your sessions.*assumes 1\.5 h of work a day/)).toBeTruthy();
+    expect(await screen.findByText(/not measured from your sessions.*assumes 1\.5 h\/day/)).toBeTruthy();
   });
 });
 

@@ -3,12 +3,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { kpiTiles } from './components/production/overview/overviewFigures';
+import { fmtDY } from './components/schedule/dates';
 import { calc, milestoneStatus, scheduleChapters } from './components/schedule/progress';
 
 // Class guard: every due or estimate date on Production and the Schedule is printed through `fmtDY` (`schedule/dates.ts`), which adds the year when it is not the year
 // of the day the page reads from, so a due date of Jan 11 read on Dec 28 says "Jan 11, 2027" everywhere and never "Jan 11" in one place and the year in another.
 // `fmtD` as a name (a call, a reference like `.map(fmtD)`, an import alias) is not allowed in these two folders except in the chart's axis ticks, one use in one file
-// (a short label on a scale, not a due or estimate date).
+// (a short label on a scale, not a due or estimate date). The chart's own dates (its labels and its spoken summary) go through `fmtDY` like every other.
 const SRC = __dirname;
 function* sources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -69,7 +70,8 @@ describe('Production and the Schedule print every due and estimate date through 
       });
       expect(tiles.find((tile) => tile.key === 'due')!.value).toBe('Jan 11, 2027');
       const milestone = milestoneStatus({ dueDate: '2027-01-11', measure: 'all', done: false }, chapters, today);
-      expect(milestone.sentence).toMatch(/est\. [A-Z][a-z]{2} \d{1,2}, 2027/);
+      expect(fmtDY(k.finish, today)).toMatch(/, 2027$/);
+      expect(milestone.sentence).toContain(`est. ${fmtDY(k.finish, today)}`);
     });
   });
 });
