@@ -452,9 +452,15 @@ describe('the second half of a click-through (#4268)', () => {
     expect(asked(result, 'click', 3)).toBe(true);
     clickOnControl(false);
     expect(asked(result, 'click', 1)).toBe(false);
+    // A slow double click (the system allows up to 900 ms) is still one; an old click is not.
     clickOnControl(false);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(asked(result, 'click', 2)).toBe(true);
+    clickOnControl(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
     });
     expect(asked(result, 'click', 2)).toBe(false);
   });

@@ -38,13 +38,15 @@ export function pressAgeMs(): number {
   return queued + since;
 }
 
+/** The slowest double click the system can be set to count (Windows allows 900 ms): the click count already says it is one, this only stops an old click from counting. */
+const DOUBLE_CLICK_MAX_MS = 1000;
 /** How soon after a click on a control that has gone a key counts as the same gesture (a key bounce or a key sent with the click), not a press of the narrator's own. */
 const SAME_GESTURE_MS = 80;
 
 /**
  * Whether the click or key press now being handled is the second half of a click-through (#4268): the click before it was on a control that has since left the page
  * (Script's "Record in Booth", a pickup's "Open in Booth", the nav's Booth item: each opens the Booth, so the control is gone), and
- * - for a click, this one is the second click of a double click (the system counts it: `detail` 2 or more) made less than `ECHO_WINDOW_MS` after that click;
+ * - for a click, this one is the second click of a double click (the system counts it: `detail` 2 or more) made less than `DOUBLE_CLICK_MAX_MS` after that click;
  * - for a key, it came within `SAME_GESTURE_MS` of that click (an Enter on a button is a click).
  * Nothing stands: a key a moment later, a single click, or a press on a control that is still there goes through. For a click "the click before" is the one before its own; for a key it
  * is the last click. False when no press is being handled (a call from a timer or after an await).
@@ -56,7 +58,7 @@ export function pressIsClickThrough(): boolean {
   const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
   if (!before || !(before.target instanceof Node) || before.target.isConnected) return false;
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
-  return isClick ? handling.detail >= 2 && since < ECHO_WINDOW_MS : since < SAME_GESTURE_MS;
+  return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }
 
 /**
