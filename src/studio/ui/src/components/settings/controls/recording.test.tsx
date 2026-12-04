@@ -15,6 +15,7 @@ import type { NarrationApi } from '../../../types';
 import type { Notify } from '../../primitives/Toast';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { SettingsPage } from '../page/SettingsPage';
+import { engineChanged, onEngineChanged } from '../data/engineSignal';
 import { brand } from '../../../brand.gen';
 
 afterEach(() => {
@@ -84,6 +85,42 @@ const foundSeed: MockApiSeed = { dawChoice: { linkedFile: null, foundFiles: ['Al
 const notRunningSeed: MockApiSeed = { dawChoice: { linkedFile: 'Alice.rpp', bridge: true, chosen: 'REAPER' }, daw: { connected: true, reachable: false } };
 
 describe('Recording & DAW: Record with', () => {
+  it('shows why the project’s choice could not be read, from the one holder, until a read succeeds', async () => {
+    const base = createMockApi();
+    let failing = true;
+    await renderPage({
+      api: createMockApi({
+        dawChoice: async () => {
+          if (failing) throw new Error('the host did not answer');
+          return base.dawChoice();
+        },
+      }),
+      category: 'Recording & DAW',
+    });
+    expect((await screen.findByRole('alert')).textContent).toContain('How this project records could not be read');
+    failing = false;
+    // Another cause for a read (a change of the engine) succeeds: the reason goes and the radios come.
+    // `engineChanged` reaches only the listeners that exist; the card's holder is one, so this call is the whole cause. The no-op listener only keeps the signal in use.
+    const stop = onEngineChanged(() => {});
+    engineChanged();
+    stop();
+    await screen.findByRole('radiogroup', { name: 'Record with' });
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+
+  // The header chip adopts the host's answer to an accepted choice at once and keeps it when the read after it fails, so the answer has to travel with the signal.
+  it('hands the accepted choice to the header chip with the change, for the radio and for Reset to defaults', async () => {
+    const heard: Array<string | undefined> = [];
+    const stop = onEngineChanged((accepted) => heard.push(accepted?.daw));
+    const base = createMockApi({}, { dawChoice: { chosen: 'REAPER' }, daw: { daw: 'REAPER' } });
+    await renderPage({ api: base, category: 'Recording & DAW' });
+    fireEvent.click(await screen.findByRole('radio', { name: /^Audacity/ }));
+    await waitFor(() => expect(heard).toEqual(['Audacity']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }));
+    await waitFor(() => expect(heard).toEqual(['Audacity', 'REAPER']));
+    stop();
+  });
+
   it('chooses the recorder: REAPER, Audacity or built-in', async () => {
     const api = createMockApi({}, { daw: {} });
     const choose = vi.spyOn(api, 'dawChoose');
