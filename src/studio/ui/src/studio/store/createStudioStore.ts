@@ -57,6 +57,8 @@ export type StudioStoreOptions<R extends SlotRegistry> = {
   subscribeFocus?: FocusSource;
   /** Hears every failed load, including the ones nobody awaits (events and focus). Defaults to `console.error`. */
   onError?: (slot: string, error: Error) => void;
+  /** How many reads of a slot a gap read that has not answered is still waited for after the news (`GRACE_READS`, 0 by default); tests set it. */
+  graceReads?: number;
 };
 
 /** What a reader tells the store about itself: `project` is the project folder the reader is on. A reader that names it is served and read for that project only. */
@@ -129,6 +131,14 @@ export const READ_GIVES_UP_MS = 15_000;
 /** What a reader that waits on the store for its project is told when the app has not named that project in time (after `STUCK_READ_MS`, 5 s); a page that waits `READ_GIVES_UP_MS` for it says it too. */
 export const PROJECT_STILL_OPENING = 'The project is still being opened. Try again in a moment.';
 
+/**
+ * The owner's one-line choice (#4211): how long a gap read (one that began before the host's answer to an attach was heard) that has not answered is still
+ * waited for after the news, in reads of the slot. 0 (the default): its readers are let go the moment the news is heard, so a host that never answers costs a
+ * list about what it cost before (main: 1.4 s in the mock) and a read that is merely slower than the bootstrap is read twice (two reads per attach, as on main).
+ * 2: twice what a read of the slot took last, at least `NEWS_GRACE_MS` (one read per same-project attach; a hung gap read costs a list 3.5 s in the mock).
+ */
+const GRACE_READS = 0;
+
 /** The least a gap read that has not answered is still waited for after the news (a read that is only slower than the bootstrap answers in this time; one that never answers is read again). */
 const NEWS_GRACE_MS = 1000;
 
@@ -144,6 +154,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     subscribe: subscribeEvent,
     subscribeFocus = windowFocusSource(),
     onError = (slot, e) => console.error(`studio slot ${slot}:`, e),
+    graceReads = GRACE_READS,
   } = options;
   // A keyed read that starts while the host's answer to an attach is not heard may come from a project the window has not heard of, and the text has no stamp:
   // `setProject` empties the keyed caches when one started (#4085). Declared here so the wrapped loaders below can set it.
@@ -245,7 +256,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
    * How long after the news a gap read is still waited for: twice what a read of the slot took last (the last one that answered, not an average; a slow host's read is not read twice), at least
    * `NEWS_GRACE_MS`. No ceiling: a gap read is let go at the stuck age at the latest (its own timer fires first), so a longer grace is never reached.
    */
-  const graceOf = (name: string) => Math.max(NEWS_GRACE_MS, 2 * (tookMs.get(name) ?? 0));
+  const graceOf = (name: string) => (graceReads === 0 ? 0 : Math.max(NEWS_GRACE_MS, graceReads * (tookMs.get(name) ?? 0)));
   const newsWaiters = new Set<() => void>();
   // Slots an event arrived for while a read was in flight: read once more when that read ends (whoever started it), so what the event announced is read.
   const again = new Set<string>();

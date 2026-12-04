@@ -50,11 +50,12 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 type TestRegistry = Record<string, SlotConfig>;
 type Loose = StudioStore<TestRegistry> & { load(slot: string): Promise<void> };
 
-function make(registry: TestRegistry) {
+/** `graceReads` is the owner's choice (`GRACE_READS`): 0 releases a gap read's readers at the news, 2 waits twice what a read took last. */
+function make(registry: TestRegistry, graceReads = 0) {
   const events = fakeEvents();
   const focus = fakeFocus();
   const onError = vi.fn();
-  const store: Loose = createStudioStore({ registry, subscribe: events.subscribe, subscribeFocus: focus.subscribeFocus, onError });
+  const store: Loose = createStudioStore({ registry, subscribe: events.subscribe, subscribeFocus: focus.subscribeFocus, onError, graceReads });
   return { store, events, focus, onError };
 }
 
@@ -806,9 +807,9 @@ describe('the host says which project a list was read from (#4040)', () => {
     const read = vi.fn(async () => ({ project: host.project, payload: { count: host.project === 'A' ? 1 : 2 } }));
     return { host, read };
   };
-  const rig = async () => {
+  const rig = async (graceReads = 0) => {
     const { host, read } = stamped('A');
-    const made = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+    const made = make({ a: { schema: isCount, read, events: ['job:ended'] } }, graceReads);
     made.store.start();
     made.store.setProject('A');
     await made.store.ensure('a', { project: 'A' });
@@ -1070,7 +1071,7 @@ describe('the host says which project a list was read from (#4040)', () => {
 
   // Tightened by #4193 (was 2 x attaches + 1, the accepted cost of #4185): `reset()` drops the read in flight and the reader reads once; `setProject` keeps that read.
   it('ten same-folder attaches with setProject between them and reads slower than the bootstrap make at most attaches + 1 reads and serve A', async () => {
-    const { store, read } = await rig();
+    const { store, read } = await rig(2);
     const open: Array<() => void> = [];
     read.mockImplementation(() => new Promise((resolve) => open.push(() => resolve({ project: 'A', payload: { count: 1 } }))));
     store.reset();
@@ -1130,10 +1131,9 @@ describe('the host says which project a list was read from (#4040)', () => {
     expect(store.getState().slots.a).toEqual({ count: 1 });
   });
 
-  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time. Changed (#4193): the news no longer drops the gap
-  // read, so its readers are served `NEWS_GRACE_MS` (1 s) after the news, not at once: a read that is only slower than the bootstrap answers within that and is
-  // not read twice. The guard that stayed: they are served about a second after the news, not at the stuck age or the give-up time.
-  it('a stamped read started unconfirmed that never answers does not hold its readers past a second after the news', async () => {
+  // qa-breaker U4/hangGap: a read that never answers does not hold the readers for the whole give-up time: with the default `GRACE_READS` of 0 they are released
+  // the moment the news is heard, as before #4211 (the owner's alternative, a grace after the news, is tested under "the time a gap read is given").
+  it('a stamped read started unconfirmed that never answers does not hold its readers once the news is heard', async () => {
     vi.useFakeTimers();
     try {
       const { store, read } = await rig();
@@ -1143,9 +1143,7 @@ describe('the host says which project a list was read from (#4040)', () => {
       void store.ensure('a').then(() => (served = true));
       await vi.advanceTimersByTimeAsync(0);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(900);
-      expect(served).toBe(false);
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(0);
       expect(served).toBe(true);
       expect(store.getState().slots.a).toEqual({ count: 1 });
     } finally {
@@ -1697,21 +1695,21 @@ describe('one host read per record at a time (#4202)', () => {
 
 describe('an attach costs one read of the chapter list (#4193)', () => {
   type Answer = { project: string; payload: { count: number } };
-  const stamped = () => {
+  const stamped = (graceReads = 0) => {
     const gates: Array<ReturnType<typeof deferred<Answer>>> = [];
     const read = vi.fn(() => {
       const gate = deferred<Answer>();
       gates.push(gate);
       return gate.promise;
     });
-    const { store, events, onError } = make({ a: { schema: isCount, read, events: ['job:ended'] } });
+    const { store, events, onError } = make({ a: { schema: isCount, read, events: ['job:ended'] } }, graceReads);
     store.start();
     const answerAll = (project = 'A') => gates.splice(0).forEach((g) => g.resolve({ project, payload: { count: project === 'A' ? 1 : 2 } }));
     return { store, events, read, gates, answerAll, onError };
   };
 
-  it('a same-folder attach whose read is slower than the bootstrap is one read, named and unnamed readers alike', async () => {
-    const { store, read, answerAll } = stamped();
+  it('with a grace, a same-folder attach whose read is slower than the bootstrap is one read, named and unnamed readers alike', async () => {
+    const { store, read, answerAll } = stamped(2);
     store.setProject('A');
     const first = store.ensure('a');
     await flush();
@@ -1762,6 +1760,20 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
     answerAll();
     await asked;
     expect(read).toHaveBeenCalledTimes(4); // the first ensure's read, then one per attach
+    expect(store.getState().slots.a).toEqual({ count: 1 });
+  });
+
+  it('by default, a read slower than the bootstrap is read twice: its readers are released at the news, as on main', async () => {
+    const { store, read, answerAll } = stamped();
+    store.setProject('A');
+    store.reset();
+    const asked = store.ensure('a');
+    await flush();
+    store.setProject('A');
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    answerAll();
+    await asked;
     expect(store.getState().slots.a).toEqual({ count: 1 });
   });
 
@@ -1821,7 +1833,7 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
   });
 
   // qa-breaker U4/hangGap (#4185's reverted attempt held the readers of a gap read that never answers for the whole give-up time, about 24 s on Production).
-  it('a gap read that never answers, with no read answered yet, holds its readers a second after the news, not the stuck age or the give-up time', async () => {
+  it('a gap read that never answers releases its readers the moment the news is heard: the list is read again at once, not at the stuck age or the give-up time', async () => {
     vi.useFakeTimers();
     try {
       const { store, read, answerAll } = stamped();
@@ -1831,10 +1843,7 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       void store.ensure('a').then(() => (served = true));
       await vi.advanceTimersByTimeAsync(200);
       store.setProject('A');
-      await vi.advanceTimersByTimeAsync(900);
-      expect(served).toBe(false);
-      expect(read).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(200); // 1.1 s after the news
+      await vi.advanceTimersByTimeAsync(0);
       expect(read).toHaveBeenCalledTimes(2);
       answerAll();
       await vi.advanceTimersByTimeAsync(0);
@@ -2016,7 +2025,7 @@ describe('a load after a write is never served by a read that began before the w
 });
 
 // What a gap read is given after the news follows what a read of the slot took last (twice it, at least a second), and a late answer teaches it too.
-describe('the time a gap read is given after the news', () => {
+describe('the grace after the news (graceReads 2, the owners alternative to releasing at the news)', () => {
   type Answer = { project: string; payload: { count: number } };
 
   it('is twice what a read of the slot took last: a read of 1.5 s is given 3 s after the news, not 1.5 s', async () => {
@@ -2029,7 +2038,7 @@ describe('the time a gap read is given after the news', () => {
             if (!never) setTimeout(() => resolve({ project: 'A', payload: { count: 1 } }), 1_500);
           }),
       );
-      const { store } = make({ a: { schema: isCount, read } });
+      const { store } = make({ a: { schema: isCount, read } }, 2);
       store.setProject('A');
       const first = store.ensure('a');
       await vi.advanceTimersByTimeAsync(1_500);
@@ -2058,7 +2067,7 @@ describe('the time a gap read is given after the news', () => {
             if (!never) setTimeout(() => reject(new Error('down')), 3_000);
           }),
       );
-      const { store } = make({ a: { schema: isCount, read } });
+      const { store } = make({ a: { schema: isCount, read } }, 2);
       store.setProject('A');
       const first = store.ensure('a').catch(() => undefined);
       await vi.advanceTimersByTimeAsync(3_000);
@@ -2086,7 +2095,7 @@ describe('the time a gap read is given after the news', () => {
             first = false;
           }),
       );
-      const { store } = make({ a: { schema: isCount, read } });
+      const { store } = make({ a: { schema: isCount, read } }, 2);
       store.setProject('A');
       store.reset();
       void store.ensure('a').catch(() => undefined);
@@ -2117,7 +2126,7 @@ describe('the time a gap read is given after the news', () => {
       vi.useFakeTimers();
       try {
         const read = vi.fn(() => new Promise<Answer>((resolve) => setTimeout(() => resolve({ project: 'A', payload: { count: 1 } }), readMs)));
-        const { store } = make({ a: { schema: isCount, read } });
+        const { store } = make({ a: { schema: isCount, read } }, 2);
         store.setProject('A');
         void store.ensure('a');
         void store.ensure('a', { project: 'A' });
@@ -2656,7 +2665,7 @@ describe('a clock set back after the news', () => {
     vi.useFakeTimers();
     try {
       const read = vi.fn(() => new Promise<never>(() => undefined));
-      const { store } = make({ a: { schema: isCount, read } });
+      const { store } = make({ a: { schema: isCount, read } }, 2);
       store.setProject('A');
       store.reset();
       void store.ensure('a').catch(() => undefined);
