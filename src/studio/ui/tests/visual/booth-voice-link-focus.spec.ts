@@ -8,6 +8,8 @@ test('Link or create a folder opens a dialog that has the focus, titled for the 
   await settlePage(page);
   const trigger = page.getByRole('button', { name: /No voice tracks/ });
   await expect(trigger).toBeVisible();
+  // A click into the reading leaves focus on the page, as it is while reading: that is where the prompt would send focus back to.
+  await page.locator('main').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('NumpadDecimal');
   // The keyboard path: Tab to the button the prompt offers, Enter.
   await page.keyboard.press('Tab');
@@ -19,4 +21,8 @@ test('Link or create a folder opens a dialog that has the focus, titled for the 
   // The prompt hands focus back to its button as it leaves, a moment after the dialog opens: focus is judged once that is over.
   await page.waitForTimeout(1_000);
   expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  // Escape closes the dialog and the voice control has the focus again, not the button the reading had it on.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
 });

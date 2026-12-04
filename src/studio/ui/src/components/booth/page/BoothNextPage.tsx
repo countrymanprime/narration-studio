@@ -683,6 +683,9 @@ function BoothSession({
     // A folders project with no voice opens the control's own prompt, where the way on is (#4228); the other layouts say why with a toast.
     if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
     voices.reload();
+    // The prompt (or the list) gives focus back to where it was opened from as it closes: with the reading or another button focused that is not the voice
+    // control, and the link dialog the prompt opens would send Escape there too. The key puts focus on the voice control first.
+    document.getElementById(VOICE_CONTROL_ID)?.focus();
     setVoiceListOpen(true);
   });
 
@@ -823,11 +826,14 @@ function BoothSession({
   // The tracks the chapter's characters lack (#4228): a folder to make them in (linked, empty or all off) gets one track per character, one after another;
   // any other link state opens the link dialog to link or create the folder first, whatever the link state and whether or not the dialog opened itself before.
   const [linkOpen, setLinkOpen] = useState(false);
+  const linkTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(linkTimer.current), []);
   const [creating, setCreating] = useState(false);
   const createTracks = useCallback(async () => {
     if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) {
       // The prompt that was pressed is still closing and gives focus back to its button when it is done: the dialog opens after, so focus stays in it.
-      window.setTimeout(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
+      window.clearTimeout(linkTimer.current);
+      linkTimer.current = window.setTimeout(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
       return;
     }
     const people = withoutTrack(cast.inChapter);
