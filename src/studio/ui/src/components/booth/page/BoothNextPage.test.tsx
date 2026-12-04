@@ -2586,8 +2586,10 @@ describe('a-record-press-while-listening-starts', () => {
     const stop = vi.fn(async () => {
       if (phase === 'running' || phase === 'starting') act(() => publish('stopped'));
     });
+    const assetsList = vi.fn(async () => ({ assets: [] }));
     const api = {
       settingsForScope,
+      assetsList,
       teleprompterStart: start,
       teleprompterStop: stop,
       teleprompterState: async () => ({ phase, message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null }),
@@ -2596,7 +2598,14 @@ describe('a-record-press-while-listening-starts', () => {
         return () => states.delete(listener);
       },
     };
-    return { start, stop, api, listen: () => act(async () => pending.ok()), fail: (message: string) => act(async () => pending.fail(new Error(message))) };
+    return {
+      start,
+      stop,
+      assetsList,
+      api,
+      listen: () => act(async () => pending.ok()),
+      fail: (message: string) => act(async () => pending.fail(new Error(message))),
+    };
   };
 
   it('a second press while listening is still starting starts nothing more', async () => {
@@ -2627,10 +2636,13 @@ describe('a-record-press-while-listening-starts', () => {
     await settle();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
     const before = toasts(page);
+    const modelChecks = host.assetsList.mock.calls.length;
     await rawSpace();
     await settle();
     expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
     expect(host.start).toHaveBeenCalledTimes(1);
+    // Refused before the model check, which can outlast the window: the echo asked nothing of the host.
+    expect(host.assetsList.mock.calls.length).toBe(modelChecks);
     // No message: the toasts are what they were before the echo.
     expect(toasts(page)).toEqual(before);
     expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();

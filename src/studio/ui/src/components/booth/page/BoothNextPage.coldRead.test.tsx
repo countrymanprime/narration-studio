@@ -494,6 +494,22 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(mainName()).toBe('Cold read');
   });
 
+  it('the jump menu right after a take stops (the mode is Record) starts nothing and does not switch the mode', async () => {
+    const page = renderPage();
+    await ready();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Stop'));
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Record'));
+    await act(async () => void item('booth.cold-read')!.run());
+    await settle();
+    expect(page.teleprompterStart.mock.calls.filter(([options]) => options.coldRead)).toHaveLength(0);
+    expect(mainName()).toBe('Record');
+  });
+
   it('the same press once the window has passed starts a cold read', async () => {
     const page = renderPage();
     await ready();

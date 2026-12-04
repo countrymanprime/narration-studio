@@ -7,24 +7,17 @@ type Click = { at: number; target: EventTarget | null };
 let current: Click | undefined;
 let previous: Click | undefined;
 
-// Every click, in the capture phase, before any handler runs: so while a handler runs, `current` is its own click and `previous` the one before.
-if (typeof document !== 'undefined') {
-  document.addEventListener(
-    'click',
-    (event) => {
-      previous = current;
-      current = { at: Date.now(), target: event.target };
-    },
-    true,
-  );
-}
-
-// The press being handled (a click or a key), by its own `timeStamp`: a busy page handles the second click of a double click seconds late, and a guard that counts from
-// when the handler runs would see it long after its window (#3633).
+// What the guards below note of each press, in the capture phase, before any handler runs (one listener for all of them):
+// - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
+// - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
+//   handler runs would see it long after its window (#3633).
 let handling: { stamp: number; seen: number } | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     handling = { stamp: event.timeStamp, seen: performance.now() };
+    if (event.type !== 'click') return;
+    previous = current;
+    current = { at: Date.now(), target: event.target };
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
