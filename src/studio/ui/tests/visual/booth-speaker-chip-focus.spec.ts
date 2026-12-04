@@ -35,5 +35,16 @@ for (const size of [
     await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
     await page.keyboard.press('Escape');
     await expect(list).toBeHidden();
+    // Focus is back on the chip, which is in view: a take that starts now follows the word being read, not the chip's paragraph.
+    await expect(page.locator('[data-speaker-chip]:focus')).toHaveCount(1);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await page.waitForTimeout(1_500);
+    // The sentence being read can be taller than the box: its first line being in the window is what matters.
+    const where = await page.evaluate(() => {
+      const top = document.querySelector('[data-current]')?.getBoundingClientRect().top ?? null;
+      return { top, height: window.innerHeight, recording: document.body.innerText.includes('REC') };
+    });
+    expect(where.top, JSON.stringify(where)).not.toBeNull();
+    expect(where.top! >= 0 && where.top! < where.height, JSON.stringify(where)).toBe(true);
   });
 }

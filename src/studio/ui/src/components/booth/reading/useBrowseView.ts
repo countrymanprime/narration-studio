@@ -41,6 +41,8 @@ export function restAt(areaHeight: number, wordHeight: number): number {
 // position is a pixel count held in a ref, not state: a wheel tick must not re-render the text.
 export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, onBrowse, viewRef }: Options) {
   const away = useRef(0);
+  // Which `show` is the latest: the view coming back to the reading position ends the one pending, so its late placements (a transition's end, a frame, a timer) do not pull the view away again.
+  const showing = useRef(0);
 
   const restingY = useCallback((): number | null => {
     const area = box.current;
@@ -72,6 +74,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     const rest = restingY();
     if (!content || rest === null) return;
     if (!browse) {
+      showing.current += 1;
       away.current = 0;
       content.style.transition = '';
     }
@@ -113,9 +116,12 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       const target = content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === paragraphId);
       if (!area || !content || !target || rest === null) return;
       content.style.transition = '';
+      showing.current += 1;
+      const mine = showing.current;
       // A paragraph far from the view is held at an estimated height until it is drawn, so the first place is only near; once the paragraphs
       // on the way are drawn at their real heights it is worked out again (twice, as a frame after layout is not always the last one).
       const put = (): void => {
+        if (showing.current !== mine) return;
         const y = clampY(-(target.offsetTop - restAt(area.clientHeight, target.offsetHeight)));
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;

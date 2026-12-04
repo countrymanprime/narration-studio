@@ -201,6 +201,14 @@ function estimatedEm(text: string): number {
   return Math.max(1, Math.ceil(text.length / 45)) * 1.5;
 }
 
+/** Whether `element` lies wholly inside `area` on screen. */
+function inView(element: HTMLElement, area: HTMLElement | null): boolean {
+  if (!area) return false;
+  const inner = element.getBoundingClientRect();
+  const outer = area.getBoundingClientRect();
+  return inner.top >= outer.top && inner.bottom <= outer.bottom;
+}
+
 /** Whether the focus came from the keyboard (a click focuses where the pointer already is). */
 function focusedByKeyboard(element: HTMLElement): boolean {
   try {
@@ -290,6 +298,8 @@ export function BoothText({
       onFocus={(event) => {
         const target = event.target;
         if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
+        // A chip already in view stays: focus coming back to it after its list closed must not set the view again (a take that starts then would be pulled back to it).
+        if (inView(target, box.current)) return;
         const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
         if (id) show(id);
       }}
