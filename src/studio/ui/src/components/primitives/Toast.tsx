@@ -1381,7 +1381,17 @@ export function ToastRegion({
       {/* The drawn toasts, in the order they stand, outside the live regions: their lines say them once. `aria-live="off"` is not live; it keeps the stack in reach of a
           screen reader over a dialog, which hides everything else outside it (Base UI keeps every `[aria-live]`). The gap is `TOAST_GAP_REM`, the size placement
           counts with. */}
-      <div data-toast-stack aria-live="off" className="flex max-w-full flex-col" style={{ gap: `${TOAST_GAP_REM}rem` }}>
+      {/* A named region, so the drawn toasts are in a landmark a screen reader can list and jump to ("Messages"), as they were inside the live regions (axe's region
+          rule, visual suite on b32bfd567). */}
+      {/* Only while it draws a toast: an empty landmark would be one more stop with nothing in it, over every dialog too. */}
+      <div
+        data-toast-stack
+        role={shown.length > 0 ? 'region' : undefined}
+        aria-label={shown.length > 0 ? 'Messages' : undefined}
+        aria-live="off"
+        className="flex max-w-full flex-col"
+        style={{ gap: `${TOAST_GAP_REM}rem` }}
+      >
         {errors.map(item)}
         {infos.map(item)}
       </div>

@@ -653,7 +653,7 @@ export const settingsDrivers: Record<string, Driver> = {
     await openAdvanced(page);
     const row = await showSettingsRow(page, 'app.debug');
     await row.getByRole('button', { name: 'Reveal the log folder in the file manager' }).click();
-    await page.getByText('The log folder could not be opened.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('The log folder could not be opened.').waitFor();
     await row.getByRole('button', { name: 'Reveal the log folder in the file manager' }).and(page.locator(':not([aria-busy])')).waitFor();
   },
   'about-update-available': async (page) => {

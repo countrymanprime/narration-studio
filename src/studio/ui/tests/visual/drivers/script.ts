@@ -219,7 +219,10 @@ export const scriptDrivers: Record<string, Driver> = {
     await page.getByRole('combobox', { name: 'Jump menu' }).waitFor({ state: 'detached' });
     const unknown = await page.locator('button[data-chip][data-state="unknown"]').first().getAttribute('data-chip');
     await page.getByRole('button', { name: 'Find who speaks each line' }).click();
-    await page.getByText(/The local model suggested 1 of them/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/The local model suggested 1 of them/)
+      .waitFor();
     const chip = page.locator(`button[data-chip="${unknown}"][data-state="suggested"]`);
     await chip.scrollIntoViewIfNeeded();
     await chip.click();

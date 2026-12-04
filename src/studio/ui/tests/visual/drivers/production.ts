@@ -205,7 +205,10 @@ export const productionDrivers: Record<string, Driver> = {
   'live-updates-degraded': async (page) => {
     await page.goto('/?mockLiveDegraded=1');
     await settlePage(page);
-    await page.getByText(/live updates from the desktop host could not be read/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/live updates from the desktop host could not be read/)
+      .waitFor();
   },
   'no-manuscript': async (page) => {
     await page.goto('/?mockNoManuscript=1');
@@ -404,14 +407,19 @@ export const productionDrivers: Record<string, Driver> = {
     await dialog.getByTitle('Preview of the report').waitFor();
     await dialog.getByRole('button', { name: 'Export', exact: true }).click();
     await dialog.getByRole('button', { name: 'Open the folder' }).click();
-    const toast = page.getByText(/^The folder could not be opened/);
+    const toast = page.locator('[data-toast-stack]').getByText(/^The folder could not be opened/);
     await toast.waitFor();
     await expect(toast).toContainText('the file manager could not open the reports folder');
     expect(await page.evaluate(() => window.__NARRATION_MOCK_REPORTS__?.folderOpens)).toBe(1);
     await page.getByRole('button', { name: 'Retry' }).click();
     await expect.poll(() => page.evaluate(() => window.__NARRATION_MOCK_REPORTS__?.folderOpens)).toBe(2);
     // The second refusal raises its toast again; the picture shows it.
-    await expect(page.getByText(/^The folder could not be opened/).first()).toBeVisible();
+    await expect(
+      page
+        .locator('[data-toast-stack]')
+        .getByText(/^The folder could not be opened/)
+        .first(),
+    ).toBeVisible();
   },
   // The rules the check judges by, opened from the jump menu on Production: the last of them, the background switch, is in the picture.
   'recording-check-rules': async (page) => {

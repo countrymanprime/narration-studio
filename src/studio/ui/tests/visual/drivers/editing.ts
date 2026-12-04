@@ -431,7 +431,10 @@ export const editingDrivers: Record<string, Driver> = {
   'unsaved-take-refused': async (page) => {
     await openEditingNoAudio(page, '?mockChapterLink=missing&mockDawUnsaved=never-saved');
     await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).click();
-    await page.getByText(/never been saved/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/never been saved/)
+      .waitFor();
     await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
   },
   'saved-project': async (page) => {
