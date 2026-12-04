@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { castOf, chordForNewTrack, defaultTrackName, keyForNewTrack, voiceChord, withAddedVoices } from './whoIsIn';
+import { castOf, chordForNewTrack, defaultTrackName, hasVoiceFolder, keyForNewTrack, madeTracks, voiceChord, withAddedVoices } from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -163,5 +163,21 @@ describe('the keys of a voice past nine (#3989)', () => {
     expect(chordForNewTrack([...nine, tenth], 'X')).toEqual(['Shift', 'Num 1']);
     const twenty = Array.from({ length: 19 }, (_, i) => ({ ...tenth, guid: `{t${i}}` }));
     expect(chordForNewTrack(twenty, 'X')).toEqual([]);
+  });
+});
+
+describe('madeTracks', () => {
+  it('says what is made, once for the prompt and the toast', () => {
+    expect(madeTracks([], false)).toBe('');
+    expect(madeTracks([], true)).toBe('a Narrator track');
+    expect(madeTracks(['Alice'], false)).toBe('1 track for Alice');
+    expect(madeTracks(['Alice', 'Hatter', 'White Rabbit'], true)).toBe('a Narrator track and 3 tracks for Alice, Hatter and White Rabbit');
+    expect(madeTracks(['a', 'b', 'c', 'd', 'e', 'f'], false)).toBe('6 tracks for 6 characters');
+  });
+});
+
+describe('hasVoiceFolder', () => {
+  it('is a folder to make tracks in only when the link is empty or every track is off', () => {
+    expect(['none', 'track', 'empty', 'marked', 'unknown', 'unread'].filter(hasVoiceFolder)).toEqual(['empty', 'marked']);
   });
 });

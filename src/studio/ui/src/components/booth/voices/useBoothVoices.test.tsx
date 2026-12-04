@@ -131,6 +131,18 @@ describe("the Booth's voices", () => {
     expect((await api.readAloudRecordStart(chapterId)).trackGuid).toBe('{V01CE-EXTRAS}');
   });
 
+  it('making the missing tracks leaves the voice the take records on as it was (#4228)', async () => {
+    const { hook } = await mount({ voiceFolders: true });
+    expect(hook.current.current?.name).toBe('Narrator');
+    let made = false;
+    await act(async () => {
+      made = await hook.current.createMissing([{ id: 'alice', name: 'Alice' }]);
+    });
+    await waitFor(() => expect(hook.current.voices.some((voice) => voice.name === 'Alice')).toBe(true));
+    expect(made).toBe(true);
+    await waitFor(() => expect(hook.current.current?.name).toBe('Narrator'));
+  });
+
   it("the control shows the host's voice: a choice made before the Booth was left is still the one shown", async () => {
     const first = await mount({ voiceFolders: true });
     await act(async () => first.hook.current.byKey(1));
@@ -252,6 +264,8 @@ describe("the Booth's voices", () => {
       await act(async () => new Promise((r) => setTimeout(r, 20)));
       await act(async () => hook.current.byKey(1));
       expect(hook.current.linkKind).toBe(kind);
+      // The control is drawn in every one of these link states (#4228): the layout says so, whatever the link holds.
+      expect(hook.current.folders).toBe(true);
       expect(notify).toHaveBeenCalledWith(destinationFor('folders').noVoiceKeys(kind), 'info');
       if (kind === 'marked') expect(destinationFor('folders').noVoiceKeys(kind)).toContain('Turn one on in the Voices card');
       expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('records on one track'), 'info');

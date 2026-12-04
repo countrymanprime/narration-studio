@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from './visibleText';
 // The one place a count and its noun are joined, so "1 take", "2 takes" and "1,234 words" read the same on every page (issue 3277).
 
 /** The noun in its number: `one` for exactly 1, else `many` (default: `one` plus "s"). "take", "takes". */
@@ -17,3 +18,11 @@ export const pluralOrBare = (count: number, one: string, many?: string): string 
 
 /** A count on its own, with thousands separators ("5,002", "0 of 5,002 encoded"): for a number that does not sit before a noun `plural` can join. */
 export const formatCount = (count: number): string => ((Number.isFinite(count) ? count : 0) + 0).toLocaleString('en-US');
+
+/** Names as a sentence says them, "Alice, Hatter and White Rabbit"; past `most` names a count of `noun` ("6 characters"). Each name keeps its own direction. */
+export function nameList(names: readonly string[], noun = 'character', most = 5): string {
+  const shown = names.map((name) => isolatedIfRtl(name));
+  if (shown.length > most) return plural(shown.length, noun);
+  if (shown.length < 2) return shown[0] ?? '';
+  return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+}

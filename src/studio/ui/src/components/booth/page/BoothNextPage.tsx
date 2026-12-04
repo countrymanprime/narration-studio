@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
-import { coldReadNoVoice, useBoothVoices } from '../voices/useBoothVoices';
+import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf } from '../voices/whoIsIn';
+import { afterPrompt } from '../voices/afterPrompt';
+import { castOf, hasVoiceFolder, madeTracks, withoutTrack } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -50,6 +51,7 @@ import { UNKNOWN_SPEAKER, wordCount } from '../reading/boothUnits';
 import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
+import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
@@ -132,6 +134,8 @@ const LINKED_TOPIC = 'booth-linked';
 
 /** Under this window height the Booth shows one toast at a time. */
 const BOOTH_ONE_TOAST_BELOW_PX = 700;
+/** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
+const LINK_AFTER_POPUP_MS = 250;
 
 export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '' }: Props) {
   // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
@@ -685,8 +689,12 @@ function BoothSession({
   useCommand('booth.voice.list', () => {
     // A cold read needs no voice: the list would only refuse every pick, so the key says so like the other voice keys.
     if (coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
-    if (voices.voices.length === 0) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
+    // A folders project with no voice opens the control's own prompt, where the way on is (#4228); the other layouts say why with a toast.
+    if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
     voices.reload();
+    // The prompt (or the list) gives focus back to where it was opened from as it closes: with the reading or another button focused that is not the voice
+    // control, and the link dialog the prompt opens would send Escape there too. The key puts focus on the voice control first.
+    document.getElementById(VOICE_CONTROL_ID)?.focus();
     setVoiceListOpen(true);
   });
 
@@ -824,6 +832,35 @@ function BoothSession({
       { durationMs: 12_000, topic: LINKED_TOPIC },
     );
   };
+  // The tracks the chapter's characters lack (#4228): a folder to make them in (linked, empty or all off) gets one track per character, one after another;
+  // any other link state opens the link dialog to link or create the folder first, whatever the link state and whether or not the dialog opened itself before.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const cancelLink = useRef<() => void>(() => undefined);
+  useEffect(() => () => cancelLink.current(), []);
+  const [creating, setCreating] = useState(false);
+  const createTracks = useCallback(async () => {
+    if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) {
+      // The prompt that was pressed is still closing and gives focus back to its button when it is done: the dialog opens after, so focus stays in it.
+      cancelLink.current();
+      cancelLink.current = afterPrompt(() => setLinkOpen(true), LINK_AFTER_POPUP_MS);
+      return;
+    }
+    const people = withoutTrack(cast.inChapter);
+    setCreating(true);
+    try {
+      if (await voices.createMissing(people)) {
+        const made = madeTracks(
+          people.map((each) => each.name),
+          !voices.voices.some((voice) => voice.narrator),
+        );
+        if (made) overlay.toast(`Added ${made}.`);
+      }
+    } finally {
+      setCreating(false);
+      // The prompt this was pressed on is gone once a voice is listed: the voice control that replaces it takes the focus.
+      requestAnimationFrame(() => document.getElementById(VOICE_CONTROL_ID)?.focus());
+    }
+  }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
   // Record's reason is about Record: while the main button reads Cold read (no take runs) the footer does not blame Record for it.
   const recordWhy = linkProblem ? (control.gate?.cause === 'track_missing' ? dest.footerMissing(recordName) : dest.footerNoLink(recordName)) : control.reason;
@@ -1098,9 +1135,30 @@ function BoothSession({
                 recording={control.recording}
                 onAddFor={(character) => askWho({ kind: 'character', character, choice: 'new' })}
                 onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
+                folders={voices.folders}
+                linkKind={voices.linkKind}
+                creating={creating}
+                onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
               />
             }
           />
+          {linkOpen && capabilities && recordId ? (
+            <ChapterLinkDialog
+              chapterId={recordId}
+              chapterName={recordName}
+              missing={voices.linkKind === 'unknown'}
+              sentence={dest.noVoiceKeys(voices.linkKind)}
+              dawName={page.dawName}
+              create={capabilities.capabilities.track_create}
+              onLinked={(_, created) => {
+                setLinkOpen(false);
+                linked(created);
+              }}
+              onCheckedAgain={control.checkAgain}
+              returnFocus={() => document.getElementById(VOICE_CONTROL_ID)}
+              onClose={() => setLinkOpen(false)}
+            />
+          ) : null}
           {whoAsk && voices.voices.length > 0 ? (
             <WhoIsInDialog
               ask={whoAsk}
