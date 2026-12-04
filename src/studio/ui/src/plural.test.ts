@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCount, plural, pluralOrBare, pluralWord } from './plural';
+import { formatCount, nameList, plural, pluralOrBare, pluralWord } from './plural';
 
 describe('plural', () => {
   it('says one for exactly one and the many form for everything else, zero included', () => {
@@ -36,5 +36,20 @@ describe('pluralOrBare', () => {
   it('is the bare noun for one and the counted plural otherwise', () => {
     expect([0, 1, 2, 1234].map((n) => pluralOrBare(n, 'chapter'))).toEqual(['0 chapters', 'chapter', '2 chapters', '1,234 chapters']);
     expect(pluralOrBare(2, 'punch', 'punches')).toBe('2 punches');
+  });
+});
+
+describe('nameList', () => {
+  it('says one, two and a few names as a sentence does, and many as a count', () => {
+    expect(nameList([])).toBe('');
+    expect(nameList(['Alice'])).toBe('Alice');
+    expect(nameList(['Alice', 'Hatter'])).toBe('Alice and Hatter');
+    expect(nameList(['Alice', 'Hatter', 'White Rabbit'])).toBe('Alice, Hatter and White Rabbit');
+    expect(nameList(['a', 'b', 'c', 'd', 'e', 'f'])).toBe('6 characters');
+    expect(nameList(['a', 'b', 'c', 'd', 'e', 'f'], 'track', Infinity)).toBe('a, b, c, d, e and f');
+  });
+
+  it('keeps a right-to-left name from reordering its neighbours', () => {
+    expect(nameList(['Alice', 'علي'])).not.toBe('Alice and علي');
   });
 });

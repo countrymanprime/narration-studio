@@ -96,7 +96,8 @@ export function createChapterTracksMock(
   // A Voice folders project links Chapter 1 to its folder, in place of the default seed's link to its first track. A seed that made Chapter 1's
   // link several or missing (`?mockChapterLink=ambiguous|missing`) stays, so those states can be seen in a Voice folders project.
   const firstLinks = s.chapterTrackMappings.filter((link) => link.chapterId === WIRE_CHAPTERS[0].id);
-  const defaultSeed = firstLinks.length === 1 && project.tracks.some((track) => track.guid === firstLinks[0]!.trackGuid);
+  // An empty folder (`voiceFoldersEmpty`) has lost the first track the default link names, so that link is still the default seed.
+  const defaultSeed = firstLinks.length === 1 && (!!initial.voiceFoldersEmpty || project.tracks.some((track) => track.guid === firstLinks[0]!.trackGuid));
   if (initial.voiceFolders && (firstLinks.length === 0 || defaultSeed)) {
     s.chapterTrackMappings = [
       ...s.chapterTrackMappings.filter((link) => link.chapterId !== WIRE_CHAPTERS[0].id),

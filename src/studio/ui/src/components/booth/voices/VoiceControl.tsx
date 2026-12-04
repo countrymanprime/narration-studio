@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
@@ -9,13 +9,17 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
+import { nameList } from '../../../plural';
+import { destinationFor } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, voiceChord, voiceName, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, hasVoiceFolder, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
 /** A "No track" row's option id: a character, never a track GUID. */
 const CHARACTER = 'character:';
 /** The empty search's "add a track" row: no number to type, so the narrator need not know which lanes exist. */
 const ADD_LANE = 'add-lane';
+/** The prompt row that creates the tracks the chapter's characters lack. */
+const CREATE_TRACKS = 'create-tracks';
 
 const keyLabel = (voice: Voice) => chordText(voiceChord(voice));
 /** The number-pad key as the number alone ("2"); a screen reader still hears which key it is ("Num 2"). */
@@ -64,6 +68,84 @@ function matches(voice: Voice, needle: string): boolean {
   return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => character.name.toLocaleLowerCase().includes(needle));
 }
 
+/** The face of the voice button: an icon or a voice, then the caret that says it opens a list. */
+function TriggerFace({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex max-w-[18rem] min-w-0 items-center gap-2 normal-case">
+      {children}
+      <span className="flex-none text-[var(--text-muted)]">
+        <Icon name="openMenu" />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The voice control of a project that records on a folder of voices when the chapter has none to show yet: a folder linked with no children, a plain
+ * track, no link, every track turned off. It says why and offers the one next step, so the lane dropdown is never missing (#4228).
+ */
+function NoVoices({
+  linkKind,
+  missing,
+  creating,
+  onCreateTracks,
+  open,
+  onOpenChange,
+}: {
+  linkKind: BoothVoices['linkKind'];
+  /** The names of the chapter's characters with no track. */
+  missing: readonly string[];
+  creating: boolean;
+  onCreateTracks?: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  // The one sentence the voice keys say too (`destinationFor`), so the popup and a key never disagree about why.
+  const why = destinationFor('folders').noVoiceKeys(linkKind);
+  // A folder to create them in (linked, empty or all off): the tracks are made there; any other link state links or creates the folder first.
+  const folder = hasVoiceFolder(linkKind);
+  const adds = `Adds ${madeTracks(missing, true)}.`;
+  return (
+    <Popover
+      label="Voices"
+      side="top"
+      align="start"
+      fitToWindow
+      open={open}
+      onOpenChange={onOpenChange}
+      // Focus is the prompt, not its button: Num . then Enter must not make tracks nobody asked for.
+      focusPopup
+      trigger={
+        <Button id={VOICE_CONTROL_ID} variant="secondary" pending={creating} title={why}>
+          <TriggerFace>
+            <span className="flex-none text-[var(--warn-text)]">
+              <Icon name="problem" />
+            </span>
+            <span className="min-w-0 truncate">No voice tracks</span>
+          </TriggerFace>
+        </Button>
+      }
+    >
+      <div className="flex max-w-[20rem] min-w-[16rem] flex-col gap-3">
+        <p className="text-base">{why}</p>
+        {onCreateTracks && folder ? <p className="text-base text-[var(--text-muted)]">{adds}</p> : null}
+        {onCreateTracks ? (
+          <Button
+            variant="primary"
+            pending={creating}
+            onClick={() => {
+              onOpenChange(false);
+              onCreateTracks();
+            }}
+          >
+            {folder ? 'Create tracks' : 'Link or create a folder'}
+          </Button>
+        ) : null}
+      </div>
+    </Popover>
+  );
+}
+
 /**
  * The Booth's voice control on the record bar, left of the Record button (docs/research/mockups/booth-voices/, decision A; booth-record-bar for its place): the voice the take
  * records on, its number-pad key as a plain number, the voice as a speaker tag and REAPER's arm state, opening the chapter's voices in REAPER's order,
@@ -86,6 +168,10 @@ export function VoiceControl({
   recording = false,
   onAddFor,
   onUseFor,
+  folders = false,
+  linkKind = 'none',
+  onCreateTracks,
+  creating = false,
 }: {
   voices: readonly Voice[];
   current?: Voice;
@@ -108,6 +194,14 @@ export function VoiceControl({
   /** After the take, the stand-in's two other answers (the mock's #notice): a track of its own, or one the chapter has. */
   onAddFor?: (character: WhoCharacter) => void;
   onUseFor?: (character: WhoCharacter) => void;
+  /** The project records on a folder of voices: the control is then drawn in every link state, even with no voice to show (#4228). */
+  folders?: boolean;
+  /** What the chapter's link points at, which says why there is no voice. */
+  linkKind?: BoothVoices['linkKind'];
+  /** Creates the tracks the chapter's characters lack, or opens the link dialog when there is no folder to create them in. Offered whenever a character of the chapter has no track. */
+  onCreateTracks?: () => void;
+  /** The tracks are being made. */
+  creating?: boolean;
 }) {
   const [query, setQuery] = useState('');
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
@@ -128,6 +222,9 @@ export function VoiceControl({
     ];
   }, [noTrack, cast, needle]);
   const grouped = noTrack.length > 0 || (needle !== '' && missing.length > 0);
+  // Every character of the chapter with no track, whatever is typed: the prompt to create their tracks shows while there is one.
+  const withoutNames = useMemo(() => (cast ? withoutTrack(cast.inChapter) : noTrack).map((character) => character.name), [cast, noTrack]);
+  const without = withoutNames.length;
   const options = useMemo<ListboxOption[]>(() => {
     const rows: ListboxOption[] = [
       ...voices
@@ -151,6 +248,21 @@ export function VoiceControl({
           // The characters on the row's second line: beside the name they crowd it out of a narrow window.
           description: voice.characters.length ? <Who voice={voice} /> : undefined,
         })),
+      // The prompt to make the missing tracks comes after the tracks, so Enter on opening is never the one that creates them. It is the bulk route: with one
+      // character missing a track, that character's own "No track" row below is the way to make it (one route, not two).
+      ...(without > 1 && onCreateTracks && !needle
+        ? [
+            {
+              id: CREATE_TRACKS,
+              leading: (
+                <span className="inline-flex min-w-6 flex-none justify-center text-[var(--text-muted)]">
+                  <Icon name="add" />
+                </span>
+              ),
+              label: `Create tracks for ${nameList(withoutNames)}`,
+            },
+          ]
+        : []),
       // The chapter's speakers with no track: a pick asks who records them (the mock's "No track" section).
       ...missing.map(({ character, group }) => ({
         id: `${CHARACTER}${character.id}`,
@@ -177,8 +289,11 @@ export function VoiceControl({
         label: 'Add a track',
       });
     return rows;
-  }, [voices, needle, current, arm.state, missing, grouped, onAddLane]);
-  if (!current) return null;
+  }, [voices, needle, current, arm.state, missing, grouped, onAddLane, without, withoutNames, onCreateTracks]);
+  if (!current)
+    return folders ? (
+      <NoVoices linkKind={linkKind} missing={withoutNames} creating={creating} onCreateTracks={onCreateTracks} open={open} onOpenChange={onOpenChange} />
+    ) : null;
 
   const several = arm.state === 'several';
   const standingIn = standIn && current.narrator ? standIn : undefined;
@@ -195,6 +310,12 @@ export function VoiceControl({
   };
   // A pick hands focus to the page, not back to this button: Enter or Space after a pick is Record's key, and on this button it would open the list again.
   const pick = (guid: string) => {
+    if (guid === CREATE_TRACKS) {
+      picked.current = true;
+      changeOpen(false);
+      onCreateTracks?.();
+      return;
+    }
     if (guid === ADD_LANE) {
       // The dialog it opens takes focus, so the list does not hand it back to this button (Enter there would reopen the list over the dialog).
       picked.current = true;
@@ -235,7 +356,7 @@ export function VoiceControl({
       onOpenChange={changeOpen}
       trigger={
         <Button id={VOICE_CONTROL_ID} variant="secondary" pending={choosing} title={tip}>
-          <span className="flex max-w-[18rem] min-w-0 items-center gap-2 normal-case">
+          <TriggerFace>
             {/* The name a screen reader says holds what is drawn ("Voice: Num 0 Narrator Armed in REAPER"), so a spoken command finds it. */}
             <span className="sr-only">Voice: </span>
             {standingIn ? (
@@ -263,10 +384,7 @@ export function VoiceControl({
                 <span className="sr-only">{tip}</span>
               </span>
             ) : null}
-            <span className="flex-none text-[var(--text-muted)]">
-              <Icon name="openMenu" />
-            </span>
-          </span>
+          </TriggerFace>
         </Button>
       }
     >
