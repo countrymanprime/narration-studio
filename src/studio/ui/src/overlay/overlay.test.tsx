@@ -122,7 +122,8 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
         keys: ['Space'],
         also: [['Enter']],
         action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
-        spoken: 'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+        spoken:
+          'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
       },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
@@ -167,7 +168,8 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
         keys: ['F8'],
         also: [],
         action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
-        spoken: 'The take key is F8. It stops the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
+        spoken:
+          'The take key is F8. It stops the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A pedal key or F8 always stops.',
       },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });

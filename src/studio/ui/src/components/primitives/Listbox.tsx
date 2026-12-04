@@ -97,11 +97,7 @@ export function Listbox({
                   <span className="block text-sm font-semibold">{option.label}</span>
                   {option.description && <span className="block text-xs text-[var(--text-muted)]">{option.description}</span>}
                 </span>
-                {option.trailing && (
-                  <span className="flex-none text-xs text-[var(--text-muted)]">
-                    {option.trailing}
-                  </span>
-                )}
+                {option.trailing && <span className="flex-none text-xs text-[var(--text-muted)]">{option.trailing}</span>}
                 {option.hint && (
                   <span id={`${listboxOptionId(id, option.id)}-hint`} className="sr-only">
                     {option.hint}
