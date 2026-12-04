@@ -9,7 +9,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
-import { nameList, pluralWord } from '../../../plural';
+import { nameList } from '../../../plural';
 import { destinationFor } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, hasVoiceFolder, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
@@ -248,8 +248,9 @@ export function VoiceControl({
           // The characters on the row's second line: beside the name they crowd it out of a narrow window.
           description: voice.characters.length ? <Who voice={voice} /> : undefined,
         })),
-      // The prompt to make the missing tracks comes after the tracks, so Enter on opening is never the one that creates them.
-      ...(without > 0 && onCreateTracks && !needle
+      // The prompt to make the missing tracks comes after the tracks, so Enter on opening is never the one that creates them. It is the bulk route: with one
+      // character missing a track, that character's own "No track" row below is the way to make it (one route, not two).
+      ...(without > 1 && onCreateTracks && !needle
         ? [
             {
               id: CREATE_TRACKS,
@@ -258,7 +259,7 @@ export function VoiceControl({
                   <Icon name="add" />
                 </span>
               ),
-              label: `Create ${pluralWord(withoutNames.length, 'a track', 'tracks')} for ${nameList(withoutNames)}`,
+              label: `Create tracks for ${nameList(withoutNames)}`,
             },
           ]
         : []),

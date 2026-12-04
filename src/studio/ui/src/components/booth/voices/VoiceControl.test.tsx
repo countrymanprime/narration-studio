@@ -157,17 +157,40 @@ describe('the voice control', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('offers to create the tracks of characters with no track, while any chapter character has none', async () => {
+  it('offers one press that creates the tracks of two or more characters with no track', async () => {
     const onCreate = vi.fn();
     render(
       <Harness
         onChoose={vi.fn()}
-        extra={{ folders: true, onCreateTracks: onCreate, cast: { inChapter: [{ id: 'mara', name: 'Mara', lines: 2 }], elsewhere: [] } }}
+        extra={{
+          folders: true,
+          onCreateTracks: onCreate,
+          cast: {
+            inChapter: [
+              { id: 'mara', name: 'Mara', lines: 2 },
+              { id: 'nia', name: 'Nia', lines: 1 },
+            ],
+            elsewhere: [],
+          },
+        }}
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Create a track for Mara/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Create tracks for Mara and Nia/ }));
     expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("with one character missing a track the only way to make it is that character's own row, not a second create row", async () => {
+    render(
+      <Harness
+        onChoose={vi.fn()}
+        extra={{ folders: true, onCreateTracks: vi.fn(), cast: { inChapter: [{ id: 'mara', name: 'Mara', lines: 2 }], elsewhere: [] } }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(screen.queryByRole('option', { name: /Create (a track|tracks) for/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /Mara/ })).toBeTruthy();
   });
 
   it('offers nothing to create when every chapter character has a track', async () => {
