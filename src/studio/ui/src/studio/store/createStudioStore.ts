@@ -204,18 +204,21 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   const releases = new Set<() => void>();
   const requests = new Map<string, number>();
   const listeners = new Set<() => void>();
-  // A listener that throws must not stop the others, or the read that wrote the slot: it is reported like any failure the store hears (and a reporter that throws too is told to the console).
+  /** Runs `report` (a call into `onError`, or code that makes one): a reporter that throws has nobody left to tell but the console, and the caller goes on. */
+  const tellReporter = (report: () => void) => {
+    try {
+      report();
+    } catch (reporterError) {
+      console.error('studio store: the error reporter threw:', reporterError);
+    }
+  };
+  // A listener that throws must not stop the others, or the read that wrote the slot: it is reported like any failure the store hears.
   const emit = () =>
     listeners.forEach((listener) => {
       try {
         listener();
       } catch (e) {
-        try {
-          onError('store listener', toError(e));
-        } catch (reporterError) {
-          // a reporter that throws has nobody left to tell but the console
-          console.error('studio store: the error reporter threw:', reporterError);
-        }
+        tellReporter(() => onError('store listener', toError(e)));
       }
     });
 
@@ -299,19 +302,15 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       flights.delete(name);
       if (again.delete(name)) refresh(name);
     };
-    // A throwing `onError` or listener rejects the read: the entry is cleaned all the same and the rejection is handled here (the callers still hear it).
+    // The read is released when it ends, whatever it ends with: `settled` does not throw (`guardedReevaluate`), and the second handler is defence for a read that
+    // rejects (the callers still hear that).
     void flight.then(settled, () => settled(undefined));
     return flight;
   }
 
   /** `reevaluate` for the callers that must go on whatever the reporter does: a throwing `onError` leaves the failure recorded and the read released. */
   function guardedReevaluate(name: string) {
-    try {
-      reevaluate(name);
-    } catch (reporterError) {
-      // the reporter threw after the failure was recorded: the read must still be released by the caller, so this is told to the console and goes no further
-      console.error('studio store: the error reporter threw:', reporterError);
-    }
+    tellReporter(() => reevaluate(name));
   }
 
   /**
@@ -473,15 +472,30 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
 
   // A read dropped by a reset (it answered after the project changed, or the same project was attached again) wrote nothing: the reader is on a project
   // that is still the store's, so it is read again for it; only an answer from another project counts against the reader, three of them in all (a reset between them does not reset the count); a drop by an attach event uses no round and the host-did-not-answer time ends a reader the host leaves hanging.
-  function readUntilKept(name: keyof R & string, options: ReadOptions, once: () => Promise<void>, round = 0): Promise<void> {
+  function readUntilKept(name: keyof R & string, options: ReadOptions & { afterWrite?: boolean }, once: () => Promise<void>, round = 0): Promise<void> {
     const start = () => {
       const before = epoch;
+      const goodBefore = goodSeq.get(name) ?? 0;
       const aheadBefore = aheadSeq;
       let release = () => {};
       const dropped = new Promise<void>((resolve) => releases.add((release = resolve)));
       // A host that never answers gives way after a while (a skeleton with no way out is no state): the reader fails and its Retry reads again.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const silent = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('The host did not answer.')), READ_GIVES_UP_MS)));
+      const silent = new Promise<never>(
+        (_, reject) =>
+          (timer = setTimeout(() => {
+            const error = new Error('The host did not answer.');
+            // A read after a write floored every read before it, so a slot that nothing has filled since is left empty and silent when this read never answers: the
+            // give-up is the slot's failure too (a late answer still fills it and clears the error).
+            if (options.afterWrite && epoch === before && (goodSeq.get(name) ?? 0) === goodBefore && state.errors[name] === undefined) {
+              tellReporter(() => {
+                setError(name, error);
+                onError(name, error);
+              });
+            }
+            reject(error);
+          }, READ_GIVES_UP_MS)),
+      );
       return Promise.race([once(), dropped, silent])
         .finally(() => {
           releases.delete(release);
@@ -627,6 +641,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     again.clear();
     pendingReads.clear();
     held.clear();
+    // `floors`, `goodSeq` and `requests` are kept on purpose: they are counters that a read outliving the reset compares itself against, and the epoch already drops it.
     holdTimers.forEach((timer) => clearTimeout(timer));
     holdTimers.clear();
     owners.clear();

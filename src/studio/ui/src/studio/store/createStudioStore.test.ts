@@ -2482,20 +2482,29 @@ describe('a failure is recorded once no read that can still answer is out', () =
   });
 
   it('a throwing onError does not strand the read: the entry is cleaned, nothing is unhandled, and the next load makes its own host call', async () => {
-    const load = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ count: 1 });
-    const store = createStudioStore({
-      registry: { a: { schema: isCount, load } },
-      subscribe: fakeEvents().subscribe,
-      subscribeFocus: fakeFocus().subscribeFocus,
-      onError: () => {
-        throw new Error('reporter broke');
-      },
-    });
-    await expect(store.load('a')).rejects.toThrow();
-    await flush();
-    await store.load('a');
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(store.getState().slots.a).toEqual({ count: 1 });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const load = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ count: 1 });
+      const store = createStudioStore({
+        registry: { a: { schema: isCount, load } },
+        subscribe: fakeEvents().subscribe,
+        subscribeFocus: fakeFocus().subscribeFocus,
+        onError: () => {
+          throw new Error('reporter broke');
+        },
+      });
+      await expect(store.load('a')).rejects.toThrow();
+      await flush();
+      await store.load('a');
+      await flush();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(store.getState().slots.a).toEqual({ count: 1 });
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 });
 
@@ -2744,37 +2753,76 @@ describe('the default: readers of a gap read are let go at the news (GRACE_READS
 });
 
 describe('a reporter or a listener that throws does not strand the read', () => {
-  it('a failure recorded from the settle handler: the caller gets the host error, nothing is unhandled, the flight is released and the refresh queued behind it still runs', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('a failure recorded by the read: the caller gets the host error, the reporter that throws is told to the console, the flight is released and the refresh queued behind it still runs', async () => {
+    const toldTheConsole = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let n = 0;
+    const load = vi.fn(async () => {
+      n += 1;
+      if (n === 1) throw new Error('down');
+      return { count: n };
+    });
+    const events = fakeEvents();
+    const store = createStudioStore({
+      registry: { a: { schema: isCount, load, events: ['sync'] } },
+      subscribe: events.subscribe,
+      subscribeFocus: fakeFocus().subscribeFocus,
+      onError: () => {
+        throw new Error('reporter broke');
+      },
+    });
+    store.start();
+    const asked = expect(store.load('a')).rejects.toThrow('down');
+    events.emit('sync'); // queued behind the read in flight
+    await asked;
+    await flush();
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2); // the queued refresh ran: the flight was released
+    expect(store.getState().slots.a).toEqual({ count: 2 });
+    expect(toldTheConsole).toHaveBeenCalledWith(expect.stringContaining('error reporter threw'), expect.anything());
+  });
+
+  it('a failure held for a read that ends discarded is recorded by the settle: a reporter that throws there is told to the console and nothing is unhandled', async () => {
+    vi.useFakeTimers();
+    const toldTheConsole = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
       let n = 0;
-      const load = vi.fn(async () => {
+      const read = vi.fn(() => {
         n += 1;
-        if (n === 1) throw new Error('down');
-        return { count: n };
+        if (n === 1)
+          return new Promise<{ project: string; payload: unknown }>((resolve) => setTimeout(() => resolve({ project: 'B', payload: { count: 1 } }), 3_000)); // a gap read: the news names A
+        if (n === 2) return new Promise<{ project: string; payload: unknown }>((_, reject) => setTimeout(() => reject(new Error('second failed')), 400));
+        return new Promise<never>(() => undefined);
       });
       const events = fakeEvents();
+      const onErrorCalls: string[] = [];
       const store = createStudioStore({
-        registry: { a: { schema: isCount, load, events: ['sync'] } },
+        registry: { a: { schema: isCount, read, events: ['sync'] } },
         subscribe: events.subscribe,
         subscribeFocus: fakeFocus().subscribeFocus,
-        onError: () => {
+        onError: (_slot, e) => {
+          onErrorCalls.push(e.message);
           throw new Error('reporter broke');
         },
       });
       store.start();
-      const asked = expect(store.load('a')).rejects.toThrow('down');
-      events.emit('sync'); // queued behind the read in flight
-      await asked;
-      await flush();
-      await flush();
-      expect(load).toHaveBeenCalledTimes(2); // the queued refresh ran: the flight was released
-      expect(store.getState().slots.a).toEqual({ count: 2 });
+      void store.load('a').catch(() => undefined); // read 1 begins before the news
+      await vi.advanceTimersByTimeAsync(500);
+      store.setProject('A');
+      events.emit('sync'); // announces a change: the next load reads once more instead of joining read 1
+      void store.load('a').catch(() => undefined); // read 2 fails at 0.9 s while read 1 is out: held back
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(onErrorCalls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_500); // read 1 answers from B at 3 s: discarded, and the settle records the held failure
+      expect(onErrorCalls).toEqual(['second failed']);
+      expect(store.getState().errors.a?.message).toBe('second failed');
+      expect(toldTheConsole).toHaveBeenCalledWith(expect.stringContaining('error reporter threw'), expect.anything());
+      await vi.advanceTimersByTimeAsync(0);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off('unhandledRejection', unhandled);
+      vi.useRealTimers();
     }
   });
 
@@ -2831,7 +2879,7 @@ describe('a failure shown while an older read may still answer (accepted, B8)', 
 });
 
 describe('flags and timers left behind', () => {
-  it('a failure recorded by the hold timer with a throwing reporter is not an uncaught exception', async () => {
+  it('a failure recorded by the hold timer with a throwing reporter is told to the console and is not an uncaught exception', async () => {
     const toldTheConsole = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     const uncaught = vi.fn();
@@ -2854,19 +2902,97 @@ describe('flags and timers left behind', () => {
         },
       });
       store.start();
-      void store.load('a').catch(() => undefined); // read 1 never answers
+      events.emit('sync'); // read 1 (started by the event: no caller, so no replacement at 5 s) never answers
       await vi.advanceTimersByTimeAsync(500);
       events.emit('sync'); // announces a change: the next load reads once more instead of joining read 1
       void store.load('a').catch(() => undefined); // read 2 fails at 0.9 s while read 1 is younger than the stuck age: held back
       await vi.advanceTimersByTimeAsync(1_000);
+      expect(load).toHaveBeenCalledTimes(2);
       expect(store.getState().errors.a).toBeUndefined();
-      await vi.advanceTimersByTimeAsync(5_000); // the hold timer records it when read 1 is 5 s old
+      expect(toldTheConsole).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(4_000); // nothing settles: only the hold timer records it, when read 1 is 5 s old
+      expect(load).toHaveBeenCalledTimes(2);
       expect(onErrorCalls).toEqual(['second failed']);
       expect(store.getState().errors.a?.message).toBe('second failed');
       expect(uncaught).not.toHaveBeenCalled();
       expect(toldTheConsole).toHaveBeenCalledWith(expect.stringContaining('error reporter threw'), expect.anything());
     } finally {
       process.off('uncaughtException', uncaught);
+      vi.useRealTimers();
+    }
+  });
+
+  it('an unknown slot read with afterWrite leaves no floor: the next read of a real slot still writes', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 1 }), 3_000)))
+        .mockResolvedValue({ count: 2 });
+      const { store } = make({ a: { schema: isCount, load } });
+      const slow = store.load('a');
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(store.load('nope' as 'a', { afterWrite: true })).rejects.toThrow('no slot named nope');
+      await expect(store.ensure('nope' as 'a')).rejects.toThrow('no slot named nope');
+      await vi.advanceTimersByTimeAsync(3_000);
+      await slow;
+      expect(store.getState().slots.a).toEqual({ count: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('what an older read does once a newer one superseded it', () => {
+  it('its callers are resolved with success while the slot is still empty, and the slot holds what the newer read writes', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 1 }), 3_000)))
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 2 }), 5_000)));
+      const { store } = make({ a: { schema: isCount, load } });
+      const older = vi.fn();
+      void store.ensure('a').then(older);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const newer = vi.fn();
+      void store.load('a', { afterWrite: true }).then(newer); // a read after a write: the older read's answer is never written
+      await vi.advanceTimersByTimeAsync(2_100); // 3.1 s: the older read has answered
+      expect(older).toHaveBeenCalledTimes(1); // resolved with success
+      expect(store.getState().slots.a).toBeUndefined(); // and the slot is not filled yet
+      expect(newer).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(newer).toHaveBeenCalledTimes(1);
+      expect(store.getState().slots.a).toEqual({ count: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an afterWrite read that hangs does not leave the slot empty and silent: the give-up is recorded and reported, and a late answer fills the slot and clears it', async () => {
+    vi.useFakeTimers();
+    try {
+      let late: (value: unknown) => void = () => undefined;
+      const load = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 1 }), 1_000)))
+        .mockImplementation(() => new Promise((resolve) => (late = resolve)));
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      void store.ensure('a');
+      await vi.advanceTimersByTimeAsync(200);
+      const asked = store.load('a', { afterWrite: true }).catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.getState().slots.a).toBeUndefined(); // the mount read answered, and was floored
+      expect(store.getState().errors.a).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(await asked).toBe('The host did not answer.');
+      expect(store.getState().errors.a?.message).toBe('The host did not answer.');
+      expect(onError).toHaveBeenCalledTimes(1);
+      late({ count: 7 }); // the host answers at last
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toEqual({ count: 7 });
+      expect(store.getState().errors.a).toBeUndefined();
+    } finally {
       vi.useRealTimers();
     }
   });
