@@ -1,31 +1,37 @@
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../api/contracts/storyBible';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
+import { boothUnits } from '../../booth/reading/boothUnits';
+import { readingParagraphsOf } from '../../booth/page/readingSource';
+import { chapterCast, chapterPeople } from '../../booth/voices/chapterCast';
 import { EVERYONE_ELSE, IN_CHAPTER } from '../../booth/voices/whoIsIn';
+import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
+import { hasVisibleText } from '../../../visibleText';
 
 /** The reserved character id for plain narration, as in src/studio/desktop/internal/voicesample. */
 const NARRATION_ID = 'narration';
 
 export type CharacterChoice = { id: string; name: string; group?: string };
 
-const byName = (a: GuideEntity, b: GuideEntity): number => a.canonical_name.localeCompare(b.canonical_name);
-
 /**
- * Who a sample can be for, in the order the dialog lists them: the characters who speak in this chapter (by the Story Bible's dialogue cues),
- * then every other character (a speaking type, or an entry still in Needs Review or Draft), then Narration. A cue with no speaker, or one whose speaker the Story Bible no longer has, adds nobody.
+ * Who a sample can be for, in the order the dialog lists them: the chapter's cast as every page that lists characters builds it (`chapterCast`: who the chapter
+ * names or gives a line to, most lines first, then everyone else), then Narration. `paragraphs` are the chapter's text, which the cast is read from with the
+ * Story Bible's dialogue cues. An entry still in Needs Review or Draft is a character; a name with nothing visible is no choice.
  */
 export function characterChoices(
   entities: readonly GuideEntity[],
   cues: readonly GuideDialogueCue[],
   chapterId: string,
   types: readonly GuideType[],
+  paragraphs: readonly { id: string; text: string }[] = [],
 ): CharacterChoice[] {
-  const characters = entities.filter((entity) => isCharacter(types, entity.category)).sort(byName);
-  const speaking = new Set(cues.filter((c) => c.chapterId === chapterId && c.speaker_entity_id).map((c) => c.speaker_entity_id));
-  const inChapter = characters.filter((c) => speaking.has(c.id));
-  const others = characters.filter((c) => !speaking.has(c.id));
+  const own = cues.filter((cue) => cue.chapterId === chapterId);
+  const reading = readingParagraphsOf(paragraphs, own, cueSpeakerEntries(entities, types));
+  const cast = chapterCast(chapterPeople({ paragraphs: reading, units: boothUnits(reading), entities, types }), []);
+  const listed = (group: string) => (character: { id: string; name: string }) => ({ id: character.id, name: character.name, group });
+  const visible = (character: { name: string }) => hasVisibleText(character.name);
   return [
-    ...inChapter.map((c) => ({ id: c.id, name: c.canonical_name, group: IN_CHAPTER })),
-    ...others.map((c) => ({ id: c.id, name: c.canonical_name, group: EVERYONE_ELSE })),
+    ...cast.inChapter.filter(visible).map(listed(IN_CHAPTER)),
+    ...cast.elsewhere.filter(visible).map(listed(EVERYONE_ELSE)),
     { id: NARRATION_ID, name: 'Narration' },
   ];
 }

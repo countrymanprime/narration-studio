@@ -81,7 +81,7 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
         const kept = fields?.VoiceSamples?.find((f) => f.key === 'storage')?.effectiveValue;
         const storage = kept === 'daw' || kept === 'both' ? kept : 'project';
         const result = voiceSampleRange(workspace, picked);
-        const choices = characterChoices(entities, cues, chapterId, types);
+        const choices = characterChoices(entities, cues, chapterId, types, workspace.paragraphs);
         const counts: Record<string, number> = {};
         for (const sample of list?.samples ?? []) counts[sample.characterId] = (counts[sample.characterId] ?? 0) + 1;
         const speaker = result.ok ? speakerOfWord(cues, workspace.paragraphs, chapterId, result.range.startKey, entities, types) : undefined;
