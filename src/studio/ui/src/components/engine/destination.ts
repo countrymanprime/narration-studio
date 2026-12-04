@@ -87,11 +87,11 @@ export function destinationFor(layout: VoiceTracksLayout) {
       if (!folders) return 'This chapter records on one track, so voice keys do nothing. Link a folder in the audio engine panel.';
       switch (link) {
         case 'none':
-          return 'This chapter is not linked to a folder of voices. Link or create one in the audio engine panel.';
+          return 'This chapter is not linked to a folder of voices yet.';
         case 'track':
-          return 'This chapter has one track, not a folder of voices. Link a folder in the audio engine panel.';
+          return 'This chapter is linked to one track, not to a folder of voices.';
         case 'empty':
-          return 'This chapter’s folder has no voice tracks yet, so there is no voice to choose. Add one in REAPER.';
+          return 'This chapter’s folder has no voice tracks yet, so there is no voice to choose.';
       }
     },
     /** The Editing note for a chapter with no link. */

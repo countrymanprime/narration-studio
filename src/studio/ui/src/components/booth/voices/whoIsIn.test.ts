@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../../../api/contracts/tracks';
 import type { Voice } from '../../engine/voices';
-import { castOf, chordForNewTrack, defaultTrackName, keyForNewTrack, voiceChord, withAddedVoices } from './whoIsIn';
+import { castOf, chordForNewTrack, defaultTrackName, hasVoiceFolder, keyForNewTrack, nameList, voiceChord, withAddedVoices } from './whoIsIn';
 import { folderVoices } from '../../engine/voices';
 
 const voice = (key: string, name: string, characters: string[] = [], narrator = key === '0'): Voice => ({
@@ -163,5 +163,25 @@ describe('the keys of a voice past nine (#3989)', () => {
     expect(chordForNewTrack([...nine, tenth], 'X')).toEqual(['Shift', 'Num 1']);
     const twenty = Array.from({ length: 19 }, (_, i) => ({ ...tenth, guid: `{t${i}}` }));
     expect(chordForNewTrack(twenty, 'X')).toEqual([]);
+  });
+});
+
+describe('nameList', () => {
+  it('says one, two and three names as a sentence does, and more as a count', () => {
+    expect(nameList([])).toBe('');
+    expect(nameList(['Alice'])).toBe('Alice');
+    expect(nameList(['Alice', 'Hatter'])).toBe('Alice and Hatter');
+    expect(nameList(['Alice', 'Hatter', 'White Rabbit'])).toBe('Alice, Hatter and White Rabbit');
+    expect(nameList(['a', 'b', 'c', 'd'])).toBe('4 characters');
+  });
+
+  it('keeps a right-to-left name from reordering its neighbours', () => {
+    expect(nameList(['Alice', 'علي'])).not.toBe('Alice and علي');
+  });
+});
+
+describe('hasVoiceFolder', () => {
+  it('is a folder to make tracks in only when the link is empty or every track is off', () => {
+    expect(['none', 'track', 'empty', 'marked', 'unknown', 'unread'].filter(hasVoiceFolder)).toEqual(['empty', 'marked']);
   });
 });

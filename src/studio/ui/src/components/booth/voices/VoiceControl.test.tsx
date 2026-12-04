@@ -130,8 +130,12 @@ describe('the voice control', () => {
       const onCreate = vi.fn();
       render(<NoVoices onCreate={onCreate} />);
       await userEvent.click(screen.getByRole('button', { name: /No voice tracks/ }));
-      const action = await screen.findByRole('button', { name: /Create tracks for Mara|Create a Narrator track|Link or create the chapter’s folder/ });
-      expect(screen.getByText(/\S/, { selector: 'p' }).textContent?.length).toBeGreaterThan(10);
+      const action = await screen.findByRole('button', { name: /^Create tracks$|^Link or create a folder$/ });
+      expect(screen.getAllByText(/\S/, { selector: 'p' })[0]?.textContent?.length).toBeGreaterThan(10);
+      // The prompt says who the tracks are for beside the button, and no reason sends the narrator to REAPER or the audio engine panel.
+      const body = document.body.textContent ?? '';
+      if (linkKind === 'empty' || linkKind === 'marked') expect(body).toContain('Adds a Narrator track and 1 track for Mara.');
+      if (linkKind !== 'unknown') expect(body).not.toMatch(/in REAPER|audio engine panel/);
       await userEvent.click(action);
       expect(onCreate).toHaveBeenCalledTimes(1);
     });
@@ -162,7 +166,7 @@ describe('the voice control', () => {
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Create tracks for Mara/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Create a track for Mara/ }));
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 

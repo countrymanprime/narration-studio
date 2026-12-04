@@ -6,7 +6,7 @@ import { useVoiceLayout } from '../../engine/voiceLayout';
 import { VoiceControl } from '../voices/VoiceControl';
 import { plural } from '../../../plural';
 import { WhoIsInDialog, type WhoAsk } from '../voices/WhoIsInDialog';
-import { castOf, withoutTrack } from '../voices/whoIsIn';
+import { castOf, hasVoiceFolder, nameList, withoutTrack } from '../voices/whoIsIn';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useSearchParams } from 'react-router-dom';
 import { readAddress } from '../../../navigation/address';
@@ -677,7 +677,8 @@ function BoothSession({
   useCommand('booth.voice.list', () => {
     // A cold read needs no voice: the list would only refuse every pick, so the key says so like the other voice keys.
     if (coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
-    if (voices.voices.length === 0) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
+    // A folders project with no voice opens the control's own prompt, where the way on is (#4228); the other layouts say why with a toast.
+    if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
     voices.reload();
     setVoiceListOpen(true);
   });
@@ -816,22 +817,19 @@ function BoothSession({
   const [linkOpen, setLinkOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const createTracks = useCallback(async () => {
-    const hasFolder = voices.voices.length > 0 || voices.linkKind === 'empty' || voices.linkKind === 'marked';
-    if (!hasFolder) return setLinkOpen(true);
+    if (voices.voices.length === 0 && !hasVoiceFolder(voices.linkKind)) return setLinkOpen(true);
     const people = withoutTrack(cast.inChapter);
     setCreating(true);
     try {
       if (await voices.createMissing(people)) {
-        const shown = people.slice(0, 4).map((each) => each.name);
-        const more = people.length - shown.length;
-        overlay.toast(
-          people.length === 0
-            ? 'Added a Narrator track.'
-            : `Added ${voices.voices.some((voice) => voice.narrator) ? '' : 'a Narrator track and '}tracks for ${shown.join(', ')}${more > 0 ? ` and ${plural(more, 'other')}` : ''}.`,
-        );
+        const narrator = voices.voices.some((voice) => voice.narrator) ? '' : 'a Narrator track';
+        const who = people.length === 0 ? '' : `${plural(people.length, 'track')} for ${nameList(people.map((each) => each.name))}`;
+        overlay.toast(`Added ${[narrator, who].filter(Boolean).join(' and ')}.`);
       }
     } finally {
       setCreating(false);
+      // The prompt this was pressed on is gone once a voice is listed: the voice control that replaces it takes the focus.
+      requestAnimationFrame(() => document.getElementById(VOICE_CONTROL_ID)?.focus());
     }
   }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
@@ -1117,7 +1115,7 @@ function BoothSession({
             <ChapterLinkDialog
               chapterId={recordId}
               chapterName={recordName}
-              sentence="There is no folder of voices to make the characters’ tracks in yet. Link one, or have the DAW add one with a Narrator track in it."
+              sentence={`${dest.noVoiceKeys(voices.linkKind)} Link a folder, or have the DAW add one with a Narrator track in it.`}
               dawName={page.dawName}
               create={capabilities.capabilities.track_create}
               onLinked={(_, created) => {

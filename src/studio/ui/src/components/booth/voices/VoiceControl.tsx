@@ -10,8 +10,9 @@ import { TooltipTarget } from '../../primitives/Tooltip';
 import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
 import { plural } from '../../../plural';
+import { destinationFor } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
-import { chordText, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
+import { chordText, hasVoiceFolder, nameList, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
 /** A "No track" row's option id: a character, never a track GUID. */
 const CHARACTER = 'character:';
@@ -67,23 +68,6 @@ function matches(voice: Voice, needle: string): boolean {
   return voiceName(voice).toLocaleLowerCase().includes(needle) || voice.characters.some((character) => character.name.toLocaleLowerCase().includes(needle));
 }
 
-/** "Alice, Hatter and White Rabbit" for a few characters, "5 characters" for more: what the create action names. */
-function whoFor(names: readonly string[]): string {
-  if (names.length === 0) return '';
-  if (names.length > 3) return plural(names.length, 'character');
-  return names.length === 1 ? (names[0] as string) : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** Why a chapter of a Voice folders project has no voice to show, and the way on, said beside the button that takes it. */
-const NO_VOICES_WHY: Record<BoothVoices['linkKind'], string> = {
-  none: 'This chapter is not linked to a folder of voices yet.',
-  track: 'This chapter is linked to one track, not to a folder of voices.',
-  empty: 'This chapter’s folder has no voice tracks yet.',
-  marked: 'Every track in this chapter’s folder is turned off as not a voice. Turn one on in the Voices card, or create tracks here.',
-  unknown: 'The track this chapter was linked to is not in the project any more.',
-  unread: 'The project’s tracks have not been read yet.',
-};
-
 /** The face of the voice button: an icon or a voice, then the caret that says it opens a list. */
 function TriggerFace({ children }: { children: ReactNode }) {
   return (
@@ -105,18 +89,23 @@ function NoVoices({
   missing,
   creating,
   onCreateTracks,
+  open,
+  onOpenChange,
 }: {
   linkKind: BoothVoices['linkKind'];
   /** The names of the chapter's characters with no track. */
   missing: readonly string[];
   creating: boolean;
   onCreateTracks?: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const why = NO_VOICES_WHY[linkKind];
+  // The one sentence the voice keys say too (`destinationFor`), so the popup and a key never disagree about why.
+  const why = destinationFor('folders').noVoiceKeys(linkKind);
   // A folder to create them in (linked, empty or all off): the tracks are made there; any other link state links or creates the folder first.
-  const hasFolder = linkKind === 'empty' || linkKind === 'marked';
-  const action = !hasFolder ? 'Link or create the chapter’s folder' : missing.length > 0 ? `Create tracks for ${whoFor(missing)}` : 'Create a Narrator track';
+  const folder = hasVoiceFolder(linkKind);
+  const adds =
+    missing.length > 0 ? `Adds a Narrator track and ${plural(missing.length, 'track')} for ${nameList(missing, Infinity)}.` : 'Adds a Narrator track.';
   return (
     <Popover
       label="Voices"
@@ -124,7 +113,7 @@ function NoVoices({
       align="start"
       fitToWindow
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       trigger={
         <Button id={VOICE_CONTROL_ID} variant="secondary" pending={creating} title={why}>
           <TriggerFace>
@@ -138,16 +127,17 @@ function NoVoices({
     >
       <div className="flex max-w-[20rem] min-w-[16rem] flex-col gap-3">
         <p className="text-base">{why}</p>
+        {onCreateTracks && folder ? <p className="text-base text-[var(--text-muted)]">{adds}</p> : null}
         {onCreateTracks ? (
           <Button
             variant="primary"
             pending={creating}
             onClick={() => {
-              setOpen(false);
+              onOpenChange(false);
               onCreateTracks();
             }}
           >
-            {action}
+            {folder ? 'Create tracks' : 'Link or create a folder'}
           </Button>
         ) : null}
       </div>
@@ -267,7 +257,7 @@ export function VoiceControl({
                   <Icon name="add" />
                 </span>
               ),
-              label: `Create tracks for ${whoFor(withoutNames)}`,
+              label: `Create ${withoutNames.length === 1 ? 'a track' : 'tracks'} for ${nameList(withoutNames)}`,
             },
           ]
         : []),
@@ -298,7 +288,10 @@ export function VoiceControl({
       });
     return rows;
   }, [voices, needle, current, arm.state, missing, grouped, onAddLane, without, withoutNames, onCreateTracks]);
-  if (!current) return folders ? <NoVoices linkKind={linkKind} missing={withoutNames} creating={creating} onCreateTracks={onCreateTracks} /> : null;
+  if (!current)
+    return folders ? (
+      <NoVoices linkKind={linkKind} missing={withoutNames} creating={creating} onCreateTracks={onCreateTracks} open={open} onOpenChange={onOpenChange} />
+    ) : null;
 
   const several = arm.state === 'several';
   const standingIn = standIn && current.narrator ? standIn : undefined;
