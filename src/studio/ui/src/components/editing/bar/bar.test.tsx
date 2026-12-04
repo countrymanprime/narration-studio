@@ -14,7 +14,8 @@ import { MIN_TAIL_SECONDS } from '../model';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { clock } from '../../../clock';
 import { SelectionActionButton } from './SelectionActionButton';
-import { SelectionBar } from './SelectionBar';
+import { SelectionBar, SUMMARY_SAY_MS } from './SelectionBar';
+import { overlay } from '../../../overlay/overlayService';
 import { SelToolbar, toolbarPlace } from './SelToolbar';
 import { registerSelectionAction } from './selectionActions';
 import { playSample, stopSample } from '../../voicesamples/samplePlayerStore';
@@ -329,13 +330,30 @@ describe('previous and next word', () => {
 });
 
 describe('the selection summary', () => {
-  it('is a polite live region with the words, the range and the pill', () => {
-    mount();
-    dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
-    const live = screen.getByText('2 words').closest('[aria-live]');
-    expect(live?.getAttribute('aria-live')).toBe('polite');
-    expect(live?.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
-    expect(live?.textContent).toContain('In the script');
+  // Screen-reader walkthrough of #4253 (E): read as it changed, the summary came in fragments ("00:00:01.687", "0.4") just before a cut's toast. It is read whole, once
+  // it has settled, from a line of its own, and not while a toast is up or arrives meanwhile.
+  it('is read whole by a polite line once it settles: the words, the range and the pill', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
+      const live = document.querySelector('[data-bar-said]')!;
+      expect(live.getAttribute('aria-live')).toBe('polite');
+      expect(live.getAttribute('aria-atomic')).toBe('true');
+      expect(screen.getByText('2 words').closest('[aria-live]')).toBeNull();
+      expect(live.textContent).toBe('');
+      act(() => void vi.advanceTimersByTime(SUMMARY_SAY_MS));
+      expect(live.textContent).toMatch(/2 words\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
+      expect(live.textContent).toContain('In the script');
+      // A toast raised before it settles says what changed: the summary is not read.
+      dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:3' });
+      act(() => overlay.toast('Deleted 4 words.'));
+      act(() => void vi.advanceTimersByTime(SUMMARY_SAY_MS));
+      expect(live.textContent).not.toContain('4 words');
+    } finally {
+      for (const toast of overlay.getSnapshot().toasts) overlay.dismissToast(toast.id);
+      vi.useRealTimers();
+    }
   });
 
   it('says not in the script for a said word, cut for cut words and counts low confidence', () => {

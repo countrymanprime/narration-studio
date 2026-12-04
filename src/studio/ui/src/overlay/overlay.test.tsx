@@ -703,6 +703,8 @@ describe('toast queue', () => {
     act(() => service.toastUndo('Deleted 1 word.', () => Promise.reject(new Error('host gone')), { entry: 1 }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText(UNDO_FAILED, { selector: '[data-toast-text]' })).toBeTruthy();
+    // An error: the change is still there (TypeScript review of #4253).
+    expect(service.getSnapshot().toasts.find((t) => t.text === UNDO_FAILED)?.tone).toBe('error');
   });
 
   // qa-breaker B9 on #4253: after Ctrl+Z the refusal of an older Undo stayed beside "Undone: …".
@@ -711,9 +713,39 @@ describe('toast queue', () => {
     act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: false, refusal: { reason: 'Something newer changed the DAW.' } }), { entry: 1 }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Something newer changed the DAW.', { selector: '[data-toast-text]' })).toBeTruthy();
+    // An error, the same as a refusal from the keys or History says (`sayUndoRefused`).
+    expect(service.getSnapshot().toasts.find((t) => t.text === 'Something newer changed the DAW.')?.tone).toBe('error');
+    act(() => service.sayUndoRefused('The history has moved on.'));
+    expect(service.getSnapshot().toasts.find((t) => t.text === 'The history has moved on.')?.tone).toBe('error');
     act(() => service.toastUndo('Deleted 2 words.', async () => ({ ok: true }), { entry: 2 }));
     act(() => service.settleUndo((entry) => entry !== 2));
     expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Something newer changed the DAW.');
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
+  });
+
+  // Screen-reader walkthrough of #4253 (C): the toast's Undo said "Undone: Deleted 3 words…" and Ctrl+Z said the journal's label. One sentence per change, whichever way.
+  it("the keys and History say the sentence the change's Undo toast says, even after the toast has gone", () => {
+    mount();
+    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent?.replace(/\u200B$/, '');
+    act(() => service.toastUndo('Deleted 3 words and their audio in REAPER.', async () => ({ ok: true }), { entry: 7 }));
+    act(() => service.settleUndo(() => false));
+    act(() => service.sayUndone('Delete 3 words at 00:00:01.687', 7));
+    expect(announcer()).toBe('Undone: Deleted 3 words and their audio in REAPER.');
+    // A change with no Undo toast says its label.
+    act(() => service.sayUndone('Rename the chapter', 8));
+    expect(announcer()).toBe('Undone: Rename the chapter');
+  });
+
+  // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.
+  it('an undo the change asks to show is a toast, from its Undo and from the keys alike', async () => {
+    mount();
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.', showUndone: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
+    act(() => service.dismissToast(service.getSnapshot().toasts[0]!.id));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.sayUndone('Recorded a take of Chapter 1', 2));
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
   });
 
   it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {

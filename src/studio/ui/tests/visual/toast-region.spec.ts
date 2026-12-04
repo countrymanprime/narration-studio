@@ -437,6 +437,42 @@ test('F6 reaches a toast with a menu open', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(true);
 });
 
+// Small-window walkthrough of ebc0c6ecb on #4253 (M1): on Proof at 960x400 no message was ever seen, the startup update notice included. A message is drawn within a second:
+// full where a spot is clear, else compact (one line) in a gap.
+for (const kind of ['an error', 'the startup update notice'] as const) {
+  test(`Proof at 960x400: ${kind} is visible within a second`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 400 });
+    // The update notice is raised as the app starts (`found` tells it at once), so the app starts on Proof.
+    await page.goto(kind === 'an error' ? '/proof' : '/proof?mockUpdate=found');
+    await settlePage(page);
+    if (kind === 'an error') await raiseToast(page, 'The take could not be saved.');
+    await expect(page.locator('[data-toast-region] [data-tone]').first()).toBeVisible({ timeout: 1000 });
+  });
+}
+
+// qa-breaker B21 on ebc0c6ecb: Ctrl+K with the pointer resting on a toast stopped every toast for the session; the stack stayed held with nothing in it.
+test('the jump menu opened with the pointer on the stack gives the toasts back when it closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/schedule');
+  await settlePage(page);
+  await raiseToast(page, 'Info A.', null, 'info');
+  await raiseToast(page, 'Err C.');
+  const first = page.locator('[data-toast-region] [data-tone]').first();
+  await first.waitFor();
+  const box = (await first.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await page.keyboard.press('Control+k');
+  await page.locator('[data-toasts-wait]').waitFor();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-toasts-wait]')).toHaveCount(0);
+  await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(2, { timeout: 1000 });
+  await page.mouse.move(5, 450);
+  await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
+  await raiseToast(page, 'Err D.');
+  await expect(page.locator('[data-toast-region] [data-toast-text]', { hasText: 'Err D.' })).toBeVisible();
+});
+
 // #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.
 test('Escape on a focused toast dismisses that toast and leaves the Booth where it is', async ({ page }) => {
   await page.goto('/');

@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { IconButton } from '../../primitives/IconButton';
@@ -15,6 +15,9 @@ import { useToastClearance } from '../../../hooks/useToastClearance';
  * registered (`registerSelectionAction`); with none registered the right-hand side is empty. `end` is the chapter's length in seconds; `output` is the
  * output controls (speed, mute, volume and device), drawn after the clock. `unavailable` is the reason Play is off, when it is.
  */
+/** How long the selection's summary must stay the same before it is read out. */
+export const SUMMARY_SAY_MS = 300;
+
 export function SelectionBar({
   playback,
   end,
@@ -30,10 +33,25 @@ export function SelectionBar({
   unavailable?: string;
 }) {
   const { doc, state, selected } = useEditingPage();
-  // While a toast is up the summary is not a live region: the toast says what changed (a cut), and the summary's numbers read first were fragments of it (screen-reader
-  // walkthrough of #4253).
+  // The summary is read out whole, a moment after it settles, from a line of its own: read as it changed it came in fragments ("00:00:01.687", "0.4"), and a cut changed it
+  // just before its toast said what was done. While a toast is up, or one arrives meanwhile, the toast says what changed and the summary is not read (screen-reader
+  // walkthroughs of #4253).
   const overlay = useOverlay();
-  const toastUp = useSyncExternalStore(overlay.subscribe, () => overlay.getSnapshot().toasts.length > 0);
+  const summaryBox = useRef<HTMLDivElement>(null);
+  const lastSummary = useRef('');
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    const now = summaryBox.current?.textContent ?? '';
+    if (now === lastSummary.current) return;
+    lastSummary.current = now;
+    const toastsThen = overlay.getSnapshot().toasts;
+    const timer = window.setTimeout(() => {
+      const toasts = overlay.getSnapshot().toasts;
+      if (toasts.length > 0 && (toastsThen.length > 0 || toasts !== toastsThen)) return;
+      setSaid(now);
+    }, SUMMARY_SAY_MS);
+    return () => window.clearTimeout(timer);
+  });
   // Messages rise above the bar instead of covering Play and the selection's buttons (the Booth's footer does the same).
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar, true, true);
@@ -74,8 +92,11 @@ export function SelectionBar({
       {output}
       {/* The selection's summary never makes the bar taller by itself where it sits beside the transport (from 60 rem): the words and the badge are one line and the range, with its length, a smaller one under them (a position is 12 characters, two of them 25 with their length), both inside the bar's own height. Below 60 rem the summary takes a row of its own under the transport, so the actions stay on the transport row at the right instead of
           dropping under the transport buttons like a second toolbar (alignment audit R3ED-9, XED-26). */}
+      <span data-bar-said aria-live="polite" aria-atomic="true" className="sr-only">
+        {said}
+      </span>
       <div
-        aria-live={toastUp ? 'off' : 'polite'}
+        ref={summaryBox}
         data-bar-summary
         className="flex min-w-0 flex-[1_1_200px] flex-wrap items-center gap-x-2.5 gap-y-0.5 @max-[60rem]/bar:order-last @max-[60rem]/bar:basis-full @min-[60rem]/bar:gap-y-0 @min-[60rem]/bar:leading-[1.375rem]"
       >

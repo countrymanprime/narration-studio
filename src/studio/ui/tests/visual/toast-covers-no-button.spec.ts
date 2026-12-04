@@ -14,17 +14,21 @@ const SIZES: ReadonlyArray<{ width: number; height: number; pages?: readonly str
   { width: 1100, height: 800 },
   { width: 960, height: 700 },
   { width: 768, height: 1024 },
-  { width: 960, height: 600, pages: ['Booth', 'Editing', 'Editing chapter'] },
+  // Proof, Story Bible and Master & QC: their tables' rows are pressed to open or select (designer review of ebc0c6ecb on #4253).
+  { width: 960, height: 600, pages: ['Booth', 'Editing', 'Editing chapter', 'Proof', 'Story Bible', 'Master & QC'] },
   // Every page at 960x400, the smallest supported window (#4227): at or above 960 wide a toast with no clear spot waits rather than cover (#4246 designer).
   { width: 960, height: 400 },
-  { width: 960, height: 520, pages: ['Settings (scrolled)'] },
+  // Proof at 960x520 drew nothing for an error (qa-breaker on ebc0c6ecb).
+  { width: 960, height: 520, pages: ['Settings (scrolled)', 'Proof'] },
   // #4246: Production's stat tiles are large buttons; at 960x400 and 360 wide no row was clear and the stack climbed off the window over the top bar. Below the 960 px
   // minimum (qa-breaker B4), checked so the fallback is seen to keep inside the page. Master & QC at 1100x700: a toast covered the clickable label of a checkbox.
   { width: 360, height: 640, pages: ['Production', 'Story Bible'] },
   // qa-breaker B10 on #4253: Story Bible's March Hare row under the toast at 360x500.
   { width: 360, height: 500, pages: ['Production', 'Story Bible'] },
   { width: 320, height: 300, pages: ['Production', 'Story Bible'] },
-  { width: 1100, height: 700, pages: ['Master & QC'] },
+  { width: 1100, height: 700, pages: ['Master & QC', 'Proof', 'Story Bible'] },
+  // Below the minimum, a tall phone-shaped window (designer advisory on ebc0c6ecb): Production's "No due date set".
+  { width: 360, height: 740, pages: ['Production'] },
 ];
 
 const LONG =
@@ -93,7 +97,7 @@ const TOAST_COVERS_DEBT: Array<{ page: string; widths: number[]; heights?: numbe
   { page: 'Story Bible', widths: [320], reason: 'at 320x300 the first rows leave no clear spot', issue: 4252 },
   // Below the top bar (#4246, the designer's ceiling): Production's tiles and its due-date button, and Story Bible's rows, leave no clear spot in these windows. The toast
   // stands where it covers the least, inside the page and under the bar, an owner question on #4252. Before, it stood clear only by standing over the top bar.
-  { page: 'Production', widths: [360], heights: [640, 500], reason: 'at 360 wide no spot under the top bar is clear', issue: 4252 },
+  { page: 'Production', widths: [360], heights: [640, 500, 740], reason: 'at 360 wide no spot under the top bar is clear', issue: 4252 },
   {
     page: 'Story Bible',
     widths: [360],
@@ -159,6 +163,12 @@ const VARIANTS: Array<{ name: string; texts: string[]; pages?: string[]; themes:
     themes: ['light'],
   },
 ];
+
+/**
+ * The windows where not even a compact toast has a clear spot, so the toast waits (read out and counted for a screen reader, drawn when F6 asks for it): an owner question
+ * on #4252. An entry fails once a toast shows there, so it is deleted then.
+ */
+const TOAST_WAITS: Array<{ page: string; width: number; height: number }> = [];
 
 /** The cells where no toast had a clear spot and every one waited: printed at the end for the owner (#4246). */
 const waitingEverywhere: string[] = [];
@@ -229,8 +239,11 @@ for (const variant of VARIANTS) {
               return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
             };
             const covered: string[] = [];
-            // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row.
-            for (const b of document.querySelectorAll('button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"]')) {
+            // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row; so is a table row a narrator presses (`Table`'s
+            // `data-row`, a selectable row: designer review of ebc0c6ecb on #4253).
+            for (const b of document.querySelectorAll(
+              'button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"], tr[data-row], tr[aria-selected], [role="row"][aria-selected]',
+            )) {
               if (b.closest('[data-toast-region]') || b.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
               if (b instanceof HTMLLabelElement && !b.control) continue;
               const v = visible(b);
@@ -271,15 +284,17 @@ for (const variant of VARIANTS) {
           });
           // Up to three show (fewer where no spot holds the whole stack clear of the page's controls), the rest wait with a count; no toast moves the page.
           expect(result.count, 'the stack is capped').toBeLessThanOrEqual(Math.min(variant.texts.length, 3));
-          if (result.count === 0) {
-            // None drawn: only where a toast may not cover (960 wide and up), and every one is read out and counted for a screen reader while it waits.
-            expect(size.width, 'below 960 wide one toast always shows').toBeGreaterThanOrEqual(960);
+          // A toast shows, at every size (TypeScript review and small-window walkthrough of ebc0c6ecb on #4253: at 960x400 on Proof none ever did): full where a spot is
+          // clear, else compact, one line, in a gap. A cell where even that has no gap is listed in TOAST_WAITS (the toast waits, read out, and F6 draws it).
+          const waits = TOAST_WAITS.some((w) => w.page === c.name && w.width === size.width && w.height === size.height);
+          if (waits) {
+            expect(result.count, `${c.name} is listed as waiting; delete the entry once a toast shows there`).toBe(0);
             expect(result.announced, 'every waiting toast is read out').toBe(variant.texts.length);
-            expect(result.waitingLine, 'the count is read in the polite region').toBe(
-              `${variant.texts.length} more ${variant.texts.length === 1 ? 'message' : 'messages'} waiting`,
-            );
             waitingEverywhere.push(`${c.name} ${theme} ${size.width}x${size.height} (${variant.name})`);
-          } else expect(result.more, 'the rest are counted').toBe(variant.texts.length - result.count);
+          } else {
+            expect(result.count, 'a toast shows').toBeGreaterThanOrEqual(1);
+            expect(result.more, 'the rest are counted').toBe(variant.texts.length - result.count);
+          }
           if (size.pages && variant.name === 'a Retry toast')
             await page.screenshot({ path: `screenshots/toast-floats/${theme}/${c.name.replace(/\W+/g, '-')}-${size.width}x${size.height}.png` });
           expect(placesAfter, 'showing toasts moves no button').toEqual(placesBefore);

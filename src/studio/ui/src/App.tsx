@@ -41,7 +41,8 @@ import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import { focusToasts, leaveToasts, type ToastTone } from './components/primitives/Toast';
+import { focusToasts, leaveToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
+import { gestureKeys } from './input/hints';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -362,6 +363,9 @@ function AppRoutes() {
   const theme = useTheme();
   const toggleTheme = () => theme.setPreference(theme.resolved === 'dark' ? 'light' : 'dark');
   const keymap = useUserKeymap();
+  // The top toast shows the key that reaches the toasts, the narrator's own (keyboard walkthrough of #4253).
+  const toastsGesture = keymap['toasts.focus']?.find((gesture) => gesture.source === 'keyboard');
+  useEffect(() => setToastFocusKeys(toastsGesture ? gestureKeys(toastsGesture) : []), [toastsGesture]);
   const journalRows = useJournalEntries(journal);
   useUndoToastLifetime(journal, overlay, location.pathname);
   // The latest guarded back/forward, read by the one document-level listener below (mounted once) instead
@@ -969,8 +973,8 @@ function AppRoutes() {
     const [newest] = await journal.entries();
     const result = await journal.undoLast();
     // Said, as every undo is (`sayUndone`, #4246: one wording for the toast's Undo, the keys and History); a refusal says why in a toast.
-    if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change');
-    else overlay.toast(result.refusal.reason);
+    if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change', newest?.id);
+    else overlay.sayUndoRefused(result.refusal.reason);
   };
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});

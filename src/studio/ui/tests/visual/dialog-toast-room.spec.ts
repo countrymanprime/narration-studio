@@ -282,8 +282,9 @@ test('one toast shows over a dialog at any size, and the stack comes back when i
   expect(await shown(page).first().innerText(), 'the same toast again').toBe(first);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // Under 500 px of window height one toast shows with no dialog too (#4246); in a taller window nothing waits once the stack can hold every toast left (the first may have
-  // run out its time by now).
+  // Under 500 px of window height one toast shows with no dialog too (#4246), the rest counted; in a taller window nothing waits once the stack can hold every toast left
+  // (the first may have run out its time by now).
+  await expect.poll(() => shown(page).count()).toBe(1);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('[data-toast-region] [data-toast-more]')).toHaveCount(0);
   await expect.poll(() => shown(page).count()).toBeGreaterThanOrEqual(1);

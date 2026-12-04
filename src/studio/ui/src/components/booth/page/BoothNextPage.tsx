@@ -12,6 +12,7 @@ import { readAddress } from '../../../navigation/address';
 import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
+import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -403,7 +404,10 @@ function BoothSession({
   }>({});
   // Set below, once the listening microphone is known (it is built after the page): why Record cannot begin on a microphone, or null.
   const micProblem = useRef<string | null>(null);
+  const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
   const page = useBoothPage({
+    undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
+    undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,
     micProblem: () => micProblem.current,
     projectFolder,
     recordId,

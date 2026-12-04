@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToastRegion, type ToastMessage } from './Toast';
+import { focusToasts, leaveToasts, ToastRegion, type ToastMessage } from './Toast';
 import { chooseToastSpot, fitToastStack, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
 
 // #4227: the toasts float over the page and take no room from it; a toast covers no control because of where it stands, not because space is kept for it.
@@ -204,7 +204,7 @@ describe('fitToastStack', () => {
   const base: Omit<ToastRoom, 'stackHeight'> = room();
 
   it('shows the whole stack where a spot holds it', () => {
-    expect(fitToastStack(base, height, 3)).toEqual({ spot: { x: 330, lift: 16 }, fit: 3, width: 300 });
+    expect(fitToastStack(base, height, 3)).toEqual({ spot: { x: 330, lift: 16 }, fit: 3, width: 300, compact: false, stackHeight: 184 });
   });
 
   it('shows fewer, and lets the rest wait, where no spot holds the whole stack clear of the controls', () => {
@@ -232,6 +232,24 @@ describe('fitToastStack', () => {
     ];
     const placed = fitToastStack({ ...base, controls: sides }, height, 1, undefined, { widths: [448, 384, 320], strict: true });
     expect(placed).toMatchObject({ fit: 1, width: 320 });
+  });
+
+  // Small-window walkthrough of #4253 (M1): on Proof at 960x400 no message was ever seen. Before a toast waits, one line, 16 then 14rem wide, is tried in any clear gap.
+  it('compact: one toast on one line in a gap no full toast fits, and none only where even that has no gap', () => {
+    // A 44 px gap at the bottom between a wall of controls above and the bottom edge, 280 px wide: a 56 px toast does not fit it, a 44 px one does.
+    const walls: Box[] = [
+      { left: 0, right: 960, top: 0, bottom: 540 },
+      { left: 0, right: 340, top: 0, bottom: 600 },
+      { left: 620, right: 960, top: 0, bottom: 600 },
+    ];
+    const compact = { height: 44, widths: [256, 224] };
+    expect(fitToastStack({ ...base, controls: walls }, height, 2, undefined, { widths: [448, 384, 320], strict: true, compact })).toMatchObject({
+      fit: 1,
+      width: 256,
+      compact: true,
+    });
+    const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
+    expect(fitToastStack({ ...base, controls: [wall] }, height, 2, undefined, { widths: [448], strict: true, compact }).fit).toBe(0);
   });
 
   it('steps down one at a time: two fit where three do not', () => {
@@ -403,6 +421,177 @@ describe('useToastPlacement in the region', () => {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     });
     expect(region.style.transform).toBe(aside);
+    vi.unstubAllGlobals();
+  });
+
+  // Designer review of ebc0c6ecb: Proof's notes rows, Story Bible's entries and Master & QC's files were covered. A row a narrator presses (`Table`'s `data-row`, a
+  // selectable row) is a control, whatever it holds.
+  it('keeps off a table row a narrator presses, as it keeps off a button', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const table = document.createElement('table');
+    const body = document.createElement('tbody');
+    const row = document.createElement('tr');
+    row.setAttribute('data-row', '');
+    row.innerHTML = '<td>Chapter 9</td><td><button>Play</button></td>';
+    body.append(row);
+    table.append(body);
+    add({ left: 200, right: 760, top: 530, bottom: 580, width: 560, height: 50 }, row);
+    document.body.append(table);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const [x, lift] = document.querySelector<HTMLElement>('[data-toast-region]')!.style.transform.match(/-?\d+/g)!.map(Number);
+    const box = { left: x!, right: x! + 448, bottom: 600 + lift!, top: 600 + lift! - 56 };
+    expect(covers(box, { left: 200, right: 760, top: 530, bottom: 580 }), JSON.stringify(box)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  // Small-window walkthrough of #4253 (N3): the stack jumped four times in one scroll, through spots that covered the stage buttons. While the page scrolls, nothing places
+  // it (the controls the scroll moves change the layout); it is placed once the page is still.
+  it('holds its spot while the page scrolls, and is placed again only once it is still', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    await act(async () => {
+      window.dispatchEvent(new Event('scroll'));
+      // Mid-scroll a control passes under the stack, and the page's tree changes.
+      add({ left: 200, right: 760, top: 530, bottom: 580, width: 560, height: 50 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).toBe(before);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).not.toBe(before);
+    vi.unstubAllGlobals();
+  });
+
+  // Small-window walkthrough of #4253 (M1): F6 could not reach a message that waited for a clear spot. F6 draws the top one, compact, where it covers the least, and gives
+  // it focus; once focus leaves it, it waits again.
+  it('F6 draws a waiting toast and gives it focus; it waits again once focus leaves', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    // A page of buttons from edge to edge: no spot is clear, not even for a compact toast.
+    for (let top = 0; top < 600; top += 60)
+      for (let left = 0; left < 960; left += 120) add({ left, right: left + 120, top, bottom: top + 60, width: 120, height: 60 });
+    const origin = document.body.querySelector('button')!;
+    render(<ToastRegion messages={[{ ...info(1), action: { label: 'Undo', onAction: vi.fn() } }]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    origin.focus();
+    await act(async () => {
+      expect(focusToasts()).toBe(true);
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(true);
+    expect(document.activeElement?.textContent).toBe('Undo');
+    await act(async () => {
+      expect(leaveToasts()).toBe(true);
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(document.activeElement).toBe(origin);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  /** A page of buttons from edge to edge, below a 52 px band: no spot is clear for any toast, compact or not. */
+  const tiled = (add: (rect: Partial<DOMRect>, el?: Element) => void, w: number, h: number) => {
+    for (let top = 0; top < h; top += 40)
+      for (let left = 0; left < w; left += 120) add({ left, right: left + 120, top, bottom: top + 40, width: 120, height: 40 });
+  };
+
+  // TypeScript review of ebc0c6ecb (H1): the strict path at the hook. From 960 wide a toast with no clear spot waits; below it one stands where it covers the least.
+  it('waits from 960 px wide with no clear spot, and stands covering the least below it', async () => {
+    tiled(
+      page([], () => 448, { w: 960, h: 600 }),
+      960,
+      600,
+    );
+    const { unmount } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    unmount();
+    cleanup();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+    tiled(
+      page([], () => 448, { w: 959, h: 600 }),
+      959,
+      600,
+    );
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B20 on #4253: below 960 wide a toast stood over an open popover. An open menu or popover is never covered at any width: the toast waits.
+  it('below 960 px a toast waits rather than stand over an open popover', async () => {
+    const add = page([], () => 448, { w: 720, h: 500 });
+    tiled(add, 720, 500);
+    const popover = document.createElement('div');
+    popover.setAttribute('data-popover-popup', '');
+    popover.getClientRects = () => [new DOMRect(100, 16, 336, 280)] as unknown as DOMRectList;
+    add({ left: 100, right: 436, top: 16, bottom: 296, width: 336, height: 280 }, popover);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B18 on #4253: a stack held through a page change stood over its controls after the pointer left. It is placed again when the hold ends.
+  it('placement runs again when the hold ends', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    fireEvent.pointerMove(region);
+    add({ left: 200, right: 760, top: 500, bottom: 600, width: 560, height: 100 });
+    await nextFrame();
+    expect(region.style.transform).toBe(before);
+    // Nothing else happens: no resize, no scroll, no change to the page. The hold ending alone places it again.
+    await act(async () => {
+      fireEvent.pointerLeave(region);
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(region.style.transform).not.toBe(before);
+    vi.unstubAllGlobals();
+  });
+
+  // Designer review of #4253: a narrower stack fits a gap the widest does not; the hook tries 28, 24 and 20 rem.
+  it('draws the stack narrower to fit a gap the widest does not', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    // Controls either side of a 400 px gap along the whole height: 448 does not fit it, 384 does.
+    for (let top = 0; top < 600; top += 100) {
+      add({ left: 0, right: 280, top, bottom: top + 100, width: 280, height: 100 });
+      add({ left: 680, right: 960, top, bottom: top + 100, width: 280, height: 100 });
+    }
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector<HTMLElement>('[data-toast-region]')!.style.maxWidth).toBe('384px');
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B19 on #4253: a popover opened by keyboard under a held stack was drawn under the toasts. The hold gives way to it.
+  it('a popover opened under a held stack moves the stack off it', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    fireEvent.pointerMove(region);
+    const popover = document.createElement('div');
+    popover.setAttribute('data-popover-popup', '');
+    popover.getClientRects = () => [new DOMRect(200, 400, 560, 190)] as unknown as DOMRectList;
+    add({ left: 200, right: 760, top: 400, bottom: 590, width: 560, height: 190 }, popover);
+    await nextFrame();
+    expect(region.style.transform).not.toBe(before);
     vi.unstubAllGlobals();
   });
 

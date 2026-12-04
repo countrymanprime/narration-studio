@@ -31,8 +31,8 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
 
   const undo = async (row: JournalRow) => {
     const result = await journal.undo(row.id);
-    if (result.ok) overlay.sayUndone(row.label);
-    else overlay.toast(result.refusal.reason);
+    if (result.ok) overlay.sayUndone(row.label, row.id);
+    else overlay.sayUndoRefused(result.refusal.reason);
   };
 
   return (

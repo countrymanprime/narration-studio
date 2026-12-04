@@ -668,11 +668,16 @@ describe('a popup that owns the keyboard keeps the page behind it from acting', 
         </CommandScope>
       </CommandRouter>,
     );
+    // Under the dialog scope with no popup: the other global row stays shut off, the one that reaches past every layer runs.
+    act(() => source.emit({ gesture: gesture('keyboard', 'F7'), target: document.body }));
+    act(() => source.emit({ gesture: gesture('keyboard', 'F8'), target: document.body }));
+    expect(onToasts).toHaveBeenCalledTimes(1);
+    expect(onOther).not.toHaveBeenCalled();
     const host = mountLayer(LAYERS[0][1]);
     act(() => source.emit({ gesture: gesture('keyboard', 'F7'), target: document.body }));
     act(() => source.emit({ gesture: gesture('keyboard', 'F8'), target: document.body }));
     host.remove();
-    expect(onToasts).toHaveBeenCalledTimes(1);
+    expect(onToasts).toHaveBeenCalledTimes(2);
     expect(onOther).not.toHaveBeenCalled();
   });
 
@@ -690,10 +695,15 @@ describe('a popup that owns the keyboard keeps the page behind it from acting', 
     const menu = document.createElement('div');
     menu.setAttribute('role', 'menu');
     const field = document.createElement('input');
-    host.append(menu, field);
+    // A text box that is not an <input> (a combobox's own box, an editable grid cell's role) keeps the key too.
+    const box = document.createElement('div');
+    box.setAttribute('role', 'textbox');
+    box.tabIndex = 0;
+    host.append(menu, field, box);
     act(() => source.emit({ gesture: gesture('keyboard', 'F6'), target: menu }));
     expect(onToasts).toHaveBeenCalledTimes(1);
     act(() => source.emit({ gesture: gesture('keyboard', 'F6'), target: field }));
+    act(() => source.emit({ gesture: gesture('keyboard', 'F6'), target: box }));
     host.remove();
     expect(onToasts).toHaveBeenCalledTimes(1);
   });

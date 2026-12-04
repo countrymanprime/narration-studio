@@ -82,6 +82,9 @@ const MENU_GRACE_MS = 1000;
 type Punch = { paragraph: number; seconds: number };
 
 export type BoothPageOptions = {
+  /** The narrator's Undo key, shown on "Take saved"'s Undo as Editing's delete shows it (`ToastAction.keys`, `shortcut`): screen-reader walkthrough of #4253. */
+  undoKeys?: readonly string[];
+  undoShortcut?: string;
   /** The open project's folder; another project puts the main button back on Record. */
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
@@ -147,6 +150,9 @@ const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
  */
 export function useBoothPage(options: BoothPageOptions) {
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
+  // Read when a take is saved, from the render that saved it.
+  const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
+  undoHint.current = { ...(options.undoKeys ? { keys: options.undoKeys } : {}), ...(options.undoShortcut ? { shortcut: options.undoShortcut } : {}) };
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
     menuItems: options.menuItems,
@@ -1059,7 +1065,13 @@ export function useBoothPage(options: BoothPageOptions) {
       }
       // Undoing the take takes its check offer away too: there is no recording left to check (#4246).
       if (take.undoTake && take.entry !== undefined)
-        overlay.toastUndo(TAKE_SAVED, take.undoTake, { entry: take.entry, clears: [CHECK_OFFER_TOPIC], undone: TAKE_UNDONE });
+        overlay.toastUndo(TAKE_SAVED, take.undoTake, {
+          entry: take.entry,
+          clears: [CHECK_OFFER_TOPIC],
+          undone: TAKE_UNDONE,
+          showUndone: true,
+          ...undoHint.current,
+        });
       else if (said) notify(TAKE_SAVED);
       // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
       if (!latest.current.checkGate) {
@@ -1151,7 +1163,7 @@ export function useBoothPage(options: BoothPageOptions) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
           const { undoTake, entry } = take;
-          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1, undone: TAKE_UNDONE });
+          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true, ...undoHint.current });
           if (hold) hold(say);
           else say();
         }
