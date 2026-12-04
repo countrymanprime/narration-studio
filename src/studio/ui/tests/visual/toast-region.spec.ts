@@ -109,7 +109,8 @@ for (const theme of ['light', 'dark'] as const) {
         const toasts = regions(page).locator('[data-tone]:not([hidden])');
         const drawn = c.name === 'with-dialog' ? 1 : Math.min(c.toasts, 3);
         await expect.poll(() => toasts.count(), `${size.name}: the toasts in the region`).toBe(drawn);
-        if (c.toasts > drawn) await expect(regions(page).locator('[data-toast-more]'), `${size.name}: the rest are counted`).toHaveText(`+${c.toasts - drawn}`);
+        if (c.toasts > drawn)
+          await expect(regions(page).locator('[data-toast-more]'), `${size.name}: the rest are counted`).toHaveText(`${c.toasts - drawn} more`);
         for (let i = 0; i < (await toasts.count()); i += 1) {
           await expect(toasts.nth(i)).toBeVisible();
           expect(((await toasts.nth(i).textContent()) ?? '').trim().length, `${size.name}: toast ${i} has text`).toBeGreaterThan(0);
@@ -381,6 +382,22 @@ for (const where of [
     expect(spots[1], `light ${spots[0]}, dark ${spots[1]}`).toBe(spots[0]);
   });
 }
+
+// Screen-reader walkthrough of #4253: focus on one toast held only that toast, so "Take saved" and its Undo went after 5 s while focus was on the next one down.
+test('focus on one toast holds every toast in the stack', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Take saved.', 'Undo', 'info');
+  await raiseToast(page, 'Bookmark added.', null, 'info');
+  const toasts = page.locator('[data-toast-region] [data-tone]');
+  await expect(toasts).toHaveCount(2);
+  await toasts.filter({ hasText: 'Bookmark added.' }).getByRole('button', { name: 'Dismiss message' }).focus();
+  await page.waitForTimeout(6_500);
+  await expect(toasts.filter({ hasText: 'Take saved.' })).toHaveCount(1);
+  // F6 cycles: from the stack, past the last toast, focus goes back out; Shift+F6 leaves at once.
+  await page.keyboard.press('Shift+F6');
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(false);
+});
 
 // #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.
 test('Escape on a focused toast dismisses that toast and leaves the Booth where it is', async ({ page }) => {

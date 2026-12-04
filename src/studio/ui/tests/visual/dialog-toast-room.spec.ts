@@ -264,7 +264,8 @@ test('an Undo toast that waited its turn behind another one answers a late press
   await page.waitForTimeout(6_500);
   await expect(shown(page), 'the second Undo shows for its whole time').toHaveCount(1);
   await shown(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByText(/was already removed from recent projects/)).toBeVisible();
+  // The drawn toast (its text is also read out once from a screen-reader line while it waits, #4246).
+  await expect(page.locator('[data-toast-text]').filter({ hasText: /was already removed from recent projects/ })).toBeVisible();
 });
 
 // Over a dialog one toast shows at any size, and the second waits; with the dialog closed both show in the stack (#4227).
@@ -281,7 +282,9 @@ test('one toast shows over a dialog at any size, and the stack comes back when i
   expect(await shown(page).first().innerText(), 'the same toast again').toBe(first);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // Nothing waits once the stack can hold every toast left (the first may have run out its time by now).
+  // Under 500 px of window height one toast shows with no dialog too (#4246); in a taller window nothing waits once the stack can hold every toast left (the first may have
+  // run out its time by now).
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('[data-toast-region] [data-toast-more]')).toHaveCount(0);
   await expect.poll(() => shown(page).count()).toBeGreaterThanOrEqual(1);
 });

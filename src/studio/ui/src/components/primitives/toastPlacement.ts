@@ -23,6 +23,8 @@ export type ToastRoom = {
   bars: number;
   /** The highest the stack's top may stand, from the window's top: the top of the page's <main>, below the top bar (#4246). The gutter when absent. */
   ceiling?: number;
+  /** Where the page's own content begins from the window's left (right of the navigation rail); the window's edge when absent. The stack stands right of it, centred on the content. */
+  start?: number;
   /** The controls the stack must not cover. */
   controls: readonly Box[];
 };
@@ -86,9 +88,11 @@ function columns(centre: number, left: number, right: number): number[] {
 export function chooseToastSpot(room: ToastRoom, previous?: ToastSpot): ToastSpot {
   const { width, stackWidth, gutter } = room;
   const { base, highest } = liftRange(room);
-  const left = gutter;
+  const start = Math.max(0, room.start ?? 0);
   const right = Math.max(gutter, width - gutter - stackWidth);
-  const centre = clamp(Math.round((width - stackWidth) / 2), left, right);
+  // Right of the rail where the window has room for it, else as far left as the stack can stand.
+  const left = clamp(start + gutter, gutter, right);
+  const centre = clamp(Math.round((start + width - stackWidth) / 2), left, right);
   if (previous && previous.lift >= base && previous.lift <= highest && previous.x >= left && previous.x <= right && coveredAt(room, previous) === 0)
     return previous;
   const xs = columns(centre, left, right);
@@ -111,24 +115,21 @@ export function chooseToastSpot(room: ToastRoom, previous?: ToastSpot): ToastSpo
 }
 
 /**
- * How many toasts of a stack of `wanted` show, and where: the most that have a spot covering no control (`chooseToastSpot`), down to `least` (one, or the toasts already
- * showing, which are never taken away by placement: #4246); the rest wait their turn, counted in the top toast. A stack of `least` that cannot cover none stands where it
- * covers the least. `stackHeight(n)` is the height of a stack of `n`.
+ * How many toasts of a stack of `wanted` show, and where: the most that have a spot covering no control (`chooseToastSpot`), down to one; the rest wait their turn,
+ * counted in the top toast. A single toast that cannot cover none stands where it covers the least. `stackHeight(n)` is the height of a stack of `n`.
  */
 export function fitToastStack(
   room: Omit<ToastRoom, 'stackHeight'>,
   stackHeight: (count: number) => number,
   wanted: number,
   previous?: ToastSpot,
-  least = 1,
 ): { spot: ToastSpot; fit: number } {
-  const floor = clamp(least, 1, Math.max(1, wanted));
-  for (let fit = Math.max(1, wanted); fit > floor; fit -= 1) {
+  for (let fit = Math.max(1, wanted); fit > 1; fit -= 1) {
     const sized = { ...room, stackHeight: stackHeight(fit) };
     const spot = chooseToastSpot(sized, previous);
     if (coveredAt(sized, spot) === 0) return { spot, fit };
   }
-  return { spot: chooseToastSpot({ ...room, stackHeight: stackHeight(floor) }, previous), fit: floor };
+  return { spot: chooseToastSpot({ ...room, stackHeight: stackHeight(1) }, previous), fit: 1 };
 }
 
 /** What a narrator presses or types in: the controls a toast must not cover. */
@@ -176,6 +177,9 @@ function visibleBox(el: Element, clips: ClipCache): Box | null {
   return right > left && bottom > top ? { left, top, right, bottom } : null;
 }
 
+/** An open menu, popover or listbox, and the navigation drawer: the toasts keep off the whole of it, not only its controls (#4246: a toast over the Booth's chapter menu took the click meant for it). */
+const OPEN_LAYERS = '[role="menu"], [role="listbox"], [data-popover-popup], [data-nav-drawer-backdrop] > *';
+
 /**
  * The controls the toasts must keep off right now: those of the open dialog while one is open (the page behind its scrim is out of reach), and its title, else the page's;
  * and the focused element either way. A focusable area that holds controls of its own (Editing's script, a list with `tabindex`) is not one: its controls are, and the
@@ -195,6 +199,11 @@ function controlBoxes(region: HTMLElement): Box[] {
     const box = visibleBox(el, clips);
     if (box && (box.right - box.left) * (box.bottom - box.top) <= area * AREA_MAX_SHARE) boxes.push(box);
   }
+  for (const layer of document.querySelectorAll(OPEN_LAYERS)) {
+    if (region.contains(layer) || layer.closest('[hidden], [inert], [aria-hidden="true"], [data-ending-style], [data-closed]')) continue;
+    const box = visibleBox(layer, clips);
+    if (box) boxes.push(box);
+  }
   return boxes;
 }
 
@@ -202,20 +211,38 @@ function controlBoxes(region: HTMLElement): Box[] {
 export const TOAST_HEIGHT_REM = 3.5;
 export const TOAST_GAP_REM = 0.5;
 
+/**
+ * Where the page's own content begins, from the window's top: the bottom of the shell's top bar (`<header>` inside `<main id="main-content">`, AppShell.tsx), else the top
+ * of `<main>`, else the window's top. A toast never stands above it (#4246): `<main>` holds the top bar, so its own top is the window's.
+ */
+export function toastCeiling(): number {
+  const main = document.getElementById('main-content');
+  const bar = main?.querySelector(':scope > header')?.getBoundingClientRect();
+  if (bar && bar.height > 0) return Math.round(bar.bottom);
+  const box = main?.getBoundingClientRect();
+  return box && box.height > 0 ? Math.round(Math.max(0, box.top)) : 0;
+}
+
+/** Where the page's own content begins from the window's left: the left of `<main>` (right of the navigation rail; 0 when the rail is a drawer). */
+export function toastStart(): number {
+  const box = document.getElementById('main-content')?.getBoundingClientRect();
+  return box && box.width > 0 ? Math.round(Math.max(0, box.left)) : 0;
+}
+
 /** What the last placement saw: the layout (everything but the stack's own width), how many toasts were wanted and fitted, and where the stack stood. */
 type LastPlacement = { layout: string; wanted: number; fit: number; spot: ToastSpot };
 
 /**
  * Stands the toast region where it covers no control (`fitToastStack`), as a transform on a region fixed to the window's bottom-left corner, so the page keeps its whole
- * height and no space is reserved for a toast. Returns how many of the `wanted` toasts fit there (one at least, and never fewer than the `showing` ones, which placement
- * does not take away); the region shows that many and the rest wait. Looks again when the stack or the window changes size, when anything scrolls, when the page's content
+ * height and no space is reserved for a toast. Returns how many of the `wanted` toasts fit there (one at least); the region shows that many and the rest wait, a toast
+ * that was showing included: a toast is never kept in a spot where it covers a control (#4246). Looks again when the stack or the window changes size, when anything scrolls, when the page's content
  * changes, and when a dialog opens or closes. Over an open dialog the bars of the page behind it do not lift the stack.
  *
- * Stable (#4246): while the layout is the same, the stack keeps its spot as long as that covers nothing (a toast leaving does not move the rest), and the count only goes
- * down: the stack's width depends on which toasts show, so a count raised from a width measured on a smaller stack could drop the widest toast, narrow the stack and bring
- * it back every frame. It rises again when the toasts wanted or the layout change.
+ * Stable (#4246): the stack is placed as wide as it can be drawn and centred in that box, so its spot and count do not depend on which toasts show; while the layout is
+ * the same, the stack keeps its spot as long as that covers nothing (a toast leaving moves neither the rest nor their centre), and the count only goes down until the
+ * toasts wanted or the layout change.
  */
-export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted: number, showing = 0): { fit: number; settled: boolean } {
+export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted: number): { fit: number; settled: boolean } {
   // One toast until the first placement: mounting every toast for one commit and then trimming them would start (and restart) their timers and announcements. `for` is the
   // count wanted when it was placed: until a placement has seen the current count, which toasts wait is not known yet (`settled`).
   const [placed, setPlaced] = useState({ fit: Math.min(1, wanted), for: -1 });
@@ -229,15 +256,15 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
       frame = 0;
       const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
       const modal = root.hasAttribute('data-modal-open');
-      const main = document.getElementById('main-content')?.getBoundingClientRect();
       const room = {
         width: window.innerWidth,
         height: window.innerHeight,
         // The page gutter is 1rem (`--page-gutter`, styles.css).
         gutter: rem,
         bars: modal ? 0 : Number.parseFloat(root.style.getPropertyValue(TOAST_CLEAR_VAR)) || 0,
-        // Never over the top bar: the stack's top stays inside the page's <main>.
-        ceiling: main && main.height > 0 ? Math.round(main.top) : rem,
+        // Never over the top bar: the stack's top stays a gutter below it; nor over the navigation rail.
+        ceiling: toastCeiling() + rem,
+        start: toastStart(),
         controls: controlBoxes(box),
       };
       const layout = JSON.stringify([
@@ -246,20 +273,24 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
         room.gutter,
         room.bars,
         room.ceiling,
+        room.start,
         room.controls.map((c) => [c.left, c.top, c.right, c.bottom].map(Math.round)),
       ]);
       const same = last.current?.layout === layout ? last.current : null;
-      const most = same && same.wanted === wanted ? Math.max(same.fit, showing) : wanted;
+      const most = same && same.wanted === wanted ? same.fit : wanted;
+      // Placed as the widest the stack can be (the region's `max-w`: 28rem, less the gutters), not as wide as it is drawn: the drawn width depends on which toasts show,
+      // and a count chosen from one width could be wrong at the other (TypeScript review of #4253). The drawn stack is centred in that box, so it covers no more than it.
+      const widest = Math.min(28 * rem, room.width - room.start - 2 * room.gutter);
       const placed = fitToastStack(
-        { ...room, stackWidth: box.getBoundingClientRect().width },
+        { ...room, stackWidth: widest },
         (count) => Math.ceil((count * TOAST_HEIGHT_REM + (count - 1) * TOAST_GAP_REM) * rem),
         Math.min(most, wanted),
         same?.spot,
-        showing,
       );
       last.current = { layout, wanted, fit: placed.fit, spot: placed.spot };
       setPlaced((was) => (was.fit === placed.fit && was.for === wanted ? was : { fit: placed.fit, for: wanted }));
-      const transform = `translate(${placed.spot.x}px, ${-placed.spot.lift}px)`;
+      const drawn = box.getBoundingClientRect().width;
+      const transform = `translate(${Math.round(placed.spot.x + Math.max(0, widest - drawn) / 2)}px, ${-placed.spot.lift}px)`;
       if (box.style.transform !== transform) box.style.transform = transform;
     };
     const later = () => {
@@ -283,6 +314,6 @@ export function useToastPlacement(region: RefObject<HTMLElement | null>, wanted:
       window.cancelAnimationFrame(frame);
       box.style.removeProperty('transform');
     };
-  }, [region, wanted, showing]);
+  }, [region, wanted]);
   return { fit: clamp(placed.fit, Math.min(1, wanted), wanted), settled: placed.for === wanted };
 }

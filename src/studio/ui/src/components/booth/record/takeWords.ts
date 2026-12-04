@@ -3,6 +3,8 @@
 
 /** What the app says of a take it stopped (and saved). */
 export const TAKE_SAVED = 'Take saved';
+/** What is announced once a take's Undo has taken it back: "Undid: Take saved" read as if the take were saved (#4246). */
+export const TAKE_UNDONE = 'Removed the take.';
 /** What it says of a take it only saw end (one the DAW started). */
 const TAKE_ENDED = 'The take ended';
 /** What a toast that says what a take left behind opens with. */

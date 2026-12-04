@@ -165,6 +165,16 @@ for (const { width, height } of SIZES.filter((size) => size.width >= 360)) {
 
 // The most toasts the app keeps at once (an error with an action and three notes, two with actions) stay inside a small window with every button reachable, and the
 // bars they rise above give way to them (#3322): a take, its stop (Take saved with Undo, the check offer), a refused start, a bookmark.
+/**
+ * The stack each window shows of the four (Take saved with Undo, the check offer, the refused start, Bookmark added with Undo), top first. Under 500 px tall one shows,
+ * and Take saved keeps the place it took first (an error takes only a plain notice's place).
+ */
+const EXPECTED_STACK: Record<string, { tones: string[]; waiting: number }> = {
+  '320x300': { tones: ['info'], waiting: 3 },
+  // 500 px tall takes three, but the Booth's bars and controls leave room for one clear of them.
+  '360x500': { tones: ['info'], waiting: 3 },
+};
+
 for (const { width, height } of [
   { width: 320, height: 300 },
   { width: 360, height: 500 },
@@ -201,16 +211,14 @@ for (const { width, height } of [
     const more = page.locator('[data-toast-region] [data-toast-more]');
     await expect(more).toBeVisible();
     await page.waitForTimeout(400);
-    const shown = await page.locator('[data-toast-region] [data-tone]:not([hidden])').count();
-    expect(shown).toBeGreaterThanOrEqual(1);
-    expect(shown).toBeLessThanOrEqual(3);
-    expect(shown + Number((await more.textContent())?.replace('+', ''))).toBe(4);
-    // Errors stand above information: where the refusal shows, it is the top toast (where only one fits, Take saved with its Undo keeps the place it had, #4246).
+    // What shows, top first, by tone, and how many wait: fixed for each window (#4246). All four are there, shown or counted.
     const tones = await page.locator('[data-toast-region] [data-tone]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tone')));
-    if (tones.includes('error')) expect(tones[0]).toBe('error');
+    const waiting = Number((await more.textContent())?.replace(' more', ''));
+    expect({ tones, waiting }).toEqual(EXPECTED_STACK[`${width}x${height}`]);
     // Inside the window and below the top bar.
     const outside = await page.evaluate(() => {
-      const top = document.getElementById('main-content')!.getBoundingClientRect().top;
+      const bar = document.querySelector('#main-content > header');
+      const top = bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
       return [...document.querySelectorAll('[data-toast-region] [data-tone]')]
         .map((t) => t.getBoundingClientRect())
         .filter((r) => r.top < top - 0.5 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth).length;

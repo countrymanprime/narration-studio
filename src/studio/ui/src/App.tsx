@@ -41,7 +41,7 @@ import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import { focusToasts, type ToastTone } from './components/primitives/Toast';
+import { focusToasts, leaveToasts, type ToastTone } from './components/primitives/Toast';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -705,7 +705,7 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeUpdate((status) => {
-      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, About & updates.`);
+      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, App & updates.`);
     });
   }, [api, hasBootstrap, setNotice]);
 
@@ -1019,6 +1019,9 @@ function AppRoutes() {
   });
   // F6: to the newest toast's first button, over a dialog too (Tab already routes between a dialog and the toasts).
   useCommand('toasts.focus', () => void focusToasts());
+  useCommand('toasts.leave', () => void leaveToasts());
+  useCommand('toasts.focus.overDialog', () => void focusToasts());
+  useCommand('toasts.leave.overDialog', () => void leaveToasts());
   useCommand('companion.open', () => {
     if (!isModalOpen()) guardedNavigateRef.current('/companion');
   });

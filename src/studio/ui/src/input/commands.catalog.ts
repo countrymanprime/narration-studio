@@ -583,11 +583,39 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   },
   // F6 moves focus to the newest message (#4246): a toast's Undo or Retry was 16 to 26 Tab presses away and gone before a keyboard got there. F6 is the platform's key
   // for the next pane; Ctrl+F6 does the same from a text field or over a dialog, where a plain key stays theirs. Not in `jumpMenu`: the menu would take focus back as it closes.
+  // Pressed again it goes to the next message down, and past the last back to where focus was; Shift+F6 goes back at once. Escape with focus in a message dismisses it (a key of
+  // the toast itself, not a row). Over a dialog only the Ctrl chord reaches it: a plain key there is the dialog's.
   {
     id: 'toasts.focus',
-    label: 'Go to the newest message',
+    label: 'Go to the messages: the top one, then the next (Esc dismisses one)',
     scope: 'global',
     defaults: [key('F6'), key('F6', ['Mod'])],
+    group: 'View',
+    surfaces: ['help', 'settings'],
+  },
+  // The same two keys while a layer that claims the `dialog` scope is open (the shortcuts sheet), which shuts every `global` row off (qa-breaker B8 on #4253). Listed in
+  // Settings only, where the key can be changed; on the sheet each key would show twice.
+  {
+    id: 'toasts.focus.overDialog',
+    label: 'Go to the messages over the shortcuts list',
+    scope: 'dialog',
+    defaults: [key('F6'), key('F6', ['Mod'])],
+    group: 'View',
+    surfaces: ['settings'],
+  },
+  {
+    id: 'toasts.leave.overDialog',
+    label: 'Leave the messages over the shortcuts list',
+    scope: 'dialog',
+    defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
+    group: 'View',
+    surfaces: ['settings'],
+  },
+  {
+    id: 'toasts.leave',
+    label: 'Leave the messages, back to where you were',
+    scope: 'global',
+    defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
     group: 'View',
     surfaces: ['help', 'settings'],
   },

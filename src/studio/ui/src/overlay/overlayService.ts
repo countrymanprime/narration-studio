@@ -78,6 +78,14 @@ type OverlaySnapshot = {
  * toast that is showing (the region says which, `markShown`), and never the newest.
  */
 const OVERLAY_TOAST_LIMIT = 24;
+/** The most toasts kept when the rest are errors: past `OVERLAY_TOAST_LIMIT` only errors are kept, up to this many, so a burst of errors loses none. */
+const OVERLAY_ERROR_LIMIT = 100;
+
+/** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
+export const UNDO_FAILED = 'The change could not be undone. It is still there.';
+
+/** How long an Undo's announcement stays in the announcer once said: long enough for a screen reader to read it out. */
+export const SAID_MS = 5_000;
 
 /**
  * What an Undo toast is tied to (audit cluster 21): the journal entry it undoes, so it goes when that entry is undone from the header,
@@ -90,8 +98,12 @@ type UndoToastOptions = {
   survivesMoves?: number;
   /** The topics of toasts about the change ("Check this recording…" after a take): they go when it is undone, from the toast or anywhere else. */
   clears?: readonly string[];
+  /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the take.". Else "Undid: <the toast's text>". */
+  undone?: string;
   /** The caps of the key that undoes it from anywhere (the narrator's Undo key), drawn beside the Undo (Editing's delete toast, #4246). */
   keys?: readonly string[];
+  /** The same key as an `aria-keyshortcuts` value (`gestureAriaShortcut`). */
+  shortcut?: string;
 };
 
 /** What counts as an open layer on screen: a dialog, a question or a slide-over, whoever holds it. */
@@ -160,8 +172,10 @@ export function createOverlayService(): OverlayService {
     return true;
   };
 
-  // The ids the toast region drew last: what is on screen is never taken away to make room.
+  // The ids the toast region drew last: what is on screen is never taken away to make room. A toast that took the place of one showing (the same sentence again) is that
+  // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
+  const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
   const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo']) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
@@ -191,14 +205,27 @@ export function createOverlayService(): OverlayService {
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? newest : old));
     if (place < 0) queue.push(newest);
     while (queue.length > OVERLAY_TOAST_LIMIT) {
-      // Never a toast that is showing and never the newest. The oldest waiting plain notice goes first; then information with a button that is not an Undo, then an Undo, and an error last.
+      // Never a toast that is showing and never the newest. The oldest waiting plain notice goes first; then information with a button that is not an Undo, then an Undo.
+      // An error goes only past `OVERLAY_ERROR_LIMIT`: a burst of errors is kept whole, each drawn or counted and read out (#4246 qa-breaker B11).
       const cost = (m: ToastMessage) => (m.tone === 'error' ? 3 : m.undo ? 2 : m.action ? 1 : 0);
-      const waiting = queue.filter((m) => m !== newest && !shown.has(m.id));
+      if (queue.length <= OVERLAY_ERROR_LIMIT && queue.every((m) => m === newest || m.tone === 'error' || onScreenNow(m))) break;
+      const waiting = queue.filter((m) => m !== newest && !onScreenNow(m));
       const older = waiting.length > 0 ? waiting : queue.filter((m) => m !== newest);
       const evict = older.reduce<ToastMessage | undefined>((best, m) => (!best || cost(m) < cost(best) ? m : best), undefined);
       queue.splice(queue.indexOf(evict ?? queue[0]!), 1);
     }
     update({ toasts: queue });
+  };
+  // An Undo's word (#4246): a fresh string each time, so the same sentence twice is read twice (a screen reader skips a live region whose text did not change; a trailing
+  // zero-width space toggles, as the router's "Not while recording." does), and gone after `SAID_MS`, so it does not stay at the end of the reading order.
+  let saidTimer: ReturnType<typeof setTimeout> | undefined;
+  const sayOnce = (text: string) => {
+    const said = snapshot.announcement.replace(/\u200B$/, '') === text && !snapshot.announcement.endsWith('\u200B') ? `${text}\u200B` : text;
+    update({ announcement: said });
+    clearTimeout(saidTimer);
+    saidTimer = setTimeout(() => {
+      if (snapshot.announcement === said) update({ announcement: '' });
+    }, SAID_MS);
   };
   const dismissTopics = (topics: readonly string[] | undefined) => {
     if (!topics?.length || !snapshot.toasts.some((m) => m.topic !== undefined && topics.includes(m.topic))) return;
@@ -226,15 +253,20 @@ export function createOverlayService(): OverlayService {
           action: {
             label: 'Undo',
             ...(options.keys ? { keys: options.keys } : {}),
+            ...(options.shortcut ? { shortcut: options.shortcut } : {}),
             onAction: () => {
               if (pressed) return;
               pressed = true;
               // The toast closes itself when Undo is pressed; a refusal says why in a toast of its own. Done, it is said (#4246), and the toasts about the change go with it.
-              void undo().then((result) => {
-                if (!result.ok) return toast(result.refusal.reason);
-                dismissTopics(options.clears);
-                update({ announcement: `Undone: ${text}` });
-              });
+              void undo().then(
+                (result) => {
+                  if (!result.ok) return toast(result.refusal.reason);
+                  dismissTopics(options.clears);
+                  sayOnce(withBalancedIsolates(options.undone ?? `Undid: ${text}`));
+                },
+                // An undo that threw is said as a refusal is: the change is still there.
+                () => toast(UNDO_FAILED),
+              );
             },
           },
         },

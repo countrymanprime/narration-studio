@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastRegion, type ToastMessage } from './Toast';
-import { chooseToastSpot, fitToastStack, type Box, type ToastRoom } from './toastPlacement';
+import { chooseToastSpot, fitToastStack, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
 
 // #4227: the toasts float over the page and take no room from it; a toast covers no control because of where it stands, not because space is kept for it.
 const room = (over: Partial<ToastRoom> = {}): ToastRoom => ({
@@ -23,6 +23,37 @@ const boxOf = (r: ToastRoom, spot: { x: number; lift: number }): Box => ({
   top: r.height - spot.lift - r.stackHeight,
 });
 const covers = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+/** The ceiling the app supplies under the shell: the 52 px top bar and the 16 px gutter. */
+const APP_CEILING = 52 + 16;
+
+describe('toastCeiling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  it('is the bottom of the top bar inside <main>, not the top of <main> (which holds the bar, so is the window top)', () => {
+    document.body.innerHTML = '<main id="main-content"><header>Project</header><div>Page</div></main>';
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'HEADER') return { top: 0, bottom: 52, left: 0, right: 960, width: 960, height: 52 } as DOMRect;
+      if (this.tagName === 'MAIN') return { top: 0, bottom: 600, left: 0, right: 960, width: 960, height: 600 } as DOMRect;
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
+    });
+    expect(toastCeiling()).toBe(52);
+  });
+  it('toastStart is the left of <main>, right of the navigation rail', () => {
+    document.body.innerHTML = '<nav>Rail</nav><main id="main-content"><header>Project</header></main>';
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'MAIN') return { top: 0, bottom: 600, left: 220, right: 960, width: 740, height: 600 } as DOMRect;
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
+    });
+    expect(toastStart()).toBe(220);
+  });
+
+  it('is the top of <main> where it has no top bar (the project picker), and the window top with no <main>', () => {
+    expect(toastCeiling()).toBe(0);
+  });
+});
 
 describe('chooseToastSpot', () => {
   it('stands bottom-centre at the gutter on a page with nothing under it', () => {
@@ -95,24 +126,25 @@ describe('chooseToastSpot', () => {
     expect(chooseToastSpot(room({ bars: 40, controls: [wall] }))).toEqual({ x: 330, lift: 56 });
   });
 
-  // #4246 item 2: on Production at 960x400 every stat tile is a large button; the fallback climbed to the window's top, over the top bar.
-  it('never rises above the top of <main> (under the top bar), however full of controls the page is', () => {
+  // #4246 item 2: on Production at 960x400 every stat tile is a large button; the fallback climbed to the window's top, over the top bar. The ceiling is the one the app
+  // supplies: the shell's 52 px top bar (`h-13`, AppShell.tsx) and the 16 px gutter under it (`toastCeiling() + rem` in `useToastPlacement`).
+  it('never rises over the top bar, however full of controls the page is', () => {
     const tiles: Box[] = [0, 1, 2, 3].flatMap((col) =>
       [0, 1].map((row) => ({ left: 16 + col * 236, right: 236 + col * 236, top: 60 + row * 170, bottom: 220 + row * 170 })),
     );
-    const r = room({ height: 400, ceiling: 48, controls: tiles });
+    const r = room({ height: 400, ceiling: APP_CEILING, controls: tiles });
     const spot = chooseToastSpot(r);
-    expect(boxOf(r, spot).top).toBeGreaterThanOrEqual(48);
+    expect(boxOf(r, spot).top).toBeGreaterThanOrEqual(APP_CEILING);
     expect(boxOf(r, spot).bottom).toBeLessThanOrEqual(400);
     // A clear row above the ceiling is not taken: the only clear rows are over the top bar.
-    const bar: Box[] = [{ left: 0, right: 960, top: 48, bottom: 600 }];
-    const under = room({ ceiling: 48, controls: bar });
-    expect(boxOf(under, chooseToastSpot(under)).top).toBeGreaterThanOrEqual(48);
+    const bar: Box[] = [{ left: 0, right: 960, top: 52, bottom: 600 }];
+    const under = room({ ceiling: APP_CEILING, controls: bar });
+    expect(boxOf(under, chooseToastSpot(under)).top).toBeGreaterThanOrEqual(APP_CEILING);
   });
 
   it('with no clear spot, stands bottom-centre over a page that is nothing but controls, and covers the least where there is less to cover', () => {
     const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
-    expect(chooseToastSpot(room({ ceiling: 48, controls: [wall] }))).toEqual({ x: 330, lift: 16 });
+    expect(chooseToastSpot(room({ ceiling: APP_CEILING, controls: [wall] }))).toEqual({ x: 330, lift: 16 });
     // A small gap between two tiles: the stack stands over the gap, covering less than anywhere else.
     const tiles: Box[] = [
       { left: 0, right: 470, top: 0, bottom: 600 },
@@ -120,6 +152,21 @@ describe('chooseToastSpot', () => {
     ];
     const r = room({ stackWidth: 300, controls: tiles });
     expect(chooseToastSpot(r).lift).toBe(16);
+  });
+
+  // The fallback weighs the area covered, not the count: two specks of controls are less in the way than one large tile.
+  it('with no clear spot, covers the least area, not the fewest controls', () => {
+    // One row only (the ceiling leaves no room to rise): a tile over the left two thirds and two specks on the right.
+    const tile: Box = { left: 0, right: 640, top: 0, bottom: 600 };
+    const specks: Box[] = [
+      { left: 650, right: 660, top: 540, bottom: 550 },
+      { left: 900, right: 910, top: 540, bottom: 550 },
+    ];
+    const r = room({ ceiling: 528, controls: [tile, ...specks] });
+    const spot = chooseToastSpot(r);
+    // Clear of the tile (the fewest controls would be one: the tile), over the two specks.
+    expect(spot.lift).toBe(16);
+    expect(spot.x).toBeGreaterThanOrEqual(640);
   });
 
   it('is a function of the layout alone: the same room gives the same spot whatever the order the controls were found in', () => {
@@ -138,6 +185,13 @@ describe('chooseToastSpot', () => {
     const below: Box = { left: 0, right: 960, top: 97, bottom: 600 };
     const r = room({ ceiling: 41, controls: [below] });
     expect(chooseToastSpot(r).lift).toBe(503);
+  });
+
+  // Small-window walkthrough of #4253: a toast stood over the navigation rail. It stands right of it, bottom-centre of the page's content.
+  it('stands right of the navigation rail, centred on the content', () => {
+    expect(chooseToastSpot(room({ start: 200 }))).toEqual({ x: 430, lift: 16 });
+    const blocked = room({ start: 200, controls: [{ left: 0, right: 760, top: 0, bottom: 600 }] });
+    expect(chooseToastSpot(blocked).x).toBeGreaterThanOrEqual(216);
   });
 
   it('keeps the gutter in a window narrower than the stack', () => {
@@ -172,11 +226,6 @@ describe('fitToastStack', () => {
     const row: Box[] = [{ left: 0, right: 960, top: 0, bottom: 410 }];
     expect(fitToastStack({ ...base, controls: row }, height, 3).fit).toBe(2);
   });
-
-  it('never fits fewer than the toasts already showing (`least`): placement alone takes none away', () => {
-    const wall: Box = { left: 0, right: 960, top: 0, bottom: 600 };
-    expect(fitToastStack({ ...base, controls: [wall] }, height, 3, undefined, 2).fit).toBe(2);
-  });
 });
 
 describe('useToastPlacement in the region', () => {
@@ -195,15 +244,16 @@ describe('useToastPlacement in the region', () => {
     raiser.textContent = 'Save';
     document.body.append(raiser);
     raiser.focus();
-    const rects = new Map<Element, Partial<DOMRect>>([[raiser, { left: 400, right: 560, top: 540, bottom: 580, width: 160, height: 40 }]]);
+    const rects = new Map<Element, Partial<DOMRect>>([[raiser, { left: 500, right: 560, top: 540, bottom: 580, width: 60, height: 40 }]]);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this.hasAttribute('data-toast-region')) return { left: 0, right: 300, top: 544, bottom: 600, width: 300, height: 56 } as DOMRect;
       return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, ...rects.get(this) } as DOMRect;
     });
     const { rerender } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
-    // Bottom-centre would cover Save (330 to 630 across, 528 to 584 down): the stack slides left along its row until it ends left of Save.
-    expect(region.style.transform).toBe('translate(90px, -16px)');
+    // Placed as the widest stack (448 px): bottom-centre (256 to 704 across, 528 to 584 down) would cover Save, so it slides left along its row until it ends left of Save
+    // (40 to 488), and the 300 px toast drawn is centred in that box (40 + 74).
+    expect(region.style.transform).toBe('translate(114px, -16px)');
     expect(document.documentElement.style.getPropertyValue('--toast-slot')).toBe('');
     rerender(<ToastRegion messages={[]} dismiss={vi.fn()} />);
     expect(region.style.transform).toBe('');
@@ -220,22 +270,22 @@ describe('useToastPlacement in the region', () => {
   const page = (rects: Partial<DOMRect>[], width: (count: number) => number, size = { w: 1000, h: 400 }) => {
     vi.stubGlobal('innerWidth', size.w);
     vi.stubGlobal('innerHeight', size.h);
-    const buttons: HTMLButtonElement[] = [];
+    const buttons: Element[] = [];
     const all = [...rects];
-    const add = (rect: Partial<DOMRect>) => {
-      const b = document.createElement('button');
-      b.textContent = `Control ${buttons.length}`;
+    const add = (rect: Partial<DOMRect>, el?: Element) => {
+      const b = el ?? document.createElement('button');
+      if (!el) b.textContent = `Control ${buttons.length}`;
       document.body.append(b);
       buttons.push(b);
       if (all.length < buttons.length) all.push(rect);
     };
-    rects.forEach(add);
+    rects.forEach((rect) => add(rect));
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this.hasAttribute('data-toast-region')) {
         const w = width(this.querySelectorAll('[data-tone]').length);
         return { left: 0, right: w, top: 0, bottom: 0, width: w, height: 0 } as DOMRect;
       }
-      const i = buttons.indexOf(this as HTMLButtonElement);
+      const i = buttons.indexOf(this);
       const r = i >= 0 ? all[i]! : {};
       return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, ...r } as DOMRect;
     });
@@ -246,7 +296,8 @@ describe('useToastPlacement in the region', () => {
   // TypeScript review of #4236 (HIGH): the stack's width depends on how many toasts show, and the count was raised from a width measured on a smaller stack, so the widest
   // toast went, the stack narrowed and it came back, every frame. Window 1000x400, a row of controls from x 16 to 700 at y 190 to 230: three fit beside it at 250 wide, two at 300.
   it('settles: a count raised from a narrower stack is not lowered and raised again every frame', async () => {
-    page([{ left: 16, right: 700, top: 190, bottom: 230, width: 684, height: 40 }], (count) => (count >= 3 ? 300 : 250));
+    // 1000x500, the review's case moved 100 px down: under 500 px tall one toast shows at a time (`SHORT_WINDOW_PX`).
+    page([{ left: 16, right: 700, top: 290, bottom: 330, width: 684, height: 40 }], (count) => (count >= 3 ? 300 : 250), { w: 1000, h: 500 });
     render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
     const counts: number[] = [];
     const transforms: string[] = [];
@@ -257,6 +308,65 @@ describe('useToastPlacement in the region', () => {
     }
     expect(new Set(counts).size).toBe(1);
     expect(new Set(transforms).size).toBe(1);
+    // And the stack it settled on covers nothing (it was placed as wide as it can be drawn, 448 px, not as wide as the one toast drawn at mount).
+    const [x, lift] = transforms[0]!.match(/-?\d+(\.\d+)?/g)!.map(Number);
+    const count = counts[0]!;
+    const width = count >= 3 ? 300 : 250;
+    const box = { left: x!, right: x! + width, bottom: 500 + lift!, top: 500 + lift! - (count * 56 + (count - 1) * 8) };
+    expect(covers(box, { left: 16, right: 700, top: 290, bottom: 330 }), JSON.stringify(box)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  // The previous-spot rule: a toast leaving does not move the rest. Three need to slide off a control at the centre; two would fit at the centre again, but stay where they were.
+  it('a toast leaving does not move the others while the page is the same', async () => {
+    page([{ left: 400, right: 560, top: 400, bottom: 420, width: 160, height: 20 }], () => 448, { w: 960, h: 600 });
+    const { rerender } = render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    expect(before).not.toBe('translate(256px, -16px)');
+    rerender(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(region.style.transform).toBe(before);
+    vi.unstubAllGlobals();
+  });
+
+  // Small-window walkthrough of #4253: toasts stood over the Booth's open chapter menu, so a click under the toast closed the menu. An open menu, popover or listbox, and
+  // the navigation drawer, are kept clear whole, not only their controls.
+  it('keeps off an open menu as a whole', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    add({ left: 200, right: 760, top: 380, bottom: 590, width: 560, height: 210 }, menu);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const [x, lift] = document.querySelector<HTMLElement>('[data-toast-region]')!.style.transform.match(/-?\d+/g)!.map(Number);
+    const box = { left: x!, right: x! + 448, bottom: 600 + lift!, top: 600 + lift! - 56 };
+    expect(covers(box, { left: 200, right: 760, top: 380, bottom: 590 }), JSON.stringify(box)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('under 500 px of window height shows one toast and counts the rest', async () => {
+    page([], () => 448, { w: 960, h: 400 });
+    render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
+    vi.unstubAllGlobals();
+  });
+
+  // #4246 item 4: a clickable label ("Master before encoding") counts as a control, though it holds the input it sets.
+  it('keeps off a label bound to a control as it keeps off a button', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    label.append(box, 'Master before encoding');
+    add({ left: 300, right: 700, top: 540, bottom: 580, width: 400, height: 40 }, label);
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    // Bottom-centre (256 to 704 across, 528 to 584 down) would cover the label: the stack stands elsewhere.
+    expect(document.querySelector<HTMLElement>('[data-toast-region]')!.style.transform).not.toBe('translate(256px, -16px)');
     vi.unstubAllGlobals();
   });
 
@@ -270,20 +380,25 @@ describe('useToastPlacement in the region', () => {
     render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
     await nextFrame();
     expect(drawnCount()).toBe(1);
-    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('+2');
+    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
     vi.unstubAllGlobals();
   });
 
-  it('a toast that shows is not taken away by placement when the page changes under it', async () => {
+  // Designer review of #4253: toasts kept because they were showing covered Find in the manuscript, Lock entry and Edit this entry. A toast is never kept where it covers a
+  // control: when the page changes under the stack, those that no longer have room go back to waiting, the lowest first (a notice, an offer, an Undo, an error).
+  it('a toast that shows goes back to waiting when the page draws controls under the stack, the lowest first', async () => {
     const add = page([], () => 300, { w: 960, h: 600 });
-    render(<ToastRegion messages={[info(1), info(2), info(3)]} dismiss={vi.fn()} />);
+    const undo: ToastMessage = { ...info(2), action: { label: 'Undo', onAction: vi.fn() }, undo: { entry: 1 } };
+    render(<ToastRegion messages={[info(1), undo, { ...info(3), tone: 'error' }]} dismiss={vi.fn()} />);
     await nextFrame();
     expect(drawnCount()).toBe(3);
-    // The page draws controls under the stack (a scroll, a new panel): the three stay until they go.
-    // Rows 20 px apart from top to bottom: not even one toast has a clear spot now.
-    for (let i = 0; i < 12; i += 1) add({ left: 0, right: 960, top: i * 50, bottom: 30 + i * 50, width: 960, height: 30 });
+    // Rows 100 px apart from top to bottom: a gap holds one toast, not two.
+    for (let i = 0; i < 7; i += 1) add({ left: 0, right: 960, top: i * 100, bottom: 30 + i * 100, width: 960, height: 30 });
     await nextFrame();
-    expect(drawnCount()).toBe(3);
+    await nextFrame();
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-region] [data-tone]')!.getAttribute('data-tone')).toBe('error');
+    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('2 more');
     vi.unstubAllGlobals();
   });
 

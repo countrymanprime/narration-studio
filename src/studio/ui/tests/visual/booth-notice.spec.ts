@@ -95,9 +95,13 @@ for (const c of [
     const hit = (await toast.boundingBox())!;
     // No slot is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them (`--toast-clear`), at every height.
     expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
-    // Inside the page, below the top bar (#4246).
-    const mainTop = await page.evaluate(() => document.getElementById('main-content')!.getBoundingClientRect().top);
-    expect(hit.y, 'the toast is below the top of the page').toBeGreaterThanOrEqual(mainTop - 1);
+    // Below the top bar (#4246).
+    // The top bar's bottom edge, where the shell draws one (the Booth fills the window and has none: then the top of <main>).
+    const barBottom = await page.evaluate(() => {
+      const bar = document.querySelector('#main-content > header');
+      return bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
+    });
+    expect(hit.y, 'the toast is below the top bar').toBeGreaterThanOrEqual(barBottom - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();

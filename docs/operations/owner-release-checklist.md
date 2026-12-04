@@ -31,7 +31,7 @@ Sections 2 to 5, with the hardware rows a baseline needs, are put in one sitting
 One sitting. These are checks 9.2 to 9.4 of the [Windows QA checklist](windows-qa-checklist.md); report results on [#992](https://github.com/countrymanprime/narration-studio/issues/992).
 
 - [ ] **Install** the setup program (9.2): the unsigned SmartScreen prompt, the Start Menu entries, the optional desktop shortcut, `THIRD-PARTY-NOTICES.txt` beside the program, launch with nothing downloaded.
-- [ ] **Upgrade** over an older install (9.3) and **update in the app** (9.4): Settings > About & updates says the app can install updates.
+- [ ] **Upgrade** over an older install (9.3) and **update in the app** (9.4): Settings > App & updates says the app can install updates.
 - [ ] **Uninstall**: the program and the notices file go; settings (`%APPDATA%`), downloaded assets (`%LOCALAPPDATA%`) and project folders stay.
 - [ ] **Smoke run:** `<executable>.exe --smoke` on that machine.
 

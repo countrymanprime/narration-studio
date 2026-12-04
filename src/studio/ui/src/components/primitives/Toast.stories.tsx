@@ -2,7 +2,7 @@ import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { ToastRegion, type ToastMessage } from './Toast';
+import { SHORT_WINDOW_PX, ToastRegion, type ToastMessage } from './Toast';
 
 const meta = {
   title: 'Primitives/Toast',
@@ -57,7 +57,7 @@ export const Queue: Story = {
       failure(1, 'The comparison could not read the REAPER audio.'),
       info(2, 'Story Bible rebuild complete.'),
       info(3, 'Entry saved.'),
-      info(4, 'Version 0.2.7 is available. See Settings, About & updates.'),
+      info(4, 'Version 0.2.7 is available. See Settings, App & updates.'),
     ],
   },
 };
@@ -229,6 +229,9 @@ export const TwoToastsAboveTheBoothBars: Story = {
 };
 
 /** Every button of every toast is on screen: the story runs in the 320 x 300 window (the `tiny-window` tag), so the window is the one measured. */
+/** Whether the story's window is under `SHORT_WINDOW_PX` tall, where one toast shows at a time (the atlas's tiny window; the unit run's window is 768 px tall). */
+const short = () => window.innerHeight < SHORT_WINDOW_PX;
+
 async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, waiting = 0) {
   // Let the layout settle (the bars' variable, the toasts' share of the window) before measuring.
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -236,7 +239,7 @@ async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, wai
   await expect(buttons).toHaveLength(buttonCount);
   // Up to three toasts are drawn (#4227); the rest wait, counted by the badge on the top one.
   await expect(document.body.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(toasts);
-  await expect(document.body.querySelector('[data-toast-more]')?.textContent ?? null).toBe(waiting > 0 ? `+${waiting}` : null);
+  await expect(document.body.querySelector('[data-toast-more]')?.textContent ?? null).toBe(waiting > 0 ? `${waiting} more` : null);
   // The unit run has no layout (every size is 0, the window is its own): the measuring below is for the browser, where the story runs in the 320 x 300 window.
   if (buttons[0]!.getBoundingClientRect().width === 0) return false;
   await expect([window.innerWidth, window.innerHeight]).toEqual([320, 300]);
@@ -285,15 +288,17 @@ export const TwoHugeWordsInTinyWindow: Story = {
   ...TwoHugeWords,
   tags: ['tiny-window'],
   play: async () => {
-    // Both show, each with Retry and Dismiss.
-    await everyButtonOnScreen(2, 4, 0);
+    // Both show, each with Retry and Dismiss; in a window under 500 px tall (the atlas's 320x300) one shows and the other waits (#4246).
+    if (short()) await everyButtonOnScreen(1, 2, 1);
+    else await everyButtonOnScreen(2, 4, 0);
   },
 };
 export const FiveLongMessagesInTinyWindow: Story = {
   ...FiveLongMessages,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(3, 6, 2);
+    if (short()) await everyButtonOnScreen(1, 2, 4);
+    else await everyButtonOnScreen(3, 6, 2);
   },
 };
 export const LongRefusalWithActionInTinyWindow: Story = {
@@ -309,9 +314,13 @@ export const FourToastsAboveTheBoothBarsInTinyWindow: Story = {
   play: async () => {
     // Four raised at once (#4246): the error first, then the newest information (Bookmark added, Dismiss alone; the check offer, Check and Dismiss), five buttons;
     // the oldest, Take saved, waits behind them.
-    await everyButtonOnScreen(3, 5, 1);
-    const texts = [...document.body.querySelectorAll('[data-toast-region] [data-tone] [data-toast-text]')].map((el) => el.textContent);
-    await expect(texts.slice(1)).toEqual(['Bookmark added.', 'Check this recording against the script?']);
+    // In a window under 500 px tall (the atlas's 320x300) one shows: the error, with three waiting.
+    if (short()) await everyButtonOnScreen(1, 2, 3);
+    else {
+      await everyButtonOnScreen(3, 5, 1);
+      const texts = [...document.body.querySelectorAll('[data-toast-region] [data-tone] [data-toast-text]')].map((el) => el.textContent);
+      await expect(texts.slice(1)).toEqual(['Bookmark added.', 'Check this recording against the script?']);
+    }
     await expect(document.body.querySelector('[data-toast-region] [data-tone]')?.getAttribute('data-tone')).toBe('error');
   },
 };
@@ -326,6 +335,7 @@ export const TwoToastsAboveTheBoothBarsInTinyWindow: Story = {
   ...TwoToastsAboveTheBoothBars,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(2, 4, 0);
+    if (short()) await everyButtonOnScreen(1, 2, 1);
+    else await everyButtonOnScreen(2, 4, 0);
   },
 };
