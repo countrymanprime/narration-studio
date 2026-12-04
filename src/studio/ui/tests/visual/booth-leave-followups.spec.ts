@@ -440,19 +440,23 @@ test('a Space pressed inside the hold stops the take (focus is on the question, 
   expect(await onBooth(page)).toBe(true);
 });
 
-// A button the narrator moved to does what it says (the one exception to the take key, #4175), and the hold still applies to it: inside the first 400 ms it does nothing.
+// A button the narrator moved to does what it says (the one exception to the take key, #4175), and the hold still applies to it: inside the first 400 ms it does nothing. The clock is Playwright's, paused
+// before the press and moved by exactly as much as the test says, so the press is a real key press inside the hold whatever the machine's speed (#3405).
 test('Enter on a focused Keep recording inside the hold does nothing; after it, it keeps recording', async ({ page }) => {
+  await page.clock.install();
   await recording(page);
+  await pauseClock(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
-  // Focus and press in one task, so the press is inside the question's first 400 ms whatever the driver's speed.
-  await question(page).evaluate((dialog) => {
-    const keep = Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === 'Keep recording') as HTMLElement;
-    keep.focus();
-    keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
-  });
+  await expect(question(page)).toHaveAttribute('data-enter-held', '');
+  await question(page).getByRole('button', { name: 'Keep recording' }).focus();
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(399);
   await expect(question(page)).toBeVisible();
-  await enterHoldOver(question(page));
+  await expect(question(page)).toHaveAttribute('data-enter-held', '');
+  expect(await dawRecording(page)).toBe(true);
+  await page.clock.runFor(50);
+  await expect(question(page)).not.toHaveAttribute('data-enter-held', '');
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
   expect(await dawRecording(page)).toBe(true);

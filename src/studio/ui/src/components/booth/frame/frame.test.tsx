@@ -86,6 +86,21 @@ describe('no-exit-button-on-top', () => {
   });
 });
 
+describe('the short-window strip', () => {
+  it('is a second, one-line strip with only the keys marked short (Exit to Script, Shortcuts), hidden from the reading order, drawn only in a short window', () => {
+    const { container } = footer(api());
+    const strip = container.querySelector('#bkeys-short');
+    expect(strip).not.toBeNull();
+    // Decorative: the full strip is the one a screen reader reads, so this one is neither a landmark nor in the accessibility tree.
+    expect(strip?.closest('[aria-hidden="true"]') ?? strip?.getAttribute('aria-hidden')).toBeTruthy();
+    expect(screen.getAllByRole('note', { name: 'Keyboard shortcuts' })).toHaveLength(1);
+    expect(strip?.textContent).toContain('Exit to Script');
+    expect(strip?.textContent).toContain('Shortcuts');
+    expect(strip?.textContent).not.toContain('Record');
+    expect(strip?.closest('.hidden')).not.toBeNull();
+  });
+});
+
 describe('the-resume-and-setup-slots', () => {
   it('renders the nodes it is given and nothing when they are absent', () => {
     const { container, rerender } = top();

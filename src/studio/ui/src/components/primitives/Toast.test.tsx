@@ -2187,7 +2187,7 @@ describe('ToastRegion inside a modal (issue 2949)', () => {
     // Back in the dialog: the library may put focus on the control that had it last, so only the dialog is asserted.
     await waitFor(() => expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull());
     await settled();
-    (document.querySelector('[role="dialog"] [tabindex="0"]') as HTMLElement).focus();
+    screen.getByLabelText('Name').focus();
     await settled();
     await user.tab({ shift: true });
     await waitFor(() => expect(document.activeElement).toBe(dismiss));

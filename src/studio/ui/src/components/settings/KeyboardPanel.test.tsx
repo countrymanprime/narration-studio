@@ -81,7 +81,9 @@ describe('KeyboardPanel', () => {
     renderPanel();
     expect(await screen.findByText('Global · anywhere, except while a dialog is open')).toBeTruthy();
     expect(screen.getByText('Page · the page that has the command, not the Booth or a dialog')).toBeTruthy();
-    expect(screen.getByText(/^Booth · the Booth and its companion panel; the take keys also win over/)).toBeTruthy();
+    expect(
+      screen.getByText('Booth · the Booth and its companion panel; the take keys also win over a popup that is open or a control that has focus'),
+    ).toBeTruthy();
     expect(screen.getByText('Back')).toBeTruthy();
     expect(screen.getByText('Record or stop')).toBeTruthy();
   });

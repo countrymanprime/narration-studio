@@ -279,3 +279,10 @@ describe('panel rows are found by the words the panels themselves use', () => {
     expect(search('misread color').some((hit) => hit.row.id === 'stt.compareColours')).toBe(true);
   });
 });
+
+describe('the Shortcuts row is found by what a narrator types for the take key (#4175)', () => {
+  const row = ROWS.find((candidate) => candidate.id === 'keys.map')!;
+  it.each(['record / stop', 'take key', 'pedal', 'footswitch', 'F8', 'space', 'stop recording'])('"%s" finds it', (term) => {
+    expect(`${row.label} ${row.syn ?? ''}`.toLowerCase()).toContain(term.toLowerCase());
+  });
+});

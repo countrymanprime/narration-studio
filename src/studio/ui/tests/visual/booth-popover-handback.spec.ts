@@ -77,7 +77,9 @@ async function expectEnterStopsTheTake(page: Page, key: 'Enter' | 'NumpadEnter')
   expect(await dawRecording(page)).toBe(true);
   // Past the end of the exit, where the hand-back used to land.
   await endExits(page);
-  await quiet(page);
+  await staysOnThePage(page);
+  await expect(recordOptions(page)).not.toBeFocused();
+  await expect(chapterButton(page)).not.toBeFocused();
   await pastStartGuard(page);
   await page.keyboard.press(key);
   await expect(stop(page)).toHaveCount(0);
@@ -85,6 +87,7 @@ async function expectEnterStopsTheTake(page: Page, key: 'Enter' | 'NumpadEnter')
   await expect(optionsDialog(page)).toHaveCount(0);
   await expect(page.getByRole('alertdialog', { name: 'Stop recording?' })).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(engineChip(page)).not.toBeFocused();
   await expect(enginePanel(page)).toHaveCount(0);
 }
 
@@ -267,7 +270,9 @@ for (const surface of ['Record options', 'the engine panel'] as const) {
           else {
             await expect(coldRunning(page)).toBeVisible();
             await endExits(page);
-            await quiet(page);
+            await staysOnThePage(page);
+            await expect(recordOptions(page)).not.toBeFocused();
+            await expect(engineChip(page)).not.toBeFocused();
             await pastStartGuard(page);
             await page.keyboard.press('Enter');
             await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
@@ -304,6 +309,7 @@ test.describe('the take key with a popup open, with motion on', () => {
     await focusInsidePopup(page);
     await page.keyboard.press('Space');
     await expectEnterStopsTheTake(page, 'Enter');
+    await expect(page.getByRole('button', { name: 'Text settings' })).not.toBeFocused();
   });
 
   test('Space with the chapter list open in Cold read starts the cold read and the first Enter stops it', async ({ page }) => {
@@ -319,7 +325,8 @@ test.describe('the take key with a popup open, with motion on', () => {
     await page.keyboard.press('Space');
     await expect(coldRunning(page)).toBeVisible();
     await endExits(page);
-    await quiet(page);
+    await staysOnThePage(page);
+    await expect(chapterButton(page)).not.toBeFocused();
     await pastStartGuard(page);
     await page.keyboard.press('Enter');
     await expect(coldRunning(page)).toHaveCount(0, { timeout: STOP_WITHIN_MS });
@@ -456,7 +463,7 @@ for (const lag of [20, 60]) {
       await expectThisKeyStoppedTheTake(page, key);
       // The exit ends with focus on the page, not on a control the next Enter would press.
       await endExits(page);
-      await quiet(page);
+      await staysOnThePage(page);
     });
   }
 }
@@ -479,7 +486,7 @@ for (const how of ['no arrow key', 'the pointer moved off the menu'] as const) {
         await expectThisKeyStoppedTheTake(page, key);
         // The exit ends with focus on the page, as it does after a key that went to an item.
         await endExits(page);
-        await quiet(page);
+        await staysOnThePage(page);
       });
     }
   }
@@ -653,7 +660,7 @@ for (const lag of [20, 60]) {
     await page.keyboard.press('Enter');
     await expect(stop(page)).toBeVisible();
     await endExits(page);
-    await quiet(page);
+    await staysOnThePage(page);
     await expect(stop(page)).toBeVisible();
     expect(await dawRecording(page)).toBe(true);
   });

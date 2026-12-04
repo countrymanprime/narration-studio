@@ -403,7 +403,7 @@ describe('Dialog is a real modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Rebuild' });
     expect(dialog.querySelector('[data-dialog-actions]')).toBeNull();
     expect(within(dialog).queryAllByRole('button')).toHaveLength(0);
-    await waitFor(() => expect(dialog.querySelector('[tabindex="0"]')).toBe(document.activeElement));
+    await waitFor(() => expect(dialog.querySelector('[data-dialog-content]')!.parentElement).toBe(document.activeElement));
   });
 
   // Amending src/studio/ui/src/components/primitives/Dialog.tsx: a region between the body and `actions` that never
@@ -420,7 +420,7 @@ describe('Dialog is a real modal', () => {
       </Dialog>,
     );
     const dialog = await screen.findByRole('dialog', { name: 'Read aloud' });
-    const body = dialog.querySelector('[tabindex="0"]');
+    const body = dialog.querySelector('[data-dialog-content]')!.parentElement;
     const footer = screen.getByTestId('bar');
     expect(body?.contains(footer)).toBe(false);
     const actions = dialog.querySelector('[data-dialog-actions]');
@@ -561,17 +561,39 @@ describe('Dialog headerless', () => {
   });
 });
 
+// jsdom has no layout: a test says how tall the content and the body are.
+const sizes = (scrollHeight: number, clientHeight: number) => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => clientHeight });
+};
+afterEach(() => {
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+});
+
 describe('Dialog body scrolling', () => {
   const bodyOf = () => screen.getByText('Body text').closest('[data-dialog-content]')!.parentElement!;
 
-  it('scrolls its body, as a focusable region, by default', () => {
+  it('scrolls its body by default, and the body is a tab stop (and shows its ring) only when its content is taller than it', async () => {
+    sizes(1945, 587);
     render(
       <Dialog dismissOnOutsidePress={false} title="Scrolls" actions={null}>
         <p>Body text</p>
       </Dialog>,
     );
     expect(bodyOf().className).toContain('overflow-y-auto');
-    expect(bodyOf().getAttribute('tabindex')).toBe('0');
+    await waitFor(() => expect(bodyOf().getAttribute('tabindex')).toBe('0'));
+    expect(bodyOf().className).toContain('focus-visible:ring-2');
+    cleanup();
+    sizes(100, 100);
+    render(
+      <Dialog dismissOnOutsidePress={false} title="Short" actions={null}>
+        <p>Body text</p>
+      </Dialog>,
+    );
+    // Still focusable by script (it takes focus when the dialog opens, so the message is read first), but Tab skips it and no ring is drawn.
+    expect(bodyOf().getAttribute('tabindex')).toBe('-1');
+    expect(bodyOf().className).not.toContain('focus-visible:ring-2');
   });
 
   it('with bodyScroll off, the body is a column that does not scroll and is not a tab stop, so its content scrolls one thing itself', () => {
@@ -835,14 +857,6 @@ describe('Dialog removed together with its parent', () => {
 
 describe('Dialog body focus ring', () => {
   // jsdom has no layout: the body's sizes are set on the element prototype for the run.
-  const sizes = (scrollHeight: number, clientHeight: number) => {
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => scrollHeight });
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => clientHeight });
-  };
-  afterEach(() => {
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
-    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
-  });
 
   it('draws a ring on the body only when it scrolls, measured once the popup is in the DOM', async () => {
     sizes(1945, 587);

@@ -501,6 +501,25 @@ test('Enter with Stop recording? open stops the take and closes the question wit
   await expect(page.locator('[data-booth-text]')).toHaveCount(1);
 });
 
+// Enter on a focused Stop and leave presses it (the one button an Enter answers): the take stops and the page goes; a second Enter right behind it is not a take key that starts a take under the page that is leaving.
+test('Enter pressed twice on a focused Stop and leave: the take stops as the page goes and a second press starts none', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      passageMapRecordRun: () => new Promise((resolve) => setTimeout(() => resolve([]), 1500)),
+    };
+  });
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await question(page).getByRole('button', { name: /^Stop/ }).focus();
+  // The question takes no Enter for its first 400 ms (#3349), so a double Enter on the row that raised it cannot answer it.
+  await enterHoldOver(question(page));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-booth-text]')).toHaveCount(0, { timeout: 8000 });
+  await expect.poll(() => dawRecording(page), { timeout: 5000 }).toBe(false);
+});
+
 for (const exit of EXITS.filter((item) => ['Escape', 'Back', 'Alt+Left'].includes(item.name))) {
   test(`${exit.name}: a double-click on Stop and leave when the stop is refused does not answer the refusal`, async ({ page }) => {
     await recording(page);

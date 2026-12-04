@@ -416,7 +416,7 @@ export function Dialog({
             {/* tabIndex: the body scrolls when content is tall, and a scrolling region must be reachable by keyboard. */}
             <div
               ref={holdBody}
-              tabIndex={bodyScroll ? 0 : undefined}
+              tabIndex={bodyScroll ? (scrolls ? 0 : -1) : undefined}
               role={bodyScroll && bodyLabel ? 'region' : undefined}
               aria-label={bodyScroll ? bodyLabel : undefined}
               className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:outline-none ${scrolls ? 'focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:ring-inset' : ''}`}

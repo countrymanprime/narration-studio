@@ -2,6 +2,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimEvent } from './router';
+import { STOP_GUARD_MS } from './stopGuard';
 import { createKeyboardSource } from './KeyboardSource';
 
 vi.mock('../api/uiLog', () => ({ logUi: vi.fn() }));
@@ -311,6 +312,11 @@ describe('useTakeKey', () => {
       take('Space', getByText('run'));
       expect(act).toHaveBeenCalledTimes(1);
       expect(inQuestion).not.toHaveBeenCalled();
+    });
+
+    it('the hold after Keep recording is one second, the length of the stop guard (#3633), not a number of its own', () => {
+      expect(takeKeys.KEEP_HOLD_MS).toBe(1000);
+      expect(takeKeys.KEEP_HOLD_MS).toBe(STOP_GUARD_MS);
     });
 
     it('holds every take key off for a second after Keep recording was chosen by one: a bounce does not stop the take it kept', () => {
