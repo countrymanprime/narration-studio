@@ -270,6 +270,45 @@ describe('a chapter the narrator said yes to opens without a second question', (
   });
 });
 
+// qa-breaker (#4262): a pickup or bookmark jump writes the address directly and the leave question holds the chapter, so the window its press opened has closed when the
+// chapter opens: it opens again where the answer lets the chapter in.
+describe('a chapter requested through the address with the end unconfirmed', () => {
+  const requestedB = (answer: 'yes' | 'stay') => {
+    const openEchoWindow = vi.fn();
+    const leave = vi.fn((_path: string, proceed: () => void) => {
+      if (answer === 'yes') proceed();
+      return Promise.resolve(answer === 'yes');
+    });
+    const adopt = vi.fn();
+    const base = {
+      chapterId: 'a',
+      recording: false,
+      endUnconfirmed: () => true,
+      leave,
+      adopt,
+      choose: vi.fn(),
+      chapters: CHAPTERS,
+      toast: vi.fn(),
+      openEchoWindow,
+    };
+    const view = renderHook((props: { requested: BoothChapterTarget | null }) => useChapterNavigation({ ...base, ...props }), {
+      initialProps: { requested: null as BoothChapterTarget | null },
+    });
+    view.rerender({ requested: { chapter: 'b' } });
+    return { openEchoWindow, adopt };
+  };
+  it('opens the echo window when the answer lets the chapter in', () => {
+    const { openEchoWindow, adopt } = requestedB('yes');
+    expect(adopt).toHaveBeenCalledWith({ chapter: 'b' });
+    expect(openEchoWindow).toHaveBeenCalledTimes(1);
+  });
+  it('opens none when the narrator stays', () => {
+    const { openEchoWindow, adopt } = requestedB('stay');
+    expect(adopt).not.toHaveBeenCalled();
+    expect(openEchoWindow).not.toHaveBeenCalled();
+  });
+});
+
 // Class guard (qa-breaker N1): every route to another chapter, with the DAW quiet, asks exactly once whichever way it is answered, and a yes opens the chapter; a stay does not.
 describe('every chapter route x every answer, with the end unconfirmed', () => {
   const routes: [string, (api: ReturnType<typeof useChapterNavigation>) => void, string, string][] = [

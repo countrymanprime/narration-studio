@@ -57,8 +57,8 @@ export function useChapterNavigation({
 } {
   const current: BoothChapterTarget = { chapter: chapterId };
   const requestedQuery = requested ? boothQuery(requested) : null;
-  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, choose });
-  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, choose };
+  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, choose, openEchoWindow });
+  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, choose, openEchoWindow };
   // The chapter the narrator already said yes to (Stop and open, or Open anyway) in the question a change from the picker, Next or Previous asked: writing it to the address
   // brings it back here as a request, and it must open, not ask a second time. The answer belongs to that one request: it is read once, by the next request whatever it asks for,
   // and never beats a take that records or starts (a running take always asks).
@@ -97,6 +97,8 @@ export function useChapterNavigation({
       .leave(`/booth${requestedQuery}`, () => {
         moved = true;
         pendingLeave.current = null;
+        // The window the press opened has closed while the question was open (the DAW went quiet, a take was asked about): open it again where the chapter arrives (#4262).
+        now.openEchoWindow?.();
         now.adopt(pending.target);
       })
       .then((went) => {
