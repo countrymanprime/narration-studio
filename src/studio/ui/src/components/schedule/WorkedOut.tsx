@@ -47,7 +47,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
           <dd className={Number.isFinite(k.reqPace) ? 'font-mono' : 'text-[var(--text-muted)]'}>{requiredPace(k)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt>At your pace, done (estimate)</dt>
+          <dt>{k.finished ? 'At your pace, done' : 'At your pace, done (estimate)'}</dt>
           {/* The column's mono face, as every other figure in it (XSH-14). */}
           <dd className="font-mono font-semibold">{k.finished ? 'Done' : fmtDY(k.finish, today)}</dd>
         </div>

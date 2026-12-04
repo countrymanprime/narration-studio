@@ -102,7 +102,8 @@ describe('WorkedOut', () => {
   it('says Done, not an estimated date, when the book is finished', () => {
     const k = calcOf({ remain: 0, finished: true, finish: new Date(2026, 8, 26), daysLeft: 5, reqPace: 0 });
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
-    const row = screen.getByText('At your pace, done (estimate)', { selector: 'dt' }).parentElement!;
+    const row = screen.getByText('At your pace, done', { selector: 'dt' }).parentElement!;
+    expect(screen.queryByText('At your pace, done (estimate)')).toBeNull();
     expect(row.querySelector('dd')!.textContent).toBe('Done');
     expect(row.textContent).not.toMatch(/Sep 26/);
   });

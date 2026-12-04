@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The milestone table's status cells read the same work as the verdict: the open pickups count in a Whole book row and in Final delivery.
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MilestoneTable, STATUS_COLUMN_REM } from './MilestoneTable';
 import { parseIso } from './dates';
@@ -40,7 +40,27 @@ describe('MilestoneTable statuses', () => {
 
   it('gives the Status column room for the longest cell text whole', () => {
     // 12 px mono is 7.2 px a character; the cell adds 4 px of padding each side.
-    const longest = 'est. 99 d after due';
+    const longest = 'est. 36,500 d after due';
     expect(longest.length * 7.2 + 8).toBeLessThanOrEqual(STATUS_COLUMN_REM * 16);
+  });
+
+  it('puts the First N tooltip, with its own N, on the measure under the name as well as in the Measures column', async () => {
+    const { container } = render(
+      <MilestoneTable
+        milestones={[{ name: 'Opening', dueDate: '2026-11-30', measure: 'ch3', done: false }]}
+        chapters={finalized}
+        today={parseIso('2026-10-01')}
+        due="2026-12-31"
+        onToggleDone={noop}
+        onEdit={noop}
+        onRemove={noop}
+        onDueChange={noop}
+      />,
+    );
+    for (const el of [container.querySelector('[data-measure="0"]')!, container.querySelector('[data-measure-note]')!]) {
+      fireEvent.focus(el);
+      expect((await screen.findAllByText('Counts the opening credits first, then the first 3 numbered chapters with words')).length).toBeGreaterThan(0);
+      fireEvent.blur(el);
+    }
   });
 });
