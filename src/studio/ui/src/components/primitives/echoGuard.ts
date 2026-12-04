@@ -44,7 +44,7 @@ export function pressAgeMs(): number {
 /** The slowest double click the system can be set to count (Windows allows 900 ms): the click count already says it is one, this only stops an old click from counting. */
 const DOUBLE_CLICK_MAX_MS = 1000;
 /** How soon after a click on a control that has gone a key counts as the same gesture (a key bounce or a key sent with the click), not a press of the narrator's own. */
-const SAME_GESTURE_MS = 80;
+export const SAME_GESTURE_MS = 80;
 
 /**
  * Whether the click or key press now being handled is the second half of a click-through (#4268): the click before it was on a control that has since left the page
