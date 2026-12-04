@@ -4,7 +4,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { projectStorageKey } from './projectFolder';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { contextItemsFor } from './registries/context';
 import { ApiProvider } from './api/ApiContext';
@@ -17,6 +17,26 @@ import { loadSharedChapter as loadEditingChapter, saveSharedChapter } from './sh
 
 configure({ asyncUtilTimeout: 12_000 });
 const OTHER = 'C:/Projects/Voltage-and-the-Undercroft';
+
+// The first mount of Editing in a process pays for loading the page and its first chapter read, far more than the 12 s a case waits (a case run alone, or first, would fail where the same case run
+// after another passes). It is paid here, once, with a limit of its own, so no case depends on another having run.
+beforeAll(async () => {
+  window.history.replaceState(null, '', '/editing');
+  const api = createMockApi();
+  render(
+    <ThemeProvider>
+      <ApiProvider api={api}>
+        <CommandRouter>
+          <App />
+        </CommandRouter>
+      </ApiProvider>
+    </ThemeProvider>,
+  );
+  await screen.findByRole('region', { name: 'Script editor' });
+  await screen.findByRole('button', { name: /^Chapter: /, hidden: true });
+  cleanup();
+  window.localStorage.clear();
+}, 60_000);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -45,7 +65,8 @@ async function openAt(address: string, seed?: () => void, prepare?: (api: Return
   return { api, first: (await api.bootstrap()).projectFolder };
 }
 
-const onChapter = (label: RegExp) => screen.findByRole('button', { name: label });
+// `hidden`: a chapter with no track makes Editing say so in a dialog over the page, which takes the page's buttons out of the accessibility tree while they are still there to press.
+const onChapter = (label: RegExp) => screen.findByRole('button', { name: label, hidden: true });
 // A move the narrator makes inside the app (a push), through the jump menu: the Booth has no rail.
 const jumpTo = async (page: string) => {
   fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
@@ -126,6 +147,14 @@ const stepTo = (label: RegExp) =>
     expect(screen.getByRole('button', { name: label })).toBeTruthy();
   });
 const address = () => window.location.pathname + window.location.search;
+// A chapter with no track makes Editing say so in a dialog over the page, once the DAW's answer has come: it holds the page (a typed address is not followed while it is open). Whether and when it
+// shows depends on how long the DAW takes to answer, so a case that leaves Editing closes it first when it shows within a moment.
+const dismissNotLinked = async () => {
+  const dialog = await screen.findByRole('dialog', { name: /not linked to a track/ }, { timeout: 1500 }).catch(() => null);
+  if (!dialog) return;
+  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /not linked to a track/ })).toBeNull());
+};
 
 describe('the chapter in the address is not carried into another project (#4059)', () => {
   it('the Booth: A to B to A opens each project on its own chapter, and B never keeps A\u2019s', async () => {
@@ -283,8 +312,10 @@ describe('the chapter in the address is not carried into another project (#4059)
     saveSharedChapter(alice, 'chapter-7'); // the narrator's own earlier pick: opening on an address writes nothing
     typeAddress('/editing');
     await onChapter(/^Chapter: Chapter 7:/);
+    await dismissNotLinked();
     typeAddress('/editing/chapter-3');
     await onChapter(/^Chapter: Chapter 3:/);
+    await dismissNotLinked();
     typeAddress('/proof?chapter=chapter-2');
     await waitFor(() => expect(address()).toBe('/proof?chapter=chapter-2'));
   });
@@ -299,7 +330,8 @@ describe('the chapter in the address is not carried into another project (#4059)
     expect(chapter).toMatch(/^chapter-\d+$/);
     typeAddress('/editing');
     await waitFor(() => expect(loadEditingChapter(alice)).toBe(chapter));
-    await onChapter(new RegExp(`^Chapter: ${chapter.replace('chapter-', 'Chapter ')}:`));
+    // Editing says a chapter with no track is not linked in a dialog over the page, which hides the button from the tree: it is still there.
+    await screen.findByRole('button', { name: new RegExp(`^Chapter: ${chapter.replace('chapter-', 'Chapter ')}:`), hidden: true });
   });
 
   // The owner's rule: opening a page never overwrites the project's last chapter. With nothing usable kept, a page opens on its own fallback and writes nothing.
@@ -480,7 +512,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     const alice = await aliceFolder();
     await openAt('/production');
     await screen.findByRole('heading', { level: 1, name: 'Production' });
-    typeAddress('/editing/chapter-3'); // typed: nothing
+    typeAddress('/booth?chapter=chapter-3'); // typed: nothing (the Booth, which has no question of its own over a chapter without a track)
     await onChapter(/^Chapter: Chapter 3:/);
     expect(window.localStorage.getItem(projectStorageKey('proof.lastChapter', alice))).toBeNull();
     typeAddress('/production');
@@ -684,8 +716,9 @@ describe('the chapter in the address is not carried into another project (#4059)
     await waitFor(() => expect(stamp()).toBe(first));
     // The step can be pressed before the page has its chapters (it then does nothing): press it again until it moves.
     await waitFor(() => {
-      if (!screen.queryByRole('button', { name: /^Chapter: Chapter 8:/ })) fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
-      expect(screen.getByRole('button', { name: /^Chapter: Chapter 8:/ })).toBeTruthy();
+      if (!screen.queryByRole('button', { name: /^Chapter: Chapter 8:/, hidden: true }))
+        fireEvent.click(screen.getByRole('button', { name: 'Next chapter', hidden: true }));
+      expect(screen.getByRole('button', { name: /^Chapter: Chapter 8:/, hidden: true })).toBeTruthy();
     });
     await waitFor(() => expect(stamp()).toBe(first));
     const entries = window.history.length;
@@ -803,8 +836,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });
       fireEvent.click(screen.getAllByRole('button', { name: 'Editing' })[0]!);
-      fireEvent.click(await screen.findByRole('button', { name: 'Next chapter' }));
-      await onChapter(/^Chapter: Chapter 2:/);
+      await stepTo(/^Chapter: Chapter 2:/); // the step is pressed again until Editing has its chapters
       expect(address()).toBe('/editing/chapter-2');
       act(() => void overlay.open({ kind: 'dialog', title: 'Open question', dismissOnOutsidePress: false, render: () => <p>A form</p> }));
       // The switch is sent as the Back arrives (a capture listener runs before the guard's), so it renders between the guard stopping the pop and its restore.
@@ -815,7 +847,7 @@ describe('the chapter in the address is not carried into another project (#4059)
         await new Promise((resolve) => setTimeout(resolve, 300));
       });
       // The page itself, not the shell around it: B's page is drawn at once on its own first chapter, and the address is cut when the guard restores history.
-      await onChapter(/^Chapter: Chapter 1:/);
+      await screen.findByRole('button', { name: /^Chapter: Chapter 1:/, hidden: true });
       await waitFor(() => expect(address()).toBe('/editing'));
       expect(empty()).toMatchObject({ empty: 0, foreign: false });
     });

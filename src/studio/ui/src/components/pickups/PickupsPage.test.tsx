@@ -100,6 +100,18 @@ describe('pickups-route-draws-the-mock-page', () => {
     window.localStorage.clear();
   });
 
+  it('a step from All chapters goes to the project\u2019s last chapter, as Proof\u2019s does, and the first chapter when none is kept', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Pickup session' });
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Chapter: / }).textContent).toContain(CHAPTERS[2].name));
+    expect(window.localStorage.getItem('narration.proof.lastChapter./p')).toBe(CHAPTERS[2].id);
+    window.localStorage.clear();
+  });
+
   it('a return from the Booth puts the scope back and writes nothing: the last chapter another page made since is not replaced', async () => {
     window.localStorage.clear();
     window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);

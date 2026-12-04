@@ -51,6 +51,20 @@ describe('Master & QC files', () => {
     expect(openingId(rowsOf(ALL_PASS))).toBe(ALL_PASS[0]!.path);
   });
 
+  it('brings the selected row into the capped, scrolling box, the opening one and a chapter restored later', async () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      mount();
+      await waitFor(() => expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('chapter-4-fails-two-checks-the-cells-are-red-and-the-detail-says-why', async () => {
     mount();
     const r = row('Chapter 04');

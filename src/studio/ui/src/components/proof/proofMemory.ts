@@ -13,7 +13,6 @@ const selected = new Map<string, string>();
 const drafts = new Map<string, string>();
 /** Per project: how many times a choice, a link or a step had made a chapter the last one when All chapters was chosen. Any later one on another page ends the choice, even for the chapter already kept; merely opening a page is none (see `chosenAll`). */
 const allChosen = new Map<string, number>();
-let moved = false;
 const shownAll = new Set<string>();
 
 const scopeKey = (projectFolder: string, scope: string): string => `${folderKey(projectFolder)}\u0000${scope}`;
@@ -21,19 +20,13 @@ const scopeKey = (projectFolder: string, scope: string): string => `${folderKey(
 export const recallSelection = (projectFolder: string, scope: string): string | null => selected.get(scopeKey(projectFolder, scope)) ?? null;
 export const rememberSelection = (projectFolder: string, scope: string, id: string): void => void selected.set(scopeKey(projectFolder, scope), id);
 
-/**
- * Whether the app has gone to a second address in this session. The first address of a session is the page the app was opened on (a restart or a reload), which opens on
- * what was kept; after that a Back or Forward onto an entry shows that entry as it was left, never one rewritten to the kept chapter (#4099).
- */
-export const appHasMoved = (): boolean => moved;
-export const noteAppMoved = (): void => void (moved = true);
+/** The most entries kept: a session that walks further through history forgets the oldest entry first and shows it by the normal restore. */
+const SHOWN_ALL_KEPT = 500;
 
 /**
  * Notes that the history entry `entryKey` of this project drew All chapters (after the chapters were read). A Back onto a bare entry shows All only when it did: an entry left before
  * the chapters were read, or written under another project, never showed it, and opens on the kept chapter (#4099).
  */
-/** The most entries kept: a session that walks further through history forgets the oldest entry first and shows it by the normal restore. */
-const SHOWN_ALL_KEPT = 500;
 export function recordShownAll(projectFolder: string, entryKey: string): void {
   const key = `${folderKey(projectFolder)}\u0000${entryKey}`;
   shownAll.delete(key);
@@ -73,6 +66,5 @@ export function forgetProofMemory(): void {
   selected.clear();
   drafts.clear();
   allChosen.clear();
-  moved = false;
   shownAll.clear();
 }

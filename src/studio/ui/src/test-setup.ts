@@ -3,6 +3,7 @@ import { cleanup, configure } from '@testing-library/react';
 import fc from 'fast-check';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
+import { forgetAppMoved } from './hooks/useAppHistory';
 import { forgetSharedChapter } from './sharedChapter';
 import { clearToasts } from './fixtures/toasts';
 import { trackIntervals } from './leakedIntervals';
@@ -35,6 +36,7 @@ afterEach(() => {
   cleanup();
   // What Proof keeps for a Back (the selected note, an unsaved decision note) is the session's, never a test's.
   forgetProofMemory();
+  forgetAppMoved();
   // Nor is a last chapter held in memory (a write storage refused, one that waited for a project).
   forgetSharedChapter();
   // Nor is a toast one test raised the next test's.

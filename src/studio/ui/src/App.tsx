@@ -101,8 +101,7 @@ import { TooltipProvider } from './components/primitives/Tooltip';
 import { ErrorBoundary } from './components/primitives/ErrorBoundary';
 import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
-import { noteAppMoved } from './components/proof/proofMemory';
-import { openChapterIn } from './navigation/openChapterIn';
+import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -331,7 +330,7 @@ export function App({ journal }: { journal?: Journal } = {}) {
 // `attemptDelta` in `App`).
 type PendingMove =
   // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
-  | { kind: 'path'; path: string; state?: unknown; after?: () => void; write?: boolean }
+  | ({ kind: 'path' } & PathMove)
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
@@ -421,6 +420,10 @@ function AppRoutes() {
   const [pendingMove, setPendingMove] = useState<PendingMove>();
   // A question that replaces another one (Back with a question open) cancels the first: what its move would have undone on Cancel (the Settings search box) is put back (#3456 D).
   const openMoveRef = useRef<PendingMove | undefined>(undefined);
+  // The project the open question was asked under: a question outlives a project switch (the host attaches while it is up), and its move belongs to the project it was made in.
+  const moveUnder = useRef<string | undefined>(undefined);
+  const projectNow = useRef<string | undefined>(undefined);
+  projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
     const replaced = openMoveRef.current;
@@ -432,6 +435,7 @@ function AppRoutes() {
       setResolving(false);
     }
     openMoveRef.current = next;
+    moveUnder.current = projectNow.current;
     setPendingMove(next);
   };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -756,11 +760,6 @@ function AppRoutes() {
   // The router's `location.state` does not follow a stamp written afterwards, so the entry on screen keeps the project it was first rendered under here.
   const shownUnder = useRef<{ key: string; project: string; idx: unknown } | undefined>(undefined);
   const navigationType = useNavigationType();
-  // The first address is the page the app was opened on; once there is another, a Back onto an entry shows it as it was left (Proof's restore reads this).
-  const firstKey = useRef(location.key);
-  useEffect(() => {
-    if (location.key !== firstKey.current) noteAppMoved();
-  }, [location.key]);
   const owner = shownUnder.current?.key === location.key ? shownUnder.current.project : (location.state as { project?: unknown } | null)?.project;
   const bareAddress = addressWithoutProject(location);
   const addressStale =
@@ -923,7 +922,7 @@ function AppRoutes() {
     // (a transcript event, an attach in progress) is not the host's answer to anything, and must not confirm the project that is being left.
     if (!data || startupConfirmed.current) return;
     startupConfirmed.current = true;
-    if (studio.project() === undefined || studio.awaitingProject()) studio.setProject(data.projectFolder);
+    if (studio.project() === undefined || studio.unheard()) studio.setProject(data.projectFolder);
   }, [studio, data]);
   useEffect(() => {
     if (hasManuscript) void studio.ensure('chapters').catch(() => {});
@@ -1161,8 +1160,16 @@ function AppRoutes() {
   const questionOpen = pendingMove !== undefined;
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;
+  // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
   useEffect(() => {
-    if (!nothingLeftToAsk || !pendingMove) return;
+    if (!pendingMove || moveUnder.current === data?.projectFolder) return;
+    moveToken.current += 1;
+    setResolving(false);
+    setPendingMove(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the project changes.
+  }, [data?.projectFolder]);
+  useEffect(() => {
+    if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
     resolvePendingMove(pendingMove);
     setPendingMove(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
@@ -1257,7 +1264,7 @@ function AppRoutes() {
       if (leftPathname === '/settings' && settingsDirty) {
         const landedAt = location.pathname + location.hash;
         navigate('/settings');
-        openMove({ kind: 'path', path: landedAt });
+        openMove({ kind: 'path', path: landedAt, write: false });
       } else if (leavesCompareRun(leftPathname, location.pathname, transcriptPhaseRef.current)) {
         void api.transcriptReset().catch(() => {});
       }
@@ -1376,15 +1383,10 @@ function AppRoutes() {
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
-    if (write) {
-      openChapterIn(
-        data.projectFolder,
-        next,
-        slotChapters?.map((chapter) => chapter.id),
-      );
-    }
-    navigate(next, state === undefined ? undefined : { state });
-    after?.();
+    carryOutPathMove(
+      { path: next, state, after, write },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+    );
   };
 
   // Back and Forward run the same two guards as the nav: dirty Settings asks first, leaving
@@ -1902,15 +1904,7 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      if (move.write) {
-        openChapterIn(
-          data?.projectFolder ?? '',
-          move.path,
-          slotChapters?.map((chapter) => chapter.id),
-        );
-      }
-      navigate(move.path, move.state === undefined ? undefined : { state: move.state });
-      move.after?.();
+      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }

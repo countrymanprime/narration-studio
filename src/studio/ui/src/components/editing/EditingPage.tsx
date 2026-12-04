@@ -175,7 +175,7 @@ function EditingLoaded({
     (id: string) => {
       // The narrator's own pick or step: the one place Editing makes a chapter the project's last (opening on the kept chapter, a link's address and a fallback are not written here;
       // a link's click writes where the app carries it out). Picking the chapter already shown is a choice too.
-      if (projectFolder && id) saveSharedChapter(projectFolder, id, true);
+      if (projectFolder && id) saveSharedChapter(projectFolder, id);
       setChosen(id);
       setMoved(true);
       onChapter?.(id);

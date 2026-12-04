@@ -22,8 +22,10 @@ type Args = {
   leave: (path: string, proceed: () => void) => Promise<unknown>;
   /** Shows `target` as the chapter. */
   adopt: (target: BoothChapterTarget) => void;
-  /** Puts `target` in the address. */
+  /** The narrator's own pick of `target`: puts it in the address and makes it the project's last chapter. */
   choose: (target: BoothChapterTarget) => void;
+  /** Puts `target` back in the address and writes nothing: what the page shows is not a choice (a declined leave question, a refused stop). */
+  restore: (target: BoothChapterTarget) => void;
   /** The narrator picked the chapter already on screen: nothing moves, but it is a choice like any other (it ends Proof's All chapters), so the page records it. */
   repicked?: (target: BoothChapterTarget) => void;
   /** The chapter list in order, the credits included. */
@@ -47,6 +49,7 @@ export function useChapterNavigation({
   leave,
   adopt,
   choose,
+  restore,
   repicked,
   chapters,
   toast,
@@ -57,8 +60,8 @@ export function useChapterNavigation({
 } {
   const current: BoothChapterTarget = { chapter: chapterId };
   const requestedQuery = requested ? boothQuery(requested) : null;
-  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, choose });
-  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, choose };
+  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, restore });
+  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, restore };
   // The chapter the narrator already said yes to (Stop and open, or Open anyway) in the question a change from the picker, Next or Previous asked: writing it to the address
   // brings it back here as a request, and it must open, not ask a second time. The answer belongs to that one request: it is read once, by the next request whatever it asks for,
   // and never beats a take that records or starts (a running take always asks).
@@ -102,7 +105,7 @@ export function useChapterNavigation({
       .then((went) => {
         pendingLeave.current = null;
         // Nothing to put back when the narrator let go: the exit this joined (Escape, the nav) is moving them, and writing the chapter on screen into the address now would overwrite it.
-        if (!moved && went !== true) now.choose(followed.current.current);
+        if (!moved && went !== true) now.restore(followed.current.current);
       });
   }, [requestedQuery]);
 

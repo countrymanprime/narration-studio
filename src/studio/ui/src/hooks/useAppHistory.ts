@@ -5,6 +5,15 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 // `window.history.state` on every push, replace and pop; `idx` is the cheapest way to know where we are
 // in the in-app history without the Navigation API (not consistently available across the engines the
 // browser demo runs in). Falls back to 0 for the very first entry, before any push has happened.
+// Whether the app has gone to a second address in this session (any location change after the first). The first address of a session is the page the app was opened on (a restart or a
+// reload), which opens on what was kept; after that a Back or Forward onto an entry shows that entry as it was left, never one rewritten to the kept chapter (#4099).
+let moved = false;
+export const appHasMoved = (): boolean => moved;
+/** For tests of a page rendered outside the app: says the app has a second address. */
+export const noteAppMoved = (): void => void (moved = true);
+/** For tests. */
+export const forgetAppMoved = (): void => void (moved = false);
+
 function currentIdx(): number {
   const state = window.history.state as { idx?: number } | null;
   return typeof state?.idx === 'number' ? state.idx : 0;
@@ -52,6 +61,7 @@ export function useAppHistory() {
       if (!ownPopRef.current) setUnexpectedPop(true);
       ownPopRef.current = false;
     }
+    if (mountedRef.current) moved = true;
     mountedRef.current = true;
   }, [location.key, navigationType]);
 

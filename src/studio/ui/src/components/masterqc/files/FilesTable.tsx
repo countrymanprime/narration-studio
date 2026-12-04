@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useContextProvider, type ContextProvider } from '../../../registries/context';
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
@@ -173,6 +173,13 @@ export function FilesTable({
     return slots ? buildChapterRows(files, profile, slots, openPickups, texts) : buildRows(files, profile);
   }, [files, profile, slots, openPickups, texts]);
   const { current, bind, onKeyDown } = useMasterSelection({ rows, selected, onSelect, onOpening });
+  // The selected row is brought into the capped, scrolling box (a chapter restored far down the list, or one reached by the arrow keys).
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!current) return;
+    const mark = [...(scroller.current?.querySelectorAll('[data-file]') ?? [])].find((node) => node.getAttribute('data-file') === current);
+    mark?.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
+  }, [current]);
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);
   const sharedTexts = useMemo(() => new Set(shared.map((group) => group.text)), [shared]);
@@ -236,7 +243,10 @@ export function FilesTable({
           the cells' screen-reader text (`sr-only`, absolute), so that text scrolls with the table instead of widening the page. */}
       {profile && (
         <div
-          ref={bind}
+          ref={(node) => {
+            scroller.current = node;
+            bind(node);
+          }}
           onKeyDown={onKeyDown}
           className="scroll-x-edges @container relative max-h-[26rem] [scrollbar-gutter:auto] overflow-auto"
           tabIndex={rows.length > SCROLL_AFTER ? 0 : undefined}

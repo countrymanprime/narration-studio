@@ -58,35 +58,22 @@ function realStore(books: Record<string, string[]>) {
 }
 
 describe('a write of the project’s last chapter', () => {
-  it('of the value already kept does nothing: no write, and the count of changes does not move', () => {
-    saveSharedChapter('/a', 'c5', true);
+  it('of the value already kept writes nothing to storage, and still counts as a choice', () => {
+    saveSharedChapter('/a', 'c5');
     const before = sharedChapterWrites('/a');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     saveSharedChapter('/a', 'c5');
     expect(setItem).not.toHaveBeenCalled();
-    expect(sharedChapterWrites('/a')).toBe(before);
-    saveSharedChapter('/a', 'c6', true);
     expect(sharedChapterWrites('/a')).toBe(before + 1);
   });
 
   it('is counted per project: another project’s write does not change this one’s count', () => {
-    saveSharedChapter('/a', 'c1', true);
+    saveSharedChapter('/a', 'c1');
     const a = sharedChapterWrites('/a');
-    saveSharedChapter('/v', 'c1', true);
-    saveSharedChapter('/v', 'c2', true);
+    saveSharedChapter('/v', 'c1');
+    saveSharedChapter('/v', 'c2');
     expect(sharedChapterWrites('/a')).toBe(a);
     expect(sharedChapterWrites('C:\\X')).toBe(0);
-  });
-
-  it('a choice of the chapter already kept changes nothing in storage but counts; opening on it counts for nothing', () => {
-    saveSharedChapter('/a', 'c5', true);
-    const before = sharedChapterWrites('/a');
-    const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    saveSharedChapter('/a', 'c5', false);
-    expect(sharedChapterWrites('/a')).toBe(before);
-    saveSharedChapter('/a', 'c5', true);
-    expect(setItem).not.toHaveBeenCalled();
-    expect(sharedChapterWrites('/a')).toBe(before + 1);
   });
 
   it('is held in memory when the storage refuses it, and wins over an older stored value', () => {
@@ -142,7 +129,7 @@ describe('a write while the project is unconfirmed, through the real store (#409
       rig.hostMovesTo('/b');
       await rig.store.load('chapters', { project: '/a' }).catch(() => undefined); // answered from /b: the store waits for the news
       expect(rig.store.awaitingProject()).toBe(true);
-      saveSharedChapter('/a', 'c2', true);
+      saveSharedChapter('/a', 'c2');
       expect(stored('/a')).toBeNull();
       await vi.advanceTimersByTimeAsync(14_000);
       expect(stored('/a')).toBeNull();
@@ -182,23 +169,44 @@ describe('a write while the project is unconfirmed, through the real store (#409
     const rig = realStore({ '/a': ['c1', 'c3', 'c5'] });
     rig.store.setProject('/a');
     rig.attach();
-    saveSharedChapter('/a', 'c3', true); // a pick in the gap
-    saveSharedChapter('/a', 'c5', true); // and a later one: only this lands
+    saveSharedChapter('/a', 'c3'); // a pick in the gap
+    saveSharedChapter('/a', 'c5'); // and a later one: only this lands
     await rig.confirm('/a');
     expect(loadSharedChapter('/a')).toBe('c5');
     rig.unbind();
   });
 
-  it('is read first by the next page, and is not replaced by a write that is not a choice', async () => {
+  it('is read first by the next page, while it waits', async () => {
     const rig = realStore({ '/a': ['c1', 'c3', 'c5'] });
     rig.store.setProject('/a');
     rig.attach();
-    saveSharedChapter('/a', 'c3', true);
-    expect(loadSharedChapter('/a')).toBe('c3');
-    saveSharedChapter('/a', 'c1'); // not a choice (none should exist): the queued pick stays
+    saveSharedChapter('/a', 'c3');
     expect(loadSharedChapter('/a')).toBe('c3');
     await rig.confirm('/a');
     expect(loadSharedChapter('/a')).toBe('c3');
+    rig.unbind();
+  });
+
+  it('a queued choice that is dropped does not count against All', async () => {
+    const rig = realStore({ '/a': ['c1', 'c2'], '/v': ['c1'] });
+    await rig.confirm('/a');
+    chooseAll('/a', true);
+    rig.attach();
+    saveSharedChapter('/a', 'c2'); // made while the app waits for the project
+    await rig.confirm('/v'); // another project: the pick is dropped
+    expect(stored('/a')).toBeNull();
+    expect(chosenAll('/a')).toBe(true);
+    rig.unbind();
+  });
+
+  it('a queued pick that is dropped keeps what a reader counted while it waited, so All chapters chosen meanwhile still holds', async () => {
+    const rig = realStore({ '/a': ['c1', 'c2'], '/v': ['c1'] });
+    await rig.confirm('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c2');
+    chooseAll('/a', true); // chosen while the pick waits: it counted the pick
+    await rig.confirm('/v');
+    expect(chosenAll('/a')).toBe(true);
     rig.unbind();
   });
 
@@ -206,8 +214,8 @@ describe('a write while the project is unconfirmed, through the real store (#409
     const rig = realStore({ '/a': ['c1', 'c3', 'c5'] });
     rig.store.setProject('/a');
     rig.attach();
-    saveSharedChapter('/a', 'c3', true);
-    saveSharedChapter('/a', 'c5', true);
+    saveSharedChapter('/a', 'c3');
+    saveSharedChapter('/a', 'c5');
     chooseAll('/a', true); // All is a view, not a chapter: the narrator's last pick still lands
     await rig.confirm('/a');
     expect(loadSharedChapter('/a')).toBe('c5');
@@ -218,9 +226,9 @@ describe('a write while the project is unconfirmed, through the real store (#409
   it('applies the same rule to a direct write: a chapter the confirmed book does not have is not made the last one', async () => {
     const rig = realStore({ '/a': ['c1', 'c2'] });
     await rig.confirm('/a');
-    saveSharedChapter('/a', 'gone', true);
+    saveSharedChapter('/a', 'gone');
     expect(stored('/a')).toBeNull();
-    saveSharedChapter('/a', 'c2', true);
+    saveSharedChapter('/a', 'c2');
     expect(loadSharedChapter('/a')).toBe('c2');
     rig.unbind();
   });

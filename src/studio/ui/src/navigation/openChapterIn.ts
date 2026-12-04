@@ -28,6 +28,9 @@ function chapterNamedBy(destination: string): string | undefined {
   }
   const path = pageOfPath(url.pathname);
   if (!CHAPTER_PAGES.includes(path)) return undefined;
+  // Exactly the route the page has: `/editing/<id>` takes one segment after the page, the others none (`/booth/x` and `/editing/a/b` are not routes: they name nothing), and a trailing slash is fine.
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (segments.length > (path === '/editing' ? 2 : 1)) return undefined;
   const page = path.slice(1) as AddressPage;
   const param = page === 'editing' ? routeParam(url.pathname) : undefined;
   if (param === null) return undefined;
@@ -54,5 +57,21 @@ function chapterNamedBy(destination: string): string | undefined {
  */
 export function openChapterIn(projectFolder: string, destination: string, chapterIds: readonly string[] | undefined): void {
   const chapter = chapterNamedBy(destination);
-  if (chapter && projectFolder && chapterIds?.includes(chapter)) saveSharedChapter(projectFolder, chapter, true);
+  if (chapter && projectFolder && chapterIds?.includes(chapter)) saveSharedChapter(projectFolder, chapter);
+}
+
+/** A move to a path the app carries out. `write` is true only when the narrator's click opened it (a link, a menu row): a Back the app recovers itself, or a return to where the narrator came from, is not a choice. */
+export type PathMove = { path: string; state?: unknown; after?: () => void; write: boolean };
+
+/**
+ * The one place a path move is carried out, whether at once or after an Unsaved changes question: the link's chapter is written first (when `write`), then the router moves, then `after` runs.
+ * `chapterIds` are the book's, as for `openChapterIn`.
+ */
+export function carryOutPathMove(
+  move: PathMove,
+  to: { projectFolder: string; chapterIds: readonly string[] | undefined; navigate: (path: string, options?: { state: unknown }) => void },
+): void {
+  if (move.write) openChapterIn(to.projectFolder, move.path, to.chapterIds);
+  to.navigate(move.path, move.state === undefined ? undefined : { state: move.state });
+  move.after?.();
 }

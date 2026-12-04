@@ -659,6 +659,7 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
       events.emit('job:ended');
       await vi.advanceTimersByTimeAsync(0);
       expect(store.awaitingProject()).toBe(true);
+      expect(store.unheard()).toBe(false); // a stamped answer from an unheard project is not an attach nobody answered
       const heard = vi.fn();
       store.subscribe(heard);
       await vi.advanceTimersByTimeAsync(14_000);
@@ -716,6 +717,7 @@ describe.each(['read', 'load'] as const)('the store knows which project a held l
     expect(store.awaitingProject()).toBe(false);
     store.reset();
     expect(store.awaitingProject()).toBe(true);
+    expect(store.unheard()).toBe(true);
     const heard = vi.fn();
     store.subscribe(heard);
     store.setProject('A'); // the same project, no slot read meanwhile: nothing to drop, and still news

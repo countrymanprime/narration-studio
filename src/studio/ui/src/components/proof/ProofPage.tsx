@@ -45,7 +45,8 @@ import { kindColour } from '../../kinds/kindMap';
 import { inBookOrder, NOTE_KIND, noteRow, queryFor, type NoteSort } from './notes/noteRows';
 import { openPickupsBeyondNotes, proofProgress } from './proof.selectors';
 import { ProoferSheet } from './ProoferSheet';
-import { appHasMoved, chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection } from './proofMemory';
+import { appHasMoved } from '../../hooks/useAppHistory';
+import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection } from './proofMemory';
 import { SurroundingText } from './around/SurroundingText';
 import { useParagraphsAround } from './around/useParagraphsAround';
 import { SpotTakes } from './spot/SpotTakes';
@@ -265,7 +266,7 @@ export function ProofPage({
       // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
       if (next !== ALL_CHAPTERS) {
         setCurrent(next);
-        saveSharedChapter(projectFolder, next, true);
+        saveSharedChapter(projectFolder, next);
         chooseAll(projectFolder, false);
       } else chooseAll(projectFolder, true);
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });

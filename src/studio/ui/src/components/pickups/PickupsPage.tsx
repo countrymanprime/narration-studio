@@ -31,7 +31,7 @@ import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 import { useReadChapters } from '../../studio/useChapters';
-import { saveSharedChapter } from '../../sharedChapter';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
 /** How often a list that could not be read is tried again. */
@@ -191,12 +191,14 @@ export function PickupsPage({
       setCurrent(next);
       // The chapter the narrator works the pickups of is the project's last chapter (#4099). Only their own pick writes it: a scope put back by a return from the Booth is
       // what they left, and must not replace a chapter another page made the last since.
-      saveSharedChapter(projectFolder, next, true);
+      saveSharedChapter(projectFolder, next);
     }
   };
   const step = (direction: -1 | 1) => {
     if (scope === ALL_SCOPE) {
-      const back = chapters.find((c) => c.id === current) ?? firstWithText ?? chapters[0];
+      // From All chapters a step goes to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
+      const kept = loadSharedChapter(projectFolder);
+      const back = chapters.find((c) => c.id === current) ?? chapters.find((c) => c.id === kept) ?? firstWithText ?? chapters[0];
       if (back) choose(back.id);
       return;
     }

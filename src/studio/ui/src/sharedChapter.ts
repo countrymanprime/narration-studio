@@ -21,9 +21,10 @@ let gate: ProjectGate | null = null;
 // This visit's value per project, for a write the storage refused (full or blocked): it is newer than whatever storage still holds, so it is read first.
 const refused = new Map<string, string>();
 // The chapter a write asked for while the project was unconfirmed, the latest per project: applied when the store confirms that project and holds a book that has the chapter, dropped when it
-// confirms another project, or replaced by a later choice for the same project.
-const pending = new Map<string, { chapterId: string; choice: boolean }>();
-// How many times each project's last chapter was changed by a narrator's choice, a link or a step this session (opening a page is not one).
+// confirms another project, or replaced by a later pick for the same project.
+// `observed`: Proof's All chapters read the count while the pick waited, so what happens to the pick must not change what it read.
+const pending = new Map<string, { chapterId: string; observed: boolean }>();
+// How many times each project's last chapter was changed by a narrator's pick, a step or a link click this session, a write that landed (a pick still waiting is added by `sharedChapterWrites`).
 const changes = new Map<string, number>();
 
 /**
@@ -33,8 +34,18 @@ const changes = new Map<string, number>();
 export const loadSharedChapter = (projectFolder: string): string =>
   pending.get(folderKey(projectFolder))?.chapterId ?? refused.get(folderKey(projectFolder)) ?? readProjectStorage(PROJECT_KEY, projectFolder) ?? '';
 
-/** How many times a narrator's choice, a link or a step on a page changed this project's last chapter this session, the kept chapter chosen again included. */
-export const sharedChapterWrites = (projectFolder: string): number => changes.get(folderKey(projectFolder)) ?? 0;
+/**
+ * How many times a narrator's pick, a step or a link click changed this project's last chapter this session, the kept chapter chosen again included. A write only counts once it is
+ * accepted: one that waits for the project is counted as one while it waits (so a reader sees the pick), and a waiting one that is dropped (another project, a chapter the book lacks) leaves no
+ * trace, except for a reader that already counted it, who keeps what it read.
+ */
+export function sharedChapterWrites(projectFolder: string): number {
+  const project = folderKey(projectFolder);
+  const waiting = pending.get(project);
+  if (waiting) waiting.observed = true;
+  return (changes.get(project) ?? 0) + (waiting ? 1 : 0);
+}
+const bump = (project: string): void => void changes.set(project, (changes.get(project) ?? 0) + 1);
 
 function apply(project: string, chapterId: string): void {
   if (storedOrRefused(project) === chapterId) return;
@@ -42,22 +53,24 @@ function apply(project: string, chapterId: string): void {
   else refused.delete(folderKey(project));
 }
 const storedOrRefused = (project: string): string => refused.get(folderKey(project)) ?? readProjectStorage(PROJECT_KEY, project) ?? '';
-// A narrator's choice, a link or a step counts when it is made, even for the chapter already kept and even while the write waits for the project (it ends Proof's All chapters).
-const noteChoice = (project: string): void => void changes.set(folderKey(project), sharedChapterWrites(project) + 1);
 
 /** Applies the writes that waited for the project: those for the project the store confirmed, once its book is known to have the chapter. Drops those for another project. */
 function flush(): void {
   if (!gate || gate.awaitingProject()) return;
   const on = gate.project();
-  for (const [project, { chapterId }] of [...pending]) {
+  for (const [project, { chapterId, observed }] of [...pending]) {
     if (on !== undefined && folderKey(on) !== project) {
       pending.delete(project);
+      if (observed) bump(project);
       continue;
     }
     const ids = gate.chapterIds?.();
     if (ids === undefined && gate.chapterIds) continue; // the book is not read yet: the pick waits for it
     pending.delete(project);
-    if (ids === undefined || ids.includes(chapterId)) apply(project, chapterId);
+    if (ids === undefined || ids.includes(chapterId)) {
+      apply(project, chapterId);
+      bump(project);
+    } else if (observed) bump(project);
   }
 }
 
@@ -77,18 +90,15 @@ export function bindProjectGate(next: ProjectGate): () => void {
 }
 
 /**
- * Makes `chapterId` the project's last chapter, for every chapter page to open on. `choice` says it is the narrator's choice, a link or a step (it then counts for Proof's All chapters even
- * when the chapter is the one kept); a page that opened on the chapter passes false and, when it is the one kept, does nothing at all. While the project is unconfirmed the write waits (the
- * latest per project); for a project the store has confirmed to be another one it is dropped.
+ * Makes `chapterId` the project's last chapter, for every chapter page to open on. Call it only for the narrator's own action (a pick, a step, the click on a link), never for what a page
+ * opened on: it counts for Proof's All chapters even when the chapter is the one kept. While the project is unconfirmed the write waits (the latest per project); for a project the store
+ * has confirmed to be another one, or a chapter its book does not have, it is dropped.
  */
-export function saveSharedChapter(projectFolder: string, chapterId: string, choice = false): void {
+export function saveSharedChapter(projectFolder: string, chapterId: string): void {
   const project = folderKey(projectFolder);
   if (!project) return;
   if (gate?.awaitingProject()) {
-    // A queued choice is not replaced by a write that is not one: only a later choice takes its place.
-    if (!choice && pending.get(project)?.choice) return;
-    pending.set(project, { chapterId, choice });
-    if (choice) noteChoice(project);
+    pending.set(project, { chapterId, observed: pending.get(project)?.observed ?? false });
     return;
   }
   const on = gate?.project();
@@ -96,9 +106,9 @@ export function saveSharedChapter(projectFolder: string, chapterId: string, choi
   // The same rule as a queued pick: a chapter the held book does not have is not made the last one (a book not read yet cannot say, and the page picked it from its own list).
   const ids = gate?.chapterIds?.();
   if (ids !== undefined && !ids.includes(chapterId)) return;
-  pending.delete(project);
+  pending.delete(project); // a pick that waited is replaced by this one: the one it counted for readers is this bump
   apply(project, chapterId);
-  if (choice) noteChoice(project);
+  bump(project);
 }
 
 /** Forgets what this module holds, the store it was bound to included: for tests. */

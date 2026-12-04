@@ -2,9 +2,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { BrowserRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useAppHistory } from './useAppHistory';
+import { appHasMoved, forgetAppMoved, useAppHistory } from './useAppHistory';
 
-beforeEach(() => window.history.replaceState(null, '', '/'));
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  forgetAppMoved();
+});
 afterEach(() => window.history.replaceState(null, '', '/'));
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -96,5 +99,12 @@ describe('useAppHistory', () => {
     expect(result.current.unexpectedPop).toBe(true);
     act(() => result.current.clearUnexpectedPop());
     expect(result.current.unexpectedPop).toBe(false);
+  });
+
+  it('says the app has moved once a second address is reached, and not for the first one', () => {
+    const { result } = renderAppHistory();
+    expect(appHasMoved()).toBe(false);
+    act(() => result.current.navigate('/manuscript'));
+    expect(appHasMoved()).toBe(true);
   });
 });

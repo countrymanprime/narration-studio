@@ -14,22 +14,20 @@ describe('the choice of All chapters (#4099)', () => {
     expect(chosenAll('/p')).toBe(true);
   });
 
-  it('ends on any choice, link or step by another page, even one back to the same chapter, and not on merely opening a page', () => {
-    saveSharedChapter('/p', 'chapter-5', true);
+  it('ends on any pick, step or link click by another page, even one back to the same chapter', () => {
+    saveSharedChapter('/p', 'chapter-5');
     chooseAll('/p', true);
-    saveSharedChapter('/p', 'chapter-5'); // another page merely opened on the kept chapter: nothing
     expect(chosenAll('/p')).toBe(true);
-    saveSharedChapter('/p', 'chapter-3', true);
-    saveSharedChapter('/p', 'chapter-5', true); // back to the value it was chosen on: the choice still ended
+    saveSharedChapter('/p', 'chapter-5'); // the kept chapter picked again is a choice too
     expect(chosenAll('/p')).toBe(false);
-    saveSharedChapter('/p', 'chapter-5', true);
+    saveSharedChapter('/p', 'chapter-5');
     expect(chosenAll('/p')).toBe(false); // and stays ended
   });
 
   it('is not ended by another project’s writes', () => {
     chooseAll('/a', true);
-    saveSharedChapter('/v', 'chapter-1', true);
-    saveSharedChapter('/v', 'chapter-2', true);
+    saveSharedChapter('/v', 'chapter-1');
+    saveSharedChapter('/v', 'chapter-2');
     expect(chosenAll('/a')).toBe(true);
   });
 

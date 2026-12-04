@@ -22,7 +22,7 @@ import type { Finding, NarrationApi } from '../../types';
 import { TooltipProvider } from '../primitives/Tooltip';
 import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
-import { noteAppMoved } from './proofMemory';
+import { noteAppMoved } from '../../hooks/useAppHistory';
 import { ProofPage } from './ProofPage';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';

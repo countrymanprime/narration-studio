@@ -63,7 +63,7 @@ Proof opens on the project's last chapter, the one every chapter page shares ([E
 - **All chapters holds.** If you chose All chapters, it opens on All chapters until you close the app, or until another page of the project has you pick or step to a chapter, or follow a link into a chapter page. Picking the chapter that is already kept counts. Merely opening a page, a typed or reloaded address, a Back or a Forward does not, and a link that names only a note is not a choice of All.
 - **Back and Forward show the entry as you left it.** A Back onto an All chapters entry shows All chapters and does not rewrite it to the last chapter.
 - **The sidebar shows All chapters at `/proof` without choosing it.** Clicking Proof in the sidebar while you are on Proof opens `/proof` as it is: it shows All chapters but does not record that as your choice, so a later visit opens on the last chapter again.
-- **A link that names a chapter opens that chapter.** The page shows it and keeps nothing for it; the click that opened the link made it the project's last chapter. A chapter in an address you typed or pasted is shown and not remembered.
+- **A link that names a chapter opens that chapter.** The page itself writes nothing: the click that opened the link made that chapter the project's last one. A chapter in an address you typed or pasted is shown and not remembered.
 
 On the right of the title, a ring and two counters say how far the notes in view have got: **12 of 14 cleared · 13
 decided**, for example. A note is cleared once it is marked fine as read; a deferred note, or one waiting for its pickup, is decided

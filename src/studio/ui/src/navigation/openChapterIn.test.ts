@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forgetSharedChapter, loadSharedChapter } from '../sharedChapter';
-import { openChapterIn } from './openChapterIn';
+import { carryOutPathMove, openChapterIn } from './openChapterIn';
 
-const ids = ['chapter-1', 'chapter-2', 'a b'];
+const ids = ['chapter-1', 'chapter-2', 'a b', 'credits-opening'];
 
 describe('openChapterIn', () => {
   afterEach(() => forgetSharedChapter());
@@ -14,6 +14,8 @@ describe('openChapterIn', () => {
     ['/proof?chapter=chapter-2', 'chapter-2'],
     ['/master#file=chapter-2', 'chapter-2'],
     ['/editing/chapter-2?finding=f1&t=3', 'chapter-2'],
+    ['/editing/chapter-2/', 'chapter-2'],
+    ['/booth?credits=opening', 'credits-opening'],
     ['/booth?chapter=chapter-1&para=p3&at=4', 'chapter-1'],
   ])('makes the chapter %s names the last one', (destination, chapter) => {
     openChapterIn('/p', destination, ids);
@@ -26,6 +28,10 @@ describe('openChapterIn', () => {
     `/proof?chapter=${'x'.repeat(600)}`, // far longer than any chapter id
     '/proof/chapter-1', // Proof's chapter view (the engine panel's Open in Proof) never reads the project's last chapter
     '/proof',
+    '/editing/chapter-2/extra', // not a route: extra segments name nothing
+    '/booth/chapter-2?chapter=chapter-1',
+    '/Editing/chapter-2', // routes are exact-case
+    '/proof?chapter=chapter-1&chapter=chapter-2', // two chapters: only `readAddress` calls that bad; a hand parse would take the first
     '/booth',
     '/editing',
     '/master#file=C%3A%5Cx.wav',
@@ -42,5 +48,23 @@ describe('openChapterIn', () => {
     openChapterIn('/p', '/proof?chapter=chapter-1', undefined);
     expect(loadSharedChapter('/p')).toBe('');
     expect(loadSharedChapter('')).toBe('');
+  });
+});
+
+describe('carryOutPathMove', () => {
+  it('writes the link’s chapter before it moves, then runs after', () => {
+    const order: string[] = [];
+    const navigate = vi.fn(() => void order.push(`navigate:${loadSharedChapter('/p')}`));
+    carryOutPathMove({ path: '/editing/chapter-2', write: true, after: () => order.push('after') }, { projectFolder: '/p', chapterIds: ids, navigate });
+    expect(order).toEqual(['navigate:chapter-2', 'after']);
+  });
+
+  it('writes nothing when the move is not a click’s, and still moves and runs after', () => {
+    const navigate = vi.fn();
+    const after = vi.fn();
+    carryOutPathMove({ path: '/editing/chapter-2', state: { a: 1 }, write: false, after }, { projectFolder: '/p', chapterIds: ids, navigate });
+    expect(loadSharedChapter('/p')).toBe('');
+    expect(navigate).toHaveBeenCalledWith('/editing/chapter-2', { state: { a: 1 } });
+    expect(after).toHaveBeenCalledTimes(1);
   });
 });

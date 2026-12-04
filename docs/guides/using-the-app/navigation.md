@@ -58,7 +58,7 @@ Switching project reopens the Booth, Editing and the [Companion](booth.md#compan
 the chapter of a running reading session first. Otherwise every chapter page reopens on that project's last chapter, the one you last chose
 on any of them (a pick or a step, or the click on a link into a chapter page), then falls back on its own: the Booth and the Companion to the chapter the DAW is on,
 else the chapter you last had open in the Script, else the first chapter with text; Editing to its first chapter with text; Proof to All chapters (it also
-opens on All chapters when that was your last choice there); Master & QC to its first failing file. Pickups always opens on All chapters.
+opens on All chapters when that was your last choice there); Master & QC to its first failing file, else its first file (the opening credits). Pickups always opens on All chapters.
 A chapter named only by a typed or pasted address, or reached with Back or Forward, is shown but not remembered.
 
 In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, and a [credit template](settings.md#credits) edited and not yet saved, are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before leaving?"), and **Cancel** keeps the text, with the Search box showing what the results are for.
