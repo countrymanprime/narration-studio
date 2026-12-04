@@ -23,7 +23,7 @@ export type ChapterArrival = {
   /** Resolves when the chapter's page is ready (`go`), a press has waited `CHAPTER_ARRIVAL_MS` (`late`) or the pick is gone (`cancelled`). */
   wait: () => Promise<ArrivalOutcome>;
   /** The page of a chapter says how its take key acts and whether it is ready (`setPress`); a chapter change replaces the session, so a press that waited acts through the one that arrived. */
-  setPress: (press: () => unknown, chapter: string, ready: () => boolean) => () => void;
+  setPress: (press: () => unknown, chapter: string, canAct: () => boolean) => () => void;
   /** Acts as the take key of the chapter now on screen. */
   press: () => unknown;
 };
@@ -40,7 +40,7 @@ export function useChapterArrival(shown: string): ChapterArrival {
   shownNow.current = shown;
   const waiters = useRef<Array<(outcome: ArrivalOutcome) => void>>([]);
   const poll = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-  const registered = useRef<{ press: () => unknown; chapter: string; ready: () => boolean } | null>(null);
+  const registered = useRef<{ press: () => unknown; chapter: string; canAct: () => boolean } | null>(null);
   const finish = useRef<(outcome: 'go' | 'cancelled') => void>(() => {});
   finish.current = (outcome) => {
     target.current = null;
@@ -54,7 +54,7 @@ export function useChapterArrival(shown: string): ChapterArrival {
   const check = useRef(() => {});
   check.current = () => {
     const page = registered.current;
-    if (target.current !== null && page && page.chapter === target.current && page.ready()) finish.current('go');
+    if (target.current !== null && page && page.chapter === target.current && page.canAct()) finish.current('go');
   };
   useEffect(() => () => finish.current('cancelled'), []);
   return useMemo<ChapterArrival>(
@@ -90,8 +90,8 @@ export function useChapterArrival(shown: string): ChapterArrival {
           waiters.current.push(done);
           check.current();
         }),
-      setPress: (press, chapter, ready) => {
-        const page = { press, chapter, ready };
+      setPress: (press, chapter, canAct) => {
+        const page = { press, chapter, canAct };
         registered.current = page;
         check.current();
         return () => {
