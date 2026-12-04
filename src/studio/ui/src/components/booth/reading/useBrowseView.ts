@@ -138,5 +138,5 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     scrollBy(px, false);
   };
 
-  return { onWheel };
+  return { onWheel, show };
 }

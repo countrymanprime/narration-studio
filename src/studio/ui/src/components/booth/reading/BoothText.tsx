@@ -201,6 +201,15 @@ function estimatedEm(text: string): number {
   return Math.max(1, Math.ceil(text.length / 45)) * 1.5;
 }
 
+/** Whether the focus came from the keyboard (a click focuses where the pointer already is). */
+function focusedByKeyboard(element: HTMLElement): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
 export function BoothText({
   paragraphs: given,
   position,
@@ -241,7 +250,7 @@ export function BoothText({
 
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
-  const { onWheel } = useBrowseView({
+  const { onWheel, show } = useBrowseView({
     box,
     text,
     cur: followed.cur,
@@ -276,6 +285,14 @@ export function BoothText({
     <div
       ref={box}
       onWheel={onWheel}
+      // Tab can land on a speaker chip far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
+      // reading position stays where it was.
+      onFocus={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
+        const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
+        if (id) show(id);
+      }}
       onClick={(event) => {
         if (!(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
       }}

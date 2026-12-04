@@ -20,15 +20,6 @@ type Props = {
   onSetSpeaker: (phraseKey: string, speaker: string) => void;
 };
 
-/** Whether the focus came from the keyboard (a click focuses where the pointer already is). */
-function keyboardFocus(element: HTMLElement): boolean {
-  try {
-    return element.matches(':focus-visible');
-  } catch {
-    return false;
-  }
-}
-
 const listId = (phraseKey: string) => `speakers-${phraseKey.replace(/[^\w-]/g, '_')}`;
 
 // The mock's `.bchip`: the speaker of a quoted phrase, shown uppercase by CSS, dashed while it is only a suggestion. A press opens
@@ -51,10 +42,6 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
       aria-label={`Speaker ${speaker}. Change speaker`}
       style={style}
       onClick={(event) => event.stopPropagation()}
-      // Tab can land on a chip far above or below the lines in view: bring it into view, so the list opens where the narrator is looking.
-      onFocus={(event) => {
-        if (keyboardFocus(event.currentTarget)) event.currentTarget.scrollIntoView?.({ block: 'center', inline: 'nearest' });
-      }}
       className="mr-[0.7em] inline cursor-pointer rounded-[5px] border border-solid px-[0.6em] py-[0.2em] align-[0.55em] font-['Barlow_Condensed',sans-serif] text-[0.34em] leading-normal font-bold tracking-[0.12em] whitespace-nowrap uppercase"
     >
       {speaker}
@@ -62,7 +49,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
   );
 
   return (
-    <Popover trigger={trigger} label="Speaker" align="start" open={open} onOpenChange={setOpen}>
+    <Popover trigger={trigger} label="Speaker" align="start" fitToWindow open={open} onOpenChange={setOpen}>
       <SpeakerPickList
         id={id}
         speakers={speakers}
