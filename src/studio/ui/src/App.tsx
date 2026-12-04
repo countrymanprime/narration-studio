@@ -42,7 +42,7 @@ import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
 import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
-import { gestureKeys } from './input/hints';
+import { gestureAriaShortcut, gestureKeys } from './input/hints';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -365,7 +365,7 @@ function AppRoutes() {
   const keymap = useUserKeymap();
   // The top toast shows the key that reaches the toasts, the narrator's own (keyboard walkthrough of #4253).
   const toastsGesture = keymap['toasts.focus']?.find((gesture) => gesture.source === 'keyboard');
-  useEffect(() => setToastFocusKeys(toastsGesture ? gestureKeys(toastsGesture) : []), [toastsGesture]);
+  useEffect(() => setToastFocusKeys(toastsGesture ? gestureKeys(toastsGesture) : [], toastsGesture ? gestureAriaShortcut(toastsGesture) : ''), [toastsGesture]);
   const journalRows = useJournalEntries(journal);
   useUndoToastLifetime(journal, overlay, location.pathname);
   // The latest guarded back/forward, read by the one document-level listener below (mounted once) instead

@@ -451,6 +451,13 @@ for (const kind of ['an error', 'the startup update notice'] as const) {
     await settlePage(page);
     if (kind === 'an error') await raiseToast(page, 'The take could not be saved.');
     await expect(page.locator('[data-toast-region] [data-tone]').first()).toBeVisible({ timeout: 1000 });
+    // Its buttons are whole, the action's label not cut (designer review of 2145a9bfe: a compact Retry read "R…").
+    const clipped = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone] button')]
+        .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().width < 24)
+        .map((b) => b.textContent || b.getAttribute('aria-label')),
+    );
+    expect(clipped).toEqual([]);
   });
 }
 
@@ -522,6 +529,47 @@ test('a toast dismissed by key from under the pointer does not leave the stack h
   await page.mouse.move(5, 450);
   await page.mouse.click(5, 450);
   await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
+});
+
+// Small-window walkthrough of 2145a9bfe (P2): on Proof at 960x400 scrolled a few wheel steps, a new toast was not drawn for over 12 s. A message always shows.
+for (const steps of [2, 3, 7]) {
+  test(`Proof at 960x400 scrolled ${steps} wheel steps: an info and an error are visible within a second`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 400 });
+    await page.goto('/proof');
+    await settlePage(page);
+    await page.mouse.move(500, 300);
+    for (let n = 0; n < steps; n += 1) {
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForTimeout(300);
+    await raiseToast(page, 'Saved the note.', null, 'info');
+    await raiseToast(page, 'The take could not be saved.');
+    await expect(page.locator('[data-toast-region] [data-tone]').first()).toBeVisible({ timeout: 1000 });
+  });
+}
+
+// qa-breaker B35 on 2145a9bfe: a compact toast with a 63-character action label drew no text and pushed Dismiss outside the toast.
+test('a compact toast keeps its text and Dismiss inside it with a long action label', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 400 });
+  await page.goto('/proof');
+  await settlePage(page);
+  await raiseToast(page, 'Saved.', 'Open the chapter in the DAW and check every take that was recorded', 'error');
+  const toast = page.locator('[data-toast-region] [data-tone]').first();
+  await expect(toast).toBeVisible({ timeout: 1000 });
+  const shape = await toast.evaluate((t) => {
+    const box = t.getBoundingClientRect();
+    const text = t.querySelector('[data-toast-text]')!.getBoundingClientRect();
+    const dismiss = t.querySelector('[data-toast-dismiss]')!.getBoundingClientRect();
+    return {
+      text: text.width,
+      dismissInside: dismiss.left >= box.left - 0.5 && dismiss.right <= box.right + 0.5,
+      scroll: document.documentElement.scrollWidth <= window.innerWidth,
+    };
+  });
+  expect(shape.text).toBeGreaterThanOrEqual(40);
+  expect(shape.dismissInside).toBe(true);
+  expect(shape.scroll).toBe(true);
 });
 
 // #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.

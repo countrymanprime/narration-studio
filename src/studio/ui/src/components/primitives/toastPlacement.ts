@@ -125,7 +125,7 @@ export function fitToastStack(
   stackHeight: (count: number) => number,
   wanted: number,
   previous?: ToastSpot,
-  options: { widths?: readonly number[]; strict?: boolean; compact?: { height: number; widths: readonly number[] } } = {},
+  options: { widths?: readonly number[]; strict?: boolean; mustShow?: boolean; compact?: { height: number; widths: readonly number[] } } = {},
 ): { spot: ToastSpot; fit: number; width: number; compact: boolean; stackHeight: number } {
   const widths = options.widths?.length ? options.widths : [room.stackWidth ?? 0];
   for (let fit = Math.max(1, wanted); fit >= 1; fit -= 1) {
@@ -145,11 +145,13 @@ export function fitToastStack(
       if (coveredAt(sized, spot) === 0) return { spot, fit: 1, width, compact: true, stackHeight: compact.height };
     }
   }
-  // Not even that: the stack waits where a toast may never cover (`strict`); else one stands where it covers the least, compact when it can be.
+  // Not even that: one toast stands where it covers the least, compact when it can be, so a message is never left unseen (`mustShow`: small-window walkthrough of
+  // 2145a9bfe, Proof at 960x400 scrolled, where every row is a control); it waits only where it may not cover at all (`strict` without `mustShow`: an open menu or popover).
   const width = compact?.widths[0] ?? widths[0]!;
   const height = compact?.height ?? stackHeight(1);
   const spot = chooseToastSpot({ ...room, stackWidth: width, stackHeight: height }, previous);
-  return { spot, fit: options.strict && wanted > 0 ? 0 : Math.min(1, wanted), width, compact: compact !== undefined, stackHeight: height };
+  const waits = options.strict === true && options.mustShow !== true && wanted > 0;
+  return { spot, fit: waits ? 0 : Math.min(1, wanted), width, compact: compact !== undefined, stackHeight: height };
 }
 
 /** From this window width up (the product's minimum, #4227) a toast never covers a control: with no clear spot it waits. */
@@ -393,6 +395,8 @@ export function useToastPlacement(
         {
           widths,
           strict,
+          // Where only the window's width makes it strict, a message still shows: compact, where it covers the least.
+          mustShow: !force && room.width >= STRICT_MIN_WIDTH && !layerOpen(),
           // The compact form is for where a toast would otherwise wait, or F6 asks for one that waits; below 960 wide a full toast stands where it covers the least.
           ...(strict || force
             ? { compact: { height: Math.ceil(TOAST_COMPACT_HEIGHT_REM * rem), widths: [...new Set(COMPACT_WIDTHS_REM.map((w) => Math.min(w * rem, widest)))] } }

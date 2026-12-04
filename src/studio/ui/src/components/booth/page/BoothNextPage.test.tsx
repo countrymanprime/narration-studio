@@ -2227,6 +2227,21 @@ describe('a-take-is-undone-in-the-daw', () => {
     await waitFor(() => expect(figure()).toBe('00:00'));
   });
 
+  // Screen-reader and designer reviews of 2145a9bfe on #4253: after the take was undone, the timer beside Record still read its length, and the note under it still said
+  // "Stopped. Recorded 00:02.". Undone by any route (here the keys'), both go.
+  it('an undone take leaves no length beside Record and no note about it', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    now += 2000;
+    await space();
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:02'));
+    await act(async () => void (await page.journal.undoLast()));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:00'));
+    expect(screen.queryByText(/Stopped\. Recorded/)).toBeNull();
+  });
+
   it('an Undo after something else came on top of the take in the DAW is refused in the DAW words, and the take stays', async () => {
     const page = renderPage({ journal: () => createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'other' }) });
     await record(page);

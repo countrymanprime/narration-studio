@@ -2,6 +2,7 @@ import { activates, HeldKeys, KEY_LIVE_MS, keyOf } from '../../input/heldKeys';
 import { openModalLayer, takesTypedText } from '../../input/targets';
 import { HIT_AREA } from './hitArea';
 import { clamp } from '../../clamp';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { StatusBadge } from './StatusBadge';
 import { TooltipTarget } from './Tooltip';
 import { Kbd } from './Kbd';
@@ -11,7 +12,7 @@ import { textDirection } from '../../visibleText';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 export type ToastTone = 'info' | 'error';
@@ -352,6 +353,7 @@ function ToastItem({
   announced = false,
   place = 0,
   focusKeys,
+  reachShortcut,
   focusKeysHidden = false,
   compact = false,
   regionHeld = false,
@@ -371,11 +373,12 @@ function ToastItem({
   /** It was read out already (from the line kept for it while it waited, or when it first showed): drawn, it is hidden from a screen reader for `REVEAL_MS`, so it is not
    * read again as it appears, then shown whole so browse mode reads its text beside its buttons. */
   announced?: boolean;
-  /** Where the toast stands in the stack, top first: its CSS `order`, so the stack can stand by rank while the DOM keeps the order toasts came in (a toast moved in the
-   * DOM is announced again: screen-reader walkthrough of #4253). */
+  /** Where the toast stands in the stack, top first (`data-toast-place`): what F6, Shift+F6 and Tab walk. */
   place?: number;
   /** The caps of the key that brings focus to the toasts, drawn on the top toast (`setToastFocusKeys`). */
   focusKeys?: readonly string[];
+  /** That key as an `aria-keyshortcuts` value, on the toast's first button: a screen reader says how to reach it (screen-reader walkthrough of 2145a9bfe). */
+  reachShortcut?: string;
   /** Focus is in the stack: the caps keep their room but are not drawn, so nothing moves under a press (a click on Dismiss focused it, the caps went, Dismiss moved
    * out from under the pointer and the click landed on nothing). */
   focusKeysHidden?: boolean;
@@ -446,7 +449,6 @@ function ToastItem({
     if (!capsFit) measureAgain.current?.();
   }, [capsFit]);
   // A compact toast's text is cut short: its buttons show the whole of it on hover and on focus (`compact`).
-  const tip = (node: ReactElement) => (compact ? <TooltipTarget text={message.text}>{node}</TooltipTarget> : node);
   const [leaving, setLeaving] = useState(false);
   const isError = message.tone === 'error';
   const { id } = message;
@@ -626,7 +628,7 @@ function ToastItem({
       aria-hidden={quiet || undefined}
       data-toast-compact={compact ? '' : undefined}
       data-toast-place={place}
-      style={{ height: `${compact ? TOAST_COMPACT_HEIGHT_REM : TOAST_HEIGHT_REM}rem`, order: place }}
+      style={{ height: `${compact ? TOAST_COMPACT_HEIGHT_REM : TOAST_HEIGHT_REM}rem` }}
       // Escape with focus in a toast dismisses that toast and nothing else (#4246): it is stopped here, so the Booth does not leave for Script and a dialog behind does not close.
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -684,7 +686,7 @@ function ToastItem({
           so the stack never grows past its cap. Compact, it is one line cut with an ellipsis, whole in the tooltip (one tooltip mechanism, designer review of 63f4f82c4). */}
       {compact ? (
         <TooltipTarget text={message.text} className="min-w-0 flex-1">
-          <span {...textProps} className="min-w-0 truncate leading-tight">
+          <span {...textProps} className="min-w-10 truncate leading-tight">
             {message.text}
           </span>
         </TooltipTarget>
@@ -707,31 +709,29 @@ function ToastItem({
           </span>
         </TooltipTarget>
       )}
-      {showAction &&
-        message.action &&
-        tip(
-          <button
-            title={message.action.label}
-            aria-describedby={textId}
-            aria-keyshortcuts={(showKeys && message.action.shortcut) || undefined}
-            className={`min-h-6 max-w-[40%] min-w-6 flex-none truncate py-0.5 text-left font-semibold underline underline-offset-2 ${HIT_AREA}`}
-            onKeyDown={onButtonKey}
-            onClick={(event) => {
-              if (tooSoon(event)) return;
-              pressed.current = true;
-              const button = event.currentTarget;
-              // Focus is handed back only when a key pressed the button (`detail` 0): a mouse press hands it nowhere, so focus the app moved is never a hold on a toast the narrator did not reach for (#4063).
-              const had = event.detail === 0 && button.contains(document.activeElement);
-              if (had) settle(false, () => message.action!.onAction());
-              else {
-                message.action!.onAction();
-                dismiss(id);
-              }
-            }}
-          >
-            {message.action.label}
-          </button>,
-        )}
+      {showAction && message.action && (
+        <button
+          title={message.action.label}
+          aria-describedby={textId}
+          aria-keyshortcuts={[showKeys ? message.action.shortcut : undefined, reachShortcut].filter(Boolean).join(' ') || undefined}
+          className={`min-h-6 max-w-[40%] min-w-6 flex-none truncate py-0.5 text-left font-semibold underline underline-offset-2 ${compact ? 'max-w-[14ch]' : ''} ${HIT_AREA}`}
+          onKeyDown={onButtonKey}
+          onClick={(event) => {
+            if (tooSoon(event)) return;
+            pressed.current = true;
+            const button = event.currentTarget;
+            // Focus is handed back only when a key pressed the button (`detail` 0): a mouse press hands it nowhere, so focus the app moved is never a hold on a toast the narrator did not reach for (#4063).
+            const had = event.detail === 0 && button.contains(document.activeElement);
+            if (had) settle(false, () => message.action!.onAction());
+            else {
+              message.action!.onAction();
+              dismiss(id);
+            }
+          }}
+        >
+          {message.action.label}
+        </button>
+      )}
       {showAction && showKeys && message.action?.keys && (
         // The design system's key cap, hidden from a screen reader: the button says the same with `aria-keyshortcuts`.
         <span aria-hidden="true" className="flex-none">
@@ -741,14 +741,15 @@ function ToastItem({
       {focusKeys && capsFit && !compact && (
         // The key that reaches the toasts (F6), on the top toast while focus is outside the stack: nothing said a keyboard could get here (keyboard walkthrough of #4253).
         // Hidden from a screen reader, which is told by the key sheet and Settings.
-        <span data-toast-focus-key aria-hidden="true" className={`flex-none ${focusKeysHidden ? 'invisible' : ''}`}>
+        <span data-toast-focus-key aria-hidden="true" className={`ml-2 flex-none ${focusKeysHidden ? 'invisible' : ''}`}>
           <Kbd keys={[...focusKeys]} />
         </span>
       )}
       {/* A 32 px square, the small IconButton's size, where the bare glyph was a 17 x 20 target (XBO-13, R3SE2-4, R3PF-4). */}
-      {tip(
+      {
         <button
           aria-label="Dismiss message"
+          aria-keyshortcuts={(!(showAction && message.action) && reachShortcut) || undefined}
           aria-describedby={textId}
           data-toast-dismiss=""
           className="inline-flex size-[var(--button-height-sm)] flex-none items-center justify-center rounded-[var(--radius-button)] hover:opacity-75"
@@ -762,8 +763,8 @@ function ToastItem({
           }}
         >
           <FontAwesomeIcon icon={faXmark} />
-        </button>,
-      )}
+        </button>
+      }
     </div>
   );
 }
@@ -956,6 +957,9 @@ export function pickShownToasts(
   return shown.sort(standOrder);
 }
 
+/** Whether `el` takes typed text: a plain F6 there is the field's (`CommandRouter`). */
+const isTyping = (el: Element | null): boolean => el instanceof Element && takesTypedText(el);
+
 /** Asks the region to draw a waiting toast for F6 (`focusToasts`). */
 const TOASTS_REVEAL_EVENT = 'narration:toasts-reveal';
 
@@ -966,15 +970,18 @@ let stopMenuReturn: (() => void) | null = null;
 
 /** The caps of the key that brings focus to the toasts (`toasts.focus`, F6 unless the narrator rebound it): the app sets it from the keymap (`setToastFocusKeys`). */
 let focusKeysNow: readonly string[] = ['F6'];
+/** The same key as an `aria-keyshortcuts` value. */
+let focusAriaNow = 'F6';
 const focusKeyListeners = new Set<() => void>();
 const subscribeFocusKeys = (listener: () => void) => {
   focusKeyListeners.add(listener);
   return () => void focusKeyListeners.delete(listener);
 };
 /** Says which key brings focus to the toasts, drawn on the top toast; none when the narrator has no key for it. */
-export function setToastFocusKeys(keys: readonly string[]): void {
-  if (keys.join('+') === focusKeysNow.join('+')) return;
+export function setToastFocusKeys(keys: readonly string[], aria = keys.join('+')): void {
+  if (keys.join('+') === focusKeysNow.join('+') && aria === focusAriaNow) return;
   focusKeysNow = keys;
+  focusAriaNow = aria;
   for (const listener of focusKeyListeners) listener();
 }
 
@@ -1017,7 +1024,11 @@ export function focusToasts(): boolean {
   if (first && fromMenu) {
     const timer = window.setTimeout(() => {
       stop();
-      if (first.isConnected && !first.closest('[data-toast-region]')?.contains(document.activeElement)) first.focus();
+      const now = document.activeElement;
+      // Only from where a closing menu leaves focus (<body>, <main>, the control that opened it); never from a control the narrator or the page chose (TypeScript
+      // review of 2145a9bfe: n29).
+      const handedBack = !now || now === document.body || now.id === 'main-content' || now.matches('[aria-haspopup], [aria-expanded]');
+      if (first.isConnected && handedBack && !first.closest('[data-toast-region]')?.contains(now)) first.focus();
     }, MENU_RETURN_MS);
     const stop = () => {
       window.clearTimeout(timer);
@@ -1032,7 +1043,7 @@ export function focusToasts(): boolean {
   return first !== null && document.activeElement === first;
 }
 
-/** Shift+F6 (`toasts.leave`): from inside the stack, focus goes back to where it was before F6 took it there (or where a toast hands focus back to). False from outside. */
+/** Leaves the stack: focus goes back to where it was before F6 took it there (or where a toast hands focus back to). Tab past the last toast, and Shift+F6 from the top one (`focusPreviousToast`). False from outside. */
 export function leaveToasts(): boolean {
   if (!document.activeElement?.closest('[data-toast-region]')) return false;
   stopMenuReturn?.();
@@ -1106,6 +1117,18 @@ export function ToastRegion({
   const focusedIn = focusedToast !== null;
   const outOfReach = useToastsOutOfReach(queued.length > 0);
   const reachKeys = useSyncExternalStore(subscribeFocusKeys, () => focusKeysNow);
+  const reachAria = useSyncExternalStore(subscribeFocusKeys, () => focusAriaNow);
+  // Whether focus is in a text field, where a plain F6 is the field's (qa-breaker B30 on 2145a9bfe): the caps and the waiting line name no key there.
+  const [typing, setTyping] = useState(() => isTyping(document.activeElement));
+  useEffect(() => {
+    const read = () => setTyping(isTyping(document.activeElement));
+    document.addEventListener('focus', read, true);
+    document.addEventListener('blur', read, true);
+    return () => {
+      document.removeEventListener('focus', read, true);
+      document.removeEventListener('blur', read, true);
+    };
+  }, []);
   // In a window under `SHORT_WINDOW_PX` tall one toast shows, the rest counted: three took 184 of the Booth's 287 px of reading at 960x400 (#4246). A page that asks for one
   // (the Booth under 700 px, `useOneToast`) gets one. Over a layer the toasts cannot be reached over (the jump menu) none shows: they wait for it to close, held.
   const short = useShortWindow();
@@ -1164,11 +1187,8 @@ export function ToastRegion({
     if (!hovered) setFrozenWaiting(liveWaiting);
   }, [hovered, liveWaiting]);
   const waiting = hovered ? frozenWaiting : liveWaiting;
-  const [saidWaiting, setSaidWaiting] = useState(0);
-  useEffect(() => {
-    const settle = window.setTimeout(() => setSaidWaiting(waiting), WAITING_SAY_MS);
-    return () => window.clearTimeout(settle);
-  }, [waiting]);
+  // The shared debounce (`useDebouncedValue`, qa-breaker B34); counted only once placement has seen the queue, so the first draw (nothing placed yet) says nothing.
+  const saidWaiting = useDebouncedValue(settled || cap === 0 ? waiting : 0, WAITING_SAY_MS);
   // A toast that goes with focus or the pointer on it fires no blur or leave: the stack's hold is looked at again whenever what shows changes, and a pointer that has
   // not moved since holds nothing (the rule each toast keeps for itself).
   // Whether the toasts were hidden behind the jump menu since the last draw (`setHovered` below).
@@ -1190,6 +1210,8 @@ export function ToastRegion({
   useEffect(() => {
     if (!hovered) return;
     const moved = (event: PointerEvent) => {
+      // The toast's own tooltip (portalled outside the region) is part of it: the compact text is whole only there (qa-breaker B33 on 2145a9bfe).
+      if (event.target instanceof Element && event.target.closest('[role="tooltip"]')) return;
       if (!(event.target instanceof Node && region.current?.contains(event.target))) setHovered(false);
     };
     // A press anywhere off the stack ends it too (qa-breaker B23 on #4253: the toast under the pointer was removed by a key, no leave came, and the stack stayed held).
@@ -1203,10 +1225,13 @@ export function ToastRegion({
   // Focus that went from a toast into the jump menu comes back to that toast when the menu closes (it is drawn again), else to where it was before F6; the menu handed
   // it to the toast's button, gone while the menu was open, and it fell to <main> (keyboard walkthrough of 63f4f82c4).
   const leftForMenu = useRef<number | null>(null);
+  const leftForMenuAt = useRef('');
   useEffect(() => {
     if (outOfReach || leftForMenu.current === null || document.querySelector(TOASTS_WAIT)) return;
     const toast = leftForMenu.current;
     leftForMenu.current = null;
+    // A page picked in the menu keeps the focus its route gives it (qa-breaker B29 on 2145a9bfe: focus went to the old toast's Retry, then to <main>).
+    if (window.location.href !== leftForMenuAt.current) return;
     const active = document.activeElement;
     if (active && active !== document.body && active.id !== 'main-content') return;
     const back = region.current?.querySelector<HTMLElement>(`[data-toast-id="${toast}"] button`) ?? revived(cameFrom);
@@ -1226,12 +1251,12 @@ export function ToastRegion({
       }
     } else if (focusedToast === null) setRevealing(false);
   }, [revealing, shownKey, focusedToast]);
-  // The DOM holds the toasts newest first, so a new one goes in at the top and no other node moves (a node moved inside a live region is read out again, screen-reader
-  // walkthrough of #4253); where they stand is their `place` (CSS `order`), by rank.
+  // The DOM holds the toasts in the order they stand, so the reading order and Tab are the stack's (screen-reader walkthrough of 2145a9bfe). A new toast is inserted where
+  // it stands and no other node moves (a node moved inside a live region is read out again); only a toast whose rank changes (an older change's Undo when a newer
+  // change comes) moves.
   const placeOf = new Map(shown.map((message, at) => [message.id, at]));
-  const byNewest = [...shown].sort((a, b) => b.id - a.id);
-  const errors = byNewest.filter((message) => message.tone === 'error');
-  const infos = byNewest.filter((message) => message.tone === 'info');
+  const errors = shown.filter((message) => message.tone === 'error');
+  const infos = shown.filter((message) => message.tone === 'info');
   const top = shown[0]?.id;
   const newestEntry = newestEntryOf(queued);
   // Each line is added once, in the order the toasts came, and never moved: a node moved in a live region is read out again (screen-reader walkthrough of #4253: a new
@@ -1256,7 +1281,10 @@ export function ToastRegion({
       place={placeOf.get(message.id) ?? 0}
       more={message.id === top ? waiting : 0}
       focusKeys={message.id === top && reachKeys.length > 0 ? reachKeys : undefined}
-      focusKeysHidden={focusedIn}
+      // Not drawn, but keeping their room, while focus is in the stack or in a text field (where a plain F6 is the field's): a press that moves focus must not move
+      // the buttons under it.
+      focusKeysHidden={focusedIn || typing}
+      reachShortcut={reachKeys.length > 0 ? reachAria : undefined}
       announced={readWhileWaiting.has(message.id) || cameBack.has(message.id)}
       compact={compact}
       regionHeld={hovered || focusedIn || outOfReach}
@@ -1303,7 +1331,10 @@ export function ToastRegion({
         if (from instanceof HTMLElement && from !== document.body && !event.currentTarget.contains(from)) cameFrom = from;
       }}
       onBlur={(event) => {
-        if (event.relatedTarget instanceof Element && event.relatedTarget.closest(TOASTS_WAIT)) leftForMenu.current = focusedToastId(event.target);
+        if (event.relatedTarget instanceof Element && event.relatedTarget.closest(TOASTS_WAIT)) {
+          leftForMenu.current = focusedToastId(event.target);
+          leftForMenuAt.current = window.location.href;
+        }
         if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocusedToast(null);
       }}
       // While a modal is open, a press on a toast's plain text would take focus from the dialog's control to <body> (the toast is outside the dialog); a press on
@@ -1355,8 +1386,8 @@ export function ToastRegion({
         {saidWaiting > 0 && (
           <span key={`waiting-${saidWaiting}`} data-toast-waiting className="sr-only">
             {shown.length > 0
-              ? `${plural(saidWaiting, 'more message')} waiting; each shows as one here closes.`
-              : `${plural(saidWaiting, 'message')} waiting${reachKeys.length > 0 ? `; ${reachKeys.join('+')} shows the first` : ''}.`}
+              ? `${plural(saidWaiting, 'more message')} waiting; the next shows when one closes.`
+              : `${plural(saidWaiting, 'message')} waiting${reachKeys.length > 0 && !outOfReach && !typing ? `; ${reachKeys.join('+')} shows the first` : ''}.`}
           </span>
         )}
       </div>

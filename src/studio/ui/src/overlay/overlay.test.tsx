@@ -748,11 +748,13 @@ describe('toast queue', () => {
     expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
   });
 
-  // TypeScript review of 63f4f82c4 (MEDIUM 2): a refusal said from the keys stayed after a later change, with no Undo toast left to settle.
-  it('any change to the history ends a refusal, with no Undo toast queued', () => {
+  // TypeScript reviews of 63f4f82c4 and 2145a9bfe: a refusal said from the keys stayed after a later successful undo, with no Undo toast left to settle; and a new change
+  // (the picker's own removal) must not clear it before it is read.
+  it('a later successful undo ends a refusal; a new change does not', () => {
     service.sayUndoRefused('The history has moved on.');
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('The history has moved on.');
     service.settleUndo(() => true);
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('The history has moved on.');
+    service.sayUndone('Rename the chapter');
     expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
   });
 

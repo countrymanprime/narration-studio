@@ -2326,7 +2326,8 @@ describe('Escape and a toast', () => {
     const undo = screen.getByRole('button', { name: 'Undo' });
     expect(document.activeElement).toBe(undo);
     // The Undo key is shown beside the Undo and given to it (#4246).
-    expect(undo.getAttribute('aria-keyshortcuts')).toBe('Control+Z');
+    // And the key that reaches the toasts, so a screen reader says how to get here (screen-reader walkthrough of 2145a9bfe).
+    expect(undo.getAttribute('aria-keyshortcuts')).toBe('Control+Z F6');
     expect(undo.closest('[data-tone]')!.querySelector('kbd')?.textContent).toBe('Ctrl');
   });
 
@@ -2681,7 +2682,7 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     const status = document.querySelector('[data-toast-region] [role="status"]')!;
     expect(status.querySelector('[data-toast-waiting]')).toBeNull();
     act(() => void vi.advanceTimersByTime(WAITING_SAY_MS));
-    expect(status.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting; each shows as one here closes.');
+    expect(status.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting; the next shows when one closes.');
     expect(status.lastElementChild?.hasAttribute('data-toast-waiting')).toBe(true);
     // The message as a sentence, then its button apart from it (screen-reader walkthrough of #4253, G).
     expect([...status.querySelectorAll('[data-toast-announce]')].map((el) => el.textContent)).toEqual(['Older wait.', 'Newer wait. Undo']);
@@ -2890,7 +2891,7 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     // The badge is a visual count; a screen reader hears the polite line.
     expect(screen.getByText('1 more').closest('[data-toast-more]')!.getAttribute('aria-hidden')).toBe('true');
     act(() => void vi.advanceTimersByTime(WAITING_SAY_MS));
-    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('1 more message waiting; each shows as one here closes.');
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('1 more message waiting; the next shows when one closes.');
     expect(screen.getAllByRole('button', { name: 'Dismiss message' })).toHaveLength(TOAST_STACK_MAX);
   });
 });
@@ -2949,7 +2950,7 @@ describe('a toast is never lost unseen, never pressed twice, and never takes a k
   it('names the count for a screen reader, with the plural of the shared helper', () => {
     render(<ToastRegion messages={Array.from({ length: TOAST_STACK_MAX + 2 }, (_, i) => failure(i + 1))} dismiss={vi.fn()} />);
     act(() => void vi.advanceTimersByTime(WAITING_SAY_MS));
-    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting; each shows as one here closes.');
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('2 more messages waiting; the next shows when one closes.');
   });
 
   it.each(['Dismiss message', 'Retry'])('a key held down on %s presses it once: the repeats are cancelled', (name) => {
@@ -3352,7 +3353,7 @@ describe('screen-reader walkthrough of 63f4f82c4 on #4253', () => {
     expect(document.querySelector('[data-toast-waiting]')).toBeNull();
     act(() => void vi.advanceTimersByTime(WAITING_SAY_MS));
     expect([...document.querySelectorAll('[data-toast-waiting]')].map((el) => el.textContent)).toEqual([
-      '3 more messages waiting; each shows as one here closes.',
+      '3 more messages waiting; the next shows when one closes.',
     ]);
   });
 
@@ -3421,6 +3422,7 @@ describe('TypeScript review of 63f4f82c4 on #4253', () => {
   // g6-g10: F6 from a menu takes focus back when the closing menu hands it to its opener; a key pressed meanwhile cancels that.
   it('after F6 from a menu, takes focus back from the opener once, unless a key was pressed', () => {
     const opener = document.createElement('button');
+    opener.setAttribute('aria-haspopup', 'menu');
     const menu = document.createElement('div');
     menu.setAttribute('role', 'menu');
     const item = document.createElement('button');
@@ -3459,6 +3461,80 @@ describe('qa-breaker on 63f4f82c4 (#4253)', () => {
     expect(region.hasAttribute('data-toast-held')).toBe(false);
     fireEvent.pointerMove(region);
     fireEvent.pointerDown(document.body);
+    expect(region.hasAttribute('data-toast-held')).toBe(false);
+  });
+});
+
+describe('the last review round on 2145a9bfe (#4253)', () => {
+  const textOf = (el: Element | null) => el?.closest('[data-tone]')?.querySelector('[data-toast-text]')?.textContent;
+
+  // M3 (n29): after F6 from a menu, focus that the page or the narrator put on another control is not taken back.
+  it("after F6 from a menu, leaves focus on a control that is not the menu's opener", () => {
+    const other = document.createElement('button');
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    menu.append(item);
+    document.body.append(other, menu);
+    render(<ToastRegion messages={[info(1, 'One.')]} dismiss={vi.fn()} />);
+    item.focus();
+    focusToasts();
+    other.focus();
+    act(() => void vi.advanceTimersByTime(60));
+    expect(document.activeElement).toBe(other);
+  });
+
+  // B28, n11, n31: the DOM, and so browse mode and Tab, follow the order the stack stands in, also where rank and age differ (an older offer above a newer notice).
+  it('holds the toasts in the DOM in the order they stand, and Tab walks them so', () => {
+    const offer: ToastMessage = { ...info(1, 'Offer A.'), action: { label: 'Check', onAction: vi.fn() } };
+    render(<ToastRegion messages={[offer, info(2, 'Notice B.')]} dismiss={vi.fn()} />);
+    const toasts = [...document.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone]')];
+    expect(toasts.map((t) => textOf(t))).toEqual(['Offer A.', 'Notice B.']);
+    expect(toasts.map((t) => t.dataset.toastPlace)).toEqual(['0', '1']);
+    const stops = [...document.querySelectorAll<HTMLElement>('[data-toast-region] button')];
+    act(() => stops[0]!.focus());
+    fireEvent.keyDown(stops[0]!, { key: 'Tab' });
+    expect(document.activeElement).toBe(stops[1]);
+    fireEvent.keyDown(stops[1]!, { key: 'Tab' });
+    expect(textOf(document.activeElement)).toBe('Notice B.');
+  });
+
+  // M1, B31: behind the jump menu F6 is left alone, so the waiting line names no key there.
+  it('the waiting line names no key while the toasts wait behind the jump menu', () => {
+    const menu = document.createElement('div');
+    menu.setAttribute('data-toasts-wait', '');
+    menu.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList;
+    document.body.append(menu);
+    render(<ToastRegion messages={[info(1), failure(2)]} dismiss={vi.fn()} />);
+    act(() => void vi.advanceTimersByTime(600));
+    act(() => void vi.advanceTimersByTime(WAITING_SAY_MS));
+    expect(document.querySelector('[data-toast-waiting]')?.textContent).toBe('2 messages waiting.');
+  });
+
+  // B30: from a text field a plain F6 is the field's: the caps are not drawn there.
+  it('draws the focus-key caps only where the key works', () => {
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    render(<ToastRegion messages={[info(1, 'One.')]} dismiss={vi.fn()} />);
+    act(() => button.focus());
+    expect(document.querySelector('[data-toast-focus-key]')!.className).not.toContain('invisible');
+    act(() => field.focus());
+    // Not drawn, but its room kept, so a click that moves focus from the field does not move the buttons under it.
+    expect(document.querySelector('[data-toast-focus-key]')!.className).toContain('invisible');
+  });
+
+  // B33: the compact text is whole only in its tooltip, outside the region: the pointer there keeps the stack held.
+  it("a pointer on a toast's tooltip keeps the stack held", () => {
+    render(<ToastRegion messages={[info(1), info(2)]} dismiss={vi.fn()} />);
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    fireEvent.pointerMove(region);
+    const tip = document.createElement('div');
+    tip.setAttribute('role', 'tooltip');
+    document.body.append(tip);
+    fireEvent.pointerMove(tip);
+    expect(region.hasAttribute('data-toast-held')).toBe(true);
+    fireEvent.pointerMove(document.body);
     expect(region.hasAttribute('data-toast-held')).toBe(false);
   });
 });

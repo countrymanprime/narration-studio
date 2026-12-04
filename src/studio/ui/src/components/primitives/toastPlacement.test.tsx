@@ -473,9 +473,13 @@ describe('useToastPlacement in the region', () => {
   // it focus; once focus leaves it, it waits again.
   it('F6 draws a waiting toast and gives it focus; it waits again once focus leaves', async () => {
     const add = page([], () => 448, { w: 960, h: 600 });
-    // A page of buttons from edge to edge: no spot is clear, not even for a compact toast.
+    // A page of buttons from edge to edge, and a popover open over it: the toast waits rather than cover the popover.
     for (let top = 0; top < 600; top += 60)
       for (let left = 0; left < 960; left += 120) add({ left, right: left + 120, top, bottom: top + 60, width: 120, height: 60 });
+    const popover = document.createElement('div');
+    popover.setAttribute('data-popover-popup', '');
+    popover.getClientRects = () => [new DOMRect(300, 100, 300, 200)] as unknown as DOMRectList;
+    add({ left: 300, right: 600, top: 100, bottom: 300, width: 300, height: 200 }, popover);
     const origin = document.body.querySelector('button')!;
     render(<ToastRegion messages={[{ ...info(1), action: { label: 'Undo', onAction: vi.fn() } }]} dismiss={vi.fn()} />);
     await nextFrame();
@@ -507,7 +511,9 @@ describe('useToastPlacement in the region', () => {
   };
 
   // TypeScript review of ebc0c6ecb (H1): the strict path at the hook. From 960 wide a toast with no clear spot waits; below it one stands where it covers the least.
-  it('waits from 960 px wide with no clear spot, and stands covering the least below it', async () => {
+  // Small-window walkthrough of 2145a9bfe (P2): on Proof at 960x400 scrolled, no message showed for 12 s. From 960 px wide with no clear spot, one compact toast stands
+  // where it covers the least, so a message is never left unseen; below 960 a full one does.
+  it('shows a message with no clear spot at any width: compact from 960 px wide, full below it', async () => {
     tiled(
       page([], () => 448, { w: 960, h: 600 }),
       960,
@@ -515,7 +521,8 @@ describe('useToastPlacement in the region', () => {
     );
     const { unmount } = render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     await nextFrame();
-    expect(drawnCount()).toBe(0);
+    expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(true);
     unmount();
     cleanup();
     vi.restoreAllMocks();
@@ -528,6 +535,7 @@ describe('useToastPlacement in the region', () => {
     render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
     await nextFrame();
     expect(drawnCount()).toBe(1);
+    expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(false);
     vi.unstubAllGlobals();
   });
 

@@ -163,7 +163,13 @@ export function createOverlayService(): OverlayService {
   const undoneSentences = new Map<number, { sentence: string; show: boolean }>();
   // An undo said in a toast is read out by the toast; else by the announcer.
   const refused = (reason: string) => toast(reason, { tone: 'error', topic: UNDO_REFUSED_TOPIC });
-  const sayDone = (sentence: string, show: boolean) => (show ? toast(sentence) : sayOnce(withBalancedIsolates(sentence)));
+  // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
+  // clear it unread, as the recent-projects picker's own removal did).
+  const sayDone = (sentence: string, show: boolean) => {
+    if (snapshot.toasts.some((m) => m.topic === UNDO_REFUSED_TOPIC)) update({ toasts: snapshot.toasts.filter((m) => m.topic !== UNDO_REFUSED_TOPIC) });
+    say(sentence, show);
+  };
+  const say = (sentence: string, show: boolean) => (show ? toast(sentence) : sayOnce(withBalancedIsolates(sentence)));
   let lastId = 0;
   // The control that had focus when each layer opened. A layer opened from another layer (History from the jump menu) inherits the
   // opener of the layer it came from: that layer is closing, so its own controls will be gone when this one closes.
@@ -303,9 +309,7 @@ export function createOverlayService(): OverlayService {
     settleUndo: (live) => {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
       const going = snapshot.toasts.filter(gone);
-      // Any change to the history ends a refusal: it was about the moment it was said (TypeScript review of 63f4f82c4: a later undo left it up).
-      const refusals = snapshot.toasts.some((m) => m.topic === UNDO_REFUSED_TOPIC);
-      if (going.length === 0 && !refusals) return;
+      if (going.length === 0) return;
       update({ toasts: snapshot.toasts.filter((m) => !gone(m) && m.topic !== UNDO_REFUSED_TOPIC) });
       // Undone from the header, the keys or History: the toasts about the change go too.
       dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));

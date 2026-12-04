@@ -1572,7 +1572,8 @@ export function useBoothPage(options: BoothPageOptions) {
     text,
     control,
     paused,
-    seconds,
+    // The last take's length beside Record goes with it once it is undone (screen-reader and designer reviews of 2145a9bfe: it still read 00:02).
+    seconds: lastTakeUndone && !recording ? 0 : seconds,
     takeNote: lastTakeUndone ? '' : takeNote,
     resume,
     /** Says where the page opened the chapter, for the resume line to offer back. */
