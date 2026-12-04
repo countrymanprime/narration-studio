@@ -47,7 +47,7 @@ When you move to another page (a sidebar item, **Jump to or run…**, `Alt+Left`
 
 ## The header and the footer
 
-Every page keeps a strip along the bottom of its area, one message high, for the messages that come and go (the toast with **Undo** or **Retry**). A message stands in that strip, so nothing on the page moves or is covered when one comes, and the strip is empty when there is none; a second message waits behind the first, with a small **+1** in it, and takes its place when the first goes, so the strip never changes size. A long message shows two lines and scrolls inside the message (Tab reaches it). A window 520 px tall or shorter has no strip: there a message floats at the bottom edge, above the bars along it.
+Messages that come and go (the toast with **Undo** or **Retry**) float over the page, at the bottom centre, above the bars along the bottom (the Booth's footer, Editing's playback bar, the key hints). The page keeps its whole height and nothing on it moves when one comes. A message never covers a button: where one is under it, including the button you just pressed, it moves along the bottom or up until it is clear. Up to three show at once, the newest on top; more wait, with a small **+1** on the top message, and show as the others go. Over an open dialog one shows at a time. A long message shows two lines and scrolls inside the message (Tab reaches it).
 
 The header is short, and the same on every page. Left to right: the **Project** label (hidden on a narrow window), the project's name, a zoom chip when you are zoomed,
 **Jump to or run…** (`Ctrl+K`), and the engine chip. The zoom chip appears on the left of the jump button, in the header's empty middle, so the jump button and the engine chip do not move when it comes or goes. Below 860 px a hamburger button at the far left opens the sidebar as a drawer.
@@ -132,7 +132,7 @@ dot for how it is doing, and says in words when something needs you. Hover it fo
 [audio engine panel](#the-audio-engine-panel), where the project's `.rpp` file is linked or changed:
 
 - **Green dot, "REAPER"**: the DAW is running with the linked project open.
-- **Amber dot, "REAPER: Not running"**: the DAW is not running. Open it to carry on. The panel says so too, with when the app last checked and **Check again**.
+- **Amber dot, "REAPER: Not running"**: the DAW is not running. Open it to carry on. The panel says so too, with when the app last checked and **Check again**. After you choose REAPER in [Settings](settings.md) the chip shows REAPER's own state from the first moment, never Audacity's.
 - **Amber dot, "REAPER: Starting"**: the app is opening the DAW on the linked project and is waiting for it to answer. Hover it for "The app is starting it"; the panel says "REAPER is starting." Nothing needs you yet.
 - **Amber dot, "REAPER: Other project"**: the DAW has another project open than the linked one. Link the open project instead,
   or switch the DAW to the linked file.
@@ -140,7 +140,7 @@ dot for how it is doing, and says in words when something needs you. Hover it fo
 
 On a narrow window the chip drops the DAW's name and keeps the words ("Other project").
 
-- **Audacity**: the dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
+- **Audacity**: the chip follows the project's choice the moment you change **Record with** in [Settings](settings.md) or open another project, and until Audacity has answered it reads "Audacity: Not running", never REAPER's state. The dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
 - **Built-in**: the project records in the app. Clicking this chip opens Settings > Recording & DAW, not the panel, since there is no DAW to link. Choose it with the **Recording** radios in [Settings](settings.md), where it can be chosen only when the app can capture audio.
 
 ## Moving around: Back and Forward

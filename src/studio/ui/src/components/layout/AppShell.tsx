@@ -101,9 +101,6 @@ function focusMainOnceDialogsClose(main: HTMLElement | null): (() => void) | und
   };
 }
 
-/** The shell always keeps a slot under the page for one message (`--toast-slot`, set by `ToastRegion`), so a message shows in it and moves nothing and covers nothing, and it never grows: one message shows, the rest wait behind it. Over a dialog the page keeps the slot. */
-const TOAST_STRIP = 'pb-[max(var(--toast-slot,0px),var(--toast-h,0px))] [:root[data-modal-open]_&]:pb-[var(--toast-slot,0px)]';
-
 export function AppShell({
   pathname,
   navigate,
@@ -112,6 +109,7 @@ export function AppShell({
   dawFileLinked,
   dawReachable = false,
   dawProjectMatches = false,
+  dawFactsKnown = true,
   linkingDawFile = false,
   engine = 'daw',
   daw,
@@ -134,6 +132,8 @@ export function AppShell({
   dawReachable?: boolean;
   /** Whether that heartbeat's open project is the linked file; only meaningful when dawReachable is true. */
   dawProjectMatches?: boolean;
+  /** False between a change of the project's tool and the read of that tool's facts: the chip then words none of the three above. */
+  dawFactsKnown?: boolean;
   /** True while the shared DAW-link binding is running for any of its three call sites (docs/architecture/interaction-feedback.md#the-standard's ref guard). */
   linkingDawFile?: boolean;
   /** Which engine the header's chip shows; UI-only until native recording picks 'builtin'. */
@@ -276,7 +276,7 @@ export function AppShell({
       <div className="h-full overflow-hidden bg-[var(--bg)]">
         {skipLink}
         {pageStatus}
-        <main id="main-content" ref={mainRef} tabIndex={-1} className={`size-full overflow-hidden focus:outline-none ${TOAST_STRIP}`}>
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="size-full overflow-hidden focus:outline-none">
           {children}
         </main>
       </div>
@@ -301,7 +301,7 @@ export function AppShell({
           {navigation}
         </NavDrawer>
         {/* tabIndex -1: a dialog that closes with nothing to give focus back to (its opener is gone) sends focus into <main> (its first control, or <main> itself), not to <body>. */}
-        <main id="main-content" ref={mainRef} tabIndex={-1} className={`flex min-w-0 flex-1 flex-col overflow-hidden focus:outline-none ${TOAST_STRIP}`}>
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-hidden focus:outline-none">
           <header className="flex h-13 flex-none items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] text-sm max-md:gap-2">
             {/* 32 px and the jump button's grey field and border, so the bar's two ends match (alignment audit XSL-3); never squeezed by a long name (XSL-10). */}
             <IconButton
@@ -367,6 +367,7 @@ export function AppShell({
               dawFileLinked={dawFileLinked}
               dawReachable={dawReachable}
               dawProjectMatches={dawProjectMatches}
+              dawFactsKnown={dawFactsKnown}
               linkingDawFile={linkingDawFile}
             />
           </header>

@@ -11,7 +11,7 @@ import type { TeleprompterEvent } from '../../../api/contracts/teleprompter';
 import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetListeningClaims } from '../listening/listeningClaims';
-import { forgetAppTake } from '../record/useRecordControl';
+import { forgetAppTake, STOP_GUARD_MS } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -452,7 +452,8 @@ describe('a listening stop the host refuses', () => {
     expect(page.teleprompterStop).toHaveBeenCalledTimes(calls);
   });
 
-  it('does not stop the session a take joined 0.35 s after the refused stop (no claim held, no start made)', async () => {
+  // Since #3633 a Record pressed within STOP_GUARD_MS of a stop is the echo of that Stop and is ignored, so this press comes just after the guard's window.
+  it('does not stop the session a take joined just after the stop guard, after the refused stop (no claim held, no start made)', async () => {
     const page = mountBooth(1);
     await ready();
     await act(async () => void fireEvent.click(main()));
@@ -461,6 +462,7 @@ describe('a listening stop the host refuses', () => {
     await act(async () => void fireEvent.click(main()));
     await waitFor(() => expect(page.teleprompterStop).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(main().textContent).toMatch(/Record|Stop/));
+    await act(() => vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 50));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Record$/ })));
     const starts = page.teleprompterStart.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(2500));

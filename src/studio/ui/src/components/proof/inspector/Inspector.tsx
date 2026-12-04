@@ -119,7 +119,7 @@ export function Inspector({
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
   const [saving, setSaving] = useState<FindingReviewStatus>();
-  // Side by side with the list (1180 px and up) the page keeps toasts left of this panel; stacked under it, a toast would cover the pinned band.
+  // Side by side with the list (1180 px and up) the toasts are placed off this panel's buttons; stacked under it, the pinned band is a bar along the bottom that the toasts stand above.
   const band = useRef<HTMLDivElement>(null);
   const pinned = useBandPinned(band);
   const sideBySide = useMediaQuery('(min-width: 1180px)', true);
