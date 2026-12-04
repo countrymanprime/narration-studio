@@ -24,14 +24,12 @@ for (const width of [1440, 1024, 768]) {
           rightInset: box.right - Math.max(...grid.map((r) => r.right)),
           topBand: Math.min(...grid.map((r) => r.top), ...rects([...svg.querySelectorAll('[data-line="due"]')]).map((r) => r.top)) - header.bottom,
           wordsOnGrid: words.filter((w) => grid.some((g) => g.top > w.top && g.top < w.bottom)).length,
-          note: card.querySelector('[data-chart-note]')?.textContent ?? '',
         };
       });
-      expect(m.wordsOnGrid, 'no note sits on a gridline').toBe(0);
+      expect(m.wordsOnGrid, 'no text sits on a gridline').toBe(0);
       expect(Math.abs(m.leftInset - m.rightInset), 'the plot is inset alike on the left and the right').toBeLessThanOrEqual(6);
       expect(m.topBand, 'no empty band under the header').toBeLessThanOrEqual(24);
       if (state === 'no-due-date') {
-        expect(m.note, 'no caption for the missing due date').not.toContain('Set a due date');
         await expect(chart.getByRole('button', { name: 'About the plan line' })).toBeVisible();
       }
     });

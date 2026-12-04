@@ -2,12 +2,12 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { WorkedOut } from './WorkedOut';
-import type { Calc } from './progress';
+import { calcOf } from './calcOf.testkit';
 
 // #3443: the worked-out list draws hours as "4h 35m" and spells each out for a screen reader ("4 hours 35 minutes").
 describe('WorkedOut', () => {
   it('draws each hours figure marked and reads it spelled out', () => {
-    const k = {
+    const k = calcOf({
       recLeft: 4 + 35 / 60,
       editLeft: 4 + 17 / 60,
       proofLeft: 2 + 21 / 60,
@@ -16,7 +16,7 @@ describe('WorkedOut', () => {
       days: 3,
       finish: new Date(2026, 9, 5),
       daysLeft: null,
-    } as unknown as Calc;
+    });
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const term = screen.getByText('Recording left', { selector: 'dt' });
     const value = term.parentElement!.querySelector('dd')!;
@@ -27,7 +27,7 @@ describe('WorkedOut', () => {
   });
 
   it('says the year of the finish when it is not the year of the day the page reads from', () => {
-    const k = {
+    const k = calcOf({
       recLeft: 1,
       editLeft: 1,
       proofLeft: 1,
@@ -37,14 +37,14 @@ describe('WorkedOut', () => {
       finish: new Date(2027, 0, 5),
       daysLeft: null,
       reqPace: Infinity,
-    } as unknown as Calc;
+    });
     render(<WorkedOut k={k} today={new Date(2026, 11, 28)} />);
     expect(screen.getByText('Jan 5, 2027')).toBeTruthy();
   });
 
   // #3443: an hours figure under a minute reads "<0h 01m" and is spoken "less than a minute".
   it('draws under a minute as <0h 01m, spoken as less than a minute', () => {
-    const k = {
+    const k = calcOf({
       recLeft: 0.004,
       editLeft: 0.004,
       proofLeft: 0.004,
@@ -53,7 +53,7 @@ describe('WorkedOut', () => {
       days: 1,
       finish: new Date(2026, 9, 5),
       daysLeft: null,
-    } as unknown as Calc;
+    });
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const value = screen.getByText('Pickups', { selector: 'dt' }).parentElement!.querySelector('dd')!;
     expect(value.querySelector('[aria-hidden="true"]')!.textContent).toBe('<0h 01m');
@@ -64,7 +64,7 @@ describe('WorkedOut', () => {
   // them) while their exact sum, 4h 03.96m, prints "4h 03m". The page shows the parts adding to less than the total, and says so in the guide.
   it('prints Work left from the exact sum, so the printed parts can add to less than it', () => {
     const part = 1 + 0.99 / 60;
-    const k = {
+    const k = calcOf({
       recLeft: part,
       editLeft: part,
       proofLeft: part,
@@ -73,7 +73,7 @@ describe('WorkedOut', () => {
       days: 1,
       finish: new Date(2026, 9, 5),
       daysLeft: null,
-    } as unknown as Calc;
+    });
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     const text = (name: string) => screen.getByText(name, { selector: 'dt' }).parentElement!.querySelector('dd [aria-hidden="true"]')!.textContent;
     const parts = ['Recording left', 'Editing left', 'Proofing left', 'Pickups'].map(text);
@@ -82,7 +82,7 @@ describe('WorkedOut', () => {
   });
 
   it('says nothing is needed, not 0.0 h/day, once there is no work left', () => {
-    const k = {
+    const k = calcOf({
       recLeft: 0,
       editLeft: 0,
       proofLeft: 0,
@@ -93,9 +93,23 @@ describe('WorkedOut', () => {
       daysLeft: 5,
       reqPace: 0,
       finished: true,
-    } as unknown as Calc;
+    });
     render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
     expect(screen.getByText('None needed')).toBeTruthy();
     expect(screen.queryByText('0.0 h/day')).toBeNull();
+  });
+
+  it('says Done, not an estimated date, when the book is finished', () => {
+    const k = calcOf({ remain: 0, finished: true, finish: new Date(2026, 8, 26), daysLeft: 5, reqPace: 0 });
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
+    const row = screen.getByText('At your pace, done (estimate)', { selector: 'dt' }).parentElement!;
+    expect(row.querySelector('dd')!.textContent).toBe('Done');
+    expect(row.textContent).not.toMatch(/Sep 26/);
+  });
+
+  it('writes a tiny pace as under a tenth, not 0.0 h/day', () => {
+    const k = calcOf({ remain: 0.17, finished: false, daysLeft: 18, reqPace: 0.17 / 18 });
+    render(<WorkedOut k={k} today={new Date(2026, 9, 1)} />);
+    expect(screen.getByText('<0.1 h/day')).toBeTruthy();
   });
 });

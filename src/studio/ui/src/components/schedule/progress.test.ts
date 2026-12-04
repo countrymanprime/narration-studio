@@ -14,7 +14,7 @@ describe('a measure with no work left is reached, not late or estimated', () => 
   it('reads Done for a measure with nothing left, even with a past date, and keeps estimating one that has work', () => {
     const recorded = [ch('editing')];
     const status = milestoneStatus(ms('rec'), recorded, TODAY);
-    expect(status).toMatchObject({ kind: 'done', sentence: 'Done', short: '✓' });
+    expect(status).toMatchObject({ kind: 'done', sentence: expect.stringMatching(/^Done/), short: '✓' });
     expect(milestoneStatus(ms('edit'), recorded, TODAY).kind).not.toBe('done');
     // An unknown measure is not "reached" by having no work.
     expect(milestoneStatus(ms('bogus'), recorded, TODAY).kind).not.toBe('done');
@@ -264,8 +264,8 @@ describe('a milestone status', () => {
   it('estimates a measured milestone from the fixed inputs: late, at risk or on track', () => {
     const late = milestoneStatus(ms('rec', need - 2), book, TODAY);
     expect(late.kind).toBe('late');
-    expect(late.sentence).toMatch(/^Late by 2 d \(est\. [A-Z][a-z]{2} \d+\)$/);
-    expect(late.short).toBe('2 d late');
+    expect(late.sentence).toMatch(/^Estimated [A-Z][a-z]{2} \d+, 2 d after the due date$/);
+    expect(late.short).toBe('est. 2 d after due');
     expect(milestoneStatus(ms('rec', need - 1), book, TODAY).kind).toBe('late');
     expect(milestoneStatus(ms('rec', need), book, TODAY).kind).toBe('risk');
     expect(milestoneStatus(ms('rec', need + 1), book, TODAY).kind).toBe('risk');
@@ -296,7 +296,7 @@ describe('a milestone status: what the cell says (issue 1943)', () => {
   });
 
   it('says "late" and "est." in the cell, not a bare "+8 d" or a bare date', () => {
-    expect(milestoneStatus({ dueDate: date(need - 8), measure: 'rec' }, book, TODAY).short).toBe('8 d late');
+    expect(milestoneStatus({ dueDate: date(need - 8), measure: 'rec' }, book, TODAY).short).toBe('est. 8 d after due');
     expect(milestoneStatus({ dueDate: date(need), measure: 'rec' }, book, TODAY).short).toMatch(/^est\. [A-Z][a-z]{2} \d+$/);
     expect(milestoneStatus({ dueDate: date(need + 4), measure: 'rec' }, book, TODAY).short).toMatch(/^est\. /);
   });
@@ -305,7 +305,7 @@ describe('a milestone status: what the cell says (issue 1943)', () => {
     expect(milestoneStatus({ dueDate: date(need), measure: 'rec' }, book, TODAY).kind).toBe('risk');
     expect(milestoneStatus({ dueDate: date(need + 1), measure: 'rec' }, book, TODAY).kind).toBe('risk');
     expect(milestoneStatus({ dueDate: date(need + 2), measure: 'rec' }, book, TODAY).kind).toBe('ok');
-    expect(milestoneStatus({ dueDate: date(need - 1), measure: 'rec' }, book, TODAY)).toMatchObject({ kind: 'late', short: '1 d late' });
+    expect(milestoneStatus({ dueDate: date(need - 1), measure: 'rec' }, book, TODAY)).toMatchObject({ kind: 'late', short: 'est. 1 d after due' });
   });
 });
 
@@ -324,5 +324,60 @@ describe('calc-follows-the-basis', () => {
     const chapters = [ch('not_started', WPH * 3)];
     expect(calc(chapters, TODAY, day(10)).verdict).toBe('behind');
     expect(calc(chapters, TODAY, day(10), 0, WPH * 4).verdict).toBe('ok');
+  });
+});
+
+describe('hours a day', () => {
+  it('writes a positive pace under a twentieth of an hour as under a tenth, never 0.0', () => {
+    expect(hoursPerDay(0.04)).toBe('<0.1 h/day');
+    expect(hoursPerDay(0.05)).toBe('0.1 h/day');
+    expect(hoursPerDay(0)).toBe('0.0 h/day');
+  });
+});
+
+describe('a chapter with no words', () => {
+  it('leaves the whole-book milestone and the Finished verdict agreeing: neither counts it', () => {
+    const book = [ch('finalized'), ch('not_started', 0)];
+    expect(calc(book, TODAY, day(30)).finished).toBe(true);
+    expect(milestoneStatus({ dueDate: '2026-12-01', measure: 'all', done: false }, book, TODAY).kind).toBe('done');
+    // A book of only empty chapters has nothing to finish.
+    expect(calc([ch('not_started', 0)], TODAY, day(30)).finished).toBe(false);
+  });
+});
+
+describe('a milestone the narrator ticks', () => {
+  it('reads Done whatever the stages say: the tick is their own mark', () => {
+    const status = milestoneStatus({ dueDate: '2026-12-01', measure: 'rec', done: true }, [ch('not_started')], TODAY);
+    expect(status).toMatchObject({ kind: 'done', sentence: 'Done', short: '✓' });
+  });
+  it('is told apart from a tick the app worked out from the chapter marks', () => {
+    const worked = milestoneStatus({ dueDate: '2026-12-01', measure: 'rec', done: false }, [ch('finalized')], TODAY);
+    expect(worked.sentence).toMatch(/worked out from the chapter marks/);
+  });
+});
+
+describe('a window of the first minutes that cuts a chapter', () => {
+  it('counts the chapter for the share of its whole work left, the pessimistic approximation noted on milestoneStatus', () => {
+    // A 30-minute chapter recorded to its half, a window of its first 15 minutes: the window's part is recorded, yet half the chapter's work left counts.
+    const half: ScheduleChapter = {
+      status: 'recording',
+      words: WPH / 2,
+      kind: 'narration',
+      recordedSeconds: 0,
+      recordedThrough: { paragraphId: 'p', word: 1, percent: 50, complete: false, source: 'booth', confident: true },
+    };
+    expect(remainFor([half], 'min15')).toBeCloseTo(0.5 * remainFor([half], 'proof'));
+    expect(remainFor([half], 'min15')).toBeGreaterThan(0);
+  });
+});
+
+describe('an absurd book', () => {
+  it('names a real finish date and prints no Invalid Date, whatever the word count', () => {
+    const book = [ch('not_started', 1e12)];
+    const k = calc(book, TODAY, day(30));
+    expect(Number.isNaN(k.finish.getTime())).toBe(false);
+    const status = milestoneStatus({ dueDate: '2026-12-01', measure: 'all', done: false }, book, TODAY);
+    expect(status.sentence).not.toMatch(/Invalid|NaN/);
+    expect(fmtDY(k.finish, TODAY)).not.toMatch(/Invalid/);
   });
 });

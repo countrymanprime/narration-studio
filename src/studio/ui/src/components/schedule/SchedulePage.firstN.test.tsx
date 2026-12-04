@@ -98,7 +98,7 @@ describe('the First N chapters milestone', () => {
     await screen.findByText('One');
     const sentence = (name: string) => screen.getByText(name).closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label');
     // Nothing is left for the first chapter: the milestone is reached, not estimated for today.
-    expect(sentence('One')).toBe('Done');
+    expect(sentence('One')).toMatch(/^Done: worked out from the chapter marks/);
     expect(sentence('Two')).not.toBe('On track (est. Oct 1)');
   });
 
@@ -177,7 +177,9 @@ describe('a book whose chapters carry no content kind (an older manuscript, as t
       seed: { milestones: [{ name: 'One', dueDate: '2026-10-20', measure: 'ch1' }] },
     });
     await screen.findByText('One');
-    expect(screen.getByText('One').closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label')).toBe('Done');
+    expect(screen.getByText('One').closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label')).toMatch(
+      /^Done: worked out from the chapter marks/,
+    );
   });
 });
 

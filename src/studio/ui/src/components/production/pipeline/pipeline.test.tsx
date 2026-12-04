@@ -289,6 +289,11 @@ describe('PageHeader', () => {
     return handlers;
   };
 
+  it('names the year of a delivery due date that is not in the year of the day', () => {
+    header({ due: new Date(STORY_TODAY.getFullYear() + 5, 9, 16) });
+    expect(screen.getByText(`Oct 16, ${STORY_TODAY.getFullYear() + 5}`)).toBeTruthy();
+  });
+
   it('header-shows-deadline-tone-verdict-and-actions: figures, the due date, the verdict that opens Schedule, Export and Start session', async () => {
     const h = header();
     expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();

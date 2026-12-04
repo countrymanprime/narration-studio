@@ -159,12 +159,12 @@ describe('the milestones table', () => {
     await mount();
     expect(await within(rowOf('Contract signed')).findByRole('img', { name: 'Done' })).toBeTruthy();
     expect(within(rowOf('Retail sample')).getByRole('img', { name: 'Not estimated' })).toBeTruthy();
-    expect(within(rowOf('All chapters recorded')).getByRole('img', { name: /^(Late by|At risk|On track) .*\(est\. [A-Z][a-z]{2} \d+\)$/ })).toBeTruthy();
+    expect(within(rowOf('All chapters recorded')).getByRole('img', { name: /^(Estimated .* after the due date|At risk|On track) / })).toBeTruthy();
   });
 
   it('shows a late milestone as late, with the days', async () => {
     await mount({ seed: { milestones: [{ ...REC, dueDate: '2026-10-01' }] } });
-    expect(await within(rowOf('All chapters recorded')).findByRole('img', { name: /^Late by \d+ d/ })).toBeTruthy();
+    expect(await within(rowOf('All chapters recorded')).findByRole('img', { name: /^Estimated .*, \d+ d after the due date$/ })).toBeTruthy();
   });
 
   it('says "Past due" on an undone custom milestone whose date has passed', async () => {

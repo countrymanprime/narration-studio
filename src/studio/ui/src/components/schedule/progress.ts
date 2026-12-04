@@ -6,7 +6,7 @@ import { isNarrationChapter, isNumberedChapter } from '../../chapterKinds';
 import { chapterRecordedShare, recordedWords } from '../../recordedThrough';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
-import { addDays, diffDays, fmtDY, isIsoDate, num, parseIso } from './dates';
+import { addDays, daysShort, diffDays, fmtDY, isIsoDate, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
 import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
 
@@ -111,8 +111,11 @@ export type Calc = {
   finished: boolean;
 };
 
+/** The farthest day an estimate reaches (a hundred years): an absurd word count would otherwise name a date a Date cannot hold, and the page would print "Invalid Date". */
+const MAX_ESTIMATE_DAYS = 36_500;
+
 /** The day a number of work-hours is done if the work starts today, at the daily pace: the one estimate behind the finish, "All recorded" and every milestone. */
-const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.ceil(hours / PACE));
+const estimateDate = (hours: number, today: Date): Date => addDays(today, Math.min(MAX_ESTIMATE_DAYS, Math.ceil(hours / PACE)));
 
 /** The words per finished hour the estimates divide by: a rate of 0, a negative or not a number would divide the book by nothing, so the standard stands in. One place for every estimate. */
 const effectiveRate = (rate: number): number => (rate > 0 && Number.isFinite(rate) ? rate : WPH);
@@ -124,6 +127,8 @@ export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Dat
   const wph = effectiveRate(rate);
   const openPickups = openCount(pickups);
   const words = chapters.reduce((a, c) => a + c.words, 0);
+  // A chapter with no words has nothing to record, edit or proof: no measure counts it, and neither does Finished.
+  const finishable = chapters.filter((c) => c.words > 0);
   const left = (stage: DoneStage): number => (chapters.reduce((a, c) => a + c.words * stageLeft(c, stage, wph), 0) / wph) * RATIO[stage];
   const recLeft = left('rec');
   const editLeft = left('edit');
@@ -149,7 +154,7 @@ export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Dat
     verdict,
     reqPace: daysLeft !== null && daysLeft > 0 ? remain / daysLeft : Infinity,
     // Every chapter finalized and no open pickup left to redo: work left keeps a book from reading Finished.
-    finished: chapters.length > 0 && chapters.every((c) => stageDone(c, 'proof')) && openPickups <= 0,
+    finished: finishable.length > 0 && finishable.every((c) => stageDone(c, 'proof')) && openPickups <= 0,
   };
 }
 
@@ -228,12 +233,16 @@ export type MilestoneStatus = {
   kind: 'done' | 'none' | 'late' | 'risk' | 'ok';
   /** The full sentence, the cell's name and its tooltip. */
   sentence: string;
-  /** What the cell shows: a check for done, a dash for no estimate, "3 d late", "Past due", or "est." and the estimated date. */
+  /** What the cell shows: a check for done, a dash for no estimate, "est. 3 d after due", "Past due", or "est." and the estimated date. */
   short: string;
 };
 
+/** The tooltip of a tick the app worked out from the chapter marks; the done toggle on the row is the narrator's own mark. */
+const DONE_WORKED_OUT = 'Done: worked out from the chapter marks (the done toggle is your own mark)';
+
 /** Whether the pace reaches a milestone's measure by its date. A done milestone is done; a custom one is not estimated, and reads Past due once its date has passed.
- * The estimate lands on the date or a day before it: at risk; later: late by the days between the estimate and the date (not the days since the date, which the page header counts). */
+ * The estimate lands on the date or a day before it: at risk; later: the estimate is that many days after the date (not the days since the date, which the page header counts).
+ * A "first N minutes" window counts a chapter only partly inside it for that share of the chapter's whole work left, so a chapter whose recorded part is the part inside the window still counts a share of its remaining recording: an approximation that errs late, pinned in progress.test.ts. */
 export function milestoneStatus(
   m: Pick<ProductionMilestone, 'dueDate' | 'measure' | 'done'>,
   chapters: readonly ScheduleChapter[],
@@ -246,7 +255,7 @@ export function milestoneStatus(
   if (measOf(m.measure) === 'custom') {
     // A custom milestone has no estimate, but a date that has passed with the box unticked is a miss the narrator should see, not a dash.
     const over = isIsoDate(m.dueDate) ? diffDays(today, parseIso(m.dueDate)) : 0;
-    if (over > 0) return { kind: 'late', sentence: `Past due by ${num(over)} d: not marked done`, short: 'Past due' };
+    if (over > 0) return { kind: 'late', sentence: `Past due by ${daysShort(over)}: not marked done`, short: 'Past due' };
     return { kind: 'none', sentence: 'Not estimated', short: '—' };
   }
   if (!isIsoDate(m.dueDate)) return { kind: 'none', sentence: `Not estimated: ${m.dueDate || 'no date'} is not a real date`, short: '—' };
@@ -259,15 +268,15 @@ export function milestoneStatus(
   if (remain <= 0) {
     // Done when the narrator has marked every stage the measure covers (recording from Editing, editing from Proofing, proofing from Finalized): the whole book is every chapter Finalized,
     // the meaning the Finished pill has. Nothing left but a stage not marked (a chapter the host says is recorded, still at Recording) is not done, and not late until its date has passed.
-    if (scope.items.every(({ c }) => stageDone(c, scope.last))) return { kind: 'done', sentence: 'Done', short: '✓' };
+    if (scope.items.every(({ c }) => stageDone(c, scope.last))) return { kind: 'done', sentence: DONE_WORKED_OUT, short: '✓' };
     const over = diffDays(today, parseIso(m.dueDate));
-    if (over > 0) return { kind: 'late', sentence: `Past due by ${num(over)} d: nothing left to do, not marked done yet`, short: 'Past due' };
+    if (over > 0) return { kind: 'late', sentence: `Past due by ${daysShort(over)}: nothing left to do, not marked done yet`, short: 'Past due' };
     return { kind: 'ok', sentence: 'On track (nothing left to do; not marked done yet)', short: 'nothing left' };
   }
   const projected = estimateDate(remain, today);
   const est = fmtDY(projected, today);
   const late = diffDays(projected, parseIso(m.dueDate));
-  if (late > 0) return { kind: 'late', sentence: `Late by ${late} d (est. ${est})`, short: `${late} d late` };
+  if (late > 0) return { kind: 'late', sentence: `Estimated ${est}, ${daysShort(late)} after the due date`, short: `est. ${daysShort(late)} after due` };
   if (late >= -1) return { kind: 'risk', sentence: `At risk (est. ${est})`, short: `est. ${est}` };
   return { kind: 'ok', sentence: `On track (est. ${est})`, short: `est. ${est}` };
 }

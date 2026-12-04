@@ -33,6 +33,13 @@ describe('every drawn hours-and-minutes figure goes through SpokenFigure', () =>
     const missing = drawing.filter((file) => !/\bSpokenFigure\b/.test(readFileSync(join(SRC, file), 'utf8')) && !(file in EXEMPT));
     expect(missing).toEqual([]);
   });
+  it('the chart is exempt only for figures it spells out: every hm( in it sits inside spokenMarked(', () => {
+    const text = readFileSync(join(SRC, 'components/production/overview/ProgressChart.tsx'), 'utf8');
+    const calls = text.match(/\bhm\(/g) ?? [];
+    const spelled = text.match(/\bspokenMarked\(hm\(/g) ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    expect(spelled.length).toBe(calls.length);
+  });
   it('lists no exemption that no longer applies', () => {
     expect(Object.keys(EXEMPT).filter((file) => !drawing.includes(file))).toEqual([]);
   });

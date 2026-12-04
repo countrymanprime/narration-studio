@@ -71,7 +71,7 @@ describe('Production and the Schedule print every due and estimate date through 
       expect(tiles.find((tile) => tile.key === 'due')!.value).toBe('Jan 11, 2027');
       const milestone = milestoneStatus({ dueDate: '2027-01-11', measure: 'all', done: false }, chapters, today);
       expect(fmtDY(k.finish, today)).toMatch(/, 2027$/);
-      expect(milestone.sentence).toContain(`est. ${fmtDY(k.finish, today)}`);
+      expect(milestone.sentence).toContain(`Estimated ${fmtDY(k.finish, today)}`);
     });
   });
 });

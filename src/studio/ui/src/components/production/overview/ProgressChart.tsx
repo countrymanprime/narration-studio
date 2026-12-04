@@ -122,15 +122,28 @@ export function ProgressChart({
     const end = leaderEnd(todayDot, todayLabel, 'today');
     lines.push({ x1: todayDot.x, y1: todayDot.y, x2: end.x, y2: end.y });
   }
-  const doneText = `done ${fmtDY(k.finish, today)} (est.)`;
+  // A finished book has nothing to estimate: the label says done, with no date.
   const doneAt = { x: x(k.finish), y: y(finishedHours) };
   const doneSides: Side[] =
     doneAt.x < 130 ? ['right-above', 'left-above', 'right-below', 'left-below'] : ['left-above', 'right-above', 'left-below', 'right-below'];
-  const doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
+  // A date in another year makes the label long: in a narrow card the due label may leave no room for it, so it gives up its "(est.)" and then its date, the estimate still being in the summary and the worked-out list.
+  const doneTexts = k.finished ? ['done'] : [`done ${fmtDY(k.finish, today)} (est.)`, `done ${fmtDY(k.finish, today)}`, 'done'];
+  const dueRect = dueLabel ? labelRect(dueLabel, dueText) : null;
+  const clashes = (p: Placement, text: string): boolean => {
+    const r = labelRect(p, text);
+    return dueRect !== null && r.x1 < dueRect.x2 && r.x2 > dueRect.x1 && r.y1 < dueRect.y2 && r.y2 > dueRect.y1;
+  };
+  let doneText = doneTexts[0];
+  let doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
+  for (const text of doneTexts.slice(1)) {
+    if (!clashes(doneLabel, doneText)) break;
+    doneText = text;
+    doneLabel = placeLabel(doneText, doneAt, bounds, lines, taken, doneSides);
+  }
   // Gridlines up to the top of the scale (at most five), so the plot's top is a labelled line, not an empty band over the last one (XSH-16).
   const rowStep = Math.max(1, Math.ceil(yMax / 4));
   const rows = Array.from({ length: Math.floor(yMax / rowStep) + 1 }, (_, i) => i * rowStep);
-  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. Estimated finish ${fmtDY(k.finish, today)}.`;
+  const summary = `Plan starts ${fmtDY(start, today)}${due ? `, due ${fmtDY(due, today)}` : ', no due date'}. Today is ${fmtDY(today, today)}. Recorded so far: ${spokenMarked(hm(recordedHours))} of the book’s ${spokenMarked(hm(finishedHours))} of finished audio. ${k.finished ? 'The book is finished.' : `Estimated finish ${fmtDY(k.finish, today)}.`}`;
 
   return (
     <Panel

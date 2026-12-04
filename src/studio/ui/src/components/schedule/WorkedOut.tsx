@@ -49,7 +49,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
         <div className="flex justify-between gap-3">
           <dt>At your pace, done (estimate)</dt>
           {/* The column's mono face, as every other figure in it (XSH-14). */}
-          <dd className="font-mono font-semibold">{fmtDY(k.finish, today)}</dd>
+          <dd className="font-mono font-semibold">{k.finished ? 'Done' : fmtDY(k.finish, today)}</dd>
         </div>
       </dl>
     </Panel>

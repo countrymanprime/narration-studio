@@ -3,6 +3,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../schedule/dates';
+import { calc } from '../../schedule/progress';
 import { labelRect } from './chartLabels';
 import { ProgressChart } from './ProgressChart';
 import { MID_BOOK, STORY_TODAY, overviewFor } from './overviewFixtures';
@@ -136,5 +137,47 @@ describe('ProgressChart dates years away', () => {
   it('keeps the day-and-month axis for a plan of a few weeks', () => {
     const { container } = draw(addDays(STORY_TODAY, 20));
     expect(labelled(container, /^due /).textContent).toMatch(/^due [A-Z][a-z]{2} \d{1,2}$/);
+  });
+});
+
+describe('ProgressChart labels with a year', () => {
+  const bigBook = [{ status: 'not_started' as const, words: 300_000, kind: 'narration' as const }];
+  const drawBig = (px: number) => {
+    atWidth(px);
+    const due = new Date(2027, 5, 1);
+    const start = addDays(STORY_TODAY, -14);
+    return render(<ProgressChart k={calc(bigBook, STORY_TODAY, due, 0)} wph={9300} start={start} today={STORY_TODAY} due={due} recordedHours={21} />);
+  };
+
+  it('year-suffixed due and done labels do not overlap at width 280 to 340', () => {
+    for (const px of [280, 300, 320, 340]) {
+      const { container, unmount } = drawBig(px);
+      const due = rectOf(labelled(container, /^due /));
+      const done = rectOf(labelled(container, /^done/));
+      const apart = done.x2 <= due.x1 || done.x1 >= due.x2 || done.y2 <= due.y1 || done.y1 >= due.y2;
+      expect(apart, `at ${px}px: due ${due.x1}..${due.x2}, done ${done.x1}..${done.x2}`).toBe(true);
+      unmount();
+    }
+  });
+});
+
+describe('ProgressChart for a finished book and an absurd one', () => {
+  it('says done, with no estimate, when the book is finished', () => {
+    const done = [{ status: 'finalized' as const, words: 9300 * 3, kind: 'narration' as const }];
+    const { container } = render(
+      <ProgressChart k={calc(done, STORY_TODAY, null, 0)} wph={9300} start={STORY_TODAY} today={STORY_TODAY} due={null} recordedHours={3} />,
+    );
+    expect(labelled(container, /^done/).textContent).toBe('done');
+    expect(container.textContent).not.toMatch(/\(est\.\)/);
+    expect(container.textContent).toContain('The book is finished.');
+  });
+
+  it('draws no NaN attribute and no Invalid Date for a book of 1e12 words', () => {
+    const huge = [{ status: 'not_started' as const, words: 1e12, kind: 'narration' as const }];
+    const due = addDays(STORY_TODAY, 30);
+    const { container } = render(
+      <ProgressChart k={calc(huge, STORY_TODAY, due, 0)} wph={9300} start={STORY_TODAY} today={STORY_TODAY} due={due} recordedHours={0} />,
+    );
+    expect(container.innerHTML).not.toMatch(/NaN|Invalid Date/);
   });
 });
