@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useContextProvider, type ContextProvider } from '../../../registries/context';
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
@@ -173,13 +173,22 @@ export function FilesTable({
     return slots ? buildChapterRows(files, profile, slots, openPickups, texts) : buildRows(files, profile);
   }, [files, profile, slots, openPickups, texts]);
   const { current, bind, onKeyDown } = useMasterSelection({ rows, selected, onSelect, onOpening });
-  // The selected row is brought into the capped, scrolling box (a chapter restored far down the list, or one reached by the arrow keys).
-  const scroller = useRef<HTMLDivElement>(null);
+  // The selected row is brought into the capped, scrolling box: a chapter restored far down the list, a `#file=` link, or one reached by the arrow keys. The chapter can be selected before
+  // the box and its rows exist (the kept chapter is set first, the profile and files come later), so this also runs when the box mounts and when the rows arrive.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const bindBox = useCallback(
+    (node: HTMLDivElement | null) => {
+      setScroller(node);
+      bind(node);
+    },
+    [bind],
+  );
+  const rowCount = rows.length;
   useEffect(() => {
-    if (!current) return;
-    const mark = [...(scroller.current?.querySelectorAll('[data-file]') ?? [])].find((node) => node.getAttribute('data-file') === current);
+    if (!current || !scroller || rowCount === 0) return;
+    const mark = [...scroller.querySelectorAll('[data-file]')].find((node) => node.getAttribute('data-file') === current);
     mark?.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
-  }, [current]);
+  }, [current, scroller, rowCount]);
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);
   const sharedTexts = useMemo(() => new Set(shared.map((group) => group.text)), [shared]);
@@ -243,10 +252,7 @@ export function FilesTable({
           the cells' screen-reader text (`sr-only`, absolute), so that text scrolls with the table instead of widening the page. */}
       {profile && (
         <div
-          ref={(node) => {
-            scroller.current = node;
-            bind(node);
-          }}
+          ref={bindBox}
           onKeyDown={onKeyDown}
           className="scroll-x-edges @container relative max-h-[26rem] [scrollbar-gutter:auto] overflow-auto"
           tabIndex={rows.length > SCROLL_AFTER ? 0 : undefined}

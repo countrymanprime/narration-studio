@@ -54,13 +54,15 @@ If the check runs again while you look and the evidence changes, the decision is
 ## All chapters or one chapter
 
 The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Choose a chapter from it, or step with its
-arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
+arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
 
 Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. A project with no chapter chosen yet shows All chapters.
 
 - **All chapters holds.** If you chose All chapters, it opens on All chapters until you close the app, or until another page of the project has you pick or step to a chapter, or follow a link into a chapter page. Picking the chapter that is already kept counts. Merely opening a page, a typed or reloaded address, a Back or a Forward does not, and a link that names only a note is not a choice of All.
+- **Your choice of All chapters lasts while the app runs.** A reload or a relaunch opens on the last chapter.
+- **Opening a chapter from All chapters is your click.** Clicking a note in All chapters opens that note's chapter and saves it as the last chapter, and so does **Open this chapter in Booth** from All chapters.
 - **Back and Forward show the entry as you left it.** A Back onto an All chapters entry shows All chapters and does not rewrite it to the last chapter.
 - **The sidebar shows All chapters at `/proof` without choosing it.** Clicking Proof in the sidebar while you are on Proof opens `/proof` as it is: it shows All chapters but does not record that as your choice, so a later visit opens on the last chapter again.
 - **A link that names a chapter opens that chapter.** The page itself writes nothing: the click that opened the link made that chapter the project's last one. A chapter in an address you typed or pasted is shown and not remembered.

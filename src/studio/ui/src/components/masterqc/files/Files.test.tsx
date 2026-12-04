@@ -65,6 +65,32 @@ describe('Master & QC files', () => {
     }
   });
 
+  // The kept chapter, or a `#file=` link, is selected before the delivery profile and the files are read: the box and its rows come later, and the selected row is still brought into view.
+  it('scrolls a row selected before the table existed once the table and its rows arrive', () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      const target = failingTwo().path;
+      const view = render(
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={target} noProfile />
+        </Host>,
+      );
+      expect(scrolled).toEqual([]);
+      view.rerender(
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={target} />
+        </Host>,
+      );
+      expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('chapter-4-fails-two-checks-the-cells-are-red-and-the-detail-says-why', async () => {
     mount();
     const r = row('Chapter 04');
