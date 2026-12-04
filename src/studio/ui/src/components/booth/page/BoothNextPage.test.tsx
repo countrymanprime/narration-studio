@@ -489,6 +489,8 @@ describe('every-way-out-asks-while-recording', () => {
     // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
     await settle();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
     expect(page.daw.recordStart.mock.calls.length).toBe(starts);
   });
 
