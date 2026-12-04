@@ -132,7 +132,7 @@ dot for how it is doing, and says in words when something needs you. Hover it fo
 [audio engine panel](#the-audio-engine-panel), where the project's `.rpp` file is linked or changed:
 
 - **Green dot, "REAPER"**: the DAW is running with the linked project open.
-- **Amber dot, "REAPER: Not running"**: the DAW is not running. Open it to carry on. The panel says so too, with when the app last checked and **Check again**.
+- **Amber dot, "REAPER: Not running"**: the DAW is not running. Open it to carry on. The panel says so too, with when the app last checked and **Check again**. After you choose REAPER in [Settings](settings.md) the chip shows REAPER's own state from the first moment, never Audacity's.
 - **Amber dot, "REAPER: Starting"**: the app is opening the DAW on the linked project and is waiting for it to answer. Hover it for "The app is starting it"; the panel says "REAPER is starting." Nothing needs you yet.
 - **Amber dot, "REAPER: Other project"**: the DAW has another project open than the linked one. Link the open project instead,
   or switch the DAW to the linked file.
@@ -140,7 +140,7 @@ dot for how it is doing, and says in words when something needs you. Hover it fo
 
 On a narrow window the chip drops the DAW's name and keeps the words ("Other project").
 
-- **Audacity**: the dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
+- **Audacity**: the chip follows the project's choice the moment you change **Record with** in [Settings](settings.md) or open another project, and until Audacity has answered it reads "Audacity: Not running", never REAPER's state. The dot follows the Audacity link. The chip's hover text gives the next step (turn scripting on, start Audacity on the linked project, close and start it from the app, or close the dialog it may be waiting on). The panel then shows the Audacity link card instead of the REAPER project and tools, with the [track list](#linking-chapters-to-tracks) read from Audacity.
 - **Built-in**: the project records in the app. Clicking this chip opens Settings > Recording & DAW, not the panel, since there is no DAW to link. Choose it with the **Recording** radios in [Settings](settings.md), where it can be chosen only when the app can capture audio.
 
 ## Moving around: Back and Forward

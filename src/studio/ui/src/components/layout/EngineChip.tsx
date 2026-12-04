@@ -1,6 +1,6 @@
 import { STARTING_TIP, STARTING_WORD } from '../../daw/dawSession';
 import type { AudacityLink, DawKind } from '../../api/contracts/daw';
-import { audacityTitle } from '../engine/audacityLinkText';
+import { audacityChipStatus, audacityTitle, LINK_STATE_WORDS } from '../engine/audacityLinkText';
 import { dawShortName } from '../../studio/StudioProvider';
 import { statusTone, type StatusId } from '../../kinds/statusTone';
 import type { HeaderChipTone } from '../primitives/HeaderChip';
@@ -14,8 +14,11 @@ import { useDawStarting } from '../../daw/useDawSession';
 // Its tooltip says more and ends with where a press goes: every DAW chip, this one and the Booth's, is an `EngineChipButton`, which opens the Audio engine panel. 'builtin' is the project's recorder choice and, like a DAW of 'none', has no link to open.
 export type EngineState = 'daw' | 'builtin';
 
+const NOT_RUNNING = LINK_STATE_WORDS.not_running;
+const DIFFERENT_PROJECT = 'A different project is open than the one linked here. Link the open project, or switch to the linked file.';
+const linkedTip = (followingChapter?: string) => (followingChapter ? `Linked · following ${followingChapter}` : 'Linked');
 // The word a state that needs the narrator draws after the DAW's name; a linked DAW draws its name alone, as the mock's chip does.
-const STATE_WORD: Partial<Record<StatusId, string>> = { not_linked: 'Not linked', not_running: 'Not running', wrong_project: 'Other project' };
+const STATE_WORD: Partial<Record<StatusId, string>> = LINK_STATE_WORDS;
 
 export function EngineChip({
   daw,
@@ -23,6 +26,7 @@ export function EngineChip({
   dawFileLinked,
   dawReachable = false,
   dawProjectMatches = false,
+  dawFactsKnown = true,
   audacity,
   followingChapter,
   linkingDawFile = false,
@@ -36,6 +40,8 @@ export function EngineChip({
   dawReachable?: boolean;
   /** Whether that heartbeat's open project is the linked file; only meaningful when dawReachable is true. */
   dawProjectMatches?: boolean;
+  /** False while the three facts above are the previous tool's (a "Record with" change whose facts have not been read yet): a REAPER chip words none of them. */
+  dawFactsKnown?: boolean;
   /** Audacity's link state. For an Audacity project the chip words it from this instead of REAPER's file link and heartbeat. */
   audacity?: AudacityLink;
   /** The chapter the DAW is following, when the host reports one. */
@@ -63,23 +69,36 @@ export function EngineChip({
   const label = daw ? dawShortName(daw) : '';
   // An Audacity project has no .rpp and no REAPER heartbeat: its link is the label in the Audacity project, and "answering" is its pipe.
   const forAudacity = daw === 'Audacity' && audacity?.chosen === true ? audacity : undefined;
+  // Until the host has said how Audacity is doing (the choice was just made, or the read is still on its way) the chip says "Not running" under
+  // Audacity's name, never REAPER's link and heartbeat.
+  // The same neutral state for a REAPER chip whose facts are still the previous tool's: never one tool's name over the other's link and heartbeat.
+  const awaitingAudacity = (daw === 'Audacity' && !forAudacity) || (daw !== 'Audacity' && !dawFactsKnown);
+  // Not reachable is what makes the waiting state "not running": the status and the tooltip below follow from it.
   const linked = forAudacity ? forAudacity.linked : dawFileLinked;
-  const reachable = forAudacity ? forAudacity.state === 'answering' : dawReachable;
+  const reachable = forAudacity ? forAudacity.state === 'answering' : awaitingAudacity ? false : dawReachable;
   const matches = forAudacity ? forAudacity.openProject === 'linked' : dawProjectMatches;
   const mismatch = linked && reachable && !matches;
-  let tooltip = !linked
-    ? 'No project file is linked'
-    : !reachable
-      ? 'Not running'
-      : mismatch
-        ? 'A different project is open than the one linked here. Link the open project, or switch to the linked file.'
-        : followingChapter
-          ? `Linked · following ${followingChapter}`
-          : 'Linked';
+  let tooltip = !linked ? 'No project file is linked' : !reachable ? NOT_RUNNING : mismatch ? DIFFERENT_PROJECT : linkedTip(followingChapter);
   if (forAudacity && !reachable) tooltip = `${audacityTitle(forAudacity)}. The panel has the steps.`;
-  if (forAudacity && reachable && !linked) tooltip = 'Audacity is answering. Link the open project.';
-  const status: StatusId =
-    forAudacity && !reachable ? 'not_running' : !linked ? 'not_linked' : mismatch ? 'wrong_project' : !reachable ? 'not_running' : 'linked';
+  if (awaitingAudacity) tooltip = NOT_RUNNING;
+  // An Audacity project's tooltip follows the same status as its word, so the two never say different things about the link.
+  if (forAudacity) {
+    const audacityStatus = audacityChipStatus(forAudacity);
+    // The other states (another project, linked) read the same from the ladder above; only an answering project that is not known to be the linked one needs its own sentence.
+    if (audacityStatus === 'not_linked') tooltip = 'Audacity is answering. Link the open project.';
+  }
+  // An Audacity project's state is the one judgment of its link that the Booth's setup chip uses too.
+  const status: StatusId = forAudacity
+    ? audacityChipStatus(forAudacity)
+    : awaitingAudacity && !reachable
+      ? 'not_running'
+      : !linked
+        ? 'not_linked'
+        : mismatch
+          ? 'wrong_project'
+          : !reachable
+            ? 'not_running'
+            : 'linked';
   // The host is starting the DAW: say that, not "Not running" (#3668).
   const startingNow = starting && status === 'not_running';
   if (startingNow) tooltip = STARTING_TIP;
