@@ -3,6 +3,7 @@
 // and the popup has room to read (it scrolls inside itself when its content is taller).
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
+import { pastStartGuard } from './helpers/startGuard';
 
 const TINY = { width: 320, height: 300 };
 
@@ -211,6 +212,8 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(picker).toBeVisible();
         if (taking) {
           // During a take the picker is off (its hint's wrapper is then the flex item that has to shrink).
+          // A key right after choosing a chapter is ignored for a second (#4262): the narrator here reads the new chapter first.
+          await pastStartGuard(page);
           await page.keyboard.press('Space');
           await expect(picker).toBeDisabled();
         }
