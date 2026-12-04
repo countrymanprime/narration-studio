@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { focusToasts, leaveToasts, ToastRegion, type ToastMessage } from './Toast';
-import { chooseToastSpot, fitToastStack, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
+import { chooseToastSpot, fitToastStack, TOAST_COMPACT_HEIGHT_REM, toastCeiling, toastStart, type Box, type ToastRoom } from './toastPlacement';
 
 // #4227: the toasts float over the page and take no room from it; a toast covers no control because of where it stands, not because space is kept for it.
 const room = (over: Partial<ToastRoom> = {}): ToastRoom => ({
@@ -487,6 +487,8 @@ describe('useToastPlacement in the region', () => {
     });
     expect(drawnCount()).toBe(1);
     expect(document.querySelector('[data-toast-region] [data-tone]')!.hasAttribute('data-toast-compact')).toBe(true);
+    // Drawn at the height placement counts with (TypeScript review of 63f4f82c4: c1-c4).
+    expect(document.querySelector<HTMLElement>('[data-toast-region] [data-tone]')!.style.height).toBe(`${TOAST_COMPACT_HEIGHT_REM}rem`);
     expect(document.activeElement?.textContent).toBe('Undo');
     await act(async () => {
       expect(leaveToasts()).toBe(true);
@@ -591,6 +593,24 @@ describe('useToastPlacement in the region', () => {
     popover.getClientRects = () => [new DOMRect(200, 400, 560, 190)] as unknown as DOMRectList;
     add({ left: 200, right: 760, top: 400, bottom: 590, width: 560, height: 190 }, popover);
     await nextFrame();
+    expect(region.style.transform).not.toBe(before);
+    vi.unstubAllGlobals();
+  });
+
+  // qa-breaker B24 on #4253: a resize during a scroll, or within 150 ms of one, was never placed (the stack stood outside a smaller window, or over a dialog's buttons).
+  it('a resize while scrolling places the stack at once', async () => {
+    const add = page([], () => 448, { w: 960, h: 600 });
+    render(<ToastRegion messages={[info(1)]} dismiss={vi.fn()} />);
+    await nextFrame();
+    const region = document.querySelector<HTMLElement>('[data-toast-region]')!;
+    const before = region.style.transform;
+    await act(async () => {
+      window.dispatchEvent(new Event('scroll'));
+      // Mid-scroll the window shrinks and a control comes under the stack.
+      add({ left: 200, right: 760, top: 530, bottom: 580, width: 560, height: 50 });
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
     expect(region.style.transform).not.toBe(before);
     vi.unstubAllGlobals();
   });

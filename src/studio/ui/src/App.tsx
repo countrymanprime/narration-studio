@@ -41,7 +41,7 @@ import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import { focusToasts, leaveToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
+import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
 import { gestureKeys } from './input/hints';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
@@ -1025,7 +1025,7 @@ function AppRoutes() {
   });
   // F6: to the newest toast's first button, over a dialog too (Tab already routes between a dialog and the toasts).
   useCommand('toasts.focus', () => void focusToasts());
-  useCommand('toasts.leave', () => void leaveToasts());
+  useCommand('toasts.leave', () => void focusPreviousToast());
   useCommand('companion.open', () => {
     if (!isModalOpen()) guardedNavigateRef.current('/companion');
   });

@@ -160,8 +160,8 @@ export const TOASTS_WAIT = '[data-toasts-wait]';
 const SCROLL_SETTLE_MS = 150;
 /** The narrowest a toast is drawn to fit a gap: 20rem. */
 const NARROWEST_REM = 20;
-/** The widths of a compact toast (one line), widest first: as wide as a full one where the gap allows, down to 14rem. */
-const COMPACT_WIDTHS_REM = [28, 24, 20, 16, 14];
+/** The widths of a compact toast (one line), widest first: as wide as a full one where the gap allows, down to 16rem, where the text keeps about 70 px beside its buttons (qa-breaker B25 on #4253: at 14rem it had none). */
+const COMPACT_WIDTHS_REM = [28, 24, 20, 16];
 
 /** What a narrator presses or types in: the controls a toast must not cover. */
 const CONTROLS =
@@ -309,7 +309,9 @@ export function useToastPlacement(
 ): { fit: number; settled: boolean; compact: boolean } {
   // While the pointer rests on the stack nothing re-places it (qa-breaker B12 on #4253: a toast arriving widened the top one and moved the stack under the pointer).
   const holding = useRef(held);
-  holding.current = held;
+  useLayoutEffect(() => {
+    holding.current = held;
+  }, [held]);
   // One toast until the first placement: mounting every toast for one commit and then trimming them would start (and restart) their timers and announcements. `for` is the
   // count wanted when it was placed: until a placement has seen the current count, which toasts wait is not known yet (`settled`).
   // No toast before the first placement: one that might have no clear spot is never drawn and then taken back.
@@ -428,19 +430,26 @@ export function useToastPlacement(
       if (!scrolling && frame === 0) frame = window.requestAnimationFrame(place);
     };
     place();
-    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(later);
+    // A change of size places the stack at once, a scroll or not: only a scroll alone waits for the page to be still (qa-breaker B24 on #4253: a resize just after a
+    // scroll was never placed, and the stack stood outside the window or over a dialog's buttons).
+    const resized = () => {
+      scrolling = false;
+      window.clearTimeout(settle);
+      if (frame === 0) frame = window.requestAnimationFrame(place);
+    };
+    const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(resized);
     resize?.observe(box);
     // The bars' clearance and a dialog opening are attributes of the root; a page that draws new controls changes the body's tree.
     const changes = new MutationObserver(later);
     changes.observe(root, { attributes: true, attributeFilter: ['style', 'data-modal-open'] });
     changes.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', later);
+    window.addEventListener('resize', resized);
     // Scroll does not bubble: capture it, so a column's scrolling is heard.
     window.addEventListener('scroll', onScroll, true);
     return () => {
       resize?.disconnect();
       changes.disconnect();
-      window.removeEventListener('resize', later);
+      window.removeEventListener('resize', resized);
       window.removeEventListener('scroll', onScroll, true);
       window.cancelAnimationFrame(frame);
       window.clearTimeout(settle);

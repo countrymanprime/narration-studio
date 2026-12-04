@@ -601,7 +601,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   },
   {
     id: 'toasts.leave',
-    label: 'Leave the messages, back to where you were',
+    label: 'Back to the message above, then to where you were',
     scope: 'global',
     defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
     group: 'View',

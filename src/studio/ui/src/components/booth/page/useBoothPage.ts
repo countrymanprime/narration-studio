@@ -152,7 +152,9 @@ export function useBoothPage(options: BoothPageOptions) {
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   // Read when a take is saved, from the render that saved it.
   const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
-  undoHint.current = { ...(options.undoKeys ? { keys: options.undoKeys } : {}), ...(options.undoShortcut ? { shortcut: options.undoShortcut } : {}) };
+  useEffect(() => {
+    undoHint.current = { ...(options.undoKeys ? { keys: options.undoKeys } : {}), ...(options.undoShortcut ? { shortcut: options.undoShortcut } : {}) };
+  }, [options.undoKeys, options.undoShortcut]);
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
     menuItems: options.menuItems,
@@ -298,6 +300,9 @@ export function useBoothPage(options: BoothPageOptions) {
   const [takes, setTakes] = useState<{ seconds: number; entry: number | null }[]>([]);
   const [, journalChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => options.journal?.subscribe?.(journalChanged), [options.journal]);
+  // The note about the last take ("Stopped. Recorded 00:02.") goes once that take is undone, by any route (screen-reader walkthrough of #4253: it stayed after the take went).
+  const lastTake = takes.at(-1);
+  const lastTakeUndone = lastTake !== undefined && lastTake.entry !== null && options.journal?.has?.(lastTake.entry) === false;
   const recorded = takes.reduce((sum, take) => (take.entry === null || options.journal?.has?.(take.entry) !== false ? sum + take.seconds : sum), 0);
   // What a screen reader hears when a take ends: empty while it records and at the start, so nothing speaks into an open microphone.
   const [takeNote, setTakeNote] = useState('');
@@ -1552,7 +1557,7 @@ export function useBoothPage(options: BoothPageOptions) {
     control,
     paused,
     seconds,
-    takeNote,
+    takeNote: lastTakeUndone ? '' : takeNote,
     resume,
     /** Says where the page opened the chapter, for the resume line to offer back. */
     setOpened,

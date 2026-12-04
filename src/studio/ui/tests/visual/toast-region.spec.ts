@@ -394,7 +394,11 @@ test('focus on one toast holds every toast in the stack', async ({ page }) => {
   await toasts.filter({ hasText: 'Bookmark added.' }).getByRole('button', { name: 'Dismiss message' }).focus();
   await page.waitForTimeout(6_500);
   await expect(toasts.filter({ hasText: 'Take saved.' })).toHaveCount(1);
-  // F6 cycles: from the stack, past the last toast, focus goes back out; Shift+F6 leaves at once.
+  // Shift+F6 goes to the toast above (Take saved, an Undo, stands above the notice), then out (screen-reader walkthrough of 63f4f82c4, E).
+  await page.keyboard.press('Shift+F6');
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[data-tone]')?.querySelector('[data-toast-text]')?.textContent))
+    .toBe('Take saved.');
   await page.keyboard.press('Shift+F6');
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(false);
 });
@@ -471,6 +475,53 @@ test('the jump menu opened with the pointer on the stack gives the toasts back w
   await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
   await raiseToast(page, 'Err D.');
   await expect(page.locator('[data-toast-region] [data-toast-text]', { hasText: 'Err D.' })).toBeVisible();
+});
+
+// Keyboard walkthrough of 63f4f82c4 on #4253 (1): a toast hidden by the jump menu came back under the resting pointer with its time running; (2) focus that went from a
+// toast into the menu fell to <main> when it closed.
+test("the jump menu keeps a resting pointer's hold, and hands focus back to the toast it came from", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/schedule');
+  await settlePage(page);
+  await raiseToast(page, 'Removed a word.', 'Undo', 'info');
+  const toast = page.locator('[data-toast-region] [data-tone]').first();
+  await toast.waitFor();
+  const box = (await toast.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await page.keyboard.press('Control+k');
+  await page.locator('[data-toasts-wait]').waitFor();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-toasts-wait]')).toHaveCount(0);
+  // An information toast lives 5 s: held, it is still there well after.
+  await page.waitForTimeout(7000);
+  await expect(page.locator('[data-toast-region] [data-toast-text]', { hasText: 'Removed a word.' })).toBeVisible();
+  // Focus: F6 to the toast, the jump menu, Escape: focus is on the toast again.
+  await page.keyboard.press('F6');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Undo');
+  await page.keyboard.press('Control+k');
+  await page.locator('[data-toasts-wait]').waitFor();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[data-toast-region]')))).toBe(true);
+});
+
+// qa-breaker B23 on 63f4f82c4: the toast under a resting pointer was dismissed with F6 and Escape; no leave came, and the stack stayed held after the pointer left.
+test('a toast dismissed by key from under the pointer does not leave the stack held', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/schedule');
+  await settlePage(page);
+  await raiseToast(page, 'Info A.', null, 'info');
+  await raiseToast(page, 'Err C.');
+  const top = page.locator('[data-toast-region] [data-tone]').first();
+  await top.waitFor();
+  const box = (await top.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
+  await page.keyboard.press('F6');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(5, 450);
+  await page.mouse.click(5, 450);
+  await expect(page.locator('[data-toast-region]')).not.toHaveAttribute('data-toast-held', '');
 });
 
 // #4246 item 5: Escape with focus in a toast left the Booth for Script and dropped every toast; over a dialog it closed the dialog the error was about.

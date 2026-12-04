@@ -748,6 +748,14 @@ describe('toast queue', () => {
     expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
   });
 
+  // TypeScript review of 63f4f82c4 (MEDIUM 2): a refusal said from the keys stayed after a later change, with no Undo toast left to settle.
+  it('any change to the history ends a refusal, with no Undo toast queued', () => {
+    service.sayUndoRefused('The history has moved on.');
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('The history has moved on.');
+    service.settleUndo(() => true);
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
+  });
+
   it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount();

@@ -303,7 +303,9 @@ export function createOverlayService(): OverlayService {
     settleUndo: (live) => {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
       const going = snapshot.toasts.filter(gone);
-      if (going.length === 0) return;
+      // Any change to the history ends a refusal: it was about the moment it was said (TypeScript review of 63f4f82c4: a later undo left it up).
+      const refusals = snapshot.toasts.some((m) => m.topic === UNDO_REFUSED_TOPIC);
+      if (going.length === 0 && !refusals) return;
       update({ toasts: snapshot.toasts.filter((m) => !gone(m) && m.topic !== UNDO_REFUSED_TOPIC) });
       // Undone from the header, the keys or History: the toasts about the change go too.
       dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));
