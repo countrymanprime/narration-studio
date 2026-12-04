@@ -167,7 +167,8 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!fixed && (
           <Button
-            disabled={!captured || busy}
+            disabled={busy}
+            disabledReason={!captured ? 'Press a key or a pedal first' : ''}
             onClick={() =>
               captured &&
               onReplace(

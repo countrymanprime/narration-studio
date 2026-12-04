@@ -27,7 +27,10 @@ function fakeSource(): InputSource & { emit: (event: Partial<GestureEvent> & Pic
 describe('the claim pass for a command that beats focus', () => {
   const TAKE: CommandDescriptor = { id: 'test.take', label: 'Take', scope: 'booth', defaults: [], beatsFocus: true };
   const PLAIN: CommandDescriptor = { id: 'test.plain', label: 'Plain', scope: 'booth', defaults: [] };
-  const keymap: Keymap = { 'test.take': [gesture('keyboard', 'Enter')], 'test.plain': [gesture('keyboard', 'KeyP')] };
+  const keymap: Keymap = {
+    'test.take': [gesture('keyboard', 'Enter'), gesture('keyboard', 'Space', ['Ctrl', 'Alt'])],
+    'test.plain': [gesture('keyboard', 'KeyP')],
+  };
 
   function TakeRegistrar({ onFire, claims, id = 'test.take' }: { onFire: () => void; claims?: CommandClaims; id?: string }) {
     useCommand(id, onFire, true, claims);
@@ -74,6 +77,15 @@ describe('the claim pass for a command that beats focus', () => {
     const source = setup(vi.fn(), claims);
     act(() => source.emit(early({ repeat: true })));
     expect(claims).toHaveBeenCalledWith({ target: null, code: 'Enter', repeat: true, modified: false });
+  });
+
+  it('tells the claim when the gesture has modifiers, so Ctrl+Alt+Space is not taken for a plain key', () => {
+    const claims = vi.fn<CommandClaims>(() => null);
+    const source = setup(vi.fn(), claims);
+    act(() => source.emit(early({ gesture: gesture('keyboard', 'Space', ['Ctrl', 'Alt']) })));
+    expect(claims).toHaveBeenCalledWith({ target: null, code: 'Space', repeat: false, modified: true });
+    act(() => source.emit(early()));
+    expect(claims).toHaveBeenLastCalledWith({ target: null, code: 'Enter', repeat: false, modified: false });
   });
 
   it('leaves a gesture the command does not claim alone: not stopped, not consumed, nothing runs', () => {

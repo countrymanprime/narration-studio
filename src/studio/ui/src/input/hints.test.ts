@@ -57,7 +57,7 @@ describe('footerHints', () => {
       { keys: ['F11'], label: 'Full screen', id: 'hint-booth.fullscreen' },
       { keys: ['Shift', 'Enter'], label: 'Press the focused control', id: 'hint-booth.focused.press' },
       { keys: ['Shift', '/'], label: 'Shortcuts', id: 'hint-help.shortcuts', short: true },
-      { keys: ['Esc'], label: 'Exit', id: 'hint-booth.exit', pin: true, short: true },
+      { keys: ['Esc'], label: 'Exit to Script', id: 'hint-booth.exit', pin: true, short: true },
     ]);
   });
 
@@ -174,9 +174,10 @@ describe('nonKeyHints', () => {
 
   it('ariaKeyShortcuts names keys by their ARIA values: Control, Enter for the numpad, / and [, a letter by itself, and nothing for a pedal', () => {
     const key = (code: string, modifiers: string[] = []) => ({ source: 'keyboard', code, modifiers }) as unknown as Gesture;
-    expect(ariaKeyShortcuts([key('Space'), key('Enter'), key('NumpadEnter')])).toBe('Space Enter Enter');
+    expect(ariaKeyShortcuts([key('Space'), key('Enter'), key('NumpadEnter')])).toBe('Space Enter');
     expect(ariaKeyShortcuts([key('KeyK', ['Ctrl']), key('Slash', ['Shift']), key('BracketLeft', ['Alt']), key('Digit5')])).toBe('Control+K Shift+/ Alt+[ 5');
     expect(ariaKeyShortcuts([{ source: 'midi', code: 'midi:note:60', modifiers: [] } as unknown as Gesture])).toBeUndefined();
+    expect(ariaKeyShortcuts([key('Numpad5'), key('Quote'), key('Backquote'), key('NumpadAdd')])).toBe("5 ' ` Plus");
     expect(ariaKeyShortcuts([])).toBeUndefined();
   });
 });

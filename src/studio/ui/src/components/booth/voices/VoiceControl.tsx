@@ -280,6 +280,7 @@ export function VoiceControl({
           options={options}
           selectedId={current.guid}
           onPick={pick}
+          pickKeys={['Shift', 'Enter']}
           empty="No voice matches."
         />
       </div>

@@ -2,7 +2,7 @@ import { keyName } from '../../primitives/KeyCap';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
 
 /** The words beside the take keys in "Stop recording?": the guide quotes them (`booth.md`, and a test holds it to this). Only Enter, Num Enter and Space give way to a button the narrator moved to. */
-export const TAKE_KEY_LINE = 'Stops the take and stays; Enter and Space press a focused button';
+export const TAKE_KEY_LINE = 'Stops the take and stays; Enter, Num Enter and Space press a focused button';
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
@@ -20,6 +20,12 @@ export const IGNORE_ENTER_MS = 400;
  * so that question says the DAW keeps recording and offers no stop. `destination` is the rail page the move goes to, named in the sentence when there is one. `endUnconfirmed`: the
  * take is over as far as the Booth can tell, but the DAW went quiet before it said so, so the question says it may still be recording and names the page in its title.
  */
+/** The keys as a screen reader should hear them in a sentence: "Space", "Space or Enter", "Space, Enter or Num Enter". */
+const spokenKeys = (chords: string[][]): string => {
+  const names = chords.map((chord) => chord.map(keyName).join(' + '));
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+};
+
 export function stopRecordingSpec(
   dawName: string,
   startedByApp: boolean,
@@ -94,7 +100,7 @@ export function stopRecordingSpec(
             also: takeKeys.slice(1),
             action: TAKE_KEY_LINE,
             // What a screen reader reads, in the question's description: the same words with every key named the same way.
-            spoken: `The take keys are ${takeKeys.map((chord) => chord.map(keyName).join(' + ')).join(', ')}. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.`,
+            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth; Enter, Num Enter and Space press a focused button instead.`,
           },
         }
       : {}),

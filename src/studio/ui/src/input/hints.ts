@@ -47,6 +47,10 @@ const ARIA_MODIFIERS: Record<string, string> = { Ctrl: 'Control', Alt: 'Alt', Sh
 const ARIA_KEYS: Record<string, string> = {
   NumpadEnter: 'Enter',
   Slash: '/',
+  Quote: "'",
+  Backquote: '`',
+  Semicolon: ';',
+  Backslash: '\\',
   BracketLeft: '[',
   BracketRight: ']',
   Equal: '=',
@@ -57,14 +61,16 @@ const ARIA_KEYS: Record<string, string> = {
   NumpadSubtract: '-',
   NumpadDecimal: '.',
 };
-const ariaKey = (code: string): string => (code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : (ARIA_KEYS[code] ?? code));
+const ariaKey = (code: string): string =>
+  code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : /^Numpad\d$/.test(code) ? code.slice(6) : (ARIA_KEYS[code] ?? code);
 
 /** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as its modifiers and key joined by "+" (ARIA's key values), separated by spaces. A pedal has no keys to name. */
 export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefined {
   const named = gestures
     .filter((gesture) => gesture.source === 'keyboard')
     .map((gesture) => [...gesture.modifiers.map((modifier) => ARIA_MODIFIERS[modifier] ?? modifier), ariaKey(gesture.code)].join('+'));
-  return named.length > 0 ? named.join(' ') : undefined;
+  const once = [...new Set(named)];
+  return once.length > 0 ? once.join(' ') : undefined;
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
@@ -126,7 +132,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.fullscreen', label: 'Full screen' },
     { id: 'booth.focused.press', label: 'Press the focused control' },
     { id: 'help.shortcuts', label: 'Shortcuts', short: true },
-    { id: 'booth.exit', label: 'Exit', pin: true, short: true },
+    { id: 'booth.exit', label: 'Exit to Script', pin: true, short: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },

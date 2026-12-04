@@ -75,8 +75,8 @@ describe('stopRecordingSpec', () => {
     expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
       keys: ['Space'],
       also: [['Enter']],
-      action: 'Stops the take and stays; Enter and Space press a focused button',
-      spoken: 'The take keys are Space, Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
+      action: 'Stops the take and stays; Enter, Num Enter and Space press a focused button',
+      spoken: 'The take keys are Space or Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
     });
     expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
@@ -116,16 +116,17 @@ describe('stopRecordingSpec', () => {
   });
 
   it('the keys line says only Enter, Num Enter and Space give way to a focused button, and its spoken form agrees in number', () => {
-    for (const keys of [[['F8']], [['Space'], ['Enter'], ['Num Enter']]]) {
-      const hint = stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint!;
+    const one = stopRecordingSpec('REAPER', true, false, 'Script', false, [['F8']]).keyHint!;
+    const several = stopRecordingSpec('REAPER', true, false, 'Script', false, [['Space'], ['Enter'], ['Num Enter']]).keyHint!;
+    for (const hint of [one, several]) {
       expect(hint.action).toBe(TAKE_KEY_LINE);
-      expect(hint.action).toMatch(/Enter and Space press a focused button/);
+      expect(hint.action).toMatch(/Enter, Num Enter and Space press a focused button/);
       expect(hint.action).not.toMatch(/unless a button is focused/);
-      expect(hint.spoken).toMatch(
-        /^The take keys are .+\. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead\.$/,
-      );
-      expect(hint.spoken).not.toMatch(/\bstops\b/);
     }
+    expect(one.spoken).toBe('The take key is F8. It stops the take and stays in the Booth; Enter, Num Enter and Space press a focused button instead.');
+    expect(several.spoken).toBe(
+      'The take keys are Space, Enter or Num Enter. They stop the take and stay in the Booth; Enter, Num Enter and Space press a focused button instead.',
+    );
   });
 
   it('the guide quotes the keys line exactly as the question draws it', () => {

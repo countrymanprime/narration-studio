@@ -146,8 +146,8 @@ describe('takeKeyClaim: a toast button is no exception', () => {
   );
 });
 
-function Harness({ act, closing }: { act: () => unknown; closing?: () => void | (() => void) }) {
-  const key = takeKeys.useTakeKey(act, closing);
+function Harness({ act, closing, inQuestion }: { act: () => unknown; closing?: () => void | (() => void); inQuestion?: () => unknown }) {
+  const key = takeKeys.useTakeKey(act, closing, inQuestion);
   return (
     <>
       <button type="button" onClick={key.run}>
@@ -292,6 +292,25 @@ describe('useTakeKey', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('a command with an in-question action runs that, not its own, while Stop recording? is open (the mode switch stops the take there)', () => {
+      const act = vi.fn();
+      const inQuestion = vi.fn();
+      const { getByText } = render(<Harness act={act} inQuestion={inQuestion} />);
+      open(question(), '#panel');
+      take('Modified+Space', getByText('run'), true);
+      expect(inQuestion).toHaveBeenCalledTimes(1);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('with no question open the command runs its own action', () => {
+      const act = vi.fn();
+      const inQuestion = vi.fn();
+      const { getByText } = render(<Harness act={act} inQuestion={inQuestion} />);
+      take('Space', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(inQuestion).not.toHaveBeenCalled();
     });
 
     it('holds every take key off for a second after Keep recording was chosen by one: a bounce does not stop the take it kept', () => {

@@ -180,19 +180,24 @@ export function Dialog({
     return () => window.removeEventListener('blur', forget);
   }, []);
   const openedAt = useRef(Date.now());
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  // The body element once it is in the DOM: the popup mounts after this component does, so a ref read in a mount effect would find nothing.
+  const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
+  const holdBody = (element: HTMLDivElement | null) => {
+    bodyRef.current = element;
+    setBodyEl(element);
+  };
   // Whether the body has more than it shows: only then is it a scroll region that earns a focus ring (a ring on plain text reads as a field).
   const [scrolls, setScrolls] = useState(false);
   useEffect(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const measure = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    if (!bodyEl) return;
+    const measure = () => setScrolls(bodyEl.scrollHeight > bodyEl.clientHeight + 1);
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(body);
-    if (body.firstElementChild) observer?.observe(body.firstElementChild);
+    observer?.observe(bodyEl);
+    if (bodyEl.firstElementChild) observer?.observe(bodyEl.firstElementChild);
     return () => observer?.disconnect();
-  }, []);
+  }, [bodyEl]);
   // What had focus when the dialog mounted: the button that opened it.
   const [opener] = useState(() => openerAtMount(title));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
@@ -410,7 +415,7 @@ export function Dialog({
             )}
             {/* tabIndex: the body scrolls when content is tall, and a scrolling region must be reachable by keyboard. */}
             <div
-              ref={bodyRef}
+              ref={holdBody}
               tabIndex={bodyScroll ? 0 : undefined}
               role={bodyScroll && bodyLabel ? 'region' : undefined}
               aria-label={bodyScroll ? bodyLabel : undefined}

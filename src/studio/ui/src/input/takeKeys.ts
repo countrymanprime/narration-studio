@@ -87,7 +87,12 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
 }
 
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
-export function useTakeKey(act: () => unknown, closing: () => void | (() => void) = () => {}): { run: () => void; claims: CommandClaims } {
+export function useTakeKey(
+  act: () => unknown,
+  closing: () => void | (() => void) = () => {},
+  /** What the command does instead while "Stop recording?" is open: the mode switch has nothing to do mid-take, but the narrator's gesture in that question is a take key, so it stops the take. */
+  inQuestion?: () => unknown,
+): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
   // The gesture this command last claimed, read (and cleared) by the `run` the router makes for it at once: one per command, so another take-key command's claim is never read here.
@@ -121,11 +126,11 @@ export function useTakeKey(act: () => unknown, closing: () => void | (() => void
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).
     const failed = (error: unknown) => logUi('ui.take.fail', `A take key's action failed: ${error instanceof Error ? error.name : 'unknown'}.`);
     try {
-      void Promise.resolve(act()).catch(failed);
+      void Promise.resolve((inQuestion && document.querySelector('[data-take-key="act"]') ? inQuestion : act)()).catch(failed);
     } catch (error) {
       failed(error);
     }
-  }, [act, closing]);
+  }, [act, closing, inQuestion]);
   const claims = useCallback<CommandClaims>((event) => {
     const claim = takeKeyClaim(event);
     claimed.current = claim && !event.repeat ? gestureName(event) : '';

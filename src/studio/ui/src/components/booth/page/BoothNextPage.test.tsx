@@ -2087,7 +2087,7 @@ describe('a-pedals-space-records-and-stops-with-a-popup-open', () => {
     await press('Escape');
     const dialog = await screen.findByRole('alertdialog');
     const description = document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent ?? '';
-    expect(description).toMatch(/The take keys are Space, Enter, Num Enter\. They stop the take and stay in the Booth/);
+    expect(description).toMatch(/The take keys are Space, Enter or Num Enter\. They stop the take and stay in the Booth/);
     expect(page.daw.recordStop).not.toHaveBeenCalled();
   });
 
@@ -2222,6 +2222,19 @@ describe('a-take-is-undone-in-the-daw', () => {
       await toastNamed(page, 'Take saved')?.action?.onAction();
     });
     await waitFor(() => expect(figure()).toBe('00:00'));
+  });
+
+  // booth.md: the Undo of a take takes the offer to check that take away too.
+  it('Undo of a saved take also takes away the offer to check it', async () => {
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    await space();
+    await waitFor(() => expect(toastNamed(page, 'Take saved')).toBeTruthy());
+    expect(toastNamed(page, 'Check this recording against the script?')).toBeTruthy();
+    await act(async () => {
+      await toastNamed(page, 'Take saved')?.action?.onAction();
+    });
+    await waitFor(() => expect(toastNamed(page, 'Check this recording against the script?')).toBeFalsy());
   });
 
   it('an Undo after something else came on top of the take in the DAW is refused in the DAW words, and the take stays', async () => {

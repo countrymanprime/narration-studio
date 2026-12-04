@@ -494,7 +494,7 @@ test('a held Enter on a Stop and leave reached by Tab stops and leaves once, its
   await expect.poll(() => dawRecording(page)).toBe(false);
 });
 
-test('a held Enter on the stop button stops the take once and stays in the Booth, its repeats doing nothing', async ({ page }) => {
+test('a held Enter with no button focused stops the take once and stays in the Booth, its repeats doing nothing', async ({ page }) => {
   await recording(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();

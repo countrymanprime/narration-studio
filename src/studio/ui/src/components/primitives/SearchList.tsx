@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Listbox, listboxOptionId, type ListboxOption } from './Listbox';
+import { KeyHint } from './KeyHint';
 import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
 
@@ -20,6 +21,7 @@ export function SearchList({
   selectedId,
   empty,
   onKey,
+  pickKeys,
 }: {
   /** The listbox's DOM id, unique on the page. */
   id: string;
@@ -35,6 +37,8 @@ export function SearchList({
   /** Shown instead of the list when no option matches. */
   empty?: string;
   onKey?: (event: KeyboardEvent<HTMLInputElement>, active: ListboxOption | undefined) => boolean;
+  /** The keys that pick the highlighted row, drawn under the list with what they do: where Enter is taken (the Booth's take key), it is Shift+Enter. */
+  pickKeys?: string[];
 }) {
   const [active, setActive] = useState(0);
   const activeIndex = clamp(active, 0, options.length - 1);
@@ -48,6 +52,8 @@ export function SearchList({
       setActive(clamp(activeIndex + (event.key === 'ArrowDown' ? 1 : -1), 0, options.length - 1));
     } else if (event.key === 'Enter' && activeOption && !activeOption.disabled) {
       event.preventDefault();
+      // The pick closes the picker and focus goes back to its trigger: a page command that presses the focused control (Shift+Enter in the Booth) must not also see this key, or it presses the trigger and opens the picker again.
+      event.stopPropagation();
       onPick(activeOption.id);
     }
   };
@@ -73,6 +79,7 @@ export function SearchList({
         }}
       />
       <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={onPick} empty={empty} />
+      {pickKeys ? <KeyHint keys={pickKeys} action="picks the highlighted one" /> : null}
     </div>
   );
 }

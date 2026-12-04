@@ -84,7 +84,7 @@ export function ConfirmDialog({
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
       takeKey={takeKey}
-      bodyLabel={title}
+      bodyLabel="Question"
       returnFocus={returnFocus}
       description={body}
       actions={

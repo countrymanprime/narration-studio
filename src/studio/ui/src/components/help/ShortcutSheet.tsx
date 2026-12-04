@@ -14,6 +14,13 @@ const SCOPE_ORDER: readonly Scope[] = ['global', 'page', 'booth', 'dialog'];
 // In the Booth its own rows lead (Record or stop is what the narrator opened the sheet for).
 // The pages whose commands carry their own group in the catalogue, by that group's label, and the path of the page that runs them (`pageOfPath`).
 const PAGE_OF_GROUP: Readonly<Record<string, string>> = { Editing: '/editing', Proof: '/proof', Script: '/script', 'Story Bible': '/story-bible' };
+/** Whether the sheet lists a row on a page: a page-scope row of a page's own group only there, the Booth's rows only on the Booth and its companion, every other row (global, Bookmarks, Go to) on every page. */
+export function rowShowsOn(command: CommandDescriptor, onPage: string): boolean {
+  if (command.scope === 'booth') return onPage === '/booth' || onPage === '/companion';
+  if (command.id === 'project.back') return onPage === '/';
+  return !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage);
+}
+
 const BOOTH_FIRST: readonly Scope[] = ['booth', 'global', 'page', 'dialog'];
 const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', booth: 'Booth', dialog: 'Dialog' };
 
@@ -55,14 +62,9 @@ export function ShortcutSheet({
   const all = commandsFor('help', catalog);
   // A page-scope row of a page's own group belongs to that page's path: only that page can run it, so the sheet shows it there alone. A row in any other group (Bookmarks, Go to) runs on
   // more than one page and always shows.
-  const shown =
-    onPage === undefined
-      ? all
-      : all.filter(
-          (command) => !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage),
-        );
+  const shown = onPage === undefined ? all : all.filter((command) => rowShowsOn(command, onPage));
   const groups = groupByScope(shown);
-  const order = onPage === '/booth' ? BOOTH_FIRST : SCOPE_ORDER;
+  const order = onPage === '/booth' || onPage === '/companion' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();
 
   return (
@@ -75,8 +77,7 @@ export function ShortcutSheet({
         onClose={onClose}
         actionsAlign="end"
         actions={
-          // Focus opens on the sheet's one action, not on the scrolling list, whose inset focus ring framed the list as if it were selected
-          // (alignment audit XGL-2). The list is still a tab stop, and scrolls with the keys there.
+          // Focus opens on the sheet's content, no button, so Enter there is the take key; Show all shortcuts is pressed on purpose, with a click or Shift+Enter.
           <Button onClick={onShowAll}>Show all shortcuts</Button>
         }
       >

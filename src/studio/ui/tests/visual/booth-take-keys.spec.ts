@@ -479,7 +479,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
       await expect(question.locator('kbd', { hasText: 'Esc' })).toBeVisible();
       // The keys are in the description as plain words, and the drawn line is hidden from a screen reader.
       const described = await question.evaluate((dialog) => document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent ?? '');
-      expect(described).toMatch(/The take keys are Space, Enter, Num Enter\. They stop the take and stay in the Booth/);
+      expect(described).toMatch(/The take keys are Space, Enter or Num Enter\. They stop the take and stay in the Booth/);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     }
@@ -537,7 +537,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await page.keyboard.press('Escape');
     const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
     await expect(question).toBeVisible();
-    const body = question.getByRole('region', { name: 'Stop recording?' });
+    const body = question.getByRole('region', { name: 'Question' });
     await expect(body).toHaveCSS('box-shadow', 'none');
     await page.keyboard.press('Escape');
   });
@@ -577,8 +577,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible();
   });
 
-  // B19: a take key with a modifier is never a button press: Ctrl+Alt+Space (the mode switch) on a Stop and leave the narrator moved to does not press it: the question closes and the Booth stays, the take going on.
-  test('Ctrl+Alt+Space on a focused Stop and leave does not press it: the Booth stays and the take goes on', async ({ page }) => {
+  // B19/B24: a take key with a modifier is never a button press, and in this question every take key stops the take: Ctrl+Alt+Space (the mode switch) on a Stop and leave the narrator moved to stops it and stays in the Booth.
+  test('Ctrl+Alt+Space in "Stop recording?" stops the take and stays in the Booth, also with Stop and leave focused', async ({ page }) => {
     await openBooth(page);
     await page.getByRole('button', { name: /^Record$/ }).click();
     await expect(stop(page)).toBeVisible();
@@ -591,8 +591,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await question.getByRole('button', { name: /^Stop and leave/ }).focus();
     await page.keyboard.press('Control+Alt+Space');
     await expect(question).toHaveCount(0);
+    await expect.poll(() => dawRecording(page)).toBe(false);
     await expect(page.getByRole('heading', { level: 1, name: 'Booth' })).toBeVisible();
-    expect(await dawRecording(page)).toBe(true);
   });
 
   // B23: when the take key stops the take from the question, focus is in <main>, not on <body>.
@@ -610,6 +610,28 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(question).toHaveCount(0);
     await expect.poll(() => dawRecording(page)).toBe(false);
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
+  });
+
+  // The keyboard way to choose a speaker: with the search open and an option highlighted, Shift+Enter picks it and closes the popup, and no take starts (Enter there is the take key).
+  test('in the speaker search Shift+Enter picks the highlighted speaker and starts no take', async ({ page }) => {
+    await openBooth(page);
+    const trigger = page.getByRole('button', { name: /^Speaker Hatter\. Change speaker/ });
+    await showChapterTop(page, trigger);
+    await trigger.click();
+    const popup = page.getByRole('dialog', { name: 'Speaker' });
+    await expect(popup).toBeVisible();
+    const search = popup.getByRole('combobox').first();
+    await search.fill('Alice');
+    await expect(popup.getByRole('option', { name: /Alice/ }).first()).toBeVisible();
+    // The popup names its pick key under the list.
+    await expect(popup.getByText('picks the highlighted one')).toBeVisible();
+    await page.keyboard.press('Shift+Enter');
+    // The exits are held open in this spec: let the popup leave, then it must not come back (a page command that pressed the focused trigger would reopen it).
+    await endExits(page);
+    await expect(popup).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Speaker Alice\. Change speaker/ }).first()).toBeVisible();
+    await expect(stop(page)).toHaveCount(0);
+    expect(await dawRecording(page)).toBe(false);
   });
 
   // B16: Enter on a focused Keep recording keeps the take, and the take key waits a second, so a bounce or a double press does not stop the take it kept.

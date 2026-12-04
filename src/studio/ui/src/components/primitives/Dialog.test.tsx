@@ -832,3 +832,35 @@ describe('Dialog removed together with its parent', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('landmark')));
   });
 });
+
+describe('Dialog body focus ring', () => {
+  // jsdom has no layout: the body's sizes are set on the element prototype for the run.
+  const sizes = (scrollHeight: number, clientHeight: number) => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => clientHeight });
+  };
+  afterEach(() => {
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+  });
+
+  it('draws a ring on the body only when it scrolls, measured once the popup is in the DOM', async () => {
+    sizes(1945, 587);
+    render(
+      <Dialog title="Long" onClose={() => {}} bodyLabel="Long list" dismissOnOutsidePress={false} actions={null}>
+        <p>Many rows</p>
+      </Dialog>,
+    );
+    const scrolling = await screen.findByRole('region', { name: 'Long list' });
+    await waitFor(() => expect(scrolling.className).toContain('focus-visible:ring-2'));
+    cleanup();
+    sizes(100, 100);
+    render(
+      <Dialog title="Short" onClose={() => {}} bodyLabel="Short text" dismissOnOutsidePress={false} actions={null}>
+        <p>One line</p>
+      </Dialog>,
+    );
+    const plain = await screen.findByRole('region', { name: 'Short text' });
+    expect(plain.className).not.toContain('focus-visible:ring-2');
+  });
+});

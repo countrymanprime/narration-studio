@@ -123,6 +123,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
           options={options}
           onPick={pick}
           onKey={onKey}
+          pickKeys={['Shift', 'Enter']}
           empty="No one matches."
         />
       </div>

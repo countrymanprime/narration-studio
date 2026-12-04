@@ -1059,7 +1059,15 @@ export function useBoothPage(options: BoothPageOptions) {
         if (followed) overlay.dismissTopic(TAKE_TOPIC);
         return;
       }
-      if (take.undoTake && take.entry !== undefined) overlay.toastUndo(TAKE_SAVED, take.undoTake, { entry: take.entry });
+      // Undo takes the take back, and the offer to check it goes with it (it would check a take that is no longer there).
+      const undoTake = take.undoTake;
+      const undoWithOffer = undoTake
+        ? () => {
+            overlay.dismissTopic(CHECK_OFFER_TOPIC);
+            return undoTake();
+          }
+        : undefined;
+      if (undoWithOffer && take.entry !== undefined) overlay.toastUndo(TAKE_SAVED, undoWithOffer, { entry: take.entry });
       else if (said) notify(TAKE_SAVED);
       // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
       if (!latest.current.checkGate) {
@@ -1151,7 +1159,15 @@ export function useBoothPage(options: BoothPageOptions) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
           const { undoTake, entry } = take;
-          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1 });
+          const say = () =>
+            overlay.toastUndo(
+              TAKE_SAVED,
+              () => {
+                overlay.dismissTopic(CHECK_OFFER_TOPIC);
+                return undoTake();
+              },
+              { entry, survivesMoves: 1 },
+            );
           if (hold) hold(say);
           else say();
         }
@@ -1456,7 +1472,7 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [pressMain]);
   const toggleKey = useTakeKey(pressMainByKey, closingPopup);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, closingPopup);
+  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));
