@@ -204,7 +204,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   const releases = new Set<() => void>();
   const requests = new Map<string, number>();
   const listeners = new Set<() => void>();
-  // A listener that throws must not stop the others, or the read that wrote the slot: it is reported like any failure the store hears (and a reporter that throws too is ignored).
+  // A listener that throws must not stop the others, or the read that wrote the slot: it is reported like any failure the store hears (and a reporter that throws too is told to the console).
   const emit = () =>
     listeners.forEach((listener) => {
       try {
@@ -212,8 +212,9 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       } catch (e) {
         try {
           onError('store listener', toError(e));
-        } catch {
-          // a reporter that throws has nobody left to tell
+        } catch (reporterError) {
+          // a reporter that throws has nobody left to tell but the console
+          console.error('studio store: the error reporter threw:', reporterError);
         }
       }
     });
@@ -307,8 +308,9 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
   function guardedReevaluate(name: string) {
     try {
       reevaluate(name);
-    } catch {
-      // the reporter threw after the failure was recorded: nothing more to do, and the read must still be released by the caller
+    } catch (reporterError) {
+      // the reporter threw after the failure was recorded: the read must still be released by the caller, so this is told to the console and goes no further
+      console.error('studio store: the error reporter threw:', reporterError);
     }
   }
 

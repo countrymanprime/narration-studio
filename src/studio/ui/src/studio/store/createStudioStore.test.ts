@@ -498,7 +498,7 @@ describe('a read that never answers does not freeze a slot (#3658)', () => {
       const never = new Promise<unknown>(() => undefined);
       const load = vi.fn().mockReturnValueOnce(never).mockResolvedValue({ count: 4 });
       const { store } = make({ jobs: { schema: isCount, load } });
-      void store.ensure('jobs');
+      void store.ensure('jobs').catch(() => undefined);
       vi.setSystemTime(Date.now() + 5001);
       await store.ensure('jobs');
       expect(load).toHaveBeenCalledTimes(2);
@@ -514,7 +514,7 @@ describe('a read that never answers does not freeze a slot (#3658)', () => {
       const never = new Promise<unknown>(() => undefined);
       const load = vi.fn().mockReturnValueOnce(never).mockResolvedValue({ count: 5 });
       const { store } = make({ jobs: { schema: isCount, load } });
-      void store.ensure('jobs');
+      void store.ensure('jobs').catch(() => undefined);
       vi.setSystemTime(Date.now() - 60_000);
       await store.ensure('jobs');
       expect(load).toHaveBeenCalledTimes(2);
@@ -581,7 +581,7 @@ describe('a read that never answers does not freeze a slot (#3658)', () => {
       store.start();
       void store.load('jobs').catch(() => undefined); // out from 0
       vi.setSystemTime(Date.now() + 4900);
-      void store.ensure('jobs'); // joins legitimately
+      void store.ensure('jobs').catch(() => undefined); // joins legitimately
       vi.setSystemTime(Date.now() + 4100); // 9 s after the read started
       await store.ensure('jobs');
       expect(load).toHaveBeenCalledTimes(2);
@@ -1618,7 +1618,7 @@ describe('one host read per record at a time (#4202)', () => {
         .mockReturnValueOnce(new Promise(() => undefined))
         .mockResolvedValue({ count: 3 });
       const { store } = make({ a: { schema: isCount, load } });
-      void store.load('a');
+      void store.load('a').catch(() => undefined);
       await vi.advanceTimersByTimeAsync(500);
       const readers = [store.load('a'), store.ensure('a'), store.load('a')];
       await vi.advanceTimersByTimeAsync(5_000);
@@ -2045,7 +2045,7 @@ describe('the grace after the news (graceReads 2, the owners alternative to rele
       await first; // a read of this slot took 1.5 s
       never = true; // the next read never answers
       store.reset();
-      void store.ensure('a');
+      void store.ensure('a').catch(() => undefined);
       await vi.advanceTimersByTimeAsync(200);
       store.setProject('A');
       await vi.advanceTimersByTimeAsync(2_000); // 2 s after the news: past 1x (1.5 s), short of 2x (3 s)
@@ -2074,7 +2074,7 @@ describe('the grace after the news (graceReads 2, the owners alternative to rele
       await first; // a failure after 3 s
       never = true;
       store.reset();
-      void store.ensure('a');
+      void store.ensure('a').catch(() => undefined);
       await vi.advanceTimersByTimeAsync(200);
       store.setProject('A');
       await vi.advanceTimersByTimeAsync(1_100);
@@ -2128,12 +2128,12 @@ describe('the grace after the news (graceReads 2, the owners alternative to rele
         const read = vi.fn(() => new Promise<Answer>((resolve) => setTimeout(() => resolve({ project: 'A', payload: { count: 1 } }), readMs)));
         const { store } = make({ a: { schema: isCount, read } }, 2);
         store.setProject('A');
-        void store.ensure('a');
-        void store.ensure('a', { project: 'A' });
+        void store.ensure('a').catch(() => undefined);
+        void store.ensure('a', { project: 'A' }).catch(() => undefined);
         await vi.advanceTimersByTimeAsync(lead); // the mount read is in flight (the flapping rows start after it answered)
         for (let i = 0; i < attaches; i += 1) {
           store.reset();
-          void store.ensure('a'); // the page's reader asks again for the new attach (the generation changed)
+          void store.ensure('a').catch(() => undefined); // the page's reader asks again for the new attach (the generation changed)
           await vi.advanceTimersByTimeAsync(boot);
           store.setProject('A');
           await vi.advanceTimersByTimeAsync(spacing - boot);
@@ -2239,7 +2239,7 @@ describe('a replaced read that answers after the read that replaced it', () => {
         .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ count: 7 }), 6_000)))
         .mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(new Error('second call failed')), 3_000)));
       const { store, onError } = make({ a: { schema: isCount, load } });
-      void store.ensure('a');
+      void store.ensure('a').catch(() => undefined);
       await vi.advanceTimersByTimeAsync(9_000);
       expect(store.getState().slots.a).toEqual({ count: 7 });
       expect(store.getState().errors.a).toBeUndefined();
@@ -2745,6 +2745,7 @@ describe('the default: readers of a gap read are let go at the news (GRACE_READS
 
 describe('a reporter or a listener that throws does not strand the read', () => {
   it('a failure recorded from the settle handler: the caller gets the host error, nothing is unhandled, the flight is released and the refresh queued behind it still runs', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
     try {
@@ -2831,6 +2832,7 @@ describe('a failure shown while an older read may still answer (accepted, B8)', 
 
 describe('flags and timers left behind', () => {
   it('a failure recorded by the hold timer with a throwing reporter is not an uncaught exception', async () => {
+    const toldTheConsole = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     const uncaught = vi.fn();
     process.on('uncaughtException', uncaught);
@@ -2862,6 +2864,7 @@ describe('flags and timers left behind', () => {
       expect(onErrorCalls).toEqual(['second failed']);
       expect(store.getState().errors.a?.message).toBe('second failed');
       expect(uncaught).not.toHaveBeenCalled();
+      expect(toldTheConsole).toHaveBeenCalledWith(expect.stringContaining('error reporter threw'), expect.anything());
     } finally {
       process.off('uncaughtException', uncaught);
       vi.useRealTimers();
