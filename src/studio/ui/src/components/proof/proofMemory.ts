@@ -35,7 +35,10 @@ export function recordShownAll(projectFolder: string, entryKey: string): void {
 }
 export const showedAll = (projectFolder: string, entryKey: string): boolean => shownAll.has(`${folderKey(projectFolder)}\u0000${entryKey}`);
 
-/** Whether the narrator's last choice of scope in this project, this session, was All chapters. */
+/**
+ * Whether the narrator's last choice of scope in this project, this session, was All chapters. While another page's pick waits for the project this can read false, and read true again if
+ * that pick is dropped without anyone having observed it (`sharedChapterWrites`): a dropped pick leaves no trace.
+ */
 export function chosenAll(projectFolder: string): boolean {
   const key = folderKey(projectFolder);
   const at = allChosen.get(key);

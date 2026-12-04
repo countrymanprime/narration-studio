@@ -50,21 +50,22 @@ export function useAppHistory() {
   const ownPopRef = useRef(false);
   // React Router reports the very first location as a 'POP' (there is nothing to have popped from), so the
   // first effect run must not be read as an unrelated pop.
-  const mountedRef = useRef(false);
   const firstKeyRef = useRef(location.key);
+  // True once any location other than the first was reached (a later pop back onto the first entry counts). React's StrictMode runs the first effect twice, so "the effect ran before" says
+  // nothing; this does.
+  const leftFirstRef = useRef(false);
 
   useEffect(() => {
     const next = currentIdx();
     setIdx(next);
     if (navigationType === 'PUSH') ceilingRef.current = next;
     else if (next > ceilingRef.current) ceilingRef.current = next;
-    if (navigationType === 'POP' && mountedRef.current) {
+    if (location.key !== firstKeyRef.current) leftFirstRef.current = true;
+    if (navigationType === 'POP' && leftFirstRef.current) {
       if (!ownPopRef.current) setUnexpectedPop(true);
       ownPopRef.current = false;
     }
-    // A later location than the one the app opened on (React's StrictMode runs this effect twice on the first one: the key tells that from a move).
-    if (location.key !== firstKeyRef.current) moved = true;
-    mountedRef.current = true;
+    if (leftFirstRef.current) moved = true;
   }, [location.key, navigationType]);
 
   /** True while a pop this hook itself started is in flight. */

@@ -8,7 +8,7 @@ import { createMockApi } from './api/mockApi';
 import type { ProjectAttachState } from './api/contracts/system';
 import { StudioProvider } from './studio/StudioProvider';
 import { chooseAll, chosenAll, forgetProofMemory } from './components/proof/proofMemory';
-import { bindProjectGate, forgetSharedChapter, loadSharedChapter, saveSharedChapter, sharedChapterWrites } from './sharedChapter';
+import { bindProjectGate, forgetSharedChapter, loadSharedChapter, observeSharedChapterWrites, saveSharedChapter, sharedChapterWrites } from './sharedChapter';
 import { createSlots } from './studio/slots';
 import { createStudioStore } from './studio/store/createStudioStore';
 import { chaptersOf } from './api/chaptersOf';
@@ -196,6 +196,24 @@ describe('a write while the project is unconfirmed, through the real store (#409
     await rig.confirm('/v'); // another project: the pick is dropped
     expect(stored('/a')).toBeNull();
     expect(chosenAll('/a')).toBe(true);
+    rig.unbind();
+  });
+
+  it('reading the count is pure: a pick dropped after a plain read leaves no trace, and only an observing read keeps what it saw', async () => {
+    const rig = realStore({ '/a': ['c1', 'c2'], '/v': ['c1'], '/w': ['c1'] });
+    await rig.confirm('/a');
+    const base = sharedChapterWrites('/a');
+    rig.attach();
+    saveSharedChapter('/a', 'c2');
+    expect(sharedChapterWrites('/a')).toBe(base + 1); // counted while it waits
+    await rig.confirm('/v'); // dropped: nobody observed the count
+    expect(sharedChapterWrites('/a')).toBe(base);
+    // The same with a reader that observes: it keeps what it read.
+    rig.attach();
+    saveSharedChapter('/a', 'c2');
+    expect(observeSharedChapterWrites('/a')).toBe(base + 1);
+    await rig.confirm('/w');
+    expect(sharedChapterWrites('/a')).toBe(base + 1);
     rig.unbind();
   });
 

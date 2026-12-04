@@ -37,7 +37,7 @@ export const loadSharedChapter = (projectFolder: string): string =>
 /**
  * How many times a narrator's pick, a step or a link click changed this project's last chapter this session, the kept chapter chosen again included. A write only counts once it is
  * accepted: one that waits for the project is counted as one while it waits (so a reader sees the pick), and a waiting one that is dropped (another project, a chapter the book lacks) leaves no
- * trace, except for a reader that already counted it, who keeps what it read.
+ * trace, except for a reader that observed it (`observeSharedChapterWrites`), who keeps what it read. So a plain reader (`chosenAll`) can see the count rise while a pick waits and fall back if it is dropped.
  */
 export function sharedChapterWrites(projectFolder: string): number {
   const project = folderKey(projectFolder);

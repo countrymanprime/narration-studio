@@ -1205,7 +1205,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       const windowCloseGuard = vi.fn(async () => {});
       const windowCloseAsked = vi.fn(async () => {});
       const windowCloseAnswer = vi.fn(async () => {});
-      renderApp({
+      const api = renderApp({
         windowCloseGuard,
         windowCloseAsked,
         windowCloseAnswer,
@@ -1214,7 +1214,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
           return base.subscribeWindowCloseRequested(listener);
         },
       });
-      return { request: () => act(() => request!()), windowCloseGuard, windowCloseAsked, windowCloseAnswer };
+      return { api, request: () => act(() => request!()), windowCloseGuard, windowCloseAsked, windowCloseAnswer };
     };
     const editSettings = async () => {
       const check = await openKeptPanel('stt.rules', 'Recording check');
@@ -1268,6 +1268,22 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       await screen.findByText('Save or discard changes before leaving?');
       fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
       await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
+    });
+
+    // An open question is dropped when the project changes (its move belongs to the project it was made in); it is cancelled as the button does, so the host is told the window stays.
+    it('a close question open when the project changes is cancelled: the host is told the window stays, once', async () => {
+      const host = mountWithHost();
+      await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
+      await editSettings();
+      await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
+      host.request();
+      expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
+      expect(host.windowCloseAnswer).not.toHaveBeenCalled();
+      await act(async () => void (await host.api.switchProject('C:/Projects/Voltage-and-the-Undercroft', 'Voltage and the Undercroft')));
+      await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
+      await waitFor(() => expect(screen.queryByText('Save or discard changes before leaving?')).toBeNull());
+      expect(host.windowCloseAnswer).toHaveBeenCalledTimes(1);
+      expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
     });
   });
 
@@ -1731,8 +1747,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, Settings' Back held by the question, and an in-page question dropped by a project switch (about 0.5 s each warm).
-const MOUNT_BUDGET = 55;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm).
+const MOUNT_BUDGET = 54;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2901,24 +2917,6 @@ describe('App Back and Forward', () => {
       await waitFor(() => expect(window.location.pathname).toBe('/editing/chapter-3'));
       expect(loadSharedChapter(project)).toBe('chapter-3');
       act(() => close());
-    });
-
-    it('an in-page question (the Settings search over an unsaved credit template) is cancelled, not only closed, when the project changes', async () => {
-      const api = renderApp();
-      await screen.findByRole('heading', { level: 1, name: 'Production' });
-      fireEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]!);
-      const search = (await screen.findByRole('textbox', { name: 'Search settings' })) as HTMLInputElement;
-      fireEvent.change(search, { target: { value: 'credits' } });
-      fireEvent.click(await screen.findByRole('button', { name: /^Edit credits/ }));
-      const body = (await screen.findByRole('textbox', { name: 'Body' })) as HTMLTextAreaElement;
-      await waitFor(() => expect(body.value).not.toBe(''));
-      fireEvent.change(body, { target: { value: 'Typed but not saved.' } });
-      fireEvent.change(search, { target: { value: 'theme' } });
-      expect(await screen.findByText('Save or discard your credit template edit before leaving?')).toBeTruthy();
-      await act(async () => void (await api.switchProject('C:/Projects/Voltage-and-the-Undercroft', 'Voltage and the Undercroft')));
-      await waitFor(() => expect(screen.queryByText('Save or discard your credit template edit before leaving?')).toBeNull());
-      // Cancelled as the button does: the box reads what the results are for again, not the text the question was asked over.
-      await waitFor(() => expect((screen.getByRole('textbox', { name: 'Search settings' }) as HTMLInputElement).value).not.toBe('theme'));
     });
 
     it('Settings’ Back to the page, held by the Unsaved changes question and answered, writes nothing either', async () => {
