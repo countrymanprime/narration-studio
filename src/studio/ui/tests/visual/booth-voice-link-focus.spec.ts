@@ -37,3 +37,17 @@ test('Escape pressed right after Link or create a folder cancels it: the dialog 
   await page.waitForTimeout(1_000);
   await expect(page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ })).toHaveCount(0);
 });
+
+test('Escape while the dialog is about to open cancels it and leaves the Booth where it is', async ({ page }) => {
+  await page.goto('/booth?mockVoiceFolders=1&mockChapterLink=missing');
+  await settlePage(page);
+  await page.keyboard.press('NumpadDecimal');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  // The prompt has left by now and the dialog is not open yet.
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  await expect(page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ })).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/booth');
+});

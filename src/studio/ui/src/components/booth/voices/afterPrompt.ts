@@ -8,7 +8,11 @@ export function afterPrompt(open: () => void, ms: number): () => void {
     window.removeEventListener('keydown', onKey, true);
   };
   function onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') cancel();
+    if (event.key !== 'Escape') return;
+    // The key is this cancel's: it must not also leave the Booth.
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
   }
   window.addEventListener('keydown', onKey, true);
   const timer = window.setTimeout(() => {
