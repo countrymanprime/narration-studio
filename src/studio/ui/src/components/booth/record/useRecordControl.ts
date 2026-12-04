@@ -96,7 +96,9 @@ export type RecordControlState = {
   /** Start or stop a take (the `reading.toggle` command), a start at `at` seconds when it is a punch. A start that a precondition stops says why through `notify` and starts nothing. Answers whether the take started. A narrator's press within `START_GUARD_MS` of a start is ignored (a double click or key repeat is not a Stop); an `automatic` stop, the Booth's own, is never. */
   toggle: (at?: number, how?: { automatic?: boolean; current?: () => boolean }) => Promise<boolean>;
   /**
-   * Whether a start pressed now is the echo of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633); the press is then ignored without a message. A press asks this
+   * Whether a start pressed now is an echo: of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633), whose window shows as `resting`; or the second half of a
+   * click-through (the second click of a double click, or a key at the same instant, on a control that opened the Booth and has gone, #4268), which stands for nothing after the
+   * gesture and so shows no look. Either way the press is then ignored without a message. A press asks this
    * first, before any wait (the model check, the listening session's stop, the start tone), since those can outlast the window and let the second click of a double
    * click through; `toggle` asks it again for a start that comes by another way.
    */

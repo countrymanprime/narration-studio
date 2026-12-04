@@ -11,13 +11,18 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { stamp: number; seen: number; type: string; detail: number } | undefined;
+let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+// The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
+// "click before", and the first is the control that left.
+let sequence: Click | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
-    handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail: event instanceof MouseEvent ? event.detail : 0 };
+    const detail = event instanceof MouseEvent ? event.detail : 0;
+    handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
     if (event.type !== 'click') return;
     previous = current;
     current = { at: Date.now(), target: event.target };
+    sequence = detail >= 2 && sequence ? { target: sequence.target, at: current.at } : current;
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
@@ -47,9 +52,10 @@ const SAME_GESTURE_MS = 80;
 export function pressIsClickThrough(): boolean {
   if (!handling || performance.now() - handling.seen > 50) return false;
   const isClick = handling.type === 'click';
-  const before = isClick ? previous : current;
+  // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
+  const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
   if (!before || !(before.target instanceof Node) || before.target.isConnected) return false;
-  const since = Date.now() - pressAgeMs() - before.at;
+  const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < ECHO_WINDOW_MS : since < SAME_GESTURE_MS;
 }
 
@@ -78,4 +84,5 @@ export function useEchoGuard(enabled: boolean | undefined): (event: MouseEvent) 
 export function forgetEchoClicks() {
   current = undefined;
   previous = undefined;
+  sequence = undefined;
 }

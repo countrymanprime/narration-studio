@@ -448,6 +448,8 @@ describe('the second half of a click-through (#4268)', () => {
     const result = await mounted();
     clickOnControl(false);
     expect(asked(result, 'click', 2)).toBe(true);
+    // A triple click: the third click's click before is the second, on the page the first opened, and the control that left began the count.
+    expect(asked(result, 'click', 3)).toBe(true);
     clickOnControl(false);
     expect(asked(result, 'click', 1)).toBe(false);
     clickOnControl(false);
