@@ -409,6 +409,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   { file: 'components/recordingcheck/RunOptions.tsx', text: 'Automatic: plan it from the processors, the free memory and the model', class: 'overlay' },
+  {
+    file: 'components/production/overview/ProgressChart.tsx',
+    text: 'Dot: recorded so far · dotted line: recording to the day it is all recorded · ring: the whole book done…',
+    class: 'state',
+  },
   { file: 'components/schedule/MilestoneTable.tsx', text: 'No other milestones yet. Add one with +.', class: 'empty' },
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {

@@ -7,7 +7,7 @@ import { isolatedIfRtl } from '../../visibleText';
 import { useOpenPickups } from '../pickups/useOpenPickups';
 import { usePort } from '../../ports/usePort';
 import type { Command, Journal } from '../../studio/journal/createJournal';
-import { planStart, recordedSeries } from '../production/measured/measured.selectors';
+import { planStart } from '../production/measured/measured.selectors';
 import { ProgressChart } from '../production/overview/ProgressChart';
 import { Button } from '../primitives/Button';
 import { LoadError } from '../layout/LoadError';
@@ -89,7 +89,7 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
 
   if (state.phase === 'loading') return <ScheduleSkeleton />;
   if (state.phase === 'error') return <LoadError title="Schedule" message={state.message} retry={() => void reload()} />;
-  const { plan, chapters, profileId, takeLog, readAt } = state;
+  const { plan, chapters, profileId, readAt } = state;
 
   if (!hasManuscript || chapters.length === 0) return <NeedManuscript title="Schedule" onImport={onImport} />;
 
@@ -275,7 +275,6 @@ export function SchedulePage({ journal, today, hasManuscript = true, onImport }:
           today={day}
           due={due}
           recordedHours={recordedHoursOf(chapters, wph)}
-          series={recordedSeries(takeLog, planStart(day))}
         />
         <div className={SCHEDULE_SIDE}>
           <ContractPanel

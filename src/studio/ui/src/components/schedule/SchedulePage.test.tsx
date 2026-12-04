@@ -36,11 +36,12 @@ afterEach(() => {
   act(() => overlay.getSnapshot().toasts.forEach((message) => overlay.dismissToast(message.id)));
 });
 
-type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string; credits?: boolean };
+type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string; credits?: boolean; noPickups?: boolean };
 
-async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09', credits = false }: Setup = {}) {
+async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09', credits = false, noPickups = false }: Setup = {}) {
   api = createMockApi(
     {
+      ...(noPickups ? { pickupsList: async () => ({ pickups: [], leftOut: [] }) } : {}),
       manuscriptChapters: async () => {
         const list = chapterList(statuses);
         if (!credits) return chaptersOf(list);
@@ -75,8 +76,8 @@ const entries = async () => (await journal.entries()).map((e) => e.label);
 const stored = async () => (await api.productionPlan()).milestones;
 
 describe('the verdict for each deadline', () => {
-  const verdict = async (seed: Setup['seed'], statuses?: ChapterStatus[]) => {
-    await mount({ seed, statuses });
+  const verdict = async (seed: Setup['seed'], statuses?: ChapterStatus[], noPickups = false) => {
+    await mount({ seed, statuses, noPickups });
     await screen.findByText(/·/, { selector: '[data-verdict] span' });
     return document.querySelector('[data-verdict]')!.textContent ?? '';
   };
@@ -95,7 +96,7 @@ describe('the verdict for each deadline', () => {
   });
 
   it('reads Finished when every chapter is finalized, whatever the date', async () => {
-    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'], true)).toMatch(/Finished/);
     expect(
       verdictLabel(
         calc([{ words: 9300, status: 'finalized', kind: 'narration' }], new Date(2026, 9, 1), new Date(2026, 8, 28)),
@@ -105,10 +106,15 @@ describe('the verdict for each deadline', () => {
     ).toBe('Finished · every chapter finalized');
   });
 
+  it('does not read Finished while open pickups remain, and says when the work is done instead', async () => {
+    const text = await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized']);
+    expect(text).not.toMatch(/Finished/);
+  });
+
   it('counts the credits as narration: finalized chapters with the credits not started are not Finished', async () => {
-    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'], true)).toMatch(/Finished/);
     cleanup();
-    await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true });
+    await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true, noPickups: true });
     await screen.findByText(/Due Sep 28/);
     await waitFor(() => expect(document.querySelector('[data-verdict]')?.textContent ?? '').toMatch(/Behind/));
   });

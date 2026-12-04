@@ -1460,7 +1460,7 @@
     "state": "on-pace",
     "viewport": "desktop",
     "docName": "schedule-on-pace",
-    "caption": "Schedule - the verdict, the recorded audio against the plan, how the book pays, the work left and the milestones"
+    "caption": "Schedule - the verdict, the recorded audio against the plan with its legend, how the book pays, the work left and the milestones"
   },
   {
     "page": "schedule",

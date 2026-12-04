@@ -8,7 +8,7 @@ import { timesLabel } from '../../../timesLabel';
 import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
 import { stageDone } from '../../../chapterStatus';
-import { chapterRecordedShare } from '../../../recordedThrough';
+import { recordedWords } from '../../../recordedThrough';
 import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
 import { plural } from '../../../plural';
@@ -200,9 +200,9 @@ export function bookFigures(
     words.delivered += c.wordCount * delivered;
     words.proofed += c.wordCount * proofed;
     words.edited += c.wordCount * edited;
-    // The one per-chapter rule the Schedule's Recording left reads too, summed in words so a book recorded in full has exactly nothing left (no float residue from hours).
-    words.recorded += c.wordCount * chapterRecordedShare(c, wph);
   }
+  // The one recorded-words sum the Schedule's chart point calls too, in words so a book recorded in full has exactly nothing left (no float residue from hours).
+  words.recorded = recordedWords(chapters.filter(isNarrationChapter), wph);
   return { finishedHours: words.total / wph, recordedHours: words.recorded / wph, words, wph };
 }
 

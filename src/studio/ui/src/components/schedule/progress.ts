@@ -3,12 +3,12 @@ import type { ProductionMilestone } from '../../api/contracts/production';
 import type { StatusId } from '../../kinds/statusTone';
 import { stageDone as statusDone, type DoneStage } from '../../chapterStatus';
 import { isNarrationChapter, isNumberedChapter } from '../../chapterKinds';
-import { chapterRecordedShare } from '../../recordedThrough';
+import { chapterRecordedShare, recordedWords } from '../../recordedThrough';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { addDays, diffDays, fmtDY, isIsoDate, num, parseIso } from './dates';
 import { PACE, PICKUP_HOURS, RATIO, WARN_DAYS, WPH } from './estimates';
-import { CHECKPOINT_MEASURE, chaptersOf, measOf, isMeasureId, minutesOf, type MeasureId } from './measures';
+import { CHECKPOINT_MEASURE, chaptersOf, measOf, minutesOf, type MeasureId } from './measures';
 
 /**
  * A chapter as the estimates see it: its words, the stage it is in, and how far it is recorded (`recordedThrough` and the measured length, as Production reads them).
@@ -57,14 +57,17 @@ export const numberedCount = (chapters: readonly ScheduleChapter[]): number => c
 const stageDone = (c: ScheduleChapter, stage: DoneStage): boolean => statusDone(c.status, stage);
 const STAGES = ['rec', 'edit', 'proof'] as const;
 
-/** The share of a chapter's words still to record, 0 to 1: what Production's "Not recorded yet" leaves of it (`chapterRecordedShare`, one rule for both pages). */
+/** The share of a chapter's words recorded, 0 to 1: what Production's "Not recorded yet" counts of it (`chapterRecordedShare`, one rule for both pages). */
 const recordedShareOf = (c: ScheduleChapter, wph: number): number =>
   chapterRecordedShare({ status: c.status, recordedThrough: c.recordedThrough, recordedSeconds: c.recordedSeconds ?? null, wordCount: c.words }, wph);
 const recordingLeft = (c: ScheduleChapter, wph: number): number => 1 - recordedShareOf(c, wph);
 
 /** The finished hours recorded so far, each chapter's words times its recorded share over `wph` (the same share `bookFigures` sums, so the two are one figure): the figure the chart's "recorded now" point and Production's "Recorded audio" are both drawn from. */
 export const recordedHoursOf = (chapters: readonly ScheduleChapter[], wph: number = WPH): number =>
-  chapters.reduce((a, c) => a + c.words * recordedShareOf(c, wph), 0) / wph;
+  recordedWords(
+    chapters.map((c) => ({ wordCount: c.words, status: c.status, recordedSeconds: c.recordedSeconds ?? null, recordedThrough: c.recordedThrough })),
+    wph,
+  ) / wph;
 
 /** The share of a chapter's words still to do in a stage, 0 to 1: the measured recording left for recording, else whole until the narrator marks the stage done. */
 const stageLeft = (c: ScheduleChapter, stage: DoneStage, wph: number): number => (stage === 'rec' ? recordingLeft(c, wph) : stageDone(c, stage) ? 0 : 1);
@@ -105,7 +108,7 @@ export type Calc = {
   verdict: Verdict | null;
   /** Work-hours a day the due date needs. */
   reqPace: number;
-  /** Every chapter is finalized (and there is one). */
+  /** Every chapter is finalized (and there is one) and no pickup is open. */
   finished: boolean;
 };
 
@@ -142,7 +145,8 @@ export function calc(chapters: readonly ScheduleChapter[], today: Date, due: Dat
     slack,
     verdict,
     reqPace: daysLeft !== null && daysLeft > 0 ? remain / daysLeft : Infinity,
-    finished: chapters.length > 0 && chapters.every((c) => stageDone(c, 'proof')),
+    // Every chapter finalized and no open pickup left to redo: work left keeps a book from reading Finished.
+    finished: chapters.length > 0 && chapters.every((c) => stageDone(c, 'proof')) && openPickups <= 0,
   };
 }
 
@@ -161,35 +165,35 @@ export function deadlineTone(k: Calc): Tone {
   return tone;
 }
 
-/**
- * Work-hours left to reach a milestone's measure. Each measure counts the work of every stage up to its own, so a later milestone is never estimated before an earlier
- * one it depends on (recorded, then edited, then proofed): "All edited" includes the recording still to do. The whole book also counts the open pickups, so it is the one
- * whole-book figure `calc` and the verdict use.
- */
-export function remainFor(chapters: readonly ScheduleChapter[], stored: string, wph: number = WPH, openPickups = 0): number {
+type Scoped = { c: ScheduleChapter; share: number };
+/** The chapters a measure reaches (each with the share of it that counts) and the last stage it reaches; undefined for a custom or unknown measure. */
+function scopeOf(chapters: readonly ScheduleChapter[], stored: string, wph: number): { items: Scoped[]; last: DoneStage } | undefined {
   const measure = measOf(stored);
   if (measure === 'minN' || stored === CHECKPOINT_MEASURE) {
     // The first N finished minutes of the book, in reading order: each chapter in the window counts for the share of it that falls inside.
     let words = (minutesOf(stored) / 60) * wph;
-    let hours = 0;
+    const items: Scoped[] = [];
     for (const c of chapters) {
       if (words <= 0) break;
       if (!c.words) continue;
-      hours += Math.min(1, words / c.words) * workLeft(c, 'proof', wph);
+      items.push({ c, share: Math.min(1, words / c.words) });
       words -= c.words;
     }
-    return hours;
+    return { items, last: 'proof' };
   }
   if (measure === 'chN') {
     // The opening credits, then the first N numbered chapters. Front Matter is not the opening, and the closing credits are not numbered.
     const n = chaptersOf(stored);
     let numbered = 0;
-    return chapters.reduce((a, c) => {
-      if (c.credits === 'opening') return a + workLeft(c, 'proof', wph);
-      if (!isNumbered(c)) return a;
-      numbered += 1;
-      return numbered <= n ? a + workLeft(c, 'proof', wph) : a;
-    }, 0);
+    const items: Scoped[] = [];
+    for (const c of chapters) {
+      if (c.credits === 'opening') items.push({ c, share: 1 });
+      else if (isNumbered(c)) {
+        numbered += 1;
+        if (numbered <= n) items.push({ c, share: 1 });
+      }
+    }
+    return { items, last: 'proof' };
   }
   // Every measure that is neither custom nor a window of the book names the last stage it reaches: a new measure id fails to compile until it is placed here.
   const through: Record<Exclude<MeasureId, 'custom' | 'chN' | 'minN' | 'checkpoint'>, DoneStage> = {
@@ -200,10 +204,18 @@ export function remainFor(chapters: readonly ScheduleChapter[], stored: string, 
     all: 'proof',
   };
   const isStaged = (value: string): value is keyof typeof through => Object.hasOwn(through, value);
-  const last = isStaged(measure) ? through[measure] : undefined;
-  const work = last ? chapters.reduce((a, c) => a + workLeft(c, last, wph), 0) : 0;
-  // Only the whole book includes the pickups still open: they are redone after the stages, so no earlier measure waits on them.
-  return measure === 'all' ? work + openPickups * PICKUP_HOURS : work;
+  return isStaged(measure) ? { items: chapters.map((c) => ({ c, share: 1 })), last: through[measure] } : undefined;
+}
+
+/**
+ * Work-hours left to reach a milestone's measure. Each measure counts the work of every stage up to its own, so a later milestone is never estimated before an earlier
+ * one it depends on (recorded, then edited, then proofed): "All edited" includes the recording still to do. The whole book also counts the open pickups, so it is the one
+ * whole-book figure `calc` and the verdict use. Only the whole book waits on the pickups: they are redone after the stages.
+ */
+export function remainFor(chapters: readonly ScheduleChapter[], stored: string, wph: number = WPH, openPickups = 0): number {
+  const scope = scopeOf(chapters, stored, wph);
+  const work = scope ? scope.items.reduce((a, { c, share }) => a + share * workLeft(c, scope.last, wph), 0) : 0;
+  return measOf(stored) === 'all' ? work + openPickups * PICKUP_HOURS : work;
 }
 
 export type MilestoneStatus = {
@@ -231,9 +243,16 @@ export function milestoneStatus(
     return { kind: 'none', sentence: 'Not estimated', short: '—' };
   }
   if (!isIsoDate(m.dueDate)) return { kind: 'none', sentence: `Not estimated: ${m.dueDate || 'no date'} is not a real date`, short: '—' };
+  const scope = scopeOf(chapters, m.measure ?? '', wph);
+  // A window of the book with no chapters in it (ch0, min0, chapters with no words) has nothing to estimate.
+  if (scope && scope.items.length === 0) return { kind: 'none', sentence: 'Not estimated: no chapter is in this measure', short: '—' };
   const remain = remainFor(chapters, m.measure ?? '', wph, openPickups);
-  // A measure with no work left is reached, not late or estimated (an unknown measure is not).
-  if (remain <= 0 && isMeasureId(measOf(m.measure))) return { kind: 'done', sentence: 'Done', short: '✓' };
+  if (scope && remain <= 0) {
+    // Done only when the narrator has marked every chapter the measure reaches: recording from Editing, editing from Proofing, proofing from Finalized. The whole book is never done by work
+    // alone (delivery is a passing master, which the Schedule does not read); a measure with nothing left that is not marked reads on track, never late.
+    if (measOf(m.measure) !== 'all' && scope.items.every(({ c }) => stageDone(c, scope.last))) return { kind: 'done', sentence: 'Done', short: '✓' };
+    return { kind: 'ok', sentence: 'On track (nothing left to do; the stage is not marked done)', short: 'nothing left' };
+  }
   const projected = estimateDate(remain, today);
   const est = fmtDY(projected, today);
   const late = diffDays(projected, parseIso(m.dueDate));

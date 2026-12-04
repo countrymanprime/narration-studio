@@ -39,7 +39,7 @@ const place = (side: Side, at: { x: number; y: number }): Placement => {
 };
 
 /** Whether a segment passes through the rectangle grown by `pad` on every side (the slab test). */
-const crosses = (s: Seg, r: Rect, pad: number): boolean => {
+export const crosses = (s: Seg, r: Rect, pad: number): boolean => {
   let t0 = 0;
   let t1 = 1;
   const dx = s.x2 - s.x1;
@@ -130,3 +130,33 @@ export const leaderEnd = (at: { x: number; y: number }, p: Placement, text: stri
   const r = labelRect(p, text);
   return { x: clamp(at.x, r.x1, r.x2), y: at.y < r.y1 ? r.y1 : at.y > r.y2 ? r.y2 : at.y };
 };
+
+/** Whether a placed label is clear: inside the bounds, crossing no line and no other label, and (with a leader) joined to its point without crossing another label. */
+function fits(p: Placement, text: string, at: { x: number; y: number }, bounds: Bounds, lines: Seg[], taken: Rect[]): boolean {
+  const r = labelRect(p, text);
+  if (!inside(r, bounds)) return false;
+  if (lines.some((s) => crosses(s, r, PAD)) || taken.some((t) => overlaps(r, t))) return false;
+  if (!p.leader) return true;
+  const end = leaderEnd(at, p, text);
+  const link: Seg = { x1: at.x, y1: at.y, x2: end.x, y2: end.y };
+  return !taken.some((t) => crosses(link, t, 0));
+}
+
+/**
+ * The first wording of `texts` (longest first) that fits beside `at` clear of every line, leader and other label, or null when none does. The caller drops
+ * the label rather than shorten past what it can say: a dropped label leaves its marker, a clipped one reads as something else.
+ */
+export function placeFirstFit(
+  texts: readonly string[],
+  at: { x: number; y: number },
+  bounds: Bounds,
+  lines: Seg[],
+  taken: Rect[],
+  prefer: Side[],
+): { text: string; label: Placement } | null {
+  for (const text of texts) {
+    const label = placeLabel(text, at, bounds, lines, taken, prefer);
+    if (fits(label, text, at, bounds, lines, taken)) return { text, label };
+  }
+  return null;
+}

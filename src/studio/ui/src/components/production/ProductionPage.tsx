@@ -30,7 +30,7 @@ import { chapterCheckStatus } from './chapterCheckStatus';
 import { RecordingCheckRules } from './RecordingCheckRules';
 import { useManuscriptImport } from './ManuscriptImport';
 import { useProductionPageCommands } from './useProductionPageCommands';
-import { planStart, recordedSeries, weekFigures } from './measured/measured.selectors';
+import { planStart, weekFigures } from './measured/measured.selectors';
 import { useMeasured } from './measured/useMeasured';
 import { CheckCountsCard } from './overview/CheckCountsCard';
 import { KpiRow } from './overview/KpiRow';
@@ -486,7 +486,6 @@ export function ProductionPage({
                   today={today}
                   due={due}
                   recordedHours={book.recordedHours}
-                  series={recordedSeries(log, start)}
                   onOpenSchedule={() => go('/schedule')}
                   fill
                 />

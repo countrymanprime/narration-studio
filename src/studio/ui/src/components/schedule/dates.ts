@@ -67,4 +67,4 @@ export const agoText = (ms: number): string => {
 };
 
 /** Hours of work a day as every page writes it: "1.5 h/day". */
-export const hoursPerDay = (hours: number): string => `${hours.toFixed(1)} h/day`;
+export const hoursPerDay = (hours: number): string => (Number.isFinite(hours) ? `${hours.toFixed(1)} h/day` : '—');

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { isMeasureId, measOf, measureOptions, measureText, MEASURES } from './measures';
+import { measOf, measureOptions, measureText, MEASURES } from './measures';
 
 describe('the measure labels the dialog lists', () => {
   it('pins each label, the chapter one saying it counts recording as well', () => {
@@ -15,15 +15,6 @@ describe('the measure labels the dialog lists', () => {
       '15-minute checkpoint',
       'Whole book',
     ]);
-  });
-});
-
-describe('measure ids', () => {
-  it('every listed measure is an id, and a stored ch4 or min20 is not one until measOf reads it', () => {
-    for (const m of MEASURES) expect(isMeasureId(m.id)).toBe(true);
-    expect(isMeasureId('ch4')).toBe(false);
-    expect(isMeasureId(measOf('ch4'))).toBe(true);
-    expect(isMeasureId('delivered')).toBe(false);
   });
 });
 

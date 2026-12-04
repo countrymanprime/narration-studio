@@ -120,6 +120,17 @@ export function chapterRecordedShare(
 }
 
 /**
+ * The words recorded across chapters: each chapter's words times its `chapterRecordedShare`. The one recorded-words sum: Production's Recorded audio and Not recorded yet
+ * (`bookFigures`) and the Schedule's chart point (`recordedHoursOf`) both call it, so the two pages hold one figure to the bit.
+ */
+export function recordedWords(
+  chapters: readonly { status: ChapterStatus; recordedThrough?: RecordedThrough; recordedSeconds: number | null; wordCount: number }[],
+  wph: number,
+): number {
+  return chapters.reduce((total, chapter) => total + chapter.wordCount * chapterRecordedShare(chapter, wph), 0);
+}
+
+/**
  * The percent a chapter shows as recorded, one rule for every page (the Record cell and Next up): the host's `recordedThrough` when it sent one (100 only when it says
  * complete; 1 to 99 otherwise, 0 only with no measured audio), else the measured length against the finished length, floored and kept to 1 to 99 (a chapter whose audio has reached its estimate is not "done":
  * only the host says so). Null when nothing is measured.

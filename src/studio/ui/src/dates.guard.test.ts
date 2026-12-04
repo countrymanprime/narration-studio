@@ -41,6 +41,16 @@ describe('Production and the Schedule print every due and estimate date through 
     expect(uses(readFileSync(join(SRC, AXIS_TICK_FILE), 'utf8'))).toBe(2);
   });
 
+  it('formats no date by hand: toLocaleDateString only in the chart’s month-and-year tick', () => {
+    // chapterRemovalText.ts prints the day a chapter's kind was changed: a past event, not a due or estimate date.
+    const offenders = files.filter(
+      (file) =>
+        file !== AXIS_TICK_FILE && file !== 'components/production/chapterRemovalText.ts' && /toLocaleDateString/.test(readFileSync(join(SRC, file), 'utf8')),
+    );
+    expect(offenders, 'print dates with fmtDY(date, today)').toEqual([]);
+    expect(readFileSync(join(SRC, AXIS_TICK_FILE), 'utf8').match(/toLocaleDateString/g)).toHaveLength(1);
+  });
+
   describe('read on Dec 28, 2026', () => {
     const today = new Date(2026, 11, 28);
     const due = new Date(2027, 0, 11);

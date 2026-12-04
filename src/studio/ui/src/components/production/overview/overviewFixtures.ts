@@ -4,7 +4,7 @@ import type { Measured } from '../../../api/schemas/base';
 import type { TakeLogEntry } from '../../../fixtures/measurements';
 import { WPH } from '../../schedule/estimates';
 import { calc, scheduleChapters } from '../../schedule/progress';
-import { planStart, recordedSeries, weekFigures } from '../measured/measured.selectors';
+import { planStart, weekFigures } from '../measured/measured.selectors';
 import { FINISHED, MID_BOOK, MID_BOOK_SOURCES, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_DUE, STORY_TODAY } from '../pipeline/pipelineFixtures';
 import { bookFigures, checkCounts, kpiTiles, stageSegments, type DeliveryCounts, type KpiInputs } from './overviewFigures';
 
@@ -50,7 +50,6 @@ export function overviewFor(
     tiles: kpiTiles(kpi),
     segments: stageSegments(chapters, WPH, master),
     week: weekFigures(log, STORY_TODAY, start, due, k.words / WPH),
-    series: recordedSeries(log, start),
     recordedHours: book.recordedHours,
   };
 }

@@ -15,7 +15,7 @@ import { KpiRow } from './KpiRow';
 import { ProgressChart } from './ProgressChart';
 import { StageBar } from './StageBar';
 import { WeekCard } from './WeekCard';
-import { COUNTS, FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NO_TAKE_LOG, NOTHING_RECORDED, STORY_TODAY, nameOf, overviewFor } from './overviewFixtures';
+import { COUNTS, FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_TODAY, nameOf, overviewFor } from './overviewFixtures';
 import { hm } from '../../schedule/dates';
 import { timesLabel } from '../../../timesLabel';
 import { RATIO, WPH } from '../../schedule/estimates';
@@ -91,8 +91,13 @@ describe('KpiRow', () => {
     row({}, {}, MID_BOOK, new Date(2026, 9, 3));
     expect(screen.getByRole('button', { name: /Due/ }).textContent).toMatch(/Oct 3.*2 days · ! (tight|behind)|✕ behind/);
     cleanup();
-    row({}, {}, FINISHED);
+    // Every chapter finalized and no pickup open: finished. With open pickups the work is not done, so it is not.
+    const done = overviewFor(FINISHED, undefined, undefined, 0);
+    view(<KpiRow {...done.kpi} onGo={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Due/ }).textContent).toContain('✓ finished');
+    cleanup();
+    row({}, {}, FINISHED);
+    expect(screen.getByRole('button', { name: /Due/ }).textContent).not.toContain('finished');
   });
 
   it('due-tile with no due date reads Not set, says where to set one and goes to the schedule', async () => {
@@ -107,13 +112,13 @@ describe('KpiRow', () => {
     row();
     expect(screen.getByRole('button', { name: /Open pickups/ }).textContent).toContain('about 12 min');
     cleanup();
-    view(<KpiRow {...overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).kpi} onGo={vi.fn()} />);
+    view(<KpiRow {...overviewFor(MID_BOOK, undefined).kpi} onGo={vi.fn()} />);
     // A count is measured; it carries no "not measured yet" caption (#2634).
     expect(screen.getByRole('button', { name: /Open pickups/ }).textContent).toBe('Open pickups3');
   });
 
   it('delivery check reads Not measured yet where the host has no chapter-level source', () => {
-    view(<KpiRow {...overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).kpi} onGo={vi.fn()} />);
+    view(<KpiRow {...overviewFor(MID_BOOK, undefined).kpi} onGo={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Delivery check/ }).textContent).toContain(NOT_MEASURED);
   });
 
@@ -261,7 +266,7 @@ describe('WeekCard', () => {
   });
 
   it('this-week-sourced-or-reason: with none', () => {
-    view(<WeekCard figures={overviewFor(MID_BOOK, undefined, NO_TAKE_LOG).week} />);
+    view(<WeekCard figures={overviewFor(MID_BOOK, undefined).week} />);
     expect(screen.getAllByText(NOT_MEASURED)).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
@@ -270,7 +275,7 @@ describe('WeekCard', () => {
 describe('ProgressChart', () => {
   const chart = (chapters = MID_BOOK, log = undefined as Parameters<typeof overviewFor>[2]) => {
     const o = overviewFor(chapters, undefined, log);
-    return view(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={o.kpi.due} recordedHours={o.recordedHours} series={o.series} />);
+    return view(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={o.kpi.due} recordedHours={o.recordedHours} />);
   };
 
   it('chart-plan-actual-projection', () => {
@@ -306,7 +311,6 @@ describe('ProgressChart', () => {
         today={STORY_TODAY}
         due={dayAfter}
         recordedHours={0.1}
-        series={o.series}
       />,
     );
     const label = screen.getByText('today');
@@ -314,12 +318,6 @@ describe('ProgressChart', () => {
     const x = Number(label.getAttribute('x'));
     const [x1, x2] = label.getAttribute('text-anchor') === 'end' ? [x - 32, x] : [x, x + 32];
     expect(dueX < x1 || dueX > x2).toBe(true);
-  });
-
-  it('chart without a take log has no actual line and says why', () => {
-    const { container } = chart(MID_BOOK, NO_TAKE_LOG);
-    expect(container.querySelector('[data-line="actual"]')).toBeNull();
-    expect(screen.getByText('Recorded days not measured yet')).toBeTruthy();
   });
 
   it('chart-fills-its-box: follows the width a ResizeObserver reports', () => {

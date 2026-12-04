@@ -22,9 +22,6 @@ export const MEASURES: readonly (MeasureDef & { id: MeasureId })[] = [
   { id: 'all', label: 'Whole book' },
 ];
 
-/** Whether a string is one of the measure ids the dialog lists. */
-export const isMeasureId = (value: string): value is MeasureId => MEASURES.some((m) => m.id === value);
-
 /** The stored measure that reads as the first CHECKPOINT_MINUTES finished minutes. */
 export const CHECKPOINT_MEASURE = 'checkpoint' satisfies MeasureId;
 

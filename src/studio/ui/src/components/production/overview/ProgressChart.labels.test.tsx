@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../schedule/dates';
 import { labelRect } from './chartLabels';
 import { ProgressChart } from './ProgressChart';
-import { MID_BOOK, NO_TAKE_LOG, STORY_TODAY, overviewFor } from './overviewFixtures';
+import { MID_BOOK, STORY_TODAY, overviewFor } from './overviewFixtures';
 
 afterEach(() => {
   cleanup();
@@ -17,9 +17,7 @@ const atWidth = (px: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', '
 
 const draw = (due: Date | null, recordedHours = 0.1) => {
   const o = overviewFor(MID_BOOK, due);
-  return render(
-    <ProgressChart k={o.k} wph={9300} start={addDays(o.start, -14)} today={STORY_TODAY} due={due} recordedHours={recordedHours} series={o.series} />,
-  );
+  return render(<ProgressChart k={o.k} wph={9300} start={addDays(o.start, -14)} today={STORY_TODAY} due={due} recordedHours={recordedHours} />);
 };
 
 const rectOf = (t: Element) =>
@@ -46,7 +44,10 @@ describe('ProgressChart labels clear the lines', () => {
       const { container } = draw(due);
       const dueX = Number(container.querySelector('[data-line="due"]')!.getAttribute('x1'));
       for (const re of [/^today$/, /^recorded by /]) {
-        const r = rectOf(labelled(container, re));
+        const el = [...container.querySelectorAll('text')].find((t) => re.test(t.textContent ?? ''));
+        // A label that does not fit anywhere clear is left out (never cut short); "today" is always there.
+        if (!el && re.source !== '^today$') continue;
+        const r = rectOf(el!);
         const crossed = r.x1 <= dueX && dueX <= r.x2;
         // A due line on the dot itself can only be passed by the label starting beside it; it is never inside the text.
         expect(crossed, `${re} spans the due line at x=${dueX}: ${r.x1}..${r.x2}`).toBe(false);
@@ -57,7 +58,10 @@ describe('ProgressChart labels clear the lines', () => {
       const { container } = draw(due);
       const width = Number(container.querySelector('svg')!.getAttribute('width'));
       for (const re of [/^today$/, /^recorded by /, /^due /]) {
-        const r = rectOf(labelled(container, re));
+        const el = [...container.querySelectorAll('text')].find((t) => re.test(t.textContent ?? ''));
+        // A label that does not fit anywhere clear is left out (never cut short); "today" is always there.
+        if (!el && re.source !== '^today$') continue;
+        const r = rectOf(el!);
         expect(r.x1, String(re)).toBeGreaterThanOrEqual(0);
         expect(r.x2, String(re)).toBeLessThanOrEqual(width);
       }
@@ -81,7 +85,10 @@ describe('ProgressChart labels and the plan and estimate lines', () => {
         .filter((e): e is Element => e !== null)
         .map(segment);
       for (const re of [/^today$/, /^recorded by /]) {
-        const r = rectOf(labelled(container, re));
+        const el = [...container.querySelectorAll('text')].find((t) => re.test(t.textContent ?? ''));
+        // A label that does not fit anywhere clear is left out (never cut short); "today" is always there.
+        if (!el && re.source !== '^today$') continue;
+        const r = rectOf(el!);
         for (const l of lines) {
           // Sample the line: none of it may fall inside the label's box.
           for (let t = 0; t <= 1; t += 0.002) {
@@ -93,18 +100,6 @@ describe('ProgressChart labels and the plan and estimate lines', () => {
       }
     });
   }
-});
-
-describe('ProgressChart unmeasured-days note', () => {
-  it('is a caption under the plot, outside the drawing, so no line can strike it', () => {
-    const o = overviewFor(MID_BOOK, addDays(STORY_TODAY, 60), NO_TAKE_LOG);
-    const { container } = render(
-      <ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={addDays(STORY_TODAY, 60)} recordedHours={0} series={o.series} />,
-    );
-    const note = container.querySelector('[data-chart-note]')!;
-    expect(note.textContent).toBe('Recorded days not measured yet');
-    expect(container.querySelector('svg')!.contains(note)).toBe(false);
-  });
 });
 
 describe('ProgressChart today label', () => {
