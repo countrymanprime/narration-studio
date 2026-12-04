@@ -18,6 +18,18 @@ import { closableLayerOpen, questionLayerOpen, takesTypedText } from './targets'
 
 const CLOSING = '[data-ending-style]';
 
+/**
+ * The one exception inside "Stop recording?" (owner's decision, #4175): a take key (Enter, Space, a rebound key or a pedal) with focus on a button of that question the narrator moved to does what
+ * that button says, so a focused Keep recording keeps recording and a focused Stop and leave stops and leaves. The stop button focus opened on (`data-take-button`, until focus leaves it), the body
+ * and any other place in the question are the take's: it stops the take and the question closes. Returns the button to press, or null.
+ */
+function focusedAnswerButton(): HTMLButtonElement | null {
+  const focused = document.activeElement;
+  const button = focused instanceof Element ? focused.closest('button') : null;
+  if (!button || !button.closest('[data-take-key="act"]') || button.hasAttribute('data-take-button')) return null;
+  return button;
+}
+
 /** The answer for one take gesture: `take`, or `null` where a question or a text field keeps the key. */
 export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   if (questionLayerOpen()) return null;
@@ -67,6 +79,12 @@ export function useTakeKey(act: () => unknown, closing: () => void | (() => void
   const run = useCallback(() => {
     // A question keeps the take keys, also for a gesture the router lets through a popup without the claim (Ctrl+Alt+Space is not held back by an open layer) and for a pedal that is not the keyboard.
     if (questionLayerOpen()) return;
+    const answer = focusedAnswerButton();
+    if (answer) {
+      // The press inside the question's first moments answers nothing (the hold), as it did before.
+      if (!answer.closest('[data-enter-held]')) answer.click();
+      return;
+    }
     cancelRetry.current();
     cancelRetry.current = closeTopLayer(closing);
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).

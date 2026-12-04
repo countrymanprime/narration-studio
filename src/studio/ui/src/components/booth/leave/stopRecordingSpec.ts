@@ -16,7 +16,14 @@ export const IGNORE_ENTER_MS = 400;
  * so that question says the DAW keeps recording and offers no stop. `destination` is the rail page the move goes to, named in the sentence when there is one. `endUnconfirmed`: the
  * take is over as far as the Booth can tell, but the DAW went quiet before it said so, so the question says it may still be recording and names the page in its title.
  */
-export function stopRecordingSpec(dawName: string, startedByApp: boolean, startPending = false, destination?: string, endUnconfirmed = false): ConfirmSpec {
+export function stopRecordingSpec(
+  dawName: string,
+  startedByApp: boolean,
+  startPending = false,
+  destination?: string,
+  endUnconfirmed = false,
+  takeKeys: string[][] = [],
+): ConfirmSpec {
   const subject = dawName.charAt(0).toUpperCase() + dawName.slice(1);
   // Where the move goes, when a page of the rail owns it: "Leaving the Booth for Script ..." (#3529).
   // A destination that is the Booth itself is another chapter of it: the take stops, but the narrator does not leave.
@@ -75,6 +82,8 @@ export function stopRecordingSpec(dawName: string, startedByApp: boolean, startP
     safeDefault: true,
     // The take key stops the take while this is open (`takeKeys.ts`); focus opens on Stop, and Keep recording is one Escape away.
     stopsTake: true,
+    // The take key's line: the question has no shortcut sheet (Shift+/ does nothing over it), so the keys that stop the take are named here.
+    ...(takeKeys.length > 0 ? { keyHint: { keys: takeKeys[0], also: takeKeys.slice(1), action: 'Stops the take, stays in the Booth' } } : {}),
     ignoreEnterAfterMs: IGNORE_ENTER_MS,
     returnFocus,
   };

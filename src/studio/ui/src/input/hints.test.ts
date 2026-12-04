@@ -49,7 +49,7 @@ describe('footerHints', () => {
 
   it('footer-spec-is-the-mocks: the Booth footer follows the mock, from the keymap, with pickups off', () => {
     expect(footerHints('booth', keymap)).toEqual([
-      { keys: ['Space'], label: 'Record / stop', id: 'hint-reading.toggle' },
+      { keys: ['Space'], also: [['Enter'], ['Num Enter']], label: 'Record / stop', id: 'hint-reading.toggle' },
       { keys: ['↑', '↓'], label: 'Phrase', id: 'hint-booth.phrase.prev' },
       { keys: ['←', '→'], label: 'Word', id: 'hint-booth.word.prev' },
       { keys: ['B'], label: 'Bookmark', id: 'hint-bookmark.here' },

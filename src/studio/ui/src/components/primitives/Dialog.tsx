@@ -74,7 +74,7 @@ type DialogProps = {
   holdEnter?: boolean;
   /**
    * How the Booth's take keys treat this dialog (`takeKeys.ts`); absent, it is a question or a form that keeps Enter, and Space with it. `'close'`: information, not a question (the shortcut sheet): a take key closes it and acts. `'act'`: a question
-   * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The selectors test only that the attribute is there; the value says which of the two a reader is looking at and changes nothing.
+   * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The take-key selectors (`targets.ts`) test only that the attribute is there; the value is read by `ConfirmDialog`, which marks its confirm button and draws its key cap for `'act'`.
    */
   takeKey?: 'close' | 'act';
   children: ReactNode;

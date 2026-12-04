@@ -170,6 +170,52 @@ describe('useTakeKey', () => {
     return seen;
   };
 
+  describe('with "Stop recording?" open (the one exception: a focused button does what it says)', () => {
+    const question = (confirmAtDefault: boolean) =>
+      `<div role="alertdialog" data-take-key="act"><button id="keep" data-stay-button>Keep recording</button><button id="stop" ${confirmAtDefault ? 'data-take-button' : ''}>Stop and leave</button></div>`;
+    const open = (html: string, focus: string) => {
+      const holder = document.createElement('div');
+      holder.innerHTML = html;
+      document.body.append(holder);
+      const pressed = vi.fn();
+      holder.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => pressed(button.id)));
+      (holder.querySelector(focus) as HTMLElement).focus();
+      return pressed;
+    };
+
+    it('stops the take from the stop button focus opened on, and from the body', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(true), '#stop');
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+      (document.activeElement as HTMLElement).blur();
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(2);
+    });
+
+    it('presses a focused Keep recording, and a Stop and leave the narrator moved to, instead of stopping the take', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(false), '#keep');
+      getByText('run').click();
+      (document.querySelector('#stop') as HTMLElement).focus();
+      getByText('run').click();
+      expect(pressed.mock.calls).toEqual([['keep'], ['stop']]);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it("presses nothing inside the question's first moments (the hold)", () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(false).replace('data-take-key="act"', 'data-take-key="act" data-enter-held=""'), '#keep');
+      getByText('run').click();
+      expect(pressed).not.toHaveBeenCalled();
+      expect(act).not.toHaveBeenCalled();
+    });
+  });
+
   it('runs the take, and sends no Escape when nothing is open', () => {
     const act = vi.fn();
     const seen = escapes();

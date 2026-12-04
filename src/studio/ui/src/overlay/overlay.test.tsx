@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -117,9 +118,12 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
       cancelLabel: 'Keep recording',
       safeDefault: true,
       stopsTake: true,
+      keyHint: { keys: ['Space'], also: [['Enter']], action: 'Stops the take, stays in the Booth' },
     });
     const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
     expect(dialog.getAttribute('data-take-key')).toBe('act');
+    expect(within(dialog).getByText('Stops the take, stays in the Booth')).toBeTruthy();
+    expect(within(dialog).getByText('Esc')).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Stop and leave' })));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }));
     await expect(stopping).resolves.toBe(false);
@@ -136,6 +140,30 @@ describe('a question the take key answers (stopsTake, #4175)', () => {
     await waitFor(() => expect(document.activeElement).toBe(within(refused).getByRole('button', { name: 'Keep recording' })));
     await userEvent.click(within(refused).getByRole('button', { name: 'Keep recording' }));
     await expect(refusal).resolves.toBe(false);
+  });
+});
+
+describe('the take-key line of "Stop recording?" is drawn from the keymap, never written as key names', () => {
+  it('draws the keys the spec carries: a take key rebound to F8 shows F8 and no Space or Enter', async () => {
+    mount();
+    void service.confirm({
+      title: 'Stop recording?',
+      body: 'REAPER is recording.',
+      confirmLabel: 'Stop and leave',
+      cancelLabel: 'Keep recording',
+      stopsTake: true,
+      keyHint: { keys: ['F8'], also: [], action: 'Stops the take, stays in the Booth' },
+    });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    expect(within(dialog).getByRole('img', { name: 'F8' })).toBeTruthy();
+    expect(within(dialog).queryByRole('img', { name: /Space|Enter/ })).toBeNull();
+  });
+
+  it("writes no key name in a title or aria-keyshortcuts of the question's files", () => {
+    for (const file of ['../components/primitives/ConfirmDialog.tsx', './OverlayHost.tsx']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source, file).not.toMatch(/(title|aria-keyshortcuts)=\{?['"`][^'"`]*\b(Enter|Space|Escape|Esc|F\d{1,2})\b/);
+    }
   });
 });
 

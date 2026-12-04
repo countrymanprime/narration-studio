@@ -427,11 +427,10 @@ test('Enter inside the hold stops the take and closes the question; the Booth st
   expect(await onBooth(page)).toBe(true);
 });
 
-test('a Space pressed inside the hold stops the take; its release presses nothing', async ({ page }) => {
+test('a Space pressed inside the hold stops the take from the stop button; its release presses nothing', async ({ page }) => {
   await recording(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
-  await question(page).getByRole('button', { name: 'Keep recording' }).focus();
   await page.keyboard.down('Space');
   await expect(question(page)).toHaveCount(0);
   await page.keyboard.up('Space');
@@ -441,26 +440,53 @@ test('a Space pressed inside the hold stops the take; its release presses nothin
   expect(await onBooth(page)).toBe(true);
 });
 
-// QA (#3405): a held Enter repeats about 500 ms in, after the hold. The repeat is not a press: with focus on the safe button it would close the question, and with
-// focus on "Stop and leave" it would leave the Booth and stop the take, unread.
-for (const button of ['Keep recording', 'Stop and leave'] as const) {
-  test(`a held Enter with focus on ${button} stops the take once and its repeats do nothing: no leaving, no start`, async ({ page }) => {
-    await recording(page);
-    await page.keyboard.press('Escape');
-    await expect(question(page)).toBeVisible();
-    await question(page).getByRole('button', { name: button }).focus();
-    await enterHoldOver(question(page));
-    await page.keyboard.down('Enter');
-    // Held on: the operating system repeats it, and Playwright marks a second `down` of a key already down as a repeat.
-    await page.keyboard.down('Enter');
-    await page.keyboard.down('Enter');
-    await page.keyboard.up('Enter');
-    await page.waitForTimeout(150);
-    await expect(question(page)).toHaveCount(0);
-    await expect.poll(() => dawRecording(page)).toBe(false);
-    expect(await onBooth(page)).toBe(true);
-  });
-}
+// A button the narrator moved to does what it says (the one exception to the take key, #4175), and the hold still applies to it: inside the first 400 ms it does nothing.
+test('Enter on a focused Keep recording inside the hold does nothing; after it, it keeps recording', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole('button', { name: 'Keep recording' }).focus();
+  await expect(question(page)).toHaveAttribute('data-enter-held', '');
+  await page.keyboard.press('Enter');
+  await expect(question(page)).toBeVisible();
+  await enterHoldOver(question(page));
+  await page.keyboard.press('Enter');
+  await expect(question(page)).toHaveCount(0);
+  expect(await dawRecording(page)).toBe(true);
+  expect(await onBooth(page)).toBe(true);
+});
+
+// QA (#3405): a held Enter repeats about 500 ms in, after the hold. The repeat is not a press: on the stop button it must not stop the take twice, and on a focused Keep recording it
+// must not press the control focus returns to (Record or Stop) once the question has closed.
+test('a held Enter on Keep recording keeps recording once; its repeats press nothing', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole('button', { name: 'Keep recording' }).focus();
+  await enterHoldOver(question(page));
+  await page.keyboard.down('Enter');
+  // Held on: the operating system repeats it, and Playwright marks a second `down` of a key already down as a repeat.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(150);
+  await expect(question(page)).toHaveCount(0);
+  expect(await dawRecording(page)).toBe(true);
+  expect(await onBooth(page)).toBe(true);
+});
+
+test('a held Enter on the stop button stops the take once and stays in the Booth, its repeats doing nothing', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toBeVisible();
+  await enterHoldOver(question(page));
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(question(page)).toHaveCount(0);
+  await expect.poll(() => dawRecording(page)).toBe(false);
+  expect(await onBooth(page)).toBe(true);
+});
 
 // The owner's flow (#3405): Enter held on the jump menu row from before the question opens. The key is already down when the question appears, so the dialog never
 // sees it go down; its repeats, inside the hold and after it, must not answer, and a fresh press afterwards does.

@@ -115,11 +115,28 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
   const conflictCommand = fixedRow ?? others[0];
   const conflict = conflictCommand !== undefined;
 
+  // The key may be the row's own already (Space on "Record or stop"), and a command of another scope may use it too (Editing's Space): neither is a clash, and the line says both.
+  const held = captured !== undefined && currentGestures.some((gesture) => serializeGesture(gesture) === serializeGesture(captured));
+  const elsewhere = captured
+    ? catalog.filter(
+        (entry) =>
+          entry.id !== command.id &&
+          !others.includes(entry) &&
+          (keymap[entry.id] ?? []).some((gesture) => serializeGesture(gesture) === serializeGesture(captured)),
+      )
+    : [];
+  const alsoUsedBy =
+    elsewhere.length > 0
+      ? ` Also used by ${elsewhere.map((entry) => `"${entry.label}" (${SCOPE_LABEL[entry.scope]})`).join(', ')}, which never runs ${SCOPE_ACTIVE[scope]}.`
+      : '';
+
   const status = !captured
     ? `Press a key or a pedal for "${command.label}"…`
     : conflict && conflictCommand
       ? `${gestureLabel(captured)} already runs "${conflictCommand.label}".`
-      : `${gestureLabel(captured)} captured. No other command uses it ${SCOPE_ACTIVE[scope]}.`;
+      : held
+        ? `${gestureLabel(captured)} already runs "${command.label}".`
+        : `${gestureLabel(captured)} captured. No other command uses it ${SCOPE_ACTIVE[scope]}.`;
 
   return (
     <InsetCard role="group" aria-label={`Change "${command.label}"`} tone="accent" fill className="mt-3">
@@ -137,6 +154,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
       </InsetCard>
       <p role="status" aria-live="polite" className="mt-2 text-sm">
         {status}
+        {captured && !conflict ? alsoUsedBy : null}
       </p>
       {conflict && conflictCommand && !fixed && (
         <InsetCard as="p" tone="warn" role="alert" className="mt-1 text-[0.82rem]">

@@ -68,7 +68,20 @@ describe('stopRecordingSpec', () => {
 
   // Class guard (#4175): the take key answers a question by stopping the take, so only the question about a take the app runs and can stop may say so. Every other variant keeps
   // Enter and its safe button (a question whose confirm leaves with the DAW still recording must never be answered by a pedal).
-  it("every branch but the running take's has no stopsTake at all (not false: the host treats any value as the take key's)", () => {
+  it("the running take's question names the take keys in a key hint, and no other branch does", () => {
+    const keys = [['Space'], ['Enter']];
+    expect(stopRecordingSpec('REAPER', true, false, 'Script', false, keys).keyHint).toEqual({
+      keys: ['Space'],
+      also: [['Enter']],
+      action: 'Stops the take, stays in the Booth',
+    });
+    expect(stopRecordingSpec('REAPER', true, false, 'Script').keyHint).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', false, false, 'Script', false, keys).keyHint).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', true, true, 'Script', false, keys).keyHint).toBeUndefined();
+    expect(stopRecordingSpec('REAPER', true, false, 'Script', true, keys).keyHint).toBeUndefined();
+  });
+
+  it("every branch but the running take's has no stopsTake (the refusal question sets it false, the host reads it as a truth value)", () => {
     expect(stopRecordingSpec('REAPER', false, false, 'Script').stopsTake).toBeUndefined();
     expect(stopRecordingSpec('REAPER', false, false, 'Booth', true).stopsTake).toBeUndefined();
     expect(stopRecordingSpec('REAPER', true, true, 'Script').stopsTake).toBeUndefined();

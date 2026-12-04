@@ -129,13 +129,24 @@ describe('KeyboardPanel', () => {
       expect(heading.textContent).not.toMatch(/Proof|Editing|Script|Story Bible|picker/);
   });
 
+  it('says a key the row already has is its own, and names the commands of other scopes that use it too', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'Space' });
+    const text = group.getByRole('status').textContent ?? '';
+    expect(text).toMatch(/^Space already runs "Record or stop"\./);
+    expect(text).not.toMatch(/No other command uses it/);
+    expect(text).toMatch(/Also used by .*\(Page\)/);
+  });
+
   it('captures a key, announces it in the live region, and saves it on Replace', async () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
 
     keydown({ code: 'KeyJ' });
-    expect(group.getByRole('status').textContent).toBe('J captured. No other command uses it where reading happens.');
+    // J is also Editing's "Next note" key, a row of another scope: named, not a clash.
+    expect(group.getByRole('status').textContent).toMatch(/^J captured\. No other command uses it where reading happens\. Also used by "Next note" \(Page\)/);
     expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
     expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
 

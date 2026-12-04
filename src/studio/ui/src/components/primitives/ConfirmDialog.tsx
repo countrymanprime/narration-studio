@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
+import { Kbd } from './Kbd';
 
 // A third action (Discard & continue) needs both its label and its handler: a button without a name is unusable to a
 // screen reader, so the type refuses one without the other.
@@ -34,6 +35,8 @@ type ConfirmDialogProps = {
   focusConfirm?: boolean;
   // See `Dialog`'s `takeKey`.
   takeKey?: 'close' | 'act';
+  // The key that declines, drawn as a cap beside the decline button (the Booth's "Keep recording": `Esc`), for a question whose focused button is not the one its answer key presses.
+  cancelKey?: string;
   // Closing leaves focus on <body> when that is where it was, rather than in the page's <main> (see `Dialog`).
   stayOnBody?: boolean;
   // Enter and Space are not taken (see `Dialog`'s `holdEnter`): for the first moments of a question a double press may have raised.
@@ -63,13 +66,15 @@ export function ConfirmDialog({
   focusCancel = false,
   focusConfirm = false,
   takeKey,
+  cancelKey,
   stayOnBody = false,
   holdEnter = false,
   returnFocus,
   children,
 }: ConfirmDialogProps) {
-  // A question the take key answers: its two buttons say which key reaches them (a native hint and `aria-keyshortcuts`, not a `Tooltip`: the focused button's tooltip would open on arrival and take the first Escape).
-  const hinted = takeKey === 'act';
+  // A question the take key answers (`takeKey="act"`): its confirm button keeps `data-take-button` until focus leaves it, so a button the narrator tabbed to does what it says, and the decline button shows `cancelKey`.
+  const answeredByTakeKey = takeKey === 'act';
+  const [atDefault, setAtDefault] = useState(true);
   return (
     <Dialog
       title={title}
@@ -84,17 +89,12 @@ export function ConfirmDialog({
       description={body}
       actions={
         <>
-          <Button
-            variant="secondary"
-            disabled={pending}
-            onClick={cancel}
-            autoFocus={focusCancel}
-            data-stay-button
-            title={hinted ? 'Escape' : undefined}
-            aria-keyshortcuts={hinted ? 'Escape' : undefined}
-          >
-            {cancelLabel}
-          </Button>
+          <span className="inline-flex items-center gap-2">
+            <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+              {cancelLabel}
+            </Button>
+            {cancelKey && <Kbd keys={[cancelKey]} />}
+          </span>
           <div className="flex gap-2 [@media(max-height:400px)]:gap-1">
             {danger && (
               <Button variant="danger-solid" disabled={pending} onClick={danger}>
@@ -112,9 +112,8 @@ export function ConfirmDialog({
               pending={pending}
               onClick={confirm}
               autoFocus={focusConfirm}
-              data-take-button={focusConfirm || undefined}
-              title={hinted ? 'Enter, Space or your pedal' : undefined}
-              aria-keyshortcuts={hinted ? 'Enter Space' : undefined}
+              data-take-button={(answeredByTakeKey && atDefault) || undefined}
+              onBlur={() => setAtDefault(false)}
             >
               {confirmLabel}
             </Button>

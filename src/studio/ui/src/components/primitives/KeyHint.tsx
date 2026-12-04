@@ -7,12 +7,15 @@ import { KeyChord, glyphOf, keyName } from './KeyCap';
 // for a symbol key whose glyph alone would read as a stray character.
 export function KeyHint({
   keys,
+  also,
   action,
   spokenLabel,
   size = 'sm',
   className = '',
 }: {
   keys: string[];
+  // The other ways to the same action, each drawn behind "or" (the Booth's take keys: Space, Enter, a pedal's key).
+  also?: string[][];
   // The visible label naming what the key does (mock 03: "Play", "Record", ...).
   action: string;
   // Overrides the cap's own spoken name; see `Kbd`'s `label`.
@@ -30,6 +33,12 @@ export function KeyHint({
       ) : (
         <Kbd keys={keys} label={spokenLabel} size={size} />
       )}
+      {also?.map((other) => (
+        <span key={other.join('+')} className="inline-flex items-center gap-[0.625rem] text-[0.8125rem] text-[var(--text-muted)]">
+          <span aria-hidden="true">or</span>
+          <KeyChord keys={other} size={size} />
+        </span>
+      ))}
       <span className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)]">{action}</span>
     </span>
   );

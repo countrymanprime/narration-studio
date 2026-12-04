@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ConfirmDialog } from '../components/primitives/ConfirmDialog';
 import { Dialog } from '../components/primitives/Dialog';
+import { KeyHint } from '../components/primitives/KeyHint';
 import { SlideOver } from '../components/primitives/SlideOver';
 import { ToastRegion } from '../components/primitives/Toast';
 import { overlay, type DialogEntry, type OverlayService } from './overlayService';
@@ -22,7 +23,7 @@ function Layer({ entry }: { entry: DialogEntry }) {
   // answer it unread (#3349). A click and Escape are not held back.
   const enterArmed = useArmed(entry.kind === 'confirm' ? entry.spec.ignoreEnterAfterMs : undefined);
   if (entry.kind === 'confirm') {
-    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, stopsTake, returnFocus } = entry.spec;
+    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, stopsTake, keyHint, returnFocus } = entry.spec;
     return (
       <ConfirmDialog
         title={title}
@@ -33,6 +34,7 @@ function Layer({ entry }: { entry: DialogEntry }) {
         focusCancel={safeDefault && !stopsTake}
         focusConfirm={stopsTake}
         takeKey={stopsTake ? 'act' : undefined}
+        cancelKey={stopsTake ? 'Esc' : undefined}
         stayOnBody={safeDefault}
         returnFocus={returnFocus}
         holdEnter={!enterArmed}
@@ -40,7 +42,9 @@ function Layer({ entry }: { entry: DialogEntry }) {
           if (armed) entry.answer(true);
         }}
         cancel={() => entry.answer(false)}
-      />
+      >
+        {keyHint ? <KeyHint keys={keyHint.keys} also={keyHint.also} action={keyHint.action} /> : null}
+      </ConfirmDialog>
     );
   }
   const content = entry.spec.render({ close: entry.close });

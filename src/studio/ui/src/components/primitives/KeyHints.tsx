@@ -12,6 +12,8 @@ export const PageFooterProvider = PageFooterContext.Provider;
 /** One hint: the keys, then what they do. Keys are named as `KeyCap` knows them ("↑", "Esc", "Right-click", "Space"). */
 export interface KeyHintItem {
   keys: string[];
+  /** The other ways to the same action (the Booth's Record / stop is also Enter and the numpad's Enter): drawn after the keys, each behind "or". */
+  also?: string[][];
   label: string;
   id?: string;
   /** The keys do nothing in the page's present state (the Booth's voice keys in a cold read): its words are struck through (a lowered opacity fails the contrast rule), still listed. */
@@ -52,6 +54,12 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
           className="inline-flex items-center gap-1 whitespace-nowrap"
         >
           <KeyChord keys={hint.keys} />
+          {hint.also?.map((keys) => (
+            <span key={keys.join('+')} className="inline-flex items-center gap-1">
+              <span aria-hidden="true">or</span>
+              <KeyChord keys={keys} />
+            </span>
+          ))}
           {/* Only the words are struck, so the caps stay readable ("Num -" would otherwise lose its glyph under the line); a plain hint keeps its label as bare text, as before. */}
           {hint.off ? <span className="line-through decoration-1">{hint.label}</span> : hint.label}
           {hint.off && hint.offReason ? <span className="sr-only"> ({hint.offReason})</span> : null}

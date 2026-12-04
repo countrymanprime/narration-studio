@@ -11,6 +11,8 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 // Grouped the same way the Keyboard & pedals Settings panel groups them. This order is display-only, unrelated to
 // `SCOPE_PRIORITY` (router.tsx), which orders scopes by specificity for gesture lookup, not for reading.
 const SCOPE_ORDER: readonly Scope[] = ['global', 'page', 'booth', 'dialog'];
+// In the Booth its own rows lead (Record or stop is what the narrator opened the sheet for).
+const BOOTH_FIRST: readonly Scope[] = ['booth', 'global', 'page', 'dialog'];
 const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', booth: 'Booth', dialog: 'Dialog' };
 
 const FOOTER_SURFACES: readonly FooterSurface[] = ['booth', 'proof'];
@@ -35,9 +37,31 @@ function groupByScope(commands: readonly CommandDescriptor[]): Partial<Record<Sc
 // "or" (the mock's `help.tsx`). Its content claims the router's `dialog` scope (docs/architecture/studio-shell-and-registries.md): while it is open, a
 // `global` command like Back/Forward no longer matches (`activeScopes`, router.tsx), the same way any other open dialog
 // already stops them through `App.tsx`'s own `isModalOpen` check. `catalog` is for a test's fake rows.
-export function ShortcutSheet({ onClose, onShowAll, catalog }: { onClose: () => void; onShowAll: () => void; catalog?: readonly CommandDescriptor[] }) {
+export function ShortcutSheet({
+  onClose,
+  onShowAll,
+  catalog,
+  onPage,
+}: {
+  onClose: () => void;
+  onShowAll: () => void;
+  catalog?: readonly CommandDescriptor[];
+  /** The page the sheet was opened on (`booth`, `editing`, `proof`). Another page's rows (Editing's Space and Enter) do not show, and the Booth's own rows lead on the Booth. Absent: every row. */
+  onPage?: string;
+}) {
   const keymap = useUserKeymap(undefined, catalog);
-  const groups = groupByScope(commandsFor('help', catalog));
+  const all = commandsFor('help', catalog);
+  // A page-scope row belongs to the page its group names: only that page can run it, so the sheet shows it there alone.
+  const pageGroups = new Set(all.filter((command) => command.scope === 'page' && command.group).map((command) => command.group!.toLowerCase()));
+  const shown =
+    onPage === undefined
+      ? all
+      : all.filter(
+          (command) =>
+            !(command.scope === 'page' && command.group && pageGroups.has(command.group.toLowerCase()) && command.group.toLowerCase() !== onPage.toLowerCase()),
+        );
+  const groups = groupByScope(shown);
+  const order = onPage?.toLowerCase() === 'booth' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();
 
   return (
@@ -57,41 +81,43 @@ export function ShortcutSheet({ onClose, onShowAll, catalog }: { onClose: () => 
         }
       >
         <div className="flex flex-col gap-4">
-          {SCOPE_ORDER.filter((scope) => groups[scope]?.length).map((scope) => (
-            <section key={scope}>
-              <h3 className="mb-2 text-[0.75rem] font-semibold tracking-[0.04em] text-[var(--text-muted)] uppercase">{SCOPE_LABEL[scope]}</h3>
-              <ul className="flex flex-col gap-2">
-                {groups[scope]!.map((command) => (
-                  <li key={command.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                    <span>{command.label}</span>
-                    <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs text-[var(--text-muted)]">
-                      {(keymap[command.id] ?? []).map((gesture, index) => {
-                        const keys = gestureKeys(gesture);
-                        return (
-                          <span key={index} className="inline-flex items-center gap-1">
-                            {index > 0 && (
-                              <span className="mx-0.5" aria-hidden="true">
-                                or
+          {order
+            .filter((scope) => groups[scope]?.length)
+            .map((scope) => (
+              <section key={scope}>
+                <h3 className="mb-2 text-[0.75rem] font-semibold tracking-[0.04em] text-[var(--text-muted)] uppercase">{SCOPE_LABEL[scope]}</h3>
+                <ul className="flex flex-col gap-2">
+                  {groups[scope]!.map((command) => (
+                    <li key={command.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                      <span>{command.label}</span>
+                      <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                        {(keymap[command.id] ?? []).map((gesture, index) => {
+                          const keys = gestureKeys(gesture);
+                          return (
+                            <span key={index} className="inline-flex items-center gap-1">
+                              {index > 0 && (
+                                <span className="mx-0.5" aria-hidden="true">
+                                  or
+                                </span>
+                              )}
+                              <span role="img" aria-label={keys.join(' + ')}>
+                                <KeyChord keys={keys} />
                               </span>
-                            )}
-                            <span role="img" aria-label={keys.join(' + ')}>
-                              <KeyChord keys={keys} />
                             </span>
-                          </span>
-                        );
-                      })}
-                    </span>
-                    {(extras.get(command.id) ?? []).map((extra) => (
-                      <span key={extra.label} className="flex basis-full items-center justify-end gap-2 text-xs text-[var(--text-muted)]">
-                        <span>{extra.label}</span>
-                        <KeyChord keys={extra.keys} />
+                          );
+                        })}
                       </span>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                      {(extras.get(command.id) ?? []).map((extra) => (
+                        <span key={extra.label} className="flex basis-full items-center justify-end gap-2 text-xs text-[var(--text-muted)]">
+                          <span>{extra.label}</span>
+                          <KeyChord keys={extra.keys} />
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
         </div>
       </Dialog>
     </CommandScope>

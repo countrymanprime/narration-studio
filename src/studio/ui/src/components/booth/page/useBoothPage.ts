@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { gestureKeys } from '../../../input/hints';
+import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
 import { useTakeKey } from '../../../input/takeKeys';
 import { claimFocusForPage } from '../releaseFocusToPage';
@@ -1203,12 +1205,14 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // The question names what records from the capability report, the way every other Booth sentence does.
   const dawName = recorderName(control.capabilities?.daw);
+  const keymap = useUserKeymap();
   const { leave, handled, leaving } = useBoothLeaveGuard(
     {
       recording: recording || control.starting,
       startPending: control.starting && !recording,
       startedByApp: control.startedByApp,
       daw: { name: dawName },
+      takeKeys: (keymap['reading.toggle'] ?? []).map(gestureKeys),
       stopRecording,
       settle: control.settle,
       endConfirmed: control.endConfirmed,

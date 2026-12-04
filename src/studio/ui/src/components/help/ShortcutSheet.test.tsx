@@ -27,11 +27,11 @@ function overridesApi(bindings: Record<string, string[]>): NarrationApi {
   };
 }
 
-function renderSheet(onClose = vi.fn(), onShowAll = vi.fn(), options: { api?: NarrationApi; catalog?: readonly CommandDescriptor[] } = {}) {
+function renderSheet(onClose = vi.fn(), onShowAll = vi.fn(), options: { api?: NarrationApi; catalog?: readonly CommandDescriptor[]; onPage?: string } = {}) {
   render(
     <ApiProvider api={options.api ?? createMockApi()}>
       <CommandRouter>
-        <ShortcutSheet onClose={onClose} onShowAll={onShowAll} catalog={options.catalog} />
+        <ShortcutSheet onClose={onClose} onShowAll={onShowAll} catalog={options.catalog} onPage={options.onPage} />
       </CommandRouter>
     </ApiProvider>,
   );
@@ -57,6 +57,22 @@ describe('ShortcutSheet', () => {
   it('is a modal dialog named "Keyboard shortcuts"', () => {
     renderSheet();
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it("in the Booth the Booth rows lead and another page's rows (Editing's Space and Enter) do not show", () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: 'booth' });
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(headings[0]).toBe('Booth');
+    expect(screen.getByText('Record or stop')).toBeTruthy();
+    expect(screen.queryByText('Play or pause the chapter')).toBeNull();
+  });
+
+  it("on Editing its own page rows show and the Booth's lead nothing; with no page given every row shows", () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: 'editing' });
+    expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
+    cleanup();
+    renderSheet();
+    expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
   });
 
   it('is information the Booth\'s take key closes: it carries data-take-key="close"', () => {
