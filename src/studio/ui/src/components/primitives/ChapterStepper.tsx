@@ -128,7 +128,7 @@ export function ChapterStepper({
             >
               {pickKeys ? (
                 // Stuck to the top of the menu's box: on screen however far the list is scrolled and however short the window is.
-                <div className="sticky top-0 z-10 -mx-[0.35rem] -mt-[0.35rem] mb-1 overflow-hidden border-b border-[var(--line)] bg-[var(--surface)] px-[0.9rem] py-1.5 whitespace-nowrap">
+                <div className="sticky top-0 z-10 -mx-[0.35rem] -mt-[0.35rem] mb-1 overflow-hidden border-b border-[var(--border)] bg-[var(--surface)] px-[0.9rem] py-1.5 whitespace-nowrap">
                   <KeyHint id={pickHintId} keys={pickKeys} action="Chooses the highlighted chapter" className="flex-nowrap!" />
                 </div>
               ) : null}
