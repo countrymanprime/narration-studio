@@ -167,9 +167,9 @@ for (const { width, height } of SIZES.filter((size) => size.width >= 360)) {
 // bars they rise above give way to them (#3322): a take, its stop (Take saved with Undo, the check offer), a refused start, a bookmark.
 /** The stack each window shows of the four (Take saved with Undo, the check offer, the refused start, Bookmark added with Undo), top first. */
 const EXPECTED_STACK: Record<string, { tones: string[]; waiting: number }> = {
-  // The refusal, an error, takes the one place ahead of Take saved (#4246 small-window N1).
+  // The refusal, an error, takes the one place ahead of Take saved: errors before information (#4246 item 1; small-window N1 on #4253).
   '320x300': { tones: ['error'], waiting: 3 },
-  // Under 700 px tall the Booth shows one at a time (`useOneToast`).
+  // One value, not a range: the stack's placement is fixed for a window (#4246 item 3), and under 700 px tall the Booth shows one at a time (`useOneToast`).
   '360x500': { tones: ['error'], waiting: 3 },
 };
 
