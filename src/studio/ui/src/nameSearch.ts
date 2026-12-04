@@ -1,5 +1,5 @@
-// How a typed search finds a character: by the name, or by another name the Story Bible gives it. One rule for the speaker lists and the voice list,
-// so what is typed in full (a name, or a nickname that is exactly it) heads the list instead of a longer name that merely contains it.
+// How a typed search finds an entry or a character: by its name, or by another name the Story Bible gives it. One rule for the speaker lists, the voice list,
+// the Story Bible's pickers and its Merge suggestions, so what is typed in full (a name, or a nickname that is exactly it) heads the list instead of a longer name that merely contains it.
 
 const fold = (text: string) => text.normalize('NFC').toLocaleLowerCase().trim();
 

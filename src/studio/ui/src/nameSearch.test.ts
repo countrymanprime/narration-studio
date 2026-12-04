@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchOrder, searchRank } from './speakerSearch';
+import { searchOrder, searchRank } from './nameSearch';
 
 describe('searchRank', () => {
   it('ranks the exact name or nickname over a prefix, a name that holds it and a nickname that holds it', () => {
@@ -20,7 +20,12 @@ describe('searchOrder', () => {
   const names = ['Aardvark', 'Caterpillar', 'Cheshire Cat'];
   const aliases: Record<string, string[]> = { Aardvark: ['Queen of Hearts'], 'Cheshire Cat': ['Cat'] };
   const find = (needle: string, list = names) =>
-    searchOrder(list, needle, (name) => name, (name) => aliases[name] ?? []);
+    searchOrder(
+      list,
+      needle,
+      (name) => name,
+      (name) => aliases[name] ?? [],
+    );
 
   it('lists the character whose nickname is exactly what was typed before a longer name that contains it', () => {
     expect(find('cat')).toEqual(['Cheshire Cat', 'Caterpillar']);
