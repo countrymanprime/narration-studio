@@ -678,6 +678,10 @@ export function useRecordControl({
   // A take the narrator stopped in the DAW itself ends here too, once the DAW has been heard recording: the transport is pushed only on
   // a change, so the stopped state the subscription hears first, from before the take started, is not taken for its end.
   const heardRecording = useRef(false);
+  const markStopped = useCallback((): void => {
+    lastStopAt = now();
+    setResting(true);
+  }, []);
   // Stops the app itself sent outside a press and has not seen answered (`appStop`): their transport event is not the narrator's, nor a take that ended.
   const appStops = useRef(0);
   const appStopReleases = useRef(new Set<() => void>());
@@ -693,11 +697,13 @@ export function useRecordControl({
       else if (heardRecording.current && !busy.current) {
         heardRecording.current = false;
         setRecording(false);
+        // The DAW ended the take: a pedal stop that reaches both the DAW and the app is one stop, so the press after it is not a new take (#4261).
+        markStopped();
         announceTakeEndRef.current(appStops.current > 0);
       }
     });
     return unsubscribe;
-  }, [daw, recording, notify, capabilities?.daw]);
+  }, [daw, recording, notify, capabilities?.daw, markStopped]);
 
   // The transport is pushed only on a change, so one lost event would leave the REC pill wrong for ever. While a take runs the project's
   // play state is read on a timer too: a DAW that says it is not recording after having said it was (or three times running, for a take
@@ -722,6 +728,7 @@ export function useRecordControl({
           if (heardRecording.current || misses >= 3) {
             heardRecording.current = false;
             setRecording(false);
+            markStopped();
             announceTakeEndRef.current(appStops.current > 0);
           }
         })
@@ -737,7 +744,7 @@ export function useRecordControl({
       current = false;
       window.clearInterval(timer);
     };
-  }, [daw, recording, notify]);
+  }, [daw, recording, notify, markStopped]);
 
   // The DAW answered that it does not record: a claim on a take that was kept through a quiet DAW is dropped (a take that ended while it was quiet is over),
   // so the next take in the DAW is the DAW's and is followed only on this chapter's lane. Not while a press is out or a take runs here.
@@ -896,10 +903,6 @@ export function useRecordControl({
 
   // Set by a stop the DAW accepted, so `stop` can say whether its press stopped the take.
   const stopAccepted = useRef(false);
-  const markStopped = useCallback((): void => {
-    lastStopAt = now();
-    setResting(true);
-  }, []);
   const restingNow = useSyncExternalStore(subscribeResting, () => resting);
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
