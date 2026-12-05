@@ -11,6 +11,7 @@ import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { CommandRouter } from './input/router';
 import { overlay } from './overlay/overlayService';
+import { resetOpenOnce } from './components/connection/useOpenOnce';
 import { ThemeProvider } from './theme/ThemeContext';
 import { loadChapterPlace, loadLastPlace } from './components/booth/page/lastPlace';
 import { loadSharedChapter as loadEditingChapter, saveSharedChapter } from './sharedChapter';
@@ -40,6 +41,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // A dialog that opens by itself the first time its condition is seen (Editing's "not linked to a track") is remembered module-wide: without this, a case that runs after another that already
+  // saw chapter 7 unlinked is not shown it, whenever the page did not see the condition clear in between (a slow machine), and the cases that wait for it fail.
+  resetOpenOnce();
   document.title = '';
   for (const toast of overlay.getSnapshot().toasts) overlay.dismissToast(toast.id);
 });
