@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { DawSetupId } from '../../fixtures/daw';
 import { withBackupSettings } from './backups/backupsFixtures';
+import { overlay } from '../../overlay/overlayService';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { EditingPage, type EditingPageProps } from './EditingPage';
 import { dawFor, EditingHost, newJournal, noAudioApi, pageApi } from './page/testPage';
@@ -108,7 +109,8 @@ export const DawOff: Story = {
     const open = await screen.findByRole('dialog');
     await within(open).findByRole('button', { name: 'Check again' });
     await userEvent.click(within(open).getByRole('button', { name: 'Close' }));
-    await within(canvasElement).findByRole('button', { name: /REAPER not connected/ });
+    // The state is a toast (#4060), not a mark in the page: the service holds it whether or not the story draws a toast host.
+    await waitFor(() => expect(overlay.getSnapshot().toasts.some((toast) => toast.topic === 'daw-connection' && /not connected/.test(toast.text))).toBe(true));
   },
 };
 

@@ -186,7 +186,9 @@ The file can be in the project folder, in a subfolder of it, or anywhere else, s
 for REAPER. A file inside the project folder keeps working when you move the whole project. For a file elsewhere,
 a note says where the file and the project are. Only a file that is not an `.rpp`, or no longer exists, is
 refused. Linking also chooses REAPER. Once linked, the card names the file and reads **REAPER linked** while REAPER answers, or
-**Not running** with **Start REAPER** while it is closed.
+**Not running** with **Start REAPER** while it is closed. When REAPER stops answering or comes back while Settings is open, the
+same toast as on the other pages says so ("Connecting to REAPER…", "REAPER is not connected.", "REAPER is connected."), with no
+**Show details**: this card is where the state is shown and REAPER is started.
 
 ![Settings - the REAPER project file linked, with Start REAPER](../../images/ui/settings-recording-linked.webp)
 

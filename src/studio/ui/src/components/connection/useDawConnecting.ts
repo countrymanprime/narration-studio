@@ -1,4 +1,5 @@
 import { startingLabel } from '../../daw/dawSession';
+import { isolatedIfRtl } from '../../visibleText';
 import { useEffect, useReducer, useState } from 'react';
 import { useDawState } from '../../daw/useDawSession';
 import { takeBridgeProblem } from './useOpenOnce';
@@ -11,7 +12,7 @@ export interface DawConnecting {
   connecting: boolean;
   /** The host is starting the DAW (a start the app made that has not answered yet): the part of `connecting` the host says outright. */
   starting: boolean;
-  /** The one sentence for the chip while `connecting`: "Starting REAPER…" or "Connecting to REAPER…". */
+  /** The one sentence for the toast (and the Booth's) while `connecting`: "Starting REAPER…" or "Connecting to REAPER…". */
   label: (dawName: string) => string;
 }
 
@@ -47,12 +48,12 @@ export function useDawConnecting(
   // pages give it the grace like any other DAW that is not answering, so a page does not open under a dialog the moment it loads.
   const unlinked = askAtOnceWhenUnlinked && choice?.state === 'not_linked';
   const connecting = off && !unlinked && (starting || left > 0);
-  return { connecting, starting, label: (dawName) => (starting ? startingLabel(dawName) : `Connecting to ${dawName}…`) };
+  return { connecting, starting, label: (dawName) => (starting ? startingLabel(isolatedIfRtl(dawName)) : `Connecting to ${isolatedIfRtl(dawName)}…`) };
 }
 
 /**
  * Asks again, once, when the host reports that a start it made went nowhere (the DAW was opened but its bridge never answered, after its 90 s
- * window): the narrator who closed the dialog during the start is told, with the host's sentence, instead of the chip quietly changing (#3668).
+ * window): the narrator who closed the dialog during the start is told, with the host's sentence, instead of the toast quietly changing (#3668).
  */
 export function useReopenOnBridgeProblem(reopen: () => void): void {
   const problem = useDawState((state) => state.choice?.bridge?.problem ?? null);

@@ -1,6 +1,7 @@
 // What a launch's DAW kind is called in a sentence, and whether the app's own recorder is what records. Pages ask these, never type a DAW's name.
 import type { DawKind } from '../api/contracts/daw';
 import { readableFailure, reasonSentence } from '../api/errorMessage';
+import { isolatedIfRtl } from '../visibleText';
 
 /** What the Booth calls what records: the DAW's name, "the built-in recorder" for the app's own, "the DAW" before anything is known. */
 export function recorderName(daw: DawKind | undefined): string {
@@ -22,6 +23,18 @@ export function recorderNameCapital(daw: DawKind | undefined): string {
  */
 export function noAnswerSentence(name: string): string {
   return `${capitalised(name)} did not answer in time.`;
+}
+
+/**
+ * The one sentence for the DAW being off, in the dialog's own words ("REAPER is not connected."), or for a project the DAW turned away, or for its answering again (`form`). The DAW's toast, the Booth's dialog and the dialog's title say the
+ * same thing; the name is isolated for a right-to-left one. `name` is as the page writes it (`recorderName`).
+ */
+export type ConnectForm = 'notConnected' | 'title' | 'turnedAway' | 'connected';
+export function connectSentence(name: string, form: ConnectForm = 'notConnected'): string {
+  if (form === 'title') return `${isolatedIfRtl(capitalised(name))} is not connected`;
+  if (form === 'turnedAway') return `${isolatedIfRtl(capitalised(name))} started, but its project was turned away.`;
+  if (form === 'connected') return `${isolatedIfRtl(capitalised(name))} is connected.`;
+  return `${isolatedIfRtl(capitalised(name))} is not connected.`;
 }
 
 /** What a page says when a call to the DAW threw (the bridge is down) before the DAW was asked: who was not asked, and the reason. `name` is as the page writes it (`dawNameOf`, `recorderName`); `action` says what it was not asked to do ("stop"). It ends without a full stop: `playThrough` and `reasonSentence` add one. */

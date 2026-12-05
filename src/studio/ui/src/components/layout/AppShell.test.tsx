@@ -380,6 +380,11 @@ describe('AppShell engine chip', () => {
     expect(screen.getByRole('button', { name: /^REAPER: / })).toBeTruthy();
   });
 
+  it('marks the engine chip with data-engine-chip, where the DAW connection dialog hands focus back when what opened it is gone (#4060)', () => {
+    renderShell({ daw: 'REAPER', dawFileLinked: false });
+    expect(document.querySelector('[data-engine-chip] button')).toBe(screen.getByRole('button', { name: /^REAPER: / }));
+  });
+
   it('shows "Built-in" and drops the link action when engine is builtin', () => {
     renderShell({ engine: 'builtin', daw: 'REAPER' });
     expect(screen.getByText('Built-in')).toBeTruthy();
@@ -418,15 +423,15 @@ describe('AppShell header', () => {
   });
 
   // #2251 item 25: the zoom chip sits left of the jump button, on the stretchy side of the bar, so it appearing or going shifts nothing else.
-  it('orders the header: crumb, project, zoom chip, jump button, engine chip', () => {
+  it('orders the header: crumb, project, zoom chip, engine chip, jump button (what stands right of the chip, which changes width with the DAW, keeps its place, #4060)', () => {
     renderShell({ daw: 'REAPER', zoom: { percent: 125, announcement: '' } });
     const header = screen.getByRole('banner');
     const order = [
       within(header).getByText('Project'),
       within(header).getByRole('button', { name: /, switch project$/ }),
       within(header).getByRole('button', { name: /^Zoom 125%/ }),
-      within(header).getByRole('button', { name: /Jump to or run/ }),
       within(header).getByRole('button', { name: /^REAPER: / }),
+      within(header).getByRole('button', { name: /Jump to or run/ }),
     ];
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -671,13 +676,15 @@ describe('AppShell page change', () => {
 
 // #2251 item 25: the chip comes and goes on the stretchy side of the bar, so the jump button and the engine chip keep their place.
 describe('AppShell zoom chip placement', () => {
-  it('sits between the spacer and the jump button', () => {
-    renderShell({ zoom: { percent: 125, announcement: '' } });
+  it("sits on the spacer's side of the engine chip, which stands just left of the jump button", () => {
+    renderShell({ daw: 'REAPER', zoom: { percent: 125, announcement: '' } });
     const jump = within(screen.getByRole('banner')).getByRole('button', { name: /Jump to or run/ });
     const chip = within(screen.getByRole('banner')).getByRole('button', { name: /^Zoom 125%/ });
-    // The chip's tooltip wrapper is the jump button's wrapper's previous sibling: nothing sits between them.
+    // The zoom chip's wrapper, then the engine chip's (which widens and narrows with the DAW's state, #4060), then the jump button's: the jump button keeps its place whatever either does.
     const top = (el: Element): Element => (el.parentElement?.tagName === 'HEADER' ? el : top(el.parentElement!));
-    expect(top(jump).previousElementSibling).toBe(top(chip));
+    const engine = within(screen.getByRole('banner')).getByRole('button', { name: /^REAPER: / });
+    expect(top(chip).nextElementSibling).toBe(top(engine));
+    expect(top(engine).nextElementSibling).toBe(top(jump));
   });
 });
 

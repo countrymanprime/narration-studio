@@ -707,7 +707,9 @@ describe('EditingPage', () => {
 
   describe('daw-off-dialog-is-read-only-and-plays-still-work', () => {
     const dawDialog = () => screen.findByRole('dialog');
-    const markOf = () => waitFor(() => document.querySelector<HTMLElement>('#dawoff')!);
+    // The DAW's state is a toast on its own topic (#4060), no mark in the page.
+    const dawToast = () => overlay.getSnapshot().toasts.find((toast) => toast.topic === 'daw-connection');
+    beforeEach(() => overlay.dismissTopic('daw-connection'));
 
     // Changed again by the owner's decision on #2251 item 32: with REAPER linked and not answering, Play plays the files in the app and says why.
     it('shows the capability’s sentence with Start and Check again in a dialog, disables the edits, and plays in the app with a notice', async () => {
@@ -731,20 +733,22 @@ describe('EditingPage', () => {
       expect(audios.some((a) => a.play.mock.calls.length > 0)).toBe(true);
     });
 
-    it('draws no red banner: a quiet mark stands where it stood and reopens the dialog', async () => {
+    it('draws no red banner and no mark in the page: a toast says it and its Show details reopens the dialog', async () => {
       mount({ setup: 'reaper-off', dawConnectGraceMs: 0 });
       await script();
       fireEvent.click(within(await dawDialog()).getByRole('button', { name: 'Close' }));
       expect(document.querySelector('#offbanner')).toBeNull();
-      const mark = await markOf();
-      fireEvent.click(within(mark).getByRole('button', { name: /REAPER not connected/ }));
+      expect(document.querySelector('#dawoff')).toBeNull();
+      // Closing the dialog says the toast again, with the way back.
+      await waitFor(() => expect(dawToast()?.action?.label).toBe('Show details'));
+      act(() => dawToast()!.action!.onAction());
       expect(await dawDialog()).toBeTruthy();
     });
 
-    it('waits for the app to connect on its own before the dialog opens, and the mark is there meanwhile', async () => {
+    it('waits for the app to connect on its own before the dialog opens, and the toast says it is connecting meanwhile', async () => {
       mount({ setup: 'reaper-off' });
       await script();
-      await markOf();
+      await waitFor(() => expect(dawToast()?.text).toBe('Connecting to REAPER…'));
       await act(async () => {});
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -762,12 +766,11 @@ describe('EditingPage', () => {
         window.dispatchEvent(new Event('focus'));
       });
       expect(screen.queryByRole('dialog')).toBeNull();
-      // It connects: the mark and the dialog go.
+      // It connects: the dialog goes and a toast says it connected.
       current = DAW_SETUPS['reaper'];
       await act(async () => {
         window.dispatchEvent(new Event('focus'));
       });
-      await waitFor(() => expect(document.querySelector('#dawoff')).toBeNull());
       // It is lost again: a new connection loss opens the dialog once more.
       current = quiet;
       await act(async () => {
@@ -808,11 +811,14 @@ describe('EditingPage', () => {
       const notice = await waitFor(() => document.querySelector<HTMLElement>('#editoff')!);
       expect(notice.textContent).toContain('Delete, Mute and Add FX are off.');
       expect(notice.textContent).toContain(DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!);
-      // R4TA-8: the key hints under it do not offer what it says is off.
-      const hints = document.querySelector<HTMLElement>('#keyhints')!.textContent!;
-      expect(hints).not.toContain('Delete words and audio');
-      expect(hints).not.toContain('Add FX');
-      expect(hints).toContain('Play from here');
+      // R4TA-8: the key hints under it do not offer what it says is off: they stay listed, struck through with the reason after them, so the footer keeps its length (#4060).
+      const hints = document.querySelector<HTMLElement>('#keyhints')!;
+      for (const label of ['Delete words and audio', 'Add FX']) {
+        const hint = within(hints).getByText(label);
+        expect(hint.className).toContain('line-through');
+        expect(hint.parentElement!.textContent).toContain(DAW_SETUPS['reaper-off'].capabilities['cut_range'].message!);
+      }
+      expect(within(hints).getByText('Play from here').className).not.toContain('line-through');
     });
 
     it('has no such notice while the edits are on', async () => {
@@ -863,12 +869,12 @@ describe('EditingPage', () => {
       mount({ setup: 'reaper' });
       await script();
       await act(async () => {});
-      expect(document.querySelector('#dawoff')).toBeNull();
+      expect(dawToast()).toBeUndefined();
       cleanup();
       mount({ setup: 'builtin', passageId: 'ps-1' });
       await script();
       await waitFor(() => expect(document.querySelectorAll('[data-takes="p1"] [data-take]')).toHaveLength(2));
-      expect(document.querySelector('#dawoff')).toBeNull();
+      expect(dawToast()).toBeUndefined();
       // Keeping one of the app's own takes goes through without the DAW being asked to be running.
       const keepT2 = await screen.findByRole('button', { name: 'Keep T-2' });
       await waitFor(() => expect(keepT2.getAttribute('aria-disabled')).not.toBe('true'));
@@ -887,7 +893,7 @@ describe('EditingPage', () => {
     const support = (await base.capabilities()).capabilities;
     expect(support.takes).toMatchObject({ available: true, level: 'experimental' });
     expect(support.cut_range).toMatchObject({ available: true, level: 'experimental', mode: 'app' });
-    expect(document.querySelector('#dawoff')).toBeNull();
+    expect(overlay.getSnapshot().toasts.some((toast) => toast.topic === 'daw-connection')).toBe(false);
     const keep = await screen.findByRole('button', { name: 'Keep T-2' });
     await waitFor(() => expect(keep.getAttribute('aria-disabled')).not.toBe('true'));
     fireEvent.click(keep);

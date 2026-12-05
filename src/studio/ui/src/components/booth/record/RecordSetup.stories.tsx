@@ -62,7 +62,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** REAPER is not connected: a chip stands in the Booth and a dialog opens by itself once with the launcher steps and Open in REAPER. */
+/** REAPER is not connected: a toast says so (nothing is drawn in the Booth) and a dialog opens by itself once with the launcher steps and Open in REAPER. */
 export const ConnectReaper: Story = {
   args: { capabilities: refused('standalone', 'REAPER is not connected to this app. Open this app from REAPER to use it.') },
   play: async () => {

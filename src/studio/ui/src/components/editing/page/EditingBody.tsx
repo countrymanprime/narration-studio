@@ -148,8 +148,6 @@ export interface EditingBodyProps {
   link: DeepLink;
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
-  /** The mark that reopens the DAW dialog, or null. */
-  dawIndicator: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
 }
@@ -519,7 +517,7 @@ export function EditingBody(props: EditingBodyProps) {
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
   const hints = editingKeyHints(
     keymap,
-    editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused').map((h) => {
+    editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
       if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag }) };
       return h;
@@ -585,7 +583,6 @@ export function EditingBody(props: EditingBodyProps) {
               legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} />}
               status={
                 <>
-                  {props.dawIndicator}
                   <SavedProjectChip />
                   {chapterLink.indicator}
                 </>
