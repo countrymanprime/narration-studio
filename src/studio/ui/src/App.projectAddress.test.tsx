@@ -928,6 +928,8 @@ describe('the chapter in the address is not carried into another project (#4059)
   ])('the same folder spelled with %s keeps the address and the chapter', async (_name, spell) => {
     const { api, first } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
+    // Editing's "not linked" dialog (chapter 7 has no track) can still come up a moment after the chapter shows, and the attach event below would close it: it is closed first.
+    await dismissNotLinked();
     await api.switchProject(spell(first), 'Alice');
     await new Promise((resolve) => setTimeout(resolve, 300));
     await onChapter(/^Chapter: Chapter 7:/);
@@ -945,7 +947,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     // Chapter 7 has no track, so Editing opens its "not linked" dialog a moment after the chapter shows (about 300 ms here). The host's attach event closes what is open and
     // says so, which is right; whether that dialog was already up when the switch below landed was a race (#4253 CI, Linux 2/6). It is closed first, so the case asks
     // only what it means to: the same folder remounts nothing and says nothing.
-    const notLinked = await screen.findByRole('dialog', { name: /is not linked to a track/ });
+    const notLinked = await screen.findByRole('dialog', { name: /is not linked to a track/ }, { timeout: 8000 });
     fireEvent.click(within(notLinked).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /is not linked to a track/ })).toBeNull());
     const node = document.querySelector('main > div');
