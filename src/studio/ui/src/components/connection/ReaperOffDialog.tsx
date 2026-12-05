@@ -74,7 +74,7 @@ export type ReaperOffDialogProps = {
   onLaunched?: (path: string) => void;
   /** How long the dialog waits for the DAW to answer after Start before it says it has not (stories and tests shorten it). */
   waitMs?: number;
-  /** The app is still connecting to the DAW on its own (the toast's "Connecting to REAPER…"): the title says that, not that it is not connected (walkthrough B6 on #4186). */
+  /** The app is still connecting to the DAW on its own (the connecting label of `useDawConnecting`, which the toast says too): the title says that, not that it is not connected (walkthrough B6 on #4186). */
   connectingTitle?: string;
   /** The way out the header X takes. */
   onClose: () => void;
