@@ -496,6 +496,19 @@ describe('the row menu keeps the features the mock has none for', () => {
     expect(labels.some((label) => label.startsWith('Set status: '))).toBe(true);
   });
 
+  it('opens Master & QC at the row’s chapter, so a link wins over the last chapter (#4099)', async () => {
+    const { go } = await renderPage();
+    const table = await pipeline();
+    const row = within(table).getAllByRole('row')[3];
+    await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'master')).toBeTruthy());
+    act(() =>
+      contextItemsFor(row)!
+        .find((item) => item.key === 'master')!
+        .onSelect(),
+    );
+    expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/master#file=chapter-/));
+  });
+
   it('says the manuscript changed after a chapter status is set, so other pages read the chapter list again', async () => {
     const onManuscriptChanged = vi.fn();
     await renderPage({ onManuscriptChanged });
@@ -747,6 +760,18 @@ describe('the pipeline lists the credits as the mock does (issue 1705)', () => {
     const table = await pipeline();
     const rows = within(table).getAllByRole('row').length - 1;
     await waitFor(() => expect(screen.getByText(new RegExp(`^${rows} chapters ·`))).toBeTruthy());
+  });
+
+  it('the Master cell of a chapter row opens Master & QC on that chapter, never the bare page (#4099)', async () => {
+    const { go } = await renderPage();
+    const table = await pipeline();
+    const row = within(table).getAllByRole('row')[3];
+    const cell = within(row)
+      .getAllByRole('button')
+      .find((button) => /master/i.test(button.getAttribute('aria-label') ?? button.textContent ?? ''));
+    expect(cell).toBeTruthy();
+    fireEvent.click(cell!);
+    expect(go).toHaveBeenLastCalledWith(expect.stringMatching(/^\/master#file=chapter-/));
   });
 
   it('opens a credits row in Proof like a chapter', async () => {

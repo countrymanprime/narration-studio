@@ -1,5 +1,5 @@
 // A narrator's right-to-left name inside a journal label reaches the toasts through the real journal (#4129 slice C): removing a milestone raises "Removed <name>." with Undo, and
-// undoing it from the keys raises "Undid <label>". The label is built isolated (U+2068 … U+2069), so both toasts hold the name apart from the English round it and read left to right.
+// undoing it from the keys says the toast's sentence, "Undone: Removed <name>.". The label is built isolated (U+2068 … U+2069), so both hold the name apart from the English round it.
 import { expect, test } from '@playwright/test';
 import { addMilestone } from './drivers/schedule';
 import { settlePage } from './helpers/settle';
@@ -21,10 +21,9 @@ test('Schedule / a right-to-left milestone removed and undone: both toasts isola
   expect(await removed.evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
   await expect(page.getByRole('button', { name: 'Undo' }).first()).toBeVisible();
 
-  // The same entry undone from the keys: the shell's "Undid <label>" reads the label as built.
+  // The same entry undone from the keys: said as its toast says it (#4246), the name isolated.
   await page.getByRole('heading', { level: 2, name: 'Milestones' }).click();
   await page.keyboard.press('Control+z');
-  const undid = toastWith('Undid');
-  await expect(undid).toHaveText(`Undid Remove ${FSI}${NAME}${PDI}`);
-  expect(await undid.evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
+  // The sentence the removal's toast says once undone, the same from the keys (screen-reader walkthrough of ebc0c6ecb on #4253).
+  await expect(page.locator('[data-overlay-announcer]')).toHaveText(new RegExp(`^Undone: Removed ${FSI}${NAME}${PDI}\\.\u200B?$`));
 });

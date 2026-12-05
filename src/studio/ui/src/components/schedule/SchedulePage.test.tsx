@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // The Schedule page body end to end against the mock host: the verdict, the table, the dialog, and every change as one journal entry.
+import { calc } from './progress';
+import { verdictLabel } from './VerdictPill';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -34,11 +36,12 @@ afterEach(() => {
   act(() => overlay.getSnapshot().toasts.forEach((message) => overlay.dismissToast(message.id)));
 });
 
-type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string; credits?: boolean };
+type Setup = { seed?: ProductionSeed; statuses?: ChapterStatus[]; profile?: string; credits?: boolean; noPickups?: boolean };
 
-async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09', credits = false }: Setup = {}) {
+async function mount({ seed = {}, statuses = ['not_started', 'not_started'], profile = 'acx@2026-09', credits = false, noPickups = false }: Setup = {}) {
   api = createMockApi(
     {
+      ...(noPickups ? { pickupsList: async () => ({ pickups: [], leftOut: [] }) } : {}),
       manuscriptChapters: async () => {
         const list = chapterList(statuses);
         if (!credits) return chaptersOf(list);
@@ -73,8 +76,8 @@ const entries = async () => (await journal.entries()).map((e) => e.label);
 const stored = async () => (await api.productionPlan()).milestones;
 
 describe('the verdict for each deadline', () => {
-  const verdict = async (seed: Setup['seed'], statuses?: ChapterStatus[]) => {
-    await mount({ seed, statuses });
+  const verdict = async (seed: Setup['seed'], statuses?: ChapterStatus[], noPickups = false) => {
+    await mount({ seed, statuses, noPickups });
     await screen.findByText(/·/, { selector: '[data-verdict] span' });
     return document.querySelector('[data-verdict]')!.textContent ?? '';
   };
@@ -92,14 +95,27 @@ describe('the verdict for each deadline', () => {
     expect(await verdict({ deadline: '2026-09-28' })).toMatch(/^✕.*Behind/);
   });
 
-  it('reads Finished when every chapter is delivered, whatever the date', async () => {
-    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+  it('reads Finished when every chapter is finalized, whatever the date', async () => {
+    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'], true)).toMatch(/Finished/);
+    expect(
+      verdictLabel(
+        calc([{ words: 9300, status: 'finalized', kind: 'narration' }], new Date(2026, 9, 1), new Date(2026, 8, 28)),
+        new Date(2026, 9, 1),
+        new Date(2026, 8, 28),
+      ),
+    ).toBe('Finished · every chapter finalized');
   });
 
-  it('counts the credits as narration: delivered chapters with the credits not started are not Finished', async () => {
-    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'])).toMatch(/Finished/);
+  it('does not read Finished while open pickups remain, and says when the work is done instead', async () => {
+    const text = await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized']);
+    expect(text).not.toMatch(/Finished/);
+    expect(text).toMatch(/done /);
+  });
+
+  it('counts the credits as narration: finalized chapters with the credits not started are not Finished', async () => {
+    expect(await verdict({ deadline: '2026-09-28' }, ['finalized', 'finalized'], true)).toMatch(/Finished/);
     cleanup();
-    await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true });
+    await mount({ seed: { deadline: '2026-09-28' }, statuses: ['finalized', 'finalized'], credits: true, noPickups: true });
     await screen.findByText(/Due Sep 28/);
     await waitFor(() => expect(document.querySelector('[data-verdict]')?.textContent ?? '').toMatch(/Behind/));
   });
@@ -143,12 +159,12 @@ describe('the milestones table', () => {
     await mount();
     expect(await within(rowOf('Contract signed')).findByRole('img', { name: 'Done' })).toBeTruthy();
     expect(within(rowOf('Retail sample')).getByRole('img', { name: 'Not estimated' })).toBeTruthy();
-    expect(within(rowOf('All chapters recorded')).getByRole('img', { name: /^(Late by|At risk|On track) .*\(est\. [A-Z][a-z]{2} \d+\)$/ })).toBeTruthy();
+    expect(within(rowOf('All chapters recorded')).getByRole('img', { name: /^(Estimated .* after the due date|At risk|On track) / })).toBeTruthy();
   });
 
   it('shows a late milestone as late, with the days', async () => {
     await mount({ seed: { milestones: [{ ...REC, dueDate: '2026-10-01' }] } });
-    expect(await within(rowOf('All chapters recorded')).findByRole('img', { name: /^Late by \d+ d/ })).toBeTruthy();
+    expect(await within(rowOf('All chapters recorded')).findByRole('img', { name: /^Estimated .*, \d+ d after the due date$/ })).toBeTruthy();
   });
 
   it('says "Past due" on an undone custom milestone whose date has passed', async () => {
@@ -173,7 +189,7 @@ describe('the milestones table', () => {
     for (const name of ['Sample', 'Early', 'Checkpoint', 'Whole', 'Plain']) expect(rowOf(name).querySelector('input, textarea, select')).toBeNull();
     const measure = (name: string) => rowOf(name).querySelector('[data-measure]')?.textContent;
     expect(measure('Sample')).toBe('First 20 finished minutes');
-    expect(measure('Early')).toBe('First 4 chapters edited and proofed');
+    expect(measure('Early')).toBe('First 4 chapters recorded, edited and proofed');
     expect(measure('Checkpoint')).toBe('First 15 finished minutes');
     expect(measure('Whole')).toBe('Whole book');
     expect(measure('Plain')).toBe('Custom');

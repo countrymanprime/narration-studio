@@ -75,7 +75,7 @@ export function OverlayHost({ service = overlay }: { service?: OverlayService })
       {dialogs.map((entry) => (
         <Layer key={entry.id} entry={entry} />
       ))}
-      <ToastRegion messages={toasts} dismiss={service.dismissToast} />
+      <ToastRegion messages={toasts} dismiss={service.dismissToast} onShown={service.markShown} />
       <div data-overlay-announcer role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>

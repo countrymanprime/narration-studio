@@ -477,6 +477,53 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.passageMapRecordRun).toHaveBeenCalledTimes(1);
   });
 
+  it('a second Enter or Space on Stop and open starts no take on the chapter it opens (#3633)', async () => {
+    const page = renderPage();
+    await record(page);
+    await act(async () => driver.go('/booth?chapter=c2'));
+    await waitFor(() => expect(page.dialog()?.spec.title).toBe('Stop recording?'));
+    await act(async () => page.dialog()!.answer(true));
+    await screen.findByText('court.', { exact: false });
+    expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
+    const starts = page.daw.recordStart.mock.calls.length;
+    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
+    expect(page.daw.recordStart.mock.calls.length).toBe(starts);
+  });
+
+  describe('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', () => {
+    const rawKey = (key: string, code: string) => act(async () => void fireEvent.keyDown(document.body, { key, code }));
+
+    it('a chapter row picked with Enter, then a second Enter at once and a Space a moment later', async () => {
+      const page = renderPage();
+      await ready();
+      await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
+      const rows = await screen.findAllByRole('menuitemradio');
+      rows[1].focus();
+      await userEvent.keyboard('{Enter}');
+      await rawKey('Enter', 'Enter');
+      await settle();
+      await rawKey(' ', 'Space');
+      await settle();
+      expect(page.daw.recordStart).not.toHaveBeenCalled();
+    });
+
+    it('Next chapter and Previous chapter, then a key at once', async () => {
+      const page = renderPage();
+      await ready();
+      for (const name of ['Next chapter', 'Previous chapter']) {
+        await act(async () => void fireEvent.click(await screen.findByRole('button', { name })));
+        await settle();
+        await rawKey('Enter', 'Enter');
+        await settle();
+      }
+      expect(page.daw.recordStart).not.toHaveBeenCalled();
+    });
+  });
+
   it('with nothing recording, leaving needs no question', async () => {
     const page = renderPage();
     await ready();
@@ -1320,7 +1367,9 @@ describe('bookmarks on the page', () => {
   });
 
   it('Alt+] and Alt+[ step between bookmarks, into the next chapter when the next one is there', async () => {
-    renderPage({ api: { bookmarksList: async () => [held({}), held({ id: 'b2', chapterId: 'c2', paragraphId: 'q1', paragraph: 0, offset: 2 })] } });
+    const page = renderPage({
+      api: { bookmarksList: async () => [held({}), held({ id: 'b2', chapterId: 'c2', paragraphId: 'q1', paragraph: 0, offset: 2 })] },
+    });
     await ready();
     await waitFor(() => expect(ribbons()).toHaveLength(1));
     await press(']', 'BracketRight', { altKey: true });
@@ -1328,6 +1377,10 @@ describe('bookmarks on the page', () => {
     await press(']', 'BracketRight', { altKey: true });
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     await waitFor(() => expect(bodyText()).toContain('A new day began in the court.'));
+    // The jump into another chapter opens the stop window: a key right after it starts no take there (#4262). A raw key, since `press` clears the guard.
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
   it('right-click offers Bookmark here on a word, and Edit and Delete on a ribbon', async () => {
@@ -1410,6 +1463,18 @@ describe('a pickup session on the page', () => {
     await waitFor(() => expect(currentText()).toContain('She turned'));
     await press('Escape');
     await waitFor(() => expect(page.navigate).toHaveBeenCalledWith('/pickups'));
+  });
+
+  it('a pickup line in another chapter, opened from its card, starts no take on the next key press (#4262)', async () => {
+    const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: pickupHost() });
+    await ready();
+    const panel = await screen.findByRole('complementary', { name: 'Side panel' });
+    await within(panel).findByText('Pickups · 2 open');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /A new day began/ })));
+    await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
   it('the first pickup line is the explicit start: Record looks that line up and records over it, with no mark chosen (#3858)', async () => {
@@ -2210,6 +2275,62 @@ describe('a-take-is-undone-in-the-daw', () => {
     await waitFor(() => expect(figure()).toBe('00:00'));
   });
 
+  // Screen-reader and designer reviews of 2145a9bfe on #4253: after the take was undone, the timer beside Record still read its length, and the note under it still said
+  // "Stopped. Recorded 00:02.". Undone by any route (here the keys'), both go.
+  it('an undone take leaves no length beside Record and no note about it', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    now += 2000;
+    await space();
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:02'));
+    await act(async () => void (await page.journal.undoLast()));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:00'));
+    expect(screen.queryByText(/Stopped\. Recorded/)).toBeNull();
+  });
+
+  // Walkthrough of b32bfd567 on #4253 (B1), owner rule: in the Booth the take keys are the take's. F6 to "Take saved", then Space for the next take, pressed Undo and
+  // removed the take. Space, Enter and the numpad's Enter on a toast's button start the next take and keep the last one.
+  it.each([
+    [' ', 'Space'],
+    ['Enter', 'Enter'],
+    ['Enter', 'NumpadEnter'],
+  ])('%s (%s) on the Undo of Take saved starts the next take and keeps the last one', async (key, code) => {
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    const undo = await waitFor(() => {
+      const toast = [...document.querySelectorAll<HTMLElement>('[data-toast-stack] > [data-tone]')].find((t) => t.textContent?.startsWith('Take saved'));
+      const button = toast && within(toast).getByRole('button', { name: /^Undo/ });
+      expect(button).toBeTruthy();
+      return button!;
+    });
+    act(() => undo.focus());
+    await press(key, code, {}, undo);
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
+    expect(page.daw.undoLast).not.toHaveBeenCalled();
+    expect((await page.journal.entries()).map((row) => row.label)).toEqual(['Recorded a take of Chapter One']);
+  });
+
+  // TypeScript review of f49600f8e (b2): the timer is cleared for an undone take, not for the next one: recording again after an Undo counts from 00:00 up.
+  it('after an undone take, the next take counts its length beside Record while it records', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    now += 2000;
+    await space();
+    await act(async () => void (await page.journal.undoLast()));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).toBe('00:00'));
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    now += 3000;
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1100))));
+    await waitFor(() => expect(document.getElementById('btimer')?.textContent).not.toBe('00:00'));
+  });
+
   it('an Undo after something else came on top of the take in the DAW is refused in the DAW words, and the take stays', async () => {
     const page = renderPage({ journal: () => createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'other' }) });
     await record(page);
@@ -2586,8 +2707,10 @@ describe('a-record-press-while-listening-starts', () => {
     const stop = vi.fn(async () => {
       if (phase === 'running' || phase === 'starting') act(() => publish('stopped'));
     });
+    const assetsList = vi.fn(async () => ({ assets: [] }));
     const api = {
       settingsForScope,
+      assetsList,
       teleprompterStart: start,
       teleprompterStop: stop,
       teleprompterState: async () => ({ phase, message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null }),
@@ -2596,7 +2719,14 @@ describe('a-record-press-while-listening-starts', () => {
         return () => states.delete(listener);
       },
     };
-    return { start, stop, api, listen: () => act(async () => pending.ok()), fail: (message: string) => act(async () => pending.fail(new Error(message))) };
+    return {
+      start,
+      stop,
+      assetsList,
+      api,
+      listen: () => act(async () => pending.ok()),
+      fail: (message: string) => act(async () => pending.fail(new Error(message))),
+    };
   };
 
   it('a second press while listening is still starting starts nothing more', async () => {
@@ -2611,6 +2741,48 @@ describe('a-record-press-while-listening-starts', () => {
     expect(host.start).toHaveBeenCalledTimes(1);
     expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
     expect(page.daw.recordStop).not.toHaveBeenCalled();
+  });
+
+  // #3633: the second click of a double click on Stop lands on the Record that takes its place. It is refused at the top of the press, before the model check or the
+  // listening session's stop (which can take seconds), so no wait can carry it past the guard's window.
+  it("the echo of a Stop starts nothing: no take and no listening, and no message to queue behind the Stop's own (#3633)", async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    const before = toasts(page);
+    const modelChecks = host.assetsList.mock.calls.length;
+    await rawSpace();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(1);
+    expect(host.start).toHaveBeenCalledTimes(1);
+    // Refused before the model check, which can outlast the window: the echo asked nothing of the host.
+    expect(host.assetsList.mock.calls.length).toBe(modelChecks);
+    // No message: the toasts are what they were before the echo.
+    expect(toasts(page)).toEqual(before);
+    expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
+  });
+
+  it('Record starts a take after a stop once the press is let through (the window itself is timed in recordBuiltIn.test.tsx)', async () => {
+    const host = manual();
+    const page = renderPage({ api: host.api as never });
+    await ready();
+    await space();
+    await host.listen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await settle();
+    // `space` lets a press through the guards, as the narrator waiting a moment does.
+    await space();
+    await settle();
+    expect(page.daw.recordStart).toHaveBeenCalledTimes(2);
   });
 
   it('a Stop refused by the start guard keeps the listening and the take (#3321)', async () => {

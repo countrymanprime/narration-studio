@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { ProductionPlan } from '../../api/contracts/production';
-import type { Measured } from '../../api/schemas/base';
-import type { TakeLogEntry } from '../../fixtures/measurements';
 import { usePort } from '../../ports/usePort';
 import { useChapters, useReadChapters } from '../../studio/useChapters';
-import { isNarrationChapter } from '../../chapterKinds';
-import { recordedAudioHours } from '../../recordedThrough';
 import { scheduleChapters, type ScheduleChapter } from './progress';
 
 /** The host answers nothing by itself when a book changes on disk or in the DAW, so the page asks again this often while it is open. */
@@ -18,10 +14,6 @@ type Reading = {
   plan: ProductionPlan;
   chapters: ScheduleChapter[];
   profileId: string | undefined;
-  /** Finished hours recorded so far, summed over the narrated chapters whose length was measured. */
-  recordedHours: number;
-  /** The take log, or why it could not be read: the chart's recorded line is drawn from it. */
-  takeLog: Measured<TakeLogEntry[]>;
   /** When this reading was taken (ms since the epoch). */
   readAt: number;
 };
@@ -53,7 +45,6 @@ export type ScheduleReading = {
 export function useScheduleReading(fixedToday: Date | undefined, journal: { subscribe: (listener: () => void) => () => void }): ScheduleReading {
   const production = usePort('production');
   const deliveryProfiles = usePort('deliveryProfiles');
-  const measurements = usePort('measurements');
   // The chapters (their set, names, kinds, words, stages and recorded length) are the shared list every page reads, not a copy from the overview.
   const readChapters = useReadChapters();
   const [state, setState] = useState<Phase>({ phase: 'loading' });
@@ -70,13 +61,11 @@ export function useScheduleReading(fixedToday: Date | undefined, journal: { subs
       const writesAtStart = writes.current;
       lastAttempt.current = Date.now();
       try {
-        const [nextPlan, chapters, profiles, log] = await Promise.all([
+        const [nextPlan, chapters, profiles] = await Promise.all([
           production.productionPlan(),
           readChapters(fresh),
           // The profile only decides which measures are offered; if it cannot be read the neutral profile applies.
           Promise.allSettled([deliveryProfiles.deliveryProfiles()]),
-          // The take log only draws the chart's recorded line; a refused read leaves the line out with its reason.
-          measurements.takeLog().catch((error: unknown): Measured<TakeLogEntry[]> => ({ ok: false, reason: apiErrorMessage(error) })),
         ]);
         // A save answered while this read was under way: its plan is newer than what this read saw, so this read gives way.
         if (!live.current || writes.current !== writesAtStart) return;
@@ -89,8 +78,6 @@ export function useScheduleReading(fixedToday: Date | undefined, journal: { subs
           plan: nextPlan,
           chapters: scheduleChapters(chapters),
           profileId: platformIdOf(read.status === 'fulfilled' ? read.value.projectProfile : undefined),
-          recordedHours: recordedAudioHours(chapters.filter(isNarrationChapter)),
-          takeLog: log,
           readAt: Date.now(),
         });
       } catch (error) {
@@ -101,7 +88,7 @@ export function useScheduleReading(fixedToday: Date | undefined, journal: { subs
         else setState({ phase: 'error', message: `The schedule could not be read: ${message}` });
       }
     },
-    [production, deliveryProfiles, measurements, readChapters],
+    [production, deliveryProfiles, readChapters],
   );
   // Retry from the first read's error swaps the error for the skeleton while it reads again, as on every other page (the error comes back if it fails again).
   const reload = useCallback(() => {
@@ -148,13 +135,7 @@ export function useScheduleReading(fixedToday: Date | undefined, journal: { subs
   // The chapter figures follow the live shared list, as the pace does: when the store re-reads the list (a focus, an event, another page) every figure on this page moves
   // with it, so the page never sets an old copy of the list beside the pace worked out from the new one. The read above still decides loading, the first error and the plan.
   const shared = useChapters().chapters;
-  const view = useMemo<Phase>(
-    () =>
-      state.phase === 'ready' && shared
-        ? { ...state, chapters: scheduleChapters(shared), recordedHours: recordedAudioHours(shared.filter(isNarrationChapter)) }
-        : state,
-    [state, shared],
-  );
+  const view = useMemo<Phase>(() => (state.phase === 'ready' && shared ? { ...state, chapters: scheduleChapters(shared) } : state), [state, shared]);
 
   return {
     state: view,

@@ -351,6 +351,13 @@
   },
   {
     "page": "booth",
+    "state": "voices-none-yet",
+    "viewport": "desktop",
+    "docName": "booth-voices-none-yet",
+    "caption": "The Booth - the voice control reading No voice tracks, with the reason, who gets a track and Create tracks"
+  },
+  {
+    "page": "booth",
     "state": "voices-who-is-in",
     "viewport": "desktop",
     "docName": "booth-voices-who-is-in",

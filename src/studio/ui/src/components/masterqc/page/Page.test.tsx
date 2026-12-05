@@ -12,7 +12,7 @@ import type { DeliveryProfile, MeasureFileResult, NarrationApi } from '../../../
 import { findToast, pressToastAction, toastTexts } from '../../../fixtures/toasts';
 import { chapterStates } from '../../delivery/page/chapterStates';
 import { MasterPage } from './MasterPage';
-import { loadSharedChapter } from './sharedChapter';
+import { loadSharedChapter } from '../../../sharedChapter';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { ALL_PASS, CHAPTERS, CHAPTERS_WITH_CREDITS, PageHost, TWO_FAIL, acx, apiOf, failingTwo, jobOf, noRules, passing, withCredits } from './testPage';
 import { chaptersOf } from '../../../api/chaptersOf';
@@ -80,13 +80,56 @@ describe('Master & QC page body', () => {
     expect(screen.queryByRole('button', { name: 'DAW tools' })).toBeNull();
   });
 
+  it('opens on the project’s last chapter when no file is asked for, and on the first failing file when none is kept or the kept one is gone (#4099)', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    // What it opened on is what was kept: the opening pick of the table did not overwrite it with the first failing file's chapter.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(loadSharedChapter('/p')).toBe('chapter-2');
+    cleanup();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-that-was-deleted');
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
+    expect(loadSharedChapter('/p')).toBe('chapter-that-was-deleted');
+  });
+
+  it('a failed first read of the chapters does not use up the restore: the Retry that succeeds opens on the kept chapter, never over a pick made meanwhile', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-2');
+    const manuscriptChapters = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('the chapters are locked'))
+      .mockImplementation(async () => chaptersOf(CHAPTERS_WITH_CREDITS));
+    mount(TWO_FAIL, acx, { manuscriptChapters } as Partial<NarrationApi>);
+    const toast = await findToast(/The chapters could not be read/);
+    act(() => pressToastAction(toast));
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    expect(loadSharedChapter('/p')).toBe('chapter-2');
+  });
+
+  it('opens with nothing kept on the first failing file and keeps nothing; a link that names a chapter wins over the kept one and writes nothing itself', async () => {
+    window.localStorage.clear();
+    withChapters(TWO_FAIL);
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4'));
+    expect(loadSharedChapter('/p')).toBe('');
+    cleanup();
+    window.localStorage.setItem('narration.proof.lastChapter./p', 'chapter-3');
+    withChapters(TWO_FAIL, { focusFile: 'chapter-2' });
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(loadSharedChapter('/p')).toBe('chapter-3'); // the app writes at the click that opens a link, never where Master & QC reads its address
+  });
+
   it('selecting a file moves the shared chapter and the chapter bar follows', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     withChapters(TWO_FAIL);
     // Opens on the first failing file, and the bar says so.
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
-    expect(loadSharedChapter('/p')).toBe('chapter-4');
+    // The table's own opening pick is not the narrator's: it keeps nothing.
+    expect(loadSharedChapter('/p')).toBe('');
     await user.click(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }));
     expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears');
     expect(loadSharedChapter('/p')).toBe('chapter-2');

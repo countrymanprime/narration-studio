@@ -7,14 +7,30 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { DawMockSeed } from '../../api/dawMock';
+import type { AudacityLink } from '../../api/contracts/daw';
 import { brand } from '../../brand.gen';
 import { KeyHints } from '../primitives/KeyHints';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
-import { toastsAreHeld } from '../primitives/Toast';
 
 afterEach(cleanup);
 
 const defaultZoom = { percent: 100, announcement: '' };
+
+// What the host says of an Audacity project whose Audacity answers with the linked project open.
+const audacityAnswering: AudacityLink = {
+  hasProject: true,
+  chosen: true,
+  state: 'answering',
+  message: 'Audacity is open and answering.',
+  action: 'none',
+  steps: [],
+  installed: true,
+  running: true,
+  openProject: 'linked',
+  linked: true,
+  linkedFile: 'Book One.aup3',
+  heardSecondsAgo: 0,
+};
 
 function renderShell(props: Partial<Parameters<typeof AppShell>[0]> = {}, daw: DawMockSeed = {}, openEnginePanel: () => void = () => {}) {
   const api = createMockApi({}, { daw });
@@ -157,9 +173,9 @@ describe('AppShell nav gating', () => {
 });
 
 describe('AppShell engine chip', () => {
-  it('names the DAW the capabilities report and opens the engine panel on click', () => {
+  it('names the DAW the project records with and opens the engine panel on click', () => {
     const onOpenEnginePanel = vi.fn();
-    renderShell({ daw: 'Audacity', dawFileLinked: true, dawReachable: true, dawProjectMatches: true }, {}, onOpenEnginePanel);
+    renderShell({ daw: 'Audacity', dawFileLinked: true, dawReachable: true, dawProjectMatches: true, audacity: audacityAnswering }, {}, onOpenEnginePanel);
     const chip = screen.getByRole('button', { name: /^Audacity: / });
     expect(chip.textContent).toBe('Audacity');
     fireEvent.click(chip);
@@ -702,17 +718,5 @@ describe('AppShell page footer', () => {
     expect(RAIL_PAGES).toEqual(shellPages({ hasManuscript: true, dawFileLinked: true }).map((page) => ({ name: page.label, path: page.id })));
     expect(pageNameFor('/editing/chapter-2?x=1')).toBe('Editing');
     expect(pageNameFor('/nowhere')).toBeUndefined();
-  });
-});
-
-describe('AppShell holds the toasts while the navigation drawer is open (#4060)', () => {
-  it('holds every toast while the drawer is open and lets them show when it closes', async () => {
-    renderShell();
-    expect(toastsAreHeld()).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-    await screen.findByRole('dialog');
-    expect(toastsAreHeld()).toBe(true);
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(toastsAreHeld()).toBe(false));
   });
 });

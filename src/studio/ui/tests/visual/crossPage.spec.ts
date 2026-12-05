@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
+import { alerts } from './helpers/toastQuery';
 
 // The cross-page seams in the real app (docs/reference/cross-page-handoffs.md), in a real browser with the browser's own history,
 // reload and keys: where a hand-off lands the narrator, what a bad or stale address says, and the way out. The logic of each row is
@@ -52,7 +53,7 @@ test.describe('cross-page hand-offs', () => {
     test(`a bad address (${what}) says so and offers a way out`, async ({ page }) => {
       await open(page, address);
       await blocked(page).waitFor();
-      await expect(page.getByRole('alert').filter({ hasText: new RegExp(`^This ${page_} link`) })).toBeVisible();
+      await expect(alerts(page).filter({ hasText: new RegExp(`^This ${page_} link`) })).toBeVisible();
       await page.getByRole('button', { name: `Open ${page_}` }).click();
       await h1(page, page_).waitFor();
       await expect(blocked(page)).toHaveCount(0);
@@ -121,7 +122,7 @@ test.describe('cross-page hand-offs', () => {
   test('a Script link to a chapter the manuscript lacks says so and leaves the Script page open', async ({ page }) => {
     await open(page, '/script#cnope');
     await h1(page, 'Script').waitFor();
-    await expect(page.getByText("That link points to a chapter or line that isn't in this manuscript.")).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText("That link points to a chapter or line that isn't in this manuscript.")).toBeVisible();
     expect(here(page)).toBe('/script');
   });
 

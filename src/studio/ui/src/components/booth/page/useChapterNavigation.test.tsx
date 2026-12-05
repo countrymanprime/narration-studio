@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoothChapterTarget } from './boothQuery';
 import { useChapterNavigation } from './useChapterNavigation';
 
-type Base = Omit<Parameters<typeof useChapterNavigation>[0], 'requested' | 'choose'>;
+type Base = Omit<Parameters<typeof useChapterNavigation>[0], 'requested' | 'choose' | 'restore'>;
 // The hook with a real address: `choose` puts the target in `requested`, as writing it to the URL does.
 const withAddress = (base: Base) =>
   renderHook(() => {
     const [requested, setRequested] = useState<BoothChapterTarget | null>(null);
-    return useChapterNavigation({ ...base, requested, choose: setRequested });
+    return useChapterNavigation({ ...base, requested, choose: setRequested, restore: setRequested });
   });
 
 const CHAPTERS = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -24,6 +24,7 @@ function setup(
     endUnconfirmed?: () => boolean;
     whileRecording?: string;
     leave?: (path: string, proceed: () => void) => Promise<unknown>;
+    openEchoWindow?: () => void;
   } = {},
 ) {
   const args = {
@@ -36,6 +37,7 @@ function setup(
     }),
     adopt: vi.fn(),
     choose: vi.fn(),
+    restore: vi.fn(),
     chapters: CHAPTERS,
     toast: vi.fn(),
     ...over,
@@ -54,6 +56,27 @@ describe('changing chapter during a take REAPER started (A1)', () => {
 });
 
 describe('changing chapter', () => {
+  it('opens the echo window with every chapter it goes to (#4262)', () => {
+    const openEchoWindow = vi.fn();
+    const { args, view } = setup({ openEchoWindow });
+    act(() => view.result.current.step(1));
+    expect(openEchoWindow).toHaveBeenCalledTimes(1);
+    expect(args.choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no echo window when it goes nowhere: the chapter on screen, past either end, or during a take (#4262)', () => {
+    const openEchoWindow = vi.fn();
+    const onScreen = setup({ openEchoWindow });
+    act(() => onScreen.view.result.current.changeChapter({ chapter: 'a' }));
+    const atStart = setup({ openEchoWindow });
+    act(() => atStart.view.result.current.step(-1));
+    const atEnd = setup({ chapterId: 'c', openEchoWindow });
+    act(() => atEnd.view.result.current.step(1));
+    const recording = setup({ recording: true, openEchoWindow });
+    act(() => recording.view.result.current.step(1));
+    expect(openEchoWindow).not.toHaveBeenCalled();
+  });
+
   it('queues presses of Next from the chapter last asked for, not the one still on screen', () => {
     const { args, view } = setup();
     act(() => view.result.current.step(1));
@@ -105,7 +128,16 @@ describe('a chapter asked for in the address', () => {
     const { args } = setup({ requested: { chapter: 'b' }, recording: true, leave });
     await act(async () => undefined);
     expect(args.adopt).not.toHaveBeenCalled();
-    expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+  });
+
+  // The chapter on screen is not a choice: putting the address back writes no last chapter (the page's `choose` does; its `restore` does not).
+  it('putting the chapter back after a declined leave question writes no last chapter', async () => {
+    const leave = vi.fn(() => Promise.resolve());
+    const { args } = setup({ requested: { chapter: 'b' }, recording: true, leave });
+    await act(async () => undefined);
+    expect(args.restore).toHaveBeenCalledExactlyOnceWith({ chapter: 'a' });
+    expect(args.choose).not.toHaveBeenCalled();
   });
 
   // #3555 (second chapter change while Stop and leave waits): a later address replaces what the open question opens, and asks nothing itself.
@@ -148,8 +180,9 @@ describe('a chapter asked for in the address', () => {
       view.rerender({ ...args, requested: { chapter: 'c' } });
       await act(async () => answer(false));
       expect(args.adopt).not.toHaveBeenCalled();
-      expect(args.choose).toHaveBeenCalledTimes(1);
-      expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+      expect(args.restore).toHaveBeenCalledTimes(1);
+      expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+      expect(args.choose).not.toHaveBeenCalled();
     });
   });
 });
@@ -209,7 +242,8 @@ describe('every route to another chapter asks when the DAW went quiet and the en
     await act(async () => {});
     expect(leave).toHaveBeenCalledTimes(1);
     expect(args.adopt).not.toHaveBeenCalled();
-    expect(args.choose).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.restore).toHaveBeenCalledWith({ chapter: 'a' });
+    expect(args.choose).not.toHaveBeenCalled();
   });
   it('a take whose end is confirmed changes chapter with no question', () => {
     const { args, view } = setup({ endUnconfirmed: () => false });
@@ -248,6 +282,46 @@ describe('a chapter the narrator said yes to opens without a second question', (
   });
 });
 
+// qa-breaker (#4262): a pickup or bookmark jump writes the address directly and the leave question holds the chapter, so the window its press opened has closed when the
+// chapter opens: it opens again where the answer lets the chapter in.
+describe('a chapter requested through the address with the end unconfirmed', () => {
+  const requestedB = (answer: 'yes' | 'stay') => {
+    const openEchoWindow = vi.fn();
+    const leave = vi.fn((_path: string, proceed: () => void) => {
+      if (answer === 'yes') proceed();
+      return Promise.resolve(answer === 'yes');
+    });
+    const adopt = vi.fn();
+    const base = {
+      chapterId: 'a',
+      recording: false,
+      endUnconfirmed: () => true,
+      leave,
+      adopt,
+      choose: vi.fn(),
+      restore: vi.fn(),
+      chapters: CHAPTERS,
+      toast: vi.fn(),
+      openEchoWindow,
+    };
+    const view = renderHook((props: { requested: BoothChapterTarget | null }) => useChapterNavigation({ ...base, ...props }), {
+      initialProps: { requested: null as BoothChapterTarget | null },
+    });
+    view.rerender({ requested: { chapter: 'b' } });
+    return { openEchoWindow, adopt };
+  };
+  it('opens the echo window when the answer lets the chapter in', () => {
+    const { openEchoWindow, adopt } = requestedB('yes');
+    expect(adopt).toHaveBeenCalledWith({ chapter: 'b' });
+    expect(openEchoWindow).toHaveBeenCalledTimes(1);
+  });
+  it('opens none when the narrator stays', () => {
+    const { openEchoWindow, adopt } = requestedB('stay');
+    expect(adopt).not.toHaveBeenCalled();
+    expect(openEchoWindow).not.toHaveBeenCalled();
+  });
+});
+
 // Class guard (qa-breaker N1): every route to another chapter, with the DAW quiet, asks exactly once whichever way it is answered, and a yes opens the chapter; a stay does not.
 describe('every chapter route x every answer, with the end unconfirmed', () => {
   const routes: [string, (api: ReturnType<typeof useChapterNavigation>) => void, string, string][] = [
@@ -280,6 +354,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
       });
       const adopt = vi.fn();
       const choose = vi.fn();
+      const restore = vi.fn();
       renderHook(() =>
         useChapterNavigation({
           requested: { chapter: 'b' },
@@ -289,6 +364,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
           leave,
           adopt,
           choose,
+          restore,
           chapters: CHAPTERS,
           toast: vi.fn(),
         }),
@@ -296,7 +372,7 @@ describe('every chapter route x every answer, with the end unconfirmed', () => {
       await act(async () => {});
       expect(leave).toHaveBeenCalledTimes(1);
       if (answer === 'yes') expect(adopt).toHaveBeenCalledWith({ chapter: 'b' });
-      else expect(choose).toHaveBeenCalledWith({ chapter: 'a' });
+      else expect(restore).toHaveBeenCalledWith({ chapter: 'a' });
     });
   }
 });
@@ -315,9 +391,21 @@ describe('a yes the address then overrides leaves no marker behind', () => {
     });
     const adopt = vi.fn();
     const choose = vi.fn();
+    const restore = vi.fn();
     const view = renderHook(
       ({ requested, recording }: Props) =>
-        useChapterNavigation({ requested, chapterId: 'a', recording, endUnconfirmed: () => true, leave, adopt, choose, chapters: CHAPTERS, toast: vi.fn() }),
+        useChapterNavigation({
+          requested,
+          chapterId: 'a',
+          recording,
+          endUnconfirmed: () => true,
+          leave,
+          adopt,
+          choose,
+          restore,
+          chapters: CHAPTERS,
+          toast: vi.fn(),
+        }),
       { initialProps: { requested: null, recording: false } as Props },
     );
     return { leave, adopt, choose, view, answer };
@@ -361,6 +449,7 @@ describe('a yes the address then overrides leaves no marker behind', () => {
         leave,
         adopt,
         choose: setRequested,
+        restore: setRequested,
         chapters: CHAPTERS,
         toast: vi.fn(),
       });

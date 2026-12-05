@@ -332,7 +332,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await linkProject(page);
     await startReaper(page);
     await expect(page.getByText(/REAPER is starting/).first()).toBeVisible();
-    // Close the dialog: nothing is drawn above the footer for the DAW's state (#4060), only messages in the strip the shell keeps for them.
+    // Close the dialog: nothing is drawn above the footer for the DAW's state (#4060); its toast floats over the page with the others.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(notice(page)).toHaveCount(0);

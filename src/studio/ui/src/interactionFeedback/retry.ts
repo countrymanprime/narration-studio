@@ -37,6 +37,12 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/main.tsx#1': yes("The mock build's test hook (`window.__raiseToast`) raises a Retry toast for the toast guard; the shipped build drops it."),
   'src/main.tsx#2': no('The same test hook with no button, to measure a message that has none; the shipped build drops it.'),
+  'src/overlay/overlayService.ts#1': no(
+    "An Undo the journal refused: its reason says why (something newer changed), and pressing it again is refused the same way; the newest change's toast offers its own Undo.",
+  ),
+  'src/overlay/overlayService.ts#2': no(
+    'An Undo whose call failed outright: the change is still there, and the undo history or Ctrl+Z tries again from where the narrator is.',
+  ),
   'src/main.tsx#3': yes('The same test hook with another button label ("Check again"), to measure a message that carries it; the shipped build drops it.'),
   'src/App.tsx#1': no(BT),
   'src/App.tsx#2': no(BT),

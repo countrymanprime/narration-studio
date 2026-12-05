@@ -103,6 +103,7 @@ test('a press that is stopped while its listening is starting lets that session 
   await page.keyboard.press('Space');
   await expect.poll(async () => (await calls(page)).listeningStops, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
   await expect(record(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);
 });
@@ -292,7 +293,7 @@ test('a session stop the host never finishes: the next Record says the text cann
   await page.waitForTimeout(1500);
   await page.keyboard.press('Space');
   await expect(record(page)).toBeVisible({ timeout: 8000 });
-  await page.waitForTimeout(500);
+  await pastStartGuard(page);
   await page.keyboard.press('Space');
   await expect(page.getByText(/Recording did not start:/).first()).toBeVisible({ timeout: 30_000 });
   // The sentence holds its two lines beside Retry (#4095): it does not scroll inside the toast.
@@ -425,7 +426,7 @@ for (const ending of ['fails', 'comes up and is let go'] as const) {
       (ok) => (window as unknown as { __refuseListening: Array<(ok: boolean) => void> }).__refuseListening[0](ok),
       ending === 'comes up and is let go',
     );
-    const sentence = page.getByText('The text could not follow your voice for this take. Press Stop, then record again.');
+    const sentence = page.locator('[data-toast-stack]').getByText('The text could not follow your voice for this take. Press Stop, then record again.');
     await expect(sentence).toBeVisible({ timeout: 8000 });
     await expect(page.getByText(/Recording did not start/)).toHaveCount(0);
     // Nothing stopped the take behind the narrator; Stop is theirs and works.
@@ -490,7 +491,9 @@ test('a report that waits for adoption says nothing when the page then starts it
   await expect(stop).toBeVisible({ timeout: 8000 });
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(1500);
-  await expect(page.getByText('The text could not follow your voice for this take. Press Stop, then record again.')).toHaveCount(0);
+  await expect(page.locator('[data-toast-region]').getByText('The text could not follow your voice for this take. Press Stop, then record again.')).toHaveCount(
+    0,
+  );
 });
 
 // att16 K1: the report waits on a page with no take; the narrator starts a cold read there; the DAW then reports the take, the page ends the cold read and
@@ -530,7 +533,8 @@ test('a report that waits for adoption says nothing when the adopting page ends 
   });
   // The cold read ends and the page asks for the take's own listening.
   await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(3);
-  const sentence = page.getByText('The text could not follow your voice for this take. Press Stop, then record again.');
+  // The drawn toast and its read-out line: nothing is said (TypeScript review of b32bfd567: the stack alone missed a toast that waits).
+  const sentence = page.locator('[data-toast-region]').getByText('The text could not follow your voice for this take. Press Stop, then record again.');
   await page.waitForTimeout(1000);
   await expect(sentence).toHaveCount(0);
   // It follows the take.
@@ -566,6 +570,8 @@ for (const meanwhile of ['the take ends', 'the Booth is left'] as const) {
     await page.getByRole('button', { name: 'Record options' }).click();
     await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
     await page.keyboard.press('Escape');
+    // The chapter the question let in opens the stop window (#4262): the narrator here waits a moment before the cold read.
+    await pastStartGuard(page);
     await page.getByRole('button', { name: 'Cold read', exact: true }).click();
     await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);
     await page.evaluate(() => {
@@ -628,6 +634,8 @@ for (const [name, cold, ignoreStop] of [
       await page.getByRole('button', { name: 'Record options' }).click();
       await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
       await page.keyboard.press('Escape');
+      // The chapter the question let in opens the stop window (#4262): the narrator here waits a moment before the cold read.
+      await pastStartGuard(page);
       await page.getByRole('button', { name: 'Cold read', exact: true }).click();
       await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);
     }

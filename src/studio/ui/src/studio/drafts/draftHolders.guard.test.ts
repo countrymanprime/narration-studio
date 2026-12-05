@@ -21,7 +21,6 @@ const FILTER = 'a search or filter box: it holds no work, and the list it narrow
 const KEPT = 'the draft is kept by the page or a store and comes back when the page is opened again';
 const POPOVER = 'a small popover form that a click outside or Escape closes on purpose, with a line or two typed';
 const INSIDE = 'a text box that only its consumers draw; every file that uses it registers itself, or is listed in PENDING until its screen does';
-const PICKER = 'a choice made by picking a row; the box only narrows the rows';
 
 const EXEMPT: Record<string, string> = {
   'booth/frame/LevelsMenu.tsx': AT_ONCE,
@@ -53,7 +52,6 @@ const EXEMPT: Record<string, string> = {
   'script/page/rail/threads/NoteTextarea.tsx': INSIDE,
   'script/page/tools/select/MarkComposer.tsx': MODAL_ASKS,
   'script/page/tools/select/MarksDialog.tsx': MODAL,
-  'script/page/tools/speaker/SpeakerPicker.tsx': PICKER,
   'settings/DeliveryProfileEditor.tsx': MODAL_ASKS,
   'settings/ScopedSetting.tsx': 'a field of a Settings panel, whose edits are the Settings form: dirty Settings already asks (ScopedFieldsPanel)',
   'settings/controls/ShortcutsBody.tsx': FILTER,
@@ -146,6 +144,8 @@ const NAVIGATE_EXEMPT: Record<string, string> = {
   'layout/NotFoundPage.tsx': 'a replace from a page that does not exist; it holds nothing',
   'script/page/ScriptPage.tsx':
     "replaces the address inside the Script page (a find or a deep link cleared) and the empty state's import link; the guarded links use useGuardedNavigate",
+  'settings/page/SettingsPage.tsx':
+    'replaces the hash of a category link away when the narrator picks a category (the pick itself asks through useGuardedAction), so a reload or a Back opens the pick; it leaves no page',
   'script/page/layout/useDeepLink.ts': 'replaces the address inside the Script page once a deep link is read',
   '../hooks/useAppHistory.ts': "the shell's own Back and Forward, which App.tsx guards before it calls them",
   '../studio/drafts/unsavedDrafts.tsx': 'the guarded navigate itself, the fallback when no shell is mounted',

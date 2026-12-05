@@ -91,6 +91,8 @@ const mockLiveTracks: 'saved' | 'failing' | 'unreadable' | undefined =
   mockLiveTracksParam === 'saved' || mockLiveTracksParam === 'failing' || mockLiveTracksParam === 'unreadable' ? mockLiveTracksParam : undefined;
 // `?mockVoiceFolders=1` is a Voice folders project: Chapter 1 linked to a folder of voice tracks (the Engine panel's Voices card).
 const mockVoiceFolders = mockParams.has('mockVoiceFolders');
+// `?mockVoiceFolders=empty`: the linked folder holds no voice tracks yet (the Booth's voice control then says so and offers to create them).
+const mockVoiceFoldersEmpty = mockParams.get('mockVoiceFolders') === 'empty';
 // `?mockEmptyTracks=1`: every track of the saved project holds no item (a chapter never recorded), so Editing's note says its track is empty.
 const mockEmptyTracks = mockParams.has('mockEmptyTracks');
 // `?mockNestedChapters=1`: Chapters 2 and 3's tracks sit inside Chapter 1's folder in REAPER (#2838), so the Chapter links panel offers the repair.
@@ -639,7 +641,7 @@ const mockInitial = {
   ...(mockNoRpp ? { tracksCandidates: [] } : {}),
   ...(mockTrackFolders ? { trackFolders: true } : {}),
   ...(mockLiveTracks ? { liveTracks: mockLiveTracks } : {}),
-  ...(mockVoiceFolders ? { voiceFolders: true } : {}),
+  ...(mockVoiceFolders ? { voiceFolders: true, ...(mockVoiceFoldersEmpty ? { voiceFoldersEmpty: true } : {}) } : {}),
   ...(mockEmptyTracks ? { emptyTracks: true } : {}),
   ...(mockNestedChapters ? { nestedChapters: true } : {}),
   ...(mockManuscriptCandidate ? { manuscriptCandidate: { path: 'C:/Projects/Alice-in-Wonderland/manuscript.docx', name: 'manuscript.docx' } } : {}),
@@ -782,10 +784,19 @@ createRoot(document.getElementById('root')!).render(
 if (import.meta.env.VITE_USE_MOCK_API === '1') {
   // `actionLabel`: undefined is a Retry button; null is no button; a string is a button with that label (`tests/visual/booth-refusals-two-lines.spec.ts` passes "Check again",
   // the longest label a Booth message carries).
-  (window as unknown as { __raiseToast?: (text: string, actionLabel?: string | null) => void }).__raiseToast = (text, actionLabel) => {
+  // `tone`: an error unless 'info' is asked for (`tests/visual/toast-region.spec.ts` raises information behind and before errors, #4246).
+  (window as unknown as { __raiseToast?: (text: string, actionLabel?: string | null, tone?: 'info' | 'error') => void }).__raiseToast = (
+    text,
+    actionLabel,
+    tone = 'error',
+  ) => {
+    const action =
+      actionLabel === undefined ? retryAction(() => undefined) : actionLabel === null ? undefined : { label: actionLabel, onAction: () => undefined };
+    if (tone === 'info') return overlay.toast(text, { tone: 'info', action });
+    // The three error sites stay literal: `interactionFeedback/retry.ts` judges each (`src/main.tsx#1` to `#3`).
     if (actionLabel === undefined) overlay.toast(text, { tone: 'error', action: retryAction(() => undefined) });
     else if (actionLabel === null) overlay.toast(text, { tone: 'error' });
-    else overlay.toast(text, { tone: 'error', action: { label: actionLabel, onAction: () => undefined } });
+    else overlay.toast(text, { tone: 'error', action });
   };
 }
 

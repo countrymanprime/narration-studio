@@ -27,6 +27,9 @@ async function chooseColdRead(page: Page): Promise<void> {
   // The popover hands focus back to its trigger a frame or more after it closes. A chord pressed before that finds focus on <body>, releases nothing, and the
   // late hand-back then lands on Record options: the settled state is the one every test below starts from (the label above shows at the pick, not at the close).
   await expect(page.getByRole('button', { name: 'Record options' })).toBeFocused();
+  // The radio just clicked has left the page with the popover; a key within 80 ms of that click (echoGuard.ts SAME_GESTURE_MS) is read as part of it and starts nothing (#4268, #4279).
+  // Playwright's click, Escape and checks can fall inside that window, so wait past it as booth-keys.spec.ts does after the same pick.
+  await pastStartGuard(page);
 }
 
 /** Enter and Space after the switch are Record's: focus must be on the page, not on a control that keeps them. */

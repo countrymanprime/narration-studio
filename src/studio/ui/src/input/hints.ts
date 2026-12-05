@@ -33,6 +33,43 @@ export function codeLabel(code: string): string {
   return NAMED_CODES[code] ?? code;
 }
 
+/** The `KeyboardEvent.key` name of a physical key, as `aria-keyshortcuts` wants it: a letter or digit for its code, the code itself for a named key (PageUp, F6, ArrowLeft). */
+const ARIA_KEYS: Record<string, string> = {
+  BracketLeft: '[',
+  BracketRight: ']',
+  Slash: '/',
+  Equal: '=',
+  Minus: '-',
+  Comma: ',',
+  Period: '.',
+  Semicolon: ';',
+  Quote: "'",
+  Backquote: '`',
+  Backslash: '\\',
+  NumpadAdd: 'Plus',
+  NumpadSubtract: '-',
+  NumpadMultiply: '*',
+  NumpadDivide: '/',
+  NumpadDecimal: '.',
+  NumpadEnter: 'Enter',
+  Space: 'Space',
+};
+const ARIA_MODIFIERS: Record<string, string> = { Ctrl: 'Control', Alt: 'Alt', Shift: 'Shift', Meta: 'Meta' };
+
+/** One keyboard gesture as an `aria-keyshortcuts` value ("Control+Z", "Control+PageUp"), built from the key's code, not from the caps drawn for it. Empty for MIDI or HID. */
+export function gestureAriaShortcut(gesture: Gesture): string {
+  if (gesture.source !== 'keyboard') return '';
+  const { code } = gesture;
+  const key = code.startsWith('Key')
+    ? code.slice(3)
+    : code.startsWith('Digit')
+      ? code.slice(5)
+      : /^Numpad\d$/.test(code)
+        ? code.slice(6)
+        : (ARIA_KEYS[code] ?? code);
+  return [...gesture.modifiers.map((m) => ARIA_MODIFIERS[m] ?? m), key].join('+');
+}
+
 /** The caps for one gesture, modifiers first, named as `KeyChord` knows them. A MIDI or HID gesture has no key caps to
  * draw, so it falls back to its serialised form rather than pretending to be a keyboard chord. */
 export function gestureKeys(gesture: Gesture): string[] {

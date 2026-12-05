@@ -9,7 +9,8 @@ import { raiseToast, toastHookReady } from './helpers/raiseToast';
 const PROSE =
   'The Booth could not stop listening, so your microphone may still be open. Quit and reopen the app to be sure it stopped, then record the take again from the top of the chapter, and check the take.';
 
-const TEXT = '[data-toast-region] [data-toast-text]';
+// The text of the first message raised: the stack shows newest on top (#4227), so the first is the last toast of the error region (every message here is raised as an error).
+const TEXT = '[data-toast-stack] > [data-tone="error"]:last-of-type [data-toast-text]';
 
 /** Stands in for a fallback font wider than the web font: a fixed letter-spacing on the toast text (about 20% wider text, more than the usual difference between two sans-serif fonts), with the same effect on the lines whatever fonts the machine has. */
 const WIDE = `${TEXT} { letter-spacing: 0.12em !important; }`;
@@ -143,7 +144,7 @@ test('a toast text that scrolled stops scrolling once it fits again, although it
   expect((await state(page)).overflowY).toBe('hidden');
   // The text that had focus stopped being a Tab stop: focus went to the toast's Dismiss, not to the page and not to Retry (the narrator's next Space must not run an action they never chose).
   const region = page.locator('[data-toast-region]');
-  await expect(region.getByRole('button', { name: 'Dismiss message' })).toBeFocused();
+  await expect(region.locator('[data-toast-stack] > [data-tone="error"]:last-of-type').getByRole('button', { name: 'Dismiss message' })).toBeFocused();
   // The mock's Retry does nothing the page can see, so what is asserted is where the next Space would land: on Dismiss, which only dismisses.
   await page.keyboard.press('Space');
   await expect(region.getByRole('button', { name: 'Retry' })).toHaveCount(0);

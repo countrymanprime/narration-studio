@@ -5,6 +5,7 @@ import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
 import { chooseMicrophone, chooseTheme, goToPage } from './drivers/shared';
+import { alerts } from './helpers/toastQuery';
 
 // The side panel is a drawer below 1360 px; the rows that read it are driven at the desktop size.
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -304,14 +305,14 @@ test('row 27: B bookmarks the word: a ribbon in the margin, and the toast offers
   await nextChapter(page);
   // On the title, B says why it adds nothing.
   await page.keyboard.press('b');
-  await expect(page.getByText('A bookmark goes on a line of the text, not on the chapter title.')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('A bookmark goes on a line of the text, not on the chapter title.')).toBeVisible();
   await expect(page.locator('[data-bmk-margin] [data-bm]')).toHaveCount(0);
   // One toast shows at a time (#4063): the title's message is dismissed so the next one, with its Undo, takes the slot.
   await page.getByRole('button', { name: 'Dismiss message' }).click();
   await toFirstParagraph(page);
   await page.keyboard.press('b');
   await expect(page.locator('[data-bmk-margin] [data-bm]').first()).toBeVisible();
-  await expect(page.getByText('Bookmark added.')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('Bookmark added.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
 
@@ -470,7 +471,7 @@ test('row 45: with several microphones and none chosen, none listed, or one that
   await open(page, `${BUILTIN}&mockRecorder=empty`, true, false);
   await expect(page.locator('#blisten-why')).toContainText('Choose the microphone the Booth listens to in Record options, so the text follows your voice.');
   await record(page).click();
-  await expect(page.getByRole('alert').getByText('Choose the microphone in Record options, then press Record.').first()).toBeVisible();
+  await expect(alerts(page).getByText('Choose the microphone in Record options, then press Record.').first()).toBeVisible();
   await expect(stop(page)).toHaveCount(0);
 
   // The recorder lists no microphone either (`mockNoDevices`). The footer says so before Record is pressed, and the press refuses on the page with the
@@ -478,7 +479,7 @@ test('row 45: with several microphones and none chosen, none listed, or one that
   await open(page, `${BUILTIN}&mockRecorder=no-devices&mockNoDevices=1`, true, false);
   await expect(page.locator('#blisten-why')).toContainText('The text cannot follow your voice: No microphone found.');
   await record(page).click();
-  await expect(page.getByRole('alert').getByText('No microphone found. Plug one in, then press Record again.').first()).toBeVisible();
+  await expect(alerts(page).getByText('No microphone found. Plug one in, then press Record again.').first()).toBeVisible();
   await expect(stop(page)).toHaveCount(0);
 
   await open(page, `${BUILTIN}&mockRecorder=start-fails`);

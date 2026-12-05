@@ -85,6 +85,9 @@ export type CommandRouterProps = {
  *    region instead (docs/architecture/studio-shell-and-registries.md), so a narrator who cannot see the screen still gets feedback.
  * 5. A gesture no command takes, and one whose catalog rows have nothing registered yet, are left untouched.
  */
+/** Roles that take typed text: a plain key there is the text's. */
+const TYPED_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
+
 export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, keymap, isRecording = () => false }: CommandRouterProps) {
   const resolvedKeymap = useMemo(() => keymap ?? defaultKeymap(catalog), [keymap, catalog]);
   const catalogRef = useRef(catalog);
@@ -136,7 +139,12 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
       // The chapter list's items are the exception: they are disabled while it leaves and press nothing (#4125), so this router's hold on those two keys is only for the buttons.
       const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !['Space', 'Enter', 'NumpadEnter'].includes(event.gesture.code));
-      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton) return;
+      // A row that reaches past every layer (`throughLayers`: F6 to the toasts) is not a key a menu or a list uses, so it runs from one; a text field still keeps it (#4253).
+      const typing = event.target instanceof Element && (event.target.closest(EDITABLE) !== null || TYPED_ROLES.has(event.target.getAttribute('role') ?? ''));
+      const reachesPast =
+        !typing &&
+        commandsForGesture(catalogRef.current, keymapRef.current, 'global', event.gesture).some((row) => row.throughLayers && handlers.current.has(row.id));
+      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast) return;
       // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
       if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;
 
@@ -145,11 +153,14 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       const behindLayer = (event.context?.layerOpen ?? keyLayerOpen()) && !event.gesture.modifiers.some((modifier) => modifier !== 'Shift');
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
-        if (!active.has(scope)) continue;
-        if (behindLayer && scope !== 'dialog') continue;
+        // A `global` row that reaches past every layer (`throughLayers`) runs while a dialog scope shuts the other global rows off.
+        if (!active.has(scope) && scope !== 'global') continue;
         // A row with nothing registered (its page isn't mounted) is skipped; with none registered at all the gesture is left alone.
         const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find((row) => handlers.current.has(row.id));
         if (!command) continue;
+        if (!active.has(scope) && !command.throughLayers) continue;
+        // Behind a popup only a `dialog` row runs, or one that reaches past every layer (`throughLayers`: F6 to the toasts).
+        if (behindLayer && scope !== 'dialog' && !command.throughLayers) continue;
         // A held key runs only a command that steps through text; any other is press-only, so its repeats are left alone as they always were.
         // A repeat of a Ctrl, Alt or Meta chord still stops the webview's own action (Ctrl+S would otherwise save the page on every repeat).
         if (event.repeat && !command.repeats) {

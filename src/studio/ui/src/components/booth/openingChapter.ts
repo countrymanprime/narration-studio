@@ -1,7 +1,7 @@
 // The chapter the Booth and the Companion open on, decided once. Both pages call `openingChapter` and neither composes the order itself (#4087, one thing per job).
 //
-// The order, first that applies: the chapter the address names; the chapter of the reading session that is running; the chapter the Booth remembers for
-// the project (`keptChapterIn`); the chapter the DAW is on; the chapter the narrator last read; the first chapter with text. The DAW is asked by the page
+// The order, first that applies: the chapter the address names; the chapter of the reading session that is running; the project's last chapter, the one every
+// chapter page shares (`keptChapterIn`); the chapter the DAW is on; the chapter the narrator last read; the first chapter with text. The DAW is asked by the page
 // (`useFollowDawOnOpen`), which is why the answer is an input: `'unasked'` makes the function say `'ask-daw'` when it gets that far, `'none'` is a DAW that
 // named no chapter (none selected, one the book does not have, a refusal, no answer in time), and `{ chapterId }` is one it named.
 
@@ -22,7 +22,7 @@ export type OpeningChapterInput = {
   asked: string | null;
   /** The host's reading session, as read; undefined when it could not be read. */
   host: Pick<TeleprompterState, 'phase' | 'chapter'> | undefined;
-  /** The place the Booth remembers for this project. */
+  /** The project's last chapter and the Booth's place in it (`loadLastPlace`). */
   kept: LastPlace | null;
   /** The narration chapters, or undefined until they are read. */
   chapters: readonly { id: string; title?: string; isCredits?: boolean }[] | undefined;

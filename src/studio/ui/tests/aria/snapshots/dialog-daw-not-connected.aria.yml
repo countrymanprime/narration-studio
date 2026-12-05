@@ -1,6 +1,4 @@
-- main:
-  - region "Script editor":
-    - toolbar "Playback and selection"
+- main
 - status
 - alert
 - status

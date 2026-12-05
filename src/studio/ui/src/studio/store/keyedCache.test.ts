@@ -136,6 +136,7 @@ describe('createKeyedCache: reads that overlap, pins and bad sizes (#3658)', () 
     const load = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce('newer');
     const cache = createKeyedCache('text', { schema: textSchema, load, size: length });
     const older = cache.load('c1');
+    cache.invalidate(); // a change was announced: a load after it does not join the read that began before it (#4202)
     await cache.load('c1');
     slow.resolve('older');
     await older;

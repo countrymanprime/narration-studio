@@ -2,6 +2,7 @@
 import { settlePage } from '../helpers/settle';
 import type { Driver } from './shared';
 import { brand } from '../../../src/brand.gen';
+import { statuses } from '../helpers/toastQuery';
 
 export const projectDrivers: Record<string, Driver> = {
   'picker-empty': async (page) => {
@@ -36,7 +37,7 @@ export const projectDrivers: Record<string, Driver> = {
   'picker-daw-running': async (page) => {
     await page.goto('/?mockNoProject=1&mockDawRunning=1');
     await settlePage(page);
-    await page.getByRole('status').getByText('REAPER is running with a project linked to').waitFor();
+    await statuses(page).getByText('REAPER is running with a project linked to').waitFor();
   },
   // Every recent project removed: the list says there are none, with New project and Browse folders still there.
   'picker-no-recents': async (page) => {

@@ -11,7 +11,7 @@ list. **Settings** is the page's one title; the category you are in is named by 
 
 **Ctrl+,** opens Settings from any page. When a link from another page brings you here (the Booth's DAW settings,
 a "fix credits" link, Master's silence cleanup), Settings opens on the setting, lights it up for a moment and
-offers **Back to** the page you came from. After you [switch project](navigation.md#the-header-and-the-footer), **Back to** returns to that page, not to a chapter of the old project.
+offers **Back to** the page you came from. Opened any other way, Settings returns to the category you last had open in the project (Recording & DAW the first time), and after you switch project it opens on that project's own category, whatever link the old project's Settings was opened from. After you [switch project](navigation.md#the-header-and-the-footer), **Back to** returns to that page, not to a chapter of the old project.
 
 This page is a reference to every setting, category by category. If you came to do one thing, start from the list
 below; each line goes to the section that has the steps.
@@ -450,7 +450,7 @@ the day the app last looked), any problem right under it, and the buttons in one
 - **Check for updates on startup** (a row above, on by default): once a day, when the app starts, it asks GitHub which releases exist. That
   request sends nothing about you, your projects or your computer, and it never downloads anything by itself. Switch it off
   if you would rather look yourself with **Check now**. When that check finds a newer version, a message also pops up
-  ("Version 0.2.7 is available. See Settings, About & updates.").
+  ("Version 0.2.7 is available. See Settings, App & updates.").
 - **Update channel** (a row above): *Candidates and stable* (the default; every release so far is a release candidate) or *Stable only*.
 - **Download update** asks first, then downloads the new version with a progress bar showing the megabytes received, and
   checks it against the release's checksum. You can cancel while it downloads; the checks and unpacking after it cannot be

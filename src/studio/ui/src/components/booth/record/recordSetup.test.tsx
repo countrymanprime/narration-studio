@@ -14,6 +14,8 @@ import type { DawClient } from '../../../ports/daw';
 import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
+import { ReaperOffDialog } from '../../connection/ReaperOffDialog';
+import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
 import { RecordSetup } from './RecordSetup';
 import { recordSetupFor, type RecordSetupFacts } from './recordSetupModel';
 import { TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
@@ -143,9 +145,12 @@ describe('RecordSetup while a linked project connects on its own', () => {
 describe('RecordSetup when the app turns the launch away', () => {
   /** A mock api whose attach event the test sends by hand, as the host does when REAPER hands its project to a busy app. */
   function mountWithAttach() {
-    let send: (state: { attached: boolean; reason?: string }) => void = () => {};
+    // Every subscriber hears the event, as the host's does: the dialog and the one holder of the project's choice both listen for an attach.
+    type Attach = { attached: boolean; reason?: string };
+    const listeners = new Set<(state: Attach) => void>();
+    const send = (state: Attach) => listeners.forEach((listener) => listener(state));
     const api = createMockApi({
-      subscribeProjectAttach: (listener: (state: { attached: boolean; reason?: string }) => void) => ((send = listener), () => {}),
+      subscribeProjectAttach: (listener: (state: Attach) => void) => (listeners.add(listener), () => void listeners.delete(listener)),
     } as Partial<NarrationApi>);
     render(
       <ApiProvider api={api}>
@@ -427,6 +432,176 @@ describe('RecordSetup when the DAW has a different project open', () => {
     expect(screen.getByText('Last checked 7 s ago.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(onCheckAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-reads the project's choice on Check again, and drops the held sentence when that read fails, as the Booth's chip does", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_running' as const };
+      },
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <RecordSetup
+          capabilities={recordRefused('standalone')}
+          facts={LINKED}
+          say={vi.fn()}
+          onSettings={vi.fn()}
+          onChanged={vi.fn()}
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          graceMs={0}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    expect(await screen.findByText(/connected before and has stopped answering/)).toBeTruthy();
+    failing = true;
+    rerender(element(2000));
+    await waitFor(() => expect(screen.queryByText(/connected before and has stopped answering/)).toBeNull());
+  });
+
+  it("keeps the not-linked gate from the held choice after a failed re-read: 'Link project file…' stays and Start stays off (P5)", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_linked' as const, linkedFile: null };
+      },
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    expect(await screen.findByRole('button', { name: 'Link project file…' })).toBeTruthy();
+    failing = true;
+    rerender(element(2000));
+    // The sentence from the held choice may go; the gate does not.
+    await waitFor(() => expect(screen.queryByText(/No REAPER project file is linked/)).toBeNull());
+    expect(screen.getByRole('button', { name: 'Link project file…' })).toBeTruthy();
+    // Start is off (a button that is there is disabled), as it was before the re-read failed.
+    const starts = screen.queryAllByRole('button', { name: /^Start REAPER/ });
+    expect(starts.length).toBeGreaterThan(0);
+    for (const start of starts) expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(true);
+    // A button that does nothing says why, though the sentence that said it is gone.
+    for (const start of starts) {
+      await userEvent.hover(start);
+      expect((await screen.findByRole('tooltip')).textContent).toContain('No REAPER project file is linked to this project yet');
+      await userEvent.unhover(start);
+    }
+  });
+
+  it("the dialog's own successful link clears the held not-linked gate, though the next reads fail: Start is offered (P7)", async () => {
+    const base = createMockApi();
+    let failing = false;
+    const api = createMockApi({
+      dawChoice: async () => {
+        if (failing) throw new Error('no answer');
+        return { ...(await base.dawChoice()), daw: 'REAPER' as const, hasProject: true, state: 'not_linked' as const, linkedFile: null };
+      },
+      linkDawFile: async () => ({ selected: true, linked: true, message: '' }),
+    });
+    const element = (checkedAt: number) => (
+      <ApiProvider api={api}>
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ApiProvider>
+    );
+    const { rerender } = render(element(1000));
+    const link = await screen.findByRole('button', { name: 'Link project file…' });
+    failing = true;
+    await userEvent.click(link);
+    rerender(element(2000));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull());
+    const start = await screen.findByRole('button', { name: /^Start REAPER/ });
+    expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(false);
+  });
+
+  describe('a link made in the dialog moves the one holder of the choice (P7b, P7c)', () => {
+    // The app shell's reader, which is always there: the holder lives as long as something listens.
+    function Shell() {
+      useProjectDawChoiceState();
+      return null;
+    }
+    const setup = () => {
+      const base = createMockApi();
+      const read = { failing: false, state: 'not_linked' as 'not_linked' | 'linked' };
+      const api = createMockApi({
+        dawChoice: async () => {
+          if (read.failing) throw new Error('no answer');
+          return {
+            ...(await base.dawChoice()),
+            daw: 'REAPER' as const,
+            hasProject: true,
+            state: read.state,
+            linkedFile: read.state === 'linked' ? 'Alice.rpp' : null,
+          };
+        },
+        linkDawFile: async () => ({ selected: true, linked: true, message: '' }),
+      });
+      const dialog = (checkedAt: number) => (
+        <ReaperOffDialog
+          daw="REAPER"
+          sentence="REAPER is not running."
+          stillWorks="Reading still works."
+          checkedAt={checkedAt}
+          onCheckAgain={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+      const tree = (checkedAt: number, shown = true) => (
+        <ApiProvider api={api}>
+          <Shell />
+          {shown ? dialog(checkedAt) : null}
+        </ApiProvider>
+      );
+      return { read, tree };
+    };
+
+    it('a dialog opened after the link, even from another page, has no Link button and Start is on', async () => {
+      const { read, tree } = setup();
+      const view = render(tree(1000));
+      const link = await screen.findByRole('button', { name: 'Link project file…' });
+      // Every read after the link fails, so only what the link itself told the holder can show.
+      read.failing = true;
+      await userEvent.click(link);
+      view.rerender(tree(2000, false));
+      view.rerender(tree(3000));
+      expect(screen.queryByRole('button', { name: 'Link project file…' })).toBeNull();
+      const start = await screen.findByRole('button', { name: /^Start REAPER/ });
+      expect(start.hasAttribute('disabled') || start.getAttribute('aria-disabled') === 'true').toBe(false);
+    });
+
+    it('later reads that succeed and say not linked put Link back and Start off', async () => {
+      const { read, tree } = setup();
+      const view = render(tree(1000));
+      await userEvent.click(await screen.findByRole('button', { name: 'Link project file…' }));
+      // The host says, on reads that succeed, that nothing is linked: the link did not hold, whatever the link told the holder a moment before.
+      view.rerender(tree(2000));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Link project file…' })).toBeTruthy());
+      const start = screen.queryAllByRole('button', { name: /^Start REAPER/ });
+      for (const button of start) expect(button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true').toBe(true);
+      expect(read.state).toBe('not_linked');
+    });
   });
 
   it('says it cannot tell, not the last answer, when the last read failed', () => {

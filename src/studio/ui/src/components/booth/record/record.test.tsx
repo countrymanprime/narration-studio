@@ -155,6 +155,119 @@ describe('SetupChip', () => {
     expect(screen.getByRole('button').textContent).toBe('Recorder');
   });
 
+  it('a tool the capability report is not about is not ready, whatever the report says of its own DAW', () => {
+    // The report is the first DAW's and answering; the project's tool is another one: the report says nothing about that one, so no state is worded from it.
+    const { rerender } = render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" />);
+    const chip = () => screen.getByRole('button');
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
+    // The tool's own facts word its state: not answering, then answering.
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_running' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity');
+    expect(chip().getAttribute('style') ?? '').toContain('ok-soft');
+    // Answering is not linked: the words the header uses, never the green of a linked project.
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_linked' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, not linked');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'wrong_project' }} />);
+    expect(chip().getAttribute('aria-label')).toBe('Recording setup: Audacity, other project');
+    expect(chip().getAttribute('style') ?? '').not.toContain('ok-soft');
+  });
+
+  it('a linked project of a tool with a link of its own still warns when another project is open or the setup has a problem', () => {
+    const { rerender } = render(
+      <SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} otherProject />,
+    );
+    expect(screen.getByRole('button').getAttribute('style') ?? '').not.toContain('ok-soft');
+    rerender(
+      <SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} problem="no_track" />,
+    );
+    expect(screen.getByRole('button').getAttribute('style') ?? '').not.toContain('ok-soft');
+  });
+
+  it('the state that needs one action (not linked) wears a different tone from the one that needs attention (not running)', () => {
+    const { rerender } = render(
+      <SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_linked' }} />,
+    );
+    const notLinked = screen.getByRole('button').getAttribute('style');
+    rerender(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_running' }} />);
+    expect(screen.getByRole('button').getAttribute('style')).not.toBe(notLinked);
+  });
+
+  it('a project of a tool whose own report says it is not running keeps "not running", and its link, not the held choice, words its tooltip', async () => {
+    const caps = setupCapabilities('audacity');
+    const { rerender } = render(
+      <SetupChip capabilities={{ ...caps, reachable: false }} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_running' }} />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: Audacity, not running');
+    rerender(
+      <SetupChip
+        capabilities={caps}
+        standaloneName="Recorder"
+        tool="Audacity"
+        toolFacts={{ status: 'not_linked' }}
+        choice={{
+          hasProject: true,
+          daw: 'Audacity',
+          source: 'found',
+          chosen: null,
+          state: 'connected',
+          reachable: true,
+          linkedFile: 'Book.aup3',
+          foundFiles: [],
+          launcherAutoStart: false,
+          options: [],
+          starting: null,
+          bridge: null,
+        }}
+      />,
+    );
+    await userEvent.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Audacity not linked · Opens the Audio engine panel');
+  });
+
+  it('a tool the report is about is worded from the report: green and by its name', () => {
+    render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="REAPER" />);
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: REAPER');
+    expect(screen.getByRole('button').getAttribute('style') ?? '').toContain('ok-soft');
+  });
+
+  it('the report’s own sentence about its DAW is not worded for a tool it is not about', async () => {
+    const caps = setupCapabilities('reaper');
+    const unreachable = {
+      ...caps,
+      reachable: false,
+      capabilities: { ...caps.capabilities, record: { ...caps.capabilities.record, message: 'The first DAW says no.' } },
+    };
+    render(<SetupChip capabilities={unreachable} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'not_running' }} />);
+    await userEvent.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Audacity is not answering · Opens the Audio engine panel');
+  });
+
+  it('a linked project of a tool with a link of its own says so in the tooltip, whatever tool the report is about', async () => {
+    render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" tool="Audacity" toolFacts={{ status: 'linked' }} />);
+    await userEvent.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Audacity linked · Opens the Audio engine panel');
+  });
+
+  it('the report’s unsaved changes are claimed for a tool the report is about, with its own link or without', () => {
+    const unsaved = { savedAt: '2026-09-26T08:40', unsavedChanges: true, playState: 'stopped' as const, playPosition: 0 };
+    render(
+      <SetupChip capabilities={setupCapabilities('audacity')} standaloneName="Recorder" project={unsaved} tool="Audacity" toolFacts={{ status: 'linked' }} />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: Audacity, unsaved changes in the project');
+  });
+
+  it('unsaved changes of the report’s project are not claimed for a tool the report is not about', () => {
+    const unsaved = { savedAt: '2026-09-26T08:40', unsavedChanges: true, playState: 'stopped' as const, playPosition: 0 };
+    render(
+      <SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" project={unsaved} tool="Audacity" toolFacts={{ status: 'linked' }} />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Recording setup: Audacity');
+  });
+
   it('unsaved-changes-chip-text', async () => {
     const saved = { savedAt: '2026-09-26T08:40', unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 };
     const { rerender } = render(<SetupChip capabilities={setupCapabilities('reaper')} standaloneName="Recorder" project={saved} />);
@@ -180,6 +293,22 @@ describe('SetupChip with the project DAW choice', () => {
     starting: null,
     bridge: null,
   };
+  // Class guard (#3382 d): for a project whose tool has a link of its own, the chip is green exactly when that link says linked, whatever the report or the choice say.
+  it.each(
+    (['not_running', 'not_linked', 'wrong_project', 'linked'] as const).flatMap((status) =>
+      (['reaper', 'audacity'] as const).flatMap((report) =>
+        (['none', 'connected', 'not_linked', 'not_running'] as const).map((held) => [status, report, held] as const),
+      ),
+    ),
+  )('link status %s, report %s, choice %s: ready only when the link says linked', (status, report, held) => {
+    const choice = held === 'none' ? undefined : { ...base, daw: 'Audacity' as const, state: held, reachable: held === 'connected', linkedFile: 'Book.aup3' };
+    render(
+      <SetupChip capabilities={setupCapabilities(report)} standaloneName="Recorder" tool="Audacity" toolFacts={{ status }} {...(choice ? { choice } : {})} />,
+    );
+    const green = (screen.getByRole('button').getAttribute('style') ?? '').includes('ok-soft');
+    expect(green).toBe(status === 'linked');
+  });
+
   const tooltipOf = async () => {
     await userEvent.hover(screen.getByRole('button'));
     return (await screen.findByRole('tooltip')).textContent;

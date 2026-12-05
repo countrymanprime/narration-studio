@@ -35,11 +35,14 @@ import { MANUSCRIPT_CHANGED } from './studio/slots';
 import type { ContextMenuItem } from './components/primitives/ContextMenu';
 import type { ManuscriptChapter } from './api/contracts/manuscript';
 import { useDawKind } from './useDawKind';
+import { currentProjectEpoch, onEngineChanged } from './components/settings/data/engineSignal';
+import { noteProjectLinked, useProjectDawChoice } from './components/settings/data/useProjectDaw';
 import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import { useHoldToasts, type ToastTone } from './components/primitives/Toast';
+import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
+import { gestureAriaShortcut, gestureKeys } from './input/hints';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -82,6 +85,7 @@ import { VoiceLayoutContext } from './components/engine/voiceLayout';
 import { DawFileLinkedContext } from './components/connection/dawFileLinked';
 import { LinkDawFileContext, linkOutcome, type LinkOutcome } from './components/connection/linkDawFile';
 import { useAudacityLink } from './components/engine/useAudacityLink';
+import { SharedAudacityLinkContext, useProjectTool } from './components/engine/useProjectTool';
 import { RetiredTracksRoute } from './components/engine/RetiredTracksRoute';
 import { ProofChapterPage } from './components/proof/ProofChapterPage';
 import { ProofPage } from './components/proof/ProofPage';
@@ -99,6 +103,7 @@ import { TooltipProvider } from './components/primitives/Tooltip';
 import { ErrorBoundary } from './components/primitives/ErrorBoundary';
 import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
+import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -325,8 +330,12 @@ export function App({ journal }: { journal?: Journal } = {}) {
 // A pending guarded move, either a path (the nav, a "go to" link) or a Back/Forward delta; the two guards below
 // (unsaved Settings, leaving a Proof chapter view with a run) apply to both the same way (`guardedNavigate` and
 // `attemptDelta` in `App`).
+/** How a path move is made. `write` has no default: true only for the narrator's own click (a link, a menu row), false for a return to where they came from; a caller says which. */
+type MoveOptions = { write: boolean; state?: unknown; after?: () => void; settled?: boolean };
+
 type PendingMove =
-  | { kind: 'path'; path: string; state?: unknown; after?: () => void }
+  // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
+  | ({ kind: 'path' } & PathMove)
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
@@ -353,9 +362,18 @@ function AppRoutes() {
   const dawKind = useDawKind();
   // Audacity's link state (null-safe: `chosen` is false for a project that records elsewhere); the header chip reads it for an Audacity project.
   const audacityLink = useAudacityLink();
+  // The tool the project records with, by the one projection the engine panel and the tools menu use too (`useProjectTool`): the project's choice, and
+  // only until a read has succeeded (or with no project open) the link's own `chosen`, then the capability report's `daw`, which stays REAPER until
+  // Audacity answers; a later failed read keeps the last answer (#3382 d).
+  const projectTool = useProjectTool(audacityLink);
+  const projectChoice = useProjectDawChoice();
+  const chipDaw = projectTool === 'Audacity' || projectTool === 'REAPER' ? projectTool : dawKind;
   const theme = useTheme();
   const toggleTheme = () => theme.setPreference(theme.resolved === 'dark' ? 'light' : 'dark');
   const keymap = useUserKeymap();
+  // The top toast shows the key that reaches the toasts, the narrator's own (keyboard walkthrough of #4253).
+  const toastsGesture = keymap['toasts.focus']?.find((gesture) => gesture.source === 'keyboard');
+  useEffect(() => setToastFocusKeys(toastsGesture ? gestureKeys(toastsGesture) : [], toastsGesture ? gestureAriaShortcut(toastsGesture) : ''), [toastsGesture]);
   const journalRows = useJournalEntries(journal);
   useUndoToastLifetime(journal, overlay, location.pathname);
   // The latest guarded back/forward, read by the one document-level listener below (mounted once) instead
@@ -412,6 +430,10 @@ function AppRoutes() {
   const [pendingMove, setPendingMove] = useState<PendingMove>();
   // A question that replaces another one (Back with a question open) cancels the first: what its move would have undone on Cancel (the Settings search box) is put back (#3456 D).
   const openMoveRef = useRef<PendingMove | undefined>(undefined);
+  // The project the open question was asked under: a question outlives a project switch (the host attaches while it is up), and its move belongs to the project it was made in.
+  const moveUnder = useRef<string | undefined>(undefined);
+  const projectNow = useRef<string | undefined>(undefined);
+  projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
     const replaced = openMoveRef.current;
@@ -423,6 +445,7 @@ function AppRoutes() {
       setResolving(false);
     }
     openMoveRef.current = next;
+    moveUnder.current = projectNow.current;
     setPendingMove(next);
   };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -432,8 +455,6 @@ function AppRoutes() {
   const engine = useRecordingEngine();
   const [enginePanelOpen, setEnginePanelOpen] = useState(false);
   const openEnginePanel = useCallback(() => setEnginePanelOpen(true), []);
-  // Toasts wait while the engine panel is open: one would stand over its buttons (#4060).
-  useHoldToasts(enginePanelOpen);
   // A link inside the panel ("Open workspace" in Chapter links) moves to another page: the panel closes behind it. The one move
   // that keeps it open is the retired /tracks route's own redirect to Proof, which opened it (RetiredTracksRoute).
   const enginePanelPathRef = useRef(location.pathname);
@@ -484,6 +505,16 @@ function AppRoutes() {
   const studio = useStoreHandle();
   const bootstrapSeq = useRef(0);
   const bootstrapNow = useRef<Bootstrap | undefined>(undefined);
+  // Whether the three DAW facts in `data` belong to the tool the project records with now. A "Record with" change makes them the previous tool's until
+  // the read after it answers (the host makes them Audacity's link's for an Audacity project and REAPER's for any other), so the chip draws its neutral
+  // "Not running" meanwhile, and for good if that read fails (the failure is toasted), never one tool's name over the other's facts.
+  const [dawFactsKnown, setDawFactsKnown] = useState(true);
+  // While they are not known (the read after the change is slow, failed or never answers) a REAPER project's chip reads what the project's choice says
+  // about REAPER, which is also what Settings' pill is made from, so the chip never keeps a placeholder that Settings contradicts.
+  const reaperFromChoice = !dawFactsKnown && projectChoice?.hasProject === true && projectChoice.daw === 'REAPER' ? projectChoice : undefined;
+  const chipFacts = reaperFromChoice
+    ? { linked: reaperFromChoice.linkedFile !== null, reachable: reaperFromChoice.reachable, matches: reaperFromChoice.state === 'connected' }
+    : { linked: data?.dawFileLinked ?? false, reachable: data?.dawReachable ?? false, matches: data?.dawProjectMatches ?? false };
   const refreshBootstrap = useCallback(async () => {
     const mine = ++bootstrapSeq.current;
     const generation = studio.generation();
@@ -494,6 +525,7 @@ function AppRoutes() {
       setDiagnosticId(next.diagnosticId);
       setData((current) => keepFolderSpelling(current, next));
       setDataReadAt(Date.now());
+      setDawFactsKnown(true);
     } catch (error) {
       if (mine !== bootstrapSeq.current) return;
       // Every caller runs this from an event or a `void`, so a failure has nowhere to go but the narrator.
@@ -538,6 +570,12 @@ function AppRoutes() {
       )
         again();
     });
+    // "Record with" changed: the three facts above are the new tool's (the host's Bootstrap makes them the Audacity link's for an Audacity project and REAPER's for any other), so the chip never words one tool's state with the other's facts.
+    const unsubscribeEngine = onEngineChanged(() => {
+      // A read that started before the change would answer with the previous tool's facts: the read `again` starts makes it stale, and the facts are unknown until that one lands.
+      setDawFactsKnown(false);
+      again();
+    });
     const onFocus = () => {
       if (bootstrapRef.current && Date.now() - lastRead > DAW_FACTS_FOCUS_MS) again();
     };
@@ -545,6 +583,7 @@ function AppRoutes() {
     return () => {
       unsubscribe();
       unsubscribeAudacity();
+      unsubscribeEngine();
       window.removeEventListener('focus', onFocus);
     };
   }, [api, dawSession, refreshBootstrap]);
@@ -559,8 +598,12 @@ function AppRoutes() {
   const linkDawFileOutcome = useCallback(
     async (): Promise<LinkOutcome> =>
       (await dawLink.run('link-daw', async () => {
+        const began = currentProjectEpoch();
         const outcome = await linkOutcome(() => api.linkDawFile());
-        if (outcome.kind === 'linked') await refreshBootstrap();
+        if (outcome.kind === 'linked') {
+          noteProjectLinked(api, began, outcome.path);
+          await refreshBootstrap();
+        }
         return outcome;
       })) ?? { kind: 'busy' },
     [api, dawLink, refreshBootstrap],
@@ -650,7 +693,13 @@ function AppRoutes() {
   // A job-end toast may carry one button that takes the narrator to what the job made (the scan's new suggestions).
   const announce = useCallback(
     ({ text, tone, follow, durationMs }: { text: string; tone: ToastTone; follow?: JobEndFollow; durationMs?: number }) =>
-      setNotice(text, tone, follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, follow.state) }, undefined, durationMs),
+      setNotice(
+        text,
+        tone,
+        follow && { label: follow.label, onAction: () => guardedNavigateRef.current(follow.to, { state: follow.state, write: true }) },
+        undefined,
+        durationMs,
+      ),
     [setNotice],
   );
   useEffect(() => {
@@ -679,7 +728,7 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeUpdate((status) => {
-      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, About & updates.`);
+      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, App & updates.`);
     });
   }, [api, hasBootstrap, setNotice]);
 
@@ -883,15 +932,20 @@ function AppRoutes() {
   // replaces a cached value"), where the local state emptied it.
   const projectFolder = data?.projectFolder;
   // `refreshBootstrap` tells the store which project each answer names; the first bootstrap, read outside it, is told here.
+  const startupConfirmed = useRef(false);
   useEffect(() => {
-    if (data && studio.project() === undefined) studio.setProject(data.projectFolder);
+    // The startup bootstrap names the project the app is on, and confirms it even where a reader already named it (a project attached before the first answer). Once: a later `data`
+    // (a transcript event, an attach in progress) is not the host's answer to anything, and must not confirm the project that is being left.
+    if (!data || startupConfirmed.current) return;
+    startupConfirmed.current = true;
+    if (studio.project() === undefined || studio.unheard()) studio.setProject(data.projectFolder);
   }, [studio, data]);
   useEffect(() => {
     if (hasManuscript) void studio.ensure('chapters').catch(() => {});
   }, [studio, hasManuscript, projectFolder]);
   const slotChapters = useStudio((state) => state.slots.chapters);
   const chapters = hasManuscript && !noProject ? (slotChapters ?? NO_CHAPTERS) : NO_CHAPTERS;
-  const guardedNavigateRef = useRef<(next: string, state?: unknown, after?: () => void, settled?: boolean) => void>(() => {});
+  const guardedNavigateRef = useRef<(next: string, options: MoveOptions) => void>(() => {});
   // Opening the project picker draws it in place of the shell, which takes the page down: it is an exit like any other, so a page's leave guard asks
   // first (the Booth while a take records or a start is out). Set below, where the guard's answer is read.
   const guardedPickerRef = useRef<(settled?: boolean) => void>(() => {});
@@ -901,7 +955,7 @@ function AppRoutes() {
   // chapter is only a `#` change, and "Go to" the page under the picker changes nothing), nothing else would close it, so it closes here.
   const jumpTo = (path: string) => {
     if (path.split(/[?#]/)[0] === location.pathname) setProjectPickerOpen(false);
-    guardedNavigateRef.current(path);
+    guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
   const openSettings = () => {
@@ -942,7 +996,9 @@ function AppRoutes() {
   const undoLast = async () => {
     const [newest] = await journal.entries();
     const result = await journal.undoLast();
-    overlay.toast(result.ok ? `Undid ${newest?.label ?? 'the last change'}` : result.refusal.reason);
+    // Said, as every undo is (`sayUndone`, #4246: one wording for the toast's Undo, the keys and History); a refusal says why in a toast.
+    if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change', newest?.id);
+    else overlay.sayUndoRefused(result.refusal.reason);
   };
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});
@@ -991,8 +1047,11 @@ function AppRoutes() {
   useCommand('history.open', () => {
     if (!isModalOpen()) openHistory();
   });
+  // F6: to the newest toast's first button, over a dialog too (Tab already routes between a dialog and the toasts).
+  useCommand('toasts.focus', () => void focusToasts());
+  useCommand('toasts.leave', () => void focusPreviousToast());
   useCommand('companion.open', () => {
-    if (!isModalOpen()) guardedNavigateRef.current('/companion');
+    if (!isModalOpen()) guardedNavigateRef.current('/companion', { write: true });
   });
   // The History panel says Ctrl Z "undoes the newest change", so it is the one layer Ctrl+Z reaches through; any other dialog keeps it out.
   const onlyHistoryOpen = () => {
@@ -1035,7 +1094,7 @@ function AppRoutes() {
           label: page.label,
           checked: isActivePath(location.pathname, page.id),
           unavailable: page.disabledReason,
-          onSelect: () => guardedNavigateRef.current(page.id),
+          onSelect: () => guardedNavigateRef.current(page.id, { write: true }),
         })),
       },
       ...contextTail,
@@ -1122,8 +1181,14 @@ function AppRoutes() {
   const questionOpen = pendingMove !== undefined;
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;
+  // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
   useEffect(() => {
-    if (!nothingLeftToAsk || !pendingMove) return;
+    if (!pendingMove || moveUnder.current === data?.projectFolder) return;
+    cancelPendingMove(); // as Cancel does: an in-page change gives back what it took (the Settings search text), and the focus goes back
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the project changes.
+  }, [data?.projectFolder]);
+  useEffect(() => {
+    if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
     resolvePendingMove(pendingMove);
     setPendingMove(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
@@ -1188,7 +1253,7 @@ function AppRoutes() {
   useEffect(() => {
     setShell({
       ask: (run, options) => askRef.current(run, options),
-      go: (to, state, after) => guardedNavigateRef.current(to, state, after),
+      go: (to, state, after) => guardedNavigateRef.current(to, { state, after, write: true }),
       lateFailure: (outcome) => {
         const message = 'error' in outcome ? notSaved(outcome.error) : saveVerdict({ saved: false, failed: outcome.failed, kept: [] }).message;
         overlay.toast(keptNote(message ?? 'Not saved.'), { tone: 'error' });
@@ -1218,7 +1283,7 @@ function AppRoutes() {
       if (leftPathname === '/settings' && settingsDirty) {
         const landedAt = location.pathname + location.hash;
         navigate('/settings');
-        openMove({ kind: 'path', path: landedAt });
+        openMove({ kind: 'path', path: landedAt, write: false });
       } else if (leavesCompareRun(leftPathname, location.pathname, transcriptPhaseRef.current)) {
         void api.transcriptReset().catch(() => {});
       }
@@ -1281,25 +1346,25 @@ function AppRoutes() {
   // The page's own question when it has one (the Booth's stops the take and keeps the narrator in the Booth when the DAW refuses), else the plain confirm.
   const answerLeave = (verdict: Exclude<ReturnType<typeof journal.checkLeave>, 'allow'>) => (verdict.decide ? verdict.decide() : overlay.confirm(verdict.ask));
   // `after` is the caller's side effect of the move (closing the panel the link was in): it runs only when the move goes ahead, never when the question is cancelled.
-  const guardedMove = (next: string, state?: unknown, after?: () => void, settled = false) => {
+  const guardedMove = (next: string, { state, after, write, settled = false }: MoveOptions) => {
     // A box that saves on blur reports its edit a moment after it loses the focus: the exit is decided then, with the flags it set. Once: a field that
     // takes the focus back on blur would otherwise be settled for ever and the question never open (#3541).
     if (!settled && settleFocusedField()) {
-      setTimeout(() => guardedNavigateRef.current(next, state, after, true), SETTLE_MS);
+      setTimeout(() => guardedNavigateRef.current(next, { state, after, write, settled: true }), SETTLE_MS);
       return;
     }
     const nextPath = next.split(/[?#]/)[0] || '/';
     const verdict = nextPath === location.pathname ? 'allow' : journal.checkLeave(nextPath);
     if (verdict === 'allow') {
-      moveTo(next, state, after);
+      moveTo(next, { state, after, write });
       return;
     }
     void answerLeave(verdict).then((confirmed) => {
-      if (confirmed) moveTo(next, state, after);
+      if (confirmed) moveTo(next, { state, after, write });
     });
   };
   // The one-argument form is what pages receive as a prop, so a caller that passes it on as a callback never hands it a second argument as state.
-  const guardedNavigate = (next: string) => guardedMove(next);
+  const guardedNavigate = (next: string) => guardedMove(next, { write: true });
   // Settings > Recording & DAW, from the engine panel's gear and the Built-in chips: the panel closes behind it.
   const openRecordingSettings = () => {
     setEnginePanelOpen(false);
@@ -1327,18 +1392,20 @@ function AppRoutes() {
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
-  const moveTo = (next: string, state?: unknown, after?: () => void) => {
+  const moveTo = (next: string, { state, after, write }: Omit<MoveOptions, 'settled'>) => {
     const nextPath = next.split(/[?#]/)[0] || '/';
     // A link to another Settings category is a change of the hash alone, and it replaces the panel that holds the edit.
     const switchesSettingsCategory =
       nextPath === location.pathname && nextPath === '/settings' && next.includes('#') && `#${next.split('#')[1]}` !== location.hash;
     if ((nextPath !== location.pathname || switchesSettingsCategory) && pageHolds()) {
-      openMove({ kind: 'path', path: next, state, after });
+      openMove({ kind: 'path', path: next, state, after, write });
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
-    navigate(next, state === undefined ? undefined : { state });
-    after?.();
+    carryOutPathMove(
+      { path: next, state, after, write },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+    );
   };
 
   // Back and Forward run the same two guards as the nav: dirty Settings asks first, leaving
@@ -1403,6 +1470,8 @@ function AppRoutes() {
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
+    // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
+    goBack: (next: string) => guardedMove(next, { write: false }),
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };
@@ -1541,293 +1610,297 @@ function AppRoutes() {
   return (
     <div className="relative h-full overflow-hidden" style={{ background: 'var(--bg)' }}>
       <DawFileLinkedContext.Provider value={data.dawFileLinked}>
-        <LinkDawFileContext.Provider value={linkDawFileOutcome}>
-          <EnginePanelProvider value={openEnginePanel} openRecordingSettings={openRecordingSettings}>
-            <ProjectTrackProviders projectFolder={data.projectFolder} enabled={dawKind !== 'Audacity' && data.dawFileLinked} notify={setNotice}>
-              {/* Audacity has no folder tracks: a Voice folders project there is flat for every sentence and picker, as in the Engine panel (#3271). */}
-              <VoiceLayoutContext.Provider value={dawKind === 'Audacity' ? 'flat' : null}>
-                <TooltipProvider>
-                  <AppShell
-                    pathname={location.pathname}
-                    navigate={guardedNavigate}
-                    projectName={data.projectName}
-                    hasManuscript={Boolean(data.manuscript)}
-                    dawFileLinked={data.dawFileLinked}
-                    dawReachable={data.dawReachable}
-                    dawProjectMatches={data.dawProjectMatches}
-                    linkingDawFile={dawLink.isBusy}
-                    engine={engine}
-                    daw={dawKind}
-                    audacity={audacityLink.link}
-                    navCounts={navCounts}
-                    onOpenJump={() => openJump()}
-                    onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
-                    onSwitchProject={openProjectPicker}
-                    theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
-                    contextMenu={contextMenu}
-                    zoom={{ percent: zoom.percent, announcement: zoom.announcement }}
-                  >
-                    {/* Keyed by project as well as page: a project change remounts the page, so a dialog or draft a page holds in its own state for the old project (a confirm that would apply to its chapter) goes with it (#4057). */}
-                    <UNSAFE_LocationContext.Provider value={routedLocation}>
-                      {addressStale && historyMoved ? null : (
-                        <ErrorBoundary key={pageBoundaryKey(data.projectFolder, location.pathname)} onError={() => trace('ui.error', { source: 'boundary' })}>
-                          <Routes>
-                            <Route
-                              path="/"
-                              element={
-                                <ProductionPage
-                                  data={data}
-                                  go={guardedNavigate}
-                                  notify={setNotice}
-                                  goToScript={goToScript}
-                                  goToBooth={(chapterId) => {
-                                    const credits = chapterId ? creditsKindOfId(chapterId) : undefined;
-                                    if (credits) goToBooth({ credits });
-                                    else if (chapterId) goToBooth({ chapter: chapterId });
-                                    else guardedNavigate('/booth');
-                                  }}
-                                  refreshBootstrap={refreshBootstrap}
-                                  onManuscriptChanged={() => studio.publish(MANUSCRIPT_CHANGED)}
-                                />
-                              }
-                            />
-                            {/* The Schedule (the research mock's Schedule page): with no manuscript it says to import one first. */}
-                            <Route
-                              path="/schedule"
-                              element={<SchedulePage journal={journal} hasManuscript={hasManuscript} onImport={() => guardedNavigate('/')} />}
-                            />
-                            <Route
-                              path="/script"
-                              element={
-                                data.manuscript ? (
-                                  gated(
-                                    'script',
-                                    <ScriptPage
-                                      notify={setNotice}
-                                      focusStoryBibleEntity={goToStoryBible}
-                                      goToEditing={goToEditing}
-                                      goToBooth={goToBooth}
-                                      projectFolder={data.projectFolder}
-                                      refreshProject={() => void refreshBootstrap()}
-                                    />,
-                                  )
-                                ) : (
-                                  <NeedManuscriptImport
-                                    title="Script"
+        <SharedAudacityLinkContext.Provider value={audacityLink}>
+          <LinkDawFileContext.Provider value={linkDawFileOutcome}>
+            <EnginePanelProvider value={openEnginePanel} openRecordingSettings={openRecordingSettings}>
+              <ProjectTrackProviders projectFolder={data.projectFolder} enabled={dawKind !== 'Audacity' && data.dawFileLinked} notify={setNotice}>
+                {/* Audacity has no folder tracks: a Voice folders project there is flat for every sentence and picker, as in the Engine panel (#3271). */}
+                <VoiceLayoutContext.Provider value={dawKind === 'Audacity' ? 'flat' : null}>
+                  <TooltipProvider>
+                    <AppShell
+                      pathname={location.pathname}
+                      navigate={guardedNavigate}
+                      projectName={data.projectName}
+                      hasManuscript={Boolean(data.manuscript)}
+                      dawFileLinked={chipFacts.linked}
+                      dawReachable={chipFacts.reachable}
+                      dawProjectMatches={chipFacts.matches}
+                      dawFactsKnown={dawFactsKnown || reaperFromChoice !== undefined}
+                      linkingDawFile={dawLink.isBusy}
+                      engine={engine}
+                      daw={chipDaw}
+                      audacity={audacityLink.link}
+                      navCounts={navCounts}
+                      onOpenJump={() => openJump()}
+                      onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
+                      onSwitchProject={openProjectPicker}
+                      theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
+                      contextMenu={contextMenu}
+                      zoom={{ percent: zoom.percent, announcement: zoom.announcement }}
+                    >
+                      {/* Keyed by project as well as page: a project change remounts the page, so a dialog or draft a page holds in its own state for the old project (a confirm that would apply to its chapter) goes with it (#4057). */}
+                      <UNSAFE_LocationContext.Provider value={routedLocation}>
+                        {addressStale && historyMoved ? null : (
+                          <ErrorBoundary key={pageBoundaryKey(data.projectFolder, location.pathname)} onError={() => trace('ui.error', { source: 'boundary' })}>
+                            <Routes>
+                              <Route
+                                path="/"
+                                element={
+                                  <ProductionPage
                                     data={data}
                                     go={guardedNavigate}
                                     notify={setNotice}
+                                    goToScript={goToScript}
+                                    goToBooth={(chapterId) => {
+                                      const credits = chapterId ? creditsKindOfId(chapterId) : undefined;
+                                      if (credits) goToBooth({ credits });
+                                      else if (chapterId) goToBooth({ chapter: chapterId });
+                                      else guardedNavigate('/booth');
+                                    }}
                                     refreshBootstrap={refreshBootstrap}
+                                    onManuscriptChanged={() => studio.publish(MANUSCRIPT_CHANGED)}
                                   />
-                                )
-                              }
-                            />
-                            <Route path="/manuscript" element={<RedirectKeepingLocation to="/script" />} />
-                            <Route
-                              path="/story-bible"
-                              element={gated(
-                                'story-bible',
-                                <Guide
-                                  notify={setNotice}
-                                  goToManuscript={goToScript}
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  needManuscript={
+                                }
+                              />
+                              {/* The Schedule (the research mock's Schedule page): with no manuscript it says to import one first. */}
+                              <Route
+                                path="/schedule"
+                                element={<SchedulePage journal={journal} hasManuscript={hasManuscript} onImport={() => guardedNavigate('/')} />}
+                              />
+                              <Route
+                                path="/script"
+                                element={
+                                  data.manuscript ? (
+                                    gated(
+                                      'script',
+                                      <ScriptPage
+                                        notify={setNotice}
+                                        focusStoryBibleEntity={goToStoryBible}
+                                        goToEditing={goToEditing}
+                                        goToBooth={goToBooth}
+                                        projectFolder={data.projectFolder}
+                                        refreshProject={() => void refreshBootstrap()}
+                                      />,
+                                    )
+                                  ) : (
                                     <NeedManuscriptImport
-                                      title="Story Bible"
+                                      title="Script"
                                       data={data}
                                       go={guardedNavigate}
                                       notify={setNotice}
                                       refreshBootstrap={refreshBootstrap}
                                     />
-                                  }
-                                />,
-                              )}
-                            />
-                            {/* Retired by the engine panel: lands on Proof, where a chapter
-                  is heard, with the panel open over it, since the Tracks page's REAPER tools live there. */}
-                            <Route path="/tracks" element={<RetiredTracksRoute />} />
-                            <Route
-                              path="/proof/:chapterId"
-                              element={
-                                data.manuscript ? (
-                                  <ProofChapterPage
+                                  )
+                                }
+                              />
+                              <Route path="/manuscript" element={<RedirectKeepingLocation to="/script" />} />
+                              <Route
+                                path="/story-bible"
+                                element={gated(
+                                  'story-bible',
+                                  <Guide
                                     notify={setNotice}
-                                    transcript={data.transcript}
-                                    dawFileLinked={data.dawFileLinked}
                                     goToManuscript={goToScript}
-                                    goToEditing={goToEditing}
-                                    refreshKey={`${data.manuscript.id}:${data.manuscript.importedAt}`}
-                                  />
-                                ) : (
-                                  <NeedManuscript title="Proof" onImport={() => guardedNavigate('/')} />
-                                )
-                              }
-                            />
-                            {/* Editing (the research mock's Editing page): the chapter's script is the editor. `/editing` opens the chapter you were last on, or the first chapter with text when none is remembered;
+                                    hasManuscript={Boolean(data.manuscript)}
+                                    needManuscript={
+                                      <NeedManuscriptImport
+                                        title="Story Bible"
+                                        data={data}
+                                        go={guardedNavigate}
+                                        notify={setNotice}
+                                        refreshBootstrap={refreshBootstrap}
+                                      />
+                                    }
+                                  />,
+                                )}
+                              />
+                              {/* Retired by the engine panel: lands on Proof, where a chapter
+                  is heard, with the panel open over it, since the Tracks page's REAPER tools live there. */}
+                              <Route path="/tracks" element={<RetiredTracksRoute />} />
+                              <Route
+                                path="/proof/:chapterId"
+                                element={
+                                  data.manuscript ? (
+                                    <ProofChapterPage
+                                      notify={setNotice}
+                                      transcript={data.transcript}
+                                      dawFileLinked={data.dawFileLinked}
+                                      goToManuscript={goToScript}
+                                      goToEditing={goToEditing}
+                                      refreshKey={`${data.manuscript.id}:${data.manuscript.importedAt}`}
+                                    />
+                                  ) : (
+                                    <NeedManuscript title="Proof" onImport={() => guardedNavigate('/')} />
+                                  )
+                                }
+                              />
+                              {/* Editing (the research mock's Editing page): the chapter's script is the editor. `/editing` opens the chapter you were last on, or the first chapter with text when none is remembered;
                   with no manuscript the page asks for one. */}
-                            <Route
-                              path="/editing"
-                              element={gated(
-                                'editing',
-                                <EditingRoute
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  projectFolder={data.projectFolder}
-                                  onImport={() => guardedNavigate('/')}
-                                />,
-                              )}
-                            />
-                            <Route
-                              path="/editing/:chapterId"
-                              element={
-                                <EditingGate gated={gated}>
+                              <Route
+                                path="/editing"
+                                element={gated(
+                                  'editing',
                                   <EditingRoute
                                     hasManuscript={Boolean(data.manuscript)}
                                     projectFolder={data.projectFolder}
                                     onImport={() => guardedNavigate('/')}
-                                  />
-                                </EditingGate>
-                              }
-                            />
-                            <Route
-                              path="/booth"
-                              element={gated(
-                                'booth',
-                                <BoothNextPage
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
-                                  navigate={(next) => moveTo(next)}
-                                  onImport={() => guardedNavigate('/')}
-                                  projectFolder={data.projectFolder}
-                                />,
-                              )}
-                            />
-                            <Route
-                              path="/companion"
-                              element={
-                                data.manuscript ? (
-                                  <CompanionPage
-                                    projectFolder={data.projectFolder}
-                                    onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
-                                  />
-                                ) : (
-                                  <Navigate to="/" replace />
-                                )
-                              }
-                            />
-                            <Route path="/teleprompter" element={<RedirectKeepingLocation to="/booth" />} />
-                            <Route
-                              path="/proof"
-                              element={gated(
-                                'proof',
-                                <ProofPage
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  projectFolder={data.projectFolder}
-                                  goTo={guardedNavigate}
-                                  goToScript={(chapterId) => goToScript(chapterId)}
-                                  goToBooth={(chapterId) => goToBooth({ chapter: chapterId })}
-                                  goToEditing={goToEditing}
-                                  transcript={data.transcript}
-                                  notify={setNotice}
-                                  dawFileLinked={data.dawFileLinked}
-                                />,
-                              )}
-                            />
-                            {/* Pickups replaces the Tracks page's Pickups dialog, which had no route. */}
-                            <Route
-                              path="/pickups"
-                              element={
-                                <PickupsPage
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  goTo={guardedNavigate}
-                                  goToScript={(chapterId) => goToScript(chapterId)}
-                                />
-                              }
-                            />
-                            {/* Retired by Proof: old links land, query and hash kept. */}
-                            <Route path="/review" element={<RedirectKeepingLocation to="/proof" />} />
-                            <Route path="/proofing" element={<RedirectKeepingLocation to="/proof" />} />
-                            {/* A chapter's old Tracks address lands on Editing at that chapter, ?t= and ?finding= kept. */}
-                            <Route
-                              path="/tracks/chapter/:chapterId"
-                              element={<RedirectKeepingLocation to={({ chapterId = '' }) => `/editing/${encodeURIComponent(chapterId)}`} />}
-                            />
-                            {/* The Production page moved to `/`. */}
-                            <Route path="/production" element={<RedirectKeepingLocation to="/" />} />
-                            {/* Master & QC and Delivery are two pages; without a manuscript Delivery asks for one itself. */}
-                            <Route
-                              path="/master"
-                              element={gated(
-                                'master',
-                                <MasterPage
-                                  hasManuscript={Boolean(data.manuscript)}
-                                  projectFolder={data.projectFolder}
-                                  onImport={() => guardedNavigate('/')}
-                                  onOpenDelivery={() => guardedNavigate('/delivery')}
-                                  openSettings={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'cleanup' }))}
-                                  focusFile={parseMasterHash(routedLocation.location.hash)?.file}
-                                />,
-                              )}
-                            />
-                            {/* An older finding link (`/delivery#file=…`, masterLink.ts) still lands on Master & QC, anchor kept. */}
-                            <Route
-                              path="/delivery"
-                              element={
-                                parseMasterHash(routedLocation.location.hash) ? (
-                                  <RedirectKeepingLocation to="/master" />
-                                ) : (
-                                  <DeliveryPage
+                                  />,
+                                )}
+                              />
+                              <Route
+                                path="/editing/:chapterId"
+                                element={
+                                  <EditingGate gated={gated}>
+                                    <EditingRoute
+                                      hasManuscript={Boolean(data.manuscript)}
+                                      projectFolder={data.projectFolder}
+                                      onImport={() => guardedNavigate('/')}
+                                    />
+                                  </EditingGate>
+                                }
+                              />
+                              <Route
+                                path="/booth"
+                                element={gated(
+                                  'booth',
+                                  <BoothNextPage
                                     hasManuscript={Boolean(data.manuscript)}
-                                    onOpenInMaster={(chapterId) => guardedNavigate(addressPath({ page: 'master', file: chapterId }))}
-                                    onOpenMaster={() => guardedNavigate(addressPagePath('master'))}
+                                    // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
+                                    navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
+                                    projectFolder={data.projectFolder}
+                                  />,
+                                )}
+                              />
+                              <Route
+                                path="/companion"
+                                element={
+                                  data.manuscript ? (
+                                    <CompanionPage
+                                      projectFolder={data.projectFolder}
+                                      onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
+                                    />
+                                  ) : (
+                                    <Navigate to="/" replace />
+                                  )
+                                }
+                              />
+                              <Route path="/teleprompter" element={<RedirectKeepingLocation to="/booth" />} />
+                              <Route
+                                path="/proof"
+                                element={gated(
+                                  'proof',
+                                  <ProofPage
+                                    hasManuscript={Boolean(data.manuscript)}
+                                    projectFolder={data.projectFolder}
+                                    goTo={guardedNavigate}
+                                    goToScript={(chapterId) => goToScript(chapterId)}
+                                    goToBooth={(chapterId) => goToBooth({ chapter: chapterId })}
+                                    goToEditing={goToEditing}
+                                    transcript={data.transcript}
+                                    notify={setNotice}
+                                    dawFileLinked={data.dawFileLinked}
+                                  />,
+                                )}
+                              />
+                              {/* Pickups replaces the Tracks page's Pickups dialog, which had no route. */}
+                              <Route
+                                path="/pickups"
+                                element={
+                                  <PickupsPage
+                                    hasManuscript={Boolean(data.manuscript)}
+                                    goTo={guardedNavigate}
+                                    goToScript={(chapterId) => goToScript(chapterId)}
+                                    projectFolder={data.projectFolder}
                                   />
-                                )
-                              }
-                            />
-                            <Route path="/settings" element={<SettingsPage {...settingsPageProps} cameFrom={settingsOrigin.origin} />} />
-                            <Route path="*" element={<NotFoundPage />} />
-                          </Routes>
-                        </ErrorBoundary>
-                      )}
-                    </UNSAFE_LocationContext.Provider>
-                    <EnginePanel
-                      open={enginePanelOpen}
-                      onClose={() => setEnginePanelOpen(false)}
-                      notify={setNotice}
-                      onOpenRecordingSettings={openRecordingSettings}
-                      link={{
-                        dawFileLinked: data.dawFileLinked,
-                        dawReachable: data.dawReachable,
-                        dawProjectMatches: data.dawProjectMatches,
-                        checkedAt: dataReadAt,
-                        onCheckAgain: () => void dawSession.checkConnection(),
-                        onLinkDawFile: () => void linkDawFile(),
-                        linkingDawFile: dawLink.isBusy,
-                      }}
-                    />
-                    <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} />
-                    {chapterSync?.ask && (
-                      <ChapterSyncConsentDialog
-                        projectFile={chapterSync.projectFile}
-                        daw={audacityLink.link?.chosen ? { daw: 'Audacity', linkedFile: audacityLink.link.linkedFile } : { daw: 'REAPER' }}
-                        preview={syncPreview}
-                        busy={syncBusy}
-                        onSync={() => {
-                          setSyncBusy(true);
-                          void api
-                            .chapterSyncSetEnabled(true)
-                            .catch((error) => setNotice(describeApiError(error), 'error'))
-                            .finally(() => setSyncBusy(false));
+                                }
+                              />
+                              {/* Retired by Proof: old links land, query and hash kept. */}
+                              <Route path="/review" element={<RedirectKeepingLocation to="/proof" />} />
+                              <Route path="/proofing" element={<RedirectKeepingLocation to="/proof" />} />
+                              {/* A chapter's old Tracks address lands on Editing at that chapter, ?t= and ?finding= kept. */}
+                              <Route
+                                path="/tracks/chapter/:chapterId"
+                                element={<RedirectKeepingLocation to={({ chapterId = '' }) => `/editing/${encodeURIComponent(chapterId)}`} />}
+                              />
+                              {/* The Production page moved to `/`. */}
+                              <Route path="/production" element={<RedirectKeepingLocation to="/" />} />
+                              {/* Master & QC and Delivery are two pages; without a manuscript Delivery asks for one itself. */}
+                              <Route
+                                path="/master"
+                                element={gated(
+                                  'master',
+                                  <MasterPage
+                                    hasManuscript={Boolean(data.manuscript)}
+                                    projectFolder={data.projectFolder}
+                                    onImport={() => guardedNavigate('/')}
+                                    onOpenDelivery={() => guardedNavigate('/delivery')}
+                                    openSettings={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'cleanup' }))}
+                                    focusFile={parseMasterHash(routedLocation.location.hash)?.file}
+                                  />,
+                                )}
+                              />
+                              {/* An older finding link (`/delivery#file=…`, masterLink.ts) still lands on Master & QC, anchor kept. */}
+                              <Route
+                                path="/delivery"
+                                element={
+                                  parseMasterHash(routedLocation.location.hash) ? (
+                                    <RedirectKeepingLocation to="/master" />
+                                  ) : (
+                                    <DeliveryPage
+                                      hasManuscript={Boolean(data.manuscript)}
+                                      onOpenInMaster={(chapterId) => guardedNavigate(addressPath({ page: 'master', file: chapterId }))}
+                                      onOpenMaster={() => guardedNavigate(addressPagePath('master'))}
+                                      onImport={() => guardedNavigate('/')}
+                                    />
+                                  )
+                                }
+                              />
+                              <Route path="/settings" element={<SettingsPage {...settingsPageProps} cameFrom={settingsOrigin.origin} />} />
+                              <Route path="*" element={<NotFoundPage />} />
+                            </Routes>
+                          </ErrorBoundary>
+                        )}
+                      </UNSAFE_LocationContext.Provider>
+                      <EnginePanel
+                        open={enginePanelOpen}
+                        onClose={() => setEnginePanelOpen(false)}
+                        notify={setNotice}
+                        onOpenRecordingSettings={openRecordingSettings}
+                        link={{
+                          dawFileLinked: data.dawFileLinked,
+                          dawReachable: data.dawReachable,
+                          dawProjectMatches: data.dawProjectMatches,
+                          checkedAt: dataReadAt,
+                          onCheckAgain: () => void dawSession.checkConnection(),
+                          onLinkDawFile: () => void linkDawFile(),
+                          linkingDawFile: dawLink.isBusy,
                         }}
-                        onNotNow={() => void api.chapterSyncSetEnabled(false).catch((error) => setNotice(describeApiError(error), 'error'))}
                       />
-                    )}
-                  </AppShell>
-                </TooltipProvider>
-              </VoiceLayoutContext.Provider>
-            </ProjectTrackProviders>
-          </EnginePanelProvider>
-        </LinkDawFileContext.Provider>
+                      <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} />
+                      {chapterSync?.ask && (
+                        <ChapterSyncConsentDialog
+                          projectFile={chapterSync.projectFile}
+                          daw={chipDaw === 'Audacity' ? { daw: 'Audacity', linkedFile: audacityLink.link?.linkedFile ?? null } : { daw: 'REAPER' }}
+                          preview={syncPreview}
+                          busy={syncBusy}
+                          onSync={() => {
+                            setSyncBusy(true);
+                            void api
+                              .chapterSyncSetEnabled(true)
+                              .catch((error) => setNotice(describeApiError(error), 'error'))
+                              .finally(() => setSyncBusy(false));
+                          }}
+                          onNotNow={() => void api.chapterSyncSetEnabled(false).catch((error) => setNotice(describeApiError(error), 'error'))}
+                        />
+                      )}
+                    </AppShell>
+                  </TooltipProvider>
+                </VoiceLayoutContext.Provider>
+              </ProjectTrackProviders>
+            </EnginePanelProvider>
+          </LinkDawFileContext.Provider>
+        </SharedAudacityLinkContext.Provider>
       </DawFileLinkedContext.Provider>
       {unsavedSettings}
       {shortcutSheet}
@@ -1850,8 +1923,7 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      navigate(move.path, move.state === undefined ? undefined : { state: move.state });
-      move.after?.();
+      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }

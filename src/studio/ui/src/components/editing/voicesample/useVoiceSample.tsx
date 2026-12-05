@@ -19,6 +19,8 @@ import { returnToScript } from '../script/returnToScript';
 
 export interface VoiceSampleOptions {
   chapterId: string;
+  /** The chapter's title and subtitle, for the cast the dialog lists (the Booth reads them as its first lines). */
+  heading?: { title: string; subtitle?: string };
   /** The chapter's stored alignment: the word times, the items and the recording check they came from. */
   workspace: WorkspaceAlignmentResult;
   /** The chapter's track items, for the audio file the narrator can hear before saving. */
@@ -47,7 +49,7 @@ const UNDO_MS = 10_000;
  * from the stored alignment and never a path, and the host checks the range against the saved project, the cuts and the limits when the
  * narrator saves. Saved, it says so with Undo, which removes the sample again.
  */
-export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlayback, playback }: VoiceSampleOptions): VoiceSample {
+export function useVoiceSample({ chapterId, heading, workspace, items, mediaUrl, stopPlayback, playback }: VoiceSampleOptions): VoiceSample {
   const { doc, selected } = useEditingPage();
   const storyBible = usePort('storyBible');
   const samples = usePort('voiceSamples');
@@ -71,8 +73,9 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
             unread.push(what);
             return fallback;
           });
-        const [entities, cues, list, fields] = await Promise.all([
+        const [entities, types, cues, list, fields] = await Promise.all([
           read(storyBible.guideEntities(), [], "the Story Bible's characters"),
+          read(storyBible.guideTypes(), [], "the Story Bible's types"),
           read(storyBible.guideDialogueCues(), [], "the Story Bible's speakers"),
           read<VoiceSamples | undefined>(samples.voiceSamplesList(), undefined, 'how many samples each character has'),
           read<Awaited<ReturnType<typeof system.settingsForScope>> | undefined>(system.settingsForScope('project'), undefined, 'where samples are kept'),
@@ -80,10 +83,10 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
         const kept = fields?.VoiceSamples?.find((f) => f.key === 'storage')?.effectiveValue;
         const storage = kept === 'daw' || kept === 'both' ? kept : 'project';
         const result = voiceSampleRange(workspace, picked);
-        const choices = characterChoices(entities, cues, chapterId);
+        const choices = characterChoices(entities, cues, chapterId, types, workspace.paragraphs, heading);
         const counts: Record<string, number> = {};
         for (const sample of list?.samples ?? []) counts[sample.characterId] = (counts[sample.characterId] ?? 0) + 1;
-        const speaker = result.ok ? speakerOfWord(cues, workspace.paragraphs, chapterId, result.range.startKey, entities) : undefined;
+        const speaker = result.ok ? speakerOfWord(cues, workspace.paragraphs, chapterId, result.range.startKey, entities, types) : undefined;
         const file = result.ok ? items.find((item) => item.guid === result.range.itemGuid)?.sourceFile : undefined;
         const words = summarize(doc, [...picked], [], (t) => t);
         const page = live.current;
@@ -192,7 +195,7 @@ export function useVoiceSample({ chapterId, workspace, items, mediaUrl, stopPlay
         });
       })();
     },
-    [selected, doc, workspace, items, mediaUrl, stopPlayback, chapterId, storyBible, samples, system, journal],
+    [selected, doc, workspace, items, mediaUrl, stopPlayback, chapterId, heading, storyBible, samples, system, journal],
   );
 
   const latest = useRef(open);

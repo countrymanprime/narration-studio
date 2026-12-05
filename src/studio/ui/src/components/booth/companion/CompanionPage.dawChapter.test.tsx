@@ -9,8 +9,8 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { CommandRouter } from '../../../input/router';
 import type { NarrationApi } from '../../../types';
-import { saveLastPlace } from '../page/lastPlace';
 import { CompanionPage } from './CompanionPage';
+import { seedLastPlace } from '../page/testLastPlace';
 
 const spies = vi.hoisted(() => ({ shellProps: vi.fn() }));
 
@@ -120,7 +120,7 @@ describe('the Companion with nothing remembered opens on the DAW chapter (#4087)
   });
 
   it('a remembered chapter wins over the DAW, and the DAW is not asked', async () => {
-    saveLastPlace('/proj', { chapterId: 'chapter-2', paragraphId: '', word: 0 });
+    seedLastPlace('/proj', { chapterId: 'chapter-2', paragraphId: '', word: 0 });
     const dawPlace = vi.fn(dawOn('chapter-3'));
     render(tree(createMockApi({ dawPlace })));
     await waitFor(() => expect(shown()).toBe('chapter-2'));
@@ -128,7 +128,7 @@ describe('the Companion with nothing remembered opens on the DAW chapter (#4087)
   });
 
   it('a remembered chapter that is gone is nothing remembered: the DAW decides', async () => {
-    saveLastPlace('/proj', { chapterId: 'deleted', paragraphId: '', word: 0 });
+    seedLastPlace('/proj', { chapterId: 'deleted', paragraphId: '', word: 0 });
     render(tree(createMockApi({ dawPlace: dawOn('chapter-3') })));
     await waitFor(() => expect(shown()).toBe('chapter-3'));
   });

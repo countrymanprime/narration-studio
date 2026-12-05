@@ -2,7 +2,7 @@ import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { ToastRegion, type ToastMessage } from './Toast';
+import { SHORT_WINDOW_PX, ToastRegion, type ToastMessage } from './Toast';
 
 const meta = {
   title: 'Primitives/Toast',
@@ -57,20 +57,8 @@ export const Queue: Story = {
       failure(1, 'The comparison could not read the REAPER audio.'),
       info(2, 'Story Bible rebuild complete.'),
       info(3, 'Entry saved.'),
-      info(4, 'Version 0.2.7 is available. See Settings, About & updates.'),
+      info(4, 'Version 0.2.7 is available. See Settings, App & updates.'),
     ],
-  },
-};
-
-// A standing notice (the DAW's connection state, `yields`) is drawn as any toast, with its one button. The overlay service is what makes it yield: feedback that arrives behind it shows first and the notice shows after it
-// (`overlay.test.tsx`); the region only draws what it is given.
-export const StandingNotice: Story = {
-  args: { messages: [{ ...info(1, 'REAPER is not connected.'), yields: true, action: { label: 'Show details', onAction: fn() }, durationMs: 12_000 }] },
-  play: async ({ canvasElement, args }) => {
-    const body = within(canvasElement.ownerDocument.body);
-    const button = body.getByRole('button', { name: 'Show details' });
-    await userEvent.click(button);
-    await expect(args.messages[0].action?.onAction).toHaveBeenCalledOnce();
   },
 };
 
@@ -106,7 +94,7 @@ export const UnbreakableWord: Story = {
   args: { messages: [info(1, `Added equivalence: ${'a'.repeat(10_000)} = b`)] },
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
-    const toast = within(canvasElement.ownerDocument.body).getByRole('status').firstElementChild;
+    const toast = canvasElement.ownerDocument.querySelector('[data-toast-stack] > [data-tone]');
     const box = toast?.getBoundingClientRect();
     if (!box || box.width === 0) return;
     await expect(box.left).toBeGreaterThanOrEqual(0);
@@ -114,14 +102,19 @@ export const UnbreakableWord: Story = {
   },
 };
 
-// Two live regions are always in the page: errors interrupt (alert), everything else waits (status).
+// Two live regions are always in the page: errors interrupt (alert), everything else waits (status). Each holds a read-out line per toast; the drawn toasts stand
+// in the stack outside them, so drawing or moving a toast reads nothing again.
 export const LiveRegions: Story = {
   args: { messages: [failure(1, 'Could not save.'), info(2, 'Saved.')] },
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
     const canvas = within(canvasElement.ownerDocument.body);
-    await expect(within(canvas.getByRole('alert')).getByText('Could not save.')).toBeInTheDocument();
-    await expect(within(canvas.getByRole('status')).getByText('Saved.')).toBeInTheDocument();
+    const lines = (role: string) => [...canvas.getByRole(role).querySelectorAll('[data-toast-announce]')].map((line) => line.textContent);
+    await expect(lines('alert')).toEqual(['Could not save.']);
+    await expect(lines('status')).toEqual(['Saved.']);
+    const stack = within(canvasElement.ownerDocument.querySelector<HTMLElement>('[data-toast-stack]')!);
+    await expect(stack.getByText('Could not save.')).toBeInTheDocument();
+    await expect(stack.getByText('Saved.')).toBeInTheDocument();
   },
 };
 
@@ -135,7 +128,8 @@ export const DismissRemovesOne: Story = {
   render: () => <DismissableToasts />,
   play: async ({ canvasElement }) => {
     // The region is portalled to <body>, outside the story's canvas.
-    const canvas = within(canvasElement.ownerDocument.body);
+    // The drawn toasts, not their read-out lines, which say the same words for a moment.
+    const canvas = within(canvasElement.ownerDocument.querySelector<HTMLElement>('[data-toast-stack]')!);
     const first = canvas.getByText('First failure.').closest('[data-tone]') as HTMLElement;
     await userEvent.click(within(first).getByRole('button', { name: 'Dismiss message' }));
     await expect(canvas.queryByText('First failure.')).toBeNull();
@@ -176,7 +170,7 @@ export const HugeWord: Story = {
 };
 
 const action = { label: 'Retry', onAction: fn() };
-// Several toasts at once: one shows in the slot, the rest wait behind it with a +N count (#4063); each one's text is capped at two lines, so no toast's Retry or Dismiss ends up above the window (#2899).
+// Several toasts at once: up to three show in a stack over the page, newest on top, and the rest wait with a +N count (#4227); each one's text is capped at two lines, so no toast's Retry or Dismiss ends up above the window (#2899).
 export const TwoHugeWords: Story = {
   args: {
     messages: [
@@ -214,7 +208,7 @@ export const LongActionLabel: Story = {
   },
 };
 
-/** Stands in for the Booth: in a window 520 px tall or shorter (the tiny-window stories) the toasts rise above its footer and setup notice by `--toast-clear`, which is most of a 300 px window. */
+/** Stands in for the Booth: the toasts stand above its footer and setup notice, `--toast-clear`, which is most of a 300 px window in the tiny-window stories. */
 function WithBoothBars({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--toast-clear', '210px');
@@ -224,14 +218,13 @@ function WithBoothBars({ children }: { children: ReactNode }) {
   }, []);
   return <>{children}</>;
 }
-/** Two long failures with Retry: one shows in the slot under the page with +1 behind it (the decorator sets --toast-clear to 210px to stand in for the Booth's bars). */
+/** Two long failures with Retry: both show, stacked over the page above the bars (the decorator sets --toast-clear to 210px to stand in for the Booth's bars). */
 export const TwoToastsAboveTheBoothBars: Story = {
   decorators: [(Story) => <WithBoothBars>{Story()}</WithBoothBars>],
-  // The count is the shared badge, named for a screen reader.
+  // Both fit in the stack: nothing waits, so no count.
   play: async () => {
-    const count = document.body.querySelector('[data-toast-more]');
-    await expect(count?.getAttribute('aria-label')).toBe('1 more message waiting');
-    await expect(count?.textContent).toBe('+1');
+    await expect(document.body.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(2);
+    await expect(document.body.querySelector('[data-toast-more]')).toBeNull();
   },
   args: {
     messages: [
@@ -242,14 +235,17 @@ export const TwoToastsAboveTheBoothBars: Story = {
 };
 
 /** Every button of every toast is on screen: the story runs in the 320 x 300 window (the `tiny-window` tag), so the window is the one measured. */
+/** Whether the story's window is under `SHORT_WINDOW_PX` tall, where one toast shows at a time (the atlas's tiny window; the unit run's window is 768 px tall). */
+const short = () => window.innerHeight < SHORT_WINDOW_PX;
+
 async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, waiting = 0) {
   // Let the layout settle (the bars' variable, the toasts' share of the window) before measuring.
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   const buttons = [...document.body.querySelectorAll<HTMLElement>('[data-toast-region] [data-tone] button')];
   await expect(buttons).toHaveLength(buttonCount);
-  // One toast is drawn whatever is queued (#4063); the rest wait behind it, counted by the badge.
+  // Up to three toasts are drawn (#4227); the rest wait, counted by the badge on the top one.
   await expect(document.body.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(toasts);
-  await expect(document.body.querySelector('[data-toast-more]')?.textContent ?? null).toBe(waiting > 0 ? `+${waiting}` : null);
+  await expect(document.body.querySelector('[data-toast-more]')?.textContent ?? null).toBe(waiting > 0 ? `${waiting} more` : null);
   // The unit run has no layout (every size is 0, the window is its own): the measuring below is for the browser, where the story runs in the 320 x 300 window.
   if (buttons[0]!.getBoundingClientRect().width === 0) return false;
   await expect([window.innerWidth, window.innerHeight]).toEqual([320, 300]);
@@ -273,7 +269,7 @@ async function everyButtonOnScreen(toasts: number, buttonCount = toasts * 2, wai
   }
   return true;
 }
-// The most toasts the app keeps (OVERLAY_TOAST_LIMIT, four): one shows, three wait behind it (+3), above the Booth's bars in a short window (#3322).
+// The most toasts the app keeps (OVERLAY_TOAST_LIMIT, four): three show, one waits (+1), above the Booth's bars in a short window (#3322).
 export const FourToastsAboveTheBoothBars: Story = {
   decorators: [(Story) => <WithBoothBars>{Story()}</WithBoothBars>],
   args: {
@@ -298,15 +294,17 @@ export const TwoHugeWordsInTinyWindow: Story = {
   ...TwoHugeWords,
   tags: ['tiny-window'],
   play: async () => {
-    // One toast shows (Retry and Dismiss), the other waits: +1.
-    await everyButtonOnScreen(1, 2, 1);
+    // Both show, each with Retry and Dismiss; in a window under 500 px tall (the atlas's 320x300) one shows and the other waits (#4246).
+    if (short()) await everyButtonOnScreen(1, 2, 1);
+    else await everyButtonOnScreen(2, 4, 0);
   },
 };
 export const FiveLongMessagesInTinyWindow: Story = {
   ...FiveLongMessages,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(1, 2, 4);
+    if (short()) await everyButtonOnScreen(1, 2, 4);
+    else await everyButtonOnScreen(3, 6, 2);
   },
 };
 export const LongRefusalWithActionInTinyWindow: Story = {
@@ -320,8 +318,17 @@ export const FourToastsAboveTheBoothBarsInTinyWindow: Story = {
   ...FourToastsAboveTheBoothBars,
   tags: ['tiny-window'],
   play: async () => {
-    // The first of four shows with its Retry and Dismiss; three wait behind it.
-    await everyButtonOnScreen(1, 2, 3);
+    // Four raised at once (#4246): the error first, then the newest information (Bookmark added, Dismiss alone; the check offer, Check and Dismiss), five buttons;
+    // the oldest, Take saved, waits behind them.
+    // Four at once (#4246): by rank, the error, then the two with a button (the newest on top), six buttons; the plain Bookmark added waits. In a window under 500 px
+    // tall (the atlas's 320x300) one shows: the error, with three waiting.
+    if (short()) await everyButtonOnScreen(1, 2, 3);
+    else {
+      await everyButtonOnScreen(3, 6, 1);
+      const texts = [...document.body.querySelectorAll('[data-toast-region] [data-tone] [data-toast-text]')].map((el) => el.textContent);
+      await expect(texts.slice(1)).toEqual(['Check this recording against the script?', 'Take saved.']);
+    }
+    await expect(document.body.querySelector('[data-toast-region] [data-tone]')?.getAttribute('data-tone')).toBe('error');
   },
 };
 export const LongActionLabelInTinyWindow: Story = {
@@ -335,6 +342,7 @@ export const TwoToastsAboveTheBoothBarsInTinyWindow: Story = {
   ...TwoToastsAboveTheBoothBars,
   tags: ['tiny-window'],
   play: async () => {
-    await everyButtonOnScreen(1, 2, 1);
+    if (short()) await everyButtonOnScreen(1, 2, 1);
+    else await everyButtonOnScreen(2, 4, 0);
   },
 };

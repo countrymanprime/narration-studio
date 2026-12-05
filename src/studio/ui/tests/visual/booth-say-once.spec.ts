@@ -165,6 +165,14 @@ for (const { width, height } of SIZES.filter((size) => size.width >= 360)) {
 
 // The most toasts the app keeps at once (an error with an action and three notes, two with actions) stay inside a small window with every button reachable, and the
 // bars they rise above give way to them (#3322): a take, its stop (Take saved with Undo, the check offer), a refused start, a bookmark.
+/** The stack each window shows of the four (Take saved with Undo, the check offer, the refused start, Bookmark added with Undo), top first. */
+const EXPECTED_STACK: Record<string, { tones: string[]; waiting: number }> = {
+  // The refusal, an error, takes the one place ahead of Take saved: errors before information (#4246 item 1; small-window N1 on #4253).
+  '320x300': { tones: ['error'], waiting: 3 },
+  // One value, not a range: the stack's placement is fixed for a window (#4246 item 3), and under 700 px tall the Booth shows one at a time (`useOneToast`).
+  '360x500': { tones: ['error'], waiting: 3 },
+};
+
 for (const { width, height } of [
   { width: 320, height: 300 },
   { width: 360, height: 500 },
@@ -196,12 +204,24 @@ for (const { width, height } of [
     await pastStartGuard(page);
     await page.keyboard.press('Space');
     await page.keyboard.press('b');
-    // One toast shows in the slot and the rest wait behind it with a count (#4063); each takes the slot in turn, so every one is looked at.
+    // The toasts float over the page (#4227): up to three show, as many as have a spot inside the page, and the rest wait with a count on the top one. All four are
+    // there: shown or counted, none lost (#4246).
     const more = page.locator('[data-toast-region] [data-toast-more]');
     await expect(more).toBeVisible();
-    await expect.poll(async () => Number((await more.textContent())?.replace('+', ''))).toBeGreaterThanOrEqual(2);
     await page.waitForTimeout(400);
-    expect(await page.locator('[data-toast-region] [data-tone]:not([hidden])').count()).toBe(1);
+    // What shows, top first, by tone, and how many wait: fixed for each window (#4246). All four are there, shown or counted.
+    const tones = await page.locator('[data-toast-region] [data-tone]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tone')));
+    const waiting = Number((await more.textContent())?.replace(' more', ''));
+    expect({ tones, waiting }).toEqual(EXPECTED_STACK[`${width}x${height}`]);
+    // Inside the window and below the top bar.
+    const outside = await page.evaluate(() => {
+      const bar = document.querySelector('#main-content > header');
+      const top = bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
+      return [...document.querySelectorAll('[data-toast-region] [data-tone]')]
+        .map((t) => t.getBoundingClientRect())
+        .filter((r) => r.top < top - 0.5 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth).length;
+    });
+    expect(outside).toBe(0);
     expect(await toastProblems(page)).toEqual([]);
     // Every button is the topmost element at its own centre: nothing covers it.
     const covered = await page.evaluate(() =>

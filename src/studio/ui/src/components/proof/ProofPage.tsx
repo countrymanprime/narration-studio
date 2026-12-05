@@ -3,12 +3,11 @@ import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
-import { loadSharedChapter, saveSharedChapter } from '../masterqc/page/sharedChapter';
-import { useToastSideClearance } from '../../hooks/useToastClearance';
+import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
 import type { PickupItem } from '../../api/contracts/pickups';
@@ -46,7 +45,8 @@ import { kindColour } from '../../kinds/kindMap';
 import { inBookOrder, NOTE_KIND, noteRow, queryFor, type NoteSort } from './notes/noteRows';
 import { openPickupsBeyondNotes, proofProgress } from './proof.selectors';
 import { ProoferSheet } from './ProoferSheet';
-import { recallSelection, rememberSelection } from './proofMemory';
+import { appHasMoved } from '../../hooks/useAppHistory';
+import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, rememberSelection } from './proofMemory';
 import { SurroundingText } from './around/SurroundingText';
 import { useParagraphsAround } from './around/useParagraphsAround';
 import { SpotTakes } from './spot/SpotTakes';
@@ -141,19 +141,56 @@ export function ProofPage({
   selectedRef.current = selectedId;
   // Set while a row is pressed (it opens the row's chapter) or selected for the right-click menu (it does not).
   const opening = useRef(false);
-  // Toasts stay left of the Inspector while it is beside the notes, so a decision's message never covers the next decision button.
   const inspectorPanel = useRef<HTMLDivElement>(null);
   const decisionClock = useRef({ id: '', at: 0 });
   // Under 1180 px the Inspector stacks under the queue, a page or more down: a pressed note brings it into view, so the press shows its
   // result (alignment audit XPF-9). A note stepped to with the keys does not move the page.
   const stacked = useLayoutClass().narrow;
   const revealInspector = useRef(false);
-  useToastSideClearance(inspectorPanel);
   useKeepFocusInside(inspectorPanel);
   const selectingForMenu = useRef(false);
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
   const all = scope === ALL_CHAPTERS;
+  // With no chapter and no note in the address, Proof opens on the project's last chapter, the one every chapter page shares (#4099), unless the narrator chose All chapters this
+  // session and no other page of the project has had a choice make a chapter the last one since (`proofMemory`). Once the chapters are read, a kept chapter the book still has is put in
+  // the address (replacing the entry, as the Booth does) and nothing is written; one the book no longer has opens All chapters and is left kept (never erased from a list that may not
+  // be this project's). An address that names a chapter is shown and writes nothing: only the narrator's own pick or step does (`choose`).
+  const navigationType = useNavigationType();
+  const locationKey = useLocation().key;
+  const [restored, setRestored] = useState(false);
+  // The chapter the restore is moving to, held until the address shows it so All chapters is never drawn first (the skeleton stays up).
+  const [landing, setLanding] = useState<string | null>(null);
+  useEffect(() => {
+    if (restored || !firstRead.chapters) return;
+    setRestored(true);
+    // A Back or Forward onto an entry shows it as it was left, All chapters included (and the entry is not rewritten); only the page the app was opened on, and a move the narrator
+    // makes (the rail, a link), opens on the kept chapter.
+    // Only an entry that drew All chapters here is shown as that: one left before the chapters were read, or written under another project, opens on the kept chapter.
+    if (navigationType === 'POP' && appHasMoved() && showedAll(projectFolder, locationKey) && !params.has('chapter') && !params.has('finding')) {
+      return; // only a view: a Back writes nothing, so the project's last chapter and All chapters' flag stay as the narrator's own choices left them
+    }
+    if (params.has('chapter') || params.has('finding') || chosenAll(projectFolder)) return;
+    const kept = loadSharedChapter(projectFolder);
+    if (!kept) return;
+    if (chapters.some((c) => c.id === kept)) {
+      setSelectedId(recallSelection(projectFolder, kept));
+      setLanding(kept);
+      setParams({ chapter: kept }, { replace: true });
+    }
+    // A kept chapter this list does not have (gone from the book, or one Proof does not show) is left kept and never erased: the list may not be this project's yet, and every page checks the
+    // kept chapter against its own list and falls back when it is not there.
+  }, [restored, firstRead.chapters, params, chapters, projectFolder, setParams, navigationType, locationKey]);
+  const asked = params.get('chapter');
+  // The restore has landed, or an address that names another chapter came while it was landing (a link, Back): nothing is held for it any more.
+  useEffect(() => {
+    if (landing !== null && (scope === landing || (asked !== null && asked !== landing))) setLanding(null);
+  }, [landing, scope, asked]);
+  // Which entries drew All chapters, so a Back onto one shows All chapters and is not rewritten to the kept chapter. This only decides what Proof opens on: Proof writes nothing from its address.
+  const shows = restored && landing === null;
+  useEffect(() => {
+    if (shows && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
+  }, [shows, scope, params, projectFolder, locationKey]);
   // The host sorts by a chapter-relative time, so All chapters is put in book order here; the table groups by chapter and J/K must follow it.
   const findings = useMemo(
     () =>
@@ -226,10 +263,12 @@ export function ProofPage({
 
   const choose = useCallback(
     (next: string) => {
+      // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
       if (next !== ALL_CHAPTERS) {
         setCurrent(next);
         saveSharedChapter(projectFolder, next);
-      }
+        chooseAll(projectFolder, false);
+      } else chooseAll(projectFolder, true);
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
     [setParams, projectFolder],
@@ -449,7 +488,7 @@ export function ProofPage({
 
   if (!hasManuscript) return <NeedManuscript title="Proof" onImport={() => goTo('/')} />;
   if (loadProblem !== undefined) return <LoadError title="Proof" message={loadProblem} retry={() => setAttempt((n) => n + 1)} />;
-  if (!firstRead.chapters || !firstRead.notes) return <ProofSkeleton />;
+  if (!firstRead.chapters || !firstRead.notes || !restored || (landing !== null && scope !== landing)) return <ProofSkeleton />;
 
   const stepper = (
     <ChapterStepper
@@ -561,9 +600,10 @@ export function ProofPage({
                 const open = opening.current;
                 opening.current = false;
                 if (open && stacked) revealInspector.current = true;
-                if (id === selectedRef.current) return;
+                // Pressing the note that is already selected (the first one, on a fresh All chapters view) still opens its chapter from All chapters: a press is a choice.
+                if (id === selectedRef.current && !(open && all)) return;
                 guarded(() => {
-                  select(id);
+                  select(id); // selecting the note that is already selected changes nothing; the press may still open its chapter below
                   const note = findings.find((f) => f.id === id);
                   if (open && all && note && chapterOf(note)) choose(chapterOf(note));
                 });

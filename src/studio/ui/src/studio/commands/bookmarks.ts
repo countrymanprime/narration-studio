@@ -30,8 +30,12 @@ const sameSpot = (a: BookmarkSpot, b: BookmarkSpot): boolean => a.chapterId === 
 const stopOf = (list: readonly Bookmark[], chapterId: string): Bookmark | undefined =>
   list.find((bookmark) => bookmark.kind === 'stop' && bookmark.chapterId === chapterId);
 
-/** Loads the slot once; a failed load is recorded by the store, and the change that was made stands. */
-const reload = (env: BookmarkEnv): Promise<void> => env.store.load('bookmarks').catch(() => undefined);
+/**
+ * Loads the slot once; a failed load is recorded by the store (once no older read can still answer), and the change that was made stands. After a command or an undo
+ * (`afterWrite`) the read starts after the write and supersedes the reads before it: no event announces the write, so a read that began before it (a focus
+ * refresh, the mount's) must not be taken for the answer, whether the new read answers or fails.
+ */
+const reload = (env: BookmarkEnv, afterWrite = true): Promise<void> => env.store.load('bookmarks', { afterWrite }).catch(() => undefined);
 
 /** Runs a host call and answers its result, or the host's sentence when it refuses. */
 async function attempt<T>(call: () => Promise<T>): Promise<Result<T>> {
@@ -44,7 +48,7 @@ async function attempt<T>(call: () => Promise<T>): Promise<Result<T>> {
 
 /** The bookmark as the slot holds it; the slot is read first when nothing has loaded it yet. */
 async function bookmarkFromSlot(env: BookmarkEnv, id: string): Promise<Bookmark | null> {
-  if (!env.store.getState().slots.bookmarks) await reload(env);
+  if (!env.store.getState().slots.bookmarks) await reload(env, false);
   return env.store.getState().slots.bookmarks?.find((bookmark) => bookmark.id === id) ?? null;
 }
 

@@ -56,11 +56,11 @@ This page is a reference to everything Production shows. To do one thing, start 
 
 The six figures are one card; each opens the page it counts. Every amount of time on this page that counts hours is written with its units, hours and minutes ("3h 30m", "0h 10m"), floored to the whole minute like every other time in the app (under a minute reads "<0h 01m"), so it cannot be read as minutes and seconds and is never ahead of the time it stands for; a length of audio in minutes and seconds, as in the chapter's track panel, is written "10:12".
 
-- **Recorded audio**: the finished hours of the chapters that are recorded or further on, out of
-  the book's finished length estimated from its words. It is the same count as the stage bar's
+- **Recorded audio**: the finished hours recorded, out of
+  the book's finished length estimated from its words. A chapter counts for how far it is recorded, and whole once you mark recording done (the stage moves to Editing or later). It is the same count as the stage bar's
   segments above **Not recorded yet**, and the finished length is the one every figure on the page is out of.
 - **Recording**, **Editing + proof**: the hours of work left at each stage, estimated from the
-  words still to do. Under each is the multiple of the book's finished length that stage is estimated at (**est. 3.0× the book**), so the strip names one length, the book's. The info icon on **Recording** opens the target pace: the standard rate or
+  words still to do. Under **Recording** is its multiple of the finished audio not yet recorded (**est. 3× not recorded**: a chapter recorded half-way counts for its other half, as the stage bar's **Not recorded yet** does); under **Editing + proof** are its two multiples (**est. 2.1× + 0.94×**: 2.1× the finished audio not yet edited plus 0.94× the finished audio not yet proofed, as the tip says). A phase counts as done only when you have marked it by the chapter's stage, here and on the [Schedule](schedule.md); a passing master marks nothing done, and **Delivered** in the stage bar needs a chapter marked Finalized as well as a passing master. The info icon on **Recording** opens the target pace: the standard rate or
   your own, once enough chapters are measured. The basis you choose there sets the hours on this page and on
   [Schedule](schedule.md).
 - **Open pickups**: the open lines of the [Pickups](pickups.md) list, and the booth time to redo
@@ -71,12 +71,12 @@ The six figures are one card; each opens the page it counts. Every amount of tim
 - **Due**: the due date and what the pace says about it, or **Not set** ("Set it on the Schedule") before one is set. It opens [Schedule](schedule.md).
 
 Under the figures, **Where the book stands** splits the book's finished hours by stage, estimated
-from each chapter's own progress in five parts: **Delivered** (the chapters mastered for delivery whose checks pass; a master that fails counts as Proofed until it is fixed), **Proofed**, **Edited**,
+from each chapter's own progress in five parts: **Delivered** (the chapters you marked Finalized that are mastered for delivery with their checks passing; a Finalized chapter whose master fails counts as Proofed until it is fixed, and a passing master on a chapter not yet marked Finalized marks nothing done), **Proofed**, **Edited**,
 **Recorded** and **Not recorded yet**. A chapter still being recorded counts for the share of its audio measured so far, **This
 week** says how much was recorded this week and in the last 24 hours (from the built-in recorder's
 take log), and **Recording check** counts the chapters checked as of the last save, out of date,
 and never checked; its icon opens **Check recordings** with the out-of-date and unchecked chapters
-already chosen. **Recorded vs plan** draws the plan, what was recorded and where that pace ends; its calendar icon, **Open schedule**, opens [Schedule](schedule.md). Above 1280 px **Recording check** and **Next up** share the right-hand column, and the chart runs down to the foot of the pipeline, to at most 28 rem; a long book stretches the pipeline, not the chart. In a window 1280 px wide or less the three small cards become two, with **Where the book stands** across both, and below 640 px one; **Next up** and the chart sit side by side above the pipeline, so what to do next comes before the table.
+already chosen. **Recorded vs plan** draws the plan, today's recorded audio and the day the whole book is estimated done (the date on [Schedule](schedule.md)'s pill); its calendar icon, **Open schedule**, opens [Schedule](schedule.md). Above 1280 px **Recording check** and **Next up** share the right-hand column, and the chart runs down to the foot of the pipeline, to at most 28 rem; a long book stretches the pipeline, not the chart. In a window 1280 px wide or less the three small cards become two, with **Where the book stands** across both, and below 640 px one; **Next up** and the chart sit side by side above the pipeline, so what to do next comes before the table.
 A figure with nothing honest to work from says "Not measured yet" and why, rather than 0.
 
 ## The stage timer
@@ -134,7 +134,7 @@ check, Proof, Pickups or Master & QC. The board grows with the chapter list, and
 The round chip inside the chapter's current-stage cell, beside the stage, is its [readiness](#stage-readiness). A chapter that has not started has no chip: its Prep cell's tip says the verdict instead.
 
 Right-click a row (or press the Menu key or Shift+F10 on one of its cells) for the chapter's menu:
-**Open prep in Script**, **Open in Booth**, **Open Proof**, **Open Master & QC**, **Go to this
+**Open prep in Script**, **Open in Booth**, **Open Proof**, **Open Master & QC** (it opens Master & QC on that chapter, and a link like this wins over the chapter the project was last on; the click also makes that chapter the project's last one), **Go to this
 chapter in** your DAW (it selects the chapter's linked track there, and says why it is off when the
 DAW cannot select a track or no track is linked yet), then the tools
 the page kept: **Chapter track…** (see [A chapter's track](#a-chapters-track)), **Recording

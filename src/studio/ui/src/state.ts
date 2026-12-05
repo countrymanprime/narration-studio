@@ -1,5 +1,6 @@
 import type { Discrepancy, GuideEntity, GuideEvidence, ManuscriptChapter, TranscriptState } from './types';
 import { clamp } from './clamp';
+import { searchOrder } from './nameSearch.selectors';
 
 export const isTranscriptActive = (phase: TranscriptState['phase']) => phase === 'preparing' || phase === 'running' || phase === 'inspecting';
 // Reference-material sections (Contents, Characters, ...) stay in manuscript.json for data
@@ -30,10 +31,13 @@ export const categoryLabel = (category: string): string => CATEGORY_LABELS[categ
 export const findAliasMatches = (entities: GuideEntity[], query: string, excludeId?: string, limit = 5): GuideEntity[] => {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
-  return entities
-    .filter((entity) => entity.id !== excludeId && entity.category !== 'Draft')
-    .filter((entity) => entity.canonical_name.toLowerCase().includes(needle) || entity.aliases.some((alias) => alias.text.toLowerCase().includes(needle)))
-    .slice(0, limit);
+  const candidates = entities.filter((entity) => entity.id !== excludeId && entity.category !== 'Draft');
+  return searchOrder(
+    candidates,
+    needle,
+    (entity) => entity.canonical_name,
+    (entity) => entity.aliases.map((alias) => alias.text),
+  ).slice(0, limit);
 };
 
 export type TaggedEvidence = GuideEvidence & { alias?: string };

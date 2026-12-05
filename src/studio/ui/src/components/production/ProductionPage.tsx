@@ -16,9 +16,9 @@ import type { Notify } from '../primitives/Toast';
 import { canRecord } from '../booth/record/useCanRecord';
 import { useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
-import { fmtD, parseIso } from '../schedule/dates';
+import { fmtDY, parseIso } from '../schedule/dates';
 import { isNarrationChapter } from '../../chapterKinds';
-import { recordedAudioHours, recordedPercent, recordedShare } from '../../recordedThrough';
+import { recordedPercent, recordedShare } from '../../recordedThrough';
 import { chapterLengthsOf } from '../../recordedThrough';
 import { effectiveWph, paceChapters, useRateBasis } from '../schedule/useEffectiveWph';
 import { useVoiceLayout } from '../engine/voiceLayout';
@@ -30,7 +30,7 @@ import { chapterCheckStatus } from './chapterCheckStatus';
 import { RecordingCheckRules } from './RecordingCheckRules';
 import { useManuscriptImport } from './ManuscriptImport';
 import { useProductionPageCommands } from './useProductionPageCommands';
-import { planStart, recordedSeries, weekFigures } from './measured/measured.selectors';
+import { planStart, weekFigures } from './measured/measured.selectors';
 import { useMeasured } from './measured/useMeasured';
 import { CheckCountsCard } from './overview/CheckCountsCard';
 import { KpiRow } from './overview/KpiRow';
@@ -70,6 +70,8 @@ type Load = { status: 'loading' } | { status: 'ready'; overview: ProductionOverv
 
 /** Proof on one chapter's notes (`?chapter=`), or on all of them. */
 const proofAt = (chapterId?: string) => addressPath({ page: 'proof', chapter: chapterId });
+/** Master & QC at a chapter's file (a link names the chapter, so it opens there and keeps it as the project's last chapter); the page itself with no chapter. */
+const masterAt = (chapterId?: string) => (chapterId ? addressPath({ page: 'master', file: chapterId }) : '/master');
 
 /**
  * The stage timer's three figures, kept as built (SN0-Q4: the mock has no timer, PFH or effective rate, so they stay). Drawn only once
@@ -222,7 +224,7 @@ export function ProductionPage({
     if (target === 'editing') return chapterId ? tools.openEditingCheck(chapterId) : go('/editing');
     if (target === 'proof') return go(proofAt(chapterId));
     if (target === 'pickups') return go('/pickups');
-    if (target === 'master') return go('/master');
+    if (target === 'master') return go(masterAt(chapterId));
     return go('/schedule');
   };
 
@@ -237,7 +239,7 @@ export function ProductionPage({
     rows: pipelineRows,
     credits,
     notify,
-    go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: () => go('/master') },
+    go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: (id) => go(masterAt(id)) },
     active: found,
     refreshKey: manuscriptKey,
     onChanged,
@@ -328,7 +330,7 @@ export function ProductionPage({
     ready: Boolean(overview),
     check: { chapterIds: toCheck, unavailable: checkGate, open: (ids) => openCheckRecordings(ids) },
     stages: { reading: stages.state.phase === 'loading', refresh: () => void refreshStages() },
-    report: () => openReportDialog({ projectName: data.projectName, asOf: fmtD(today) }),
+    report: () => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) }),
     session: { run: () => goToBooth(recordingChapter?.id), disabledReason: record.ok ? undefined : record.reason },
     timer: { running: Boolean(overview?.running), stopping: timer.stopping, stop: () => void timer.stop(nameOf) },
     importing: { open: manuscriptImport.open, busy: manuscriptImport.busy },
@@ -349,7 +351,6 @@ export function ProductionPage({
   const log = measured.answers?.takeLog ?? { ok: false as const, reason: 'Reading the take log…' };
   // One book for the figures strip, the stage bar and the week: its finished length and how much of it is recorded (#2634).
   const book = bookFigures(narrated, wph, pipelineSources.master);
-  const recordedHours = recordedAudioHours(narrated);
   const recommendations = stages.state.byChapter;
   const pickupMinutes = measured.answers
     ? measured.answers.pickupSessionSeconds.ok
@@ -391,7 +392,7 @@ export function ProductionPage({
         stopping={timer.stopping}
         onStopTimer={() => void timer.stop(nameOf)}
         onStartSession={() => goToBooth(recordingChapter?.id)}
-        onExport={() => openReportDialog({ projectName: data.projectName, asOf: fmtD(today) })}
+        onExport={() => openReportDialog({ projectName: data.projectName, asOf: fmtDY(today, today) })}
         onOpenSchedule={() => go('/schedule')}
       />
       {manuscriptImport.dialogs}
@@ -411,6 +412,7 @@ export function ProductionPage({
         <>
           <KpiRow
             k={k}
+            today={today}
             book={book}
             due={due}
             openPickups={openPickups}
@@ -484,8 +486,7 @@ export function ProductionPage({
                   start={start}
                   today={today}
                   due={due}
-                  recordedHours={recordedHours}
-                  series={recordedSeries(log, start)}
+                  recordedHours={book.recordedHours}
                   onOpenSchedule={() => go('/schedule')}
                   fill
                 />

@@ -74,7 +74,7 @@ describe('who is in the chapter and the numbers', () => {
 describe('the reference', () => {
   it('shows a clicked Story Bible name read-only, a Character with how they talk and how each name is said', () => {
     matchMedia(false);
-    render(<Harness reference={{ entry: queen }} />);
+    render(<Harness reference={{ entry: queen, character: true }} />);
     const ref = within(document.getElementById('booth-reference')!);
     expect(ref.getAllByText('Queen').length).toBeGreaterThan(0);
     expect(ref.getByText('Character')).toBeTruthy();
@@ -111,7 +111,7 @@ describe('the reference', () => {
   it('opens the entry in the Story Bible, and nothing else', async () => {
     matchMedia(false);
     const onOpenEntry = vi.fn();
-    render(<Harness reference={{ entry: queen }} onOpenEntry={onOpenEntry} />);
+    render(<Harness reference={{ entry: queen, character: true }} onOpenEntry={onOpenEntry} />);
     await userEvent.click(screen.getByRole('button', { name: 'Open in Story Bible' }));
     expect(onOpenEntry).toHaveBeenCalledWith('e-queen');
   });
@@ -206,7 +206,7 @@ describe('the panel can be hidden', () => {
     matchMedia(true);
     const { rerender } = render(<Harness />);
     expect(panel().hidden).toBe(true);
-    rerender(<Harness reference={{ entry: queen }} />);
+    rerender(<Harness reference={{ entry: queen, character: true }} />);
     expect(panel().hidden).toBe(false);
   });
 });

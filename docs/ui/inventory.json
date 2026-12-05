@@ -1537,7 +1537,7 @@
         "Unknown Name Falls Back"
       ],
       "consumers": [
-        "src/components/booth/reading/SpeakerChip.tsx",
+        "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/record/RecordControl.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
@@ -1614,7 +1614,7 @@
         "src/components/booth/frame/BoothTop.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
         "src/components/booth/pickups/PickupSession.tsx",
-        "src/components/booth/reading/SpeakerChip.tsx",
+        "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/side/BoothSidePanel.tsx",
         "src/components/booth/side/Reference.tsx",
         "src/components/booth/side/VoicesInChapter.tsx",
@@ -1906,6 +1906,7 @@
         "src/components/engine/RenderConfigDialog.tsx",
         "src/components/primitives/KeyCap.tsx",
         "src/components/primitives/KeyHint.tsx",
+        "src/components/primitives/Toast.tsx",
         "src/components/settings/KeyboardPanel.tsx"
       ],
       "a11yDebt": false
@@ -2095,11 +2096,10 @@
         "With Row Action"
       ],
       "consumers": [
-        "src/components/booth/reading/SpeakerChip.tsx",
+        "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
         "src/components/layout/JumpMenu.tsx",
         "src/components/primitives/SearchList.tsx",
-        "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
         "src/components/storybible/Relationships.tsx"
       ],
       "a11yDebt": false
@@ -2787,7 +2787,6 @@
       "stories": [
         "Mid Way",
         "Late",
-        "No Take Log",
         "Nothing Recorded",
         "No Due Date",
         "Due Tomorrow",
@@ -3189,10 +3188,12 @@
       "source": "src/components/primitives/SearchList.stories.tsx",
       "stories": [
         "Search",
-        "No Match"
+        "No Match",
+        "One Pick Per Enter",
+        "Long List"
       ],
       "consumers": [
-        "src/components/booth/reading/SpeakerChip.tsx",
+        "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/voices/VoiceControl.tsx"
       ],
       "a11yDebt": false
@@ -3262,7 +3263,6 @@
         "src/components/script/page/rail/bible/EntryCard.tsx",
         "src/components/script/page/rail/words/WordCard.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
-        "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
         "src/components/settings/KeyboardPanel.tsx",
         "src/components/settings/analysis/AnalysisToolsSection.tsx",
         "src/components/settings/analysis/ConsentDialog.tsx",
@@ -3509,16 +3509,18 @@
       "a11yDebt": false
     },
     {
-      "title": "Script/SpeakerPicker",
-      "name": "SpeakerPicker",
-      "source": "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
+      "title": "Booth/SpeakerPickList",
+      "name": "SpeakerPickList",
+      "source": "src/components/booth/reading/SpeakerPickList.tsx",
       "stories": [
         "Suggested",
-        "Suggested By The Local Model",
-        "Searching",
-        "Empty"
+        "Confirmed",
+        "With Model Reason",
+        "Nobody Yet",
+        "Searching"
       ],
       "consumers": [
+        "src/components/booth/reading/SpeakerChip.tsx",
         "src/components/script/page/ScriptPage.tsx"
       ],
       "a11yDebt": false
@@ -3906,7 +3908,6 @@
         "src/components/script/page/tools/select/KindMenu.tsx",
         "src/components/script/page/tools/select/MarkMenu.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
-        "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
         "src/components/settings/page/MarksPanel.tsx",
         "src/components/settings/page/StoryBibleTypesPanel.tsx",
         "src/components/storybible/EntryTable.tsx",
@@ -4105,7 +4106,6 @@
         "src/components/script/bookmarks/ui/BookmarkEditor.tsx",
         "src/components/script/page/rail/words/WordCard.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
-        "src/components/script/page/tools/speaker/SpeakerPicker.tsx",
         "src/components/settings/DeliveryProfileEditor.tsx",
         "src/components/settings/ScopedSetting.tsx",
         "src/components/settings/page/StoryBibleTypesPanel.tsx",

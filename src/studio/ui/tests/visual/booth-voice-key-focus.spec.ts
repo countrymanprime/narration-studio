@@ -118,7 +118,7 @@ test.describe('a lane key then Enter', () => {
     await page.keyboard.press('Escape');
     const before = await voiceButton(page).innerText();
     await page.keyboard.press('Numpad1');
-    await expect(page.getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
     expect(await voiceButton(page).innerText()).toBe(before);
     await page.waitForTimeout(500);
     await expect(stopButton(page)).toHaveCount(0);
@@ -130,7 +130,7 @@ test.describe('a lane key then Enter', () => {
     await page.getByRole('radio', { name: 'Cold read' }).click();
     await page.keyboard.press('Escape');
     await voiceButton(page).click();
-    await expect(page.getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
     await expect(list(page)).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: /^Who records / })).toHaveCount(0);
     await page.getByRole('button', { name: 'Record options' }).click();
@@ -149,7 +149,7 @@ test.describe('a lane key then Enter', () => {
     await page.getByRole('radio', { name: 'Cold read' }).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Numpad1');
-    await expect(page.getByText('A cold read needs no voice.', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText('A cold read needs no voice.', { exact: true })).toBeVisible();
     await expect(page.getByText(/Choose Record to pick one/)).toHaveCount(0);
   });
 
@@ -166,7 +166,7 @@ test.describe('a lane key then Enter', () => {
     await page.getByRole('radio', { name: 'Cold read' }).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Numpad1');
-    await expect(page.getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible({ timeout: 2000 });
+    await expect(page.locator('[data-toast-stack]').getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible({ timeout: 2000 });
   });
 
   // The key that opens the voice list is lost the same way, and a list opened in that window is still the popup's: Escape closes it.
@@ -326,6 +326,9 @@ test.describe('a lane key then Enter', () => {
     await expect(voiceButton(page)).toContainText('White Rabbit');
     await expect(stopButton(page)).toHaveCount(0);
     expect(await enterSwallowed(page)).toBe(false);
+    // The option just clicked has left the page with the list, and a take key within 80 ms of that click (echoGuard.ts SAME_GESTURE_MS) is read as part of it and starts nothing
+    // (#4268): the checks above can be done in 82 ms (measured, 80 runs: median 132 ms, shortest 82), so wait past the window as booth-keys.spec.ts does after a pick (#4279).
+    await pastStartGuard(page);
     await page.keyboard.press('Enter');
     await expect(stopButton(page)).toBeVisible();
     await expect(list(page)).toHaveCount(0);

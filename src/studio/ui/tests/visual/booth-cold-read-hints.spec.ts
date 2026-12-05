@@ -71,7 +71,7 @@ test('Num . in a cold read opens no list and says why, like the other struck voi
   await openBooth(page);
   await setMode(page, 'Cold read');
   await page.keyboard.press('NumpadDecimal');
-  await expect(page.getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('A cold read needs no voice. Choose Record to pick one.')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Voices' })).toHaveCount(0);
   await setMode(page, 'Record');
   await page.keyboard.press('NumpadDecimal');

@@ -105,7 +105,116 @@ describe('the voice control', () => {
     expect(container.textContent).toBe('');
   });
 
-  describe('characters with no track (phase 5)', () => {
+  it('a search finds a character by a nickname', async () => {
+    render(
+      <Harness onChoose={vi.fn()} extra={{ cast: { inChapter: [{ id: 'hatter', name: 'Hatter', lines: 1, aliases: ['Mad Hatter'] }], elsewhere: [] } }} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search voices' }), 'mad');
+    expect(screen.getByRole('option', { name: /Hatter/ })).toBeTruthy();
+  });
+
+  // #4228: in a Voice folders project the dropdown is there in every link state, with the reason and the next step.
+  describe.each(['none', 'track', 'empty', 'marked', 'unknown', 'unread'] as const)('a Voice folders chapter whose link is %s', (linkKind) => {
+    function NoVoices({ onCreate }: { onCreate?: () => void }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <VoiceControl
+          voices={[]}
+          current={undefined}
+          choosing={false}
+          arm={{ state: 'unknown' }}
+          onChoose={vi.fn()}
+          open={open}
+          onOpenChange={setOpen}
+          folders
+          linkKind={linkKind}
+          cast={{ inChapter: [{ id: 'mara', name: 'Mara', lines: 3 }], elsewhere: [] }}
+          onCreateTracks={onCreate}
+        />
+      );
+    }
+
+    it('still draws the dropdown, says why there is no voice and offers the next step', async () => {
+      const onCreate = vi.fn();
+      render(<NoVoices onCreate={onCreate} />);
+      await userEvent.click(screen.getByRole('button', { name: /No voice tracks/ }));
+      const action = await screen.findByRole('button', { name: /^Create tracks$|^Link or create a folder$/ });
+      expect(screen.getAllByText(/\S/, { selector: 'p' })[0]?.textContent?.length).toBeGreaterThan(10);
+      // The prompt says who the tracks are for beside the button, and no reason sends the narrator to REAPER or the audio engine panel.
+      const body = document.body.textContent ?? '';
+      if (linkKind === 'empty' || linkKind === 'marked') expect(body).toContain('Adds a Narrator track and 1 track for Mara.');
+      if (linkKind !== 'unknown') expect(body).not.toMatch(/in REAPER|audio engine panel/);
+      await userEvent.click(action);
+      expect(onCreate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('a project that is not Voice folders draws nothing when the chapter has no voice', () => {
+    const { container } = render(
+      <VoiceControl
+        voices={[]}
+        current={undefined}
+        choosing={false}
+        arm={{ state: 'unknown' }}
+        onChoose={vi.fn()}
+        open={false}
+        onOpenChange={vi.fn()}
+        linkKind="none"
+      />,
+    );
+    expect(container.textContent).toBe('');
+  });
+
+  it('offers one press that creates the tracks of two or more characters with no track', async () => {
+    const onCreate = vi.fn();
+    render(
+      <Harness
+        onChoose={vi.fn()}
+        extra={{
+          folders: true,
+          onCreateTracks: onCreate,
+          cast: {
+            inChapter: [
+              { id: 'mara', name: 'Mara', lines: 2 },
+              { id: 'nia', name: 'Nia', lines: 1 },
+            ],
+            elsewhere: [],
+          },
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Create tracks for Mara and Nia/ }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("with one character missing a track the only way to make it is that character's own row, not a second create row", async () => {
+    render(
+      <Harness
+        onChoose={vi.fn()}
+        extra={{ folders: true, onCreateTracks: vi.fn(), cast: { inChapter: [{ id: 'mara', name: 'Mara', lines: 2 }], elsewhere: [] } }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(screen.queryByRole('option', { name: /Create (a track|tracks) for/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /Mara/ })).toBeTruthy();
+  });
+
+  it('offers nothing to create when every chapter character has a track', async () => {
+    render(
+      <Harness
+        onChoose={vi.fn()}
+        extra={{ folders: true, onCreateTracks: vi.fn(), cast: { inChapter: [{ id: 'queen', name: 'Queen of Hearts', lines: 2, key: '1' }], elsewhere: [] } }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:.*Narrator/ }));
+    await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(screen.queryByRole('option', { name: /Create tracks for/ })).toBeNull();
+  });
+
+  describe('characters with no track (phase 5), in the one list of characters', () => {
     const king = { id: 'king', name: 'King of Hearts', lines: 12 };
     const knave = { id: 'knave', name: 'Knave of Hearts', lines: 1 };
 
@@ -120,18 +229,18 @@ describe('the voice control', () => {
           onChoose={vi.fn()}
           open={open}
           onOpenChange={setOpen}
-          noTrack={[king, knave]}
+          cast={{ inChapter: [king, knave], elsewhere: [] }}
           {...props}
         />
       );
     }
 
-    it('lists them under "No track" after the tracks, with their lines; a pick hands the character on and closes the list', async () => {
+    it('lists them under "In this chapter" after the tracks, with their lines; a pick hands the character on and closes the list', async () => {
       const onPickCharacter = vi.fn();
       render(<NoTrack onPickCharacter={onPickCharacter} />);
       await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
       const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
-      expect(list.textContent).toMatch(/Tracks.*Narrator.*No track.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
+      expect(list.textContent).toMatch(/Tracks.*Narrator.*In this chapter.*King of Hearts.*12 lines.*Knave of Hearts.*1 line/);
       await userEvent.click(within(list).getAllByRole('option')[3]);
       expect(onPickCharacter).toHaveBeenCalledWith(king);
       expect(screen.queryByRole('listbox')).toBeNull();
@@ -209,12 +318,15 @@ describe('the voice control', () => {
     expect(onPickCharacter).not.toHaveBeenCalled();
   });
 
-  it('with nothing typed, a chapter character who is only named and has no track is offered under No track', async () => {
-    render(<Harness onChoose={vi.fn()} extra={{ cast, noTrack: [] }} />);
+  // The owner's answer on #3970: every character can speak, so the list holds all of them, the chapter's first, then the rest, with nothing typed.
+  it('with nothing typed, lists every character: those in the chapter first, then the rest of the story, one list (#3970)', async () => {
+    render(<Harness onChoose={vi.fn()} extra={{ cast }} />);
     await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
     const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
-    expect(list.textContent).toMatch(/No track.*Mara/);
-    expect(list.textContent).not.toContain('Hatter');
+    expect(list.textContent).toMatch(/Tracks.*In this chapter.*Mara.*Everyone else.*Hatter/);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search voices' }), 'hat');
+    expect(list.textContent).toMatch(/Everyone else.*Hatter/);
+    expect(list.textContent).not.toContain('Mara');
   });
 
   it('a voice past nine is listed as Shift and its digit, which a screen reader hears as Shift + Num N (#3989)', async () => {
@@ -267,5 +379,33 @@ describe('the voice control', () => {
       />,
     );
     expect(screen.getByRole('button', { name: /^Voice:\s*Shift \+ Num 1/ })).toBeTruthy();
+  });
+
+  it('a second Enter while the list is still closing does not pick again, and a character with a blank name is no row (qa-breaker, #3970)', async () => {
+    const onChoose = vi.fn();
+    const queen = { id: 'queen', name: 'Queen of Hearts', lines: 2, key: '1' };
+    const blank = { id: 'blank', name: '   ', lines: 0 };
+    const hidden = { id: 'hidden', name: '\u200b\u2800', lines: 0 };
+    // `onOpenChange` does nothing, so the list stays on screen as it does for the moment a closing list is still drawn.
+    render(
+      <VoiceControl
+        voices={voices}
+        current={voices[0]}
+        choosing={false}
+        arm={{ state: 'unknown' }}
+        onChoose={onChoose}
+        open
+        onOpenChange={vi.fn()}
+        cast={{ inChapter: [queen], elsewhere: [blank, hidden] }}
+      />,
+    );
+    const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((row) => row.textContent),
+    ).toHaveLength(voices.length + 1);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Search voices' }), 'queen{ArrowDown}{Enter}{Enter}');
+    expect(onChoose).toHaveBeenCalledTimes(1);
   });
 });

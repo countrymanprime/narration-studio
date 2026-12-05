@@ -8,7 +8,6 @@ import { DawSessionContext } from '../../daw/useDawSession';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
 import { useDawAwayTracker } from './useDawAwayTracker';
-import { useHoldToasts } from '../primitives/Toast';
 import { noteAnswered, useDawToast } from './useDawToast';
 
 afterEach(() => {
@@ -19,8 +18,7 @@ afterEach(() => {
 const CONNECTING = 'Connecting to REAPER…';
 const OFF = 'REAPER is not connected.';
 
-function Probe({ off, final, hold = false }: { off: string | null; final: boolean; hold?: boolean }) {
-  useHoldToasts(hold);
+function Probe({ off, final }: { off: string | null; final: boolean }) {
   useDawToast(off, final, () => undefined);
   return null;
 }
@@ -29,7 +27,7 @@ function setup() {
   vi.useFakeTimers();
   const service = createOverlayService();
   const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
-  const view = (props: { off: string | null; final: boolean; hold?: boolean } | null) => (
+  const view = (props: { off: string | null; final: boolean } | null) => (
     <OverlayProvider service={service}>{props ? <Probe {...props} /> : null}</OverlayProvider>
   );
   const wait = (ms: number) =>
@@ -64,34 +62,17 @@ describe('the DAW toast (#4060)', () => {
     expect(texts()).toEqual([]);
   });
 
-  it('a word held while a modal is open is dropped when the DAW answers before it closes', async () => {
+  it('an answer drops the word and the "connected" waiting to be said; the next drop is said once it holds', async () => {
     const { service, texts, view, wait } = setup();
-    const page = render(view({ off: null, final: false, hold: true }));
-    page.rerender(view({ off: OFF, final: true, hold: true }));
-    await wait(3_000);
-    expect(texts()).toEqual([OFF]);
-    act(() => {
-      noteAnswered(service, 'REAPER');
-    });
-    page.rerender(view({ off: null, final: false, hold: true }));
-    await wait(3_000);
-    expect(texts()).toEqual([]);
-    page.rerender(view({ off: null, final: false, hold: false }));
-    await wait(3_000);
-    expect(texts()).toEqual([]);
-  });
-
-  it('after a held word was dropped by an answer, the next drop is said once it holds', async () => {
-    const { service, texts, view, wait } = setup();
-    const page = render(view({ off: null, final: false, hold: true }));
-    page.rerender(view({ off: OFF, final: true, hold: true }));
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: OFF, final: true }));
     await wait(3_000);
     act(() => {
       noteAnswered(service, 'REAPER');
     });
-    page.rerender(view({ off: null, final: false, hold: false }));
+    page.rerender(view({ off: null, final: false }));
     await wait(100);
-    page.rerender(view({ off: OFF, final: true, hold: false }));
+    page.rerender(view({ off: OFF, final: true }));
     await wait(500);
     expect(texts()).toEqual([]);
     await wait(700);

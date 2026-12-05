@@ -36,10 +36,10 @@
     "@nx/js": "^24.0.6",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
-    "knip": "^6.45.1",
-    "lint-staged": "^17.6.1",
+    "knip": "^6.48.0",
+    "lint-staged": "^17.6.2",
     "markdown-it": "15.0.3",
-    "markdownlint-cli2": "0.24.1",
+    "markdownlint-cli2": "0.24.2",
     "mermaid": "^12.3.0",
     "nx": "^24.0.6",
     "pyright": "1.1.414"

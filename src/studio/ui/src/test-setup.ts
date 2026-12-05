@@ -4,6 +4,8 @@ import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
+import { forgetAppMoved } from './hooks/useAppHistory';
+import { forgetSharedChapter } from './sharedChapter';
 import { clearToasts } from './fixtures/toasts';
 import { trackIntervals } from './leakedIntervals';
 
@@ -13,7 +15,9 @@ import { trackIntervals } from './leakedIntervals';
 // tests take a few hundred milliseconds alone. A wait ends the moment its condition holds, so a longer limit costs nothing
 // on a passing run and only lets a slow one finish; it stays below `testTimeout` (15 s, vite.config.ts) so a real
 // hang still fails on the wait's own message rather than as a bare test timeout.
-configure({ asyncUtilTimeout: 5_000 });
+// A toast's read-out line (`data-toast-announce`, screen-reader only) says the same words as the drawn toast for a moment after it shows (`LINE_KEEP_MS`,
+// `data-toast-drawn`): text queries then find the drawn toast, as a sighted reader does. A waiting toast's line is the only place its words are, and is found.
+configure({ asyncUtilTimeout: 5_000, defaultIgnore: 'script, style, [data-toast-drawn]' });
 
 // `vi.useRealTimers()` after fake ones, with the fake clock ticked once first. jsdom 31 runs `requestAnimationFrame` (and the focus fix-up after a focused
 // element is removed) from one interval it starts with the global `setInterval` when the first frame is asked for, and stops it when nothing is pending.
@@ -35,6 +39,9 @@ afterEach(() => {
   cleanup();
   // What Proof keeps for a Back (the selected note, an unsaved decision note) is the session's, never a test's.
   forgetProofMemory();
+  forgetAppMoved();
+  // Nor is a last chapter held in memory (a write storage refused, one that waited for a project).
+  forgetSharedChapter();
   // Nor is a toast one test raised the next test's.
   clearToasts();
   // Nor is what the DAW's toast remembers (what was said, which pages are up).

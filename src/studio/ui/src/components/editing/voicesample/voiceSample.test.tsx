@@ -96,7 +96,8 @@ function workspace(over: Partial<WorkspaceAlignmentResult> = {}): WorkspaceAlign
   };
 }
 
-const entity = (id: string, name: string): GuideEntity => ({ id, canonical_name: name, category: 'Character' }) as GuideEntity;
+const entity = (id: string, name: string): GuideEntity =>
+  ({ id, canonical_name: name, category: 'Character', aliases: [], personality_notes: [] }) as unknown as GuideEntity;
 const ENTITIES = [entity('e-alice', 'Alice'), entity('e-queen', 'The Queen of Hearts'), entity('e-hatter', 'The Hatter')];
 const CUES = [
   { id: 'q1', chapterId: 'chapter-1', paragraphId: 'p-1', quote_start: 0, quote_end: 12, quote_text: '', speaker_entity_id: 'e-queen' },
@@ -288,7 +289,7 @@ describe('marking a voice sample', () => {
     await select('p-1:0', 'p-1:1');
     await openDialog();
     const groups = within(dialog()).getAllByRole('group');
-    expect(groups.map((g) => g.getAttribute('label'))).toEqual(['In this chapter', 'All characters']);
+    expect(groups.map((g) => g.getAttribute('label'))).toEqual(['In this chapter', 'Everyone else']);
     expect(Array.from(characterSelect().options).map((o) => o.textContent)).toEqual(['The Queen of Hearts', 'Alice', 'The Hatter', 'Narration']);
   });
 

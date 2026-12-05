@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
 import { connectSentence } from '../../studio/dawNames';
-import { TOAST_ACTION_MS, toastsAreHeld } from '../primitives/Toast';
+import { TOAST_ACTION_MS } from '../primitives/Toast';
 
 /**
  * The DAW's connection state is ONE toast on one topic (#4060): the connecting word, "REAPER is not connected." and "REAPER is connected." each replace the one before at once, in the same
- * place, so the state never queues behind itself. It is a standing notice (`yields`): feedback that arrives while it waits shows first.
+ * place (the toast region keeps its spot), so the state never queues behind itself. Which toasts show, where, and which wait is the toast region's one rule (`pickShownToasts`, `useToastPlacement`).
  */
 const DAW_TOPIC = 'daw-connection';
 
@@ -64,14 +64,14 @@ function settle(run: () => void): void {
 
 /**
  * The DAW answers, positively (called by the app's one `useDawAwayTracker`, wherever the narrator is). The toast about it being off goes at once, and so does everything that was said or waiting to be said about
- * it: an unsaid loss is never said (a blip), a word that waited while a modal held the toasts is dropped (`dismissTopic` takes it out of the queue), and the next drop is said as a new one. "<name> is connected."
- * is said, once the answer has held, only when the narrator was told about the loss (a word held behind a modal was not told) and a page that says the state is up or just left (the Booth's notice leaves in the same update
+ * it: an unsaid loss is never said (a blip), a word still waiting in the queue is dropped (`dismissTopic` takes it out of the queue), and the next drop is said as a new one. "<name> is connected."
+ * is said, once the answer has held, only when the narrator was told about the loss and a page that says the state is up or just left (the Booth's notice leaves in the same update
  * that brings the answer); on Script or Settings the header chip shows it. Returns whether no such page is mounted, so the dialog that opened by itself for the earlier loss may open again for the next.
  */
 export function noteAnswered(overlay: OverlayService, name: string): boolean {
   const away = owners.length === 0;
   const present = !away || Date.now() - lastPageAt < RECENT_PAGE_MS;
-  const lossSaid = saidOff !== null && !toastsAreHeld();
+  const lossSaid = saidOff !== null;
   cancelPending();
   overlay.dismissTopic(DAW_TOPIC);
   connectedStanding = false;
@@ -82,7 +82,7 @@ export function noteAnswered(overlay: OverlayService, name: string): boolean {
     settle(() => {
       saidAt = Date.now();
       connectedStanding = true;
-      overlay.toast(connectSentence(name, 'connected'), { topic: DAW_TOPIC, yields: true });
+      overlay.toast(connectSentence(name, 'connected'), { topic: DAW_TOPIC });
     });
     pendingConnected = true;
   }
@@ -99,8 +99,8 @@ function openDawDetails(): void {
  * is one that answers (said by `useDawAwayTracker`, which is always mounted). A change seen while the page is mounted is said once it has held for the settle time; a page arriving says what it finds
  * at once, unless the same sentence is still on screen and less than `TOAST_ACTION_MS` old, so a narrator on a limited page always knows why. Once "not connected" has been said, the connecting word does not
  * step it back (a project switch is not a DAW event), and the word for "connected" goes the instant the DAW drops again. The toast carries the one button that opens the dialog with the reasons, and no button
- * while that dialog is up (closing it says the toast again, with the button); it loses the button when no page with a dialog is mounted, and a word waiting to be said is dropped with the last page. It is a standing
- * notice (`yields`), and the toasts are held while the navigation drawer or the engine panel is open (`useHoldToasts`), a word raised meanwhile waiting in the queue. Nothing is drawn in a page or its header.
+ * while that dialog is up (closing it says the toast again, with the button); it loses the button when no page with a dialog is mounted, and a word waiting to be said is dropped with the last page. It is an
+ * ordinary toast in the app's one region, which keeps it off every control from 960 px wide. Nothing is drawn in a page or its header.
  */
 export function useDawToast(off: string | null, final: boolean, details: () => void, dialogOpen = false): void {
   const overlay = useOverlay();
@@ -125,7 +125,7 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
         if (owners.length > 0) return;
         if (!pendingConnected) cancelPending();
         const standing = overlay.getSnapshot().toasts.find((toast) => toast.topic === DAW_TOPIC && toast.action);
-        if (standing) overlay.toast(standing.text, { topic: DAW_TOPIC, yields: true });
+        if (standing) overlay.toast(standing.text, { topic: DAW_TOPIC });
       }, 0);
     };
   }, [overlay]);
@@ -144,7 +144,6 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
       connectedStanding = false;
       overlay.toast(off, {
         topic: DAW_TOPIC,
-        yields: true,
         ...(dialog.current ? {} : { action: { label: 'Show details', onAction: openDawDetails }, durationMs: TOAST_ACTION_MS }),
       });
     };
@@ -174,10 +173,10 @@ export function useDawToast(off: string | null, final: boolean, details: () => v
     if (off === null) return;
     if (dialogOpen && offered.current) {
       offered.current = false;
-      overlay.toast(off, { topic: DAW_TOPIC, yields: true });
+      overlay.toast(off, { topic: DAW_TOPIC });
     } else if (closed) {
       offered.current = true;
-      overlay.toast(off, { topic: DAW_TOPIC, yields: true, action: { label: 'Show details', onAction: openDawDetails }, durationMs: TOAST_ACTION_MS });
+      overlay.toast(off, { topic: DAW_TOPIC, action: { label: 'Show details', onAction: openDawDetails }, durationMs: TOAST_ACTION_MS });
     }
   }, [dialogOpen, off, overlay]);
 }

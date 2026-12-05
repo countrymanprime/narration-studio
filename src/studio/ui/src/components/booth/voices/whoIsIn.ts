@@ -1,10 +1,11 @@
-// What "Who is in Num N?" and the voice list's "No track" rows show (docs/prds/booth-voice-tracks.prd.md, phase 5): the chapter's
+// What "Who is in Num N?" and the voice list's character rows show (docs/prds/booth-voice-tracks.prd.md, phase 5): the chapter's
 // characters, those with lines first, each with the key of the voice that records it; the rest of the book; and the key and name a
-// new track gets.
+// new track gets. The voice list and the dialog read this one list.
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import type { Track } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
-import { plural } from '../../../plural';
+import { nameList, plural } from '../../../plural';
+import { hasVisibleText } from '../../../visibleText';
 import { trackName } from '../../tracks/trackName';
 
 /** A number-pad key as the Booth names it ("Num 3"). */
@@ -21,9 +22,15 @@ export const voiceChord = (voice: Pick<Voice, 'key' | 'shift'>): string[] =>
 /** A chord as text, the way `Kbd` names it to a screen reader ("Shift + Num 1"): the one spelling the badge, the track list and the voice control use. */
 export const chordText = (chord: readonly string[]): string => chord.join(' + ');
 
+/** The two groups of the one list of characters, wherever it is drawn (the voice list, the speaker picker, the Who-is-in dialog). */
+export const IN_CHAPTER = 'In this chapter';
+export const EVERYONE_ELSE = 'Everyone else';
+
 export type WhoCharacter = {
   id: string;
   name: string;
+  /** Other names of the character, found by typing in a search. */
+  aliases?: readonly string[];
   /** The lines the character speaks in this chapter. */
   lines: number;
   /** The key of the voice that records the character, when one does ("" for a voice past nine). */
@@ -37,11 +44,11 @@ export type Cast = {
   inChapter: WhoCharacter[];
   /** The book's other characters, by name. */
   elsewhere: WhoCharacter[];
-  /** The chapter's speakers no voice records, most lines first: each is a "No track" row. */
+  /** The chapter's speakers no voice records, most lines first: the dialog ticks them for a new track. */
   noTrack: WhoCharacter[];
 };
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; /** Other names, found by typing. */ aliases?: readonly string[] };
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
@@ -57,19 +64,41 @@ export function castOf({
   voices: readonly Voice[];
 }): Cast {
   const voiceOf = (id: string) => voices.find((voice) => voice.characters.some((character) => character.id === id));
+  // What the text names or says carries no nicknames: the story's characters' own are the ones a search finds.
+  const aliasesOf = new Map(characters.map((character) => [character.id, character.aliases]));
   const row = (character: Named): WhoCharacter => {
     const voice = voiceOf(character.id);
-    return { id: character.id, name: character.name, lines: lines.get(character.id) ?? 0, key: voice?.key, chord: voice ? voiceChord(voice) : undefined };
+    const aliases = character.aliases ?? aliasesOf.get(character.id);
+    return {
+      id: character.id,
+      name: character.name,
+      ...(aliases?.length ? { aliases } : {}),
+      lines: lines.get(character.id) ?? 0,
+      key: voice?.key,
+      chord: voice ? voiceChord(voice) : undefined,
+    };
   };
-  const inChapter = inThisChapter.map(row).sort((a, b) => b.lines - a.lines);
+  const named = (list: readonly Named[]) => list.filter((character) => hasVisibleText(character.name));
+  const inChapter = named(inThisChapter)
+    .map(row)
+    .sort((a, b) => b.lines - a.lines);
   const here = new Set(inChapter.map((character) => character.id));
-  const elsewhere = characters
+  const elsewhere = named(characters)
     .filter((character) => !here.has(character.id))
     .map(row)
     .sort((a, b) => a.name.localeCompare(b.name));
   const noTrack = inChapter.filter((character) => character.lines > 0 && character.key === undefined);
   return { inChapter, elsewhere, noTrack };
 }
+
+/** `items` (anything with a character `id`) in the order of the cast's chapter group: the one order the voice list, the speaker picker and the side panel all show. */
+export function inCastOrder<T extends { id: string }>(items: readonly T[], cast: Pick<Cast, 'inChapter'>): T[] {
+  const place = new Map(cast.inChapter.map((character, at) => [character.id, at]));
+  return [...items].sort((a, b) => (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity));
+}
+
+/** The characters no voice records (`key` is "" for a voice past nine, so only an absent key is no track). */
+export const withoutTrack = <T extends { key?: string }>(list: readonly T[]): T[] => list.filter((character) => character.key === undefined);
 
 /** The key a track named `name` takes as the folder's last child: 0 when it is the first Narrator, else the next of 1 to 9, "" past nine. */
 export function keyForNewTrack(voices: readonly Voice[], name: string): string {
@@ -115,3 +144,12 @@ export function withAddedVoices(tracks: readonly Track[], folderGuid: string, ad
 
 /** A track the saved project does not hold: no items, no colour, an index of -1, as REAPER has not written it yet. */
 const blank = (guid: string, name: string): Track => ({ guid, name, index: -1, color: '', muted: false, soloed: false, items: [], depth: 0, isFolder: false });
+
+/** What creating the missing tracks makes, said once for the prompt ("Adds …") and the toast ("Added …"): "a Narrator track and 3 tracks for Alice, Hatter and Mara"; empty when nothing is made. */
+export function madeTracks(people: readonly string[], narrator: boolean): string {
+  const who = people.length === 0 ? '' : `${plural(people.length, 'track')} for ${nameList(people)}`;
+  return [narrator ? 'a Narrator track' : '', who].filter(Boolean).join(' and ');
+}
+
+/** Whether a chapter with no voice to show still has a folder to make tracks in (empty or every track off); any other link state links or creates one first. */
+export const hasVoiceFolder = (linkKind: string): boolean => linkKind === 'empty' || linkKind === 'marked';

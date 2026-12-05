@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
+import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 import { useCommand } from '../../../input/useCommand';
 import { overlay } from '../../../overlay/overlayService';
@@ -314,7 +315,10 @@ export function EditingBody(props: EditingBodyProps) {
   const stack = useStackRetries({ journal, chapterId, lines: stackLines, passageOf: (sel) => stackLines.find((l) => l.id === passageOf(sel)?.id) ?? null });
 
   // Ranges: delete and mute, FX, accept.
-  const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts });
+  const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
+  const undoKeys = useMemo(() => (undoGesture ? gestureKeys(undoGesture) : undefined), [undoGesture]);
+  const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
+  const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
   const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
   // Replace words with another narrator's audio, the name after a replaced stretch and Put my audio back (#2251).
@@ -322,6 +326,7 @@ export function EditingBody(props: EditingBodyProps) {
   // Mark the selected words as how a character sounds: the dialog plays a range of its own, so the page's playback stops as it opens.
   const voice = useVoiceSample({
     chapterId,
+    heading: props.checkChapter,
     workspace: read.workspace,
     items: read.items,
     mediaUrl: tracks.mediaUrl,

@@ -350,3 +350,19 @@ describe('the Script rows', () => {
     }
   });
 });
+
+// #4246: the toasts are reached by F6, and by Ctrl+F6 where a plain key is a text field's or an open dialog's; Shift+F6 (and Ctrl+Shift+F6) leaves them. Both list on the
+// keys sheet and Settings.
+describe('the toast keys', () => {
+  it('toasts.focus is F6 and Mod+F6, toasts.leave is Shift+F6 and Mod+Shift+F6, both global and on the sheet', () => {
+    const keys = (id: string) => findCommand(id)!.defaults.map((d) => [...d.modifiers, d.code].join('+'));
+    expect(keys('toasts.focus')).toEqual(['F6', 'Mod+F6']);
+    expect(keys('toasts.leave')).toEqual(['Shift+F6', 'Mod+Shift+F6']);
+    for (const id of ['toasts.focus', 'toasts.leave']) {
+      expect(findCommand(id)!.scope).toBe('global');
+      // F6 reaches the toasts from every layer (keyboard walkthrough of #4253): the router lets these past a menu, popover or dialog.
+      expect(findCommand(id)!.throughLayers).toBe(true);
+      expect(commandsFor('help').some((c) => c.id === id)).toBe(true);
+    }
+  });
+});

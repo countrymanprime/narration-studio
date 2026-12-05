@@ -154,8 +154,11 @@ func TestAClockLineIsNeverRelayedAndASessionWithoutAFollowerIgnoresIt(t *testing
 // runFakeClockSidecar is a `--clock` sidecar: its arguments, the start's clock line, one confirmed word, then a clock line
 // every 20 ms until the stop file appears.
 func runFakeClockSidecar(mode string) bool {
-	if mode != "clock" {
+	if mode != "clock" && mode != "slowclock" {
 		return false
+	}
+	if mode == "slowclock" {
+		time.Sleep(150 * time.Millisecond) // its first line comes late, normally after the host has begun to send the `script` event
 	}
 	args, _ := json.Marshal(os.Args[1:])
 	fmt.Printf("{\"type\":\"args\",\"args\":%s}\n", args)
@@ -239,6 +242,27 @@ func TestAChapterSessionIsFollowedByTheHostAndSeeksNeverReachTheSidecar(t *testi
 		if content := controlFileContent(t, f.session); strings.Contains(content, "seek") {
 			t.Fatalf("the seek reached the sidecar: %q", content)
 		}
+	}
+	f.service.Stop()
+	waitFor(t, "the stopped phase", func() bool { return phase(f.service) == "stopped" })
+}
+
+// The host's `script` event goes out before anything else the session sends (follower.script). The session's start and the sidecar's first
+// line can both send it, and the other must not overtake the one that does: here the start takes the script and delivers it slowly (a busy UI)
+// while the sidecar's first line arrives.
+func TestTheScriptEventIsDeliveredBeforeTheSidecarsFirstLineWhateverTheSpeedOfTheEmit(t *testing.T) {
+	f := newFixture(t, "slowclock")
+	f.recorder.scriptDelay = 600 * time.Millisecond
+	writeFollowedManuscript(t, f.project)
+	if err := f.service.Start(validOptions()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the sidecar's first line", func() bool { return len(f.recorder.eventsOf("args")) > 0 })
+	f.recorder.mu.Lock()
+	first := f.recorder.events[0]
+	f.recorder.mu.Unlock()
+	if first["type"] != "script" {
+		t.Fatalf("the first event is %v, want the host's script event: %v", first["type"], f.recorder.eventTypes())
 	}
 	f.service.Stop()
 	waitFor(t, "the stopped phase", func() bool { return phase(f.service) == "stopped" })

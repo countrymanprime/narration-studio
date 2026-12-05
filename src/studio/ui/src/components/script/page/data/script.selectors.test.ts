@@ -231,11 +231,13 @@ describe('phrases-come-from-the-dialogue-cues', () => {
     expect(unattributed(cues, entries, 'c2')).toBe(0);
   });
 
-  it('speaker candidates are the entries whose type can speak', () => {
+  it('speaker candidates are the characters: a speaking type or a Needs Review or Draft entry', () => {
     const types: GuideType[] = [{ name: 'Character', colour: 'green', speaks: true }];
-    expect(speakerCandidates(entries, types).every((e) => e.category === 'Character')).toBe(true);
+    expect(speakerCandidates(entries, types).every((e) => ['Character', 'Needs Review', 'Draft'].includes(e.category))).toBe(true);
     expect(speakerCandidates(entries, types)).toContain(speaker);
-    expect(speakerCandidates(entries, [{ name: 'Character', colour: 'green', speaks: false }])).toEqual([]);
+    expect(
+      speakerCandidates(entries, [{ name: 'Character', colour: 'green', speaks: false }]).every((e) => e.category === 'Needs Review' || e.category === 'Draft'),
+    ).toBe(true);
   });
 });
 

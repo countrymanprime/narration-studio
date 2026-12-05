@@ -6,7 +6,7 @@ Pickups lists every line to record again, so you can gather them into one sessio
 under **Review** in the sidebar, after [Proof](proof.md). The page records nothing itself: it has no punch. Each line
 opens in the Booth, where you record it. With one chapter chosen, the DAW selects that chapter's track, and the tracks
 inside it, and puts its cursor where the chapter's audio starts (turn off **DAW follows your chapter** in
-[Settings](settings.md) to leave the DAW alone); with all chapters it moves nothing. This page records nothing, so it quiets no chapter; with REAPER, the [Booth](booth.md#where-the-booth-opens-in-your-daw) does while it records a take the app started, which is where you record a pickup. When you come back to the app after selecting something else in the DAW, the DAW's selection is put back on that chapter (your cursor stays); the app asks only when the window gets focus back and never while the DAW records. The chosen chapter is not kept across a restart (the page opens on all chapters, which follows nothing).
+[Settings](settings.md) to leave the DAW alone); with all chapters it moves nothing. This page records nothing, so it quiets no chapter; with REAPER, the [Booth](booth.md#where-the-booth-opens-in-your-daw) does while it records a take the app started, which is where you record a pickup. When you come back to the app after selecting something else in the DAW, the DAW's selection is put back on that chapter (your cursor stays); the app asks only when the window gets focus back and never while the DAW records. The chapter you choose here becomes the project's last chapter, so Editing, Proof, Master & QC and the Booth open on it; the page itself still opens on all chapters, which follows nothing.
 While the list is being read, the table shows grey rows shaped like its lines under the page title, **Add a pickup by hand** is off, and the Pickup session panel shows blocks for **Lines** and **Length**, not a count; if it cannot be read, the page says so with **Check again**.
 
 ## Record your pickups
@@ -42,7 +42,7 @@ exported on [Proof](proof.md#the-notes).
 
 ![Pickups - all chapters: the chapter stepper, Check recordings and Add a pickup by hand in the head, the lines grouped by chapter, and the Pickup session panel](../../images/ui/pickups-list.webp)
 
-The chapter stepper at the top shows every chapter or one (Alt+Up and Alt+Down step it); the opening and closing credits are chapters in it too, named by title, and show no pickup lines because a credits file has no text to re-read. Chapters are named by number and
+The chapter stepper at the top shows every chapter or one (Alt+Up and Alt+Down step it; from All chapters a step goes to the chapter this page last had, else the project's last chapter). Choosing a chapter here saves it as the project's last chapter for the other pages, but Pickups itself reopens on All chapters. The opening and closing credits are chapters in the stepper too, named by title, and show no pickup lines because a credits file has no text to re-read. Chapters are named by number and
 title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by chapter, each group with how many lines are open, and each line has:
 
 - a box that includes it in the next session, or leaves it out (Space on a selected line does the same); a line left out has its time and words greyed;

@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
+import { controlsUnderToasts } from './helpers/toastQuery';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(60_000);
@@ -118,16 +119,13 @@ async function arrive(page: Page, path: string): Promise<void> {
 
 /**
  * Pages that still move on arrival, with what moves (measured 2026-11-27): an expected failure, so the change that fixes it has to take the entry out.
- * Settings: the Recording tool section draws a one-line "Reading how this project records…" note until the host answers; the card that replaces it
- * (and the Microphone row's answer) is as tall as its state, which differs from one DAW state to the next, so no one reserved height fits them all.
- * Settings also moves 26 to 45 px when the DAW DROPS (the in-flow "REAPER is not answering…" line under the REAPER radio); not in this change, not guarded here.
+ * Settings arrival no longer moves on main (checked 2026-12-05, three runs); Settings still moves when the DAW DROPS (below).
  * Story Bible: the entry's voice samples, reference clips and dialogue cues each read the host after the entry is drawn, and the Relationships table
  * below them moves down 207 px when they arrive (#4060, F6's second half). Each of the three is a self-fetching section that draws an empty or no
  * state first; the fix reserves their room or holds what is below them, and needs the three sections' loaded sizes, which depend on the entry.
  */
 const KNOWN: Partial<Record<string, string>> = {
   'Story Bible': 'Relationships moves 207 px when the voice samples, reference clips and dialogue cues arrive',
-  Settings: 'the "REAPER linked" card pushes the rows below it down 184 px, and the Microphone answer 2.6 px, when the host answers',
 };
 
 for (const { name, path } of [
@@ -147,22 +145,14 @@ for (const { name, path } of [
   });
 }
 
-/** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, the app's smallest window (960x640, desktop/main.go), and a window 400 px tall (where the toast floats at the edge). */
+/** The windows the DAW's toast is checked in: wide, the small desktop, the 390 px reflow width, the app's smallest window (960x640, desktop/main.go), and a window 400 px tall (where the toast waits, read out, when no spot is clear of the controls). */
 const KNOWN_DAW: Partial<Record<string, string>> = {
   // The off-reason line under Start session ("REAPER is not answering…") wraps the page header, so everything below it moves (qa-breaker B3).
   'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
   'Production at minimum': 'at 960x640 the off-reason line under Start session wraps the page header and moves the page 77.5 px (also at 1024x640)',
-  'Editing at minimum':
-    'at 960x640 the 57 px "Delete, Mute and Add FX are off" notice is inserted above the waveform, which moves 40 px (the script area is at its min-h-32 floor below about 640 px tall)',
-  // Below 520 px tall the shell keeps no toast slot (`SHORT_WINDOW_PX`, Toast.tsx), far under the product's minimum window: the toast floats over the page.
-  'Production at short':
-    'a 400 px tall window keeps no toast slot, so the toast covers the figures buttons (depends on the Toast region rework: placement is not decided here)',
-  'Proof at short':
-    'a 400 px tall window keeps no toast slot, so the toast covers the notes toolbar (depends on the Toast region rework: placement is not decided here)',
-  'Pickups at short':
-    "a 400 px tall window keeps no toast slot, so the toast covers the pickup rows' buttons (depends on the Toast region rework: placement is not decided here)",
-  'Editing at short':
-    'a 400 px tall window moves the waveform 37 px when the DAW drops (the edit-off notice, 57 px, inserted above it) (depends on the Toast region rework: placement is not decided here)',
+  'Production at short': 'at 1024x400 the off-reason line under Start session wraps the page header and moves the page 77.5 px, as at 960x640',
+  // Below about 640 px tall the script area is at its min-h-32 floor, so the edit-off notice pushes the waveform down.
+  'Editing at short': 'at 1024x400 the 57 px "Delete, Mute and Add FX are off" notice is inserted above the waveform, which moves 37 px',
 };
 
 const WINDOWS = [
@@ -173,41 +163,24 @@ const WINDOWS = [
   { name: 'short', width: 1024, height: 400 },
 ] as const;
 
-/** The buttons, links and fields the toast covers any part of: it is drawn in a slot of its own and must cover none. */
-async function underTheToast(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const region = document.querySelector('[data-toast-region]');
-    const toast = region?.querySelector('[data-toast-text]')?.closest('[role="status"], [role="alert"]') ?? region;
-    if (!toast) return ['no toast on the page'];
-    const box = toast.getBoundingClientRect();
-    const covered: string[] = [];
-    for (const el of document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="tab"]')) {
-      if (region?.contains(el)) continue;
-      if (getComputedStyle(el).visibility === 'hidden') continue;
-      // Only the part of the control a narrator can see: what a scrolling area or the window clips is not under the toast.
-      let { left, right, top, bottom } = el.getBoundingClientRect();
-      for (let up = el.parentElement; up; up = up.parentElement) {
-        if (getComputedStyle(up).overflow === 'visible') continue;
-        const clip = up.getBoundingClientRect();
-        left = Math.max(left, clip.left);
-        right = Math.min(right, clip.right);
-        top = Math.max(top, clip.top);
-        bottom = Math.min(bottom, clip.bottom);
-      }
-      if (right <= left || bottom <= top) continue;
-      if (left < box.right && right > box.left && top < box.bottom && bottom > box.top) {
-        covered.push(`${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}"`);
-      }
-    }
-    return covered;
-  });
-}
+/**
+ * The owner's rule for where a toast stands (#4253): from 960 px wide no toast covers a control, and one that finds no clear spot waits, read out and counted; below
+ * 960 one stands where it covers the least. So what the toast covers is checked from 960 px wide, with the toast stack's own hit test (`controlsUnderToasts`).
+ */
+const STRICT_MIN_WIDTH = 960;
+const underTheToast = (page: Page): Promise<string[]> => page.evaluate(controlsUnderToasts);
 
 const toastText = (page: Page, text: string) => page.locator('[data-toast-region] [data-toast-text]', { hasText: text }).first();
+/** The DAW's word, said: drawn, or waiting for a clear spot and read out from its line (`data-toast-announce`). */
+const toastSaid = (page: Page, text: string) =>
+  page
+    .locator('[data-toast-region] [data-toast-text]', { hasText: text })
+    .or(page.locator('[data-toast-announce]', { hasText: text }))
+    .first();
 
 for (const size of WINDOWS) {
   for (const name of ['Production', 'Proof', 'Editing', 'Pickups', 'Master & QC'] as const) {
-    test(`a DAW that drops and answers again moves nothing on ${name} at ${size.name}, and its toast covers no button`, async ({ page }) => {
+    test(`a DAW that drops and answers again moves nothing on ${name} at ${size.name}, and its toast covers no control from 960 px wide`, async ({ page }) => {
       test.fail(KNOWN_DAW[`${name} at ${size.name}`] !== undefined, `#4060, known: ${KNOWN_DAW[`${name} at ${size.name}`]}`);
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto('/');
@@ -217,18 +190,19 @@ for (const size of WINDOWS) {
       await startWatch(page);
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
       // The state is said in a toast (#4060): nothing is drawn in the page or its header.
-      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+      await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 15_000 });
       await page.waitForTimeout(300);
-      expect(await underTheToast(page), 'what the connecting toast covers').toEqual([]);
+      const strict = size.width >= STRICT_MIN_WIDTH;
+      if (strict) expect(await underTheToast(page), 'what the connecting toast covers').toEqual([]);
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());
-      await expect(toastText(page, 'REAPER is connected.')).toBeVisible({ timeout: 15_000 });
+      await expect(toastSaid(page, 'REAPER is connected.')).toBeAttached({ timeout: 15_000 });
       await page.waitForTimeout(300);
-      expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
+      if (strict) expect(await underTheToast(page), 'what the connected toast covers').toEqual([]);
       expectStill(await stopWatch(page));
       // The transport stays reachable: Editing's Play is inside the window after the DAW drops (the 960x640 case cuts it, listed in KNOWN_DAW).
       if (name === 'Editing') {
         await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-        await expect(toastText(page, 'REAPER is not connected.').or(toastText(page, 'Connecting to REAPER'))).toBeVisible({ timeout: 15_000 });
+        await expect(toastSaid(page, 'REAPER is not connected.').or(toastSaid(page, 'Connecting to REAPER')).first()).toBeAttached({ timeout: 15_000 });
         const play = await page.getByRole('button', { name: /^Play/ }).first().boundingBox();
         expect(play && play.y + play.height <= size.height, 'Play is inside the window while the DAW is off').toBe(true);
       }
@@ -257,7 +231,7 @@ test.describe('the bar keeps its controls where they were when the DAW drops and
   }
 });
 
-test.describe('the Booth frame keeps its place when the DAW drops and a toast joins the queue', () => {
+test.describe('the Booth frame keeps its place when the DAW drops and its toast joins the stack', () => {
   for (const size of WINDOWS.filter((w) => ['1440', '1100', 'minimum'].includes(w.name))) {
     test(`Record bar and reading column at ${size.name}`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -273,10 +247,10 @@ test.describe('the Booth frame keeps its place when the DAW drops and a toast jo
       const columnBefore = await column.boundingBox();
       const lineBefore = await firstLine.boundingBox();
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-      // The drop raises the Booth's own error (the unsolo) and the DAW's state behind it: the strip the shell keeps for toasts holds both without growing.
+      // The drop raises the Booth's own error (the unsolo) and the DAW's state: the toasts float over the page (#4253) and take no room from it.
       await expect(toastText(page, 'Connecting to REAPER').or(page.locator('[data-toast-region] [data-toast-text]').first())).toBeVisible({ timeout: 15_000 });
-      // The Booth's own error does not starve the DAW's state: within a few seconds (settle time and the wait behind an error that stays) the state is said.
-      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 9_000 });
+      // The Booth's own error does not hide the DAW's state: the stack shows both, the error on top, and the state is said once it has held a second.
+      await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 9_000 });
       const after = await record.boundingBox();
       expect(after?.y, 'Record keeps its place while toasts queue').toBe(before?.y);
       expect(await column.boundingBox(), 'the reading column keeps its box').toEqual(columnBefore);
@@ -286,69 +260,63 @@ test.describe('the Booth frame keeps its place when the DAW drops and a toast jo
 });
 
 test.describe('the DAW toast never stands over the open navigation drawer or engine panel', () => {
+  // The toast region's own rule (#4253) does this job: it keeps off the whole of the open drawer, and off every control of an open panel from 960 px wide. Nothing
+  // here holds the toasts; these check the DAW's toast against that rule while the state changes under the drawer and the panel. The hit test reaches only what is on
+  // top, so with the drawer or panel open it is their controls that are looked for.
+
   for (const size of [
     { width: 390, height: 844 },
     { width: 360, height: 500 },
   ]) {
-    test(`a toast that is already up goes when the drawer opens, and one raised while it is open waits: ${size.width}x${size.height}`, async ({ page }) => {
+    test(`the toast covers no drawer item while the drawer is open and the state changes under it: ${size.width}x${size.height}`, async ({ page }) => {
+      // The drawer is only drawn below 860 px wide, under the 960 px from which no toast covers a control (owner rule, #4253). Below it the region stands the toast
+      // where it covers the least; at 360x500 no spot clears the drawer, and the toast covers three of its items (measured 2026-12-05).
+      test.fail(
+        size.height < 600,
+        '#4060, known: at 360x500 no spot clears the drawer and the region stands the toast over three drawer items (below 960 px wide)',
+      );
       await page.setViewportSize(size);
       await page.goto('/');
       await settlePage(page);
       await goToPage(page, 'Production');
       await page.waitForTimeout(800);
       await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-      await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+      await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 15_000 });
       await page.getByRole('button', { name: 'Open navigation' }).click();
       const drawer = page.getByRole('dialog', { name: 'Navigation' });
       await expect(drawer).toBeVisible();
-      // What stood is gone; and the next word (the grace runs out) is held while the drawer is open: nothing is drawn over a drawer item at any moment.
-      const covered = () =>
-        page.evaluate(() => {
-          const drawerEl = document.querySelector('[role="dialog"]');
-          const region = document.querySelector('[data-toast-region]');
-          const toast = region?.querySelector('[data-tone]');
-          if (!toast) return [];
-          const hit = toast.getBoundingClientRect();
-          const out: string[] = [];
-          for (const item of drawerEl?.querySelectorAll('button') ?? []) {
-            const box = item.getBoundingClientRect();
-            if (box.width === 0 || box.height === 0) continue;
-            if (box.left < hit.right && box.right > hit.left && box.top < hit.bottom && box.bottom > hit.top)
-              out.push((item.textContent ?? '').trim().slice(0, 24));
-          }
-          return out.length ? out : ['a toast is drawn'];
-        });
-      expect(await covered(), 'at once').toEqual([]);
+      await page.waitForTimeout(400);
+      expect(await underTheToast(page), 'at once').toEqual([]);
       await page.waitForTimeout(12_500);
-      expect(await covered(), 'after the grace ran out and the next word was due').toEqual([]);
-      // The not-connected dialog opened by itself over the drawer; closing it and then the drawer lets the held word through.
+      expect(await underTheToast(page), 'after the grace ran out and the next word was said').toEqual([]);
       const connect = page.getByRole('dialog', { name: /is not connected/ });
       if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
       await page.keyboard.press('Escape');
       await expect(drawer).toBeHidden();
-      await expect(toastText(page, 'REAPER is not connected.')).toBeVisible({ timeout: 5_000 });
+      await expect(toastSaid(page, 'REAPER is not connected.')).toBeAttached({ timeout: 5_000 });
     });
   }
 
-  test('a toast raised while the engine panel is open waits for it to close, and one that stands goes when it opens', async ({ page }) => {
+  test('the toast covers no control of the open engine panel at 1440 while the state changes under it', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await settlePage(page);
     await goToPage(page, 'Production');
     await page.waitForTimeout(800);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-    await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
+    await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 15_000 });
     await page.locator('[data-engine-chip] button').click();
     const panel = page.getByRole('dialog', { name: 'Audio engine' });
     await expect(panel).toBeVisible();
-    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect(await underTheToast(page), 'at once').toEqual([]);
     await page.waitForTimeout(12_500);
-    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+    expect(await underTheToast(page), 'after the grace ran out and the next word was said').toEqual([]);
     const connect = page.getByRole('dialog', { name: /is not connected/ });
     if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
-    await expect(toastText(page, 'REAPER is not connected.')).toBeVisible({ timeout: 5_000 });
+    await expect(toastSaid(page, 'REAPER is not connected.')).toBeAttached({ timeout: 5_000 });
   });
 });
 

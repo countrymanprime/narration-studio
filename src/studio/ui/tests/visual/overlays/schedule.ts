@@ -4,7 +4,7 @@ import { addMilestone } from '../drivers/schedule';
 import { clickCase, type OverlayCase } from '../helpers/overlayGuardFor';
 
 const addButton = (page: Page) => page.getByRole('button', { name: 'Add milestone' }).first();
-const statusCells = (page: Page) => page.getByRole('img', { name: /On track|At risk|Late by|Done|Due/ });
+const statusCells = (page: Page) => page.getByRole('img', { name: /On track|At risk|Estimated|Done|Due/ });
 
 // Schedule's overlays: the Add milestone dialog (also over an Undo toast that is already up) and the hint on a milestone's status cell.
 // The Paid list is the browser's own select popup, which the page draws nothing of.
