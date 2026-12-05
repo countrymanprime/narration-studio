@@ -4,7 +4,7 @@ import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Skeleton } from '../../primitives/Skeleton';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { fmtD, num } from '../../schedule/dates';
+import { daysText, fmtDY, num } from '../../schedule/dates';
 import { statusTone } from '../../../kinds/statusTone';
 import { toneColors } from '../../primitives/StatusBadge';
 import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
@@ -59,7 +59,8 @@ export function PageHeader({
   onOpenSchedule,
 }: Props) {
   const color = TONE_COLOR[deadlineTone(k)];
-  const days = k.daysLeft === null ? null : `${plural(Math.abs(k.daysLeft), 'day')}`;
+  // The days to the due date read as on the Schedule: "30 days left", "today", "6 days overdue".
+  const days = k.daysLeft === null ? null : daysText(k.daysLeft);
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 flex-[1_1_24rem] flex-col gap-2">
@@ -75,8 +76,7 @@ export function PageHeader({
               {due && days && (
                 <>
                   {' '}
-                  · delivery due <b style={color ? { color } : undefined}>{fmtD(due)}</b> ({days}
-                  {k.daysLeft !== null && k.daysLeft < 0 ? ' past' : ''})
+                  · delivery due <b style={color ? { color } : undefined}>{fmtDY(due, today)}</b> ({days})
                 </>
               )}
             </p>

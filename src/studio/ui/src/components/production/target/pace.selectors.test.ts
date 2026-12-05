@@ -34,6 +34,19 @@ describe('own-rate-needs-three-measured-chapters', () => {
   });
 });
 
+describe('an own rate that rounds to nothing is no rate', () => {
+  it('stays on the standard rate, never 0 or not finite', () => {
+    // 3 chapters of 1 word each with an hour of audio: 1 word an hour is fine; 1 word over 100 hours rounds to 0 words an hour.
+    const chapters = [1, 2, 3].map((n) => ({ id: String(n), tag: `Chapter ${n}`, words: 1 }));
+    const lengths = chapterLengthsOf(chapters.map((c) => ({ id: c.id, recordedSeconds: 100 * 3600 })));
+    const own = ownRate(chapters, lengths, MIN_OWN_RATE_CHAPTERS);
+    expect(own.ok).toBe(false);
+    expect(basisOf('own', own)).toBe('standard');
+    expect(wphOf('own', own, WPH)).toBe(WPH);
+    expect(Number.isFinite(wphOf('own', own, WPH))).toBe(true);
+  });
+});
+
 describe('basis-is-own-only-when-chosen-and-measured', () => {
   const own = ownRate(CHAPTERS, measured(LENGTHS), MIN_OWN_RATE_CHAPTERS);
   const none = ownRate(CHAPTERS, { ok: false, reason: 'x' }, MIN_OWN_RATE_CHAPTERS);

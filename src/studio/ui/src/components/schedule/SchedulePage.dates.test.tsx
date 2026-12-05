@@ -203,6 +203,12 @@ describe('telling a screen reader what the due date became', () => {
     expect(said()).toMatch(/On track|Tight|Behind/);
   });
 
+  it('announces a saved date in another year with its year', async () => {
+    await mountSchedule({ seed: { deadline: '2026-10-31' } });
+    await commit('2031-10-16');
+    await waitFor(() => expect(said()).toMatch(/^Due date saved: Oct 16, 2031\. /));
+  });
+
   it('announces a due date in the past as overdue', async () => {
     await mountSchedule();
     await commit('2026-09-29');
@@ -236,7 +242,7 @@ describe('the pace is an estimate', () => {
     expect(screen.getByText('Your pace (estimate)')).toBeTruthy();
     expect(screen.getByText('At your pace, done (estimate)')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'About these figures' }));
-    expect(await screen.findByText(/not measured from your sessions.*assumes 1\.5 h of work a day/)).toBeTruthy();
+    expect(await screen.findByText(/not measured from your sessions.*assumes 1\.5 h\/day/)).toBeTruthy();
   });
 });
 

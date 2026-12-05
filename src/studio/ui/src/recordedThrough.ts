@@ -1,5 +1,6 @@
-import type { RecordedThrough } from './api/contracts/manuscript';
+import type { ChapterStatus, RecordedThrough } from './api/contracts/manuscript';
 import type { Measured } from './api/schemas/base';
+import { stageDone } from './chapterStatus';
 import { clamp } from './clamp';
 
 const wordsOf = (text: string): string[] => text.match(/\S+/g) ?? [];
@@ -16,10 +17,6 @@ export type RecordedAt = { through: RecordedThrough; audio: boolean };
  * at least 1%). The one rule for "there is audio": the percent, the Rec. figure, the Record cell and the recording-check pages all take it from here.
  */
 export const hasAudio = (seconds: number | null | undefined): boolean => seconds !== null && seconds !== undefined && seconds >= 1;
-
-/** The hours of audio recorded across chapters, as the plan chart and the Schedule read them: a length under a second adds nothing, as it does everywhere else. */
-export const recordedAudioHours = (chapters: readonly { recordedSeconds?: number | null }[]): number =>
-  chapters.reduce((total, chapter) => total + (audibleSeconds(chapter.recordedSeconds) ?? 0), 0) / 3600;
 
 /** A measured length as every page reads it: audio under a second is nothing recorded (0 s), whatever else is null or not. */
 export const audibleSeconds = (seconds: number | null | undefined): number | null =>
@@ -103,6 +100,34 @@ export function recordedShare(chapter: { recordedThrough?: RecordedThrough; reco
     return throughPercent({ through, audio: hasAudio(chapter.recordedSeconds) }) / 100;
   if (through) return measured ?? 0.01;
   return measured;
+}
+
+/**
+ * How much of a chapter counts as recorded for the book's figures, 0 to 1: all of it once the narrator has marked recording done (the chapter's stage is Editing or later), else its own
+ * measured `recordedShare`, never above the percent the Booth prints for it (`recordedPercent`). The measured share is a measurement, not a done mark: it reduces what is left to record
+ * but never marks the phase done. The one rule behind Production's "Not recorded yet" and "Recorded audio", and the Schedule's Recording left and chart.
+ */
+export function chapterRecordedShare(
+  chapter: { status: ChapterStatus; recordedThrough?: RecordedThrough; recordedSeconds: number | null; wordCount: number },
+  wph: number,
+): number {
+  if (stageDone(chapter.status, 'rec')) return 1;
+  const share = recordedShare(chapter, wph) ?? 0;
+  // Never more than the percent the Booth prints for the chapter (`recordedPercent`, whole percents, so it floors the share). It matters on the path with no host value: only the host says complete, so a
+  // measured length that has reached the estimate is 99%; a host 0 with audio prints 1%. A host-reported value is already that percent.
+  const printed = recordedPercent(chapter, wph);
+  return printed === null ? share : Math.min(share, printed / 100);
+}
+
+/**
+ * The words recorded across chapters: each chapter's words times its `chapterRecordedShare`. The one recorded-words sum: Production's Recorded audio and Not recorded yet
+ * (`bookFigures`) and the Schedule's chart point (`recordedHoursOf`) both call it, so the two pages hold one figure to the bit.
+ */
+export function recordedWords(
+  chapters: readonly { status: ChapterStatus; recordedThrough?: RecordedThrough; recordedSeconds: number | null; wordCount: number }[],
+  wph: number,
+): number {
+  return chapters.reduce((total, chapter) => total + chapter.wordCount * chapterRecordedShare(chapter, wph), 0);
 }
 
 /**

@@ -8,7 +8,7 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { fmtIso, isIsoDate } from './dates';
-import { measureText } from './measures';
+import { chaptersOf, measOf, measureText } from './measures';
 import { milestoneStatus, type MilestoneStatus, type ScheduleChapter } from './progress';
 
 const STATUS_ID: Record<MilestoneStatus['kind'], StatusId> = { done: 'done', ok: 'on_track', risk: 'at_risk', late: 'late', none: 'no_estimate' };
@@ -33,6 +33,8 @@ export type MilestoneTableProps = {
   today: Date;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
+  /** The pickups still open: the whole book's estimate counts them, as the verdict does. */
+  openPickups?: number;
   /** The book's due date, "YYYY-MM-DD", or null while none is set. */
   due: string | null;
   onToggleDone: (index: number) => void;
@@ -47,17 +49,17 @@ export type MilestoneTableProps = {
  * carries its state, and a note, edit and remove button. Rows run by date; a row is named by its place in the stored list, which is what
  * the host saves. The last row is the book's own due date. Nothing in a milestone row is an input: the dialog edits.
  */
-export function MilestoneTable({ milestones, chapters, today, wph, due, onToggleDone, onEdit, onRemove, onDueChange }: MilestoneTableProps) {
+export function MilestoneTable({ milestones, chapters, today, wph, openPickups, due, onToggleDone, onEdit, onRemove, onDueChange }: MilestoneTableProps) {
   const rows = milestones
     .map((m, index) => ({ m, index }))
     .sort((a, b) => (a.m.dueDate < b.m.dueDate ? -1 : a.m.dueDate > b.m.dueDate ? 1 : a.index - b.index));
-  const final = due ? milestoneStatus({ dueDate: due, measure: 'all' }, chapters, today, wph) : null;
+  const final = due ? milestoneStatus({ dueDate: due, measure: 'all' }, chapters, today, wph, openPickups) : null;
   return (
     /* The table keeps its width and scrolls inside its own card, with the edge shadow that says there is more, where the card is at least 34.5 rem wide.
        In a narrower card (a phone) each row stacks instead (#1941): the name and status on one line, the due date and the buttons under them, so nothing
        is reachable only by a sideways scroll that gives no cue. The box is the container the narrow rows ask about. */
     <div className={`scroll-x-edges @container overflow-x-auto ${MEASURES_WIDTH}`} tabIndex={0} role="group" aria-label="Milestones scroll area">
-      <Table label="Milestones" flush columns={COLUMNS} className={`min-w-[36.5rem] lg:min-w-[46.5rem] ${NARROW_TABLE}`}>
+      <Table label="Milestones" flush columns={COLUMNS} className={`min-w-[40rem] lg:min-w-[50rem] ${NARROW_TABLE}`}>
         <TableHead>
           <TableRow>
             <TableHeader>Milestone</TableHeader>
@@ -71,16 +73,22 @@ export function MilestoneTable({ milestones, chapters, today, wph, due, onToggle
           {rows.map(({ m, index }) => (
             <TableRow key={index}>
               <TableCell>
-                <NameBlock name={m.name} measure={measureText(m.measure)} data={{ 'data-name': String(index) }} />
+                <NameBlock name={m.name} measure={measureText(m.measure)} note={firstNNote(m.measure)} data={{ 'data-name': String(index) }} />
               </TableCell>
               <TableCell className={NARROW_HIDDEN}>
-                <span data-measure={index}>{measureText(m.measure)}</span>
+                {firstNNote(m.measure) ? (
+                  <TooltipTarget text={firstNNote(m.measure)!}>
+                    <span data-measure={index}>{measureText(m.measure)}</span>
+                  </TooltipTarget>
+                ) : (
+                  <span data-measure={index}>{measureText(m.measure)}</span>
+                )}
               </TableCell>
               <TableCell numeric align="left">
                 {fmtIso(m.dueDate, today)}
               </TableCell>
               <TableCell>
-                <StatusCell status={milestoneStatus(m, chapters, today, wph)} />
+                <StatusCell status={milestoneStatus(m, chapters, today, wph, openPickups)} />
               </TableCell>
               <TableCell align="right">
                 {/* The done toggle leads the row's buttons, 8 px apart, so the Milestone column starts at the card title for every row, the Final one too. */}
@@ -152,7 +160,13 @@ const NARROW_TABLE = [
 // Fixed columns (alignment audit XSH-3): only Milestone takes what is left, so Due and Status stand at the same x in every state
 // whatever the milestones are called. Due is the mock's 152 px; Actions holds four 36 px buttons 8 px apart.
 // Below 1024 px Measures folds to nothing and its words move under the name (R4SM-13), so Due and Status stay on screen.
-const COLUMNS = ['auto', 'var(--ms-measures)', '9.5rem', '8rem', '12rem'] as const;
+/** What a "First N chapters" milestone counts, as its measure's tooltip (its own N); undefined for any other measure. */
+const firstNNote = (stored: string | undefined): string | undefined =>
+  measOf(stored) === 'chN' ? `Counts the opening credits first, then the first ${chaptersOf(stored)} numbered chapters with words` : undefined;
+
+/** The Status column's width in rem: the longest cell text an estimate can make ("est. 36,500 d after due": estimates stop at 36,500 days, in 12 px mono, 7.2 px a character, with the chip's 4 px each side, inside the cell's 10 px each side) fits whole, so the cell never clips it. */
+export const STATUS_COLUMN_REM = 12.5;
+const COLUMNS = ['auto', 'var(--ms-measures)', '9.5rem', `${STATUS_COLUMN_REM}rem`, '12rem'] as const;
 const MEASURES_WIDTH = '[--ms-measures:0px] lg:[--ms-measures:9rem]';
 // A folded column keeps its cells for a screen reader (the copy under the name is hidden from it) but draws nothing.
 const NARROW_HIDDEN = 'max-lg:overflow-hidden max-lg:p-0 max-lg:whitespace-nowrap max-lg:text-transparent';
@@ -161,7 +175,7 @@ const NARROW_HIDDEN = 'max-lg:overflow-hidden max-lg:p-0 max-lg:whitespace-nowra
  * A milestone's name, at most two lines with the whole name on hover and in the dialog (R3SH-7: a 200-character word made one row five
  * lines tall), and under it, below 1024 px only, what it measures in the same size.
  */
-function NameBlock({ name, measure, data }: { name: string; measure: string; data?: Record<`data-${string}`, string> }) {
+function NameBlock({ name, measure, note, data }: { name: string; measure: string; note?: string; data?: Record<`data-${string}`, string> }) {
   return (
     <>
       <TooltipTarget text={name} className="max-w-full">
@@ -169,9 +183,18 @@ function NameBlock({ name, measure, data }: { name: string; measure: string; dat
           {name}
         </b>
       </TooltipTarget>
-      <span aria-hidden="true" className="block text-[var(--text-muted)] lg:hidden">
-        {measure}
-      </span>
+      {/* Below 1024 px the Measures column is folded and this copy is the visible measure: it carries the same tooltip. */}
+      {note ? (
+        <TooltipTarget text={note}>
+          <span aria-hidden="true" data-measure-note className="block text-[var(--text-muted)] lg:hidden">
+            {measure}
+          </span>
+        </TooltipTarget>
+      ) : (
+        <span aria-hidden="true" className="block text-[var(--text-muted)] lg:hidden">
+          {measure}
+        </span>
+      )}
     </>
   );
 }

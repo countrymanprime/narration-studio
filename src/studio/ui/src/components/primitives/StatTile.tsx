@@ -28,10 +28,13 @@ export function StatTile({
   icon,
   tone = 'neutral',
   size = 'default',
+  wrapValue = false,
   className = '',
 }: {
   label: string;
   value: string;
+  /** The value may wrap at its spaces (a date with a year in a narrow tile) instead of staying on one line and being cut. */
+  wrapValue?: boolean;
   hint?: string;
   unit?: string;
   /** 0 to 1. When given, a ProgressBar is drawn under the value, named after `label`. */
@@ -62,7 +65,11 @@ export function StatTile({
       <div
         className={`relative row-start-2 mt-1 ${size === 'kpi' ? 'text-[1.875rem] leading-[1.1]' : size === 'compact' ? 'text-[length:var(--font-size-base)] leading-[1.4]' : 'text-[1.375rem] leading-[1.35]'} font-medium ${MONO}`}
       >
-        <SpokenFigure text={value} className="whitespace-nowrap" style={tone === 'neutral' ? undefined : { color: TONE_TEXT[tone] }} />
+        <SpokenFigure
+          text={value}
+          className={wrapValue ? 'break-words' : 'whitespace-nowrap'}
+          style={tone === 'neutral' ? undefined : { color: TONE_TEXT[tone] }}
+        />
         {/* A break opportunity between the value and its unit: the unit, never split, moves under the value whole. The space is for a screen reader ("4h 35m left"); the margin is the sighted gap. */}
         {unit && <wbr />}
         {unit && <span className="sr-only select-none"> </span>}

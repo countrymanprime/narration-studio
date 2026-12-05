@@ -17,6 +17,7 @@ import { StageBar } from './StageBar';
 import { WeekCard } from './WeekCard';
 import { COUNTS, FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NO_TAKE_LOG, NOTHING_RECORDED, STORY_TODAY, nameOf, overviewFor } from './overviewFixtures';
 import { hm } from '../../schedule/dates';
+import { timesLabel } from '../../../timesLabel';
 import { RATIO, WPH } from '../../schedule/estimates';
 import { deliveryCounts, NOT_MEASURED, stageSegments } from './overviewFigures';
 
@@ -43,8 +44,8 @@ describe('KpiRow', () => {
     // Three of five one-hour chapters are recorded or further on, the fourth is half recorded, the fifth not started: the stage bar's own count (3h 30m of 5h 00m, the fourth chapter half recorded).
     expect(screen.getByRole('button', { name: /Recorded audio/ }).textContent).toContain('3h 30m');
     expect(screen.getByRole('button', { name: /Recorded audio/ }).textContent).toContain('/ 5h 00m');
-    expect(screen.getByRole('button', { name: /Recording/ }).textContent).toContain('est. 3.0× the book');
-    expect(screen.getByRole('button', { name: /Editing \+ proof/ }).textContent).toContain('est. 3.04× the book');
+    expect(screen.getByRole('button', { name: /Recording/ }).textContent).toContain('est. 3× not recorded');
+    expect(screen.getByRole('button', { name: /Editing \+ proof/ }).textContent).toContain('est. 2.1× + 0.94×');
   });
 
   // Class guard (#2634): every figure on the strip is a function of one book, the one the stage bar draws.
@@ -62,11 +63,10 @@ describe('KpiRow', () => {
     expect(o.book.recordedHours).toBeCloseTo(book - sum(['unrecorded']), 9);
     expect(tile('recorded').value).toBe(hm(o.book.recordedHours));
     expect(tile('recorded').unit).toBe(`/ ${hm(book)}`);
-    expect(tile('recording').hint).toBe(`est. ${RATIO.rec.toFixed(1)}× the book`);
-    expect(tile('editing').hint).toBe(`est. ${(RATIO.edit + RATIO.proof).toFixed(2)}× the book`);
+    expect(tile('recording').hint).toBe(`est. ${timesLabel(RATIO.rec)} not recorded`);
+    expect(tile('editing').hint).toBe(`est. ${timesLabel(RATIO.edit)} + ${timesLabel(RATIO.proof)}`);
     // One book length on the strip: no tile hint prints a total of its own (the 3× and 3.33× work totals were two more "lengths" beside the book's).
     for (const t of o.tiles) for (const m of (t.hint ?? '').match(/\d+:\d{2}/g) ?? []) expect(m).toBe(hm(book));
-    expect(tile('recording').tip).toContain(hm(book));
     // The chart's and the week's targets read the same book.
     expect(o.k.words / WPH).toBeCloseTo(book, 9);
   });
@@ -84,15 +84,20 @@ describe('KpiRow', () => {
   it('names the ratio behind an estimate in the tooltip', async () => {
     row();
     await userEvent.hover(screen.getByRole('button', { name: /Recording/ }));
-    expect(await screen.findByText('Hours of work, estimated 3.0× the book’s 5h 00m of finished audio')).toBeTruthy();
+    expect(await screen.findByText('Hours of work, estimated 3× the book’s finished audio not yet recorded')).toBeTruthy();
   });
 
   it('due-tile-uses-the-deadline-tone', () => {
     row({}, {}, MID_BOOK, new Date(2026, 9, 3));
     expect(screen.getByRole('button', { name: /Due/ }).textContent).toMatch(/Oct 3.*2 days · ! (tight|behind)|✕ behind/);
     cleanup();
-    row({}, {}, FINISHED);
+    // Every chapter finalized and no pickup open: finished. With open pickups the work is not done, so it is not.
+    const done = overviewFor(FINISHED, undefined, undefined, 0);
+    view(<KpiRow {...done.kpi} onGo={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Due/ }).textContent).toContain('✓ finished');
+    cleanup();
+    row({}, {}, FINISHED);
+    expect(screen.getByRole('button', { name: /Due/ }).textContent).not.toContain('finished');
   });
 
   it('due-tile with no due date reads Not set, says where to set one and goes to the schedule', async () => {
@@ -212,10 +217,20 @@ describe('stageSegments', () => {
     expect(hoursOf(stageSegments(half, WPH, {}))).toMatchObject({ recorded: 0.5, unrecorded: 0.5 });
   });
 
-  it('counts a mastered chapter as delivered, and never lets a later stage count for less than an earlier one', () => {
+  it('counts a chapter as delivered only when it is marked finalized and its master passes, so a pass on the master never marks a phase done', () => {
     const [c1] = MID_BOOK;
-    const delivered = { [c1.id]: { mastered: true, qc: 'PASS' } };
-    expect(hoursOf(stageSegments([{ ...c1, status: 'recording', recordedSeconds: null }], WPH, delivered))).toMatchObject({
+    const pass = { [c1.id]: { mastered: true, qc: 'PASS' } };
+    // Not marked recorded, edited or proofed: the master changes nothing, and nothing is delivered.
+    expect(hoursOf(stageSegments([{ ...c1, status: 'recording', recordedSeconds: null }], WPH, pass))).toMatchObject({
+      delivered: 0,
+      proofed: 0,
+      edited: 0,
+      recorded: 0,
+      unrecorded: 1,
+    });
+    // Marked proofed (stage Proofing) is only edited, whatever the master says; marked finalized with a passing master it is delivered, and a later stage never counts for less than an earlier one.
+    expect(hoursOf(stageSegments([{ ...c1, status: 'proofing' }], WPH, pass))).toMatchObject({ delivered: 0, edited: 1, unrecorded: 0 });
+    expect(hoursOf(stageSegments([{ ...c1, status: 'finalized' }], WPH, pass))).toMatchObject({
       delivered: 1,
       proofed: 0,
       edited: 0,
@@ -260,12 +275,13 @@ describe('WeekCard', () => {
 describe('ProgressChart', () => {
   const chart = (chapters = MID_BOOK, log = undefined as Parameters<typeof overviewFor>[2]) => {
     const o = overviewFor(chapters, undefined, log);
-    return view(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={o.kpi.due} recordedHours={o.recordedHours} series={o.series} />);
+    return view(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={o.kpi.due} recordedHours={o.recordedHours} />);
   };
 
   it('chart-plan-actual-projection', () => {
     const { container } = chart();
-    for (const line of ['plan', 'actual', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
+    // The chart draws the plan, the projection and the due line.
+    for (const line of ['plan', 'projection', 'due']) expect(container.querySelector(`[data-line="${line}"]`), line).toBeTruthy();
     expect(container.querySelector('[data-marker="today"]')).toBeTruthy();
     expect(screen.getByText(/^done .* \(est\.\)$/)).toBeTruthy();
     const svg = screen.getByRole('img', { name: 'Recorded audio versus plan' });
@@ -295,7 +311,6 @@ describe('ProgressChart', () => {
         today={STORY_TODAY}
         due={dayAfter}
         recordedHours={0.1}
-        series={o.series}
       />,
     );
     const label = screen.getByText('today');
@@ -303,12 +318,6 @@ describe('ProgressChart', () => {
     const x = Number(label.getAttribute('x'));
     const [x1, x2] = label.getAttribute('text-anchor') === 'end' ? [x - 32, x] : [x, x + 32];
     expect(dueX < x1 || dueX > x2).toBe(true);
-  });
-
-  it('chart without a take log has no actual line and says why', () => {
-    const { container } = chart(MID_BOOK, NO_TAKE_LOG);
-    expect(container.querySelector('[data-line="actual"]')).toBeNull();
-    expect(screen.getByText('Recorded days not measured yet')).toBeTruthy();
   });
 
   it('chart-fills-its-box: follows the width a ResizeObserver reports', () => {

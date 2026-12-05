@@ -18,7 +18,8 @@ import { READER_FONTS, READER_SIZES, READER_SPACING, READER_WIDTHS, fontStack, w
 import { readScrollStep, SCROLL_STEP_MAX, SCROLL_STEP_MIN, writeScrollStep } from '../../editing/ribbon/scrollStep';
 import { readBoothSize, writeBoothSize } from '../../booth/page/boothSize';
 import { DEFAULT_SORT, ENTRY_SORT_STORAGE_KEY, loadEntrySort, saveEntrySort, type ColumnKey } from '../../storybible/entryTableModel';
-import { RATES, rateLabel, useOutputPrefs } from '../../engine/outputPrefs';
+import { RATES, useOutputPrefs } from '../../engine/outputPrefs';
+import { timesLabel } from '../../../timesLabel';
 import { DeviceRow } from '../../editing/output/OutputControls';
 import { useOutputDevices } from '../../editing/output/useOutputDevices';
 import { missingOutputSentence } from '../../voicesamples/audioOutputs';
@@ -138,7 +139,7 @@ export function PlaybackBody() {
         look="segmented"
         value={String(prefs.rate)}
         onChange={(rate) => change({ rate: Number(rate) })}
-        options={RATES.map((rate) => ({ value: String(rate), label: rateLabel(rate) }))}
+        options={RATES.map((rate) => ({ value: String(rate), label: timesLabel(rate) }))}
       />
       <Slider
         aria-label="Playback volume"

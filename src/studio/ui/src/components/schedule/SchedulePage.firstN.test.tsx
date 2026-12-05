@@ -81,8 +81,8 @@ describe('the First N chapters milestone', () => {
       },
     });
     await screen.findByText('One');
-    expect(document.querySelector('[data-measure="0"]')?.textContent).toBe('First chapter edited and proofed');
-    expect(document.querySelector('[data-measure="1"]')?.textContent).toBe('First 3 chapters edited and proofed');
+    expect(document.querySelector('[data-measure="0"]')?.textContent).toBe('First chapter recorded, edited and proofed');
+    expect(document.querySelector('[data-measure="1"]')?.textContent).toBe('First 3 chapters recorded, edited and proofed');
   });
 
   it('counts the chapters actually proofed: with Chapter 1 proofed, First 1 reads On track and First 2 does not', async () => {
@@ -97,7 +97,8 @@ describe('the First N chapters milestone', () => {
     });
     await screen.findByText('One');
     const sentence = (name: string) => screen.getByText(name).closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label');
-    expect(sentence('One')).toBe('On track (est. Oct 1)');
+    // Nothing is left for the first chapter: the milestone is reached, not estimated for today.
+    expect(sentence('One')).toMatch(/^Done: worked out from the chapter marks/);
     expect(sentence('Two')).not.toBe('On track (est. Oct 1)');
   });
 
@@ -176,7 +177,9 @@ describe('a book whose chapters carry no content kind (an older manuscript, as t
       seed: { milestones: [{ name: 'One', dueDate: '2026-10-20', measure: 'ch1' }] },
     });
     await screen.findByText('One');
-    expect(screen.getByText('One').closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label')).toBe('On track (est. Oct 1)');
+    expect(screen.getByText('One').closest('tr')!.querySelector('[data-status]')!.getAttribute('aria-label')).toMatch(
+      /^Done: worked out from the chapter marks/,
+    );
   });
 });
 

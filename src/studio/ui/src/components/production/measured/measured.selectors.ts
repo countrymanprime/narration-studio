@@ -25,28 +25,6 @@ export function roomToneLabel(tone: Measured<number>): string {
   return tone.ok ? `Room ${tone.value.toFixed(1).replace('-', '−')} dB` : `Room ${NOT_MEASURED}`;
 }
 
-const dayOf = (at: string): Date => {
-  const [y, m, d] = at.split('T')[0].split('-').map(Number);
-  return new Date(y, m - 1, d);
-};
-
-/** Recorded audio as the cumulative finished hours at the end of each day, counted in days from the plan start. Starts at [0, 0]. */
-export function recordedSeries(log: Measured<readonly TakeLogEntry[]>, start: Date): Measured<Array<[number, number]>> {
-  if (!log.ok) return log;
-  const byDay = new Map<number, number>();
-  for (const entry of log.value) {
-    const day = diffDays(dayOf(entry.at), start);
-    if (day >= 0) byDay.set(day, (byDay.get(day) ?? 0) + entry.seconds);
-  }
-  let total = 0;
-  const points: Array<[number, number]> = [[0, 0]];
-  for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
-    total += byDay.get(day) ?? 0;
-    points.push([day, total / HOUR_SECONDS]);
-  }
-  return { ok: true, value: points };
-}
-
 export type WeekFigures = {
   /** Seconds of finished audio recorded in the last seven days. */
   week: Measured<number>;

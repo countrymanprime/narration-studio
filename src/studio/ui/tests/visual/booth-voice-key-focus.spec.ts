@@ -326,8 +326,8 @@ test.describe('a lane key then Enter', () => {
     await expect(voiceButton(page)).toContainText('White Rabbit');
     await expect(stopButton(page)).toHaveCount(0);
     expect(await enterSwallowed(page)).toBe(false);
-    // The option just clicked has left the page with the list; a key within 80 ms of that click (echoGuard.ts SAME_GESTURE_MS) is read as part of it and starts
-    // nothing (#4268). The checks above can finish inside that window (1 run in 10 on main, 3 in 10 on #4253), so wait past it, as booth-mode-switch.spec.ts does (#4279).
+    // The option just clicked has left the page with the list, and a take key within 80 ms of that click (echoGuard.ts SAME_GESTURE_MS) is read as part of it and starts nothing
+    // (#4268): the checks above can be done in 82 ms (measured, 80 runs: median 132 ms, shortest 82), so wait past the window as booth-keys.spec.ts does after a pick (#4279).
     await pastStartGuard(page);
     await page.keyboard.press('Enter');
     await expect(stopButton(page)).toBeVisible();

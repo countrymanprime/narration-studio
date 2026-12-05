@@ -32,7 +32,10 @@ export function ownRate(chapters: readonly PaceChapter[], lengths: Measured<Read
   }
   const words = have.reduce((sum, c) => sum + c.words, 0);
   const seconds = have.reduce((sum, c) => sum + lengths.value[c.id], 0);
-  return { ok: true, value: { wph: Math.round((words / seconds) * HOUR_SECONDS), words, seconds, chapters: have } };
+  const wph = Math.round((words / seconds) * HOUR_SECONDS);
+  // A rate that rounds to nothing (or is not a number) is no rate: the schedule stays on the standard instead of dividing by it.
+  if (!Number.isFinite(wph) || wph <= 0) return { ok: false, reason: 'The measured rate rounds to 0 words an hour.' };
+  return { ok: true, value: { wph, words, seconds, chapters: have } };
 }
 
 /** The basis the schedule really uses: the narrator's own rate only when it was chosen and is measured. */

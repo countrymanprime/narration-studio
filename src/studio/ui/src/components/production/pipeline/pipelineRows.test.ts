@@ -5,6 +5,19 @@ import { chapter, creditsChapter, MID_BOOK, MID_BOOK_SOURCES, MID_BOOK_WITH_CRED
 
 const rowsOf = (...args: Parameters<typeof buildPipelineRows>) => buildPipelineRows(...args);
 
+describe('a stage the narrator has not marked is not shown done', () => {
+  it('a Not started chapter with every proof note cleared does not show Proof done', () => {
+    const [row] = rowsOf([chapter('c1', { status: 'not_started' })], { proof: { c1: { cleared: 4, total: 4 } } });
+    expect(row!.cells.proof.kind).toBe('progress');
+    expect(row!.cells.proof.text).toBe('100%');
+    expect(row!.cells.proof.tip).toContain('not Finalized yet');
+    // The accessible name carries the reason too, not only the tip.
+    expect(row!.cells.proof.state).toContain('not Finalized yet');
+    const [finalized] = rowsOf([chapter('c1', { status: 'finalized' })], { proof: { c1: { cleared: 4, total: 4 } } });
+    expect(finalized!.cells.proof).toMatchObject({ kind: 'done', text: '✓' });
+  });
+});
+
 describe('one-row-per-chapter-with-stage-cells', () => {
   it('makes a row for every chapter, in order', () => {
     expect(rowsOf(MID_BOOK).map((r) => r.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);

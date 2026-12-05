@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { NOT_MEASURED, planStart, recordedSeries, roomToneLabel, sessionMinutes, weekFigures } from './measured.selectors';
+import { NOT_MEASURED, planStart, roomToneLabel, sessionMinutes, weekFigures } from './measured.selectors';
 
 const no = { ok: false, reason: 'No takes.' } as const;
 const ok = <T>(value: T) => ({ ok: true, value }) as const;
@@ -14,24 +14,6 @@ describe('measured selectors', () => {
     expect(roomToneLabel(ok(-49))).toBe('Room −49.0 dB');
     expect(roomToneLabel(no)).toBe('Room not measured yet');
     expect(NOT_MEASURED).toBe('not measured yet');
-  });
-
-  it('recorded-series-is-cumulative-by-day-from-the-plan-start', () => {
-    const log = ok([
-      { at: '2026-08-31T10:00', seconds: 999 },
-      { at: '2026-09-01T09:00', seconds: 1800 },
-      { at: '2026-09-01T15:00', seconds: 1800 },
-      { at: '2026-09-03T09:00', seconds: 3600 },
-    ]);
-    expect(recordedSeries(log, d(2026, 9, 1))).toEqual(
-      ok([
-        [0, 0],
-        [0, 1],
-        [2, 2],
-      ]),
-    );
-    expect(recordedSeries(ok([]), d(2026, 9, 1))).toEqual(ok([[0, 0]]));
-    expect(recordedSeries(no, d(2026, 9, 1))).toBe(no);
   });
 
   const log = ok([

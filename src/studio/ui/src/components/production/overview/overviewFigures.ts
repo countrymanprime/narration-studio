@@ -1,16 +1,16 @@
 // The Production page's figures as pure functions of the plan, the overview and what the host measured.
 // Each returns a value or the reason there is none; a component prints it and computes nothing.
-import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
 import type { Measured } from '../../../api/schemas/base';
 import { isNarrationChapter } from '../../../chapterKinds';
-import { recordedShare } from '../../../recordedThrough';
-import { fmtD, hm } from '../../schedule/dates';
+import { daysText, fmtDY, hm } from '../../schedule/dates';
+import { timesLabel } from '../../../timesLabel';
 import { RATIO } from '../../schedule/estimates';
 import { statusTone } from '../../../kinds/statusTone';
+import { stageDone } from '../../../chapterStatus';
+import { recordedWords } from '../../../recordedThrough';
 import { deadlineTone, TONE_STATUS, type Calc, type Tone } from '../../schedule/progress';
 import type { ChapterSyncChapter } from '../../../api/contracts/chapterSync';
-import { plural } from '../../../plural';
 
 /** The page a figure goes to. The components import no router; the page maps this to a route. */
 export type OverviewTarget = 'script' | 'booth' | 'editing' | 'pickups' | 'master' | 'schedule';
@@ -37,6 +37,8 @@ export type KpiTile = {
   /** The tooltip: the ratio behind an estimate, or what the figure counts. */
   tip: string;
   tone: 'neutral' | 'success' | 'warning' | 'danger';
+  /** The value is a date that may need its year: it wraps in a narrow tile instead of being cut. */
+  wrapValue?: boolean;
 };
 
 /** What the delivery review found per chapter; absent where the host has no chapter-level source. */
@@ -63,6 +65,8 @@ export type KpiInputs = {
   /** The book as the stage bar counts it: its finished length and how much of it is recorded. Every hour on the strip is out of this one book. */
   book: BookFigures;
   due: Date | null;
+  /** The day the page reads from, which decides whether a date prints its year. */
+  today: Date;
   openPickups: number;
   /** Minutes in the booth to redo the pickups. */
   pickupMinutes: Measured<number>;
@@ -77,10 +81,9 @@ const TONE_TILE: Record<Tone, KpiTile['tone']> = {
   warn: tileTone('warn'),
   danger: tileTone('danger'),
 };
-const days = (n: number): string => `${plural(Math.abs(n), 'day')}`;
 
 /** The six KPI tiles of the mock's Production page. */
-export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }: KpiInputs): KpiTile[] {
+export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, delivery }: KpiInputs): KpiTile[] {
   const finished = book.finishedHours;
   const tone = deadlineTone(k);
   const mark = TONE_MARK[tone];
@@ -91,8 +94,9 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
           key: 'due',
           target: 'schedule',
           label: 'Due',
-          value: fmtD(due),
-          hint: `${days(k.daysLeft)}${k.daysLeft < 0 ? ' past' : ''} · ${mark ? `${mark.glyph} ` : ''}${verdictWord}`,
+          value: fmtDY(due, today),
+          wrapValue: true,
+          hint: `${daysText(k.daysLeft)} · ${mark ? `${mark.glyph} ` : ''}${verdictWord}`,
           tip: 'The delivery date, and what the pace says about reaching it',
           tone: TONE_TILE[tone],
         }
@@ -102,12 +106,12 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
     {
       key: 'recorded',
       target: 'script',
-      // The stage bar's own count: finished hours recorded or further on, out of the book's finished length.
+      // The stage bar's own count: finished hours recorded (each chapter by how far it is recorded, whole once recording is marked done), out of the book's finished length.
       label: 'Recorded audio',
       value: hm(book.recordedHours),
       unit: `/ ${hm(finished)}`,
-      hint: 'recorded or further on',
-      tip: 'The finished hours of the chapters recorded, edited, proofed or delivered, as Where the book stands counts them, out of the book’s finished length estimated from its words',
+      hint: 'by share recorded',
+      tip: 'The finished hours recorded, out of the book’s finished length estimated from its words. A chapter counts for how far it is recorded, and whole once recording is marked done; Where the book stands names only the part not yet edited “Recorded”, so its figure is smaller',
       tone: 'neutral',
     },
     {
@@ -116,8 +120,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Recording',
       value: hm(k.recLeft),
       unit: 'left',
-      hint: `est. ${RATIO.rec.toFixed(1)}× the book`,
-      tip: `Hours of work, estimated ${RATIO.rec.toFixed(1)}× the book’s ${hm(finished)} of finished audio`,
+      hint: `est. ${timesLabel(RATIO.rec)} not recorded`,
+      tip: `Hours of work, estimated ${timesLabel(RATIO.rec)} the book’s finished audio not yet recorded`,
       tone: 'neutral',
     },
     {
@@ -126,8 +130,8 @@ export function kpiTiles({ k, book, due, openPickups, pickupMinutes, delivery }:
       label: 'Editing + proof',
       value: hm(k.editLeft + k.proofLeft),
       unit: 'left',
-      hint: `est. ${(RATIO.edit + RATIO.proof).toFixed(2)}× the book`,
-      tip: `Hours of work, estimated ${(RATIO.edit + RATIO.proof).toFixed(2)}× the book’s ${hm(finished)} of finished audio`,
+      hint: `est. ${timesLabel(RATIO.edit)} + ${timesLabel(RATIO.proof)}`,
+      tip: `Editing and proofing work left, estimated ${timesLabel(RATIO.edit)} the finished audio not yet edited (edit) plus ${timesLabel(RATIO.proof)} the finished audio not yet proofed (proof)`,
       tone: 'neutral',
     },
     {
@@ -164,28 +168,19 @@ export type StageSegment = {
   percent: number;
 };
 
-/** The stages a status has finished, as a share of the chapter: a stage is done from the status after it. */
-const DONE_SHARE: Record<ChapterStatus, { rec: number; edit: number; proof: number }> = {
-  not_started: { rec: 0, edit: 0, proof: 0 },
-  recording: { rec: 0, edit: 0, proof: 0 },
-  editing: { rec: 1, edit: 0, proof: 0 },
-  proofing: { rec: 1, edit: 1, proof: 0 },
-  finalized: { rec: 1, edit: 1, proof: 1 },
-};
-
 /** The narrated book at each stage, in words: the running totals the stage bar and the figures strip both read (#2634). */
 export type BookFigures = {
   /** The book's finished length in hours: its narrated words at `wph`. The one book length every figure of the page is out of. */
   finishedHours: number;
-  /** Finished hours recorded or further on (edited, proofed, delivered): the stage bar's segments below "Not recorded yet". */
+  /** Finished hours recorded, each chapter by how far it is recorded and whole once recording is marked done: the stage bar's segments below "Not recorded yet". */
   recordedHours: number;
   words: { total: number; delivered: number; proofed: number; edited: number; recorded: number };
   wph: number;
 };
 
 /**
- * Each narrated chapter's words weighted by how far that chapter is: Delivered where the delivery review has mastered it and its checks pass
- * (a master that fails is not delivered, as Delivery says), Proofed, Edited and Recorded from its status, and a chapter still `recording`
+ * Each narrated chapter's words weighted by how far that chapter is: Delivered where the chapter is marked finalized and the delivery review has mastered it with its checks passing
+ * (a master that fails is not delivered, as Delivery says; a passing master alone marks no phase done), Proofed, Edited and Recorded from its status, and a chapter still `recording`
  * counts for the share of its finished audio measured so far. A later stage never counts for less than an earlier one, so the running totals
  * only shrink stage by stage.
  */
@@ -197,19 +192,18 @@ export function bookFigures(
   const words = { total: 0, delivered: 0, proofed: 0, edited: 0, recorded: 0 };
   for (const c of chapters) {
     if (!isNarrationChapter(c)) continue;
-    const done = DONE_SHARE[c.status];
-    const measured = recordedShare(c, wph) ?? 0;
     const review = master?.[c.id];
-    const delivered = review?.mastered && review.qc === 'PASS' ? 1 : 0;
-    const proofed = Math.max(delivered, done.proof);
-    const edited = Math.max(proofed, done.edit);
-    const recorded = Math.max(edited, done.rec, measured);
+    const proofed = stageDone(c.status, 'proof') ? 1 : 0;
+    // Delivered is the delivery review's own stage, and only for a chapter the narrator has marked proofed: a pass on the master does not mark a phase done.
+    const delivered = review?.mastered && review.qc === 'PASS' ? proofed : 0;
+    const edited = stageDone(c.status, 'edit') ? 1 : 0;
     words.total += c.wordCount;
     words.delivered += c.wordCount * delivered;
     words.proofed += c.wordCount * proofed;
     words.edited += c.wordCount * edited;
-    words.recorded += c.wordCount * recorded;
   }
+  // The one recorded-words sum the Schedule's chart point calls too, in words so a book recorded in full has exactly nothing left (no float residue from hours).
+  words.recorded = recordedWords(chapters.filter(isNarrationChapter), wph);
   return { finishedHours: words.total / wph, recordedHours: words.recorded / wph, words, wph };
 }
 

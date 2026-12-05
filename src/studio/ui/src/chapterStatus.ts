@@ -11,6 +11,11 @@ export const STATUS_ORDER = ['not_started', 'recording', 'editing', 'proofing', 
 export const reached = (status: (typeof STATUS_ORDER)[number], stage: (typeof STATUS_ORDER)[number]): boolean =>
   STATUS_ORDER.indexOf(status) >= STATUS_ORDER.indexOf(stage);
 
+/** The first status at which a stage is done: recording is done from Editing, editing from Proofing, proofing from Finalized. The one stage-done rule (the narrator's mark), read by the Schedule's estimates and Production's figures. */
+const DONE_AT = { rec: 'editing', edit: 'proofing', proof: 'finalized' } as const;
+export type DoneStage = keyof typeof DONE_AT;
+export const stageDone = (status: (typeof STATUS_ORDER)[number], stage: DoneStage): boolean => reached(status, DONE_AT[stage]);
+
 // The registry status each stage is drawn as (kinds/statusTone.ts): the three stages in the middle of the pipeline share one meaning,
 // In progress, so they share its tone.
 const STATUS_ID: Record<keyof typeof STATUS_LABELS, StatusId> = {
