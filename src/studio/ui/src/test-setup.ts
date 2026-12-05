@@ -2,6 +2,7 @@ import { afterAll, afterEach, vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
 import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
+import { resetOpenOnce } from './components/connection/useOpenOnce';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
 import { forgetAppMoved } from './hooks/useAppHistory';
@@ -46,6 +47,9 @@ afterEach(() => {
   clearToasts();
   // Nor is what the DAW's toast remembers (what was said, which pages are up).
   resetDawToast();
+  // Nor is which resolve dialogs opened by themselves already ("not linked to a track", "REAPER is not connected"): a test that follows another in the file would otherwise not be shown a dialog
+  // the earlier one saw, whenever the page did not see the condition clear in between (a slow machine).
+  resetOpenOnce();
   forgetEchoClicks();
   // Nor is what the app kept in storage (the Booth's, Editing's and Proof's last chapter, the theme): a test that opened a chapter would otherwise leave the next
   // test's Booth opening on it and writing it into the address (crossPage.matrix, Open Booth).
