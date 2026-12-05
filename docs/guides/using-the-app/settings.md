@@ -450,7 +450,7 @@ the day the app last looked), any problem right under it, and the buttons in one
 - **Check for updates on startup** (a row above, on by default): once a day, when the app starts, it asks GitHub which releases exist. That
   request sends nothing about you, your projects or your computer, and it never downloads anything by itself. Switch it off
   if you would rather look yourself with **Check now**. When that check finds a newer version, a message also pops up
-  ("Version 0.2.7 is available. See Settings, About & updates.").
+  ("Version 0.2.7 is available. See Settings, App & updates.").
 - **Update channel** (a row above): *Candidates and stable* (the default; every release so far is a release candidate) or *Stable only*.
 - **Download update** asks first, then downloads the new version with a progress bar showing the megabytes received, and
   checks it against the release's checksum. You can cancel while it downloads; the checks and unpacking after it cannot be

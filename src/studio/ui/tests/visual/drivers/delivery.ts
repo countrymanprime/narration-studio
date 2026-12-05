@@ -1,6 +1,7 @@
 // How to reach each `delivery` state in STATE_CATALOG (see app.drivers.ts).
 import { settlePage } from '../helpers/settle';
 import { type Driver, goToPage, measureOnMaster, measurementEnded, panelTitled, scrollToTop } from './shared';
+import { alerts } from '../helpers/toastQuery';
 
 // Opens Delivery through the rail (after a reload with mock seams, when given) once the profile card and the chapters are read.
 async function openDelivery(page: Parameters<Driver>[0], query = ''): Promise<void> {
@@ -172,18 +173,18 @@ export const deliveryDrivers: Record<string, Driver> = {
   'build-failed': async (page) => {
     await openReady(page, 'fails');
     await buildButton(page).click();
-    await page.getByRole('alert').filter({ hasText: 'access is denied' }).waitFor();
+    await alerts(page).filter({ hasText: 'access is denied' }).waitFor();
   },
   'host-quiet': async (page) => {
     await openReady(page, 'quiet');
     await buildButton(page).click();
-    await page.getByRole('alert').filter({ hasText: "Can't tell how the build is going" }).waitFor();
+    await alerts(page).filter({ hasText: "Can't tell how the build is going" }).waitFor();
     await page.getByText('Every chapter passes.').waitFor({ state: 'hidden' });
   },
   'host-quiet-cancelled': async (page) => {
     await openReady(page, 'quiet');
     await buildButton(page).click();
-    const quiet = page.getByRole('alert').filter({ hasText: "Can't tell how the build is going" });
+    const quiet = alerts(page).filter({ hasText: "Can't tell how the build is going" });
     await quiet.waitFor();
     // The quiet host is an error toast with Retry; a press reads again and the toast comes back while the host is still quiet.
     await quiet.getByRole('button', { name: 'Retry' }).click();

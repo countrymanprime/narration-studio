@@ -17,6 +17,7 @@ import {
   scrollToTop,
   scrollToTopHeld,
 } from './shared';
+import { alerts } from '../helpers/toastQuery';
 
 const MEASURED = /^Measured 2 of 3 files; 1 could not be measured\./;
 
@@ -50,15 +51,14 @@ export const masterDrivers: Record<string, Driver> = {
     await page.goto('/?mockChapters=fails');
     await settlePage(page);
     await goToPage(page, 'Master & QC');
-    await page.getByRole('alert').filter({ hasText: 'The chapters could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
+    await alerts(page).filter({ hasText: 'The chapters could not be read' }).getByRole('button', { name: 'Retry' }).waitFor();
   },
   // The delivery profiles read fails: the same toast and Retry for the profile.
   'profile-load-failed': async (page) => {
     await page.goto('/?mockProfileRead=fails');
     await settlePage(page);
     await goToPage(page, 'Master & QC');
-    await page
-      .getByRole('alert')
+    await alerts(page)
       .filter({ hasText: /delivery profiles? could not be read/ })
       .getByRole('button', { name: 'Retry' })
       .waitFor();
@@ -168,8 +168,7 @@ export const masterDrivers: Record<string, Driver> = {
   'diagnostics-error': async (page) => {
     await checkOnDiagnostics(page, '?mockDiagnostics=fails');
     // The failure is an error toast (rule 7, #2632), left up so the capture shows it; the Diagnostics card says nothing of it.
-    await page
-      .getByRole('alert')
+    await alerts(page)
       .filter({ hasText: /The diagnostics stopped unexpectedly\. Choose/ })
       .waitFor({ timeout: 15_000 });
   },

@@ -7,7 +7,7 @@ import { Dialog } from '../components/primitives/Dialog';
 import { TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
 import { OverlayHost } from './OverlayHost';
 import { OverlayProvider, useOverlay } from './OverlayProvider';
-import { createOverlayService, type OverlayService } from './overlayService';
+import { createOverlayService, SAID_MS, UNDO_FAILED, type OverlayService } from './overlayService';
 import { outwaitEcho } from '../components/primitives/outwaitEcho';
 
 let service: OverlayService;
@@ -412,7 +412,9 @@ describe('overlay.toast', () => {
     vi.useFakeTimers();
     mount();
     act(() => service.toast('Could not save.', { tone: 'error' }));
-    expect(within(screen.getByRole('alert')).getByText('Could not save.')).toBeTruthy();
+    // Read from the assertive region (its line), drawn as an error.
+    expect(screen.getByRole('alert').querySelector('[data-toast-announce]')?.textContent).toBe('Could not save.');
+    expect(screen.getByText('Could not save.').closest('[data-tone="error"]')).not.toBeNull();
     act(() => void vi.advanceTimersByTime(TOAST_INFO_MS * 2));
     expect(screen.getByText('Could not save.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
@@ -573,43 +575,204 @@ describe('OverlayProvider', () => {
 });
 
 describe('toast queue', () => {
-  it('keeps four, dropping the oldest information toast before any error', () => {
-    service.toast('boom', { tone: 'error' });
-    for (const n of [1, 2, 3, 4]) service.toast(`info ${n}`);
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['boom', 'info 2', 'info 3', 'info 4']);
+  // #4246 (qa-breaker B2): a burst used to keep four and lose the rest unseen and unheard. Twenty fit the queue; past its limit a waiting plain notice goes first.
+  it('keeps a burst of twenty, and past the limit drops the oldest waiting information before any error', () => {
+    for (let n = 1; n <= 20; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    expect(service.getSnapshot().toasts).toHaveLength(20);
+    // qa-breaker B11 on #4253: a burst of 30 errors dropped errors 1 to 6 unseen and unheard. Errors are kept past the limit (up to 100).
+    const thirty = createOverlayService();
+    for (let n = 1; n <= 30; n += 1) thirty.toast(`error ${n}`, { tone: 'error' });
+    expect(thirty.getSnapshot().toasts.map((t) => t.text)).toEqual(Array.from({ length: 30 }, (_, i) => `error ${i + 1}`));
+    const busy = createOverlayService();
+    busy.toast('boom', { tone: 'error' });
+    for (let n = 1; n <= 30; n += 1) busy.toast(`info ${n}`);
+    const texts = busy.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toHaveLength(24);
+    expect(texts[0]).toBe('boom');
+    expect(texts).not.toContain('info 1');
+    expect(texts.at(-1)).toBe('info 30');
+  });
+
+  // TypeScript review of #4253: the error budget is pinned, and an Undo outlives an offer when the queue is full.
+  it('keeps errors up to 100, then drops the oldest waiting one', () => {
+    for (let n = 1; n <= 101; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    const texts = service.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toHaveLength(100);
+    expect(texts).not.toContain('error 1');
+    expect(texts.at(-1)).toBe('error 101');
+  });
+
+  it('past the limit an offer goes before an Undo', () => {
+    service.toast('Check this recording?', { action: { label: 'Check recordings', onAction: () => undefined } });
+    service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1 });
+    for (let n = 1; n <= 22; n += 1) service.toast(`error ${n}`, { tone: 'error' });
+    service.toast('error 23', { tone: 'error' });
+    const texts = service.getSnapshot().toasts.map((t) => t.text);
+    expect(texts).toContain('Take saved');
+    expect(texts).not.toContain('Check this recording?');
   });
 
   // qa-breaker B1b: the app's notices and the Undo toasts used to be two queues of four; one queue must not lose the Undo to a burst of notices.
-  it('four plain notices do not push out an Undo toast: the oldest plain notice goes first', () => {
+  it('a burst of plain notices does not push out an Undo toast: the oldest plain notice goes first', () => {
     service.toastUndo('Milestone added.', async () => ({ ok: true }), { entry: 1 });
-    for (const n of [1, 2, 3, 4]) service.toast(`info ${n}`);
+    for (let n = 1; n <= 30; n += 1) service.toast(`info ${n}`);
     const toasts = service.getSnapshot().toasts;
-    expect(toasts).toHaveLength(4);
-    expect(toasts.map((t) => t.text)).toEqual(['Milestone added.', 'info 2', 'info 3', 'info 4']);
+    expect(toasts).toHaveLength(24);
+    expect(toasts[0]?.text).toBe('Milestone added.');
   });
 
-  it('a toast with an action outlasts plain notices, and an error outlasts both kinds of information', () => {
+  it('a toast with an action outlasts plain notices, and an error outlasts every kind of information', () => {
     service.toast('Saved.', { action: { label: 'Retry', onAction: () => undefined } });
     service.toast('boom', { tone: 'error' });
-    for (const n of [1, 2, 3]) service.toast(`info ${n}`);
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['Saved.', 'boom', 'info 2', 'info 3']);
-    // Nothing plain is left to push out: with only Undo toasts, the oldest that is not on screen goes, never past four. The one on screen (the oldest Undo) is never taken from under a hand (#4063).
-    const full = createOverlayService();
-    for (const n of [1, 2, 3, 4, 5]) full.toast(`act ${n}`, { action: { label: 'Undo', onAction: () => undefined } });
-    expect(full.getSnapshot().toasts.map((t) => t.text)).toEqual(['act 1', 'act 3', 'act 4', 'act 5']);
+    for (let n = 1; n <= 30; n += 1) service.toast(`info ${n}`);
+    expect(
+      service
+        .getSnapshot()
+        .toasts.slice(0, 2)
+        .map((t) => t.text),
+    ).toEqual(['Saved.', 'boom']);
+    const undos = createOverlayService();
+    undos.toast('boom', { tone: 'error' });
+    for (let n = 1; n <= 30; n += 1) undos.toastUndo(`Removed ${n}.`, async () => ({ ok: true }), { entry: n });
+    expect(undos.getSnapshot().toasts[0]?.text).toBe('boom');
   });
 
-  it('the limit never takes the toast on screen: an error with a Retry shown stays through a burst of errors, and an Undo outlasts them', () => {
-    const retry = { label: 'Retry', onAction: () => undefined };
-    service.toast('first', { tone: 'error', action: retry });
-    for (const n of [1, 2, 3, 4]) service.toast(`error ${n}`, { tone: 'error' });
-    const texts = service.getSnapshot().toasts.map((t) => t.text);
-    expect(texts).toHaveLength(4);
-    expect(texts[0]).toBe('first');
-    const undone = createOverlayService();
-    undone.toastUndo('Removed.', async () => ({ ok: true }), { entry: 1 });
-    for (const n of [1, 2, 3, 4]) undone.toast(`error ${n}`, { tone: 'error' });
-    expect(undone.getSnapshot().toasts[0]?.text).toBe('Removed.');
+  // #4246 (qa-breaker B1): positions 0 to 2 all show now; the limit took a showing toast from under the pointer and slid the next one there.
+  it('never takes away a toast that is showing when newer ones arrive', () => {
+    for (let n = 1; n <= 4; n += 1) service.toast(`info ${n}`);
+    const showing = service
+      .getSnapshot()
+      .toasts.slice(0, 3)
+      .map((t) => t.id);
+    service.markShown(showing);
+    for (let n = 5; n <= 40; n += 1) service.toast(`info ${n}`);
+    const ids = service.getSnapshot().toasts.map((t) => t.id);
+    expect(ids).toHaveLength(24);
+    for (const id of showing) expect(ids).toContain(id);
+  });
+
+  // The region tells the service which toasts show (`onShown` → `markShown`, OverlayHost): without it a burst would drop a showing toast.
+  it('through the host: a burst never takes away the toasts on screen', () => {
+    mount();
+    act(() => {
+      for (let n = 1; n <= 3; n += 1) service.toast(`Shown ${n}.`);
+    });
+    const shownIds = service.getSnapshot().toasts.map((t) => t.id);
+    act(() => {
+      for (let n = 1; n <= 40; n += 1) service.toast(`Later ${n}.`);
+    });
+    const ids = service.getSnapshot().toasts.map((t) => t.id);
+    for (const id of shownIds) expect(ids).toContain(id);
+  });
+
+  it('a toast that took the place of one showing is not dropped by a burst in the same tick', () => {
+    for (let n = 1; n <= 3; n += 1) service.toast(`Shown ${n}.`);
+    service.markShown(service.getSnapshot().toasts.map((t) => t.id));
+    service.toast('Shown 2.');
+    for (let n = 1; n <= 40; n += 1) service.toast(`Later ${n}.`);
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Shown 2.');
+  });
+
+  it('keeps or announces every error raised in a burst: each one is in the assertive region', () => {
+    mount();
+    act(() => {
+      for (let n = 1; n <= 20; n += 1) service.toast(`Take ${n} failed.`, { tone: 'error' });
+    });
+    const alert = document.querySelector('[data-toast-region] [role="alert"]')!;
+    for (let n = 1; n <= 20; n += 1) expect(alert.textContent).toContain(`Take ${n} failed.`);
+    // Three show and the other seventeen are counted.
+    expect(document.querySelectorAll('[data-toast-region] [data-tone]')).toHaveLength(3);
+    expect(document.querySelector('[data-toast-more]')?.textContent).toBe('17 more');
+  });
+
+  it('Undo says it is done, and takes away the toasts about the change it undid (#4246)', async () => {
+    mount();
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, clears: ['check'], undone: 'Removed the take.' }));
+    act(() => service.toast('Check this recording against the script?', { topic: 'check', action: { label: 'Check recordings', onAction: () => undefined } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    // What was undone, not the toast's own sentence ("Take saved" read as if the take were saved).
+    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toBe('Removed the take.'));
+    expect(screen.queryByText('Check this recording against the script?')).toBeNull();
+    // Undone from anywhere else (the keys, History): the offer goes with the Undo toast.
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
+    act(() => service.toast('Check this recording against the script?', { topic: 'check' }));
+    act(() => service.settleUndo(() => false));
+    expect(service.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('an Undo whose promise rejects says the change is still there (TypeScript review of #4253)', async () => {
+    mount();
+    act(() => service.toastUndo('Deleted 1 word.', () => Promise.reject(new Error('host gone')), { entry: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(UNDO_FAILED, { selector: '[data-toast-text]' })).toBeTruthy();
+    // An error: the change is still there (TypeScript review of #4253).
+    expect(service.getSnapshot().toasts.find((t) => t.text === UNDO_FAILED)?.tone).toBe('error');
+  });
+
+  // qa-breaker B9 on #4253: after Ctrl+Z the refusal of an older Undo stayed beside "Undone: …".
+  it('an Undo refusal goes once anything is undone', async () => {
+    mount();
+    act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: false, refusal: { reason: 'Something newer changed the DAW.' } }), { entry: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Something newer changed the DAW.', { selector: '[data-toast-text]' })).toBeTruthy();
+    // An error, the same as a refusal from the keys or History says (`sayUndoRefused`).
+    expect(service.getSnapshot().toasts.find((t) => t.text === 'Something newer changed the DAW.')?.tone).toBe('error');
+    act(() => service.sayUndoRefused('The history has moved on.'));
+    expect(service.getSnapshot().toasts.find((t) => t.text === 'The history has moved on.')?.tone).toBe('error');
+    act(() => service.toastUndo('Deleted 2 words.', async () => ({ ok: true }), { entry: 2 }));
+    act(() => service.settleUndo((entry) => entry !== 2));
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Something newer changed the DAW.');
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
+  });
+
+  // Screen-reader walkthrough of #4253 (C): the toast's Undo said "Undone: Deleted 3 words…" and Ctrl+Z said the journal's label. One sentence per change, whichever way.
+  it("the keys and History say the sentence the change's Undo toast says, even after the toast has gone", () => {
+    mount();
+    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent?.replace(/\u200B$/, '');
+    act(() => service.toastUndo('Deleted 3 words and their audio in REAPER.', async () => ({ ok: true }), { entry: 7 }));
+    act(() => service.settleUndo(() => false));
+    act(() => service.sayUndone('Delete 3 words at 00:00:01.687', 7));
+    expect(announcer()).toBe('Undone: Deleted 3 words and their audio in REAPER.');
+    // A change with no Undo toast says its label.
+    act(() => service.sayUndone('Rename the chapter', 8));
+    expect(announcer()).toBe('Undone: Rename the chapter');
+  });
+
+  // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.
+  it('an undo the change asks to show is a toast, from its Undo and from the keys alike', async () => {
+    mount();
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.', showUndone: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
+    act(() => service.dismissToast(service.getSnapshot().toasts[0]!.id));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.sayUndone('Recorded a take of Chapter 1', 2));
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
+  });
+
+  // TypeScript reviews of 63f4f82c4 and 2145a9bfe: a refusal said from the keys stayed after a later successful undo, with no Undo toast left to settle; and a new change
+  // (the picker's own removal) must not clear it before it is read.
+  it('a later successful undo ends a refusal; a new change does not', () => {
+    service.sayUndoRefused('The history has moved on.');
+    service.settleUndo(() => true);
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('The history has moved on.');
+    service.sayUndone('Rename the chapter');
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
+  });
+
+  it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mount();
+    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent;
+    for (const entry of [1, 2]) {
+      act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: true }), { entry }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await act(async () => void (await Promise.resolve()));
+    }
+    // The second is a different string (a trailing zero-width space), so a screen reader reads it again.
+    expect(announcer()).toBe('Undone: Deleted 1 word.\u200B');
+    act(() => void vi.advanceTimersByTime(SAID_MS));
+    expect(announcer()).toBe('');
   });
 
   it.each(['\u200B', '\u200D', '\u2800', '\u3164', '\uFEFF', '\u00A0', ' \u200B\u2800 ', '\u034F', '\uFE0F', '\u17B4', '\u0301\u0301'])(

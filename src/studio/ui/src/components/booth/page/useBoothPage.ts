@@ -42,7 +42,7 @@ import {
   useRecordControl,
   type RecordBlock,
 } from '../record/useRecordControl';
-import { takeEndedIn, TAKE_SAVED } from '../record/takeWords';
+import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
 import { retryAction } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
@@ -82,6 +82,9 @@ const MENU_GRACE_MS = 1000;
 type Punch = { paragraph: number; seconds: number };
 
 export type BoothPageOptions = {
+  /** The narrator's Undo key, shown on "Take saved"'s Undo as Editing's delete shows it (`ToastAction.keys`, `shortcut`): screen-reader walkthrough of #4253. */
+  undoKeys?: readonly string[];
+  undoShortcut?: string;
   /** The open project's folder; another project puts the main button back on Record. */
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
@@ -147,6 +150,11 @@ const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
  */
 export function useBoothPage(options: BoothPageOptions) {
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
+  // Read when a take is saved, from the render that saved it.
+  const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
+  useEffect(() => {
+    undoHint.current = { ...(options.undoKeys ? { keys: options.undoKeys } : {}), ...(options.undoShortcut ? { shortcut: options.undoShortcut } : {}) };
+  }, [options.undoKeys, options.undoShortcut]);
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
     menuItems: options.menuItems,
@@ -292,6 +300,9 @@ export function useBoothPage(options: BoothPageOptions) {
   const [takes, setTakes] = useState<{ seconds: number; entry: number | null }[]>([]);
   const [, journalChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => options.journal?.subscribe?.(journalChanged), [options.journal]);
+  // The note about the last take ("Stopped. Recorded 00:02.") goes once that take is undone, by any route (screen-reader walkthrough of #4253: it stayed after the take went).
+  const lastTake = takes.at(-1);
+  const lastTakeUndone = lastTake !== undefined && lastTake.entry !== null && options.journal?.has?.(lastTake.entry) === false;
   const recorded = takes.reduce((sum, take) => (take.entry === null || options.journal?.has?.(take.entry) !== false ? sum + take.seconds : sum), 0);
   // What a screen reader hears when a take ends: empty while it records and at the start, so nothing speaks into an open microphone.
   const [takeNote, setTakeNote] = useState('');
@@ -1057,7 +1068,15 @@ export function useBoothPage(options: BoothPageOptions) {
         if (followed) overlay.dismissTopic(TAKE_TOPIC);
         return;
       }
-      if (take.undoTake && take.entry !== undefined) overlay.toastUndo(TAKE_SAVED, take.undoTake, { entry: take.entry });
+      // Undoing the take takes its check offer away too: there is no recording left to check (#4246).
+      if (take.undoTake && take.entry !== undefined)
+        overlay.toastUndo(TAKE_SAVED, take.undoTake, {
+          entry: take.entry,
+          clears: [CHECK_OFFER_TOPIC],
+          undone: TAKE_UNDONE,
+          showUndone: true,
+          ...undoHint.current,
+        });
       else if (said) notify(TAKE_SAVED);
       // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
       if (!latest.current.checkGate) {
@@ -1152,7 +1171,7 @@ export function useBoothPage(options: BoothPageOptions) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
           const { undoTake, entry } = take;
-          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1 });
+          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true, ...undoHint.current });
           if (hold) hold(say);
           else say();
         }
@@ -1553,8 +1572,9 @@ export function useBoothPage(options: BoothPageOptions) {
     text,
     control,
     paused,
-    seconds,
-    takeNote,
+    // The last take's length beside Record goes with it once it is undone (screen-reader and designer reviews of 2145a9bfe: it still read 00:02).
+    seconds: lastTakeUndone && !recording ? 0 : seconds,
+    takeNote: lastTakeUndone ? '' : takeNote,
     resume,
     /** Says where the page opened the chapter, for the resume line to offer back. */
     setOpened,

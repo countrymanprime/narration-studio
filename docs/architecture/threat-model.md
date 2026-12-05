@@ -41,7 +41,7 @@ Every outbound request the shipped app can make:
 
 | Request | When | Carries | Off switch |
 | --- | --- | --- | --- |
-| `GET api.github.com/repos/{owner}/{repo}/releases` | automatically once a day at most (2 hours after a failed check), 12 s after the window is up, and when the narrator presses **Check now** (row 2) | the program name and version in `User-Agent`, an `ETag`; nothing about the narrator, the project or the machine | Settings > About & updates > `Updates.check_on_startup` |
+| `GET api.github.com/repos/{owner}/{repo}/releases` | automatically once a day at most (2 hours after a failed check), 12 s after the window is up, and when the narrator presses **Check now** (row 2) | the program name and version in `User-Agent`, an `ETag`; nothing about the narrator, the project or the machine | Settings > App & updates > `Updates.check_on_startup` |
 | Hugging Face and GitHub asset downloads | only after the narrator confirms an install (row 1) | the file path of one pinned URL | not started without a click |
 | The update download from GitHub Releases | only after two clicks (row 2) | the URL of one release asset | not started without a click |
 | `GET www.dictionaryapi.com/api/v3/references/collegiate/json/<word>?key=<key>` | only when the narrator presses **Look up online** for a name this computer has not looked up before, (row 15) | the one looked-up word or short name and the narrator's own key; Go's generic `User-Agent`; no cookie, referer, body or header of the app's own | no key saved, no request; **Remove key** in Settings > Story Bible |

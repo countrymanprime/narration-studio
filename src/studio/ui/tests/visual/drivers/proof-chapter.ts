@@ -2,6 +2,7 @@
 import { settlePage } from '../helpers/settle';
 import { type Page } from '@playwright/test';
 import { type Driver, clickVisible, compareRun, freezeClock, goToPage, openLinkedProofChapter, openProofChapter } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 export const proofChapterDrivers: Record<string, Driver> = {
   // The chapters never answer: Proof opens, then the chapter's address is opened in place (as `openProofChapter` does) and stays on its skeleton.
@@ -170,7 +171,7 @@ export const proofChapterDrivers: Record<string, Driver> = {
     await openPanel(page, '/', page.getByRole('table', { name: 'Preview candidates' }));
   },
   'preview-computing': async (page) => {
-    await openPanel(page, '/?mockPreviewCandidates=computing', page.getByRole('status').getByText('Computing suggestions…'));
+    await openPanel(page, '/?mockPreviewCandidates=computing', statuses(page).getByText('Computing suggestions…'));
   },
   'preview-no-manuscript': async (page) => {
     await openPanel(page, '/?mockPreviewCandidates=no-manuscript', page.getByText('Import a manuscript to see preview suggestions.'));

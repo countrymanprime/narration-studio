@@ -3,6 +3,7 @@ import { settlePage } from '../helpers/settle';
 import { MOCK_DAY } from '../lib/pinnedDay';
 import type { Page } from '@playwright/test';
 import { type Driver, clickNav, clickVisible, confirmDialog, openWithoutManuscript } from './shared';
+import { statuses } from '../helpers/toastQuery';
 
 // Opens the Schedule through the rail, optionally booted with a mock seed (main.tsx), and waits until the plan has been read.
 async function openSchedule(page: Parameters<Driver>[0], query = '', day: Date = MOCK_DAY): Promise<void> {
@@ -31,7 +32,7 @@ export async function addMilestone(
   if (done) await dialog.getByRole('checkbox', { name: 'Done' }).check();
   await dialog.getByRole('button', { name: 'Add milestone' }).click();
   await dialog.waitFor({ state: 'detached' });
-  const added = page.getByRole('status').getByText('Milestone added.');
+  const added = statuses(page).getByText('Milestone added.');
   await added.waitFor();
   if (!dismissToast) return;
   await page.getByRole('button', { name: 'Dismiss message' }).click();

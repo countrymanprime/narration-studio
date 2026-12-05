@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG, findCommand } from './commands.catalog';
 import { gesture } from './gestures';
-import { COLD_READ_NO_VOICE_REASON, codeLabel, FOOTER_SPECS, footerHints, gestureKeys, nonKeyHints } from './hints';
+import { COLD_READ_NO_VOICE_REASON, codeLabel, FOOTER_SPECS, footerHints, gestureAriaShortcut, gestureKeys, nonKeyHints } from './hints';
 import { defaultKeymap } from './keymap';
 
 describe('codeLabel', () => {
@@ -168,5 +168,34 @@ describe('nonKeyHints', () => {
   it('lists the Booth right-click and no hint for a surface with none', () => {
     expect(nonKeyHints('booth')).toEqual([]);
     expect(nonKeyHints('proof')).toEqual([]);
+  });
+});
+
+// TypeScript review of #4253: `aria-keyshortcuts` was built from the drawn caps, so a rebound Undo gave "Control+Page Up" (two shortcuts) or "Num +".
+describe('gestureAriaShortcut', () => {
+  it.each([
+    [gesture('keyboard', 'KeyZ', ['Ctrl']), 'Control+Z'],
+    [gesture('keyboard', 'PageUp', ['Ctrl']), 'Control+PageUp'],
+    [gesture('keyboard', 'NumpadAdd', ['Ctrl', 'Shift']), 'Control+Shift+Plus'],
+    [gesture('keyboard', 'Digit0', ['Meta']), 'Meta+0'],
+    [gesture('keyboard', 'F6'), 'F6'],
+    [gesture('midi', 'note-60'), ''],
+  ])('%o is %s', (g, expected) => {
+    expect(gestureAriaShortcut(g)).toBe(expected);
+  });
+
+  it('no default of the catalog gives a value with a space or a cap name', () => {
+    for (const row of COMMAND_CATALOG)
+      for (const def of row.defaults) {
+        if (def.source !== 'keyboard') continue;
+        const value = gestureAriaShortcut(
+          gesture(
+            'keyboard',
+            def.code,
+            def.modifiers.map((m) => (m === 'Mod' ? 'Ctrl' : m)),
+          ),
+        );
+        expect(value, row.id).not.toMatch(/\s|Num |Page Up|Page Down/);
+      }
   });
 });

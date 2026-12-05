@@ -7,10 +7,11 @@ import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 import { assertOverlayIsTopmost } from './helpers/overlayGuard';
+import { statuses } from './helpers/toastQuery';
 
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
-const toast = (page: Page, text: string | RegExp) => page.getByRole('status').getByText(text).first();
+const toast = (page: Page, text: string | RegExp) => statuses(page).getByText(text).first();
 
 /** Errors the page itself raised: an uncaught exception, or a console error that is not the browser build's own noise. */
 function watch(page: Page): string[] {
@@ -236,8 +237,7 @@ test.describe('with a take running', () => {
     await expect(toast(page, /Rolling again from ¶/)).toBeVisible();
     await page.waitForTimeout(300);
     expect(
-      await page
-        .getByRole('status')
+      await statuses(page)
         .getByText(/Rolling again from ¶/)
         .count(),
     ).toBe(1);
@@ -434,7 +434,7 @@ test.describe('with a take running', () => {
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
     await expect(stop(page)).toBeVisible({ timeout: 10_000 });
     await stop(page).click();
-    await expect(page.getByText('REAPER started this take, so stop it in REAPER.')).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText('REAPER started this take, so stop it in REAPER.')).toBeVisible();
     expect(await page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStop').length)).toBe(0);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
     await expect(record(page)).toBeEnabled({ timeout: 10_000 });

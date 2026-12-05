@@ -942,6 +942,12 @@ describe('the chapter in the address is not carried into another project (#4059)
   ])('the same folder spelled %s does not remount the page', async (_name, spell) => {
     const { api, first } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
+    // Chapter 7 has no track, so Editing opens its "not linked" dialog a moment after the chapter shows (about 300 ms here). The host's attach event closes what is open and
+    // says so, which is right; whether that dialog was already up when the switch below landed was a race (#4253 CI, Linux 2/6). It is closed first, so the case asks
+    // only what it means to: the same folder remounts nothing and says nothing.
+    const notLinked = await screen.findByRole('dialog', { name: /is not linked to a track/ });
+    fireEvent.click(within(notLinked).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /is not linked to a track/ })).toBeNull());
     const node = document.querySelector('main > div');
     expect(node).toBeTruthy();
     const watched = watchPage();

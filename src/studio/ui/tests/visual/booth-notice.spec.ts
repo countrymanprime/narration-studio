@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 import { boothChapterReady } from './helpers/viewTop';
+import { statuses } from './helpers/toastQuery';
 
 type Case = { name: string; width: number; height: number; larger: number; query: string };
 const CASES: Case[] = [
@@ -89,12 +90,19 @@ for (const c of [
     await dialog.waitFor({ state: 'detached' });
     // Any message will do: Next bookmark with none says so as a toast.
     await page.keyboard.press('Alt+BracketRight');
-    const toast = page.getByRole('status').getByText('No bookmarks yet.').first();
+    const toast = statuses(page).getByText('No bookmarks yet.').first();
     await expect(toast).toBeVisible();
     const notice = (await page.locator('#brec-setup').boundingBox())!;
     const hit = (await toast.boundingBox())!;
     // No slot is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them (`--toast-clear`), at every height.
     expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
+    // Below the top bar (#4246).
+    // The top bar's bottom edge, where the shell draws one (the Booth fills the window and has none: then the top of <main>).
+    const barBottom = await page.evaluate(() => {
+      const bar = document.querySelector('#main-content > header');
+      return bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
+    });
+    expect(hit.y, 'the toast is below the top bar').toBeGreaterThanOrEqual(barBottom - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();
