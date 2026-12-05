@@ -158,7 +158,7 @@ func runFakeClockSidecar(mode string) bool {
 		return false
 	}
 	if mode == "slowclock" {
-		time.Sleep(150 * time.Millisecond) // its first line comes after the host's own `script` event has begun to go out
+		time.Sleep(150 * time.Millisecond) // its first line comes late, normally after the host has begun to send the `script` event
 	}
 	args, _ := json.Marshal(os.Args[1:])
 	fmt.Printf("{\"type\":\"args\",\"args\":%s}\n", args)
@@ -247,8 +247,9 @@ func TestAChapterSessionIsFollowedByTheHostAndSeeksNeverReachTheSidecar(t *testi
 	waitFor(t, "the stopped phase", func() bool { return phase(f.service) == "stopped" })
 }
 
-// The host's `script` event goes out before anything else the session sends (follower.script). It is sent by whichever of Start and the sidecar's first line gets
-// there first, and the other must not overtake it: here Start takes the script and its delivery is slow (a busy UI), and the sidecar's first line arrives meanwhile.
+// The host's `script` event goes out before anything else the session sends (follower.script). The session's start and the sidecar's first
+// line can both send it, and the other must not overtake the one that does: here the start takes the script and delivers it slowly (a busy UI)
+// while the sidecar's first line arrives.
 func TestTheScriptEventIsDeliveredBeforeTheSidecarsFirstLineWhateverTheSpeedOfTheEmit(t *testing.T) {
 	f := newFixture(t, "slowclock")
 	f.recorder.scriptDelay = 600 * time.Millisecond
