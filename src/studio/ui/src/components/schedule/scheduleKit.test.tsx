@@ -40,7 +40,13 @@ export function installKit(): void {
 export type Wrap = Partial<
   Pick<
     NarrationApi,
-    'productionPlan' | 'manuscriptChapters' | 'productionOverview' | 'saveProductionMilestones' | 'setProductionDeadline' | 'setProductionPayment'
+    | 'productionPlan'
+    | 'manuscriptChapters'
+    | 'productionOverview'
+    | 'saveProductionMilestones'
+    | 'setProductionDeadline'
+    | 'setProductionPayment'
+    | 'pickupsList'
   >
 >;
 export type Mount = {

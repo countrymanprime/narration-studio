@@ -77,6 +77,14 @@ describe('StatTile', () => {
     expect(value.className).toContain('font-medium');
   });
 
+  it('keeps a value on one line unless the caller lets it wrap', () => {
+    render(<StatTile label="A" value="Dec 31, 2027" />);
+    expect(screen.getByText('Dec 31, 2027').className).toContain('whitespace-nowrap');
+    cleanup();
+    render(<StatTile label="A" value="Dec 31, 2027" wrapValue />);
+    expect(screen.getByText('Dec 31, 2027').className).not.toContain('whitespace-nowrap');
+  });
+
   // #3380: an icon label is clipped to its tile, so the whole label is its title.
   it('gives a clipped icon label its whole text as a title', () => {
     render(<StatTile label="Narration voice samples used" value="4" icon="problem" />);

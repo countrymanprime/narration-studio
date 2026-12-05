@@ -3,9 +3,10 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../schedule/dates';
+import { calc } from '../../schedule/progress';
 import { labelRect } from './chartLabels';
 import { ProgressChart } from './ProgressChart';
-import { MID_BOOK, NO_TAKE_LOG, STORY_TODAY, overviewFor } from './overviewFixtures';
+import { MID_BOOK, STORY_TODAY, overviewFor } from './overviewFixtures';
 
 afterEach(() => {
   cleanup();
@@ -17,9 +18,7 @@ const atWidth = (px: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', '
 
 const draw = (due: Date | null, recordedHours = 0.1) => {
   const o = overviewFor(MID_BOOK, due);
-  return render(
-    <ProgressChart k={o.k} wph={9300} start={addDays(o.start, -14)} today={STORY_TODAY} due={due} recordedHours={recordedHours} series={o.series} />,
-  );
+  return render(<ProgressChart k={o.k} wph={9300} start={addDays(o.start, -14)} today={STORY_TODAY} due={due} recordedHours={recordedHours} />);
 };
 
 const rectOf = (t: Element) =>
@@ -95,18 +94,6 @@ describe('ProgressChart labels and the plan and estimate lines', () => {
   }
 });
 
-describe('ProgressChart unmeasured-days note', () => {
-  it('is a caption under the plot, outside the drawing, so no line can strike it', () => {
-    const o = overviewFor(MID_BOOK, addDays(STORY_TODAY, 60), NO_TAKE_LOG);
-    const { container } = render(
-      <ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={addDays(STORY_TODAY, 60)} recordedHours={0} series={o.series} />,
-    );
-    const note = container.querySelector('[data-chart-note]')!;
-    expect(note.textContent).toBe('Recorded days not measured yet');
-    expect(container.querySelector('svg')!.contains(note)).toBe(false);
-  });
-});
-
 describe('ProgressChart today label', () => {
   it('never sits on the dot, even when both sides of it are crossed', () => {
     const { container } = draw(addDays(STORY_TODAY, 1));
@@ -138,10 +125,11 @@ describe('ProgressChart date axis', () => {
 });
 
 describe('ProgressChart dates years away', () => {
-  it('names the year of a due date in another year, and the axis names months and years over a long span', () => {
+  it("keeps the year off the drawing's labels, names it in the spoken summary, and the axis names months and years over a long span", () => {
     atWidth(520);
     const { container } = draw(new Date(2031, 5, 15));
-    expect(labelled(container, /^due /).textContent).toBe('due Jun 15, 2031');
+    expect(labelled(container, /^due /).textContent).toBe('due Jun 15');
+    expect(container.textContent).toContain('due Jun 15, 2031');
     const ticks = [...container.querySelectorAll('text')].filter((t) => /^[A-Z][a-z]{2} \d{4}$/.test(t.textContent ?? ''));
     expect(ticks.length).toBeGreaterThan(2);
     expect(new Set(ticks.map((t) => t.textContent)).size).toBe(ticks.length);
@@ -150,5 +138,42 @@ describe('ProgressChart dates years away', () => {
   it('keeps the day-and-month axis for a plan of a few weeks', () => {
     const { container } = draw(addDays(STORY_TODAY, 20));
     expect(labelled(container, /^due /).textContent).toMatch(/^due [A-Z][a-z]{2} \d{1,2}$/);
+  });
+});
+
+describe('ProgressChart labels carry no year', () => {
+  it('writes due and done as on main, a short date, even a year away, so the labels stay short in a narrow card', () => {
+    const bigBook = [{ status: 'not_started' as const, words: 300_000, kind: 'narration' as const }];
+    for (const px of [280, 320]) {
+      atWidth(px);
+      const due = new Date(2027, 5, 1);
+      const { container, unmount } = render(
+        <ProgressChart k={calc(bigBook, STORY_TODAY, due, 0)} wph={9300} start={addDays(STORY_TODAY, -14)} today={STORY_TODAY} due={due} recordedHours={21} />,
+      );
+      expect(labelled(container, /^due /).textContent).toBe('due Jun 1');
+      expect(labelled(container, /^done /).textContent).toMatch(/^done [A-Z][a-z]{2} \d{1,2} \(est\.\)$/);
+      unmount();
+    }
+  });
+});
+
+describe('ProgressChart for a finished book and an absurd one', () => {
+  it('says done, with no estimate, when the book is finished', () => {
+    const done = [{ status: 'finalized' as const, words: 9300 * 3, kind: 'narration' as const }];
+    const { container } = render(
+      <ProgressChart k={calc(done, STORY_TODAY, null, 0)} wph={9300} start={STORY_TODAY} today={STORY_TODAY} due={null} recordedHours={3} />,
+    );
+    expect(labelled(container, /^done/).textContent).toBe('done');
+    expect(container.textContent).not.toMatch(/\(est\.\)/);
+    expect(container.textContent).toContain('The book is finished.');
+  });
+
+  it('draws no NaN attribute and no Invalid Date for a book of 1e12 words', () => {
+    const huge = [{ status: 'not_started' as const, words: 1e12, kind: 'narration' as const }];
+    const due = addDays(STORY_TODAY, 30);
+    const { container } = render(
+      <ProgressChart k={calc(huge, STORY_TODAY, due, 0)} wph={9300} start={STORY_TODAY} today={STORY_TODAY} due={due} recordedHours={0} />,
+    );
+    expect(container.innerHTML).not.toMatch(/NaN|Invalid Date/);
   });
 });

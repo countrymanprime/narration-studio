@@ -4,13 +4,11 @@ import type { Measured } from '../../../api/schemas/base';
 import type { TakeLogEntry } from '../../../fixtures/measurements';
 import { WPH } from '../../schedule/estimates';
 import { calc, scheduleChapters } from '../../schedule/progress';
-import { planStart, recordedSeries, weekFigures } from '../measured/measured.selectors';
+import { planStart, weekFigures } from '../measured/measured.selectors';
 import { FINISHED, MID_BOOK, MID_BOOK_SOURCES, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_DUE, STORY_TODAY } from '../pipeline/pipelineFixtures';
 import { bookFigures, checkCounts, kpiTiles, stageSegments, type DeliveryCounts, type KpiInputs } from './overviewFigures';
 
 export { FINISHED, MID_BOOK, MID_BOOK_WITH_CREDITS, NOTHING_RECORDED, STORY_TODAY };
-
-const hours = (chapters: readonly ProductionChapter[]): number => chapters.reduce((a, c) => a + (c.recordedSeconds ?? 0), 0);
 
 const TAKES: readonly TakeLogEntry[] = [
   { at: '2026-09-14T10:10', seconds: 3600 },
@@ -37,6 +35,7 @@ export function overviewFor(
   const book = bookFigures(chapters, WPH, master);
   const kpi: KpiInputs = {
     k,
+    today: STORY_TODAY,
     book,
     due,
     openPickups,
@@ -51,8 +50,7 @@ export function overviewFor(
     tiles: kpiTiles(kpi),
     segments: stageSegments(chapters, WPH, master),
     week: weekFigures(log, STORY_TODAY, start, due, k.words / WPH),
-    series: recordedSeries(log, start),
-    recordedHours: hours(chapters) / 3600,
+    recordedHours: book.recordedHours,
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyOutput, DEFAULT_OUTPUT, OUTPUT_STORAGE_KEY, rateLabel, readOutputPrefs } from './outputPrefs';
+import { applyOutput, DEFAULT_OUTPUT, OUTPUT_STORAGE_KEY, readOutputPrefs } from './outputPrefs';
 
 afterEach(() => {
   localStorage.clear();
@@ -53,11 +53,5 @@ describe('applyOutput', () => {
     expect(el.playbackRate).toBe(1.5);
     expect(el.defaultPlaybackRate).toBe(1.5);
     expect(el.preservesPitch).toBe(true);
-  });
-});
-
-describe('rateLabel', () => {
-  it('writes the speed without a trailing zero', () => {
-    expect([1, 1.25, 0.75, 2].map(rateLabel)).toEqual(['1×', '1.25×', '0.75×', '2×']);
   });
 });

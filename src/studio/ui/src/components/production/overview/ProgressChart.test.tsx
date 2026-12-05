@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
-// The chart with and without a due date (alignment audit XSH-16, XSH-18).
+// The chart with and without a due date (alignment audit XSH-16, XSH-18), and its dates and figures.
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fmtDY } from '../../schedule/dates';
 import { ProgressChart } from './ProgressChart';
-import { MID_BOOK, NO_TAKE_LOG, STORY_TODAY, overviewFor } from './overviewFixtures';
+import { MID_BOOK, STORY_TODAY, overviewFor } from './overviewFixtures';
 
 afterEach(cleanup);
 
-const draw = (due: Date | null, _unused = false, log?: typeof NO_TAKE_LOG) => {
-  const o = overviewFor(MID_BOOK, undefined, log);
-  return render(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={due} recordedHours={o.recordedHours} series={o.series} />);
+const draw = (due: Date | null) => {
+  const o = overviewFor(MID_BOOK);
+  return { o, ...render(<ProgressChart k={o.k} wph={9300} start={o.start} today={STORY_TODAY} due={due} recordedHours={o.recordedHours} />) };
 };
 
 describe('ProgressChart', () => {
@@ -22,15 +23,9 @@ describe('ProgressChart', () => {
     expect(await screen.findByText('Set a due date to see the plan line.')).toBeTruthy();
   });
 
-  it('draws no caption with a due date and a take log', () => {
+  it('draws no caption with a due date', () => {
     const { container } = draw(overviewFor(MID_BOOK).kpi.due);
     expect(container.querySelector('[data-chart-note]')).toBeNull();
-  });
-
-  it('keeps the unmeasured-days caption under the plot with no due date, and the plan line sentence in the "?"', () => {
-    draw(null, true, NO_TAKE_LOG);
-    expect(screen.getByText('Recorded days not measured yet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'About the plan line' })).toBeTruthy();
   });
 
   it('starts the plot just under the card body padding, with the axis labels close to the left edge', () => {
@@ -39,5 +34,18 @@ describe('ProgressChart', () => {
     expect(Number(due.getAttribute('y1'))).toBeLessThanOrEqual(6);
     const label = [...container.querySelectorAll('text')].find((t) => t.textContent === '0h')!;
     expect(Number(label.getAttribute('x'))).toBeLessThanOrEqual(22);
+  });
+
+  it('ends the projection on the whole-book finish date, the date the verdict pill prints', () => {
+    const { container, o } = draw(overviewFor(MID_BOOK).kpi.due);
+    const done = [...container.querySelectorAll('text')].find((t) => /^done /.test(t.textContent ?? ''))!;
+    expect(done.textContent).toBe(`done ${fmtDY(o.k.finish, STORY_TODAY)} (est.)`);
+  });
+
+  it("draws today's dot and reads the recorded figure out in the summary", () => {
+    const { container, o } = draw(overviewFor(MID_BOOK).kpi.due);
+    expect(container.querySelector('[data-marker="today"]')).not.toBeNull();
+    expect(o.recordedHours).toBeGreaterThan(0);
+    expect(container.textContent).toContain('Recorded so far');
   });
 });
