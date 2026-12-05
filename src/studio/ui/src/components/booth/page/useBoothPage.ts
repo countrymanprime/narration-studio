@@ -95,6 +95,8 @@ type Punch = { paragraph: number; seconds: number };
 export type BoothPageOptions = {
   /** The address asks for a chapter other than the one this session draws: a take key is refused (the chapter is opening) and starts nothing, in the chapter being left or the one arriving. */
   chapterOpening?: () => boolean;
+  /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
+  leavingBooth?: () => boolean;
   /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
   listeningReady?: () => boolean;
   /** The open project's folder; another project puts the main button back on Record. */
@@ -161,7 +163,7 @@ const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
  * line, the keys (`useCommand`, none listened for here), the right-click menu, and every way out through `useBoothLeaveGuard`.
  */
 export function useBoothPage(options: BoothPageOptions) {
-  const { listeningReady, chapterOpening } = options;
+  const { listeningReady, chapterOpening, leavingBooth } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
@@ -1443,10 +1445,14 @@ export function useBoothPage(options: BoothPageOptions) {
         if (!(await control.stop())) stoppedWhileStarting.current = false;
         else endWait?.();
       } else await control.toggle();
-    } else if (control.gate) blocked(control.gate);
+    } else if (leavingBooth?.()) {
+      // The address is already outside the Booth (Escape was pressed and the page is going): a take started now would be a take on a page nobody is looking at. Nothing is said: the narrator left.
+      return;
+    } else if (chapterOpening?.()) notify(CHAPTER_OPENING_SENTENCE);
+    else if (control.gate) blocked(control.gate);
     else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE);
     else await roll.startTake();
-  }, [control, roll, blocked, listeningReady, notify]);
+  }, [control, roll, blocked, listeningReady, chapterOpening, leavingBooth, notify]);
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
@@ -1501,7 +1507,8 @@ export function useBoothPage(options: BoothPageOptions) {
   // chapter being left (or, started later, after the narrator had left the Booth). Nothing is held and nothing waits: the next press, once the chapter is drawn, acts at once.
   const pressMainByKey = useCallback(async () => {
     pageTakesFocusFromLeavingPopups();
-    if (chapterOpening?.()) {
+    // A take (or a cold read) that runs is always stopped; only a start meets the refusals of `toggleTake` (and, for a cold read, this one).
+    if (chapterOpening?.() && !latest.current.recording && !latest.current.coldRead) {
       notify(CHAPTER_OPENING_SENTENCE);
       return;
     }

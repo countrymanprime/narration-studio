@@ -913,16 +913,38 @@ for (const route of ['Next chapter', 'the chapter list'] as const) {
   });
 }
 
-test('Escape after a take key during a chapter change leaves the Booth with no record start after the address left it', async ({ page }) => {
+test('Escape leaves the Booth, and a take key pressed through the exit starts no take once the address is outside it', async ({ page }) => {
   test.setTimeout(120_000);
-  await openSlowBigBook(page);
-  await page.getByRole('button', { name: 'Next chapter' }).click();
-  await page.waitForTimeout(150);
-  await page.keyboard.press('Enter');
+  // The moment the address first leaves the Booth, as the page itself sees it.
+  await page.addInitScript(() => {
+    const note = () => {
+      const w = window as unknown as { __leftAt?: number };
+      if (w.__leftAt === undefined && location.pathname !== '/' && !location.pathname.startsWith('/booth')) w.__leftAt = performance.now();
+    };
+    for (const method of ['pushState', 'replaceState'] as const) {
+      const original = history[method].bind(history);
+      history[method] = (...args: Parameters<History['pushState']>) => {
+        original(...args);
+        note();
+      };
+    }
+    window.addEventListener('popstate', note);
+  });
+  await page.goto('/?mockCallLog=1');
+  await page.waitForLoadState('networkidle');
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
   await page.keyboard.press('Escape');
-  await page.waitForURL(/\/script/, { timeout: 30_000 }).catch(() => undefined);
-  const leftAt = await page.evaluate(() => performance.now());
-  await page.waitForTimeout(3000);
+  // The Booth is still on screen while it leaves: pressing the take key all through the exit starts nothing on the page it is going to.
+  for (let press = 0; press < 40; press++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(15);
+  }
+  await page.waitForURL(/\/script/, { timeout: 30_000 });
+  await page.waitForTimeout(2000);
+  const leftAt = await page.evaluate(() => (window as unknown as { __leftAt?: number }).__leftAt ?? 0);
+  expect(leftAt).toBeGreaterThan(0);
   expect((await recordStarts(page)).filter((call) => call.start > leftAt)).toEqual([]);
 });
 
@@ -940,6 +962,27 @@ test('Next then Previous on a slow machine never starts a take in the chapter th
   expect((await recordStarts(page)).filter((call) => call.args.includes('chapter-2'))).toEqual([]);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('chapter') ?? 'chapter-1').toBe('chapter-1');
+});
+
+test('Next then Previous on a slow machine, then Record clicked the moment chapter 2 is drawn, starts nothing while the address is chapter 1', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openSlowBigBook(page);
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await page.waitForTimeout(100);
+  await page.getByRole('button', { name: 'Previous chapter' }).click();
+  // The moment the page draws chapter 2 (the address is already chapter 1), click Record.
+  await expect(chapterButton(page))
+    .toHaveAttribute('aria-label', /Chapter 2/, { timeout: 60_000 })
+    .catch(() => undefined);
+  await page
+    .getByRole('button', { name: /^Record$/ })
+    .click({ timeout: 5000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(3000);
+  expect((await recordStarts(page)).filter((call) => call.args.includes('chapter-2'))).toEqual([]);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });
 
 test('with a DAW input read that never answers, the take key stops a take started by clicking Record', async ({ page }) => {

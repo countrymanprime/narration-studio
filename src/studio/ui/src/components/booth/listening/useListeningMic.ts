@@ -16,7 +16,7 @@ export type ListeningMic = ResolvedMic & {
   ready: boolean;
 };
 
-/** How long a chapter waits for the DAW's input before a start is no longer refused for it. */
+/** How long a chapter waits for the reads its microphone is resolved from (the saved choice, the devices, the DAW's input, the recorder's list) before a start is no longer refused for them. */
 const READ_GRACE_MS = 3000;
 
 type Options = {
@@ -50,6 +50,13 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
   const [input, setInput] = useState<TeleprompterReaperInput | null>(null);
   // The DAW's answer has come or failed, or the chapter has had `READ_GRACE_MS` to get it: past that a start is not refused for a microphone that is only not read yet (a DAW that never answers is the host's to say).
   const [inputDone, setInputDone] = useState(false);
+  // Every read `ready` waits for gets the same give-up: after `READ_GRACE_MS` an answer that has not come is treated as read, so a refusal for it ends by itself.
+  const [graceOver, setGraceOver] = useState(false);
+  useEffect(() => {
+    setGraceOver(false);
+    const grace = setTimeout(() => setGraceOver(true), READ_GRACE_MS);
+    return () => clearTimeout(grace);
+  }, [chapterId]);
 
   useEffect(() => {
     if (!dawRecords) {
@@ -124,6 +131,28 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
     listenOn(device);
   }, [device, listenOn]);
 
-  const ready = settingsLoaded && (!dawRecords || input !== null || inputDone) && (!appRecords || (recorderMics !== null && recordsOnRead));
+  const ready = readsDone({
+    graceOver,
+    settingsLoaded,
+    dawRecords,
+    answered: input !== null || inputDone,
+    appRecords,
+    recorderRead: recorderMics !== null && recordsOnRead,
+  });
   return { ...resolved, micNames: names, note: answer ? answer.message : null, answer, overridden: dawRecords && source === 'chosen', ready };
+}
+
+/**
+ * Whether every read the microphone is resolved from is in, or has had `READ_GRACE_MS`: past the grace a read that has not answered counts as read, so a start is never refused for it forever.
+ * Before it, a start waits for the saved choice, the DAW's input (with a DAW) and the recorder's state and list (with the built-in recorder).
+ */
+export function readsDone(reads: {
+  graceOver: boolean;
+  settingsLoaded: boolean;
+  dawRecords: boolean;
+  answered: boolean;
+  appRecords: boolean;
+  recorderRead: boolean;
+}): boolean {
+  return reads.graceOver || (reads.settingsLoaded && (!reads.dawRecords || reads.answered) && (!reads.appRecords || reads.recorderRead));
 }

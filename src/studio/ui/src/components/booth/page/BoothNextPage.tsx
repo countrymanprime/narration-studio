@@ -428,6 +428,7 @@ function BoothSession({
   const listeningReady = useRef(false);
   const page = useBoothPage({
     chapterOpening: () => chapterOpening.current || (liveAddressChapter() !== null && liveAddressChapter() !== drawn),
+    leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== '/' && !window.location.pathname.startsWith('/booth'),
     micProblem: () => micProblem.current,
     listeningReady: () => listeningReady.current,
     projectFolder,
