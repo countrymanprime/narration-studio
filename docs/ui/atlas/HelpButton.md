@@ -23,6 +23,7 @@ Storybook title: `Primitives/HelpButton`. Source: `src/components/primitives/Hel
 - `src/components/production/overview/ProgressChart.tsx`
 - `src/components/production/pipeline/NoManuscript.tsx`
 - `src/components/schedule/WorkedOut.tsx`
+- `src/components/settings/KeyboardPanel.tsx`
 - `src/components/settings/RecordingCheckSummary.tsx`
 - `src/components/settings/controls/EngineBody.tsx`
 - `src/components/settings/controls/MwKeyBody.tsx`

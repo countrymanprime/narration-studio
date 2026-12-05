@@ -14,6 +14,7 @@ Storybook title: `Primitives/KeyCap`. Source: `src/components/primitives/KeyCap.
 
 ## Used by
 
+- `src/components/booth/leave/stopRecordingSpec.ts`
 - `src/components/engine/VoicesCard.tsx`
 - `src/components/help/ShortcutSheet.tsx`
 - `src/components/layout/AppShell.tsx`

@@ -24,6 +24,7 @@ Storybook title: `Primitives/Kbd`. Source: `src/components/primitives/Kbd.tsx`.
 - `src/components/booth/side/VoicesInChapter.tsx`
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/engine/RenderConfigDialog.tsx`
+- `src/components/primitives/ConfirmDialog.tsx`
 - `src/components/primitives/KeyCap.tsx`
 - `src/components/primitives/KeyHint.tsx`
 - `src/components/primitives/Toast.tsx`

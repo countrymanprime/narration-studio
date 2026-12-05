@@ -1481,6 +1481,7 @@
         "src/components/production/overview/ProgressChart.tsx",
         "src/components/production/pipeline/NoManuscript.tsx",
         "src/components/schedule/WorkedOut.tsx",
+        "src/components/settings/KeyboardPanel.tsx",
         "src/components/settings/RecordingCheckSummary.tsx",
         "src/components/settings/controls/EngineBody.tsx",
         "src/components/settings/controls/MwKeyBody.tsx",
@@ -1904,6 +1905,7 @@
         "src/components/booth/side/VoicesInChapter.tsx",
         "src/components/booth/voices/WhoIsInDialog.tsx",
         "src/components/engine/RenderConfigDialog.tsx",
+        "src/components/primitives/ConfirmDialog.tsx",
         "src/components/primitives/KeyCap.tsx",
         "src/components/primitives/KeyHint.tsx",
         "src/components/primitives/Toast.tsx",
@@ -1923,6 +1925,7 @@
         "Glyph Keeps Its Name"
       ],
       "consumers": [
+        "src/components/booth/leave/stopRecordingSpec.ts",
         "src/components/engine/VoicesCard.tsx",
         "src/components/help/ShortcutSheet.tsx",
         "src/components/layout/AppShell.tsx",
@@ -1948,7 +1951,12 @@
         "Spoken Label Overrides The Caps Name",
         "Glyph Keys"
       ],
-      "consumers": [],
+      "consumers": [
+        "src/components/booth/frame/TakeKeyHint.tsx",
+        "src/components/primitives/ChapterStepper.tsx",
+        "src/components/primitives/SearchList.tsx",
+        "src/overlay/OverlayHost.tsx"
+      ],
       "a11yDebt": false
     },
     {
