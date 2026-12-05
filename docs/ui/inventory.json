@@ -3000,7 +3000,6 @@
       ],
       "consumers": [
         "src/components/booth/page/BoothNextPage.tsx",
-        "src/components/booth/page/useStaleToasts.ts",
         "src/components/booth/record/ChapterLinkNotice.tsx"
       ],
       "a11yDebt": false
@@ -4249,6 +4248,7 @@
         "src/components/booth/suspected/SuspectedLines.tsx",
         "src/components/booth/voices/useBoothVoices.ts",
         "src/components/chapterTracks/ChapterTrackState.tsx",
+        "src/components/connection/useDawToast.ts",
         "src/components/credits/CreditsSetupBanner.tsx",
         "src/components/credits/CreditsSetupDialog.tsx",
         "src/components/editing/CleanupAction.tsx",
