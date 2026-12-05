@@ -3077,3 +3077,117 @@ describe('what an older read does once a newer one superseded it', () => {
     }
   });
 });
+
+describe('two loads after one write make one read (#4270)', () => {
+  // Each host call answers when the test says so, with the number of the call.
+  const deferred = () => {
+    const answers: Array<(value: unknown) => void> = [];
+    const load = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    return { load, answers };
+  };
+
+  it('two afterWrite loads in one tick make one host read, and both callers get its answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, answers } = deferred();
+      const { store } = make({ a: { schema: isCount, load } });
+      const first = vi.fn();
+      const second = vi.fn();
+      void store.load('a', { afterWrite: true }).then(first);
+      void store.load('a', { afterWrite: true }).then(second);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(1);
+      answers[0]!({ count: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(store.getState().slots.a).toEqual({ count: 1 });
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an afterWrite load after a write that happened after the first read began still supersedes it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, answers } = deferred();
+      const { store } = make({ a: { schema: isCount, load } });
+      void store.load('a', { afterWrite: true });
+      await vi.advanceTimersByTimeAsync(10); // the write completes in a later task than the first read began
+      const second = vi.fn();
+      void store.load('a', { afterWrite: true }).then(second);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(2);
+      answers[0]!({ count: 1 }); // the older read answers first: never written
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toBeUndefined();
+      answers[1]!({ count: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toEqual({ count: 2 });
+      expect(second).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an afterWrite load after an event announced a change in the same tick reads again', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, answers } = deferred();
+      const { store, events } = make({ a: { schema: isCount, load, events: ['a:changed'] } });
+      store.start();
+      void store.load('a', { afterWrite: true });
+      events.emit('a:changed');
+      void store.load('a', { afterWrite: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(2);
+      answers[0]!({ count: 1 }); // the first read began before the event: never written
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toBeUndefined();
+      answers[1]!({ count: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toEqual({ count: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a plain load after an afterWrite load in one tick joins it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, answers } = deferred();
+      const { store } = make({ a: { schema: isCount, load } });
+      const plain = vi.fn();
+      void store.load('a', { afterWrite: true });
+      void store.load('a').then(plain);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(1);
+      answers[0]!({ count: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(plain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an afterWrite load after a plain load in one tick still reads again: the plain read may have begun before the write', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, answers } = deferred();
+      const { store } = make({ a: { schema: isCount, load } });
+      void store.load('a');
+      void store.load('a', { afterWrite: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(load).toHaveBeenCalledTimes(2);
+      answers[0]!({ count: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toBeUndefined();
+      answers[1]!({ count: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().slots.a).toEqual({ count: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

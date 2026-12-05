@@ -267,6 +267,11 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     at: number;
     /** Whether the read began before the host's answer to an attach was heard. */ gap: boolean;
     /** The read that replaced this one for the callers that stopped waiting for it, so they share it. */ next?: Flight;
+    /**
+     * An `afterWrite` read still in the tick it began: no write can have completed since (a host answer takes a task of its own), so another `afterWrite`
+     * load of the slot in this tick joins it, and a later one reads again. Cleared at the end of the tick, and by an event for the slot (`again`).
+     */
+    sameTick?: boolean;
   };
   /**
    * A read of a slot that has not settled yet (a reset forgets those of an earlier epoch): when it began, its request number, and whether the host
@@ -554,7 +559,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
    * the slot took last, at least a second) after the news is
    * heard, so its readers are not held for the stuck age by a read that will never answer. A `fresh` caller (a `load`: it wants what the host holds now) does
    * not take a read that began before a change was announced (`again`): it reads once more, and callers after it join that one. An `afterWrite` caller
-   * (a write the caller made and nothing announced) never takes a read that began before the call at all. A read that was `DISCARDED` is read again. A reset
+   * (a write the caller made and nothing announced) never takes a read that began before the call at all, except an `afterWrite` read begun in the same tick (`Flight.sameTick`: no write can have completed between the two calls, so they make one read). A read that was `DISCARDED` is read again. A reset
    * ends the call (the caller reads again for the project it is on), and so does the give-up time. A read that a newer read superseded (a reset, or a read after a
    * write) resolves its callers with success and the slot holds what the newer read writes: that is intended, the callers read the state after the call.
    */
@@ -565,7 +570,18 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       if (replacing) replacements.add(name);
       if (after) afterWrites.add(name);
       void attempt(name);
-      return flights.get(name)!;
+      const flight = flights.get(name)!;
+      if (after) {
+        flight.sameTick = true;
+        setTimeout(() => {
+          flight.sameTick = false;
+        }, 0);
+      }
+      return flight;
+    };
+    const joinableAfterWrite = (): Flight | undefined => {
+      const flight = flights.get(name);
+      return flight?.sameTick && young(flight.at) && !again.has(name) ? flight : undefined;
     };
     const joinable = (): Flight | undefined => {
       const flight = flights.get(name);
@@ -573,7 +589,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     };
     // The reads this caller waits for, newest last: a read it stopped waiting for stays in the race (a read slower than the stuck age is not lost), and one that
     // fails while another is out is not the answer (the first good answer wins; the caller fails with the last failure when none is left).
-    let waiting: Flight[] = [afterWrite ? begin(false, true) : (joinable() ?? begin())];
+    let waiting: Flight[] = [afterWrite ? (joinableAfterWrite() ?? begin(false, true)) : (joinable() ?? begin())];
     for (;;) {
       const stops: Array<() => void> = [];
       const latest = waiting[waiting.length - 1]!;
