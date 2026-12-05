@@ -3,7 +3,6 @@ import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
 import { useTakeKey } from '../../../input/takeKeys';
-import type { ChapterArrival } from './useChapterArrival';
 import { claimFocusForPage } from '../releaseFocusToPage';
 import { pageTakesFocusFromLeavingPopups } from '../../primitives/focusReturn';
 import { useCommand } from '../../../input/useCommand';
@@ -65,6 +64,7 @@ import {
   CHAPTER_OPENING_SENTENCE,
   CHECK_OFFER,
   KEEP_HOLD_SENTENCE,
+  LISTENING_NOT_READ_SENTENCE,
   listeningFailedSentence,
   rollLandedSentence,
   rollTimeoutSentence,
@@ -93,8 +93,8 @@ const MENU_GRACE_MS = 1000;
 type Punch = { paragraph: number; seconds: number };
 
 export type BoothPageOptions = {
-  /** A chapter asked for and still arriving: a take key waits for it (`useChapterArrival`). */
-  chapterArrival?: ChapterArrival;
+  /** The address asks for a chapter other than the one this session draws: a take key is refused (the chapter is opening) and starts nothing, in the chapter being left or the one arriving. */
+  chapterOpening?: () => boolean;
   /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
   listeningReady?: () => boolean;
   /** The open project's folder; another project puts the main button back on Record. */
@@ -161,6 +161,7 @@ const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
  * line, the keys (`useCommand`, none listened for here), the right-click menu, and every way out through `useBoothLeaveGuard`.
  */
 export function useBoothPage(options: BoothPageOptions) {
+  const { listeningReady, chapterOpening } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
@@ -1443,8 +1444,9 @@ export function useBoothPage(options: BoothPageOptions) {
         else endWait?.();
       } else await control.toggle();
     } else if (control.gate) blocked(control.gate);
+    else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE);
     else await roll.startTake();
-  }, [control, roll, blocked]);
+  }, [control, roll, blocked, listeningReady, notify]);
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
@@ -1495,38 +1497,16 @@ export function useBoothPage(options: BoothPageOptions) {
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
   // A popup that is already leaving (Escape a moment ago) hands focus to its trigger once its exit ends, after the take has begun: told the page has focus, it hands it to <main>.
-  // A take key pressed while a chapter that was asked for is still arriving waits for it and acts there, never in the chapter being left (`useChapterArrival`). A second press while one waits
-  // is the same press again: it is not a second take key (it would stop what the first starts). A chapter that does not arrive says so and starts nothing.
-  const pressMainRef = useRef(pressMain);
-  pressMainRef.current = pressMain;
-  const keyWaiting = useRef(false);
-  const arrivalPress = options.chapterArrival?.setPress;
-  const readyRef = useRef(options.listeningReady);
-  readyRef.current = options.listeningReady;
-  useEffect(
-    () =>
-      arrivalPress?.(
-        () => pressMainRef.current(),
-        recordId,
-        () => readyRef.current?.() ?? true,
-      ),
-    [arrivalPress, recordId],
-  );
+  // A take key pressed while a chapter change is under way is refused, never queued: the address asks for one chapter and this session draws another, so a take started now would be in the
+  // chapter being left (or, started later, after the narrator had left the Booth). Nothing is held and nothing waits: the next press, once the chapter is drawn, acts at once.
   const pressMainByKey = useCallback(async () => {
     pageTakesFocusFromLeavingPopups();
-    const arrival = options.chapterArrival;
-    if (!arrival?.pending()) return pressMain();
-    if (keyWaiting.current) return;
-    keyWaiting.current = true;
-    try {
-      // The chapter that arrived has a new session: its key acts, not this one's (this one is gone). A wait that is not over says so and starts nothing; a pick that is gone starts nothing.
-      const outcome = await arrival.wait();
-      if (outcome === 'go') await arrival.press();
-      else if (outcome === 'late') notify(CHAPTER_OPENING_SENTENCE);
-    } finally {
-      keyWaiting.current = false;
+    if (chapterOpening?.()) {
+      notify(CHAPTER_OPENING_SENTENCE);
+      return;
     }
-  }, [pressMain, options.chapterArrival, notify]);
+    return pressMain();
+  }, [pressMain, chapterOpening, notify]);
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
   const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);

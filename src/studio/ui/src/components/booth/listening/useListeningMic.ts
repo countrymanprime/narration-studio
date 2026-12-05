@@ -16,6 +16,9 @@ export type ListeningMic = ResolvedMic & {
   ready: boolean;
 };
 
+/** How long a chapter waits for the DAW's input before a start is no longer refused for it. */
+const READ_GRACE_MS = 3000;
+
 type Options = {
   /** A DAW records the take (not the built-in recorder): only then is its input asked for. */
   dawRecords: boolean;
@@ -45,6 +48,8 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
   const [recorderMics, setRecorderMics] = useState<readonly string[] | null>(null);
   const [recordsOnRead, setRecordsOnRead] = useState(false);
   const [input, setInput] = useState<TeleprompterReaperInput | null>(null);
+  // The DAW's answer has come or failed, or the chapter has had `READ_GRACE_MS` to get it: past that a start is not refused for a microphone that is only not read yet (a DAW that never answers is the host's to say).
+  const [inputDone, setInputDone] = useState(false);
 
   useEffect(() => {
     if (!dawRecords) {
@@ -52,16 +57,23 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
       return;
     }
     let live = true;
+    setInputDone(false);
+    const grace = setTimeout(() => live && setInputDone(true), READ_GRACE_MS);
     const ask = () =>
       void teleprompter
         .teleprompterReaperInput(chapterId)
-        .then((answer) => live && setInput(answer))
-        .catch(() => {});
+        .then((answer) => {
+          if (!live) return;
+          setInput(answer);
+          setInputDone(true);
+        })
+        .catch(() => live && setInputDone(true));
     ask();
     // The narrator may change the input in the DAW and come back: the window's focus asks again.
     window.addEventListener('focus', ask);
     return () => {
       live = false;
+      clearTimeout(grace);
       window.removeEventListener('focus', ask);
     };
   }, [teleprompter, dawRecords, chapterId]);
@@ -112,6 +124,6 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
     listenOn(device);
   }, [device, listenOn]);
 
-  const ready = settingsLoaded && (!dawRecords || input !== null) && (!appRecords || (recorderMics !== null && recordsOnRead));
+  const ready = settingsLoaded && (!dawRecords || input !== null || inputDone) && (!appRecords || (recorderMics !== null && recordsOnRead));
   return { ...resolved, micNames: names, note: answer ? answer.message : null, answer, overridden: dawRecords && source === 'chosen', ready };
 }

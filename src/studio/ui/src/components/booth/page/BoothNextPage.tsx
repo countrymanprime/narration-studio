@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ariaKeyShortcuts, pickKeysOf, takeKeyChords } from '../../../input/hints';
 import { BoothPickKeysProvider } from '../frame/BoothPickKeys';
-import { useChapterArrival, type ChapterArrival } from './useChapterArrival';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -196,10 +195,6 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     // moved to it once it can follow (#3428, A12). Only a chapter that nothing remembered is one the DAW is assumed to be on.
     if (!openedByAddress.current && kept?.chapterId !== shownChapter) selfOpened.current.add(shownChapter);
   }
-  const chapterArrival = useChapterArrival(shownChapter);
-  // The address is what asks for a chapter: once it has asked for the one on its way and then asks for something else (the leave question was answered Stay, another pick), the wait is over.
-  const askedChapter = asked?.chapter ?? null;
-  useEffect(() => chapterArrival.noteAsked(askedChapter), [chapterArrival, askedChapter, shownChapter]);
   const lastChapter = useRef('');
   useEffect(() => {
     if (lastChapter.current !== '' && lastChapter.current !== shownChapter) selfOpened.current.delete(lastChapter.current);
@@ -254,11 +249,9 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     (target: BoothChapterTarget) => {
       // The narrator's own pick or step is the one place the Booth makes a chapter the project's last (the DAW's, the kept one and a link's address are not written here).
       saveSharedChapter(projectFolder, target.chapter);
-      // From here until the chapter is on screen a take key waits for it (`useChapterArrival`): it never starts a take in the chapter being left.
-      chapterArrival.begin(target.chapter);
       restore(target);
     },
-    [restore, projectFolder, chapterArrival],
+    [restore, projectFolder],
   );
 
   const { source } = data;
@@ -308,7 +301,6 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
     <>
       <BoothSession
         key={key}
-        chapterArrival={chapterArrival}
         source={source}
         from={shown?.from}
         requested={asked}
@@ -338,8 +330,6 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
 }
 
 type SessionProps = {
-  /** A chapter asked for and still arriving; lives above the session, which a chapter change replaces. */
-  chapterArrival: ChapterArrival;
   /** Set by the session: the DAW records a take the app did not start (the leave sends it nothing then). */
   holdsTake: { current: boolean };
   /** Set by the session: the app's take is starting or running, or the DAW records. */
@@ -392,7 +382,6 @@ function BoothSession({
   measurements,
   holdsTake,
   takeBusy,
-  chapterArrival,
 }: SessionProps) {
   const overlay = useOverlay();
   const journal = useJournal();
@@ -428,11 +417,17 @@ function BoothSession({
     recordBlocked?: (block: RecordBlock) => void;
   }>({});
   // Set below, once the listening microphone is known (it is built after the page): why Record cannot begin on a microphone, or null.
+  // Whether the address asks for a chapter other than the one this session draws: a chapter is opening. Derived at every render from those two, so it clears itself when they agree and no timer can release it early.
+  const chapterOpening = useRef(false);
+  const drawn = source.chapter.id;
+  chapterOpening.current = requested !== null && requested.chapter !== drawn;
+  // The address as the browser holds it right now, which is ahead of this render while the page draws a big chapter at low priority: a take key must see the address, not the last render.
+  const liveAddressChapter = () => (typeof window === 'undefined' ? null : (readBoothQuery(new URLSearchParams(window.location.search))?.chapter ?? null));
   const micProblem = useRef<string | null>(null);
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
   const page = useBoothPage({
-    chapterArrival,
+    chapterOpening: () => chapterOpening.current || (liveAddressChapter() !== null && liveAddressChapter() !== drawn),
     micProblem: () => micProblem.current,
     listeningReady: () => listeningReady.current,
     projectFolder,

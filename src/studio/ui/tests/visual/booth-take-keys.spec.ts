@@ -857,18 +857,29 @@ test('a footswitch bound to F8 starts a take from the speaker search', async ({ 
   await expect(open(page)).toHaveCount(0);
 });
 
-// A take key pressed while a chapter that was asked for is still arriving (a 5000-chapter book takes 100 to 300 ms to open one) waits for it and records there: never in the chapter being left,
-// and never silently dropped. This is not a standing hold: it ends the moment the chapter is on screen (`useChapterArrival`).
+// A take key while a chapter change is under way is REFUSED with a message, never queued (`useBoothPage`'s `chapterOpening`: the address asks for a chapter the session does not draw). So it
+// starts nothing in the chapter being left, and nothing can start after the narrator has left the Booth. Once the chapter is drawn the next press acts at once. A 5000-chapter book on a
+// CPU slowed six times is the slow machine these cases are about.
+type HostCall = { name: string; args?: string; start?: number };
+const hostCalls = (page: Page) =>
+  page.evaluate(() =>
+    ((window as unknown as { __hostCalls?: HostCall[] }).__hostCalls ?? []).map((call) => ({ name: call.name, args: call.args ?? '', start: call.start ?? 0 })),
+  );
+const recordStarts = async (page: Page) => (await hostCalls(page)).filter((call) => call.name === 'readAloudRecordStart');
+
+async function openSlowBigBook(page: Page): Promise<void> {
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.goto('/?mockBooth=many-chapters&mockCallLog=1');
+  await page.waitForLoadState('networkidle');
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+}
+
 for (const route of ['Next chapter', 'the chapter list'] as const) {
-  test(`a take key while the picked chapter is still arriving records in the picked chapter, never the one left (${route})`, async ({ page }) => {
-    // The popup's exit runs at its own pace here (no `holdExits`): the case is the chapter arriving, not a popup held open.
-    // A slow machine: the page's work takes six times as long, which is when a press meets a chapter that is not ready.
-    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
-    await page.goto('/?mockBooth=many-chapters&mockCallLog=1');
-    await page.waitForLoadState('networkidle');
-    await goToPage(page, 'Booth');
-    await boothChapterReady(page);
-    await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+  test(`a take key while the picked chapter is opening starts nothing in the chapter left, and acts once it is drawn (${route})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await openSlowBigBook(page);
     if (route === 'Next chapter') await page.getByRole('button', { name: 'Next chapter' }).click();
     else {
       await chapterButton(page).focus();
@@ -876,24 +887,77 @@ for (const route of ['Next chapter', 'the chapter list'] as const) {
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Shift+Enter');
     }
-    // A separate press while the pick is still arriving.
+    // A separate press while the pick is still opening: refused (or, on a fast run, the chapter is already drawn and it acts there), never a start in chapter-1.
     await page.waitForTimeout(150);
     await page.keyboard.press('Enter');
-    // The take starts in the picked chapter, and only once its page is ready (the microphone read): REC shows, and the DAW was asked in chapter-2 only, once.
-    await expect(stop(page)).toBeVisible({ timeout: 20_000 });
+    expect((await recordStarts(page)).filter((call) => call.args.includes('chapter-1'))).toEqual([]);
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    // Pressing again, as the message says, starts the take in the picked chapter once it is drawn.
+    await expect
+      .poll(
+        async () => {
+          if (await stop(page).isVisible()) return true;
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(500);
+          return stop(page).isVisible();
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true);
     expect(new URL(page.url()).searchParams.get('chapter')).toBe('chapter-2');
-    const starts = await page.evaluate(() =>
-      ((window as unknown as { __hostCalls?: { name: string; args?: string }[] }).__hostCalls ?? [])
-        .filter((call) => call.name === 'readAloudRecordStart')
-        .map((call) => call.args ?? ''),
-    );
+    const starts = await recordStarts(page);
     expect(starts).toHaveLength(1);
-    expect(starts[0]).toContain('chapter-2');
-    expect(starts[0]).not.toContain('chapter-1');
-    await expect(page.locator('[data-toast-region] [data-tone]')).toHaveCount(0);
+    expect(starts[0].args).toContain('chapter-2');
+    expect(starts[0].args).not.toContain('chapter-1');
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
   });
 }
+
+test('Escape after a take key during a chapter change leaves the Booth with no record start after the address left it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openSlowBigBook(page);
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.waitForURL(/\/script/, { timeout: 30_000 }).catch(() => undefined);
+  const leftAt = await page.evaluate(() => performance.now());
+  await page.waitForTimeout(3000);
+  expect((await recordStarts(page)).filter((call) => call.start > leftAt)).toEqual([]);
+});
+
+test('Next then Previous on a slow machine never starts a take in the chapter the address has left', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openSlowBigBook(page);
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await page.waitForTimeout(100);
+  await page.getByRole('button', { name: 'Previous chapter' }).click();
+  for (let press = 0; press < 6; press++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+  }
+  await page.waitForTimeout(3000);
+  expect((await recordStarts(page)).filter((call) => call.args.includes('chapter-2'))).toEqual([]);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('chapter') ?? 'chapter-1').toBe('chapter-1');
+});
+
+test('with a DAW input read that never answers, the take key stops a take started by clicking Record', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      teleprompterReaperInput: () => new Promise(() => {}),
+    };
+  });
+  await openBooth(page);
+  // Within the first seconds the microphone is still being read and a start is refused with a message; past them a start is not refused for a read that never comes.
+  await page.waitForTimeout(3600);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(stop(page)).toBeVisible({ timeout: 15_000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Enter');
+  await expect(stop(page)).toHaveCount(0);
+  expect(await dawRecording(page)).toBeFalsy();
+});
 
 // B2 (#4209): "REAPER is not connected" is a question that keeps the take key, and it covers the page: Enter or Space with focus on a control behind it presses nothing (a take key a question
 // keeps never reaches a focused control outside it).
