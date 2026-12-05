@@ -5,6 +5,7 @@ import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 import { boothChapterReady } from './helpers/viewTop';
+import { statuses } from './helpers/toastQuery';
 
 // includeHidden: the connect dialog hides the page behind it from the accessibility tree, and Record is still there, disabled.
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
@@ -331,7 +332,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await connectStepsShown(page);
     await linkProject(page);
     await startReaper(page);
-    const toasts = page.getByRole('status').filter({ hasText: /./ });
+    const toasts = statuses(page).filter({ hasText: /./ });
     await expect(page.getByText(/REAPER is starting/).first()).toBeVisible();
     // Close the dialog: what is under test is the mark and the messages that rise above it.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
@@ -340,8 +341,7 @@ test.describe('Booth with a moving mock DAW', () => {
     // dialog is gone (while it is open the toasts sit at the window's top), because an information toast leaves after TOAST_INFO_MS
     // and a slow runner spent longer than that on the Space round trip below.
     const box = await notice(page).boundingBox();
-    const toast = await page
-      .getByRole('status')
+    const toast = await statuses(page)
       .getByText(/REAPER is starting/)
       .first()
       .boundingBox();

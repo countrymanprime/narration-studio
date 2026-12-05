@@ -163,7 +163,7 @@ for (const [name, modelCheckMs, lookupMs] of [
     const lookupsBefore = await lookups(page);
     await page.waitForTimeout(500);
     await startFromHere(page, 160);
-    await expect(page.getByText('A take is already starting, so the reading stays where it is.')).toBeVisible();
+    await expect(page.locator('[data-toast-stack]').getByText('A take is already starting, so the reading stays where it is.')).toBeVisible();
     expect(await lookups(page)).toBe(lookupsBefore);
     expect(await reading()).toBe(first);
     await expect(page.getByText(/Starting from/)).toHaveCount(0);
@@ -192,7 +192,7 @@ test('a move during a plain press with a slow model check is refused and changes
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
   await page.waitForTimeout(500);
   await startFromHere(page, 160);
-  await expect(page.getByText('A take is already starting, so the reading stays where it is.')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('A take is already starting, so the reading stays where it is.')).toBeVisible();
   expect(await lookups(page)).toBe(0);
   expect(await reading()).toBe(first);
   await expect(page.getByText(/Starting from/)).toHaveCount(0);

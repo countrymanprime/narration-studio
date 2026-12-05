@@ -329,13 +329,15 @@ describe('previous and next word', () => {
 });
 
 describe('the selection summary', () => {
-  it('is a polite live region with the words, the range and the pill', () => {
+  // Screen-reader walkthrough of #4253 (E) and qa-breaker B26: the summary, a live region, was read in fragments ("00:00:01.687", "0.4") just before a cut's toast, and a
+  // line added to fix that said the selection a second time beside the overlay's announcer (`useAnnounceCursor`). The bar says nothing itself: the selection is said once.
+  it('shows the words, the range and the pill, and is not a live region: the selection is said once, by the announcer', () => {
     mount();
     dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
-    const live = screen.getByText('2 words').closest('[aria-live]');
-    expect(live?.getAttribute('aria-live')).toBe('polite');
-    expect(live?.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
-    expect(live?.textContent).toContain('In the script');
+    const summary = screen.getByText('2 words').closest('[data-bar-summary]')!;
+    expect(summary.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
+    expect(summary.textContent).toContain('In the script');
+    expect(screen.getByRole('toolbar', { name: 'Playback and selection' }).querySelector('[aria-live]')).toBeNull();
   });
 
   it('says not in the script for a said word, cut for cut words and counts low confidence', () => {
@@ -361,7 +363,7 @@ describe('the selection summary', () => {
   it('says nothing when nothing is selected: the key hints below name how to select', () => {
     mount();
     expect(screen.queryByText(/Click a word to place the cursor/)).toBeNull();
-    expect(screen.getByRole('toolbar', { name: 'Playback and selection' }).querySelector('[aria-live]')?.textContent).toBe('');
+    expect(screen.getByRole('toolbar', { name: 'Playback and selection' }).querySelector('[data-bar-summary]')?.textContent).toBe('');
   });
 });
 

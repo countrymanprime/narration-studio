@@ -45,6 +45,9 @@ const hint = (caseName: string, button: string, viewports?: OverlayCase['viewpor
       // A hint that does not stay up is asked for again.
       for (let attempt = 0; attempt < 4; attempt += 1) {
         await control.scrollIntoViewIfNeeded();
+        // The toast stack holds its spot while the page scrolls and is placed again once the page is still (`SCROLL_SETTLE_MS`, #4253): below 960 px wide the
+        // files-measured toast stood over the control just scrolled into view for that moment, the hover landed on the toast and held it there. Hover once it is placed.
+        await page.waitForTimeout(600);
         await page.mouse.move(0, 0);
         await control.hover();
         await tooltip.waitFor({ timeout: 6000 });

@@ -5,7 +5,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { boothChapterReady } from './helpers/viewTop';
-import { goToPage } from './drivers/shared';
+import { clickNav, goToPage } from './drivers/shared';
+import { raiseToast } from './helpers/raiseToast';
+import { controlsUnderToasts } from './helpers/toastQuery';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(120_000);
@@ -56,7 +58,7 @@ async function collectErrorToasts(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const seen = ((window as unknown as { __errorToasts: string[] }).__errorToasts = [] as string[]);
     const read = () => {
-      for (const toast of document.querySelectorAll('[data-toast-region] [role="alert"] [data-toast-text]')) {
+      for (const toast of document.querySelectorAll('[data-toast-stack] > [data-tone="error"] [data-toast-text]')) {
         const text = (toast.textContent ?? '').trim();
         if (text && !seen.includes(text)) seen.push(text);
       }
@@ -80,6 +82,24 @@ for (const { name, text, ms } of PROFILES) {
       await expect(record(page)).toBeEnabled({ timeout: AT_ONCE_MS });
       await expect(voiceButton(page)).toContainText('Narrator');
     });
+
+    // qa-breaker B2 on b32bfd567: a toast raised while Editing loaded on a slow link kept the spot it was given before the page's controls were drawn, and ended over
+    // the takes chip. Once the page has loaded, no toast covers a control.
+    for (const size of [
+      { width: 1100, height: 700 },
+      { width: 1280, height: 720 },
+      { width: 1440, height: 900 },
+    ]) {
+      test(`a toast raised while Editing loads covers no control once it has loaded, ${size.width}x${size.height}`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await page.goto(`/?mockDawLatency=${text}`);
+        await settlePage(page);
+        await clickNav(page, 'Editing');
+        await raiseToast(page, 'The take could not be saved. Try again.');
+        await page.waitForTimeout(Math.min(2 * ms + 2_000, 22_000));
+        await expect.poll(() => page.evaluate(controlsUnderToasts), { timeout: 3_000 }).toEqual([]);
+      });
+    }
 
     test('opening the Booth raises no error', async ({ page }) => {
       await collectErrorToasts(page);

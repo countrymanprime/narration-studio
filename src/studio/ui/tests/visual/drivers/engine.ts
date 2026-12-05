@@ -97,7 +97,7 @@ export const engineDrivers: Record<string, Driver> = {
     await table.getByRole('switch', { name: 'Extras counts as a voice' }).click();
     await table.getByText('Not a voice').waitFor();
     // The notice the press gives covers the row's switch and edit button for its few seconds; the state is the row without it.
-    await page.getByText('is turned off as a voice').waitFor({ state: 'hidden', timeout: 15_000 });
+    await page.locator('[data-toast-stack]').getByText('is turned off as a voice').waitFor({ state: 'hidden', timeout: 15_000 });
   },
   'voice-folders-picker': async (page) => {
     await page.goto('/?mockVoiceFolders=1');
@@ -169,7 +169,7 @@ export const engineDrivers: Record<string, Driver> = {
     const row = table.locator('tbody tr').nth(1);
     await row.getByRole('combobox', { name: /^Track for / }).selectOption({ label: 'Click Track' });
     await row.getByRole('button', { name: /^Use this track/ }).click();
-    await page.getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
+    await page.locator('[data-toast-stack]').getByText('The link could not be made: That chapter is not in the manuscript.').waitFor();
   },
   'folder-tracks-picker': async (page) => {
     await page.goto('/?mockTrackFolders=1&mockChapterLink=none');

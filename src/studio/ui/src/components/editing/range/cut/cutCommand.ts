@@ -25,6 +25,9 @@ export const PAD_CHOICES = [0, 50, 100] as const;
 export const CUT_ALREADY = 'These words are cut already.';
 export const NO_AUDIO = 'There is no audio for these words.';
 export const ONLY_SAID = 'Only words of the script can be cut: these were said and are not in it.';
+/** Said when a selection spans paragraphs and one of them holds only said words: the script words were cut, those were not (keyboard walkthrough of #4253). */
+const ONLY_SAID_LEFT =
+  'Cut the script words before the words that were only said. Those words are not in the script, so they and the words after them were left as they are.';
 export const NO_BACKUP = 'The audio could not be backed up, so nothing was changed.';
 const CHECKING = 'Checking what the DAW can do.';
 
@@ -132,7 +135,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         ids.length ? { ok: true, value: { ids, message, refused: reason, undoSteps } } : refusal('daw_refused', reason);
       for (const r of summary.ranges) {
         const tokens = tokensOf(locator, r);
-        if (!tokens) return partly(ONLY_SAID);
+        if (!tokens) return partly(ids.length ? ONLY_SAID_LEFT : ONLY_SAID);
         const ask = (withTone: boolean) =>
           deps.daw
             .deleteRange({

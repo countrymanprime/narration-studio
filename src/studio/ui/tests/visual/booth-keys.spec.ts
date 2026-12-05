@@ -75,10 +75,21 @@ async function behindTheOverlay(page: Page) {
     cursor: document.querySelector('[data-highlight="Cursor"]')?.closest('[data-word]')?.getAttribute('data-word') ?? null,
     chapter: document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label') ?? null,
     // A status inside an open dialog is the dialog's own (the jump menu announces its result count as keys are typed), not the page behind it.
-    toasts: Array.from(document.querySelectorAll('[role="status"]'))
-      .filter((e) => !e.closest('[role="dialog"]'))
-      .map((e) => e.textContent?.trim() ?? '')
-      .filter(Boolean)
+    // A toast by its id, drawn (`data-toast-id`) or only read out (its line, `data-toast-announce`): one that waits behind the jump menu is still counted (TypeScript
+    // review of b32bfd567), and one whose line has gone once it showed is still the same toast. Plus the page's own statuses.
+    toasts: [
+      ...new Set([
+        ...Array.from(document.querySelectorAll<HTMLElement>('[data-toast-stack] > [data-tone="info"]')).map((e) => `toast ${e.dataset.toastId}`),
+        ...Array.from(document.querySelectorAll<HTMLElement>('[data-toast-region] [role="status"] [data-toast-announce]')).map(
+          (e) => `toast ${e.dataset.toastAnnounce}`,
+        ),
+      ]),
+      ...Array.from(document.querySelectorAll('[role="status"]:not([data-toast-region] *)'))
+        .filter((e) => !e.closest('[role="dialog"]'))
+        .map((e) => e.textContent?.trim() ?? '')
+        .filter(Boolean),
+    ]
+      .sort()
       .join('|'),
     dialogs: document.querySelectorAll('[role="alertdialog"]').length,
     bookmarks: document.querySelectorAll('[data-bookmark]').length,
@@ -402,9 +413,10 @@ test.describe('a pedal Space with a popup open, by the control that has focus', 
   });
 });
 
-// The take key beats a toast's button too (#4175, owner): Space or Enter on a focused Retry or Dismiss starts or stops the take and presses nothing. There is no exception for a toast: the take key
-// never presses its button, so a take key right after a press on one (a click, Shift+Enter) is a take key like any other.
-test.describe('a toast button and the take key (#4175)', () => {
+// Owner rule (walkthrough of b32bfd567 on #4253, B1): in the Booth a toast's buttons keep no take key. F6 to "Take saved" and then Space for the next take pressed
+// Undo and removed the take. Space, Enter and the numpad's Enter on a toast's Retry or Dismiss start or stop the take and press nothing. This replaces #4094's rule
+// (Space pressed the toast's button, and a second take key just after it was the same tap), whose tests are gone with it.
+test.describe('a toast button keeps no take key in the Booth', () => {
   const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 
   for (const [name, key] of [
@@ -417,33 +429,16 @@ test.describe('a toast button and the take key (#4175)', () => {
       await openBooth(page);
       await pastStartGuard(page);
       await raiseToast(page, 'The save failed. Try again.');
-      const button = page.locator('[data-toast-region]').getByRole('button', { name });
+      const button = page.locator('[data-toast-stack]').getByRole('button', { name });
       await expect(button).toBeVisible();
       await button.focus();
       await page.keyboard.press(key);
-      await expect(page.getByText('REC', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
       expect(await dawRecording(page)).toBe(true);
-      // The button was not pressed: its toast is still up.
-      await expect(page.getByText('The save failed. Try again.')).toBeVisible();
+      // Not pressed: the toast is still there.
+      await expect(page.locator('[data-toast-stack]').getByText('The save failed. Try again.')).toBeVisible();
     });
   }
-
-  test("Space on the toast's Dismiss with Text settings open starts the take, closes the popover and presses nothing", async ({ page }) => {
-    await openBooth(page);
-    await pastStartGuard(page);
-    await page.getByRole('button', { name: 'Text settings' }).click();
-    const popup = page.getByRole('dialog', { name: /text settings/i });
-    await focusSettled(page, popup);
-    await raiseToast(page, 'The save failed. Try again.');
-    const dismiss = page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' });
-    await expect(dismiss).toBeVisible();
-    await dismiss.focus();
-    await page.keyboard.press('Space');
-    await expect(page.getByText('REC', { exact: true })).toBeVisible();
-    await expect(popup).toBeHidden();
-    expect(await dawRecording(page)).toBe(true);
-    await expect(page.getByText('The save failed. Try again.')).toBeVisible();
-  });
 
   test("during a take, Space on the toast's Dismiss still stops the take", async ({ page }) => {
     await openBooth(page);
@@ -458,33 +453,6 @@ test.describe('a toast button and the take key (#4175)', () => {
     await expect(record(page)).toBeVisible();
     expect(await dawRecording(page)).toBe(false);
   });
-
-  // A press on the button (a click, or Shift+Enter or Shift+Space with the button focused) and a take key right behind it: the key starts the take.
-  for (const [how, key] of [
-    ['a click', 'Space'],
-    ['a click', 'Enter'],
-    ['a click', 'NumpadEnter'],
-    ['Shift+Enter', 'Enter'],
-    ['Shift+Space', 'Space'],
-  ] as const) {
-    test(`a ${key} right after ${how} on the toast's Retry starts the take`, async ({ page }) => {
-      await openBooth(page);
-      await pastStartGuard(page);
-      await raiseToast(page, 'One.');
-      const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
-      await expect(retry).toBeVisible();
-      if (how === 'a click') await retry.click();
-      else {
-        await retry.focus();
-        await page.keyboard.press(how);
-      }
-      // A separate press: main's click-through guard drops a key within 80 ms of the click (the same gesture, #4268), so the take key comes after it.
-      await page.waitForTimeout(150);
-      await page.keyboard.press(key);
-      await expect(page.getByText('REC', { exact: true })).toBeVisible();
-      expect(await dawRecording(page)).toBe(true);
-    });
-  }
 
   for (const name of ['Retry', 'Dismiss message']) {
     test(`during a cold read, Space on the toast's ${name} stops the cold read`, async ({ page }) => {

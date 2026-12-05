@@ -362,6 +362,8 @@ export function Dialog({
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey}
+            // The jump menu leaves the toasts as they are and keeps focus to itself, so a toast over it could not be reached: they wait for it to close (`Toast.tsx`, #4246).
+            data-toasts-wait={width === 'palette' ? '' : undefined}
             initialFocus={initialFocus}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {

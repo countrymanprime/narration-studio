@@ -199,10 +199,10 @@ test('Enter held after Retry, a pointer press on the next toast: its repeats sti
   await expect(retry).toBeVisible();
   await retry.focus();
   await page.keyboard.down('Enter');
-  await expect(region.getByText('The second message.')).toBeVisible();
+  await expect(region.locator('[data-toast-text]', { hasText: 'The second message.' })).toBeVisible();
   // Enter is repeating, so it is live: a press on the next toast does not let it go.
   await page.keyboard.down('Enter');
-  await region.getByText('The second message.').click();
+  await region.locator('[data-toast-text]', { hasText: 'The second message.' }).click();
   for (let repeat = 0; repeat < 4; repeat += 1) await page.keyboard.down('Enter');
   await page.waitForTimeout(PAST_HAND_BACK_MS);
   await expect(jumpField(page)).toHaveCount(0);

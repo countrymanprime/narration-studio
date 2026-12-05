@@ -35,6 +35,11 @@ export type CommandDescriptor = {
    * holds its key down cannot fire it twice. Only the rows that step through the text and have no side effect set it.
    */
   repeats?: true;
+  /**
+   * Runs with a menu, popover or dialog open too, as a `dialog` row does (the router lets no other plain key past a popup): only F6 to the toasts, which stand above every layer
+   * and must be reachable from any (#4246, keyboard walkthrough of #4253).
+   */
+  throughLayers?: true;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
   fieldsKeep?: true;
   /**
@@ -598,6 +603,28 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('Slash', ['Shift'])],
     group: 'View',
     surfaces: ['jumpMenu', 'help', 'settings'],
+  },
+  // F6 moves focus to the newest message (#4246): a toast's Undo or Retry was 16 to 26 Tab presses away and gone before a keyboard got there. F6 is the platform's key
+  // for the next pane; Ctrl+F6 does the same from a text field or over a dialog, where a plain key stays theirs. Not in `jumpMenu`: the menu would take focus back as it closes.
+  // Pressed again it goes to the next message down, and past the last back to where focus was; Shift+F6 goes to the message above, and from the top one back to where focus was. Escape with focus in a message dismisses it (a key of
+  // the toast itself, not a row). Over a dialog only the Ctrl chord reaches it: a plain key there is the dialog's.
+  {
+    id: 'toasts.focus',
+    label: 'Go to the messages: the top one, then the next (Esc dismisses one)',
+    scope: 'global',
+    defaults: [key('F6'), key('F6', ['Mod'])],
+    group: 'View',
+    throughLayers: true,
+    surfaces: ['help', 'settings'],
+  },
+  {
+    id: 'toasts.leave',
+    label: 'Back to the message above, then to where you were',
+    scope: 'global',
+    defaults: [key('F6', ['Shift']), key('F6', ['Mod', 'Shift'])],
+    group: 'View',
+    throughLayers: true,
+    surfaces: ['help', 'settings'],
   },
   // Ctrl+K opens the jump menu everywhere. Ctrl+F opens it scoped to the page (its items and its text, no global commands) on every page, Proof
   // included (#2251 item 23: no page row takes Mod+F; Proof's notes are a search source in it). Neither is in `jumpMenu`: the menu would list the

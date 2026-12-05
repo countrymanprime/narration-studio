@@ -88,7 +88,7 @@ test('a Settings save that never answers gives Cancel and Discard back after 15 
   await expect(question).toBeVisible();
   await page.clock.fastForward(16_000);
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-  await expect(page.getByText('Saving is taking too long. What you typed is still here.')).toBeVisible();
+  await expect(page.locator('[data-toast-stack]').getByText('Saving is taking too long. What you typed is still here.')).toBeVisible();
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(box).toHaveValue('7');
   await switchProject(page);

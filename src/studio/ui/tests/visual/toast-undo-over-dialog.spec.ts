@@ -78,13 +78,9 @@ test('Schedule / mouse Undo over the Add milestone dialog leaves focus on body',
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
-test('Schedule / refused Undo over the Add milestone dialog keeps focus inside it', async ({ page }) => {
-  const { dialog, undo } = await removeThenOpenDialog(page, true);
-  await tabToUndo(page, 'Tab', undo);
-  await page.keyboard.press('Enter');
-  // The older toast's Undo is refused: the row stays removed and the refusal is raised.
-  await expect(page.locator('[data-edit]')).toHaveCount(0);
+// The older of two removals offered an Undo the journal refused (qa-breaker B9 on #4253): only the newest change's toast offers Undo now, so there is no refusal to raise.
+test('Schedule / over the Add milestone dialog only the newest removal offers Undo', async ({ page }) => {
+  const { dialog } = await removeThenOpenDialog(page, true);
   await expect(dialog).toBeVisible();
-  await page.waitForTimeout(600);
-  expect(await page.evaluate((selector) => !!document.activeElement?.closest(selector), IN_DIALOG)).toBe(true);
+  await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' })).toHaveCount(1);
 });

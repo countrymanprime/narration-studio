@@ -41,7 +41,8 @@ import { useTheme } from './theme/ThemeContext';
 import { useUserKeymap } from './input/useUserKeymap';
 import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
-import type { ToastTone } from './components/primitives/Toast';
+import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
+import { gestureAriaShortcut, gestureKeys } from './input/hints';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
 import { ProjectTrackProviders } from './components/chapterTracks/ChapterTrackState';
@@ -367,6 +368,9 @@ function AppRoutes() {
   const theme = useTheme();
   const toggleTheme = () => theme.setPreference(theme.resolved === 'dark' ? 'light' : 'dark');
   const keymap = useUserKeymap();
+  // The top toast shows the key that reaches the toasts, the narrator's own (keyboard walkthrough of #4253).
+  const toastsGesture = keymap['toasts.focus']?.find((gesture) => gesture.source === 'keyboard');
+  useEffect(() => setToastFocusKeys(toastsGesture ? gestureKeys(toastsGesture) : [], toastsGesture ? gestureAriaShortcut(toastsGesture) : ''), [toastsGesture]);
   const journalRows = useJournalEntries(journal);
   useUndoToastLifetime(journal, overlay, location.pathname);
   // The latest guarded back/forward, read by the one document-level listener below (mounted once) instead
@@ -721,7 +725,7 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeUpdate((status) => {
-      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, About & updates.`);
+      if (status.available) setNotice(`Version ${status.available.version} is available. See Settings, App & updates.`);
     });
   }, [api, hasBootstrap, setNotice]);
 
@@ -989,7 +993,9 @@ function AppRoutes() {
   const undoLast = async () => {
     const [newest] = await journal.entries();
     const result = await journal.undoLast();
-    overlay.toast(result.ok ? `Undid ${newest?.label ?? 'the last change'}` : result.refusal.reason);
+    // Said, as every undo is (`sayUndone`, #4246: one wording for the toast's Undo, the keys and History); a refusal says why in a toast.
+    if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change', newest?.id);
+    else overlay.sayUndoRefused(result.refusal.reason);
   };
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});
@@ -1038,6 +1044,9 @@ function AppRoutes() {
   useCommand('history.open', () => {
     if (!isModalOpen()) openHistory();
   });
+  // F6: to the newest toast's first button, over a dialog too (Tab already routes between a dialog and the toasts).
+  useCommand('toasts.focus', () => void focusToasts());
+  useCommand('toasts.leave', () => void focusPreviousToast());
   useCommand('companion.open', () => {
     if (!isModalOpen()) guardedNavigateRef.current('/companion', { write: true });
   });

@@ -60,16 +60,21 @@ const ARIA_KEYS: Record<string, string> = {
   NumpadAdd: 'Plus',
   NumpadSubtract: '-',
   NumpadDecimal: '.',
+  NumpadMultiply: '*',
+  NumpadDivide: '/',
 };
 const ariaKey = (code: string): string =>
   code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : /^Numpad\d$/.test(code) ? code.slice(6) : (ARIA_KEYS[code] ?? code);
 
+/** One keyboard gesture as an `aria-keyshortcuts` value ("Control+Z", "Control+PageUp"), built from the key's code, not from the caps drawn for it. Empty for MIDI or HID. */
+export function gestureAriaShortcut(gesture: Gesture): string {
+  if (gesture.source !== 'keyboard') return '';
+  return [...gesture.modifiers.map((modifier) => ARIA_MODIFIERS[modifier] ?? modifier), ariaKey(gesture.code)].join('+');
+}
+
 /** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as its modifiers and key joined by "+" (ARIA's key values), separated by spaces. A pedal has no keys to name. */
 export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefined {
-  const named = gestures
-    .filter((gesture) => gesture.source === 'keyboard')
-    .map((gesture) => [...gesture.modifiers.map((modifier) => ARIA_MODIFIERS[modifier] ?? modifier), ariaKey(gesture.code)].join('+'));
-  const once = [...new Set(named)];
+  const once = [...new Set(gestures.map(gestureAriaShortcut).filter((value) => value !== ''))];
   return once.length > 0 ? once.join(' ') : undefined;
 }
 

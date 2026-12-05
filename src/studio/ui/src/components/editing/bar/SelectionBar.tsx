@@ -69,8 +69,10 @@ export function SelectionBar({
       {output}
       {/* The selection's summary never makes the bar taller by itself where it sits beside the transport (from 60 rem): the words and the badge are one line and the range, with its length, a smaller one under them (a position is 12 characters, two of them 25 with their length), both inside the bar's own height. Below 60 rem the summary takes a row of its own under the transport, so the actions stay on the transport row at the right instead of
           dropping under the transport buttons like a second toolbar (alignment audit R3ED-9, XED-26). */}
+      {/* Not a live region: the selection is said once, whole, by the overlay's announcer when it settles (`useAnnounceCursor`, "4 words selected, 00:00:03.623 to
+          00:00:05.171"); read as it changed it came in fragments ("00:00:01.687", "0.4") just before a cut's toast, and a second line said it again (screen-reader
+          walkthrough and qa-breaker B26 on #4253). */}
       <div
-        aria-live="polite"
         data-bar-summary
         className="flex min-w-0 flex-[1_1_200px] flex-wrap items-center gap-x-2.5 gap-y-0.5 @max-[60rem]/bar:order-last @max-[60rem]/bar:basis-full @min-[60rem]/bar:gap-y-0 @min-[60rem]/bar:leading-[1.375rem]"
       >

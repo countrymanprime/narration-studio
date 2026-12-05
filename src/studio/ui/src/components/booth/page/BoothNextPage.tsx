@@ -16,6 +16,7 @@ import { readAddress } from '../../../navigation/address';
 import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
+import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -29,7 +30,7 @@ import { usePort } from '../../../ports/usePort';
 import { recorderName, recordsInApp } from '../../../studio/dawNames';
 import { dawShortName, useJournal } from '../../../studio/StudioProvider';
 import { ContextMenuHost } from '../../layout/ContextMenuHost';
-import type { ToastAction } from '../../primitives/Toast';
+import { useOneToast, type ToastAction } from '../../primitives/Toast';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
 import { NeedManuscript } from '../../layout/NeedManuscript';
@@ -135,10 +136,14 @@ type Props = {
 /** The topic of the message that says the chapter is linked (or its track was added): gone once a take starts. */
 const LINKED_TOPIC = 'booth-linked';
 
+/** Under this window height the Booth shows one toast at a time. */
+const BOOTH_ONE_TOAST_BELOW_PX = 700;
 /** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
 const LINK_AFTER_POPUP_MS = 250;
 
 export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '' }: Props) {
+  // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
+  useOneToast(BOOTH_ONE_TOAST_BELOW_PX);
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
   return (
     <>
@@ -426,9 +431,12 @@ function BoothSession({
   const micProblem = useRef<string | null>(null);
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
+  const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
   const page = useBoothPage({
     chapterOpening: () => chapterOpening.current || (liveAddressChapter() !== null && liveAddressChapter() !== drawn),
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== '/' && !window.location.pathname.startsWith('/booth'),
+    undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
+    undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,
     micProblem: () => micProblem.current,
     listeningReady: () => listeningReady.current,
     projectFolder,

@@ -85,7 +85,7 @@ export const ERROR_STATES: ErrorState[] = [
     ready: async (page, failing) => {
       if (failing)
         await page
-          .locator('[data-toast-region]')
+          .locator('[data-toast-stack]')
           .getByText(/delivery profiles? could not be read/)
           .waitFor();
     },

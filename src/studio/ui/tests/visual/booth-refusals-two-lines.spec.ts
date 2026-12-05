@@ -75,22 +75,23 @@ for (const width of WIDTHS) {
   });
 }
 
-// A message waiting behind the toast puts "+N" beside the buttons, which takes about 11 to 18 characters of the two lines (measured at 111, 93 and 82 characters alone against 93, 82 and about 71
+// A message waiting behind the toast puts "N more" beside the buttons, which takes about 11 to 18 characters of the two lines (measured at 111, 93 and 82 characters alone against 93, 82 and about 71
 // with it, for no button, Retry and Check again). The budgets are for a message with nothing behind it; with one waiting, the text may scroll inside the toast, and then it is a Tab stop, so all of it stays reachable.
+// The count is on the top toast, the newest error (#4246): three information toasts show, the long error arrives and takes the place of the oldest, which waits (+1).
 for (const button of TOAST_BUTTONS) {
-  test(`a message of ${TOAST_CHAR_BUDGET[button]} characters beside ${LABEL[button] ?? 'Dismiss alone'} and the +N badge is all reachable at 768 px wide`, async ({
+  test(`a message of ${TOAST_CHAR_BUDGET[button]} characters beside ${LABEL[button] ?? 'Dismiss alone'} and the N more badge is all reachable at 768 px wide`, async ({
     page,
   }) => {
     await openApp(page, 768);
     const text = sentenceOf(TOAST_CHAR_BUDGET[button]);
-    await raiseToast(page, text, LABEL[button]);
-    // The stack shows three messages, so the long one is joined by three more: two show beside it and the last waits, counted on the top one (#4227).
-    for (const filler of ['A first message waits.', 'A second message waits.', 'A third message waits.']) await raiseToast(page, filler, null);
-    const long = page.locator('[data-toast-region] [data-tone]').filter({ hasText: text.slice(0, 20) });
-    await expect(long.locator('[data-toast-text]')).toHaveText(text);
+    for (const filler of ['A first notice.', 'A second notice.', 'A third notice.']) await raiseToast(page, filler, null, 'info');
     await expect(shownText(page)).toHaveCount(3);
-    await expect(page.locator('[data-toast-region]').getByText('+1')).toBeVisible();
-    const box = await measure(page, long.locator('[data-toast-text]'));
+    await raiseToast(page, text, LABEL[button]);
+    const top = page.locator('[data-toast-region] [data-tone]').first();
+    await expect(top.locator('[data-toast-text]')).toHaveText(text);
+    await expect(top.getByText('1 more')).toBeVisible();
+    await expect(shownText(page)).toHaveCount(3);
+    const box = await measure(page, top.locator('[data-toast-text]'));
     // Either it fits, or it scrolls and the keyboard can reach the rest.
     expect(box.scrollHeight <= box.clientHeight + 1 || box.tabIndex === 0, `"${text}" scrolls with +1 and is not a Tab stop`).toBe(true);
   });

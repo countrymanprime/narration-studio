@@ -913,3 +913,24 @@ describe('Dialog body measuring (the body ref is one function for its life)', ()
     }
   });
 });
+
+// The jump menu (the palette width) is the layer the toasts wait behind (#4246, TypeScript review of 63f4f82c4: o6 was only seen by Playwright).
+describe('the palette dialog marks itself as one the toasts wait behind', () => {
+  it('carries data-toasts-wait at the palette width only', async () => {
+    const { unmount } = render(
+      <Dialog dismissOnOutsidePress={false} title="Jump to" size="palette" onClose={() => undefined} actions={null}>
+        <p>Rows</p>
+      </Dialog>,
+    );
+    const palette = await screen.findByRole('dialog', { name: 'Jump to' });
+    expect(palette.closest('[data-toasts-wait]') ?? palette.querySelector('[data-toasts-wait]') ?? document.querySelector('[data-toasts-wait]')).not.toBeNull();
+    unmount();
+    render(
+      <Dialog dismissOnOutsidePress={false} title="Add note" onClose={() => undefined} actions={null}>
+        <p>Body</p>
+      </Dialog>,
+    );
+    await screen.findByRole('dialog', { name: 'Add note' });
+    expect(document.querySelector('[data-toasts-wait]')).toBeNull();
+  });
+});
