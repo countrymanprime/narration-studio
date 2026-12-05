@@ -55,13 +55,16 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
           title={hint.off ? hint.offReason : undefined}
           className="inline-flex items-center gap-1 whitespace-nowrap"
         >
-          <KeyChord keys={hint.keys} />
-          {hint.also && hint.also.length > 0 && (
-            // Under 89 rem wide the other keys give way (the strip keeps the one row it has always had at 1280: `booth-mode-switch.spec.ts`; a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
-            <span className="[@media(max-width:89rem)]:hidden">
-              <KeyAlternatives chords={hint.also} leadingOr />
-            </span>
-          )}
+          {/* The keys and their alternatives are one group with no gap of its own: `KeyAlternatives` spaces its "or" (the row's gap is between the group and the label). */}
+          <span className="inline-flex items-center">
+            <KeyChord keys={hint.keys} />
+            {hint.also && hint.also.length > 0 && (
+              // Under 89 rem wide the other keys give way (the strip keeps the one row it has always had at 1280: `booth-mode-switch.spec.ts`; a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
+              <span className="[@media(max-width:89rem)]:hidden">
+                <KeyAlternatives chords={hint.also} leadingOr />
+              </span>
+            )}
+          </span>
           {/* Only the words are struck, so the caps stay readable ("Num -" would otherwise lose its glyph under the line); a plain hint keeps its label as bare text, as before. */}
           {hint.off ? <span className="line-through decoration-1">{hint.label}</span> : hint.label}
           {hint.off && hint.offReason ? <span className="sr-only"> ({hint.offReason})</span> : null}

@@ -91,7 +91,7 @@ export function ShortcutSheet({
                   {groups[scope]!.map((command) => (
                     <li key={command.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                       <span>{command.label}</span>
-                      <span className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                      <span className="flex flex-wrap items-center justify-end gap-x-0 gap-y-0.5 text-xs text-[var(--text-muted)]">
                         <KeyAlternatives chords={(keymap[command.id] ?? []).map(gestureKeys)} />
                       </span>
                       {(extras.get(command.id) ?? []).map((extra) => (

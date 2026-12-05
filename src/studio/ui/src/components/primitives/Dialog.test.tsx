@@ -939,3 +939,61 @@ describe('the palette dialog marks itself as one the toasts wait behind', () => 
     expect(document.querySelector('[data-toasts-wait]')).toBeNull();
   });
 });
+
+// The running take's "Stop recording?" opens with no button focused, and focus never rests outside it: the page behind is hidden from a screen reader, and a key there (Shift+Enter on Record options)
+// would open a popover over the question with the take still running (designer review of f1578a213, B1).
+describe('a question the take key answers keeps focus inside it', () => {
+  const question = () =>
+    render(
+      <div>
+        <button id="behind">Record options</button>
+        <div data-toast-region="">
+          <button id="toast">Dismiss message</button>
+        </div>
+        <Dialog
+          dismissOnOutsidePress={false}
+          title="Stop recording?"
+          variant="alert"
+          description="REAPER is recording."
+          takeKey="act"
+          onClose={() => undefined}
+          actions={<Button>Keep recording</Button>}
+        >
+          <p>REAPER is recording.</p>
+        </Dialog>
+      </div>,
+    );
+
+  it('opens on its own text, not on a button and not outside, even when focus was on the page behind', async () => {
+    const view = question();
+    view.container.querySelector<HTMLElement>('#behind')?.focus();
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+  });
+
+  it('puts focus back inside when it lands on the page behind, and leaves a message of the toast region alone', async () => {
+    const view = question();
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    act(() => view.container.querySelector<HTMLElement>('#behind')?.focus());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    act(() => view.container.querySelector<HTMLElement>('#toast')?.focus());
+    expect(document.activeElement?.id).toBe('toast');
+  });
+
+  it('a dialog that is not answered by the take key does not pull focus back (Base UI keeps its own trap as before)', async () => {
+    render(
+      <div>
+        <button id="behind">Record options</button>
+        <Dialog dismissOnOutsidePress={false} title="Plain" variant="alert" description="Plain" onClose={() => undefined} actions={<Button>OK</Button>}>
+          <p>Body</p>
+        </Dialog>
+      </div>,
+    );
+    const dialog = await screen.findByRole('alertdialog', { name: 'Plain' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    act(() => document.getElementById('behind')?.focus());
+    expect(document.activeElement?.id).toBe('behind');
+  });
+});

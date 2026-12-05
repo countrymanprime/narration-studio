@@ -77,6 +77,18 @@ describe('KeyCap', () => {
     expect(medium.className).toContain('h-[1.4375rem]');
   });
 
+  // The one spacing of an "or" (designer review of f1578a213, B2): the "or" carries its own margin on both sides and the chord span adds no gap of its own, so a row that holds the alternatives
+  // decides nothing about it (the strip, a key line and the sheet are measured alike in `key-alternatives-gap.spec.ts`).
+  it('KeyAlternatives gives each "or" one margin on both sides and no gap beside it', () => {
+    const { container } = render(<KeyAlternatives chords={[['Space'], ['Enter'], ['Num Enter']]} leadingOr />);
+    const ors = [...container.querySelectorAll('span')].filter((el) => el.children.length === 0 && el.textContent === 'or');
+    expect(ors).toHaveLength(3);
+    for (const or of ors) {
+      expect(or.className).toContain('mx-1.5');
+      expect(or.parentElement?.className).not.toMatch(/\bgap-/);
+    }
+  });
+
   it('KeyAlternatives draws each chord as one named image that never breaks inside itself, behind "or", at the size asked', () => {
     const { container } = render(<KeyAlternatives chords={[['Space'], ['Num Enter']]} size="md" />);
     const chords = Array.from(container.querySelectorAll('[role="img"][aria-label]')).filter((node) =>

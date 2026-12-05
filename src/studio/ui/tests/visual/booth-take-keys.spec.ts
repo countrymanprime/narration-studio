@@ -10,6 +10,7 @@ import { pastStartGuard } from './helpers/startGuard';
 import { boothChapterReady, showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
 import { raiseToast } from './helpers/raiseToast';
+import { boothDrivers } from './drivers/booth';
 
 const KEYS = ['Enter', 'NumpadEnter', 'Space'] as const;
 type Key = (typeof KEYS)[number];
@@ -1019,6 +1020,47 @@ test('with a speech-listener devices read that never answers, Record is refused 
   await expect(page.locator('[data-toast-text]', { hasText: 'Recording did not start' })).toBeVisible({ timeout: 15_000 });
   await expect(refusal).toHaveCount(0);
 });
+
+// Designer review of f1578a213 (B1): "Stop recording?" opens with no button focused, and focus never rests outside it. With the page's clock held (the `leave-dialog` driver, the way the designer reached it) it
+// opened with focus on <body>: one Tab went to Record options behind the question (hidden from a screen reader) and Shift+Enter there opened its popover over the question with the take still running.
+for (const via of ['a click on Record, then Escape', 'the leave-dialog driver (the page clock held)'] as const) {
+  test(`"Stop recording?" opened by ${via} keeps Tab and Shift+Tab inside it, and focus sent to the page behind opens nothing there`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (via === 'a click on Record, then Escape') {
+      await openBooth(page);
+      await page.getByRole('button', { name: /^Record$/ }).click();
+      await expect(stop(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+    } else {
+      await boothDrivers['leave-dialog']!(page);
+    }
+    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+    await expect(question).toBeVisible();
+    const inside = () =>
+      page.evaluate(() => {
+        const q = document.querySelector('[role="alertdialog"]');
+        const active = document.activeElement;
+        return !!q && !!active && (q.contains(active) || active.hasAttribute('data-base-ui-focus-guard'));
+      });
+    // One Tab from wherever focus opened, as the designer pressed it.
+    await page.keyboard.press('Tab');
+    expect(await inside(), 'the first Tab left the question').toBe(true);
+    for (let presses = 0; presses < 6; presses += 1) {
+      await page.keyboard.press('Tab');
+      expect(await inside(), `Tab ${presses + 2} left the question`).toBe(true);
+    }
+    for (let presses = 0; presses < 6; presses += 1) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await inside(), `Shift+Tab ${presses + 1} left the question`).toBe(true);
+    }
+    // Focus sent to the page behind (a script, a stray click) comes back, so Shift+Enter presses nothing there: no popover opens over the question and the take runs on.
+    await page.evaluate(() => document.getElementById('blevels')?.focus());
+    await page.keyboard.press('Shift+Enter');
+    await expect(page.getByRole('dialog', { name: 'Record options' })).toHaveCount(0);
+    await expect(question).toBeVisible();
+    expect(await dawRecording(page)).toBe(true);
+  });
+}
 
 // B2 (#4209): "REAPER is not connected" is a question that keeps the take key, and it covers the page: Enter or Space with focus on a control behind it presses nothing (a take key a question
 // keeps never reaches a focused control outside it).

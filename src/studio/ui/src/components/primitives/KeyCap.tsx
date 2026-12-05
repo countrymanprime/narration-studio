@@ -110,8 +110,9 @@ export function KeyAlternatives({ chords, leadingOr = false, size = 'sm' }: { ch
   return (
     <>
       {chords.map((keys, index) => (
-        <span key={`${index}-${keys.join('+')}`} className="inline-flex items-center gap-1 whitespace-nowrap">
-          {(index > 0 || leadingOr) && <span className="mx-0.5">or</span>}
+        // The one spacing of an "or": 6 px each side, owned here. Whatever holds the alternatives adds no gap before them (a flex row gives none: `gap-x-0`), so the strip, a key line and the sheet space it alike.
+        <span key={`${index}-${keys.join('+')}`} className="inline-flex items-center whitespace-nowrap">
+          {(index > 0 || leadingOr) && <span className="mx-1.5">or</span>}
           <span role="img" aria-label={keys.join(' + ')}>
             <KeyChord keys={keys} size={size} />
           </span>

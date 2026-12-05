@@ -226,6 +226,41 @@ export function Dialog({
   const latest = useRef({ returnFocus, stayOnBody, title });
   latest.current = { returnFocus, stayOnBody, title };
   useEffect(() => countDialogOpen(), []);
+  // A question the take key answers (`takeKey="act"`, the running take's "Stop recording?") opens with no button focused, on its own text. Focus never rests outside it while it is open: the page
+  // behind is hidden from a screen reader and Shift+Enter there would open a popover over the question with the take still running. Focus that is on <body> or outside it when it opens, that
+  // lands outside it, or that leaves it for <body> (Base UI's focus guard hands it there when its own timers are held back) goes back to the question's text, so Tab then goes to the first
+  // button inside. A toast, another dialog or a popover over it is not "outside". Nothing here waits for a timer or a frame: a held clock (the visual suite's) must not leave focus out.
+  useEffect(() => {
+    if (takeKey !== 'act') return;
+    const away = (target: EventTarget | null): boolean =>
+      target instanceof Element &&
+      popupRef.current !== null &&
+      !popupRef.current.contains(target) &&
+      !target.closest('[data-toast-region], [data-toast-stack], [role="dialog"], [role="alertdialog"], [data-popover-popup], [data-base-ui-focus-guard]');
+    const lost = (): boolean => {
+      const active = document.activeElement;
+      return !active || active === document.body || away(active);
+    };
+    const bring = () => bodyRef.current?.focus({ preventScroll: true });
+    const onFocusIn = (event: FocusEvent) => {
+      if (away(event.target)) bring();
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const from = event.target;
+      const mine = from instanceof Element && (popupRef.current?.contains(from) || from.closest('[data-base-ui-focus-guard]') !== null);
+      // Only focus that goes nowhere (`relatedTarget` null): a Tab to the next button names it, and `activeElement` is still <body> at that instant, so reading it here would take focus back from the button.
+      if (mine && event.relatedTarget === null && document.hasFocus()) queueMicrotask(() => lost() && bring());
+    };
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    if (lost()) bring();
+    const frame = requestAnimationFrame(() => lost() && bring());
+    return () => {
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [takeKey]);
   // A dialog opened by a control inside another that closed (a jump menu result: "Show keyboard shortcuts") has the closing one's popup for its opener, which goes
   // with it: where the closed one was handing focus back is the place to return to, after what this dialog's own caller names (#3416).
   const closedBefore = useRef<(() => HTMLElement | null) | null>(null);
