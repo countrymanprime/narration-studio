@@ -331,7 +331,8 @@ test.describe('Booth with a moving mock DAW', () => {
     await connectStepsShown(page);
     await linkProject(page);
     await startReaper(page);
-    await expect(page.getByText(/REAPER is starting/).first()).toBeVisible();
+    // The launch says nothing of its own (#4060): the dialog's status line says the app waits for REAPER, and the DAW's toast carries the state.
+    await expect(dialog(page).getByText('Waiting for REAPER to answer.')).toBeVisible();
     // Close the dialog: nothing is drawn above the footer for the DAW's state (#4060); its toast floats over the page with the others.
     await dialog(page).getByRole('button', { name: 'Close' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -344,14 +345,17 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(dialog(page)).toHaveCount(0);
   });
 
-  test('the "starting" message goes once REAPER answers', async ({ page }) => {
+  test('the waiting line goes once REAPER answers', async ({ page }) => {
     await openLive(page, 'live');
     await connectStepsShown(page);
     await linkProject(page);
     await startReaper(page);
-    await expect(page.getByText(/REAPER is starting/).first()).toBeVisible();
-    await expect(notice(page)).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText(/REAPER is starting/)).toHaveCount(0);
+    await expect(dialog(page).getByText('Waiting for REAPER to answer.')).toBeVisible();
+    // REAPER answers: the dialog and its waiting line go by themselves, and Record turns on.
+    await expect(dialog(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText('Waiting for REAPER to answer.')).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    await expect(record(page)).toBeEnabled();
   });
 
   test('the window slept during a take: the timer shows the true time on return', async ({ page }) => {
