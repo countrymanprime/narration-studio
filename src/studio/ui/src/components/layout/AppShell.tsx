@@ -341,7 +341,7 @@ export function AppShell({
               </TooltipTarget>
             )}
             {/* Just left of Jump to or run…: the chip grows and shrinks with the DAW's state ("REAPER", "REAPER: Not running"), and the controls on its right keep their place (#4060). */}
-            {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when what opened it (a toast) is gone (#4060). */}
+            {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when the notice that opened it is gone (#4060). */}
             <span data-engine-chip className="contents">
               <EngineChip
                 daw={daw}
