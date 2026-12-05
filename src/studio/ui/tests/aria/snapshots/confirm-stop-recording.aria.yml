@@ -11,6 +11,8 @@
 - alertdialog "Stop recording?":
   - heading "Stop recording?" [level=2]
   - button "Close"
-  - paragraph: /is recording\. Leaving the Booth for Script stops it/
+  # The question names the take keys in the same text (what they do here), so the body reads as one text node, not a paragraph; the Esc cap sits beside Keep recording, which Esc presses.
+  - text: /is recording\. Leaving the Booth for Script stops it/
   - button "Keep recording"
+  - img "Esc"
   - button "Stop and leave"

@@ -20,7 +20,8 @@ for (const size of [
     const g = await page.evaluate(() => {
       const list = document.querySelector('[role="listbox"][aria-label="Speakers"]')!;
       const rights = [...list.querySelectorAll('[role="option"] span')]
-        .filter((e) => /^(no sample|\d+ samples?)$/.test(e.textContent ?? ''))
+        // The column's text follows a comma only a screen reader hears ("Hatter, 1 sample", `ListSeparated`), so the visible words are what is matched.
+        .filter((e) => /^(, )?(no sample|\d+ samples?)$/.test(e.textContent ?? ''))
         .map((e) => Math.round(e.getBoundingClientRect().right));
       const search = document.querySelector<HTMLInputElement>('input[aria-label="Search speakers"], input[placeholder]');
       return { rights, placeholder: search?.placeholder ?? '' };

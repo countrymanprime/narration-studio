@@ -521,7 +521,9 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await page.keyboard.press('Escape');
     const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
     await expect(question).toBeVisible();
-    const body = question.getByRole('region', { name: 'Question' });
+    // A body that does not scroll is no region and no tab stop (its role tree is the bare dialog's), and it draws no ring.
+    await expect(question.getByRole('region', { name: 'Question' })).toHaveCount(0);
+    const body = question.locator('[data-dialog-content]').locator('..');
     await expect(body).toHaveCSS('box-shadow', 'none');
     await page.keyboard.press('Escape');
   });

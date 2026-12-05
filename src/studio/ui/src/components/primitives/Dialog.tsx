@@ -52,7 +52,7 @@ type DialogProps = {
   headerless?: boolean;
   // false: the body does not scroll and is a column the content lays out itself, so a dialog with one long list can scroll just that list (the
   // manuscript import review). Default true: the body scrolls when its content is tall.
-  /** The name of the scrolling body for a screen reader, short and not its content or the description (a scroll region that is a tab stop is named by what it holds otherwise). */
+  /** The name of the scrolling body for a screen reader, short and not its content or the description (a scroll region that is a tab stop is named by what it holds otherwise). Only a body that scrolls is a region and a tab stop: one that does not adds no node to the tree. */
   bodyLabel?: string;
   bodyScroll?: boolean;
   // Whether a press on the backdrop (or anywhere outside the popup) calls `onClose`. Required, so each dialog decides (issue 1706):
@@ -420,8 +420,8 @@ export function Dialog({
             <div
               ref={holdBody}
               tabIndex={bodyScroll ? (scrolls ? 0 : -1) : undefined}
-              role={bodyScroll && bodyLabel ? 'region' : undefined}
-              aria-label={bodyScroll ? bodyLabel : undefined}
+              role={bodyScroll && bodyLabel && scrolls ? 'region' : undefined}
+              aria-label={bodyScroll && scrolls ? bodyLabel : undefined}
               className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:outline-none ${scrolls ? 'focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:ring-inset' : ''}`}
             >
               {/* The vertical padding is on this wrapper, not the scroll box, so a sticky table head (`TableHead sticky`) sticks at the body's

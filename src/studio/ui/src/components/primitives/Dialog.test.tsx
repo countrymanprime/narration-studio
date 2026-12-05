@@ -874,8 +874,13 @@ describe('Dialog body focus ring', () => {
         <p>One line</p>
       </Dialog>,
     );
-    const plain = await screen.findByRole('region', { name: 'Short text' });
-    expect(plain.className).not.toContain('focus-visible:ring-2');
+    // A body that does not scroll adds no node to the tree: no region, no tab stop (the role trees of every confirm in `tests/aria` stay as they were).
+    await screen.findByRole('dialog', { name: 'Short' });
+    expect(screen.queryByRole('region', { name: 'Short text' })).toBeNull();
+    expect(
+      document.querySelector('[data-dialog-content]')?.parentElement?.hasAttribute('tabindex') &&
+        document.querySelector('[data-dialog-content]')?.parentElement?.getAttribute('tabindex'),
+    ).toBe('-1');
   });
 });
 

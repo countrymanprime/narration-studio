@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
-import { closableLayerOpen, insideQuestionLayer, questionLayerOpen, takesTypedText } from './targets';
+import { closableLayerOpen, insideQuestionLayer, OWNS_KEYS, questionLayerOpen, takesTypedText } from './targets';
 
 /**
  * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) always start or stop a take, whatever has focus or is open
@@ -51,6 +51,9 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   const typed = event.types === true && event.code !== 'Enter' && event.code !== 'NumpadEnter';
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;
+  // A scrolling message's text (`data-owns-keys`, focused while it scrolls) keeps Space, the key that scrolls it (#4063): the keyboard must reach all of a long message, and Space there is not a button press.
+  // Enter is still the take there; Space on a toast's buttons is the take too.
+  if (event.code === 'Space' && event.target instanceof Element && event.target.closest(OWNS_KEYS) !== null) return null;
   return 'take';
 }
 

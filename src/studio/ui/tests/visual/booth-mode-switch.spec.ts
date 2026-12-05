@@ -137,14 +137,17 @@ test.describe('Ctrl+Alt+Space switches the main button and starts it', () => {
     await expect(stop(page)).toBeVisible();
   });
 
-  test('with a popover open it does nothing: the popover keeps the keyboard and nothing starts', async ({ page }) => {
+  // The owner rule (#4175): a take key beats an open popup, and Ctrl+Alt+Space is a take key (it starts the take's other mode). It closes the popover, as Escape would, and starts the cold read.
+  // This case said the popover kept the keyboard and nothing started; that was the rule before the owner's.
+  test('with a popover open it closes the popover and starts the other mode', async ({ page }) => {
     await openBooth(page);
     await page.getByRole('button', { name: 'Record options' }).click();
-    await expect(page.getByRole('dialog', { name: 'Record options' })).toBeVisible();
+    const popover = page.getByRole('dialog', { name: 'Record options' });
+    await expect(popover).toBeVisible();
     await page.keyboard.press('Control+Alt+Space');
-    await page.waitForTimeout(500);
+    await expect(coldRunning(page)).toBeVisible();
+    await expect(popover).toBeHidden();
     await expect(stop(page)).toHaveCount(0);
-    await expect(coldRunning(page)).toHaveCount(0);
   });
 
   test('the keydown is handled, so nothing is left for the window to act on', async ({ page }) => {

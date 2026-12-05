@@ -134,6 +134,17 @@ describe('takeKeyClaim: what keeps the key', () => {
   });
 });
 
+describe('takeKeyClaim: a scrolling message text keeps Space, the key that scrolls it (#4063)', () => {
+  it('leaves Space to the text of a message (`data-owns-keys`), and takes Enter, the numpad Enter and a key that is not Space there', () => {
+    mount('<div data-toast-region=""><span id="text" data-owns-keys="" tabindex="0">Long</span><button id="retry">Retry</button></div>');
+    expect(claim(at('#text'), 'Space')).toBeNull();
+    expect(claim(at('#text'), 'Enter')).toBe('take');
+    expect(claim(at('#text'), 'NumpadEnter')).toBe('take');
+    // The message's buttons are not the text: Space on them is the take.
+    expect(claim(at('#retry'), 'Space')).toBe('take');
+  });
+});
+
 describe('takeKeyClaim: a toast button is no exception', () => {
   it.each(['Space', 'Enter', 'NumpadEnter'])(
     'takes %s right after a press on a toast button, wherever focus went: the take key does not press the button, so there is no double tap to guard',

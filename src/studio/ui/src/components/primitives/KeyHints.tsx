@@ -57,8 +57,8 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
         >
           <KeyChord keys={hint.keys} />
           {hint.also && hint.also.length > 0 && (
-            // Under 30 rem wide the other keys give way (the strip keeps the row count it has always had: a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
-            <span className="[@media(max-width:30rem)]:hidden">
+            // Under 89 rem wide the other keys give way (the strip keeps the one row it has always had at 1280: `booth-mode-switch.spec.ts`; a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
+            <span className="[@media(max-width:89rem)]:hidden">
               <KeyAlternatives chords={hint.also} leadingOr />
             </span>
           )}
