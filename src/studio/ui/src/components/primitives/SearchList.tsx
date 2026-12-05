@@ -95,8 +95,8 @@ export function SearchList({
 
   return (
     <div className="flex max-h-[calc(var(--available-height,100vh)-2rem-2px)] flex-col gap-2 text-base">
-      {/* The header row: the box and, where Enter is not the pick, the key that is. One line, outside the scroll box, so it is on screen at any height; it truncates, the keys first. */}
-      <div className="flex items-center gap-2">
+      {/* The header row: the box and, where Enter is not the pick, the key that is. Outside the scroll box, so it is on screen at any height; a hint too long for the row wraps under the box, and none of it is cut. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <div className="min-w-[7rem] flex-[2_1_8rem]">
           <SearchField
             label={searchLabel}
@@ -121,12 +121,11 @@ export function SearchList({
           />
         </div>
         {pickKeys ? (
-          <div className="min-w-0 shrink overflow-hidden whitespace-nowrap">
+          <div className="min-w-0">
             <KeyHint
               id={`${id}-pick-hint`}
               keys={pickKeys}
               action={pickKeys.includes('Shift') ? 'Picks the highlighted one; Enter starts a take (Space types here)' : 'Picks the highlighted one'}
-              className="flex-nowrap!"
             />
           </div>
         ) : null}

@@ -1350,6 +1350,16 @@ export function useBoothPage(options: BoothPageOptions) {
   // The same fact as a state, so the Main button choice locks from the press, not only once the listening is up.
   const [coldStarting, setColdStarting] = useState(false);
   const { echoesStop } = control;
+  // The refusals every start shares, a take and a cold read, whichever way it is asked (the key, the button, the mode switch, the jump menu): the address is outside the Booth already (the narrator left: nothing is said),
+  // or asks for another chapter than the one drawn (a chapter is opening: the press says so and starts nothing). They share PRESS_TOPIC, so a take that starts takes the message away.
+  const startRefused = useCallback((): boolean => {
+    if (leavingBooth?.()) return true;
+    if (chapterOpening?.()) {
+      notify(CHAPTER_OPENING_SENTENCE, PRESS_TOPIC);
+      return true;
+    }
+    return false;
+  }, [leavingBooth, chapterOpening, notify]);
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
     if (now.recording) return notify(coldWhyRef.current);
@@ -1365,6 +1375,7 @@ export function useBoothPage(options: BoothPageOptions) {
     // Every way a cold read starts (the button, Space, the jump menu, the mode switch) is a start: the second click of a double click on Stop is not one (#3633).
     if (echoesStop()) return;
     if (coldReadStarting.current) return;
+    if (startRefused()) return;
     if (now.session.active) return notify('The Booth is already listening. Stop reading first.');
     coldReadStarting.current = true;
     setColdStarting(true);
@@ -1406,13 +1417,15 @@ export function useBoothPage(options: BoothPageOptions) {
         return overlay.toast('The cold read was not started because the text could not follow your voice in time.', { tone: 'error' });
       }
       const started = listening.value;
-      if (started.ok) coldClaim.current = mine;
-      else if (!gone()) overlay.toast(`Cold read did not start: ${(started.reason || 'listening failed').replace(/[.\s]+$/, '')}.`, { tone: 'error' });
+      if (started.ok) {
+        coldClaim.current = mine;
+        overlay.dismissTopic(PRESS_TOPIC);
+      } else if (!gone()) overlay.toast(`Cold read did not start: ${(started.reason || 'listening failed').replace(/[.\s]+$/, '')}.`, { tone: 'error' });
     } finally {
       coldReadStarting.current = false;
       setColdStarting(false);
     }
-  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop, startRefused]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   // A cold read that ends by any road (a chapter change, another project, the host ending it) is a stop too: the next press must not start a take or a cold read (#3633).
   const coldWasOn = useRef(false);
@@ -1448,14 +1461,11 @@ export function useBoothPage(options: BoothPageOptions) {
         if (!(await control.stop())) stoppedWhileStarting.current = false;
         else endWait?.();
       } else await control.toggle();
-    } else if (leavingBooth?.()) {
-      // The address is already outside the Booth (Escape was pressed and the page is going): a take started now would be a take on a page nobody is looking at. Nothing is said: the narrator left.
-      return;
-    } else if (chapterOpening?.()) notify(CHAPTER_OPENING_SENTENCE);
+    } else if (startRefused()) return;
     else if (control.gate) blocked(control.gate);
-    else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE);
+    else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE, PRESS_TOPIC);
     else await roll.startTake();
-  }, [control, roll, blocked, listeningReady, chapterOpening, leavingBooth, notify]);
+  }, [control, roll, blocked, listeningReady, startRefused, notify]);
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
@@ -1496,12 +1506,14 @@ export function useBoothPage(options: BoothPageOptions) {
     if (now.takeOut || now.coldRead || coldReadStarting.current || starting.current) return;
     // A mode switch right after a stop starts nothing, so it does not change the mode either (#3633).
     if (echoesStop()) return;
+    // A chapter that is opening (or a Booth that is left) starts nothing in either mode, and the mode stays as it was.
+    if (startRefused()) return;
     claimFocusForPage();
     const cold = !now.coldMode;
     setColdMode(cold);
     if (cold) await toggleColdRead();
     else await toggleTake();
-  }, [toggleColdRead, toggleTake, echoesStop]);
+  }, [toggleColdRead, toggleTake, echoesStop, startRefused]);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
@@ -1510,13 +1522,8 @@ export function useBoothPage(options: BoothPageOptions) {
   // chapter being left (or, started later, after the narrator had left the Booth). Nothing is held and nothing waits: the next press, once the chapter is drawn, acts at once.
   const pressMainByKey = useCallback(async () => {
     pageTakesFocusFromLeavingPopups();
-    // A take (or a cold read) that runs is always stopped; only a start meets the refusals of `toggleTake` (and, for a cold read, this one).
-    if (chapterOpening?.() && !latest.current.recording && !latest.current.coldRead) {
-      notify(CHAPTER_OPENING_SENTENCE);
-      return;
-    }
     return pressMain();
-  }, [pressMain, chapterOpening, notify]);
+  }, [pressMain]);
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
   const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);

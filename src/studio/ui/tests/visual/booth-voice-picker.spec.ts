@@ -124,3 +124,47 @@ for (const size of [
     await clear('ArrowUp from End');
   });
 }
+
+// The pick line says what Enter does and what Space does (UX review of 00db4daad: "(Space types here)" was cut off at every width, with no ellipsis and no tooltip): the whole line is
+// inside every box that clips it, wrapped onto a second line where the row is too narrow.
+for (const size of [
+  { width: 800, height: 600 },
+  { width: 960, height: 600 },
+  { width: 1440, height: 900 },
+] as const) {
+  test(`the voice picker's pick line is shown whole at ${size.width}x${size.height}: no box that clips cuts any of it`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openVoicePicker(page);
+    const popup = page.getByRole('dialog', { name: 'Voices' });
+    await page.waitForTimeout(400);
+    const result = await popup.evaluate((element) => {
+      const spans = [...element.querySelectorAll<HTMLElement>('span')].filter(
+        (span) => span.children.length === 0 && span.textContent?.includes('Space types here'),
+      );
+      if (spans.length !== 1) return { found: spans.length, cut: [] as string[] };
+      const text = spans[0]!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = [...range.getClientRects()].reduce(
+        (all, rect) => ({
+          left: Math.min(all.left, rect.left),
+          right: Math.max(all.right, rect.right),
+          top: Math.min(all.top, rect.top),
+          bottom: Math.max(all.bottom, rect.bottom),
+        }),
+        { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
+      );
+      const cut: string[] = [];
+      for (let node = text.parentElement; node && node !== element.parentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const outer = node.getBoundingClientRect();
+        if (box.left < outer.left - 1 || box.right > outer.right + 1 || box.top < outer.top - 1 || box.bottom > outer.bottom + 1)
+          cut.push(node.className || node.tagName);
+      }
+      return { found: 1, cut };
+    });
+    expect(result.found).toBe(1);
+    expect(result.cut).toEqual([]);
+  });
+}

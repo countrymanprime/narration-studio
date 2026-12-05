@@ -421,20 +421,23 @@ function BoothSession({
     escapeStoppedSample?: () => boolean;
     recordBlocked?: (block: RecordBlock) => void;
   }>({});
-  // Set below, once the listening microphone is known (it is built after the page): why Record cannot begin on a microphone, or null.
-  // Whether the address asks for a chapter other than the one this session draws: a chapter is opening. Derived at every render from those two, so it clears itself when they agree and no timer can release it early.
-  const chapterOpening = useRef(false);
+  // Whether the address asks for a chapter other than the one this session draws: a chapter is opening. Read from the address the browser holds right now, at every press: it is ahead of this render while
+  // the page draws a big chapter at low priority (the router's own state is not, and a press then saw the old address), and it clears itself the moment the two agree, so no timer can release it early.
   const drawn = source.chapter.id;
-  chapterOpening.current = requested !== null && requested.chapter !== drawn;
-  // The address as the browser holds it right now, which is ahead of this render while the page draws a big chapter at low priority: a take key must see the address, not the last render.
-  const liveAddressChapter = () => (typeof window === 'undefined' ? null : (readBoothQuery(new URLSearchParams(window.location.search))?.chapter ?? null));
+  const chapterOpening = () => {
+    if (typeof window === 'undefined') return false;
+    const asked = readBoothQuery(new URLSearchParams(window.location.search))?.chapter ?? null;
+    return asked !== null && asked !== drawn;
+  };
+  // The address path this session was drawn at (the Booth's own, `/booth`): any other path means the page is going (a route change to Production, the palette, the rail, a project switch), and a start is ignored.
+  const homePath = useRef(typeof window === 'undefined' ? '' : window.location.pathname);
   const micProblem = useRef<string | null>(null);
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
   const page = useBoothPage({
-    chapterOpening: () => chapterOpening.current || (liveAddressChapter() !== null && liveAddressChapter() !== drawn),
-    leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== '/' && !window.location.pathname.startsWith('/booth'),
+    chapterOpening,
+    leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
     undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,
     micProblem: () => micProblem.current,
@@ -898,9 +901,10 @@ function BoothSession({
     source: session.inputSource,
     settingsLoaded: session.settingsLoaded,
     devices: session.devices,
+    devicesLoading: session.devicesLoading,
     listenOn: session.listenOn,
   });
-  listeningReady.current = listening.ready && !session.devicesLoading;
+  listeningReady.current = listening.ready;
   micProblem.current =
     !capabilities || !standalone
       ? null

@@ -964,24 +964,19 @@ test('Next then Previous on a slow machine never starts a take in the chapter th
   expect(new URL(page.url()).searchParams.get('chapter') ?? 'chapter-1').toBe('chapter-1');
 });
 
-test('Next then Previous on a slow machine, then Record clicked the moment chapter 2 is drawn, starts nothing while the address is chapter 1', async ({
-  page,
-}) => {
+test('Next then Previous on a slow machine, then Record clicked at once, starts nothing in the chapter the address has left', async ({ page }) => {
   test.setTimeout(120_000);
   await openSlowBigBook(page);
   await page.getByRole('button', { name: 'Next chapter' }).click();
   await page.waitForTimeout(100);
   await page.getByRole('button', { name: 'Previous chapter' }).click();
-  // The moment the page draws chapter 2 (the address is already chapter 1), click Record.
-  await expect(chapterButton(page))
-    .toHaveAttribute('aria-label', /Chapter 2/, { timeout: 60_000 })
-    .catch(() => undefined);
-  await page
-    .getByRole('button', { name: /^Record$/ })
-    .click({ timeout: 5000 })
-    .catch(() => undefined);
+  // The click is the page's own, with no wait for a chapter to be drawn: the page may be drawing chapter 2 or chapter 1 right now, and either way the address says chapter 1.
+  await page.evaluate(() => (document.getElementById('brec') as HTMLButtonElement).click());
   await page.waitForTimeout(3000);
-  expect((await recordStarts(page)).filter((call) => call.args.includes('chapter-2'))).toEqual([]);
+  const starts = await recordStarts(page);
+  expect(starts.filter((call) => call.args.includes('chapter-2'))).toEqual([]);
+  // Never a take in the chapter left. The click may land on a disabled Record (the page is loading) and do nothing, be refused, or record in chapter 1 once it is drawn: the refusal itself is held by
+  // `BoothNextPage.startRefusals.test.tsx`, which fails with each refusal removed alone; this case guards the end-to-end result on a slow page.
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });
 
@@ -1000,6 +995,27 @@ test('with a DAW input read that never answers, the take key stops a take starte
   await page.keyboard.press('Enter');
   await expect(stop(page)).toHaveCount(0);
   expect(await dawRecording(page)).toBeFalsy();
+});
+
+// A speech listener devices read that never answers is given up with the others: the first seconds refuse a press with a sentence, and past them the press goes to the host (which says what it needs, here a microphone to
+// listen on): the refusal cannot stick, and it is not what the narrator reads once the press has been answered.
+test('with a speech-listener devices read that never answers, Record is refused with a sentence at first and, past the 3 s, is answered by the host instead', async ({
+  page,
+}) => {
+  const refusal = page.locator('[data-toast-text]', { hasText: 'The microphone is still being read, so nothing started. Press again in a moment.' });
+  await page.addInitScript(() => {
+    (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      teleprompterDevices: () => new Promise(() => {}),
+    };
+  });
+  await openBooth(page);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(refusal).toBeVisible();
+  expect(await dawRecording(page)).toBeFalsy();
+  await page.waitForTimeout(3600);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(page.locator('[data-toast-text]', { hasText: 'Recording did not start' })).toBeVisible({ timeout: 15_000 });
+  await expect(refusal).toHaveCount(0);
 });
 
 // B2 (#4209): "REAPER is not connected" is a question that keeps the take key, and it covers the page: Enter or Space with focus on a control behind it presses nothing (a take key a question

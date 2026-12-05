@@ -30,6 +30,8 @@ type Options = {
   /** True once the saved microphone has been read, so a saved choice is never raced. */
   settingsLoaded: boolean;
   devices: readonly TeleprompterDevice[];
+  /** The speech listener's devices are being read (`useTeleprompterSession`): a read that never answers is given up after `READ_GRACE_MS` like the others. */
+  devicesLoading?: boolean;
   /** The app's own recorder records the take: the microphone named is then the one it will record on (`resolveListeningMic`). */
   appRecords?: boolean;
   /** Listens on the resolved microphone without saving it (`useTeleprompterSession`'s `listenOn`). */
@@ -40,7 +42,17 @@ type Options = {
  * The microphone the Booth listens to so the text follows the voice (`resolveListeningMic`). With a DAW, `TeleprompterReaperInput`
  * is asked when the chapter changes and when the window gets focus, and its input is listened on without being saved, so the DAW stays the source of truth.
  */
-export function useListeningMic({ dawRecords, chapterId, chosen, source, settingsLoaded, devices, listenOn, appRecords = false }: Options): ListeningMic {
+export function useListeningMic({
+  dawRecords,
+  chapterId,
+  chosen,
+  source,
+  settingsLoaded,
+  devices,
+  devicesLoading = false,
+  listenOn,
+  appRecords = false,
+}: Options): ListeningMic {
   const teleprompter = usePort('teleprompter');
   const recording = usePort('recording');
   const [recordsOn, setRecordsOn] = useState('');
@@ -134,6 +146,7 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
   const ready = readsDone({
     graceOver,
     settingsLoaded,
+    devicesLoading,
     dawRecords,
     answered: input !== null || inputDone,
     appRecords,
@@ -144,15 +157,18 @@ export function useListeningMic({ dawRecords, chapterId, chosen, source, setting
 
 /**
  * Whether every read the microphone is resolved from is in, or has had `READ_GRACE_MS`: past the grace a read that has not answered counts as read, so a start is never refused for it forever.
- * Before it, a start waits for the saved choice, the DAW's input (with a DAW) and the recorder's state and list (with the built-in recorder).
+ * Before it, a start waits for the saved choice, the speech listener's devices, the DAW's input (with a DAW) and the recorder's state and list (with the built-in recorder).
  */
 export function readsDone(reads: {
   graceOver: boolean;
   settingsLoaded: boolean;
+  devicesLoading: boolean;
   dawRecords: boolean;
   answered: boolean;
   appRecords: boolean;
   recorderRead: boolean;
 }): boolean {
-  return reads.graceOver || (reads.settingsLoaded && (!reads.dawRecords || reads.answered) && (!reads.appRecords || reads.recorderRead));
+  return (
+    reads.graceOver || (reads.settingsLoaded && !reads.devicesLoading && (!reads.dawRecords || reads.answered) && (!reads.appRecords || reads.recorderRead))
+  );
 }

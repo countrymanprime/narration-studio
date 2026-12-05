@@ -473,6 +473,50 @@ test.describe('a toast button keeps no take key in the Booth', () => {
       await expect(page.getByText('Mic on · cold read', { exact: true })).toHaveCount(0);
     });
   }
+
+  test("Space on the toast's Dismiss with Text settings open starts the take, closes the popover and presses nothing", async ({ page }) => {
+    await openBooth(page);
+    await pastStartGuard(page);
+    await page.getByRole('button', { name: 'Text settings' }).click();
+    const popup = page.getByRole('dialog', { name: /text settings/i });
+    await focusSettled(page, popup);
+    await raiseToast(page, 'The save failed. Try again.');
+    const dismiss = page.locator('[data-toast-stack]').getByRole('button', { name: 'Dismiss message' });
+    await expect(dismiss).toBeVisible();
+    await dismiss.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
+    await expect(popup).toBeHidden();
+    expect(await dawRecording(page)).toBe(true);
+    await expect(page.locator('[data-toast-stack]').getByText('The save failed. Try again.')).toBeVisible();
+  });
+
+  // A press on the button (a click, or Shift+Enter or Shift+Space with the button focused) and a take key right behind it: the key starts the take.
+  for (const [how, key] of [
+    ['a click', 'Space'],
+    ['a click', 'Enter'],
+    ['a click', 'NumpadEnter'],
+    ['Shift+Enter', 'Enter'],
+    ['Shift+Space', 'Space'],
+  ] as const) {
+    test(`a ${key} right after ${how} on the toast's Retry starts the take`, async ({ page }) => {
+      await openBooth(page);
+      await pastStartGuard(page);
+      await raiseToast(page, 'One.');
+      const retry = page.locator('[data-toast-stack]').getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      if (how === 'a click') await retry.click();
+      else {
+        await retry.focus();
+        await page.keyboard.press(how);
+      }
+      // A separate press: the click-through guard drops a key within 80 ms of the click (the same gesture, #4268), so the take key comes after it.
+      await page.waitForTimeout(150);
+      await page.keyboard.press(key);
+      await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
+      expect(await dawRecording(page)).toBe(true);
+    });
+  }
 });
 
 // A take key on a Booth control that has focus (#4184, #4175): it starts the take and the control does not act, then the next one stops it (opening Record options, Text settings or the
