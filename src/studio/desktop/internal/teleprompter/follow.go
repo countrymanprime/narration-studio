@@ -25,7 +25,10 @@ const (
 // the Booth's script tracker runs on the engine events the host relays, at the sidecar's own clock, and its position
 // and flag events go out right after the engine event that caused them, in the order the sidecar printed them.
 type follower struct {
-	mu sync.Mutex
+	// sending is held from taking the `script` event until it has been delivered (sendScript): Start and the sidecar's first line both send it, and whichever finds it taken must
+	// wait for the one delivering it, or its own line would reach the UI first.
+	sending sync.Mutex
+	mu      sync.Mutex
 	// +checklocks:mu
 	tracker *scripttrack.FlaggingTracker
 	// +checklocks:mu
@@ -189,8 +192,10 @@ func (s *Service) startFollowing(script scripttrack.ChapterScript, startWord *in
 	s.mu.Unlock()
 }
 
-// sendScript sends the followed session's `script` event if it has not gone out yet.
+// sendScript sends the followed session's `script` event if it has not gone out yet, and returns only once it is out (by this call or by another that was already sending it).
 func (s *Service) sendScript(follow *follower) {
+	follow.sending.Lock()
+	defer follow.sending.Unlock()
 	if script := follow.takeScript(); script != nil {
 		s.relay("script", script)
 	}

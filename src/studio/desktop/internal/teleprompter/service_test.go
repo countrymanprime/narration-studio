@@ -93,12 +93,17 @@ type recorder struct {
 	mu     sync.Mutex
 	events []map[string]any
 	states []map[string]any
+	// scriptDelay holds back the delivery of the `script` event, as a slow UI emit would (set before the service starts).
+	scriptDelay time.Duration
 }
 
 func (r *recorder) emit(raw json.RawMessage) {
 	var event map[string]any
 	if err := json.Unmarshal(raw, &event); err != nil {
 		return
+	}
+	if event["type"] == "script" && r.scriptDelay > 0 {
+		time.Sleep(r.scriptDelay)
 	}
 	r.mu.Lock()
 	r.events = append(r.events, event)
