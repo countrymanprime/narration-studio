@@ -570,7 +570,7 @@ for (const meanwhile of ['the take ends', 'the Booth is left'] as const) {
     await page.getByRole('button', { name: 'Record options' }).click();
     await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
     await page.keyboard.press('Escape');
-    // The chapter the question let in opens the stop window (#4262): the narrator here waits a moment before the cold read.
+    // The narrator here waits a moment before the cold read (a chapter change no longer holds the take key, #4175).
     await pastStartGuard(page);
     await page.getByRole('button', { name: 'Cold read', exact: true }).click();
     await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);
@@ -634,7 +634,7 @@ for (const [name, cold, ignoreStop] of [
       await page.getByRole('button', { name: 'Record options' }).click();
       await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
       await page.keyboard.press('Escape');
-      // The chapter the question let in opens the stop window (#4262): the narrator here waits a moment before the cold read.
+      // The narrator here waits a moment before the cold read (a chapter change no longer holds the take key, #4175).
       await pastStartGuard(page);
       await page.getByRole('button', { name: 'Cold read', exact: true }).click();
       await expect.poll(async () => (await calls(page)).listeningStarts, { timeout: 8000 }).toBe(2);

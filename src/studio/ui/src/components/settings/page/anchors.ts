@@ -14,6 +14,8 @@ export const ANCHOR_TARGETS: Record<string, { cat: CategoryId; row: string | nul
   Delivery: { cat: 'delivery', row: 'delivery.profile' },
   Cleanup: { cat: 'recording', row: 'editing.cleanup' },
   Teleprompter: { cat: 'recording', row: 'daw.mic' },
+  // The shortcut sheet's "Show all shortcuts": Appearance & keys, scrolled to the Shortcuts list.
+  Shortcuts: { cat: 'appearance', row: 'keys.map' },
   // The jump menu's "Settings: <category>": `/settings#category-<id>` opens the category with no row to light up.
   ...Object.fromEntries(CATEGORIES.map((category) => [categoryAnchorKey(category.id), { cat: category.id, row: null }])),
 };
@@ -30,5 +32,6 @@ export const SETTINGS_HASHES: Readonly<Record<string, string>> = {
   '#cleanup': 'Cleanup',
   '#booth': 'Teleprompter',
   '#teleprompter': 'Teleprompter',
+  '#shortcuts': 'Shortcuts',
   ...Object.fromEntries(CATEGORIES.map((category) => [`#category-${category.id}`, categoryAnchorKey(category.id)])),
 };

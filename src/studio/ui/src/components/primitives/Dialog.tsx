@@ -9,11 +9,12 @@ function focusFirst(targets: readonly (HTMLElement | null | undefined)[]): void 
 
 import { countDialogOpen, markDialogClosed, recentDialogTarget, rememberClosedTarget } from './dialogClosed';
 import { ECHO_WINDOW_MS } from './echoGuard';
+import { pageTookFocusFrom } from './focusReturn';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
@@ -51,6 +52,8 @@ type DialogProps = {
   headerless?: boolean;
   // false: the body does not scroll and is a column the content lays out itself, so a dialog with one long list can scroll just that list (the
   // manuscript import review). Default true: the body scrolls when its content is tall.
+  /** The name of the scrolling body for a screen reader, short and not its content or the description (a scroll region that is a tab stop is named by what it holds otherwise). Only a body that scrolls is a region and a tab stop: one that does not adds no node to the tree. */
+  bodyLabel?: string;
   bodyScroll?: boolean;
   // Whether a press on the backdrop (or anywhere outside the popup) calls `onClose`. Required, so each dialog decides (issue 1706):
   // true for reference or transient surfaces with nothing to lose (the shortcut sheet, a detail view, a picker that applies each
@@ -72,6 +75,11 @@ type DialogProps = {
   stayOnBody?: boolean;
   /** Enter and Space do nothing in the dialog while this is true (a press that reaches a button is not taken): for a question whose first moments must not be answered by the second press of a double press. */
   holdEnter?: boolean;
+  /**
+   * How the Booth's take keys treat this dialog (`takeKeys.ts`); absent, it is a question or a form that keeps Enter, and Space with it. `'close'`: information, not a question (the shortcut sheet): a take key closes it and acts. `'act'`: a question
+   * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The take-key selectors (`targets.ts`) test only that the attribute is there; the value says which of the two it is for a reader, and the Esc cap of the stop question comes from `ConfirmDialog`'s `cancelKey`, not from this prop.
+   */
+  takeKey?: 'close' | 'act';
   children: ReactNode;
 } & (
   | { variant?: 'dialog'; description?: ReactNode }
@@ -149,6 +157,7 @@ export function Dialog({
   placement,
   headerless = false,
   bodyScroll = true,
+  bodyLabel,
   dismissOnOutsidePress,
   actions,
   actionsAlign = 'between',
@@ -156,6 +165,7 @@ export function Dialog({
   returnFocus,
   stayOnBody = false,
   holdEnter = false,
+  takeKey,
   children,
 }: DialogProps) {
   // Both families share their parts; typing them as one keeps the wrapper a single shell.
@@ -170,7 +180,25 @@ export function Dialog({
     return () => window.removeEventListener('blur', forget);
   }, []);
   const openedAt = useRef(Date.now());
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  // The body element once it is in the DOM: the popup mounts after this component does, so a ref read in a mount effect would find nothing.
+  const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
+  // One function for the dialog's life: an inline ref is detached and attached on every commit, and each pair is a state change, so every render would commit twice.
+  const holdBody = useCallback((element: HTMLDivElement | null) => {
+    bodyRef.current = element;
+    setBodyEl(element);
+  }, []);
+  // Whether the body has more than it shows: only then is it a scroll region that earns a focus ring (a ring on plain text reads as a field).
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    if (!bodyEl) return;
+    const measure = () => setScrolls(bodyEl.scrollHeight > bodyEl.clientHeight);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(bodyEl);
+    if (bodyEl.firstElementChild) observer?.observe(bodyEl.firstElementChild);
+    return () => observer?.disconnect();
+  }, [bodyEl]);
   // What had focus when the dialog mounted: the button that opened it.
   const [opener] = useState(() => openerAtMount(title));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
@@ -198,6 +226,41 @@ export function Dialog({
   const latest = useRef({ returnFocus, stayOnBody, title });
   latest.current = { returnFocus, stayOnBody, title };
   useEffect(() => countDialogOpen(), []);
+  // A question the take key answers (`takeKey="act"`, the running take's "Stop recording?") opens with no button focused, on its own text. Focus never rests outside it while it is open: the page
+  // behind is hidden from a screen reader and Shift+Enter there would open a popover over the question with the take still running. Focus that is on <body> or outside it when it opens, that
+  // lands outside it, or that leaves it for <body> (Base UI's focus guard hands it there when its own timers are held back) goes back to the question's text, so Tab then goes to the first
+  // button inside. A toast, another dialog or a popover over it is not "outside". Nothing here waits for a timer or a frame: a held clock (the visual suite's) must not leave focus out.
+  useEffect(() => {
+    if (takeKey !== 'act') return;
+    const away = (target: EventTarget | null): boolean =>
+      target instanceof Element &&
+      popupRef.current !== null &&
+      !popupRef.current.contains(target) &&
+      !target.closest('[data-toast-region], [data-toast-stack], [role="dialog"], [role="alertdialog"], [data-popover-popup], [data-base-ui-focus-guard]');
+    const lost = (): boolean => {
+      const active = document.activeElement;
+      return !active || active === document.body || away(active);
+    };
+    const bring = () => bodyRef.current?.focus({ preventScroll: true });
+    const onFocusIn = (event: FocusEvent) => {
+      if (away(event.target)) bring();
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const from = event.target;
+      const mine = from instanceof Element && (popupRef.current?.contains(from) || from.closest('[data-base-ui-focus-guard]') !== null);
+      // Only focus that goes nowhere (`relatedTarget` null): a Tab to the next button names it, and `activeElement` is still <body> at that instant, so reading it here would take focus back from the button.
+      if (mine && event.relatedTarget === null && document.hasFocus()) queueMicrotask(() => lost() && bring());
+    };
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    if (lost()) bring();
+    const frame = requestAnimationFrame(() => lost() && bring());
+    return () => {
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [takeKey]);
   // A dialog opened by a control inside another that closed (a jump menu result: "Show keyboard shortcuts") has the closing one's popup for its opener, which goes
   // with it: where the closed one was handing focus back is the place to return to, after what this dialog's own caller names (#3416).
   const closedBefore = useRef<(() => HTMLElement | null) | null>(null);
@@ -267,7 +330,9 @@ export function Dialog({
       return false;
     let target: HTMLElement | null;
     // A dialog that opened by itself had the page's landmark for an opener, which is nowhere a narrator was: the page's own named opener wins over it.
-    if (opener?.isConnected && opener !== document.body && !(opener.tagName === 'MAIN' && named?.isConnected)) target = opener;
+    // A take key closed this dialog (`takeKeys.ts`): the page has its focus, in <main>, not on <body> and not on whatever opened the dialog.
+    if (pageTookFocusFrom(popupRef.current)) target = named?.isConnected ? named : document.querySelector<HTMLElement>('main');
+    else if (opener?.isConnected && opener !== document.body && !(opener.tagName === 'MAIN' && named?.isConnected)) target = opener;
     else if (stayOnBody && (!opener || opener === document.body)) return false;
     else {
       // The opener is gone (the click removed it, or one dialog replaced another): where the opener says, then the landmark. <main> is focusable
@@ -331,6 +396,7 @@ export function Dialog({
             ref={popupRef}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
+            data-take-key={takeKey}
             // The jump menu leaves the toasts as they are and keeps focus to itself, so a toast over it could not be reached: they wait for it to close (`Toast.tsx`, #4246).
             data-toasts-wait={width === 'palette' ? '' : undefined}
             initialFocus={initialFocus}
@@ -379,7 +445,7 @@ export function Dialog({
                   {title}
                 </Parts.Title>
                 {onClose && (
-                  <IconButton label="Close" onClick={onClose}>
+                  <IconButton label="Close" data-dialog-close onClick={onClose}>
                     <FontAwesomeIcon icon={faXmark} />
                   </IconButton>
                 )}
@@ -387,9 +453,11 @@ export function Dialog({
             )}
             {/* tabIndex: the body scrolls when content is tall, and a scrolling region must be reachable by keyboard. */}
             <div
-              ref={bodyRef}
-              tabIndex={bodyScroll ? 0 : undefined}
-              className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:outline-none focus-visible:ring-inset`}
+              ref={holdBody}
+              tabIndex={bodyScroll ? (scrolls ? 0 : -1) : undefined}
+              role={bodyScroll && bodyLabel && scrolls ? 'region' : undefined}
+              aria-label={bodyScroll && scrolls ? bodyLabel : undefined}
+              className={`min-h-0 flex-1 overflow-x-hidden [@media(max-height:260px)]:min-h-14 ${bodyScroll ? 'scroll-y-edges overflow-y-auto' : 'flex flex-col overflow-y-hidden'} ${headerless ? '' : INSET} break-words focus-visible:outline-none ${scrolls ? 'focus-visible:ring-2 focus-visible:ring-[var(--focus)] focus-visible:ring-inset' : ''}`}
             >
               {/* The vertical padding is on this wrapper, not the scroll box, so a sticky table head (`TableHead sticky`) sticks at the body's
                   top edge, under the header's divider, and rows do not show above it (alignment audit ENX-23). A headerless body (the jump menu)

@@ -403,7 +403,7 @@ describe('Dialog is a real modal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Rebuild' });
     expect(dialog.querySelector('[data-dialog-actions]')).toBeNull();
     expect(within(dialog).queryAllByRole('button')).toHaveLength(0);
-    await waitFor(() => expect(dialog.querySelector('[tabindex="0"]')).toBe(document.activeElement));
+    await waitFor(() => expect(dialog.querySelector('[data-dialog-content]')!.parentElement).toBe(document.activeElement));
   });
 
   // Amending src/studio/ui/src/components/primitives/Dialog.tsx: a region between the body and `actions` that never
@@ -420,7 +420,7 @@ describe('Dialog is a real modal', () => {
       </Dialog>,
     );
     const dialog = await screen.findByRole('dialog', { name: 'Read aloud' });
-    const body = dialog.querySelector('[tabindex="0"]');
+    const body = dialog.querySelector('[data-dialog-content]')!.parentElement;
     const footer = screen.getByTestId('bar');
     expect(body?.contains(footer)).toBe(false);
     const actions = dialog.querySelector('[data-dialog-actions]');
@@ -561,17 +561,39 @@ describe('Dialog headerless', () => {
   });
 });
 
+// jsdom has no layout: a test says how tall the content and the body are.
+const sizes = (scrollHeight: number, clientHeight: number) => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => clientHeight });
+};
+afterEach(() => {
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+});
+
 describe('Dialog body scrolling', () => {
   const bodyOf = () => screen.getByText('Body text').closest('[data-dialog-content]')!.parentElement!;
 
-  it('scrolls its body, as a focusable region, by default', () => {
+  it('scrolls its body by default, and the body is a tab stop (and shows its ring) only when its content is taller than it', async () => {
+    sizes(1945, 587);
     render(
       <Dialog dismissOnOutsidePress={false} title="Scrolls" actions={null}>
         <p>Body text</p>
       </Dialog>,
     );
     expect(bodyOf().className).toContain('overflow-y-auto');
-    expect(bodyOf().getAttribute('tabindex')).toBe('0');
+    await waitFor(() => expect(bodyOf().getAttribute('tabindex')).toBe('0'));
+    expect(bodyOf().className).toContain('focus-visible:ring-2');
+    cleanup();
+    sizes(100, 100);
+    render(
+      <Dialog dismissOnOutsidePress={false} title="Short" actions={null}>
+        <p>Body text</p>
+      </Dialog>,
+    );
+    // Still focusable by script (it takes focus when the dialog opens, so the message is read first), but Tab skips it and no ring is drawn.
+    expect(bodyOf().getAttribute('tabindex')).toBe('-1');
+    expect(bodyOf().className).not.toContain('focus-visible:ring-2');
   });
 
   it('with bodyScroll off, the body is a column that does not scroll and is not a tab stop, so its content scrolls one thing itself', () => {
@@ -833,6 +855,70 @@ describe('Dialog removed together with its parent', () => {
   });
 });
 
+describe('Dialog body focus ring', () => {
+  // jsdom has no layout: the body's sizes are set on the element prototype for the run.
+
+  it('draws a ring on the body only when it scrolls, measured once the popup is in the DOM', async () => {
+    sizes(1945, 587);
+    render(
+      <Dialog title="Long" onClose={() => {}} bodyLabel="Long list" dismissOnOutsidePress={false} actions={null}>
+        <p>Many rows</p>
+      </Dialog>,
+    );
+    const scrolling = await screen.findByRole('region', { name: 'Long list' });
+    await waitFor(() => expect(scrolling.className).toContain('focus-visible:ring-2'));
+    cleanup();
+    sizes(100, 100);
+    render(
+      <Dialog title="Short" onClose={() => {}} bodyLabel="Short text" dismissOnOutsidePress={false} actions={null}>
+        <p>One line</p>
+      </Dialog>,
+    );
+    // A body that does not scroll adds no node to the tree: no region, no tab stop (the role trees of every confirm in `tests/aria` stay as they were).
+    await screen.findByRole('dialog', { name: 'Short' });
+    expect(screen.queryByRole('region', { name: 'Short text' })).toBeNull();
+    expect(
+      document.querySelector('[data-dialog-content]')?.parentElement?.hasAttribute('tabindex') &&
+        document.querySelector('[data-dialog-content]')?.parentElement?.getAttribute('tabindex'),
+    ).toBe('-1');
+  });
+});
+
+describe('Dialog body measuring (the body ref is one function for its life)', () => {
+  it('opening a dialog starts one measuring of the body, not one per commit: an inline ref is detached and attached on every commit', async () => {
+    let observed = 0;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = () => {
+          observed += 1;
+        };
+        disconnect = () => {};
+        unobserve = () => {};
+      },
+    );
+    try {
+      const dialog = (title: string) => (
+        <Dialog title={title} onClose={() => {}} dismissOnOutsidePress={false} actions={null}>
+          <p>Body</p>
+        </Dialog>
+      );
+      const { rerender } = render(dialog('Counting'));
+      await screen.findByRole('dialog', { name: 'Counting' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const opened = observed;
+      rerender(dialog('Counting again'));
+      rerender(dialog('Counting once more'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // The body and its content are watched once each; a re-render of the dialog watches nothing again.
+      expect(opened).toBe(2);
+      expect(observed).toBe(opened);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 // The jump menu (the palette width) is the layer the toasts wait behind (#4246, TypeScript review of 63f4f82c4: o6 was only seen by Playwright).
 describe('the palette dialog marks itself as one the toasts wait behind', () => {
   it('carries data-toasts-wait at the palette width only', async () => {
@@ -851,5 +937,63 @@ describe('the palette dialog marks itself as one the toasts wait behind', () => 
     );
     await screen.findByRole('dialog', { name: 'Add note' });
     expect(document.querySelector('[data-toasts-wait]')).toBeNull();
+  });
+});
+
+// The running take's "Stop recording?" opens with no button focused, and focus never rests outside it: the page behind is hidden from a screen reader, and a key there (Shift+Enter on Record options)
+// would open a popover over the question with the take still running (designer review of f1578a213, B1).
+describe('a question the take key answers keeps focus inside it', () => {
+  const question = () =>
+    render(
+      <div>
+        <button id="behind">Record options</button>
+        <div data-toast-region="">
+          <button id="toast">Dismiss message</button>
+        </div>
+        <Dialog
+          dismissOnOutsidePress={false}
+          title="Stop recording?"
+          variant="alert"
+          description="REAPER is recording."
+          takeKey="act"
+          onClose={() => undefined}
+          actions={<Button>Keep recording</Button>}
+        >
+          <p>REAPER is recording.</p>
+        </Dialog>
+      </div>,
+    );
+
+  it('opens on its own text, not on a button and not outside, even when focus was on the page behind', async () => {
+    const view = question();
+    view.container.querySelector<HTMLElement>('#behind')?.focus();
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+  });
+
+  it('puts focus back inside when it lands on the page behind, and leaves a message of the toast region alone', async () => {
+    const view = question();
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    act(() => view.container.querySelector<HTMLElement>('#behind')?.focus());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    act(() => view.container.querySelector<HTMLElement>('#toast')?.focus());
+    expect(document.activeElement?.id).toBe('toast');
+  });
+
+  it('a dialog that is not answered by the take key does not pull focus back (Base UI keeps its own trap as before)', async () => {
+    render(
+      <div>
+        <button id="behind">Record options</button>
+        <Dialog dismissOnOutsidePress={false} title="Plain" variant="alert" description="Plain" onClose={() => undefined} actions={<Button>OK</Button>}>
+          <p>Body</p>
+        </Dialog>
+      </div>,
+    );
+    const dialog = await screen.findByRole('alertdialog', { name: 'Plain' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    act(() => document.getElementById('behind')?.focus());
+    expect(document.activeElement?.id).toBe('behind');
   });
 });

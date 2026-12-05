@@ -126,7 +126,7 @@ export const StickyTableHead: Story = {
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: 'Link chapters to REAPER' });
     const head = within(dialog).getByRole('columnheader', { name: 'Chapter' });
-    const body = head.closest<HTMLElement>('[tabindex="0"]')!;
+    const body = head.closest('[data-dialog-content]')!.parentElement as HTMLElement;
     body.scrollTop = body.scrollHeight;
     await waitFor(() => expect(Math.round(head.getBoundingClientRect().top)).toBe(Math.round(body.getBoundingClientRect().top)));
   },
@@ -308,7 +308,7 @@ export const WithFooter: Story = {
     const bar = within(dialog).getByRole('toolbar', { name: 'Reading controls' });
     await expect(bar).toBeVisible();
     // The footer sits outside the scrolling body: scrolling the body leaves the bar in place.
-    const body = dialog.querySelector('[tabindex="0"]') as HTMLElement;
+    const body = dialog.querySelector('[data-dialog-content]')!.parentElement as HTMLElement;
     body.scrollTop = body.scrollHeight;
     await expect(bar).toBeVisible();
   },

@@ -212,7 +212,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(picker).toBeVisible();
         if (taking) {
           // During a take the picker is off (its hint's wrapper is then the flex item that has to shrink).
-          // A key right after choosing a chapter is ignored for a second (#4262): the narrator here reads the new chapter first.
+          // The narrator here reads the new chapter first (a chapter change no longer holds the take key, #4175).
           await pastStartGuard(page);
           await page.keyboard.press('Space');
           await expect(picker).toBeDisabled();

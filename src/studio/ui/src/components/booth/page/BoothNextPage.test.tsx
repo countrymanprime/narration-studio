@@ -317,14 +317,16 @@ describe('every-way-out-asks-while-recording', () => {
     expect(screen.getByText('REC')).toBeTruthy();
   });
 
-  it('the question opens with focus on Keep recording, and closes with focus where it was, never on a chapter arrow', async () => {
+  it('the question opens with no button focused, and closes with focus where it was, never on a chapter arrow', async () => {
     for (const closeWith of ['Escape', 'Keep recording']) {
       const page = renderPage();
       await record(page);
       expect(document.activeElement).toBe(document.body);
       await press('Escape');
       const dialog = await screen.findByRole('alertdialog');
-      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep recording' })));
+      // Focus opens on the question itself, no button (the take key stops the take and closes it; a button the narrator tabs to does what it says).
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
       if (closeWith === 'Escape') await press('Escape');
       else await act(async () => void (await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }))));
       await settle();
@@ -494,33 +496,40 @@ describe('every-way-out-asks-while-recording', () => {
     expect(page.daw.recordStart.mock.calls.length).toBe(starts);
   });
 
-  describe('a key press right after a chapter is chosen starts no take on the chapter it opens (#4262)', () => {
-    const rawKey = (key: string, code: string) => act(async () => void fireEvent.keyDown(document.body, { key, code }));
+  // Owner rule (#4175): a chapter change opens no standing hold on the take key. Only the press that picked the row, and that same press repeating, starts nothing; the next separate press works at once.
+  describe('a take key right after a chapter is chosen', () => {
+    const rawKey = (key: string, code: string, extra: { repeat?: boolean } = {}) =>
+      act(async () => void fireEvent.keyDown(document.body, { key, code, ...extra }));
+    // Main's click-through guard drops a key within 80 ms of the click or press that opened the chapter (`SAME_GESTURE_MS`, #4268): the same gesture, not a separate press. A separate press is one
+    // made after it, so the tests wait past it, 120 ms of real time, instead of racing it.
+    const pastSameGesture = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 120))));
 
-    it('a chapter row picked with Enter, then a second Enter at once and a Space a moment later', async () => {
+    it('the picking press repeating starts no take, and a separate press right after starts one at once', async () => {
       const page = renderPage();
       await ready();
       await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
       const rows = await screen.findAllByRole('menuitemradio');
       rows[1].focus();
-      await userEvent.keyboard('{Enter}');
-      await rawKey('Enter', 'Enter');
-      await settle();
-      await rawKey(' ', 'Space');
+      // Enter on a menu row is the take key (#4175), so the keyboard picks the row with Shift+Enter.
+      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+      await rawKey('Enter', 'Enter', { repeat: true });
       await settle();
       expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await pastSameGesture();
+      await rawKey('Enter', 'Enter');
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
 
-    it('Next chapter and Previous chapter, then a key at once', async () => {
+    it('Next chapter and Previous chapter, then a take key at once, starts the take', async () => {
       const page = renderPage();
       await ready();
       for (const name of ['Next chapter', 'Previous chapter']) {
         await act(async () => void fireEvent.click(await screen.findByRole('button', { name })));
         await settle();
-        await rawKey('Enter', 'Enter');
-        await settle();
       }
-      expect(page.daw.recordStart).not.toHaveBeenCalled();
+      await pastSameGesture();
+      await rawKey('Enter', 'Enter');
+      await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
     });
   });
 
@@ -1377,10 +1386,9 @@ describe('bookmarks on the page', () => {
     await press(']', 'BracketRight', { altKey: true });
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     await waitFor(() => expect(bodyText()).toContain('A new day began in the court.'));
-    // The jump into another chapter opens the stop window: a key right after it starts no take there (#4262). A raw key, since `press` clears the guard.
+    // The jump into another chapter opens no hold (owner rule, #4175): a key right after it starts the take there at once.
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
   });
 
   it('right-click offers Bookmark here on a word, and Edit and Delete on a ribbon', async () => {
@@ -1465,16 +1473,17 @@ describe('a pickup session on the page', () => {
     await waitFor(() => expect(page.navigate).toHaveBeenCalledWith('/pickups'));
   });
 
-  it('a pickup line in another chapter, opened from its card, starts no take on the next key press (#4262)', async () => {
+  it('a pickup line in another chapter, opened from its card, leaves the next key press to start the take at once', async () => {
     const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: pickupHost() });
     await ready();
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
     await within(panel).findByText('Pickups · 2 open');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /A new day began/ })));
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
+    // A key within 80 ms of the click is the same gesture (main's click-through guard, #4268) and starts nothing; the next separate press works at once.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 120))));
     await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
   });
 
   it('the first pickup line is the explicit start: Record looks that line up and records over it, with no mark chosen (#3858)', async () => {
@@ -2143,14 +2152,26 @@ describe('a-pedals-space-records-and-stops-with-a-popup-open', () => {
     expect(popover.isConnected).toBe(true);
   });
 
-  it('leaves Space to a modal question: the Stop recording question is answered, not recorded behind', async () => {
+  // The owner's decision (#4175): the take key answers the running take's "Stop recording?" by stopping the take, and the question closes with it.
+  it("the Stop recording question names the narrator's take keys in its description (useBoothPage hands them to the guard)", async () => {
+    const page = renderPage();
+    await record(page);
+    await press('Escape');
+    const dialog = await screen.findByRole('alertdialog');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent ?? '';
+    expect(description).toMatch(/The take keys are Space, Enter or Num Enter\. They stop the take and stay in the Booth/);
+    expect(page.daw.recordStop).not.toHaveBeenCalled();
+  });
+
+  it('Space stops the take with the Stop recording question open, and the question closes', async () => {
     const page = renderPage();
     await record(page);
     await press('Escape');
     const dialog = await screen.findByRole('alertdialog');
     await spaceOn(within(dialog).getAllByRole('button')[0]);
     await settle();
-    expect(page.daw.recordStop).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(page.overlay.getSnapshot().dialogs).toHaveLength(0));
   });
 });
 
@@ -2273,6 +2294,19 @@ describe('a-take-is-undone-in-the-daw', () => {
       await toastNamed(page, 'Take saved')?.action?.onAction();
     });
     await waitFor(() => expect(figure()).toBe('00:00'));
+  });
+
+  // booth.md: the Undo of a take takes the offer to check that take away too.
+  it('Undo of a saved take also takes away the offer to check it', async () => {
+    const page = renderPage({ journal: dawJournal });
+    await record(page);
+    await space();
+    await waitFor(() => expect(toastNamed(page, 'Take saved')).toBeTruthy());
+    expect(toastNamed(page, 'Check this recording against the script?')).toBeTruthy();
+    await act(async () => {
+      await toastNamed(page, 'Take saved')?.action?.onAction();
+    });
+    await waitFor(() => expect(toastNamed(page, 'Check this recording against the script?')).toBeFalsy());
   });
 
   // Screen-reader and designer reviews of 2145a9bfe on #4253: after the take was undone, the timer beside Record still read its length, and the note under it still said
@@ -2889,37 +2923,58 @@ describe('enter-and-numpad-enter-record-and-stop-like-space', () => {
     expect(page.daw.recordStop).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('a focused button keeps %s: the button is pressed, the page does not also record', async (code) => {
+  // The owner's rule (#4175): the key that starts or stops a take always does, whatever has focus or is open (`takeKeys.ts`). Shift+Enter presses the focused control.
+  it.each(['Enter', 'NumpadEnter'] as const)('a focused button does not keep %s: the take starts and the button is not pressed', async (code) => {
     const page = renderPage();
     await ready();
     const caret = screen.getByRole('button', { name: 'Record options' });
     await enter(code, {}, caret);
-    await settle();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog', { name: 'Record options' })).toBeNull();
+  });
+
+  it('Shift+Enter presses the focused button, as it did: it is not the take key', async () => {
+    const page = renderPage();
+    await ready();
+    const caret = screen.getByRole('button', { name: 'Record options' });
+    caret.focus();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await screen.findByRole('dialog', { name: 'Record options' });
     expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('a text field keeps %s', async (code) => {
+  it.each(['Enter', 'NumpadEnter'] as const)('a text field does not keep %s: the take starts (it is never typed)', async (code) => {
     const page = renderPage();
     await ready();
     const field = document.createElement('input');
     document.body.append(field);
     await enter(code, {}, field);
+    field.remove();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it('a text field keeps Space: it types, and starts nothing', async () => {
+    const page = renderPage();
+    await ready();
+    const field = document.createElement('input');
+    document.body.append(field);
+    await press(' ', 'Space', {}, field);
     await settle();
     field.remove();
     expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('an open popover keeps %s: it is for the popover, not for the page behind it', async (code) => {
+  it.each(['Enter', 'NumpadEnter'] as const)('an open popover does not keep %s: it closes, as Escape would, and the take starts', async (code) => {
     const page = renderPage();
     await ready();
     await userEvent.click(screen.getByRole('button', { name: 'Text settings' }));
     await screen.findByRole('dialog', { name: 'Text settings' });
     await enter(code);
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Text settings' })).toBeNull());
   });
 
-  it("a pedal is still only Space: a USB pedal sends Space, and Enter is the keyboard's", async () => {
+  it("a pedal's Space records", async () => {
     const page = renderPage();
     await ready();
     await space();

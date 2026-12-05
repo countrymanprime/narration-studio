@@ -575,9 +575,9 @@ export const boothDrivers: Record<string, Driver> = {
     const menu = page.getByRole('dialog', { name: 'Record options' });
     await menu.getByText('Pre-roll off · 2 measures (4.0 s)').waitFor();
     const info = menu.getByRole('button', { name: 'About REAPER’s pre-roll' });
-    // Reached with the keyboard and opened with Enter, as a narrator without a mouse would.
+    // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
     for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Enter');
     await menu.getByText(/Pre-roll: Toggle pre-roll on record/).waitFor();
   },
   'room-tone-kept': async (page) => {

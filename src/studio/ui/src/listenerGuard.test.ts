@@ -32,13 +32,13 @@ const PERMANENT: Record<string, Reason> = {
     note: "Escape stops the voice sample that is playing, on whatever page plays it and only while one does, a key owned by that transient playback state like the tooltip's; a catalogue row would share Escape with every page's own Escape row and be shadowed by each of them",
   },
   'src/App.tsx': {
-    note: "swallows an Enter or Space echoed onto the unsaved question's way to stay, in the capture phase, and notes the press that may have asked it (#3446): a guard on one dialog's button, not a command",
+    note: "swallows an Enter or Space echoed onto the unsaved question's way to stay, in the capture phase, and notes the press that may have asked it (#3446): a guard on one dialog's button, not a command. Take key (#4175): the unsaved question is a question, so `takeKeyClaim` leaves its keys to it and the Booth's claim never takes them there",
   },
   'src/components/primitives/dialogClosed.ts': {
-    note: 'stops an Escape auto-repeat so a held Escape closes one layer, not the one under it too (#3549), and the repeats of an Enter or Space that answered a dialog, so they do not press the control focus returns to (#3555): guards on the layers, not commands',
+    note: 'stops an Escape auto-repeat so a held Escape closes one layer, not the one under it too (#3549), and the repeats of an Enter or Space that answered a dialog, so they do not press the control focus returns to (#3555): guards on the layers, not commands. Take key (#4175): a dialog that answered with Enter or Space is a question, which keeps the key; once it has closed, a held take key is consumed by the router and runs nothing, and a fresh press is claimed by the router before this listener',
   },
   'src/components/primitives/Toast.tsx': {
-    note: "installs the held-key listeners of HeldKeys (`attach`, src/input/heldKeys.ts) and, with them, the grace after a keyboard Dismiss: for a moment after a toast press, a fresh Enter or Space is consumed (`preventDefault`, `stopPropagation`, held, so its repeats are cancelled until its keyup), so it presses neither the control focus went back to nor the page's own command (#4063, #4125). It cannot be a useCommand row: a command row is a key bound to an action, and this is a rule on every Enter or Space for a short window after a press, in the capture phase, before any command or field sees it; it belongs to the toast region, which removes it when the keys come up or the region goes",
+    note: "installs the held-key listeners of HeldKeys (`attach`, src/input/heldKeys.ts) and, with them, the grace after a keyboard Dismiss: for a moment after a toast press, a fresh Enter or Space is consumed (`preventDefault`, `stopPropagation`, held, so its repeats are cancelled until its keyup), so it presses neither the control focus went back to nor the page's own command (#4063, #4125). It cannot be a useCommand row: a command row is a key bound to an action, and this is a rule on every Enter or Space for a short window after a press, in the capture phase, before any command or field sees it; it belongs to the toast region, which removes it when the keys come up or the region goes. Take key (#4175): the router's early listener claims the take key whichever listener was registered first, so the grace never keeps a take key from the Booth (`takeKeys.test.tsx` runs both orders)",
   },
   'src/components/booth/useFollowCursor.ts': { note: 'isScrollKey detects a hand scroll, not a command' },
   'src/components/primitives/Menu.test.tsx': {
@@ -176,5 +176,32 @@ describe('command listeners stay inside src/input/', () => {
     const allowlist = { 'src/components/feature/Quiet.tsx': { note: 'a reason' } };
     expect(judge(counts, allowlist)).toEqual({ offenders: ['src/components/feature/Feature.tsx'], stale: ['src/components/feature/Quiet.tsx'] });
     expect(judge(counts, { ...allowlist, 'src/components/feature/Feature.tsx': { note: 'a reason' } }).offenders).toEqual([]);
+  });
+
+  // A take key closes a popup by sending it an Escape (`takeKeys.ts`), and an Escape listener in the capture phase runs before the popup's own: one that closes something under a popup would take the
+  // Escape meant for the popup (at 800 px the drawer closed and the Text settings popover stayed). Each such listener says how it yields.
+  test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
+    const YIELDS: Record<string, string> = {
+      'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
+      'src/components/booth/voices/afterPrompt.ts': 'returns while `closableLayerOpen()`: a popup takes the Escape, the pending open waits for the next one',
+      'src/components/primitives/Toast.tsx':
+        "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
+      'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
+      'src/components/recordingcheck/CheckRecordingsDialog.tsx': 'a modal dialog: nothing is open above it that the take key could be closing',
+      'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
+    };
+    const found = sourceFiles(srcRoot)
+      .map((file) => relative(uiRoot, file).split(sep).join('/'))
+      .filter((file) => !/\.(test|stories)\./.test(file))
+      .filter((file) => {
+        const source = readFileSync(join(uiRoot, file), 'utf8');
+        return /addEventListener\(\s*'keydown'[^)]*,\s*true\s*\)/.test(source) && source.includes("'Escape'");
+      });
+    expect(
+      found.sort(),
+      'a capture-phase keydown listener that handles Escape: make it yield to an open popup (closableLayerOpen) and add it with its reason',
+    ).toEqual(Object.keys(YIELDS).sort());
+    const panel = readFileSync(join(uiRoot, 'src/components/booth/side/BoothSidePanel.tsx'), 'utf8');
+    expect(panel).toContain('closableLayerOpen()');
   });
 });

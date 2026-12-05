@@ -82,6 +82,8 @@ describe('KeyboardPanel', () => {
     expect(await screen.findByText('Global · anywhere, except while a dialog is open')).toBeTruthy();
     expect(screen.getByText('Page · the page that has the command, not the Booth or a dialog')).toBeTruthy();
     expect(screen.getByText('Booth · the Booth and its companion panel')).toBeTruthy();
+    // The take keys' rule is behind the "?" beside that heading, not in the heading.
+    expect(screen.getByRole('button', { name: 'About the Booth keys' })).toBeTruthy();
     expect(screen.getByText('Back')).toBeTruthy();
     expect(screen.getByText('Record or stop')).toBeTruthy();
   });
@@ -129,13 +131,29 @@ describe('KeyboardPanel', () => {
       expect(heading.textContent).not.toMatch(/Proof|Editing|Script|Story Bible|picker/);
   });
 
+  it('says a key the row already has is its own, and names the commands of other scopes that use it too', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'Space' });
+    const text = group.getByRole('status').textContent ?? '';
+    expect(text).toMatch(/^Space already runs "Record or stop"\./);
+    // Add would save a second Space: it is off, with its reason, and nothing changes.
+    expect(group.getByRole('button', { name: 'Add as another key' }).getAttribute('aria-disabled')).toBe('true');
+    expect(text).not.toMatch(/No other command uses it/);
+    expect(text).toMatch(/Also used by .*\(Page\)/);
+    expect(text).not.toMatch(/Also used by[^.]*"Record or stop"/);
+  });
+
   it('captures a key, announces it in the live region, and saves it on Replace', async () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
 
     keydown({ code: 'KeyJ' });
-    expect(group.getByRole('status').textContent).toBe('J captured. No other command uses it where reading happens.');
+    // J is also Editing's "Next note" key, a row of another scope: named, not a clash.
+    expect(group.getByRole('status').textContent).toBe(
+      'J captured. No other command uses it where reading happens. Also used by "Next note" (Page); they never run together.',
+    );
     expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
     expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
 
@@ -158,10 +176,136 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'ArrowRight' });
 
     expect(group.getByRole('status').textContent).toBe('→ already runs "Next word".');
-    expect(group.getByRole('alert').textContent).toBe('Replace takes it from "Next word", which is then left with no key.');
+    expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
+    // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
+    expect(group.getByRole('alert').textContent).toBe('Replace takes it from "Next word" and 2 other commands, which are then left with no key.');
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+  });
+
+  // Shift+Enter is on the shortcut sheet only ("Press the focused control", no row in Settings): a recorder that checked just the Settings rows would take it away without a word.
+  it('capturing Shift+Enter for a Booth command reports the clash with Press the focused control', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Roll again');
+    keydown({ code: 'Enter', shiftKey: true });
+    expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
+    // The status says what runs the key; there is no Replace and no promise to take it from the row.
+    expect(group.queryByRole('alert')).toBeNull();
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+  });
+
+  // Shift+Enter and Shift+Space are what the page does with those keys (they press the focused control): a recorder that let Replace take them would leave a keyboard narrator no way to open a Booth trigger.
+  it.each([
+    ['Roll again', { code: 'Enter', shiftKey: true }],
+    ['Scroll the text down', { code: 'Space', shiftKey: true }],
+    ['Open the undo history', { code: 'Enter', shiftKey: true }],
+  ])('%s: capturing a key a sheet-only row owns offers no Replace and writes nothing', async (label, press) => {
+    const { api } = renderPanel();
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    const group = await openRecorderFor(label);
+    keydown(press);
+    expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
+    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('Reset all to defaults is on when a row Settings does not list differs from its default, so a stray override can be cleared', async () => {
+    const api = createMockApi();
+    const settings = await api.settingsForScope('global');
+    const field = settings.Keymap?.find((entry) => entry.key === 'overrides');
+    render(
+      <ApiProvider api={api}>
+        <KeyboardPanel
+          overridesField={
+            { ...field!, effectiveValue: JSON.stringify({ version: 1, bindings: { 'booth.focused.press': ['Shift+Space'] } }) } as ScopedSettingField
+          }
+          notify={vi.fn() as unknown as Notify}
+          reload={async () => {}}
+        />
+      </ApiProvider>,
+    );
+    const reset = (await screen.findByRole('button', { name: 'Reset all to defaults' })) as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    fireEvent.click(reset);
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
+    expect(JSON.parse(values.overrides).bindings).toEqual({});
+  });
+
+  // The recorder looks at every row that holds the key, not only the first in catalogue order: "Needs pickup" rebound to Shift+Enter hides the sheet-only row behind a replaceable one.
+  async function renderWithOverrides(bindings: Record<string, string[]>) {
+    const api = createMockApi();
+    const settings = await api.settingsForScope('global');
+    const field = settings.Keymap?.find((entry) => entry.key === 'overrides');
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    render(
+      <ApiProvider api={api}>
+        <KeyboardPanel
+          overridesField={{ ...field!, effectiveValue: JSON.stringify({ version: 1, bindings }) } as ScopedSettingField}
+          notify={vi.fn() as unknown as Notify}
+          reload={async () => {}}
+        />
+      </ApiProvider>,
+    );
+    return { saveSettings };
+  }
+
+  it.each([
+    ['Open the undo history', 'Shift+Enter', { code: 'Enter', shiftKey: true }],
+    ['Bookmark here', 'Shift+Space', { code: 'Space', shiftKey: true }],
+  ])('%s: a key a replaceable row and Press the focused control both hold offers no Replace and writes nothing', async (label, gesture, press) => {
+    const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': [gesture] });
+    const group = await openRecorderFor(label);
+    keydown(press);
+    expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
+    expect(
+      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
+        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
+    ).toBeTruthy();
+    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  // An older override that already collides on its own key (here Back on Shift+Enter, which the sheet's Press the focused control now holds by default) is no clash for a different key being tried.
+  it.each([
+    ['Back', { 'nav.back': ['Shift+Enter'] }],
+    ['Back', { 'nav.back': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] }],
+  ])('%s: a free key is a free key when the row already collides on another one', async (label, bindings) => {
+    await renderWithOverrides(bindings);
+    const group = await openRecorderFor(label);
+    keydown({ code: 'KeyJ', altKey: true, ctrlKey: true });
+    expect(group.getByRole('status').textContent).toMatch(/No other command uses it/);
+    expect(group.getByRole('button', { name: 'Replace' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
+  });
+
+  it('when every row that holds the key is replaceable, Replace takes it from all of them', async () => {
+    const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
+    const group = await openRecorderFor('Back');
+    keydown({ code: 'KeyQ', shiftKey: true });
+    expect(group.getByRole('alert').textContent).toMatch(/"Needs pickup" and 1 other command|"Roll again" and 1 other command/);
+    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
+    const bindings = JSON.parse(values.overrides).bindings as Record<string, string[]>;
+    expect(bindings['nav.back']).toEqual(['Shift+KeyQ']);
+    expect(bindings['proof.decide.pickup']).toEqual([]);
+    expect(bindings['booth.roll']).toEqual([]);
   });
 
   it('Replace during a conflict also removes the gesture from the command it steals it from', async () => {

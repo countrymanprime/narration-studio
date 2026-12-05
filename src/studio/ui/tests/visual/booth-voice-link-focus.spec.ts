@@ -11,10 +11,10 @@ test('Link or create a folder opens a dialog that has the focus, titled for the 
   // A click into the reading leaves focus on the page, as it is while reading: that is where the prompt would send focus back to.
   await page.locator('main').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('NumpadDecimal');
-  // The keyboard path: Tab to the button the prompt offers, Enter.
+  // The keyboard path: Tab to the button the prompt offers, Shift+Enter (plain Enter is the take key in the Booth, owner rule #4175; Shift+Enter presses the focused control).
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Link or create a folder' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Enter');
   const dialog = page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(/is not in the project/);
@@ -32,7 +32,7 @@ test('Escape pressed right after Link or create a folder cancels it: the dialog 
   await settlePage(page);
   await page.keyboard.press('NumpadDecimal');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Enter');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1_000);
   await expect(page.getByRole('dialog', { name: /is not in the project|is not linked to a folder/ })).toHaveCount(0);
@@ -43,7 +43,7 @@ test('Escape while the dialog is about to open cancels it and leaves the Booth w
   await settlePage(page);
   await page.keyboard.press('NumpadDecimal');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Enter');
   // The prompt has left by now and the dialog is not open yet.
   await page.waitForTimeout(200);
   await page.keyboard.press('Escape');

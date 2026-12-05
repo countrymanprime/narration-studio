@@ -4,6 +4,7 @@ import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
 import type { ListboxOption } from '../../primitives/Listbox';
+import { useBoothPickKeys } from '../frame/BoothPickKeys';
 import { Popover } from '../../primitives/Popover';
 import { SearchList } from '../../primitives/SearchList';
 import { IconButton } from '../../primitives/IconButton';
@@ -204,6 +205,7 @@ export function VoiceControl({
   /** The tracks are being made. */
   creating?: boolean;
 }) {
+  const pickKeys = useBoothPickKeys();
   const [query, setQuery] = useState('');
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
   const picked = useRef(false);
@@ -401,6 +403,7 @@ export function VoiceControl({
           options={options}
           selectedId={current.guid}
           onPick={pick}
+          pickKeys={pickKeys}
           empty="No voice matches."
         />
       </div>

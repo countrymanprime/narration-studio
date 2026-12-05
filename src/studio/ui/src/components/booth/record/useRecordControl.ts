@@ -31,8 +31,8 @@ export const READY_FOLLOWING_POLL_MS = 60_000;
 
 /** How long after a take starts that a press is not taken for Stop: a double click or a key repeat must not start and end a take at once. */
 export const START_GUARD_MS = 1000;
-/** How long after a take stops that a press is not taken for Record: a double click on Stop lands its second click on the Record button that takes Stop's place (#3633). */
-export const STOP_GUARD_MS = 1000;
+export { STOP_GUARD_MS } from '../../../input/stopGuard';
+import { STOP_GUARD_MS } from '../../../input/stopGuard';
 /** Why a change that waits for the take to end is off while one runs: a take the DAW started is stopped there, not here. The one place this sentence is written for the Booth. */
 export const notWhileRecording = (daw: DawKind | undefined, followedInDaw: boolean) =>
   followedInDaw ? heldInDawSentence(daw, 'stop it') : NOT_WHILE_RECORDING;
@@ -105,7 +105,7 @@ export type RecordControlState = {
   echoesStop: () => boolean;
   /** True for `STOP_GUARD_MS` after a stop: the Record button looks resting meanwhile, so the ignored press is not a silent one. */
   resting: boolean;
-  /** A press that is not a Stop but must be followed by a quiet second (the cold read's stop, a chapter chosen, #4262) starts the same guard window. */
+  /** A press that is not a Stop but must be followed by a quiet second (the cold read's stop) starts the same guard window. */
   noteStop: () => void;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
    * it stopped or none was running, false when the stop was refused, failed or another press was being answered. */

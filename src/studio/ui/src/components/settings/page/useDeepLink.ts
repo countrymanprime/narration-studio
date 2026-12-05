@@ -10,7 +10,9 @@ export function useDeepLink(target: string | null, ready: boolean, done: () => v
     if (!target || !ready) return undefined;
     const element = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(target)}"]`);
     if (!element) return undefined;
-    element.scrollIntoView?.({ block: 'center' });
+    // A row taller than the window (the Shortcuts list) is shown from its top: centred, its middle would be what the narrator lands on.
+    const place = () => element.scrollIntoView?.({ block: element.getBoundingClientRect().height > window.innerHeight ? 'start' : 'center' });
+    place();
     // The row's own control first; a row with a custom body has none by that id, so the first thing in its control column.
     const control =
       element.querySelector<HTMLElement>(`[id="set-${target}"]`) ?? element.querySelector<HTMLElement>('input, select, button, [role="radio"], [tabindex]');
@@ -20,7 +22,7 @@ export function useDeepLink(target: string | null, ready: boolean, done: () => v
     // Rows above it that are still being read (the Story Bible types, the marks) grow the pane after the scroll and push the row off its
     // place: keep it centred while the light shows. Not cleared on the next render: handling the request clears `target`, which re-runs this effect.
     const pane = element.closest('#settings-pane');
-    const follow = typeof ResizeObserver === 'undefined' || !pane ? undefined : new ResizeObserver(() => element.scrollIntoView?.({ block: 'center' }));
+    const follow = typeof ResizeObserver === 'undefined' || !pane ? undefined : new ResizeObserver(place);
     if (pane) follow?.observe(pane);
     window.setTimeout(() => {
       follow?.disconnect();

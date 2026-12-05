@@ -28,7 +28,7 @@ export function SearchField({
   // Enter, in the manuscript search, fires the debounced query immediately (R1) instead of waiting.
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   // The field is the text box of a combobox whose list it drives (the Booth's speaker picker): its role and the attributes that name the list and the active row.
-  combobox?: Pick<ComponentPropsWithRef<'input'>, 'role' | 'aria-controls' | 'aria-activedescendant' | 'aria-expanded'>;
+  combobox?: Pick<ComponentPropsWithRef<'input'>, 'role' | 'aria-controls' | 'aria-activedescendant' | 'aria-expanded' | 'aria-describedby'>;
   /** Draws a magnifier inside the box at its left, for a field that has no other sign it searches (alignment audit XSE1-19, R4SE2-2). */
   leadingIcon?: boolean;
 }) {

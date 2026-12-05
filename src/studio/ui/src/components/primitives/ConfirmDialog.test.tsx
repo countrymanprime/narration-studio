@@ -299,3 +299,55 @@ describe('ConfirmDialog stay button', () => {
     expect(screen.getByRole('button', { name: 'Discard & continue' }).hasAttribute('data-stay-button')).toBe(false);
   });
 });
+
+describe('ConfirmDialog takeKey="act" (a question the Booth\'s take key answers)', () => {
+  const ask = (props: { takeKey?: 'act'; cancelKey?: string } = {}) => (
+    <ConfirmDialog
+      title="Stop recording?"
+      body="Recording."
+      confirmLabel="Stop and leave"
+      cancelLabel="Keep recording"
+      confirm={vi.fn()}
+      cancel={vi.fn()}
+      {...props}
+    />
+  );
+
+  it('opens with no button focused, so the take key is the answer and a focused button is one the narrator moved to', () => {
+    render(ask({ takeKey: 'act', cancelKey: 'Esc' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.getAttribute('data-take-key')).toBe('act');
+    expect(dialog.querySelectorAll('button:focus').length).toBe(0);
+    expect(screen.getByRole('button', { name: 'Stop and leave' }).hasAttribute('data-take-button')).toBe(false);
+  });
+
+  it('draws the decline key as a cap beside the decline button, and writes no title or aria-keyshortcuts on either button', () => {
+    render(ask({ takeKey: 'act', cancelKey: 'Esc' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).getByText('Esc')).toBeTruthy();
+    for (const name of ['Keep recording', 'Stop and leave']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.hasAttribute('title')).toBe(false);
+      expect(button.hasAttribute('aria-keyshortcuts')).toBe(false);
+    }
+  });
+
+  it('any other question has no marker and no cap', () => {
+    render(ask());
+    expect(screen.getByRole('alertdialog').hasAttribute('data-take-key')).toBe(false);
+    expect(screen.queryByText('Esc')).toBeNull();
+  });
+
+  it('wraps the decline button with its cap only when there is a cap: the button sits straight in the action row otherwise', () => {
+    render(ask({ takeKey: 'act', cancelKey: 'Esc' }));
+    const withCap = screen.getByRole('button', { name: 'Keep recording' }).parentElement!;
+    expect(withCap.querySelector('kbd')).not.toBeNull();
+    cleanup();
+    render(ask());
+    const without = screen.getByRole('button', { name: 'Keep recording' }).parentElement!;
+    expect(without.querySelector('kbd')).toBeNull();
+    expect(without.className).not.toContain('inline-flex');
+    expect(withCap.className).toContain('inline-flex');
+    expect(without.children.length).toBeGreaterThan(1);
+  });
+});

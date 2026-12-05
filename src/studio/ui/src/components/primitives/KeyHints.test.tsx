@@ -103,3 +103,22 @@ describe('KeyHints', () => {
     footer.remove();
   });
 });
+
+describe('KeyHints, a hint with other ways and a pinned hint', () => {
+  it('draws the other ways to the action behind "or", and a pinned hint is drawn first so it keeps the first row', () => {
+    render(
+      <KeyHints
+        hints={[
+          { keys: ['Space'], also: [['Enter'], ['Num Enter']], label: 'Record / stop', id: 'rec' },
+          { keys: ['Esc'], label: 'Exit', id: 'exit', pin: true },
+        ]}
+      />,
+    );
+    const rec = document.getElementById('rec') as HTMLElement;
+    expect(within(rec).getAllByRole('img', { name: 'Enter' }).length).toBeGreaterThan(0);
+    expect(within(rec).getAllByRole('img', { name: 'Num Enter' }).length).toBeGreaterThan(0);
+    expect(within(rec).getAllByText('or')).toHaveLength(2);
+    // Listed first in the document too, so a screen reader and the screen agree.
+    expect(rec.compareDocumentPosition(document.getElementById('exit') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+});

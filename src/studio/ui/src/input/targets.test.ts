@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   isGuardedTarget,
-  isInertLeavingMenuTarget,
+  closableLayerOpen,
+  questionLayerOpen,
   keyContextOf,
   keyLayerOpen,
   modalLayerOpen,
   openModalLayer,
-  softLayerOpen,
   takesTypedText,
   watchKeyContext,
 } from './targets';
@@ -90,7 +90,7 @@ describe('takesTypedText', () => {
   });
 });
 
-describe('softLayerOpen and modalLayerOpen', () => {
+describe('closableLayerOpen and modalLayerOpen', () => {
   const mount = (html: string) => {
     const root = document.createElement('div');
     root.innerHTML = html;
@@ -98,12 +98,12 @@ describe('softLayerOpen and modalLayerOpen', () => {
   };
 
   it('a menu or a popover popup is soft, an alert dialog or a plain dialog is modal', () => {
-    expect(softLayerOpen(mount('<div role="menu"></div>'))).toBe(true);
-    expect(softLayerOpen(mount('<div role="dialog" data-popover-popup></div>'))).toBe(true);
+    expect(closableLayerOpen(mount('<div role="menu"></div>'))).toBe(true);
+    expect(closableLayerOpen(mount('<div role="dialog" data-popover-popup></div>'))).toBe(true);
     expect(modalLayerOpen(mount('<div role="dialog" data-popover-popup></div>'))).toBe(false);
     expect(modalLayerOpen(mount('<div role="alertdialog"></div>'))).toBe(true);
     expect(modalLayerOpen(mount('<div role="dialog"></div>'))).toBe(true);
-    expect(softLayerOpen(mount('<div role="dialog"></div>'))).toBe(false);
+    expect(closableLayerOpen(mount('<div role="dialog"></div>'))).toBe(false);
   });
 
   it('the topmost modal layer is the last dialog or alert dialog on screen; a closing, hidden or popover one is skipped', () => {
@@ -122,7 +122,7 @@ describe('softLayerOpen and modalLayerOpen', () => {
 
   it('a hidden, inert or aria-hidden popup is not open', () => {
     for (const wrap of ['<div hidden>', '<div inert>', '<div aria-hidden="true">'])
-      expect(softLayerOpen(mount(`${wrap}<div role="menu"></div></div>`))).toBe(false);
+      expect(closableLayerOpen(mount(`${wrap}<div role="menu"></div></div>`))).toBe(false);
   });
 });
 
@@ -156,62 +156,81 @@ describe('the live checks and a popup that is closing', () => {
   it('count it as gone, as the key context does, so the pedal and the router agree (#3976)', () => {
     document.body.innerHTML = '<div role="dialog" data-popover-popup="" data-ending-style=""></div><div role="alertdialog" data-ending-style=""></div>';
     expect(keyLayerOpen()).toBe(false);
-    expect(softLayerOpen()).toBe(false);
+    expect(closableLayerOpen()).toBe(false);
     expect(modalLayerOpen()).toBe(false);
   });
 
   it('count it while it is open', () => {
     document.body.innerHTML = '<div role="dialog" data-popover-popup=""></div><div role="alertdialog"></div>';
     expect(keyLayerOpen()).toBe(true);
-    expect(softLayerOpen()).toBe(true);
+    expect(closableLayerOpen()).toBe(true);
     expect(modalLayerOpen()).toBe(true);
   });
 });
 
-// The item of a menu that presses nothing because the menu has begun to close (#4183), off by `useLeaving` inside a popup that is `data-ending-style`, or that menu's own popup.
-describe('isInertLeavingMenuTarget', () => {
-  const inside = (popup: string, item: string) => el(`<div ${popup}>${item}</div>`).firstElementChild!;
-
-  it.each(['menuitem', 'menuitemradio', 'menuitemcheckbox'])('is true for a %s that is aria-disabled in a popup that is closing', (role) => {
-    expect(isInertLeavingMenuTarget(inside('role="menu" data-ending-style=""', `<div role="${role}" aria-disabled="true"></div>`))).toBe(true);
-  });
-
-  it('is true for a descendant of such an item (the label a press lands on)', () => {
-    const item = inside('role="menu" data-ending-style=""', '<div role="menuitem" aria-disabled="true"><span>Roll again</span></div>');
-    expect(isInertLeavingMenuTarget(item.querySelector('span'))).toBe(true);
+describe('closableLayerOpen', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
 
   it.each([
-    ['an item that is not off', 'role="menu" data-ending-style=""', '<div role="menuitem" aria-disabled="false"></div>'],
-    ['an item with no aria-disabled', 'role="menu" data-ending-style=""', '<div role="menuitem"></div>'],
-    ['a button in a popover that is closing, aria-disabled or not', 'data-popover-popup="" data-ending-style=""', '<button aria-disabled="true"></button>'],
-    ['an item that is off in a menu that is not closing', 'role="menu"', '<div role="menuitem" aria-disabled="true"></div>'],
-    ['an element of another role that is aria-disabled', 'role="menu" data-ending-style=""', '<div role="option" aria-disabled="true"></div>'],
-  ])('is false for %s', (_name, popup, item) => {
-    expect(isInertLeavingMenuTarget(inside(popup, item))).toBe(false);
-  });
-
-  // The popup of a menu opened by the pointer holds focus itself until an arrow moves it onto a row: a key then lands on the popup.
-  it('is true for the popup of a menu that is closing', () => {
-    expect(isInertLeavingMenuTarget(el('<div role="menu" data-ending-style=""></div>'))).toBe(true);
+    ['a menu', '<div role="menu"></div>'],
+    ['a popover popup', '<div role="dialog" data-popover-popup=""></div>'],
+    ['the slide-over (the engine panel)', '<div role="dialog" data-slide-over=""></div>'],
+    ['the shortcut sheet (information)', '<div role="dialog" data-take-key="close"></div>'],
+    ['the running take\'s "Stop recording?" (closed as a Keep recording, then the take stops)', '<div role="alertdialog" data-take-key="act"></div>'],
+  ])('is true for %s that is open', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(closableLayerOpen()).toBe(true);
   });
 
   it.each([
-    ['the popup of a menu that is not closing', el('<div role="menu"></div>')],
-    ['a text field in a popover that is closing', inside('role="dialog" data-popover-popup="" data-ending-style=""', '<input type="text" />')],
-    ['a button in a popover that is closing', inside('role="dialog" data-popover-popup="" data-ending-style=""', '<button>Save</button>')],
-    ['the popup of a popover that is closing', el('<div role="dialog" data-popover-popup="" data-ending-style=""></div>')],
-    ['a text field in a menu that is closing', inside('role="menu" data-ending-style=""', '<input type="text" />')],
-    ['a label inside a menu that is closing', inside('role="menu" data-ending-style=""', '<div role="presentation">Group</div>')],
-    ['the popup of a listbox that is closing', el('<div role="listbox" data-ending-style=""></div>')],
-    ['the popup of a combobox that is closing', el('<div role="combobox" data-ending-style=""></div>')],
-    ['the popup of a menubar that is closing', el('<div role="menubar" data-ending-style=""></div>')],
-  ])('is false for %s', (_name, target) => {
-    expect(isInertLeavingMenuTarget(target)).toBe(false);
+    ['a menu that is closing', '<div role="menu" data-ending-style=""></div>'],
+    ['a slide-over that is closing', '<div role="dialog" data-slide-over="" data-ending-style=""></div>'],
+    ['a menu that is hidden', '<div role="menu" hidden></div>'],
+    ['a question', '<div role="alertdialog"></div>'],
+    ['nothing', ''],
+  ])('is false for %s', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(closableLayerOpen()).toBe(false);
+  });
+});
+
+describe('questionLayerOpen', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
 
-  it('is false for null and for a node that is not an element', () => {
-    expect(isInertLeavingMenuTarget(null)).toBe(false);
-    expect(isInertLeavingMenuTarget(document)).toBe(false);
+  it.each([
+    ['an alert dialog', '<div role="alertdialog"></div>'],
+    ['a dialog that is neither a popover nor the slide-over', '<div role="dialog"></div>'],
+    ['a dialog opened from over the slide-over', '<div role="dialog" data-slide-over=""></div><div role="dialog"></div>'],
+  ])('is true for %s', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(questionLayerOpen()).toBe(true);
+  });
+
+  it.each([
+    ['the shortcut sheet (information: a take key closes it)', '<div role="dialog" data-take-key="close"></div>'],
+    ['the running take\'s "Stop recording?" (a take key answers it)', '<div role="alertdialog" data-take-key="act"></div>'],
+  ])('is false for %s', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(questionLayerOpen()).toBe(false);
+  });
+
+  it('a question opened over the shortcut sheet is still a question', () => {
+    document.body.innerHTML = '<div role="dialog" data-take-key="close"></div><div role="alertdialog"></div>';
+    expect(questionLayerOpen()).toBe(true);
+  });
+
+  it.each([
+    ['a popover popup', '<div role="dialog" data-popover-popup=""></div>'],
+    ['the slide-over alone', '<div role="dialog" data-slide-over=""></div>'],
+    ['a menu', '<div role="menu"></div>'],
+    ['a question that is closing', '<div role="alertdialog" data-ending-style=""></div>'],
+    ['a question that is hidden', '<div role="alertdialog" aria-hidden="true"></div>'],
+  ])('is false for %s', (_name, html) => {
+    document.body.innerHTML = html;
+    expect(questionLayerOpen()).toBe(false);
   });
 });

@@ -489,7 +489,20 @@ test('a start the host never answers: Stop and leave ends in the refusal questio
   await expect(page.locator('[data-booth-text]')).toHaveCount(0);
 });
 
-test('Enter pressed twice on Stop and leave: a take the second press starts is stopped as the page goes', async ({ page }) => {
+// The take key answers "Stop recording?" by stopping the take (#4175): the question closes, the Booth stays, and a second press is the next take key (it starts a take), not an answer to a question that is gone.
+test('Enter with Stop recording? open stops the take and closes the question without leaving the Booth', async ({ page }) => {
+  await recording(page);
+  await page.keyboard.press('Escape');
+  await enterHoldOver(question(page));
+  await page.keyboard.press('Enter');
+  await expect(question(page)).toHaveCount(0);
+  await expect.poll(() => dawRecording(page), { timeout: 5000 }).toBe(false);
+  await page.waitForTimeout(500);
+  await expect(page.locator('[data-booth-text]')).toHaveCount(1);
+});
+
+// Enter on a focused Stop and leave presses it (the one button an Enter answers): the take stops and the page goes; a second Enter right behind it is not a take key that starts a take under the page that is leaving.
+test('Enter pressed twice on a focused Stop and leave: the take stops as the page goes and a second press starts none', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
       passageMapRecordRun: () => new Promise((resolve) => setTimeout(() => resolve([]), 1500)),

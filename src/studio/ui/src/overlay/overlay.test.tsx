@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -104,6 +105,83 @@ describe('overlay.confirm', () => {
     const result = deleteTake();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete take' }));
     await expect(result).resolves.toBe('deleted');
+  });
+});
+
+describe('a question the take key answers (stopsTake, #4175)', () => {
+  it('marks only a stopsTake question: data-take-key="act" and focus on its confirm; any other safeDefault question has no marker and opens on its decline button', async () => {
+    mount();
+    const stopping = service.confirm({
+      title: 'Stop recording?',
+      body: 'REAPER is recording.',
+      confirmLabel: 'Stop and leave',
+      cancelLabel: 'Keep recording',
+      safeDefault: true,
+      stopsTake: true,
+      keyHint: {
+        keys: ['Space'],
+        also: [['Enter']],
+        action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
+        spoken:
+          'The take keys are Space or Enter. They stop the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
+      },
+    });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    expect(dialog.getAttribute('data-take-key')).toBe('act');
+    expect(within(dialog).getByText('Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it')).toBeTruthy();
+    expect(within(dialog).getByText('Esc')).toBeTruthy();
+    // Read as words in the question's description, with the drawn caps hidden from a screen reader.
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toContain('The take keys are Space or Enter');
+    // No button is focused: the take key is the answer here, and a button the narrator tabs to does what it says.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep recording' }));
+    await expect(stopping).resolves.toBe(false);
+
+    const refusal = service.confirm({
+      title: 'Could not stop the take',
+      body: 'Disk full.',
+      confirmLabel: 'Leave anyway',
+      cancelLabel: 'Keep recording',
+      safeDefault: true,
+    });
+    const refused = await screen.findByRole('alertdialog', { name: 'Could not stop the take' });
+    expect(refused.hasAttribute('data-take-key')).toBe(false);
+    expect(within(refused).queryByText('Esc')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(within(refused).getByRole('button', { name: 'Keep recording' })));
+    await userEvent.click(within(refused).getByRole('button', { name: 'Keep recording' }));
+    await expect(refusal).resolves.toBe(false);
+  });
+});
+
+describe('the take-key line of "Stop recording?" is drawn from the keymap, never written as key names', () => {
+  it('draws the keys the spec carries: a take key rebound to F8 shows F8 and no Space or Enter', async () => {
+    mount();
+    void service.confirm({
+      title: 'Stop recording?',
+      body: 'REAPER is recording.',
+      confirmLabel: 'Stop and leave',
+      cancelLabel: 'Keep recording',
+      stopsTake: true,
+      keyHint: {
+        keys: ['F8'],
+        also: [],
+        action: 'Stops the take and stays, unless a button has focus: then Enter, Num Enter and Space press it',
+        spoken:
+          'The take key is F8. It stops the take and stay in the Booth, unless a button has focus: then Enter, Num Enter and Space press it. A rebound key, a Ctrl, Alt or Shift chord or a MIDI pedal always stops.',
+      },
+    });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop recording?' });
+    expect(within(dialog).getByRole('img', { name: 'F8', hidden: true })).toBeTruthy();
+    expect(within(dialog).queryByRole('img', { name: /Space|Enter/, hidden: true })).toBeNull();
+  });
+
+  it("writes no key name in a title or aria-keyshortcuts of the question's files", () => {
+    for (const file of ['../components/primitives/ConfirmDialog.tsx', './OverlayHost.tsx']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source, file).not.toMatch(/(title|aria-keyshortcuts)=\{?[^}\n]*['"`][^'"`\n]*\b(Enter|Space|Escape|Esc|F\d{1,2})\b/);
+    }
   });
 });
 

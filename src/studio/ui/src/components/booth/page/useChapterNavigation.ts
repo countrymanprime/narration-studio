@@ -31,8 +31,6 @@ type Args = {
   /** The chapter list in order, the credits included. */
   chapters: readonly { id: string }[];
   toast: (text: string, topic?: string) => void;
-  /** Opens the stop window (#3633): the second Enter or Space of a double press on a chapter row lands on the page the row opens, and must not start a take there (#4262). */
-  openEchoWindow?: () => void;
   /** Why the chapter does not change while a take records (`notWhileRecording`: a take the DAW started is stopped there). */
   whileRecording?: string;
 };
@@ -55,7 +53,6 @@ export function useChapterNavigation({
   repicked,
   chapters,
   toast,
-  openEchoWindow,
   whileRecording,
 }: Args): {
   changeChapter: (target: BoothChapterTarget) => void;
@@ -63,8 +60,8 @@ export function useChapterNavigation({
 } {
   const current: BoothChapterTarget = { chapter: chapterId };
   const requestedQuery = requested ? boothQuery(requested) : null;
-  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, restore, openEchoWindow });
-  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, restore, openEchoWindow };
+  const followed = useRef({ requested, current, recording, starting, endUnconfirmed, leave, adopt, restore });
+  followed.current = { requested, current, recording, starting, endUnconfirmed, leave, adopt, restore };
   // The chapter the narrator already said yes to (Stop and open, or Open anyway) in the question a change from the picker, Next or Previous asked: writing it to the address
   // brings it back here as a request, and it must open, not ask a second time. The answer belongs to that one request: it is read once, by the next request whatever it asks for,
   // and never beats a take that records or starts (a running take always asks).
@@ -103,8 +100,6 @@ export function useChapterNavigation({
       .leave(`/booth${requestedQuery}`, () => {
         moved = true;
         pendingLeave.current = null;
-        // The window the press opened has closed while the question was open (the DAW went quiet, a take was asked about): open it again where the chapter arrives (#4262).
-        now.openEchoWindow?.();
         now.adopt(pending.target);
       })
       .then((went) => {
@@ -134,7 +129,6 @@ export function useChapterNavigation({
     }
     const go = () => {
       asked.current = { id: target.chapter, at: Date.now() };
-      openEchoWindow?.();
       choose(target);
     };
     // A DAW that went quiet may still be recording: the change asks the same question the address does (it stops the take if the narrator says so), not a silent move.

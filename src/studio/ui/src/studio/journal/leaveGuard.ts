@@ -9,6 +9,10 @@ export type ConfirmSpec = {
   confirmLabel: string;
   cancelLabel?: string;
   safeDefault?: boolean;
+  /** The Booth's take keys answer this question by stopping the take (the running take's "Stop recording?"): focus opens on the question itself, no button (`Dialog`'s `takeKey`). */
+  stopsTake?: boolean;
+  /** The keys of the take key and what it does, drawn as a key hint in the question (the shortcut sheet does not open over a question): `stopsTake` questions only. */
+  keyHint?: { keys: string[]; also: string[][]; action: string; spoken: string };
   /** The confirm button ignores a press for this long after the question appears: for a question that replaces another under the same pixels, so a double-click on the first cannot answer the second. */
   armAfterMs?: number;
   /** No Enter or Space is taken for this long after the question appears, whichever button has focus: for a question raised by a key the narrator may press twice. A click and Escape are not held back. */

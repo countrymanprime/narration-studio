@@ -1,5 +1,5 @@
-// A held Enter on "Keep recording" answers the question once; its key repeats must not press the control focus goes back to, which is Stop while a take
-// runs (#3555 item 1). Real auto-repeat: Playwright's `keyboard.down` on a key already down sends `autoRepeat`, so the page sees `KeyboardEvent.repeat`.
+// A held Enter or Space with "Stop recording?" open is the take key (#4175): the first press stops the take and closes the question, and its key repeats start and stop nothing
+// (before, a held Enter on "Keep recording" answered once and its repeats must not press the Stop the focus went back to, #3555 item 1). Real auto-repeat: Playwright's `keyboard.down` on a key already down sends `autoRepeat`, so the page sees `KeyboardEvent.repeat`.
 import { expect, test, type Page } from '@playwright/test';
 import { enterHoldOver } from './helpers/enterHold';
 import { pastStartGuard } from './helpers/startGuard';
@@ -38,19 +38,19 @@ async function hold(page: Page, key: string, repeats = 12): Promise<void> {
 }
 
 for (const key of ['Enter', 'Space'] as const) {
-  test(`a held ${key} on Keep recording answers once: the take goes on and no stop or start follows`, async ({ page }) => {
+  test(`a held ${key} with Stop recording? open stops the take once: the question closes and no start follows`, async ({ page }) => {
     await recording(page);
     const starts = await calls(page, 'readAloudRecordStart');
     await page.keyboard.press('Escape');
     await expect(question(page)).toBeVisible();
     await enterHoldOver(question(page));
-    await expect(page.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+    // Focus is on the question itself, no button: the key is the take key.
+    await expect(question(page).getByRole('button').and(page.locator(':focus'))).toHaveCount(0);
     await hold(page, key);
     await expect(question(page)).toHaveCount(0);
-    expect(await calls(page, 'readAloudRecordStop')).toBe(0);
+    expect(await calls(page, 'readAloudRecordStop')).toBe(1);
     expect(await calls(page, 'readAloudRecordStart')).toBe(starts);
-    await expect(stop(page)).toBeVisible();
-    expect(await dawRecording(page)).toBe(true);
+    expect(await dawRecording(page)).toBe(false);
   });
 }
 

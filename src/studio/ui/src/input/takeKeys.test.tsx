@@ -1,0 +1,658 @@
+// @vitest-environment jsdom
+import { render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClaimEvent } from './router';
+import { STOP_GUARD_MS } from './stopGuard';
+import { createKeyboardSource } from './KeyboardSource';
+
+vi.mock('../api/uiLog', () => ({ logUi: vi.fn() }));
+
+// Each test gets its own copy of the module.
+type TakeKeys = typeof import('./takeKeys');
+let takeKeys: TakeKeys;
+
+beforeEach(async () => {
+  vi.resetModules();
+  takeKeys = await import('./takeKeys');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const mount = (html: string): HTMLElement => {
+  document.body.innerHTML = html;
+  return document.body;
+};
+const at = (selector: string): HTMLElement => document.querySelector(selector) as HTMLElement;
+// `types`: whether the key would insert text, as the keyboard source says it (a letter and Space do; Enter, F8 and PageDown do not).
+const types = (code: string) => code === 'Space' || /^(Key|Digit)/.test(code);
+const claim = (target: EventTarget | null, code = 'Enter', extra: Partial<ClaimEvent> = {}) =>
+  takeKeys.takeKeyClaim({ target, code, repeat: false, types: types(code), ...extra });
+
+describe('takeKeyClaim: the take keys beat what has focus', () => {
+  it.each([
+    ['the page itself', '<main id="x" tabindex="-1"></main>'],
+    ['a button', '<button id="x">Next chapter</button>'],
+    ['the side panel toggle', '<button id="x" aria-label="Toggle the side panel">≡</button>'],
+    ['a popover trigger', '<button id="x" aria-haspopup="dialog" aria-expanded="true">Record options</button>'],
+    ['a radio', '<input id="x" type="radio" />'],
+    ['a slider', '<input id="x" type="range" />'],
+    ['a select', '<select id="x"><option>A</option></select>'],
+    ['a checkbox', '<input id="x" type="checkbox" />'],
+    ['a link', '<a id="x" href="#top">Skip</a>'],
+    ['a menu item', '<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>'],
+    ['an option of a list', '<div role="listbox"><div id="x" role="option">Alice</div></div>'],
+    ['a button in an open popover', '<div role="dialog" data-popover-popup=""><button id="x">Pick</button></div>'],
+    ['a button of the engine panel (the slide-over)', '<div role="dialog" data-slide-over=""><button id="x">Chapter sync</button></div>'],
+    ['a toast button', '<div data-toast-region=""><button id="x">Retry</button></div>'],
+  ])('takes Enter, NumpadEnter and Space on %s', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBe('take');
+  });
+
+  it.each(['Enter', 'NumpadEnter'])('takes %s in a search box and in a text field: it is never typed', (code) => {
+    mount('<input id="x" type="search" /><textarea id="y"></textarea>');
+    expect(claim(at('#x'), code)).toBe('take');
+    expect(claim(at('#y'), code)).toBe('take');
+  });
+
+  it('leaves Space to a field that takes typed text, and any other gesture that would type', () => {
+    mount('<input id="x" type="search" /><textarea id="y"></textarea><div id="z" contenteditable="true"></div>');
+    for (const id of ['#x', '#y', '#z']) {
+      expect(claim(at(id), 'Space'), id).toBeNull();
+    }
+    expect(claim(at('#x'), 'KeyA')).toBeNull();
+  });
+
+  it('takes Space in a field of a popup that is already leaving: the field is going', () => {
+    mount('<div role="dialog" data-popover-popup="" data-ending-style=""><input id="x" type="search" /></div>');
+    expect(claim(at('#x'), 'Space')).toBe('take');
+  });
+
+  it('takes Space on a field that does not take typed text (a number box is committed on blur, a slider and a select are not typed in)', () => {
+    mount('<input id="x" type="number" /><input id="y" type="range" />');
+    expect(claim(at('#x'), 'Space')).toBe('take');
+    expect(claim(at('#y'), 'Space')).toBe('take');
+  });
+});
+
+describe('takeKeyClaim: a field that takes typed text keeps only what would type', () => {
+  it.each(['F8', 'PageDown', 'Enter', 'NumpadEnter', 'Tab'])(
+    'a take key that types nothing (%s) is the take in a search field, a text area and an editable box',
+    (code) => {
+      mount('<input id="x" type="search" /><textarea id="y"></textarea><div id="z" contenteditable="true"></div>');
+      for (const id of ['#x', '#y', '#z']) expect(claim(at(id), code), `${code} ${id}`).toBe('take');
+    },
+  );
+
+  it('Space types a space in the field, and a take key rebound to a letter types too', () => {
+    mount('<input id="x" type="search" />');
+    expect(claim(at('#x'), 'Space')).toBeNull();
+    expect(claim(at('#x'), 'KeyP')).toBeNull();
+  });
+
+  it('a key that types nothing is the take on a control that is not a field, a letter too', () => {
+    mount('<button id="x">Next chapter</button>');
+    expect(claim(at('#x'), 'KeyP')).toBe('take');
+    expect(claim(at('#x'), 'F8')).toBe('take');
+  });
+});
+
+describe('takeKeyClaim: what keeps the key', () => {
+  it.each([
+    ['an alert dialog ("Stop recording?")', '<div role="alertdialog"><button id="x">Keep recording</button></div>'],
+    ['a dialog that is not a popover or the slide-over (who is in it, the keys sheet, the jump menu)', '<div role="dialog"><button id="x">Save</button></div>'],
+    ['a question opened over the engine panel', '<div role="dialog" data-slide-over=""></div><div role="dialog"><button id="x">Yes</button></div>'],
+  ])('a question is answered with its keys: %s', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+  });
+
+  it.each([
+    ['the shortcut sheet (information)', '<div role="dialog" data-take-key="close"><button id="x">Show all shortcuts</button></div>'],
+    ['"Stop recording?" with a take running', '<div role="alertdialog" data-take-key="act"><button id="x">Stop</button></div>'],
+  ])('the take key is the take over %s', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBe('take');
+  });
+
+  it('a question opened over the shortcut sheet keeps its keys', () => {
+    mount('<div role="dialog" data-take-key="close"></div><div role="alertdialog"><button id="x">Keep recording</button></div>');
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+  });
+
+  it('a question that has begun to close keeps nothing: the take key is the take again', () => {
+    mount('<div role="alertdialog" data-ending-style=""><button id="x">Keep recording</button></div>');
+    expect(claim(at('#x'))).toBe('take');
+  });
+
+  it('there is no gating: with nothing to start (a gated Booth, a start under way) the key is still the take, and the take says why', () => {
+    mount('<button id="x">Record</button>');
+    // The claim is not told whether a take runs or can start: it does not ask.
+    expect(claim(at('#x'), 'Space')).toBe('take');
+  });
+});
+
+describe('takeKeyClaim: a scrolling message text keeps Space, the key that scrolls it (#4063)', () => {
+  it('leaves Space to the text of a message (`data-owns-keys`), and takes Enter, the numpad Enter and a key that is not Space there', () => {
+    mount('<div data-toast-region=""><span id="text" data-owns-keys="" tabindex="0">Long</span><button id="retry">Retry</button></div>');
+    expect(claim(at('#text'), 'Space')).toBeNull();
+    expect(claim(at('#text'), 'Enter')).toBe('take');
+    expect(claim(at('#text'), 'NumpadEnter')).toBe('take');
+    // The message's buttons are not the text: Space on them is the take.
+    expect(claim(at('#retry'), 'Space')).toBe('take');
+  });
+});
+
+describe('takeKeyClaim: a toast button is no exception', () => {
+  it.each(['Space', 'Enter', 'NumpadEnter'])(
+    'takes %s right after a press on a toast button, wherever focus went: the take key does not press the button, so there is no double tap to guard',
+    (code) => {
+      mount('<div data-toast-region=""><button id="retry">Retry</button></div><button id="page">Next chapter</button>');
+      at('#retry').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(claim(at('#page'), code)).toBe('take');
+      expect(claim(at('#retry'), code)).toBe('take');
+      expect(takeKeys.takeKeyClaim({ target: null, code: 'midi:note:60', repeat: false })).toBe('take');
+    },
+  );
+});
+
+function Harness({
+  act,
+  closing,
+  inQuestion,
+  onHeld,
+}: {
+  act: () => unknown;
+  closing?: () => void | (() => void);
+  inQuestion?: () => unknown;
+  onHeld?: () => void;
+}) {
+  const key = takeKeys.useTakeKey(act, closing, inQuestion, onHeld);
+  return (
+    <>
+      <button type="button" onClick={key.run}>
+        run
+      </button>
+      <button type="button" onClick={() => document.body.setAttribute('data-claim', String(key.claims({ target: null, code: 'Enter', repeat: false })))}>
+        ask
+      </button>
+      {/* The router's two steps for a take key: the claim, then the command it runs at once, with the gesture the test names. */}
+      <button
+        type="button"
+        onClick={() => {
+          key.claims({
+            target: document.activeElement,
+            code: document.body.dataset.code ?? 'Enter',
+            repeat: false,
+            modified: document.body.dataset.modified === '1',
+          });
+          key.run();
+        }}
+      >
+        press
+      </button>
+    </>
+  );
+}
+
+describe('useTakeKey', () => {
+  const escapes = () => {
+    const seen: string[] = [];
+    document.addEventListener(
+      'keydown',
+      (event) => event.code === 'Escape' && seen.push((event.target as HTMLElement).id || event.target?.constructor.name || ''),
+    );
+    return seen;
+  };
+
+  describe('with "Stop recording?" open (the one exception: a focused button does what it says)', () => {
+    const question = () =>
+      `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="keep" data-stay-button>Keep recording</button><button id="stop">Stop and leave</button></div>`;
+    const open = (html: string, focus: string) => {
+      const holder = document.createElement('div');
+      holder.innerHTML = html;
+      document.body.append(holder);
+      const pressed = vi.fn();
+      holder.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => pressed(button.id)));
+      (holder.querySelector(focus) as HTMLElement).focus();
+      return pressed;
+    };
+
+    it('stops the take with focus on the question itself (where it opens) or on nothing', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#panel');
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+      (document.activeElement as HTMLElement).blur();
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(2);
+    });
+
+    // The router claims a gesture and runs the command at once; the Harness's `press` button does the same two steps for the named gesture.
+    const take = (code: string, _run: HTMLElement, modified = false) => {
+      document.body.dataset.code = code;
+      document.body.dataset.modified = modified ? '1' : '0';
+      (Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'press') as HTMLElement).click();
+    };
+
+    it.each(['Enter', 'NumpadEnter', 'Space'])('%s presses a focused Keep recording instead of stopping the take', (code) => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#keep');
+      take(code, getByText('run'));
+      expect(pressed.mock.calls).toEqual([['keep']]);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('Enter presses a Stop and leave the narrator moved to', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take('Enter', getByText('run'));
+      expect(pressed.mock.calls).toEqual([['stop']]);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it.each(['F8', 'KeyJ', 'PageDown', 'midi:note:60'])(
+      "%s always stops the take, with Keep recording focused too: only Enter, the numpad's Enter and Space press a button",
+      (code) => {
+        const act = vi.fn();
+        const { getByText } = render(<Harness act={act} />);
+        const pressed = open(question(), '#keep');
+        take(code, getByText('run'));
+        expect(act).toHaveBeenCalledTimes(1);
+        expect(pressed).not.toHaveBeenCalled();
+      },
+    );
+
+    // B19: the claimed gesture keeps its modifiers, and only an unmodified Enter, the numpad's Enter or Space presses a button.
+    it.each(['Enter', 'NumpadEnter', 'Space'])('%s with a modifier held is the take key, not a press of the focused button', (code) => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take(code, getByText('run'), true);
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('a run with no claimed gesture stops the take: it is not a key press', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#keep');
+      getByText('run').click();
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('Stop and leave pressed by a take key starts no hold: the next take key acts', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#stop');
+      take('Enter', getByText('run'));
+      expect(pressed).toHaveBeenCalledTimes(1);
+      take('F8', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+    });
+
+    it('the hold after Keep recording lasts KEEP_HOLD_MS, and a take key acts once it is over', () => {
+      vi.useFakeTimers();
+      try {
+        const act = vi.fn();
+        const { getByText } = render(<Harness act={act} />);
+        open(question(), '#keep');
+        take('Enter', getByText('run'));
+        vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS - 1);
+        take('F8', getByText('run'));
+        expect(act).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(2);
+        take('F8', getByText('run'));
+        expect(act).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each(['#keep', '#close'])(
+      'the hold starts for every answer that leaves the take running (%s), and a second take key inside it does nothing',
+      (focus) => {
+        vi.useFakeTimers();
+        try {
+          const act = vi.fn();
+          const { getByText } = render(<Harness act={act} />);
+          open(
+            `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="close" data-dialog-close aria-label="Close">x</button><button id="keep" data-stay-button>Keep recording</button><button id="stop">Stop and leave</button></div>`,
+            focus,
+          );
+          take('Enter', getByText('run'));
+          vi.advanceTimersByTime(300);
+          take('F8', getByText('run'));
+          expect(act).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS);
+          take('F8', getByText('run'));
+          expect(act).toHaveBeenCalledTimes(1);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it.each(['#keep', '#close'])(
+      'a take key inside the hold after %s is ignored out loud: onHeld is called at 300 and 900 ms, and not once the hold is over',
+      (focus) => {
+        vi.useFakeTimers();
+        try {
+          const act = vi.fn();
+          const onHeld = vi.fn();
+          const { getByText } = render(<Harness act={act} onHeld={onHeld} />);
+          open(
+            `<div role="alertdialog" data-take-key="act" tabindex="-1" id="panel"><button id="close" data-dialog-close aria-label="Close">x</button><button id="keep" data-stay-button>Keep recording</button></div>`,
+            focus,
+          );
+          take('Enter', getByText('run'));
+          expect(onHeld).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(300);
+          take('F8', getByText('run'));
+          vi.advanceTimersByTime(600);
+          take('F8', getByText('run'));
+          expect(onHeld).toHaveBeenCalledTimes(2);
+          vi.advanceTimersByTime(takeKeys.KEEP_HOLD_MS);
+          take('F8', getByText('run'));
+          expect(onHeld).toHaveBeenCalledTimes(2);
+          expect(act).toHaveBeenCalledTimes(1);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('the answer that stops the take starts no hold', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      open(question(), '#stop');
+      take('Enter', getByText('run'));
+      document.getElementById('panel')?.remove();
+      take('Enter', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+    });
+
+    it('a command with an in-question action runs that, not its own, while Stop recording? is open (the mode switch stops the take there)', () => {
+      const act = vi.fn();
+      const inQuestion = vi.fn();
+      const { getByText } = render(<Harness act={act} inQuestion={inQuestion} />);
+      open(question(), '#panel');
+      take('Modified+Space', getByText('run'), true);
+      expect(inQuestion).toHaveBeenCalledTimes(1);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('with no question open the command runs its own action', () => {
+      const act = vi.fn();
+      const inQuestion = vi.fn();
+      const { getByText } = render(<Harness act={act} inQuestion={inQuestion} />);
+      take('Space', getByText('run'));
+      expect(act).toHaveBeenCalledTimes(1);
+      expect(inQuestion).not.toHaveBeenCalled();
+    });
+
+    it('the hold after Keep recording is one second, the length of the stop guard (#3633), not a number of its own', () => {
+      expect(takeKeys.KEEP_HOLD_MS).toBe(1000);
+      expect(takeKeys.KEEP_HOLD_MS).toBe(STOP_GUARD_MS);
+    });
+
+    it('holds every take key off for a second after Keep recording was chosen by one: a bounce does not stop the take it kept', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question(), '#keep');
+      take('Enter', getByText('run'));
+      take('Enter', getByText('run'));
+      take('F8', getByText('run'));
+      expect(pressed).toHaveBeenCalledTimes(1);
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it('presses the button when focus is on something inside it', () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question().replace('Keep recording</button>', '<span id="inner" tabindex="-1">Keep recording</span></button>'), '#inner');
+      take('Enter', getByText('run'));
+      expect(pressed).toHaveBeenCalledWith('keep');
+      expect(act).not.toHaveBeenCalled();
+    });
+
+    it("presses nothing inside the question's first moments (the hold)", () => {
+      const act = vi.fn();
+      const { getByText } = render(<Harness act={act} />);
+      const pressed = open(question().replace('data-take-key="act"', 'data-take-key="act" data-enter-held=""'), '#keep');
+      take('Enter', getByText('run'));
+      expect(pressed).not.toHaveBeenCalled();
+      expect(act).not.toHaveBeenCalled();
+    });
+  });
+
+  it('runs the take, and sends no Escape when nothing is open', () => {
+    const act = vi.fn();
+    const seen = escapes();
+    const { getByText } = render(<Harness act={act} />);
+    getByText('run').click();
+    expect(act).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([]);
+  });
+
+  it.each([
+    ['a menu', '<div role="menu"><button id="item">Item</button></div>'],
+    ['a popover', '<div role="dialog" data-popover-popup=""><button id="item">Pick</button></div>'],
+    ['the engine panel', '<div role="dialog" data-slide-over=""><button id="item">Sync</button></div>'],
+  ])('closes %s that is open, the way Escape does, and then runs the take', (_name, html) => {
+    const order: string[] = [];
+    const act = vi.fn(() => order.push('take'));
+    const { getByText } = render(<Harness act={act} />);
+    document.addEventListener('keydown', (event) => event.code === 'Escape' && order.push(`escape to ${(event.target as HTMLElement).id}`));
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    getByText('run').click();
+    expect(order).toEqual(['escape to item', 'take']);
+  });
+
+  it.each([
+    ['open', '<div role="menu"><button id="item">Item</button></div>', 1],
+    ['absent', '', 0],
+  ])('tells the page to take focus (before the Escape) when a popup is %s', (_name, html, calls) => {
+    const order: string[] = [];
+    const closing = vi.fn((): void => void order.push('closing'));
+    const { getByText } = render(<Harness act={() => order.push('take')} closing={closing} />);
+    document.addEventListener('keydown', (event) => event.code === 'Escape' && order.push('escape'));
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    document.body.append(holder);
+    getByText('run').click();
+    expect(closing).toHaveBeenCalledTimes(calls);
+    expect(order).toEqual(calls ? ['closing', 'escape', 'take'] : ['take']);
+  });
+
+  // A focused icon in the engine panel has a note open (a tooltip is a popover), and the menu of a row of the panel is open: the first Escape closes that one layer, the panel is still there a frame later.
+  it.each([
+    ['a note an icon opened', '<div role="dialog" data-popover-popup="" id="note">Note</div>'],
+    ['a row menu opened from the panel', '<div role="menu" id="rowmenu"><button id="menuitem">Rename</button></div>'],
+  ])('sends another Escape while the engine panel is still open behind %s, and runs the take once', async (_name, top) => {
+    const act = vi.fn();
+    const { getByText } = render(<Harness act={act} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = `<div role="dialog" data-slide-over="" id="panel"><button id="icon">i</button></div>${top}`;
+    document.body.append(holder);
+    (holder.querySelector('#icon') as HTMLElement).focus();
+    // Each Escape closes the topmost layer, as the library's own handlers do.
+    let escapes = 0;
+    const closeTopmost = (event: KeyboardEvent) => {
+      if (event.code !== 'Escape') return;
+      escapes++;
+      Array.from(document.querySelectorAll('[data-slide-over], [data-popover-popup], [role="menu"]')).at(-1)?.remove();
+    };
+    document.addEventListener('keydown', closeTopmost);
+    getByText('run').click();
+    expect(act).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.querySelector('#panel')).toBeNull());
+    document.removeEventListener('keydown', closeTopmost);
+    expect(escapes).toBe(2);
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes a rejected take in the run log and leaves no unhandled rejection', async () => {
+    const { logUi } = await import('../api/uiLog');
+    const act = vi.fn(() => Promise.reject(new TypeError('the DAW went away')));
+    const { getByText } = render(<Harness act={act} />);
+    getByText('run').click();
+    await waitFor(() => expect(logUi).toHaveBeenCalledWith('ui.take.fail', "A take key's action failed: TypeError."));
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes a take that throws at once the same way', async () => {
+    const { logUi } = await import('../api/uiLog');
+    const act = vi.fn(() => {
+      throw new RangeError('nope');
+    });
+    const { getByText } = render(<Harness act={act} />);
+    expect(() => getByText('run').click()).not.toThrow();
+    expect(logUi).toHaveBeenCalledWith('ui.take.fail', "A take key's action failed: RangeError.");
+  });
+
+  it("a second close cancels the first one's follow-up Escapes", async () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    getByText('run').click();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    document.removeEventListener('keydown', count);
+    // The first press's Escape, then the second's and its three follow-ups (the menu never closes here): the first's follow-ups were cancelled.
+    expect(escapes).toBe(5);
+  });
+
+  it('sends no more Escapes once the take key is unmounted', async () => {
+    const act = vi.fn();
+    const { getByText, unmount } = render(<Harness act={act} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    document.removeEventListener('keydown', count);
+    expect(escapes).toBe(1);
+  });
+
+  it('takes back the closing marks when the popup is still open after the retries', async () => {
+    const undo = vi.fn();
+    const closing = vi.fn(() => undo);
+    const { getByText } = render(<Harness act={vi.fn()} closing={closing} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    getByText('run').click();
+    // The menu never closes in this test: the retries run out and the marks go back.
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1), { timeout: 2000 });
+  });
+
+  it('sends no more Escapes once a question has opened over the popup', async () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    (holder.querySelector('#item') as HTMLElement).focus();
+    let escapes = 0;
+    const count = (event: KeyboardEvent) => event.code === 'Escape' && escapes++;
+    document.addEventListener('keydown', count);
+    getByText('run').click();
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    document.body.append(question);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    document.removeEventListener('keydown', count);
+    question.remove();
+    // Only the first Escape went out: "Stop recording?" over the popup is answered, not closed.
+    expect(escapes).toBe(1);
+  });
+
+  // The real marks, not a stand-in: a question opens over the popup the take key meant to close, the popup stays, and the hand-back it was promised is taken back.
+  it('a question that comes over the popup takes back its mark: the popup keeps its own hand-back', async () => {
+    const focusReturn = await import('../components/primitives/focusReturn');
+    const { getByText } = render(<Harness act={vi.fn()} closing={() => focusReturn.pageTakesFocusFromClosingPopup()} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu" id="popup"><button id="item">Item</button></div>';
+    document.body.append(holder);
+    const popup = holder.querySelector('#popup') as HTMLElement;
+    (holder.querySelector('#item') as HTMLElement).focus();
+    getByText('run').click();
+    expect(focusReturn.pageTookFocusFrom(popup)).toBe(true);
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    document.body.append(question);
+    await waitFor(() => expect(focusReturn.pageTookFocusFrom(popup)).toBe(false), { timeout: 2000 });
+    question.remove();
+  });
+
+  it('does not send Escape to a popup that has already begun to close', () => {
+    const act = vi.fn();
+    const seen = escapes();
+    const { getByText } = render(<Harness act={act} />);
+    const holder = document.createElement('div');
+    holder.innerHTML = '<div role="menu" data-ending-style=""><button id="item">Item</button></div>';
+    document.body.append(holder);
+    getByText('run').click();
+    expect(seen).toEqual([]);
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the claim for a take key', () => {
+    const { getByText } = render(<Harness act={vi.fn()} />);
+    getByText('ask').click();
+    expect(document.body.getAttribute('data-claim')).toBe('take');
+  });
+});
+
+describe('a toast that consumes a key in the document capture phase does not keep the take key, whichever listener was registered first', () => {
+  // The Toast's grace after a dismissal cancels a fresh Enter or Space from a document-capture listener (stopPropagation + preventDefault, not stopImmediatePropagation).
+  const toastGrace = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])("the toast listener registered %s the router's early one: the take runs once and no control sees the key", (_name, toastFirst) => {
+    mount('<button id="x">Next chapter</button>');
+    const takes: string[] = [];
+    const seenByControl = vi.fn();
+    at('#x').addEventListener('keydown', seenByControl);
+    if (toastFirst) document.addEventListener('keydown', toastGrace, true);
+    const unsubscribe = createKeyboardSource().subscribe((gesture) => {
+      if (!gesture.early) return;
+      const answer = takeKeys.takeKeyClaim({ target: gesture.target, code: 'Enter', repeat: gesture.repeat ?? false });
+      if (answer === 'take') {
+        gesture.stop?.();
+        takes.push('take');
+      }
+    });
+    if (!toastFirst) document.addEventListener('keydown', toastGrace, true);
+    at('#x').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+    unsubscribe();
+    document.removeEventListener('keydown', toastGrace, true);
+    expect(takes).toEqual(['take']);
+    expect(seenByControl).not.toHaveBeenCalled();
+  });
+});

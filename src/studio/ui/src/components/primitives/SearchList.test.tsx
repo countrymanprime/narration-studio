@@ -135,3 +135,87 @@ describe('SearchList', () => {
     expect(box.getAttribute('aria-activedescendant')).toBe('t-option-Narrator');
   });
 });
+
+describe('SearchList pick keys', () => {
+  it("names the key that picks as the box's description, so a screen reader hears it on the box", () => {
+    render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        pickKeys={['Shift', 'Enter']}
+        empty="None"
+      />,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    expect(box.getAttribute('aria-describedby')).toBe('t-pick-hint');
+    expect(document.getElementById('t-pick-hint')?.textContent).toContain('Picks the highlighted one');
+  });
+
+  it('with no pick keys the box has no description', () => {
+    render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        empty="None"
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Search voices' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('the scrolling list box is not a Tab stop', () => {
+    const { container } = render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[{ id: 'a', label: 'A' }]}
+        onPick={() => {}}
+        empty="None"
+      />,
+    );
+    expect(container.querySelector('[data-search-list-list]')?.getAttribute('tabindex')).toBe('-1');
+  });
+});
+
+describe('SearchList Enter does not travel on (SP1)', () => {
+  it('the Enter that picks is not seen by a parent, so a page command that presses the focused control does not also run', () => {
+    const seen = vi.fn();
+    const onPick = vi.fn();
+    render(
+      <div onKeyDown={(event) => seen(event.key)}>
+        <Harness onPick={onPick} />
+      </div>,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledWith('ArrowDown');
+    expect(seen).not.toHaveBeenCalledWith('Enter');
+  });
+
+  it('an Enter with nothing highlighted to pick travels on as any other key', () => {
+    const seen = vi.fn();
+    render(
+      <div onKeyDown={(event) => seen(event.key)}>
+        <Harness onPick={vi.fn()} />
+      </div>,
+    );
+    const box = screen.getByRole('combobox', { name: 'Search voices' });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(seen).toHaveBeenCalledWith('Enter');
+  });
+});

@@ -29,7 +29,7 @@ for (const size of [
     await expect(page.locator('[data-speaker-chip]:focus')).toHaveCount(1);
     // The view moves with a short transition and settles a moment later.
     await expect.poll(() => onScreen(page, '[data-speaker-chip]:focus'), { timeout: 3_000 }).toBe(true);
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Enter');
     const list = page.getByRole('dialog', { name: 'Speaker' });
     await expect(list).toBeVisible();
     await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);

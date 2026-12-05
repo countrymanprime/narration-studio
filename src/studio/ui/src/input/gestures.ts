@@ -57,6 +57,17 @@ export function serializeGesture(g: Gesture): string {
 
 type KeyboardModifierState = { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
 
+/**
+ * Whether a key down would insert text into a field that takes it: a single character with no Ctrl, Alt or Meta held, a dead key (it starts an accented character), and an AltGr character (Windows
+ * sends it as Ctrl+Alt, with `AltGraph` set). Enter, Escape, the F keys and PageDown insert nothing. What a text box keeps from the Booth's take keys (`takeKeys.ts`).
+ */
+export function insertsText(event: KeyboardModifierState & { key: string; getModifierState?: (key: string) => boolean }): boolean {
+  if (event.key === 'Dead') return true;
+  if (event.key.length !== 1 || event.metaKey) return false;
+  if (event.getModifierState?.('AltGraph')) return true;
+  return !event.ctrlKey && !event.altKey;
+}
+
 /** Turns a live `KeyboardEvent` (or a fake with the same four flags) into a resolved keyboard `Gesture`. */
 export function gestureFromKeyboardEvent(event: KeyboardModifierState & { code: string }): Gesture {
   const modifiers: ModifierKey[] = [];

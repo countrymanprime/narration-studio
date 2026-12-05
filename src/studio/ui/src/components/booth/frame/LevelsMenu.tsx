@@ -7,6 +7,8 @@ import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
+import type { Keymap } from '../../../input/keymap';
+import { TakeKeyHint } from './TakeKeyHint';
 import { LevelMeter } from '../../primitives/LevelMeter';
 import { Popover } from '../../primitives/Popover';
 import { RadioGroup } from '../../primitives/RadioGroup';
@@ -38,6 +40,8 @@ export type ListenProps = {
 };
 
 export type LevelsMenuProps = {
+  /** The narrator's keymap, for the take key the popup names (`TakeKeyHint`); the default keymap where absent. */
+  keymap?: Keymap;
   /** Which engine records: with a DAW the microphone is chosen in the DAW, with the built-in recorder here. */
   engine: RecordingEngine;
   /** The DAW's name from its capabilities ("REAPER"), used in "Chosen in REAPER". */
@@ -518,6 +522,7 @@ function PunchPrerollRow({ dawName, support }: { dawName: string; support: DawCa
 }
 
 export function LevelsMenu({
+  keymap,
   engine,
   dawName,
   reachable,
@@ -553,58 +558,62 @@ export function LevelsMenu({
       trigger={<SplitSide label="Record options" id="blevels" aria-haspopup="dialog" tone={mainButton?.cold && !recording ? 'cold' : 'primary'} badge={warn} />}
     >
       <div className="flex w-max max-w-[min(26rem,calc(100vw-5.5rem))] min-w-[min(18rem,100%)] flex-col gap-4">
-        {mainButton ? (
-          <div className="flex flex-col gap-1.5">
-            <span className={SECTION_LABEL}>Main button</span>
-            <RadioGroup
-              label="Main button"
-              value={mainButton.cold ? 'cold' : 'record'}
-              onChange={(next) => mainButton.onChange(next === 'cold')}
-              options={[
-                { value: 'record', label: 'Record', disabled: mainButton.locked },
-                { value: 'cold', label: 'Cold read', disabled: mainButton.locked },
-              ]}
-            />
-          </div>
-        ) : null}
-        {ownMeter ? (
-          <>
-            <BuiltinInput device={device} onDevice={onDevice} recording={recording} />
-            {micNote ? <p className={MUTED}>{micNote}</p> : null}
-          </>
-        ) : (
-          <>
+        {/* The take key beats this popup (#4175): a Space on a control in it starts the take, and the line says so where the narrator is. It is a line above the menu's sections, not one of them (each section starts with its label). */}
+        <TakeKeyHint keymap={keymap} />
+        <div className="flex flex-col gap-4">
+          {mainButton ? (
             <div className="flex flex-col gap-1.5">
-              <span className={SECTION_LABEL}>Input</span>
-              <LevelMeter label="Input level" peak={off ? null : (level?.peak ?? null)} rms={off ? null : (level?.rms ?? null)} size="regular" />
+              <span className={SECTION_LABEL}>Main button</span>
+              <RadioGroup
+                label="Main button"
+                value={mainButton.cold ? 'cold' : 'record'}
+                onChange={(next) => mainButton.onChange(next === 'cold')}
+                options={[
+                  { value: 'record', label: 'Record', disabled: mainButton.locked },
+                  { value: 'cold', label: 'Cold read', disabled: mainButton.locked },
+                ]}
+              />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <span className={SECTION_LABEL}>Microphone</span>
-              {engine === 'builtin' ? (
-                <>
-                  <BuiltinDevices device={device} onDevice={onDevice} />
-                  {micNote ? <p className={MUTED}>{micNote}</p> : null}
-                </>
-              ) : (
-                <>
-                  {off ? <div className="text-sm text-[var(--text)]">{offReason ?? `${dawName} is not running`}</div> : null}
-                  {listen ? (
-                    <Listening dawName={dawName} device={device} listen={listen} />
-                  ) : off ? null : (
-                    <div className="text-sm text-[var(--text)]">Chosen in {dawName}</div>
-                  )}
-                </>
-              )}
-              {error ? (
-                <span role="alert" className="text-xs text-[var(--danger-text)]">
-                  {error}
-                </span>
-              ) : null}
-            </div>
-          </>
-        )}
-        {levels ? <LevelSliders levels={levels} dawName={dawName} ownMeter={ownMeter} /> : null}
-        {engine === 'daw' ? <PunchPrerollRow dawName={dawName} support={levels?.preroll} /> : null}
+          ) : null}
+          {ownMeter ? (
+            <>
+              <BuiltinInput device={device} onDevice={onDevice} recording={recording} />
+              {micNote ? <p className={MUTED}>{micNote}</p> : null}
+            </>
+          ) : (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <span className={SECTION_LABEL}>Input</span>
+                <LevelMeter label="Input level" peak={off ? null : (level?.peak ?? null)} rms={off ? null : (level?.rms ?? null)} size="regular" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className={SECTION_LABEL}>Microphone</span>
+                {engine === 'builtin' ? (
+                  <>
+                    <BuiltinDevices device={device} onDevice={onDevice} />
+                    {micNote ? <p className={MUTED}>{micNote}</p> : null}
+                  </>
+                ) : (
+                  <>
+                    {off ? <div className="text-sm text-[var(--text)]">{offReason ?? `${dawName} is not running`}</div> : null}
+                    {listen ? (
+                      <Listening dawName={dawName} device={device} listen={listen} />
+                    ) : off ? null : (
+                      <div className="text-sm text-[var(--text)]">Chosen in {dawName}</div>
+                    )}
+                  </>
+                )}
+                {error ? (
+                  <span role="alert" className="text-xs text-[var(--danger-text)]">
+                    {error}
+                  </span>
+                ) : null}
+              </div>
+            </>
+          )}
+          {levels ? <LevelSliders levels={levels} dawName={dawName} ownMeter={ownMeter} /> : null}
+          {engine === 'daw' ? <PunchPrerollRow dawName={dawName} support={levels?.preroll} /> : null}
+        </div>
       </div>
     </Popover>
   );

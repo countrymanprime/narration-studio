@@ -1,7 +1,7 @@
 import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useToastClearance } from '../../hooks/useToastClearance';
-import { KeyChord } from './KeyCap';
+import { KeyAlternatives, KeyChord } from './KeyCap';
 
 // The app shell's page footer (#2251 item 35): full width along the bottom of the main column, like the header, outside the page's
 // scrolling content and its cards. The shell provides the element; a `KeyHints` under it is drawn there, and one with no shell around it
@@ -12,12 +12,16 @@ export const PageFooterProvider = PageFooterContext.Provider;
 /** One hint: the keys, then what they do. Keys are named as `KeyCap` knows them ("↑", "Esc", "Right-click", "Space"). */
 export interface KeyHintItem {
   keys: string[];
+  /** The other ways to the same action (the Booth's Record / stop is also Enter and the numpad's Enter): drawn after the keys, each behind "or". */
+  also?: string[][];
   label: string;
   id?: string;
   /** The keys do nothing in the page's present state (the Booth's voice keys in a cold read): its words are struck through (a lowered opacity fails the contrast rule), still listed. */
   off?: boolean;
   /** Why it does nothing now: the hint's tooltip and what a screen reader adds after it. */
   offReason?: string;
+  /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
+  pin?: boolean;
 }
 
 // The standard footer of key reminders (rule 3): a row of small hints along the bottom of the page, in the shell's page
@@ -43,7 +47,7 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
       aria-label="Keyboard shortcuts"
       className={`${footer ? SHELL_FOOTER : ''} flex flex-wrap items-center justify-start gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_5%,var(--bg))] px-4 py-2 font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-xs leading-snug text-[var(--text-muted)]`}
     >
-      {hints.map((hint) => (
+      {[...hints.filter((hint) => hint.pin), ...hints.filter((hint) => !hint.pin)].map((hint) => (
         <span
           key={hint.label}
           id={hint.id}
@@ -51,7 +55,16 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
           title={hint.off ? hint.offReason : undefined}
           className="inline-flex items-center gap-1 whitespace-nowrap"
         >
-          <KeyChord keys={hint.keys} />
+          {/* The keys and their alternatives are one group with no gap of its own: `KeyAlternatives` spaces its "or" (the row's gap is between the group and the label). */}
+          <span className="inline-flex items-center">
+            <KeyChord keys={hint.keys} />
+            {hint.also && hint.also.length > 0 && (
+              // Under 89 rem wide the other keys give way (the strip keeps the one row it has always had at 1280: `booth-mode-switch.spec.ts`; a row more takes the side panel's room, `tiny-window-overflow.spec.ts`); the first key and every key in the shortcut sheet stay.
+              <span className="[@media(max-width:89rem)]:hidden">
+                <KeyAlternatives chords={hint.also} leadingOr />
+              </span>
+            )}
+          </span>
           {/* Only the words are struck, so the caps stay readable ("Num -" would otherwise lose its glyph under the line); a plain hint keeps its label as bare text, as before. */}
           {hint.off ? <span className="line-through decoration-1">{hint.label}</span> : hint.label}
           {hint.off && hint.offReason ? <span className="sr-only"> ({hint.offReason})</span> : null}

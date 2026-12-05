@@ -82,6 +82,16 @@ describe('the voice control', () => {
     expect(onChoose).toHaveBeenCalledWith(voices[1]);
   });
 
+  // In the Booth a plain Enter is the take key (`takeKeys.ts`, claimed before the box sees it), so Shift+Enter is how the keyboard picks the highlighted match; the list itself takes it as it takes Enter.
+  it('Shift+Enter picks the highlighted match, the way the guide says the keyboard picks a voice in the Booth', async () => {
+    const onChoose = vi.fn();
+    render(<Harness onChoose={onChoose} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
+    const box = await screen.findByRole('combobox', { name: 'Search voices' });
+    await userEvent.type(box, '1{Shift>}{Enter}{/Shift}');
+    expect(onChoose).toHaveBeenCalledWith(voices[1]);
+  });
+
   it('a track with a blank name is listed as an unnamed track, not a blank row', async () => {
     render(<Harness onChoose={vi.fn()} current={voices[2]} />);
     expect(screen.getByRole('button', { name: /^Voice:.*Unnamed track/ })).toBeTruthy();

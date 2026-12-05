@@ -42,6 +42,11 @@ export type CommandDescriptor = {
   throughLayers?: true;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
   fieldsKeep?: true;
+  /**
+   * The Booth's take keys: the router offers the gesture to the command in the document's capture phase, before the control that has focus acts on it, and the command answers whether it takes it
+   * (`takeKeys.ts`). Only a `booth` row may set it, so no key outside the Booth is claimed ahead of a focused control (`commands.catalog.test.ts`).
+   */
+  beatsFocus?: true;
 };
 
 function key(code: string, modifiers: DefaultGesture['modifiers'] = [], source: GestureSource = 'keyboard'): DefaultGesture {
@@ -450,8 +455,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   // binding (nothing is flagged or sent to Pickups from the Booth) and no Ctrl or Meta default, so a modified press is never theirs.
   // Space stays the one record action: a pedal's only default is Space. "+" is Shift+Equal, which would also fire while typing, so
   // the larger-text keys are Equal and the numpad plus.
-  // Enter and numpad Enter do what Space does, for a narrator working from the numpad (#3039). A focused button keeps both (it is pressed by them),
-  // a field and an open popup keep them too, so they record only from the page itself; a pedal still sends Space alone.
+  // Enter and numpad Enter do what Space does, for a narrator working from the numpad (#3039). They start or stop the take whatever has focus or is open: a button, a chip, a list, a popup, the
+  // engine panel (`beatsFocus`, `takeKeys.ts`). Only a question the narrator has to answer keeps them, and a text field keeps Space (it types); Shift+Enter or Shift+Space presses the focused control.
   {
     id: 'reading.toggle',
     label: 'Record or stop',
@@ -459,6 +464,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('Space'), key('Enter'), key('NumpadEnter')],
     group: 'Booth',
     surfaces: ['help', 'settings'],
+    beatsFocus: true,
   },
   // Ctrl+Alt+Space switches the main button to the other mode and starts it at once (Record to Cold read, Cold read to Record); nothing new while a take or a cold read runs.
   // It was Alt+Space (#3445), which Windows keeps for the window menu: the menu opened whatever the page did with the key (#3744). A Booth key never uses a combination
@@ -473,6 +479,18 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     surfaces: ['help', 'settings'],
     // AltGr arrives as Ctrl+Alt: AltGr+Space typed in a text field belongs to the field (it may be a no-break space), so the switch steps aside there.
     fieldsKeep: true,
+    beatsFocus: true,
+  },
+  // Shift+Enter and Shift+Space are not the take keys: in the Booth they press the control that has focus (a button, a trigger, a list row), which the browser and the control do themselves. The row has no
+  // handler: it is here so the keys sheet tells a keyboard narrator how to open a popup trigger now that a plain Enter or Space is the take (#4175). It is on the sheet only (`surfaces: ['help']`): a row
+  // in Settings offers a rebind button, and a key bound to nothing would be a control that does nothing.
+  {
+    id: 'booth.focused.press',
+    label: 'Press the focused control',
+    scope: 'booth',
+    defaults: [key('Enter', ['Shift']), key('Space', ['Shift'])],
+    group: 'Booth',
+    surfaces: ['help'],
   },
   {
     id: 'booth.phrase.next',

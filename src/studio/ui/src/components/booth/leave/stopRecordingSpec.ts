@@ -1,4 +1,31 @@
+import { keyName } from '../../primitives/KeyCap';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
+
+/** The three take keys that press a focused button instead of stopping the take, in the order the line names them. */
+const BUTTON_KEYS = ['Enter', 'Num Enter', 'Space'];
+
+const joined = (names: string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * What the question says the narrator's take keys do in it, built from the keys they have bound (`takeKeys`, caps by chord): Enter, Num Enter and Space give way to a focused button, and only
+ * those of them that are bound take keys are named; a take key bound to a chord, a rebound key or a pedal always stops, and only when one is bound. No chord that is not bound is said to stop.
+ */
+function takeKeyClauses(takeKeys: string[][]): { gives: string; always: string } {
+  const bound = BUTTON_KEYS.filter((name) => takeKeys.some((chord) => chord.length === 1 && chord[0] === name));
+  const others = takeKeys.filter((chord) => !(chord.length === 1 && BUTTON_KEYS.includes(chord[0])));
+  return {
+    gives: bound.length > 0 ? `, unless a button has focus: then ${joined(bound)} ${bound.length === 1 ? 'presses' : 'press'} it` : '',
+    always: others.length > 0 ? ' A rebound key, a chord you bound or a MIDI or HID pedal always stops.' : '',
+  };
+}
+
+/** The words beside the take keys in "Stop recording?": the guide quotes them for the default keys (`booth.md`, and a test holds it to `TAKE_KEY_LINE`). */
+const takeKeyLine = (takeKeys: string[][]): string => {
+  const { gives, always } = takeKeyClauses(takeKeys);
+  return `Stops the take and stays${gives}.${always}`;
+};
+
+export const TAKE_KEY_LINE = takeKeyLine([['Space'], ['Enter'], ['Num Enter']]);
 
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
@@ -16,7 +43,21 @@ export const IGNORE_ENTER_MS = 400;
  * so that question says the DAW keeps recording and offers no stop. `destination` is the rail page the move goes to, named in the sentence when there is one. `endUnconfirmed`: the
  * take is over as far as the Booth can tell, but the DAW went quiet before it said so, so the question says it may still be recording and names the page in its title.
  */
-export function stopRecordingSpec(dawName: string, startedByApp: boolean, startPending = false, destination?: string, endUnconfirmed = false): ConfirmSpec {
+/** The keys as a screen reader should hear them in a sentence: "Space", "Space or Enter", "Space, Enter or Num Enter". */
+const spokenKeys = (chords: string[][]): string => {
+  // A pedal's gesture is a code (`midi:note:60`), never read out: it is "a MIDI or HID pedal".
+  const names = chords.map((chord) => (/^(midi|hid):/.test(chord[0]) ? 'a MIDI or HID pedal' : chord.map(keyName).join(' + ')));
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+};
+
+export function stopRecordingSpec(
+  dawName: string,
+  startedByApp: boolean,
+  startPending = false,
+  destination?: string,
+  endUnconfirmed = false,
+  takeKeys: string[][] = [],
+): ConfirmSpec {
   const subject = dawName.charAt(0).toUpperCase() + dawName.slice(1);
   // Where the move goes, when a page of the rail owns it: "Leaving the Booth for Script ..." (#3529).
   // A destination that is the Booth itself is another chapter of it: the take stops, but the narrator does not leave.
@@ -73,6 +114,20 @@ export function stopRecordingSpec(dawName: string, startedByApp: boolean, startP
     confirmLabel: stopLabel,
     cancelLabel: KEEP_RECORDING,
     safeDefault: true,
+    // The take key stops the take while this is open (`takeKeys.ts`); focus opens on the question itself, no button, and Keep recording is one Escape away.
+    stopsTake: true,
+    // The take key's line: the question has no shortcut sheet (Shift+/ does nothing over it), so the keys that stop the take are named here.
+    ...(takeKeys.length > 0
+      ? {
+          keyHint: {
+            keys: takeKeys[0],
+            also: takeKeys.slice(1),
+            action: takeKeyLine(takeKeys),
+            // What a screen reader reads, in the question's description: the same words with every key named the same way.
+            spoken: `${takeKeys.length === 1 ? 'The take key is' : 'The take keys are'} ${spokenKeys(takeKeys)}. ${takeKeys.length === 1 ? 'It stops' : 'They stop'} the take and ${takeKeys.length === 1 ? 'stays' : 'stay'} in the Booth${takeKeyClauses(takeKeys).gives}.${takeKeyClauses(takeKeys).always}`,
+          },
+        }
+      : {}),
     ignoreEnterAfterMs: IGNORE_ENTER_MS,
     returnFocus,
   };

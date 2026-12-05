@@ -16,6 +16,8 @@ export type BoothLeaveSession = {
   /** False when the DAW was already recording and the app did not start the take. Default true. */
   startedByApp?: boolean;
   daw: { name: string };
+  /** The keys the take key is bound to (a key's caps, the first and then the others): the question for a running take names them (`stopRecordingSpec`). Absent: it names none. */
+  takeKeys?: string[][];
   /** `deferTell`: the narrator's Stop and leave: what says the take is saved waits for `arrived`, so it is up when the next page is, not while the run is still being written. */
   stopRecording: (options?: { deferTell?: boolean }) => Promise<DawResult>;
   /** Whether the take that just ended ended with the DAW answering (true) or because the DAW went quiet (false). Absent: confirmed. A take of a DAW that went quiet may still record, so it is not taken for over. */
@@ -181,7 +183,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const run = async (): Promise<boolean> => {
         const mine = take.current;
         let startedByApp = now.startedByApp ?? true;
-        let spec = stopRecordingSpec(now.daw.name, startedByApp, now.startPending, destination, unconfirmedEnd(now));
+        let spec = stopRecordingSpec(now.daw.name, startedByApp, now.startPending, destination, unconfirmedEnd(now), now.takeKeys);
         let refusedOnce = false;
         // Whether the question asked is the one about a start still pending; the re-ask after the start landed is an ordinary recording question.
         let startAsked = !!now.startPending;
@@ -193,7 +195,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           if (reask.current && !gone.current) {
             reask.current = false;
             startedByApp = sessionRef.current.startedByApp ?? true;
-            spec = stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current));
+            spec = stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current), sessionRef.current.takeKeys);
             startAsked = false;
             continue;
           }
@@ -283,6 +285,9 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             confirmLabel: destination === 'Booth' ? CHAPTER_OPEN_ANYWAY : 'Leave anyway',
             // A double-click on "Stop and leave" must not land on the "Leave anyway" that replaces it before the sentence can be read.
             armAfterMs: LEAVE_ANYWAY_ARM_MS,
+            // The take key answers only the running take's "Stop recording?" (by stopping the take): this question's confirm leaves with the DAW still recording, so it keeps Keep recording as its default.
+            stopsTake: false,
+            keyHint: undefined,
           };
         }
       };
@@ -306,7 +311,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const now = sessionRef.current;
       if (!now.recording && !asking.current && !now.endUnconfirmed?.()) return 'allow';
       return {
-        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, pageNameFor(next), unconfirmedEnd(now)),
+        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, pageNameFor(next), unconfirmedEnd(now), now.takeKeys),
         decide: () => decide(next),
       };
     });

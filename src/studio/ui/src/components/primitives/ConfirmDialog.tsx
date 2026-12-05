@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
+import { Kbd } from './Kbd';
 
 // A third action (Discard & continue) needs both its label and its handler: a button without a name is unusable to a
 // screen reader, so the type refuses one without the other.
@@ -30,6 +31,10 @@ type ConfirmDialogProps = {
   pending?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
+  // See `Dialog`'s `takeKey`.
+  takeKey?: 'close' | 'act';
+  // The key that declines, drawn as a cap beside the decline button (the Booth's "Keep recording": `Esc`), for a question whose focused button is not the one its answer key presses.
+  cancelKey?: string;
   // Closing leaves focus on <body> when that is where it was, rather than in the page's <main> (see `Dialog`).
   stayOnBody?: boolean;
   // Enter and Space are not taken (see `Dialog`'s `holdEnter`): for the first moments of a question a double press may have raised.
@@ -57,11 +62,18 @@ export function ConfirmDialog({
   escapeCancels = true,
   pending = false,
   focusCancel = false,
+  takeKey,
+  cancelKey,
   stayOnBody = false,
   holdEnter = false,
   returnFocus,
   children,
 }: ConfirmDialogProps) {
+  const declineButton = (
+    <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+      {cancelLabel}
+    </Button>
+  );
   return (
     <Dialog
       title={title}
@@ -71,13 +83,20 @@ export function ConfirmDialog({
       escapeCloses={escapeCancels && !pending}
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
+      takeKey={takeKey}
+      bodyLabel="Question"
       returnFocus={returnFocus}
       description={body}
       actions={
         <>
-          <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
-            {cancelLabel}
-          </Button>
+          {cancelKey ? (
+            <span className="inline-flex items-center gap-2">
+              {declineButton}
+              <Kbd keys={[cancelKey]} />
+            </span>
+          ) : (
+            declineButton
+          )}
           <div className="flex gap-2 [@media(max-height:400px)]:gap-1">
             {danger && (
               <Button variant="danger-solid" disabled={pending} onClick={danger}>

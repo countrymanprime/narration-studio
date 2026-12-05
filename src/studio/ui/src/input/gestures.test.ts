@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deserializeGesture, gesture, gestureFromKeyboardEvent, resolveGesture, serializeGesture } from './gestures';
+import { deserializeGesture, gesture, gestureFromKeyboardEvent, insertsText, resolveGesture, serializeGesture } from './gestures';
 
 describe('gesture', () => {
   it('dedupes and sorts modifiers into a stable order regardless of input order', () => {
@@ -79,5 +79,30 @@ describe('deserializeGesture', () => {
 
   it('throws on an empty string', () => {
     expect(() => deserializeGesture('')).toThrow(/no key code/);
+  });
+});
+
+describe('insertsText', () => {
+  const none = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+  it.each([
+    ['a letter', { key: 'p' }, true],
+    ['a capital with Shift', { key: 'P', shiftKey: true }, true],
+    ['Space', { key: ' ' }, true],
+    ['a dead key (it starts an accented character)', { key: 'Dead' }, true],
+    ['an AltGr character (Ctrl+Alt with AltGraph set)', { key: '@', ctrlKey: true, altKey: true, altGraph: true }, true],
+    ['Enter', { key: 'Enter' }, false],
+    ['F8', { key: 'F8' }, false],
+    ['PageDown', { key: 'PageDown' }, false],
+    ['Ctrl+letter', { key: 'p', ctrlKey: true }, false],
+    ['Alt+letter', { key: 'p', altKey: true }, false],
+    ['Meta+letter', { key: 'p', metaKey: true }, false],
+    ['Meta+letter with AltGraph', { key: 'p', metaKey: true, altGraph: true }, false],
+  ])('%s: %s', (_name, init, expected) => {
+    const { altGraph, ...rest } = init as { altGraph?: boolean } & Record<string, unknown>;
+    expect(
+      insertsText({ ...none, key: '', ...rest, getModifierState: (key: string) => key === 'AltGraph' && altGraph === true } as Parameters<
+        typeof insertsText
+      >[0]),
+    ).toBe(expected);
   });
 });

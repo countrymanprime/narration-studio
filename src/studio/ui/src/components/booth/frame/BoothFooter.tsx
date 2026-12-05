@@ -158,6 +158,7 @@ export function BoothFooter({
             {record}
             <LevelsMenu
               {...mic}
+              keymap={keymap}
               recording={recording}
               mainButton={
                 coldRead ? { cold: coldRead.mode, onChange: coldRead.setMode, locked: recording || coldRead.on || Boolean(coldRead.starting) } : undefined

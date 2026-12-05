@@ -59,24 +59,12 @@ const KEY_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="
 
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 // A Base UI popup stays in the page, marked `data-ending-style`, until its exit has run, and the exit waits for a frame (late on a loaded machine). The
-// popup that closed on a key still owns that key (the pedal's Space closes it and must not also reach the page), but a key pressed after it has closed
+// popup that closed on a key still owns that key (the take key closes it and must not also reach the page), but a key pressed after it has closed
 // owns nothing: it belongs to the page, and focus is still on a control inside the popup until the popup is gone (#3906, #3931).
 const CLOSING = '[data-ending-style]';
-// What the live checks below skip: hidden, or already closing. The pedal's Space (usePedalSpace) and the router must agree on whether a popup is still there:
-// the router reads what the key met when it began and ignores a closing popup, so a pedal that counted it would toggle the take and the router would too (#3976).
+// What the live checks below skip: hidden, or already closing. The take keys (`takeKeys.ts`) and the router must agree on whether a popup is still there:
+// the router reads what the key met when it began and ignores a closing popup, so a take key that counted it would toggle the take and the router would too (#3976).
 const GONE = `${HIDDEN}, ${CLOSING}`;
-
-/**
- * What a key lands on in a menu that has begun to close and that presses nothing: one of its items (`useLeaving` disables them for the exit), or the menu's own popup,
- * which holds focus when the menu was opened by the pointer and no arrow moved it onto a row. With a take running, the Enter that lands on either is the pedal's
- * (`usePedalSpace`): the router holds Enter for a control in a closing popup, so nothing else would stop the take (#4183).
- * An item that is unavailable in a menu that is still open is `aria-disabled` too, but its popup is not closing (`CLOSING`) there; a button, a field and a popover's
- * popup are not menu items or a menu.
- */
-export function isInertLeavingMenuTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element) || target.closest(CLOSING) === null) return false;
-  return target.matches('[role="menu"]') || target.closest('[role^="menuitem"][aria-disabled="true"]') !== null;
-}
 
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
@@ -110,12 +98,30 @@ export function keyContextOf(event: Event): KeyContext | undefined {
 }
 
 const SOFT_LAYER = '[role="menu"], [data-popover-popup]';
+// A popup a take key closes before it acts (`takeKeys.ts`): a menu or popover, the slide-over (the engine panel), which is a dialog the narrator opened to look at something, not a question, and a dialog marked
+// `data-take-key` (the shortcut sheet: information, closed and then the take acts; "Stop recording?": the Escape `closeTopLayer` sends answers it as Keep recording, which closes it, and then the take stops, so no question is left behind).
+const CLOSABLE_LAYER = `${SOFT_LAYER}, [data-slide-over], [data-take-key]`;
+// A question the narrator has to answer: an alert dialog, or a dialog that is neither a popover's popup nor a slide-over, and that no take key answers (`data-take-key`: the sheet is closed by one, "Stop recording?" is answered by
+// stopping the take). It keeps Enter, and Space with it (`takeKeys.ts`).
+const QUESTION_LAYER = '[role="alertdialog"]:not([data-take-key]), [role="dialog"]:not([data-popover-popup]):not([data-slide-over]):not([data-take-key])';
 // Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
 
-/** Whether a menu or popover (a popup the page behind stays usable under, closed by Escape) is on screen. */
-export function softLayerOpen(root: ParentNode = document): boolean {
-  return Array.from(root.querySelectorAll(SOFT_LAYER)).some((layer) => !layer.closest(GONE));
+/** Whether a menu, a popover, the slide-over or a dialog marked `data-take-key` (the shortcut sheet, "Stop recording?": a layer a take key closes before it acts) is on screen and not closing. */
+export function closableLayerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(CLOSABLE_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether a question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over) is on screen and not closing; a dialog marked `data-take-key` is not one, since the take key answers or closes it. */
+export function questionLayerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(QUESTION_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether `target` is inside the question that is open (the layer `questionLayerOpen` found), as the control that has focus there is. */
+export function insideQuestionLayer(target: EventTarget | null, root: ParentNode = document): boolean {
+  if (!(target instanceof Element)) return false;
+  const layer = target.closest(QUESTION_LAYER);
+  return layer !== null && !layer.closest(GONE) && root.contains(layer);
 }
 
 /** The topmost dialog or alert dialog on screen (not hidden, inert, aria-hidden or closing), or null. */

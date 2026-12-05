@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { KEY_GLYPHS, KeyCap, KeyChord, canonicalKey, glyphOf, keyName } from './KeyCap';
+import { KEY_GLYPHS, KeyAlternatives, KeyCap, KeyChord, canonicalKey, glyphOf, keyName } from './KeyCap';
 
 afterEach(cleanup);
 
@@ -9,9 +9,9 @@ const caps = (container: HTMLElement) => [...container.querySelectorAll('kbd')];
 
 describe('KeyCap', () => {
   it('arrows-enter-esc-tab-backspace-are-glyphs-with-names', () => {
-    const { container } = render(<KeyChord keys={['↑', '↓', '←', '→', 'Enter', 'Esc', 'Tab', 'Backspace']} />);
+    const { container } = render(<KeyChord keys={['↑', '↓', '←', '→', 'Enter', 'Tab', 'Backspace']} />);
     const all = caps(container);
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(7);
     for (const cap of all) {
       expect(cap.querySelector('svg')).not.toBeNull();
       const name = cap.querySelector('.sr-only')?.textContent;
@@ -24,10 +24,16 @@ describe('KeyCap', () => {
       'Left arrow',
       'Right arrow',
       'Enter',
-      'Esc',
       'Tab',
       'Backspace',
     ]);
+  });
+
+  it('esc-is-a-text-cap: Esc reads "Esc" in every strip and question, not an x', () => {
+    const { container } = render(<KeyChord keys={['Esc']} />);
+    const [cap] = caps(container);
+    expect(cap.textContent).toBe('Esc');
+    expect(cap.querySelector('svg')).toBeNull();
   });
 
   it('space-and-right-click-are-drawn', () => {
@@ -69,5 +75,28 @@ describe('KeyCap', () => {
     const [small, medium] = caps(container);
     expect(small.className).toContain('h-[1.125rem]');
     expect(medium.className).toContain('h-[1.4375rem]');
+  });
+
+  // The one spacing of an "or" (designer review of f1578a213, B2): the "or" carries its own margin on both sides and the chord span adds no gap of its own, so a row that holds the alternatives
+  // decides nothing about it (the strip, a key line and the sheet are measured alike in `key-alternatives-gap.spec.ts`).
+  it('KeyAlternatives gives each "or" one margin on both sides and no gap beside it', () => {
+    const { container } = render(<KeyAlternatives chords={[['Space'], ['Enter'], ['Num Enter']]} leadingOr />);
+    const ors = [...container.querySelectorAll('span')].filter((el) => el.children.length === 0 && el.textContent === 'or');
+    expect(ors).toHaveLength(3);
+    for (const or of ors) {
+      expect(or.className).toContain('mx-1.5');
+      expect(or.parentElement?.className).not.toMatch(/\bgap-/);
+    }
+  });
+
+  it('KeyAlternatives draws each chord as one named image that never breaks inside itself, behind "or", at the size asked', () => {
+    const { container } = render(<KeyAlternatives chords={[['Space'], ['Num Enter']]} size="md" />);
+    const chords = Array.from(container.querySelectorAll('[role="img"][aria-label]')).filter((node) =>
+      node.parentElement?.className.includes('whitespace-nowrap'),
+    );
+    expect(chords.map((node) => node.getAttribute('aria-label'))).toEqual(['Space', 'Num Enter']);
+    expect(container.textContent).toContain('or');
+    expect(container.querySelector('kbd')?.className).toContain('h-[1.4375rem]');
+    expect(container.querySelector('[aria-hidden]')?.textContent ?? '').not.toBe('or');
   });
 });

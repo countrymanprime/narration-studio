@@ -1,0 +1,202 @@
+// @vitest-environment jsdom
+// What refuses a start (#4175, #4209): a chapter that is opening, a microphone that is still being read, a Booth that was left. Each refusal is held by a test that fails when
+// that refusal alone is taken out, and each one is shared by every way a start is asked: the key, the Record button, a cold read and the mode switch.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
+vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('../takeTone')>()), playTakeTone: vi.fn(async () => {}) }));
+
+import { createOverlayService } from '../../../overlay/overlayService';
+import type { NarrationApi } from '../../../types';
+import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
+import { CHAPTER_OPENING_SENTENCE, LISTENING_NOT_READ_SENTENCE } from '../toastSentences';
+import { BoothNextPage } from './BoothNextPage';
+import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+
+const never = () => new Promise<never>(() => {});
+
+// The Booth is at `/booth`, as in the app: the page notes the path it was drawn at, and a path that differs is a Booth that was left.
+beforeEach(() => {
+  forgetAppTake();
+  window.history.replaceState(null, '', '/booth?chapter=c1');
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+/** The Booth on chapter 1. With `holdChapterTwo` the second chapter's text never arrives, so the page keeps drawing chapter 1 while the address asks for 2 (a big chapter being read). */
+function renderPage({ holdChapterTwo = false, api: over = {} }: { holdChapterTwo?: boolean; api?: Partial<NarrationApi> } = {}) {
+  const api = pageApi({ passageMapRecordRun: async () => {}, teleprompterStop: async () => {}, ...over } as Partial<NarrationApi>);
+  if (holdChapterTwo) {
+    const real = api.manuscriptParagraphs.bind(api);
+    api.manuscriptParagraphs = (chapterId: string) => (chapterId === 'c2' ? never() : real(chapterId));
+  }
+  const daw = dawFor('reaper');
+  const recordStart = vi.spyOn(daw, 'recordStart');
+  const overlay = createOverlayService();
+  render(
+    <BoothHost api={api} daw={daw} journal={newJournal()} overlay={overlay}>
+      <BoothNextPage hasManuscript navigate={vi.fn()} />
+    </BoothHost>,
+  );
+  const said = (sentence: string) => overlay.getSnapshot().toasts.some((toast) => toast.text === sentence);
+  return { recordStart, overlay, said };
+}
+
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const ready = async () => {
+  await screen.findByText('Nobody', { exact: false });
+  await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+};
+const key = async (init: KeyboardEventInit = { key: ' ', code: 'Space' }) => {
+  skipStartGuard();
+  await act(async () => void fireEvent.keyDown(document.body, init));
+  await settle();
+};
+const takeKey = () => key();
+const switchKey = () => key({ key: ' ', code: 'Space', ctrlKey: true, altKey: true });
+const main = () => document.getElementById('brec') as HTMLButtonElement;
+const clickMain = async () => {
+  skipStartGuard();
+  await act(async () => void fireEvent.click(main()));
+  await settle();
+};
+const chooseCold = async () => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+  const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+  await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
+  await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+  await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
+};
+/** The address the browser holds asks for another chapter (the page has not drawn it): a link, Next chapter or the chapter list has moved it. */
+const addressAsks = async (chapter: string) => {
+  window.history.replaceState(null, '', `/booth?chapter=${chapter}`);
+  await settle();
+};
+const askForChapterTwo = () => addressAsks('c2');
+
+describe('a chapter that is opening refuses a start, whichever way it is asked', () => {
+  it('the take key says the chapter is opening and starts nothing; the next press, once the address agrees, records', async () => {
+    const page = renderPage({ holdChapterTwo: true });
+    await ready();
+    await askForChapterTwo();
+    await takeKey();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(true);
+    await addressAsks('c1');
+    await takeKey();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it('the address is read at the press, ahead of any render: a key pressed before the page has seen the new address is refused', async () => {
+    const page = renderPage();
+    await ready();
+    // No wait for a render between the address moving and the key.
+    window.history.replaceState(null, '', '/booth?chapter=c2');
+    await takeKey();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(true);
+  });
+
+  it('the Record button is refused the same way, and says so', async () => {
+    const page = renderPage({ holdChapterTwo: true });
+    await ready();
+    await askForChapterTwo();
+    await clickMain();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(true);
+  });
+
+  it('a cold read from the main button is refused too, and starts no listening', async () => {
+    const teleprompterStart = vi.fn(async () => ({ status: 'started' as const }));
+    const page = renderPage({ holdChapterTwo: true, api: { teleprompterStart } as unknown as Partial<NarrationApi> });
+    await ready();
+    await chooseCold();
+    expect(main().textContent).toMatch(/Cold read/);
+    await askForChapterTwo();
+    await clickMain();
+    expect(teleprompterStart).not.toHaveBeenCalled();
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(true);
+  });
+
+  it('Ctrl+Alt+Space starts no cold read and leaves the mode on Record', async () => {
+    const teleprompterStart = vi.fn(async () => ({ status: 'started' as const }));
+    const page = renderPage({ holdChapterTwo: true, api: { teleprompterStart } as unknown as Partial<NarrationApi> });
+    await ready();
+    await askForChapterTwo();
+    await switchKey();
+    expect(teleprompterStart).not.toHaveBeenCalled();
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(true);
+    expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
+  });
+
+  it('a take that runs is always stopped, a chapter opening or not', async () => {
+    const page = renderPage({ holdChapterTwo: true });
+    await ready();
+    await takeKey();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    await screen.findByRole('button', { name: /^Stop$/ });
+    await askForChapterTwo();
+    skipStartGuard();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1100))));
+    await takeKey();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull());
+    expect(page.said(CHAPTER_OPENING_SENTENCE)).toBe(false);
+  });
+});
+
+describe('a Booth that was left starts nothing', () => {
+  it('a take key once the address is on another page (Production, the palette, the rail, a project switch) starts nothing and says nothing; back on the Booth it records', async () => {
+    const page = renderPage();
+    await ready();
+    window.history.replaceState(null, '', '/');
+    await takeKey();
+    await clickMain();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.overlay.getSnapshot().toasts).toEqual([]);
+    window.history.replaceState(null, '', '/booth?chapter=c1');
+    await takeKey();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it('a cold read and the mode switch start nothing either', async () => {
+    const teleprompterStart = vi.fn(async () => ({ status: 'started' as const }));
+    renderPage({ api: { teleprompterStart } as unknown as Partial<NarrationApi> });
+    await ready();
+    window.history.replaceState(null, '', '/production');
+    await switchKey();
+    expect(teleprompterStart).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy();
+  });
+});
+
+describe('a microphone that is still being read refuses a start, and the refusal ends by itself', () => {
+  it('says so while the speech listener devices read has not answered, and starts once it has had its 3 s', async () => {
+    const page = renderPage({ api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> });
+    await ready();
+    await takeKey();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(true);
+    await waitFor(
+      async () => {
+        await takeKey();
+        expect(page.recordStart).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 6000, interval: 500 },
+    );
+    // The refusal that was up is gone with the take that started.
+    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(false);
+  }, 15_000);
+
+  it('the Record button is refused the same way', async () => {
+    const page = renderPage({ api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> });
+    await ready();
+    await clickMain();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(true);
+  });
+});

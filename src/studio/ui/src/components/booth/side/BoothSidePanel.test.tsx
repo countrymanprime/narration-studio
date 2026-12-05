@@ -172,6 +172,36 @@ describe('the panel can be hidden', () => {
     expect(screen.getByTestId('exits').textContent).toBe('1');
   });
 
+  it('an Escape aimed at a popup above the drawer leaves the drawer open: the popup takes it, the drawer the next', async () => {
+    matchMedia(true);
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: /side panel/i }));
+    const popup = document.createElement('div');
+    popup.setAttribute('data-popover-popup', '');
+    popup.setAttribute('role', 'dialog');
+    document.body.append(popup);
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(false);
+    popup.remove();
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(true);
+  });
+
+  it('an Escape with a take-key dialog above the drawer (the shortcut sheet, "Stop recording?") leaves the drawer open: the dialog takes it first', async () => {
+    matchMedia(true);
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: /side panel/i }));
+    const sheet = document.createElement('div');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('data-take-key', 'close');
+    document.body.append(sheet);
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(false);
+    sheet.remove();
+    await userEvent.keyboard('{Escape}');
+    expect(panel().hidden).toBe(true);
+  });
+
   it('closes on a click outside, not on a click inside or on the toggle, and returns no focus trap', async () => {
     matchMedia(true);
     render(<Harness />);

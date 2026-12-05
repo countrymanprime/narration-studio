@@ -1,7 +1,9 @@
 import { HeaderChip } from '../../primitives/HeaderChip';
 import type { ReactNode } from 'react';
+import type { Keymap } from '../../../input/keymap';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { IconButton } from '../../primitives/IconButton';
+import { TakeKeyHint } from './TakeKeyHint';
 import { Popover } from '../../primitives/Popover';
 import { Select } from '../../primitives/Select';
 import { Slider } from '../../primitives/Slider';
@@ -26,14 +28,18 @@ export type BoothTextChoice = {
   onFont: (font: string) => void;
   onSize: (size: number) => void;
   onWidth?: (width: number) => void;
+  /** The narrator's keymap, for the take key the popover names (`TakeKeyHint`). */
+  keymap?: Keymap;
 };
 
 // The mock's `TextPop`: the reader font (the choice the Script's text settings write too), the Booth size, 24 to 72 px in steps of 4, and
 // the column width, Narrow to Full, the same choice as Settings › Reader text's Column width (#2251: the narrator sets how wide the text is).
-function TextPopover({ font, size, width, onFont, onSize, onWidth }: BoothTextChoice) {
+function TextPopover({ font, size, width, onFont, onSize, onWidth, keymap }: BoothTextChoice) {
   return (
     <Popover trigger={<IconButton action="textSettings" label="Text settings" />} label="Text settings">
       <div className="flex min-w-[280px] flex-col gap-3">
+        {/* The take key beats this popup (#4175): a Space on the Font list starts the take, and the line says so where the narrator is. */}
+        <TakeKeyHint keymap={keymap} />
         <div className="flex flex-col gap-1">
           <span className="text-sm text-[var(--text-muted)]">Font</span>
           <Select label="Font" value={font} onChange={onFont} options={FONT_OPTIONS} fullWidth />

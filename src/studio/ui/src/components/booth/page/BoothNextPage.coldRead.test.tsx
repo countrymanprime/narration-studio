@@ -298,13 +298,13 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     await act(async () => release());
   });
 
-  it('shows the cold-read mode unmistakably: the cold tone, and a hint that names Space and says nothing is recorded', async () => {
+  it('shows the cold-read mode unmistakably: the cold tone, and a hint that names the take keys and says nothing is recorded', async () => {
     renderPage();
     await ready();
     await chooseCold();
     expect(main().className).toContain('border-[var(--info)]');
     await act(async () => void main().focus());
-    expect((await screen.findAllByText(/Start a cold read \(Space\)\. Nothing is recorded\./)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Start a cold read \(Space or Enter or Num Enter\)\. Nothing is recorded\./)).length).toBeGreaterThan(0);
   });
 
   it("does not blame Record for a cold read: with the recorder unavailable, the footer sentence is Record's only, and a cold read still starts", async () => {
@@ -335,7 +335,7 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     expect(mainName()).toBe('Cold read');
   });
 
-  it("Space on a focused Main button choice starts nothing: it is the radio's key, not the pedal's", async () => {
+  it("Space on a focused Main button choice is the take's, not the radio's: the popover closes and the take starts in the mode that is chosen (#4175)", async () => {
     const page = renderPage();
     await ready();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
@@ -343,10 +343,10 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     await act(async () => void radio.focus());
     await act(async () => void fireEvent.keyDown(radio, { key: ' ', code: 'Space' }));
     await settle();
-    expect(page.recordStart).not.toHaveBeenCalled();
-    expect(page.teleprompterStart).not.toHaveBeenCalled();
-    // The popover is still open: the pedal did not close it.
-    expect(screen.queryByRole('radiogroup', { name: 'Main button' })).not.toBeNull();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    // A take, not a cold read: the radio was only focused, not chosen.
+    expect(screen.queryByText('Mic on · cold read')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
   });
 
   it('locks the Main button choice from the press while a cold read is still starting', async () => {

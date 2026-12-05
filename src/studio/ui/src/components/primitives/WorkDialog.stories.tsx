@@ -80,7 +80,7 @@ export const RunningWithoutCancel: Story = {
     await expect(screen.queryAllByRole('button')).toHaveLength(0);
     await expect(document.querySelector('[data-dialog-actions]')).toBeNull();
     // The body region is the only focus target, so focus is never lost.
-    await waitFor(() => expect(document.activeElement).toBe(dialog.querySelector('[tabindex="0"]')));
+    await waitFor(() => expect(document.activeElement).toBe(dialog.querySelector('[data-dialog-content]')?.parentElement));
   },
 };
 

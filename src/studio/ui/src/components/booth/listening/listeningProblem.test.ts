@@ -23,7 +23,7 @@ describe('listeningProblem', () => {
   });
   it('keeps saying the speech model is missing once the question about it is answered, and not while it is open', () => {
     expect(listeningProblem({ ...base, modelMissing: true })).toBe(
-      'The text cannot follow your voice: the speech model is not downloaded. Press Space to be asked again, or download it in Settings.',
+      'The text cannot follow your voice: the speech model is not downloaded. Start a take to be asked again, or download it in Settings.',
     );
     expect(listeningProblem({ ...base, modelMissing: true, prompt: {} })).toBeUndefined();
   });
@@ -34,12 +34,12 @@ describe('listeningProblem', () => {
   });
   it('says before Record that the speech model is not downloaded, in words that do not claim the narrator was asked', () => {
     expect(listeningProblem({ ...base, modelNotInstalled: true })).toBe(
-      'The text cannot follow your voice yet: the speech model is not downloaded. Download it in Settings, or press Space and you will be asked.',
+      'The text cannot follow your voice yet: the speech model is not downloaded. Download it in Settings, or start a take and you will be asked.',
     );
   });
   it('says that only while nothing else explains it: not while the question is open, and the asked-again sentence wins once it was asked', () => {
     expect(listeningProblem({ ...base, modelNotInstalled: true, prompt: {} })).toBeUndefined();
-    expect(listeningProblem({ ...base, modelNotInstalled: true, modelMissing: true })).toMatch(/Press Space to be asked again/);
+    expect(listeningProblem({ ...base, modelNotInstalled: true, modelMissing: true })).toMatch(/Start a take to be asked again/);
     expect(listeningProblem({ ...base, modelNotInstalled: true, error: 'The microphone is busy.' })).toBe(
       'The text cannot follow your voice: The microphone is busy.',
     );

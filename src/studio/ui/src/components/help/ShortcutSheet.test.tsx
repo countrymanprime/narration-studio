@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ShortcutSheet } from './ShortcutSheet';
+import { ShortcutSheet, rowShowsOn } from './ShortcutSheet';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { COMMAND_CATALOG, type CommandDescriptor } from '../../input/commands.catalog';
 import { commandsFor } from '../../input/surfaces';
+import { serializeGesture } from '../../input/gestures';
+import { defaultKeymap } from '../../input/keymap';
 import type { NarrationApi, ScopedSettingField } from '../../types';
 import { CommandRouter } from '../../input/router';
 import { useCommand } from '../../input/useCommand';
@@ -27,11 +29,11 @@ function overridesApi(bindings: Record<string, string[]>): NarrationApi {
   };
 }
 
-function renderSheet(onClose = vi.fn(), onShowAll = vi.fn(), options: { api?: NarrationApi; catalog?: readonly CommandDescriptor[] } = {}) {
+function renderSheet(onClose = vi.fn(), onShowAll = vi.fn(), options: { api?: NarrationApi; catalog?: readonly CommandDescriptor[]; onPage?: string } = {}) {
   render(
     <ApiProvider api={options.api ?? createMockApi()}>
       <CommandRouter>
-        <ShortcutSheet onClose={onClose} onShowAll={onShowAll} catalog={options.catalog} />
+        <ShortcutSheet onClose={onClose} onShowAll={onShowAll} catalog={options.catalog} onPage={options.onPage} />
       </CommandRouter>
     </ApiProvider>,
   );
@@ -48,15 +50,86 @@ describe('ShortcutSheet', () => {
   });
 
   // Alignment audit XGL-2: focus on the scrolling list drew a ring round it that read as a selection.
-  it('opens with focus on Show all shortcuts, not on the scrolling list', async () => {
+  it('opens with focus on no button: Enter there is the take key (it closes the sheet and acts), and Show all shortcuts is pressed on purpose', async () => {
     renderSheet();
     const button = screen.getByRole('button', { name: 'Show all shortcuts' });
-    await waitFor(() => expect(document.activeElement).toBe(button));
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
   });
 
   it('is a modal dialog named "Keyboard shortcuts"', () => {
     renderSheet();
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it("in the Booth the Booth rows lead and another page's rows (Editing's Space and Enter) do not show", () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/booth' });
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(headings[0]).toBe('Booth');
+    expect(screen.getByText('Record or stop')).toBeTruthy();
+    expect(screen.queryByText('Play or pause the chapter')).toBeNull();
+  });
+
+  it("on Editing its own page rows show and the Booth's lead nothing; with no page given every row shows", () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/editing' });
+    expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
+    cleanup();
+    renderSheet();
+    expect(screen.getByText('Play or pause the chapter')).toBeTruthy();
+  });
+
+  // Explicit rows, by label, so the test does not use the map it checks: the page-owned rows each page shows, and a row that runs on more than one page.
+  const OWN = {
+    '/editing': 'Play or pause the chapter',
+    '/proof': 'Hear the note, 3 s either side',
+    '/script': 'Next match in the script',
+    '/story-bible': 'Next entry',
+  } as const;
+  // The picker's Escape is listed only where the picker is (the start page), so no other page lists Escape twice.
+  const SHARED = ['Back from the project picker'];
+
+  it("shows each page's own rows only on that page, for every page path the app has, and never hides a row that runs on more than one page", () => {
+    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/settings'];
+    for (const path of paths) {
+      cleanup();
+      renderSheet(vi.fn(), vi.fn(), { onPage: path });
+      for (const [page, label] of Object.entries(OWN)) expect(screen.queryAllByText(label).length > 0, `${label} on ${path}`).toBe(page === path);
+      for (const label of SHARED) expect(screen.queryAllByText(label).length > 0, `${label} on ${path}`).toBe(path === '/');
+    }
+  }, 60000);
+
+  it('shows the Booth rows only on the Booth and its companion', () => {
+    for (const path of ['/', '/script', '/story-bible', '/editing', '/proof', '/master', '/delivery', '/schedule']) {
+      cleanup();
+      renderSheet(vi.fn(), vi.fn(), { onPage: path });
+      expect(screen.queryAllByText('Record or stop'), `Record or stop on ${path}`).toHaveLength(0);
+    }
+    cleanup();
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/booth' });
+    expect(screen.queryAllByText('Record or stop').length).toBeGreaterThan(0);
+  }, 60000);
+
+  // A key listed for two rows on a page is two meanings for one key: only a row that shadows the other (Escape: the page's own over Back) may share it.
+  it('lists no key for two rows on any page, except where one row shadows the other', () => {
+    const rows = commandsFor('help');
+    const keymap = defaultKeymap(COMMAND_CATALOG, false);
+    for (const path of ['/', '/script', '/story-bible', '/booth', '/companion', '/proof', '/editing', '/master', '/delivery', '/schedule', '/settings']) {
+      const byGesture = new Map<string, string[]>();
+      for (const row of rows.filter((candidate) => rowShowsOn(candidate, path)))
+        for (const gesture of keymap[row.id] ?? []) byGesture.set(serializeGesture(gesture), [...(byGesture.get(serializeGesture(gesture)) ?? []), row.id]);
+      for (const [gesture, ids] of byGesture) {
+        if (ids.length < 2) continue;
+        const shadowed = ids.some((id) => ids.some((other) => other !== id && (rows.find((row) => row.id === id)?.shadows ?? []).includes(other as never)));
+        expect(shadowed, `${gesture} on ${path}: ${ids.join(', ')}`).toBe(true);
+      }
+    }
+  });
+
+  it('is information the Booth\'s take key closes: it carries data-take-key="close"', () => {
+    renderSheet();
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' }).getAttribute('data-take-key')).toBe('close');
   });
 
   it('sheet-lists-the-help-surface: lists exactly the rows of commandsFor("help"), and a new help row appears with no other edit', () => {

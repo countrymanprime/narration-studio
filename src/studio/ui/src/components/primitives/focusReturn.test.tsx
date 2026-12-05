@@ -285,31 +285,19 @@ describe('anotherPopoverTakesFocus', () => {
 });
 
 describe('pageTakesFocusFromClosingPopup', () => {
-  it('marks the open popup that holds focus, the one an Escape sent now is closing, and no other', () => {
+  it('marks every popup that is open, a menu, a popover and a slide-over alike: the take key closes them all', () => {
     document.body.innerHTML =
-      '<div id="holding" data-popover-popup="" data-open=""><button id="inside">Pick</button></div><div id="other" role="menu" data-open=""><button>Item</button></div>';
+      '<div id="popover" data-popover-popup="" data-open=""><button id="inside">Pick</button></div><div id="menu" role="menu" data-open=""><button>Item</button></div><div id="panel" data-slide-over=""><button>Close</button></div>';
     document.getElementById('inside')!.focus();
     pageTakesFocusFromClosingPopup();
-    expect(pageTookFocusFrom(document.getElementById('holding'))).toBe(true);
-    expect(pageTookFocusFrom(document.getElementById('other'))).toBe(false);
+    for (const id of ['popover', 'menu', 'panel']) expect(pageTookFocusFrom(document.getElementById(id)), id).toBe(true);
   });
 
-  it('marks a menu and a slide-over that hold focus as well', () => {
-    document.body.innerHTML =
-      '<div id="menu" role="menu"><button id="item">Item</button></div><div id="panel" data-slide-over=""><button id="close">Close</button></div>';
-    document.getElementById('item')!.focus();
-    pageTakesFocusFromClosingPopup();
-    document.getElementById('close')!.focus();
-    pageTakesFocusFromClosingPopup();
-    expect(pageTookFocusFrom(document.getElementById('menu'))).toBe(true);
-    expect(pageTookFocusFrom(document.getElementById('panel'))).toBe(true);
-  });
-
-  it('marks nothing when focus is on the page or outside every popup', () => {
-    document.body.innerHTML = '<div id="open" data-popover-popup="" data-open=""></div><button id="outside">Outside</button>';
+  it('leaves a popup that is already leaving to the leaving mark, and marks nothing when no popup is open', () => {
+    document.body.innerHTML = '<div id="going" role="menu" data-ending-style=""></div><button id="outside">Outside</button>';
     document.getElementById('outside')!.focus();
     pageTakesFocusFromClosingPopup();
-    expect(pageTookFocusFrom(document.getElementById('open'))).toBe(false);
+    expect(pageTookFocusFrom(document.getElementById('going'))).toBe(false);
   });
 });
 

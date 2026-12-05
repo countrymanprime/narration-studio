@@ -19,6 +19,8 @@ const NAMED_CODES: Record<string, string> = {
   NumpadAdd: 'Num +',
   NumpadSubtract: 'Num -',
   NumpadDecimal: 'Num .',
+  Escape: 'Esc',
+  NumpadEnter: 'Num Enter',
   Space: 'Space',
   BrowserBack: 'Browser Back',
   BrowserForward: 'Browser Forward',
@@ -33,48 +35,63 @@ export function codeLabel(code: string): string {
   return NAMED_CODES[code] ?? code;
 }
 
-/** The `KeyboardEvent.key` name of a physical key, as `aria-keyshortcuts` wants it: a letter or digit for its code, the code itself for a named key (PageUp, F6, ArrowLeft). */
-const ARIA_KEYS: Record<string, string> = {
-  BracketLeft: '[',
-  BracketRight: ']',
-  Slash: '/',
-  Equal: '=',
-  Minus: '-',
-  Comma: ',',
-  Period: '.',
-  Semicolon: ';',
-  Quote: "'",
-  Backquote: '`',
-  Backslash: '\\',
-  NumpadAdd: 'Plus',
-  NumpadSubtract: '-',
-  NumpadMultiply: '*',
-  NumpadDivide: '/',
-  NumpadDecimal: '.',
-  NumpadEnter: 'Enter',
-  Space: 'Space',
-};
-const ARIA_MODIFIERS: Record<string, string> = { Ctrl: 'Control', Alt: 'Alt', Shift: 'Shift', Meta: 'Meta' };
-
-/** One keyboard gesture as an `aria-keyshortcuts` value ("Control+Z", "Control+PageUp"), built from the key's code, not from the caps drawn for it. Empty for MIDI or HID. */
-export function gestureAriaShortcut(gesture: Gesture): string {
-  if (gesture.source !== 'keyboard') return '';
-  const { code } = gesture;
-  const key = code.startsWith('Key')
-    ? code.slice(3)
-    : code.startsWith('Digit')
-      ? code.slice(5)
-      : /^Numpad\d$/.test(code)
-        ? code.slice(6)
-        : (ARIA_KEYS[code] ?? code);
-  return [...gesture.modifiers.map((m) => ARIA_MODIFIERS[m] ?? m), key].join('+');
-}
-
 /** The caps for one gesture, modifiers first, named as `KeyChord` knows them. A MIDI or HID gesture has no key caps to
  * draw, so it falls back to its serialised form rather than pretending to be a keyboard chord. */
 export function gestureKeys(gesture: Gesture): string[] {
   if (gesture.source !== 'keyboard') return [serializeGesture(gesture)];
   return [...gesture.modifiers, codeLabel(gesture.code)];
+}
+
+// The values `aria-keyshortcuts` names keys by (the key's own value, not the physical code a gesture holds): "Control", "Enter", "/".
+const ARIA_MODIFIERS: Record<string, string> = { Ctrl: 'Control', Alt: 'Alt', Shift: 'Shift', Meta: 'Meta' };
+const ARIA_KEYS: Record<string, string> = {
+  NumpadEnter: 'Enter',
+  Slash: '/',
+  Quote: "'",
+  Backquote: '`',
+  Semicolon: ';',
+  Backslash: '\\',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Equal: '=',
+  Minus: '-',
+  Comma: ',',
+  Period: '.',
+  NumpadAdd: 'Plus',
+  NumpadSubtract: '-',
+  NumpadDecimal: '.',
+  NumpadMultiply: '*',
+  NumpadDivide: '/',
+};
+const ariaKey = (code: string): string =>
+  code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : /^Numpad\d$/.test(code) ? code.slice(6) : (ARIA_KEYS[code] ?? code);
+
+/** One keyboard gesture as an `aria-keyshortcuts` value ("Control+Z", "Control+PageUp"), built from the key's code, not from the caps drawn for it. Empty for MIDI or HID. */
+export function gestureAriaShortcut(gesture: Gesture): string {
+  if (gesture.source !== 'keyboard') return '';
+  return [...gesture.modifiers.map((modifier) => ARIA_MODIFIERS[modifier] ?? modifier), ariaKey(gesture.code)].join('+');
+}
+
+/** The value of `aria-keyshortcuts` for a command's gestures, from the keymap: each keyboard gesture as its modifiers and key joined by "+" (ARIA's key values), separated by spaces. A pedal has no keys to name. */
+export function ariaKeyShortcuts(gestures: readonly Gesture[]): string | undefined {
+  const once = [...new Set(gestures.map(gestureAriaShortcut).filter((value) => value !== ''))];
+  return once.length > 0 ? once.join(' ') : undefined;
+}
+
+/** The narrator's take keys as caps, first the one drawn and then the alternatives: Space, Enter and Num Enter by default, a rebound F8 or a pedal as they are bound. */
+export function takeKeyChords(keymap: Keymap): string[][] {
+  const seen = new Set<string>();
+  // A key bound twice is one key: it is named once.
+  return (keymap['reading.toggle'] ?? []).map(gestureKeys).filter((chord) => !seen.has(chord.join('+')) && seen.add(chord.join('+')) !== undefined);
+}
+
+/**
+ * The keys that pick in a Booth list that a take key beats: Shift+Enter where plain Enter is a take key (it is bound to `reading.toggle`), plain Enter where it is not (a keymap with only F8, or
+ * with only the numpad's Enter: Enter then picks, as in any list). The pick lines of the speaker and voice pickers and of the chapter menu say this, so none names a key that is not the narrator's.
+ */
+export function pickKeysOf(keymap: Keymap): string[] {
+  const enterIsTheTake = (keymap['reading.toggle'] ?? []).some((each) => each.source === 'keyboard' && each.code === 'Enter' && each.modifiers.length === 0);
+  return enterIsTheTake ? ['Shift', 'Enter'] : ['Enter'];
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
@@ -89,6 +106,10 @@ export type FooterSpec = readonly {
   with?: readonly CommandId[];
   label: string;
   when?: FooterCondition;
+  /** Every gesture the command has is drawn, the first as the hint's keys and the rest as `also` (the take keys: Space, Enter and a pedal's key). */
+  every?: true;
+  /** The hint keeps the first row when the strip wraps (`KeyHintItem.pin`). */
+  pin?: true;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
 }[];
@@ -116,7 +137,7 @@ const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This tak
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', off: [TAKE_IN_DAW] },
+    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW] },
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
@@ -128,7 +149,9 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.voice.prev', with: ['booth.voice.next'], label: 'Voice', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW] },
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
     { id: 'booth.fullscreen', label: 'Full screen' },
-    { id: 'booth.exit', label: 'Exit' },
+    { id: 'booth.focused.press', label: 'Press the focused control' },
+    { id: 'help.shortcuts', label: 'Shortcuts' },
+    { id: 'booth.exit', label: 'Exit to Script', pin: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
@@ -179,15 +202,17 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, when, off } of spec) {
+  for (const { id, with: more = [], label, when, off, every, pin } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
       const struck = off?.find((each) => active.has(each.when));
       hints.push({
         keys: chordKeys(gestures as Gesture[]),
+        ...(every && (keymap[id]?.length ?? 0) > 1 ? { also: (keymap[id] ?? []).slice(1).map(gestureKeys) } : {}),
         label,
         id: `hint-${id}`,
+        ...(pin ? { pin: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
       });
     }

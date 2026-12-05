@@ -1,6 +1,6 @@
-# The "?" shortcut sheet: a modal dialog named for itself, every catalog
-# command grouped under its scope heading with its bound gestures as key caps, and "Show all shortcuts". The page
-# behind it is aria-hidden.
+# The "?" shortcut sheet: a modal dialog named for itself, its list a named scrolling region, the commands of the page it was opened on
+# (and the global ones) grouped under a scope heading with their bound gestures as key caps (each way to the same command behind a read "or"), and "Show all shortcuts". The page
+# behind it is aria-hidden. Another page's rows are not listed (the Booth's only on the Booth), and the sheet is opened on the start page here.
 - /children: equal
 # The two toast live regions stay in the tree on purpose (see dialog-mark-composer.aria.yml).
 - main
@@ -10,47 +10,25 @@
 - dialog "Keyboard shortcuts":
   - heading "Keyboard shortcuts" [level=2]
   - button "Close"
-  - heading "Global" [level=3]
-  - list:
-    - listitem:
-      - text: Back
-      - img "Alt + ←"
-      - img "Browser Back"
-      - img "Ctrl + ["
-    - listitem:
-      - text: Forward
-      - img "Alt + →"
-      - img "Browser Forward"
-      - img "Ctrl + ]"
-    - listitem:
-      - text: Show keyboard shortcuts
-      - img "Shift + /"
-  - heading "Page" [level=3]
-  - list:
-    - listitem:
-      - text: Play or pause the chapter
-      - img "Space"
-    - listitem:
-      - text: Previous word
-      - img "←"
-    - listitem:
-      - text: Next word
-      - img "→"
-    - listitem:
-      - text: Previous paragraph
-      - img "↑"
-    - listitem:
-      - text: Next paragraph
-      - img "↓"
-    - listitem:
-      - text: Previous flag
-      - img "["
-    - listitem:
-      - text: Next flag
-      - img "]"
-  - heading "Booth" [level=3]
-  - list:
-    - listitem:
-      - text: Record or stop
-      - img "Space"
+  - region "Keyboard shortcuts list":
+    - heading "Global" [level=3]
+    - list:
+      - listitem:
+        - text: Back
+        - img /Alt/
+        - text: or
+        - img "Browser Back"
+      - listitem:
+        - text: Forward
+        - img /Alt/
+        - text: or
+        - img "Browser Forward"
+      - listitem:
+        - text: Show keyboard shortcuts
+        - img "Shift + /"
+    - heading "Page" [level=3]
+    - list:
+      - listitem:
+        - text: Back from the project picker
+        - img "Esc"
   - button "Show all shortcuts"

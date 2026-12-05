@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// A take key (Enter, the numpad's Enter, Space) claims the page's focus (`claimFocusForPage`, which marks popups still leaving) only when it starts a take or a cold read: every
-// refusal and every stop leaves the popup's own hand-back alone, so a mutant that claims before a refusal is caught by exactly the refusal it moved past (#4181, #4125).
+// The take keys beat focus (#4175, `takeKeys.ts`): with the Booth rendered, every popup it can open is opened, and Enter, the numpad's Enter and Space each start the take exactly once and
+// close the popup, from the control that has focus in it and from the trigger it returns focus to. A popup nobody has added to the table fails the discovery test first.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,8 +8,8 @@ vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => 
 vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('../takeTone')>()), playTakeTone: vi.fn(async () => {}) }));
 
 import { createOverlayService } from '../../../overlay/overlayService';
-import { DAW_SETUPS } from '../../../fixtures/daw';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
+import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
@@ -20,7 +20,6 @@ import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 beforeEach(() => forgetAppTake());
 afterEach(() => {
   cleanup();
-  document.querySelectorAll('[data-test-leaving]').forEach((node) => node.remove());
   vi.clearAllMocks();
   window.localStorage.clear();
 });
@@ -46,56 +45,75 @@ const ready = async () => {
   await screen.findByText('Nobody', { exact: false });
   await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
 };
-const main = () => document.getElementById('brec') as HTMLButtonElement;
-const press = async () => {
-  skipStartGuard();
-  await act(async () => void fireEvent.click(main()));
-  await settle();
-};
-const chooseCold = async () => {
-  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
-  const group = await screen.findByRole('radiogroup', { name: 'Main button' });
-  await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
-  await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
-  await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
-};
-
-/** A popup that is still open, with a button in it that has focus: what the pedal's Space finds, and sends Escape to. */
-function openPopupWithFocus(): { popup: HTMLElement; button: HTMLButtonElement } {
-  const popup = document.createElement('div');
-  popup.setAttribute('role', 'menu');
-  popup.setAttribute('data-test-leaving', '');
-  const button = document.createElement('button');
-  button.textContent = 'Item';
-  popup.append(button);
-  document.body.append(popup);
-  button.focus();
-  return { popup, button };
-}
-
-/** A popup that is still leaving, as a key finds one: the mark is read off this element. */
-function leavingPopup(): HTMLElement {
-  const popup = document.createElement('div');
-  popup.setAttribute('role', 'menu');
-  popup.setAttribute('data-ending-style', '');
-  popup.setAttribute('data-test-leaving', '');
-  document.body.append(popup);
-  return popup;
-}
-
 const KEYS = [
   { key: 'Enter', code: 'Enter' },
   { key: 'Enter', code: 'NumpadEnter' },
   { key: ' ', code: 'Space' },
 ] as const;
-type TakeKey = (typeof KEYS)[number];
-/** Presses a take key on the page and answers whether the leaving popup was told the page has focus. */
-const takeKey = async (popup: HTMLElement, { key, code }: TakeKey = KEYS[0], on: Element = document.body) => {
+const pressOn = async (target: Element, { key, code }: (typeof KEYS)[number], init: KeyboardEventInit = {}) => {
   skipStartGuard();
-  await act(async () => void fireEvent.keyDown(on, { key, code }));
+  await act(async () => void fireEvent.keyDown(target, { key, code, ...init }));
   await settle();
-  return pageTookFocusFrom(popup);
 };
+const POPUP = '[role="menu"], [role="dialog"][data-popover-popup], [data-slide-over]';
+const openPopups = () => Array.from(document.querySelectorAll(POPUP)).filter((popup) => !popup.closest('[data-ending-style], [hidden], [inert]'));
+
+/** Every control of the page that opens a popup, by its accessible name: what the sweep opens. A new one is a failure here until it is added to `TRIGGERS` below. */
+const discoveredTriggers = (): string[] =>
+  Array.from(document.querySelectorAll('[aria-haspopup]'))
+    .filter((trigger) => !(trigger as HTMLButtonElement).disabled)
+    .map((trigger) => trigger.getAttribute('aria-label') ?? trigger.textContent?.trim() ?? '')
+    .sort();
+
+// The popups the Booth opens from a button of its own, by the start of the button's name. A popup the narrator opens another way (the right-click menu, the engine chip's panel, the speaker and
+// voice lists, the jump menu) is swept by `tests/visual/booth-take-keys.spec.ts`, which needs the real popups' timing.
+const TRIGGERS = ['Chapter', 'Record options', 'Text settings'];
+
+describe('the Booth: every popup is covered by the take-key sweep', () => {
+  it('lists every popup trigger of the page in TRIGGERS', async () => {
+    renderPage();
+    await ready();
+    const found = discoveredTriggers().map((name) => TRIGGERS.find((known) => name.startsWith(known)) ?? name);
+    expect(found, 'a popup trigger that is not in TRIGGERS has no take-key test: add it').toEqual([...TRIGGERS].sort());
+  });
+});
+
+describe('a take key beats an open popup and the control it left focused (#4175)', () => {
+  const triggerOf = (name: string): HTMLElement => {
+    const trigger = Array.from(document.querySelectorAll<HTMLElement>('[aria-haspopup]')).find((candidate) =>
+      (candidate.getAttribute('aria-label') ?? candidate.textContent ?? '').startsWith(name),
+    );
+    if (!trigger) throw new Error(`no trigger ${name}`);
+    return trigger;
+  };
+
+  for (const name of TRIGGERS) {
+    for (const where of ['inside the popup', 'on its trigger'] as const) {
+      for (const key of KEYS) {
+        it(`${key.code} ${where}: ${name} closes and the take starts once, and the next press stops it`, async () => {
+          const { recordStart, recordStop } = renderPage();
+          await ready();
+          const trigger = triggerOf(name);
+          await act(async () => void fireEvent.click(trigger));
+          await waitFor(() => expect(openPopups().length).toBeGreaterThan(0));
+          const inside =
+            openPopups()[0].querySelector<HTMLElement>('button, [role="radio"], [role="menuitem"], [role="menuitemradio"], input') ??
+            (openPopups()[0] as HTMLElement);
+          const target = where === 'inside the popup' ? inside : trigger;
+          target.focus();
+          await pressOn(target, key);
+          await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
+          await waitFor(() => expect(openPopups()).toHaveLength(0));
+          // The popup hands the page its focus, not its trigger (a focus ring and a tooltip over the text for the whole take), and not <body> (the next Tab would start at the skip link).
+          await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+          await pressOn(document.body, key);
+          await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
+          expect(recordStart).toHaveBeenCalledTimes(1);
+        });
+      }
+    }
+  }
+});
 
 /** A host whose cold read starts and reports `running`, as the real one does. */
 function runningHost() {
@@ -128,159 +146,22 @@ function runningHost() {
   } as unknown as Partial<NarrationApi>;
   return { api, teleprompterStart, teleprompterStop };
 }
-const never = () => new Promise<never>(() => {});
-
-/** A DAW whose Record is off ("REAPER is not answering"): Record is gated, so a take key is refused. */
-function gatedDaw(): DawClient {
-  const setup = DAW_SETUPS.reaper;
-  const off = {
-    level: 'supported' as const,
-    available: false,
-    reason: 'not_running' as const,
-    message: 'REAPER is not answering. Check that REAPER is open, then try again.',
-  };
-  return createMockDawClient(
-    { ...setup, capabilities: { ...setup.capabilities, record: off } },
-    { chapterIds: ['c1', 'c2', 'credits-opening', 'credits-closing'], candidateIds: [], findingIds: [] },
-  );
-}
-/** R on the page, as the router delivers `booth.roll`. */
-const pressR = async () => {
+const main = () => document.getElementById('brec') as HTMLButtonElement;
+const press = async () => {
   skipStartGuard();
-  await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+  await act(async () => void fireEvent.click(main()));
   await settle();
 };
+const chooseCold = async () => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+  const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+  await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
+  await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+  await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Main button' })).toBeNull());
+};
 
-describe('a take key marks a leaving popup only when it starts a take or a cold read', () => {
-  for (const pressed of KEYS) {
-    it(`acts and marks from Record with ${pressed.code}: a take starts`, async () => {
-      const { recordStart } = renderPage();
-      await ready();
-      const popup = leavingPopup();
-      // Focus on a control the key would press (Record options): the claim also moves it to the page's <main>, not only marks the popup.
-      screen.getByRole('button', { name: 'Record options' }).focus();
-      expect(await takeKey(popup, pressed)).toBe(true);
-      expect(document.activeElement?.tagName).toBe('MAIN');
-      await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-    });
-  }
-
-  it('claims before the start resolves: the popup is marked while the DAW has not been asked yet', async () => {
-    // The speech model check holds the start, so `recordStart` has not been called when the key has returned.
-    let hold = false;
-    const { recordStart } = renderPage({ assetsList: async () => (hold ? never() : { assets: [] }) } as unknown as Partial<NarrationApi>);
-    await ready();
-    hold = true;
-    expect(await takeKey(leavingPopup())).toBe(true);
-    expect(recordStart).not.toHaveBeenCalled();
-  });
-
-  it('the pedal route: Space on a button inside a leaving popup starts the take and marks it', async () => {
-    // Space only: on a leaving popup's button the router leaves Enter to the button, and the pedal takes Space alone (#3976). The popup's key is the pedal's, not `reading.toggle`'s.
-    const { recordStart } = renderPage();
-    await ready();
-    const popup = leavingPopup();
-    const button = document.createElement('button');
-    button.textContent = 'Item';
-    popup.append(button);
-    button.focus();
-    expect(await takeKey(popup, { key: ' ', code: 'Space' }, button)).toBe(true);
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-  });
-
-  it('the pedal route: a Space that closes an open popup and starts the take marks that popup as left to the page', async () => {
-    const { recordStart } = renderPage();
-    await ready();
-    const { popup, button } = openPopupWithFocus();
-    expect(await takeKey(popup, { key: ' ', code: 'Space' }, button)).toBe(true);
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-  });
-
-  it('the pedal route: a Space that stops the take does not mark the popup it closes', async () => {
-    const { recordStart } = renderPage();
-    await ready();
-    await press();
-    await waitFor(() => expect(recordStart).toHaveBeenCalled());
-    await waitFor(() => expect(main().textContent).toMatch(/Stop/));
-    const { popup, button } = openPopupWithFocus();
-    expect(await takeKey(popup, { key: ' ', code: 'Space' }, button)).toBe(false);
-  });
-
-  it('R before a take is Record: it marks a leaving popup', async () => {
-    const { recordStart } = renderPage();
-    await ready();
-    const popup = leavingPopup();
-    await pressR();
-    expect(pageTookFocusFrom(popup)).toBe(true);
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-  });
-
-  it('R during a take rolls again and leaves a leaving popup unmarked', async () => {
-    const { recordStart } = renderPage();
-    await ready();
-    await press();
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(main().textContent).toMatch(/Stop/));
-    const popup = leavingPopup();
-    await pressR();
-    expect(pageTookFocusFrom(popup)).toBe(false);
-    expect(recordStart).toHaveBeenCalledTimes(1);
-  });
-
-  it('R claims before the start resolves: the popup is marked while the DAW has not been asked yet', async () => {
-    let hold = false;
-    const { recordStart } = renderPage({ assetsList: async () => (hold ? never() : { assets: [] }) } as unknown as Partial<NarrationApi>);
-    await ready();
-    hold = true;
-    const popup = leavingPopup();
-    await pressR();
-    expect(pageTookFocusFrom(popup)).toBe(true);
-    expect(recordStart).not.toHaveBeenCalled();
-  });
-
-  it('R is refused while Record is gated and leaves the popup unmarked', async () => {
-    const { recordStart } = renderPage({}, gatedDaw());
-    await screen.findByText('Nobody', { exact: false });
-    await settle();
-    const popup = leavingPopup();
-    await pressR();
-    expect(pageTookFocusFrom(popup)).toBe(false);
-    expect(recordStart).not.toHaveBeenCalled();
-  });
-
-  it('R is refused while a take is starting and leaves the popup unmarked', async () => {
-    let hold = false;
-    const { recordStart } = renderPage({ assetsList: async () => (hold ? never() : { assets: [] }) } as unknown as Partial<NarrationApi>);
-    await ready();
-    hold = true;
-    await press();
-    const popup = leavingPopup();
-    await pressR();
-    expect(pageTookFocusFrom(popup)).toBe(false);
-    expect(recordStart).not.toHaveBeenCalled();
-  });
-
-  it('acts and marks from Cold read: a cold read starts', async () => {
-    const { api, teleprompterStart } = runningHost();
-    renderPage(api);
-    await ready();
-    await chooseCold();
-    expect(await takeKey(leavingPopup())).toBe(true);
-    await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1));
-  });
-
-  it('a key that stops the take it started leaves the popup unmarked (a take out)', async () => {
-    const { recordStart, recordStop } = renderPage();
-    await ready();
-    await press();
-    await waitFor(() => expect(recordStart).toHaveBeenCalled());
-    await waitFor(() => expect(main().textContent).toMatch(/Stop/));
-    expect(await takeKey(leavingPopup())).toBe(false);
-    // The key did stop the take.
-    await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(main().textContent).toMatch(/Record/));
-  });
-
+// A take key that stops is never delayed: the DAW or the listening is asked to stop before the key's handler returns (no claim, no frame in between).
+describe('a take key that stops', () => {
   it('a key that stops the take is not delayed: the DAW is asked to stop before the key returns (Record)', async () => {
     const { recordStart, recordStop } = renderPage();
     await ready();
@@ -305,7 +186,7 @@ describe('a take key marks a leaving popup only when it starts a take or a cold 
     expect(teleprompterStop).toHaveBeenCalledTimes(1);
   });
 
-  it('a key with a take the DAW started and no listening session stops it and leaves the popup unmarked (Cold read)', async () => {
+  it('a key with a take the DAW started and no listening session stops it (Cold read)', async () => {
     // The take is the DAW's (no listening session follows it: the host refuses one), so `recording` is true while the session is not active.
     let recording = false;
     const listeners = new Set<(next: DawTransport) => void>();
@@ -344,52 +225,162 @@ describe('a take key marks a leaving popup only when it starts a take or a cold 
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     await waitFor(() => expect(main().textContent).toMatch(/Stop/));
-    expect(await takeKey(leavingPopup())).toBe(false);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+    await settle();
+    // The key neither starts a take nor a cold read over the DAW's own take: it is a stop.
     expect(recordStart).not.toHaveBeenCalled();
     expect(teleprompterStart.mock.calls.some(([options]) => options.coldRead === true)).toBe(false);
   });
+});
 
-  it('a key that stops a running cold read leaves the popup unmarked (coldRead)', async () => {
-    const { api, teleprompterStart, teleprompterStop } = runningHost();
-    renderPage(api);
+// A popup that is already leaving when the take key arrives hands focus to the page, not to its trigger once its exit ends (`pageTakesFocusFromLeavingPopups`, #4181).
+describe('a take key with a popup already leaving', () => {
+  it.each(KEYS)('$code marks the leaving popup: the page has focus, not its trigger', async ({ key, code }) => {
+    renderPage();
     await ready();
-    await chooseCold();
-    await press();
-    await screen.findByText('Mic on · cold read');
-    expect(await takeKey(leavingPopup())).toBe(false);
-    expect(teleprompterStart).toHaveBeenCalledTimes(1);
-    // The key did stop the cold read.
-    await waitFor(() => expect(teleprompterStop).toHaveBeenCalled());
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key, code }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(true);
+    popup.remove();
   });
 
-  it('is refused while a cold read is starting (coldReadStarting) and leaves the popup unmarked', async () => {
-    const teleprompterStart = vi.fn(never);
-    renderPage({ teleprompterStart } as unknown as Partial<NarrationApi>);
-    await ready();
-    await chooseCold();
-    await press();
-    await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1));
-    expect(await takeKey(leavingPopup())).toBe(false);
-    expect(teleprompterStart).toHaveBeenCalledTimes(1);
-  });
-
-  it('is refused while a take is starting (starting) and leaves the popup unmarked', async () => {
-    // The speech model check comes before the DAW is asked, so the start is under way (`starting`) while no take is out yet.
+  // R before a take is Record, and during one it rolls again: both hand the page the focus (#4190, E1).
+  // A start that is under way is refused, so R takes nothing from the popup that is leaving.
+  it('R while a start is under way leaves the leaving popup unmarked', async () => {
     let hold = false;
-    const { recordStart } = renderPage({ assetsList: async () => (hold ? never() : { assets: [] }) } as unknown as Partial<NarrationApi>);
+    const { recordStart } = renderPage({ assetsList: async () => (hold ? new Promise<never>(() => {}) : { assets: [] }) } as unknown as Partial<NarrationApi>);
     await ready();
     hold = true;
     await press();
     expect(recordStart).not.toHaveBeenCalled();
-    expect(await takeKey(leavingPopup())).toBe(false);
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(false);
+    popup.remove();
+  });
+
+  it.each(['before', 'during'] as const)('R %s a take marks the leaving popup', async (when) => {
+    const { recordStart } = renderPage();
+    await ready();
+    if (when === 'during') {
+      await press();
+      await waitFor(() => expect(recordStart).toHaveBeenCalled());
+      await waitFor(() => expect(main().textContent).toMatch(/Stop/));
+    }
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'menu');
+    popup.setAttribute('data-ending-style', '');
+    document.body.append(popup);
+    skipStartGuard();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    expect(pageTookFocusFrom(popup)).toBe(true);
+    popup.remove();
+  });
+});
+
+describe('what keeps the key', () => {
+  it('a question is answered with Enter: the leave question beats nothing and starts nothing', async () => {
+    const { recordStart } = renderPage();
+    await ready();
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    const keep = document.createElement('button');
+    keep.textContent = 'Keep recording';
+    question.append(keep);
+    document.body.append(question);
+    keep.focus();
+    await pressOn(keep, KEYS[0]);
+    expect(recordStart).not.toHaveBeenCalled();
+    question.remove();
+  });
+
+  it('Space types in a text field and starts nothing; Enter in it is the take', async () => {
+    const { recordStart } = renderPage();
+    await ready();
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    await pressOn(field, KEYS[2]);
+    expect(recordStart).not.toHaveBeenCalled();
+    await pressOn(field, KEYS[0]);
+    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
+    field.remove();
+  });
+
+  it('Shift+Enter and Shift+Space are not the take: they press the focused control', async () => {
+    const { recordStart } = renderPage();
+    await ready();
+    const caret = screen.getByRole('button', { name: 'Record options' });
+    caret.focus();
+    await pressOn(caret, KEYS[0], { shiftKey: true });
+    await pressOn(caret, KEYS[2], { shiftKey: true });
     expect(recordStart).not.toHaveBeenCalled();
   });
 
-  it('is refused while Record is gated (gate) and leaves the popup unmarked', async () => {
+  // #4200: with the chapter list open and no take running, a held Enter: the first press is the take key (it closes the list and starts the take), and its repeats neither reopen the list through the
+  // trigger nor pick a row. (Outside the Booth the list's own Enter still picks, and #4200 stays open for that.)
+  it('a held Enter with the chapter list open starts the take once and picks no chapter: its repeats reopen nothing', async () => {
+    const { recordStart, recordStop } = renderPage();
+    await ready();
+    const trigger = document.querySelector<HTMLElement>('[aria-label^="Chapter:"]')!;
+    const before = trigger.getAttribute('aria-label');
+    await act(async () => void fireEvent.click(trigger));
+    await waitFor(() => expect(openPopups().length).toBeGreaterThan(0));
+    const item = openPopups()[0].querySelector<HTMLElement>('[role="menuitemradio"]')!;
+    item.focus();
+    await pressOn(item, KEYS[0]);
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(openPopups()).toHaveLength(0));
+    expect(recordStop).not.toHaveBeenCalled();
+    expect(document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label')).toBe(before);
+  });
+
+  it('a held Enter starts the take once: its repeats are taken and do nothing', async () => {
+    const { recordStart, recordStop } = renderPage();
+    await ready();
+    await pressOn(document.body, KEYS[0]);
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await pressOn(document.body, KEYS[0], { repeat: true });
+    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
+    expect(recordStop).not.toHaveBeenCalled();
+  });
+});
+
+describe('no gating: a take key a Booth that cannot record still takes, and the page says why', () => {
+  /** A DAW whose Record is off ("REAPER is not answering"): Record is gated. */
+  function gatedDaw(): DawClient {
+    const setup = DAW_SETUPS.reaper;
+    const off = {
+      level: 'supported' as const,
+      available: false,
+      reason: 'not_running' as const,
+      message: 'REAPER is not answering. Check that REAPER is open, then try again.',
+    };
+    return createMockDawClient({ ...setup, capabilities: { ...setup.capabilities, record: off } } as typeof setup);
+  }
+
+  it('Enter on a focused button says the refusal and presses nothing', async () => {
     const { recordStart } = renderPage({}, gatedDaw());
     await screen.findByText('Nobody', { exact: false });
-    await settle();
-    expect(await takeKey(leavingPopup())).toBe(false);
+    const caret = screen.getByRole('button', { name: 'Record options' });
+    caret.focus();
+    await pressOn(caret, KEYS[0]);
     expect(recordStart).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Record options' })).toBeNull();
+    await waitFor(() => expect(within(document.body).queryAllByText(/REAPER is not answering/).length).toBeGreaterThan(0));
   });
 });

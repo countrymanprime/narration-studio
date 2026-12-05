@@ -967,7 +967,7 @@ describe('a key held on a toast button: its own repeats, and only its, press not
     });
 
     // What this pins: a React handler above the control (the router's own `onKeyDown`s are the same kind) is not called. `stopPropagation` on the document in the capture phase stops nothing else on the document (only
-    // `stopImmediatePropagation` would): a document-capture listener registered at mount runs first, as the Booth's `usePedalSpace` does, and has a guard of its own for a key after a toast press (#4094).
+    // `stopImmediatePropagation` would): a document-capture listener registered at mount runs first, as the router's early listener does (the take key beats a toast's grace; `takeKeys.test.tsx` runs both registration orders, and a key within 600 ms of a toast press is swallowed, #4094).
     it('an Enter or Space pressed during the grace is not seen by a React handler above the control', () => {
       const handler = vi.fn();
       const view = render(
@@ -2235,7 +2235,7 @@ describe('ToastRegion inside a modal (issue 2949)', () => {
     // Back in the dialog: the library may put focus on the control that had it last, so only the dialog is asserted.
     await waitFor(() => expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull());
     await settled();
-    (document.querySelector('[role="dialog"] [tabindex="0"]') as HTMLElement).focus();
+    screen.getByLabelText('Name').focus();
     await settled();
     await user.tab({ shift: true });
     await waitFor(() => expect(document.activeElement).toBe(dismiss));
