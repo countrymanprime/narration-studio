@@ -309,27 +309,25 @@ export const boothDrivers: Record<string, Driver> = {
     await page.getByRole('dialog', { name: /is not connected/ }).waitFor();
     await page.getByRole('button', { name: 'Open in REAPER and connect' }).waitFor();
   },
-  // The linked project while the host starts REAPER (#3668): the mark says so and the dialog does not open, however long after the app opened.
+  // The linked project while the host starts REAPER (#3668): a toast says so and the dialog does not open, however long after the app opened.
   'record-starting': async (page) => {
     await openBooth(page, '?mockDawConnected=0&mockDawChoice=starting');
     await page
-      .locator('#brec-setup')
-      .getByRole('button', { name: /Starting REAPER/ })
+      .locator('[data-toast-region]')
+      .getByText(/Starting REAPER/)
+      .first()
       .waitFor();
     await page.waitForTimeout(600);
     if ((await page.getByRole('dialog', { name: /is not connected/ }).count()) > 0)
       throw new Error('the not-connected dialog opened while the host is starting REAPER');
   },
-  // The same with the dialog closed by its X: the quiet mark stands above the footer and reopens it.
+  // The same with the dialog closed by its X: the toast says it again, with Show details, which reopens it; nothing is drawn above the footer.
   'record-connect-closed': async (page) => {
     await openBooth(page, '?mockDawConnected=0');
     const dialog = page.getByRole('dialog', { name: /is not connected/ });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await dialog.waitFor({ state: 'detached' });
-    await page
-      .locator('#brec-setup')
-      .getByRole('button', { name: /REAPER not connected/ })
-      .waitFor();
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Show details' }).waitFor();
   },
   'record-turned-away': async (page) => {
     await openBooth(page, '?mockDaw=busy');

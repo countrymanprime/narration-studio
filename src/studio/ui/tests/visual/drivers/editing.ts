@@ -480,7 +480,11 @@ export const editingDrivers: Record<string, Driver> = {
     await dialog.waitFor({ timeout: 20_000 });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await dialog.waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: /not connected/ }).waitFor();
+    await page
+      .locator('[data-toast-region]')
+      .getByText(/not connected/)
+      .first()
+      .waitFor();
   },
   'no-manuscript': async (page) => {
     await openWithoutManuscript(page, 'Editing');

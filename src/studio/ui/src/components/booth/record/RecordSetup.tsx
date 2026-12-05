@@ -9,8 +9,9 @@ import { CheckLine } from '../../layout/CheckLine';
 import { claimAttachRefusal } from '../../connection/attachRefusal';
 import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { ConnectionResolveDialog } from '../../connection/ConnectionResolveDialog';
-import { startedToast } from '../../../daw/dawSession';
 import { useDawConnecting, useReopenOnBridgeProblem } from '../../connection/useDawConnecting';
+import { useDawToast } from '../../connection/useDawToast';
+import { connectSentence } from '../../../studio/dawNames';
 
 import { useOpenOnce, useReopenOnAsk } from '../../connection/useOpenOnce';
 import { ResolveShell } from '../../connection/ResolveShell';
@@ -21,11 +22,8 @@ import { recordingATakeNow } from './takeWords';
 /** How long the Booth leaves a DAW that stopped answering before it asks: the Booth has always given it longer than the pages (a take can be running when the DAW goes quiet). */
 const BOOTH_CONNECT_GRACE_MS = 20_000;
 
-/** What a notice says as a toast. `topic` names what the message is about, so a newer message on it replaces the old and Record becoming ready takes it away. */
+/** What a notice says as a toast. `topic` names what the message is about, so a newer message on it replaces the old. */
 type Say = (sentence: string, tone?: 'error', topic?: string) => void;
-
-/** The topic of the messages about the DAW starting: true only until it answers or fails, so they go as soon as Record is ready. */
-export const START_TOPIC = 'daw-start';
 
 /**
  * The Booth's one-time recording setup, shown beside the Record control only while Record is unavailable for a reason the narrator
@@ -251,27 +249,19 @@ function Connect({
       <span className="mt-1 block">{guide.installAgain}</span>
     </li>
   );
-  const label = turnedAway
-    ? `${name} started, project turned away`
-    : settling
-      ? connecting.label(name)
-      : plan.notAnswering
-        ? `${name} not answering`
-        : `${name} not connected`;
+  // The DAW's connect state is a toast, as on every page (#4060), not a chip above the footer: its Show details opens this dialog.
+  const sentence = connectSentence(name, turnedAway ? 'turnedAway' : 'notConnected');
+  const label = turnedAway || !settling ? sentence : connecting.label(name);
+  useDawToast(label, Boolean(turnedAway) || !settling, dialog.reopen, dialog.open);
   return (
     <>
-      <NoticeChip id="brec-setup" label={label} onOpen={dialog.reopen} />
       {dialog.open && (
         <ConnectionResolveDialog
           variant="reaper-off"
           daw={daw}
           name={name}
           waitingFor={plan.notAnswering ? 'answer' : 'connect'}
-          sentence={
-            turnedAway
-              ? `${name} started, but its project was turned away.`
-              : (message ?? `${name} is ${plan.notAnswering ? 'not answering' : 'not connected'}.`)
-          }
+          sentence={turnedAway ? sentence : (message ?? sentence)}
           stillWorks="You can still read the script and rehearse. Record turns on here once it connects."
           checkedAt={check.checkedAt ?? null}
           readFailed={check.readFailed}
@@ -280,7 +270,6 @@ function Connect({
             check.onCheckAgain?.();
           }}
           onCaps={() => onChanged()}
-          onLaunched={(path) => say(startedToast(name, path), undefined, START_TOPIC)}
           startLabel={guide.launch.label}
           linked={factsFailed ? undefined : plan.linked}
           onClose={dialog.close}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
@@ -971,11 +972,12 @@ describe('page-level-checks', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check recordings', hidden: true }).getAttribute('aria-disabled')).toBe('true'));
   });
 
-  it('shows the shared REAPER connection chip ("Connecting" while the app is still connecting) in the header while the DAW is away (#2823)', async () => {
+  it('says the DAW is connecting in a toast, drawing no chip, in the header while the DAW is away (#2823)', async () => {
+    resetOpenOnce();
     const api = createMockApi({ dawCapabilities: async () => DAW_SETUPS['reaper-off'], subscribeDawCapabilities: () => () => undefined });
     renderPage({ api });
     await noteRows();
-    expect(await screen.findByRole('button', { name: /Connecting to REAPER/, hidden: true })).toBeTruthy();
+    expect((await screen.findAllByText(/Connecting to REAPER/)).length).toBeGreaterThan(0);
   });
 
   it('Alt with an arrow does not step the chapter', async () => {

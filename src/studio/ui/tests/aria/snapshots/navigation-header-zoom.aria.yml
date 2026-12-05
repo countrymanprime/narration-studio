@@ -1,5 +1,5 @@
-# The header with the zoom chip, at ?mockZoom=125: the chip sits left of the jump button (#2251 item 25), so it coming or going moves
-# neither the jump button nor the engine chip, and it names the level.
+# The header with the zoom chip, at ?mockZoom=125: the chip sits left of the engine chip (#2251 item 25, #4060), so it coming or going moves
+# neither the engine chip nor the jump button, and it names the level.
 - button /Zoom \d+%.+jump menu/
-- button /Jump to or run/
 - button /REAPER.+/
+- button /Jump to or run/

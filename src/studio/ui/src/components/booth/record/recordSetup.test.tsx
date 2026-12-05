@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { overlay } from '../../../overlay/overlayService';
 import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -25,7 +26,9 @@ import { brand } from '../../../brand.gen';
 beforeEach(() => {
   forgetAppTake();
   resetOpenOnce();
+  overlay.dismissTopic('daw-connection');
 });
+const dawToast = () => overlay.getSnapshot().toasts.find((toast) => toast.topic === 'daw-connection');
 
 afterEach(cleanup);
 
@@ -112,8 +115,12 @@ describe('RecordSetup while a linked project connects on its own', () => {
       </ApiProvider>,
     );
     expect(screen.queryByRole('dialog')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /Connecting to REAPER…/ }));
+    // The state is a toast (#4060), not a chip above the footer; its Show details opens the dialog at once.
+    const toast = await waitFor(() => dawToast()!);
+    expect(toast.text).toBe('Connecting to REAPER…');
+    act(() => toast.action!.onAction());
     expect(within(await screen.findByRole('dialog')).getByText('REAPER is not connected')).toBeTruthy();
+    expect(document.querySelector('#brec-setup')).toBeNull();
   });
 
   it('opens the dialog at once for a project that is not linked, with Open in REAPER off and a way to link', async () => {
@@ -234,9 +241,10 @@ describe('RecordSetup', () => {
     expect(within(dialog).getByText('REAPER is not connected')).toBeTruthy();
     expect(dialog.textContent).toContain('refused: not_running');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Open in REAPER and connect' }));
-    await waitFor(() => expect(say).toHaveBeenCalled());
+    await waitFor(() => expect(order).toContain('launch'));
     expect(order).toEqual([`save ${JSON.stringify(['DAW', 'global', { auto_start_launcher: 'true' }])}`, 'launch']);
-    expect(say.mock.calls[0][0]).toMatch(/^REAPER is starting/);
+    // The Booth says nothing of its own: the DAW's one toast (useDawToast) says the state.
+    expect(say).not.toHaveBeenCalled();
   });
 
   it('open-and-connect-says-why-reaper-did-not-start, in the dialog', async () => {
@@ -249,12 +257,14 @@ describe('RecordSetup', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/^REAPER could not be started: .*not found/);
   });
 
-  it('opens by itself once: closing it keeps it closed on a new render, and the mark reopens it', async () => {
+  it('opens by itself once: closing it keeps it closed on a new render, and Show details reopens it', async () => {
     const view = mount(recordRefused('not_running'));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
     act(() => view.rerender());
     expect(screen.queryByRole('dialog')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /REAPER not answering/ }));
+    await waitFor(() => expect(dawToast()?.action?.label).toBe('Show details'));
+    expect(dawToast()!.text).toBe('REAPER is not connected.');
+    act(() => dawToast()!.action!.onAction());
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 

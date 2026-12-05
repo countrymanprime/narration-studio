@@ -7,7 +7,7 @@ export const pickupsStates: StateEntry[] = [
     page: 'pickups',
     state: 'daw-off-closed',
     description:
-      'Pickups with the DAW not connected (?mockDaw=Audacity), after the dialog that opens by itself was closed with its X - the quiet "not connected" mark at the right of the list header, before Check recordings, reopens it',
+      'Pickups with the DAW not connected (?mockDaw=Audacity), after the dialog that opens by itself was closed with its X - the "not connected" toast, with its Show details, reopens it; nothing is drawn in the list header',
     ...REFLOW,
   },
   {

@@ -895,3 +895,32 @@ describe('overlay.dismissDialogs (a project attach, #4057)', () => {
     expect(() => service.dismissDialogs()).not.toThrow();
   });
 });
+
+describe("the DAW's state toast (#4060)", () => {
+  const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
+
+  it('a new word on its topic replaces the old one in place, so it never queues behind itself', () => {
+    service.toast('Error one', { tone: 'error' });
+    service.toast('Connecting to REAPER…', { topic: 'daw' });
+    service.toast('REAPER is not connected.', { topic: 'daw' });
+    service.toast('REAPER is connected.', { topic: 'daw' });
+    expect(texts()).toEqual(['Error one', 'REAPER is connected.']);
+  });
+
+  it('a toast action runs when pressed whatever raised it, even after the component that raised it is gone', () => {
+    const open = vi.fn();
+    function Raiser() {
+      const overlay = useOverlay();
+      return <button onClick={() => overlay.toast('Said', { action: { label: 'Do it', onAction: open } })}>say</button>;
+    }
+    const view = render(
+      <OverlayProvider service={service}>
+        <Raiser />
+      </OverlayProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'say' }));
+    view.rerender(<OverlayProvider service={service}>{null}</OverlayProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Do it' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});

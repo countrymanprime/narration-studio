@@ -5,17 +5,17 @@ import { goToPage } from './drivers/shared';
 import { boothChapterReady } from './helpers/viewTop';
 import { statuses } from './helpers/toastQuery';
 
-type Case = { name: string; width: number; height: number; larger: number; query: string };
+type Case = { name: string; width: number; height: number; larger: number; query: string; chip?: false };
 const CASES: Case[] = [
-  { name: 'turn-on notice at 1440x900', width: 1440, height: 900, larger: 0, query: '?mockDaw=live' },
-  { name: 'turn-on notice at 1440x500', width: 1440, height: 500, larger: 0, query: '?mockDaw=live' },
-  { name: 'turn-on notice at 400x700', width: 400, height: 700, larger: 0, query: '?mockDaw=live' },
-  { name: 'turn-on notice at 1440x900, Text size 72', width: 1440, height: 900, larger: 14, query: '?mockDaw=live' },
-  { name: 'turn-on notice at 1440x500, Text size 72', width: 1440, height: 500, larger: 14, query: '?mockDaw=live' },
-  { name: 'turn-on notice at 400x700, Text size 72', width: 400, height: 700, larger: 14, query: '?mockDaw=live' },
-  { name: 'connect mark at 1440x500', width: 1440, height: 500, larger: 0, query: '?mockDawConnected=0' },
-  { name: 'connect mark at 400x700', width: 400, height: 700, larger: 0, query: '?mockDawConnected=0' },
-  { name: 'connect mark at 400x700, Text size 72', width: 400, height: 700, larger: 14, query: '?mockDawConnected=0' },
+  { name: 'turn-on notice at 1440x900', width: 1440, height: 900, larger: 0, query: '?mockDaw=live', chip: false },
+  { name: 'turn-on notice at 1440x500', width: 1440, height: 500, larger: 0, query: '?mockDaw=live', chip: false },
+  { name: 'turn-on notice at 400x700', width: 400, height: 700, larger: 0, query: '?mockDaw=live', chip: false },
+  { name: 'turn-on notice at 1440x900, Text size 72', width: 1440, height: 900, larger: 14, query: '?mockDaw=live', chip: false },
+  { name: 'turn-on notice at 1440x500, Text size 72', width: 1440, height: 500, larger: 14, query: '?mockDaw=live', chip: false },
+  { name: 'turn-on notice at 400x700, Text size 72', width: 400, height: 700, larger: 14, query: '?mockDaw=live', chip: false },
+  { name: 'connect mark at 1440x500', width: 1440, height: 500, larger: 0, query: '?mockDawConnected=0', chip: false },
+  { name: 'connect mark at 400x700', width: 400, height: 700, larger: 0, query: '?mockDawConnected=0', chip: false },
+  { name: 'connect mark at 400x700, Text size 72', width: 400, height: 700, larger: 14, query: '?mockDawConnected=0', chip: false },
   // The DAW answers with another project open (the heartbeat's project is not the linked file): the open-project notice (Booth pass 3).
   { name: 'open-project notice at 1440x500', width: 1440, height: 500, larger: 0, query: '?mockDawMismatch=1' },
   { name: 'open-project notice at 800x600', width: 800, height: 600, larger: 0, query: '?mockDawMismatch=1' },
@@ -39,13 +39,16 @@ async function geometry(page: Page) {
 
 for (const c of CASES) {
   test(`the notice never hides the reading position: ${c.name}`, async ({ page }) => {
+    // The DAW's connect state is a toast, not a notice above the footer (#4060): those cases check that nothing is drawn there and the reading has the whole area.
+    const drawsNotice = c.chip !== false;
     await page.setViewportSize({ width: c.width, height: c.height });
     await page.goto(`/${c.query}`);
     await settlePage(page);
     await goToPage(page, 'Booth');
     await boothChapterReady(page);
-    await expect(page.locator('#brec-setup')).toBeVisible();
-    // The connect case is a mark and a dialog that opened by itself: the narrator closes it to read on.
+    if (drawsNotice) await expect(page.locator('#brec-setup')).toBeVisible();
+    else await expect(page.locator('#brec-setup')).toHaveCount(0);
+    // The connect case is a toast and a dialog that opened by itself: the narrator closes it to read on.
     const dialog = page.getByRole('dialog');
     if (await dialog.isVisible()) {
       await dialog.getByRole('button', { name: 'Close' }).click();
@@ -57,9 +60,16 @@ for (const c of CASES) {
     await page.waitForTimeout(600);
     const g = await geometry(page);
     expect(g.cursor, 'a reading position is shown').not.toBeNull();
-    expect(g.scroller && g.notice).toBeTruthy();
+    expect(g.scroller).toBeTruthy();
     const cursor = g.cursor!;
     const scroller = g.scroller!;
+    if (!drawsNotice) {
+      expect(g.notice, 'no notice above the footer').toBeNull();
+      expect(cursor.top).toBeGreaterThanOrEqual(scroller.top - 1);
+      expect(cursor.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+      return;
+    }
+    expect(g.notice).toBeTruthy();
     const notice = g.notice!;
     // The word is inside the text area, which ends where the notice begins.
     expect(cursor.top, 'cursor below the top of the text area').toBeGreaterThanOrEqual(scroller.top - 1);

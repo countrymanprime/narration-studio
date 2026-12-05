@@ -134,11 +134,6 @@ export function startingDetail(daw: string): string {
   return `The app opened ${daw} and connects on its own once ${daw} has the project open.`;
 }
 
-/** The message after a press of Start: the app opened the DAW and the Booth turns on Record once it answers. */
-export function startedToast(daw: string, path: string): string {
-  return `${daw} is starting (${path}). Record turns on here once it connects.`;
-}
-
 /** The word the top-bar engine chip shows, and its tooltip, while the host starts the DAW. */
 export const STARTING_WORD = 'Starting';
 export const STARTING_TIP = 'The app is starting it';
