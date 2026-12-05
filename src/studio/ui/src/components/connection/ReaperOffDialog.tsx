@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawCapabilities, DawChoice, DawKind } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
+import { OPEN_LAYER_SELECTOR } from '../../overlay/overlayService';
 import { useProjectDawChoiceState } from '../settings/data/useProjectDaw';
 import { connectSentence, recorderName } from '../../studio/dawNames';
 import { useSecondsSince } from '../layout/CheckLine';
@@ -29,8 +30,21 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
   }
 }
 
-/** The header's engine chip, where the dialog hands focus back when its opener is gone; the Booth has no app header, so there it is Record, the control the dialog is about. */
-const engineChip = () => document.querySelector<HTMLElement>('[data-engine-chip] button') ?? document.getElementById('brec');
+/**
+ * Where the dialog hands focus back when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
+ * pressed Show details over: qa-breaker B3 on #4186, focus went behind the panel's scrim and Escape no longer closed it), its first control; else the header's engine chip;
+ * the Booth has no app header, so there it is Record, the control the dialog is about.
+ */
+function dawDialogReturn(): HTMLElement | null {
+  const active = document.activeElement;
+  const under = [...document.querySelectorAll<HTMLElement>(OPEN_LAYER_SELECTOR)].filter(
+    (layer) => !layer.contains(active) && !layer.matches('[data-ending-style], [data-closed]') && layer.getClientRects().length > 0,
+  );
+  const layer = under.at(-1);
+  const inside = layer?.querySelector<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  if (inside) return inside;
+  return document.querySelector<HTMLElement>('[data-engine-chip] button') ?? document.getElementById('brec');
+}
 
 export type ReaperOffDialogProps = {
   daw: DawKind;
@@ -60,6 +74,8 @@ export type ReaperOffDialogProps = {
   onLaunched?: (path: string) => void;
   /** How long the dialog waits for the DAW to answer after Start before it says it has not (stories and tests shorten it). */
   waitMs?: number;
+  /** The app is still connecting to the DAW on its own (the toast's "Connecting to REAPER…"): the title says that, not that it is not connected (walkthrough B6 on #4186). */
+  connectingTitle?: string;
   /** The way out the header X takes. */
   onClose: () => void;
   /** More for the body: the Booth's connect steps. */
@@ -85,6 +101,7 @@ export function ReaperOffDialog({
   linked,
   onLaunched,
   waitMs,
+  connectingTitle,
   onClose,
   children,
 }: ReaperOffDialogProps) {
@@ -150,11 +167,11 @@ export function ReaperOffDialog({
   return (
     <ResolveShell
       // While the host is starting the DAW the dialog says so and does not tell the narrator to open it: that is what the app is doing (#3668).
-      title={starting ? startingTitle(name) : connectSentence(name, 'title')}
+      title={starting ? startingTitle(name) : (connectingTitle ?? connectSentence(name, 'title'))}
       description={starting ? (detail ?? sentence) : sentence}
       onClose={onClose}
       // What opened it is often a toast, gone by the time it closes: focus goes to the header's engine chip, the one place that always says the DAW's state.
-      returnFocus={engineChip}
+      returnFocus={dawDialogReturn}
       primary={unlinked ? { label: 'Link project file…', onPress: link, pending: linking } : start}
       extra={unlinked ? start : undefined}
       secondary={{ label: 'Check again', onPress: check, pending: checking }}

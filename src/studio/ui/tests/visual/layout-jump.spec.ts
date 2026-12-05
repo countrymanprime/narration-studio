@@ -297,26 +297,63 @@ test.describe('the DAW toast never stands over the open navigation drawer or eng
     });
   }
 
-  test('the toast covers no control of the open engine panel at 1440 while the state changes under it', async ({ page }) => {
+  // Every window at least 960 wide, where no toast may cover a control (qa-breaker B2 on #4186: at 400 px tall the connecting toast stood over the panel's Check again).
+  for (const size of WINDOWS.filter((w) => w.width >= STRICT_MIN_WIDTH)) {
+    test(`the toast covers no control of the open engine panel at ${size.name} while the state changes under it`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, 'Production');
+      await page.waitForTimeout(800);
+      await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
+      await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 15_000 });
+      await page.locator('[data-engine-chip] button').click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await expect(panel).toBeVisible();
+      // Read on every check for two seconds, not once: the toast must never stand over a control while the panel slides in.
+      for (let at = 0; at < 2_000; at += 100) {
+        expect(await underTheToast(page), `${at} ms after the panel opened`).toEqual([]);
+        await page.waitForTimeout(100);
+      }
+      await page.waitForTimeout(11_000);
+      expect(await underTheToast(page), 'after the grace ran out and the next word was said').toEqual([]);
+      const connect = page.getByRole('dialog', { name: /is not connected/ });
+      if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await expect(toastSaid(page, 'REAPER is not connected.')).toBeAttached({ timeout: 5_000 });
+    });
+  }
+
+  test('closing the not-connected dialog opened from Show details over the engine panel returns focus inside the panel', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await settlePage(page);
     await goToPage(page, 'Production');
     await page.waitForTimeout(800);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.quiet());
-    await expect(toastSaid(page, 'Connecting to REAPER')).toBeAttached({ timeout: 15_000 });
+    await expect(toastText(page, 'Connecting to REAPER')).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-engine-chip] button').click();
-    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    const panel = page.locator('[data-slide-over]');
     await expect(panel).toBeVisible();
-    await page.waitForTimeout(600);
-    expect(await underTheToast(page), 'at once').toEqual([]);
-    await page.waitForTimeout(12_500);
-    expect(await underTheToast(page), 'after the grace ran out and the next word was said').toEqual([]);
-    const connect = page.getByRole('dialog', { name: /is not connected/ });
-    if (await connect.isVisible()) await connect.getByRole('button', { name: 'Close' }).click();
+    await page.locator('[data-toast-region] button', { hasText: 'Show details' }).click();
+    const connect = page.getByRole('dialog', { name: /Connecting to REAPER|is not connected/ });
+    await expect(connect).toBeVisible();
+    for (const close of ['Escape', 'Close'] as const) {
+      if (close === 'Escape') await page.keyboard.press('Escape');
+      else await connect.getByRole('button', { name: 'Close' }).click();
+      await expect(connect).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-slide-over]')), { message: `focus inside the panel after ${close}` })
+        .toBe(true);
+      if (close === 'Escape') {
+        await page.locator('[data-toast-region] button', { hasText: 'Show details' }).click();
+        await expect(connect).toBeVisible();
+      }
+    }
+    // Escape then closes the panel, as it would with no dialog opened over it.
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
-    await expect(toastSaid(page, 'REAPER is not connected.')).toBeAttached({ timeout: 5_000 });
   });
 });
 

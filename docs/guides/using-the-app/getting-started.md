@@ -180,7 +180,7 @@ install.
 | "Couldn't load recent projects." | The app could not read its list of recent projects. **Open folder…** and **New project** still work. |
 | A project is missing from the list | Its folder was moved or deleted, or it was removed with **×**. Open it with **Open folder…**; it returns to the list. |
 | No **Link** button in Settings, Recording & DAW (REAPER) | The project folder has no `.rpp`, or several. Save the REAPER project into the folder, or use **Choose a project file**. |
-| **REAPER not connected** in the Booth | REAPER is closed or its bridge has not answered yet. **Open in REAPER and connect** in the dialog starts it; see [Recording](booth.md#recording). |
+| **REAPER is not connected.** (a toast, and the dialog of the same title) in the Booth | REAPER is closed or its bridge has not answered yet. **Open in REAPER and connect** in the dialog starts it; see [Recording](booth.md#recording). |
 
 ---
 

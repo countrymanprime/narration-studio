@@ -187,7 +187,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await expect(page.getByText(/The take ended there/)).toHaveCount(0);
     await expect(stop(page)).toHaveCount(0);
     await expect(record(page)).toBeDisabled();
-    // The project is linked, so the app first says it is connecting on its own (a toast, queued behind the one above); the dialog with the steps is one press away.
+    // The project is linked, so the app first says it is connecting on its own (a toast, in the stack beside the one above); the dialog with the steps is one press away.
     await expect(notice(page)).toHaveCount(0);
     await openConnect(page);
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.heartbeat());

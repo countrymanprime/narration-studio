@@ -38,6 +38,7 @@ import { Results } from './Results';
 import { settingsPageItems } from './pageItems';
 import { useDeepLink } from './useDeepLink';
 import { PANEL_ROWS } from '../registry/panelFields';
+import { useDawStateToast } from '../../connection/useDawConnection';
 
 export type SettingsPageProps = {
   data: Bootstrap;
@@ -486,6 +487,8 @@ export function SettingsPage({
   initialCategory,
   cameFrom,
 }: SettingsPageProps) {
+  // The DAW's drop and return are said here too, in the app's one toast (#4060); the Recording & DAW card is where the state is shown and fixed.
+  useDawStateToast();
   const host = useMemo<SettingsHost>(
     () => ({ data, notify, onLinkDawFile, onProjectDataCleared, refreshBootstrap, go }),
     [data, notify, onLinkDawFile, onProjectDataCleared, refreshBootstrap, go],

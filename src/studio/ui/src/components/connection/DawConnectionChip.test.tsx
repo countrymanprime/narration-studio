@@ -12,6 +12,7 @@ import { TOAST_ACTION_MS } from '../primitives/Toast';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { DawConnectionChip } from './DawConnectionChip';
 import { useDawAwayTracker } from './useDawAwayTracker';
+import { useDawStateToast } from './useDawConnection';
 import { useDawStatus } from './useDawStatus';
 import type { DawCapabilities } from '../../api/contracts/daw';
 import { LinkDawFileContext } from './linkDawFile';
@@ -129,6 +130,23 @@ describe('DawConnectionChip (#2823, #4060)', () => {
     chip.remove();
   });
 
+  it('the dialog opened from Show details while the app is still connecting is titled as the toast is, not "not connected" (walkthrough B6 on #4186)', async () => {
+    render(
+      <ApiProvider api={createMockApi({ dawCapabilities: async () => off() })}>
+        <OverlayProvider service={service}>
+          <TooltipProvider>
+            <Tracker />
+            <DawConnectionChip graceMs={60_000} stillWorks={(name) => `Takes can be read. Changes wait until ${name} is running.`} />
+          </TooltipProvider>
+        </OverlayProvider>
+      </ApiProvider>,
+    );
+    await waitFor(() => expect(toasts()[0]?.text).toBe('Connecting to REAPER…'));
+    act(() => toasts()[0]!.action!.onAction());
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Connecting to REAPER…' })).toBeTruthy();
+  });
+
   describe("the toast is the app's, not the page's that raised it (#4060)", () => {
     // The app reads the DAW whichever page is open (the shell's `useDawAwayTracker`); a page that says the state is mounted and unmounted around it.
     function Shell({ page, graceMs = 0 }: { page: boolean; graceMs?: number }) {
@@ -153,6 +171,28 @@ describe('DawConnectionChip (#2823, #4060)', () => {
         window.dispatchEvent(new Event('focus'));
       });
     };
+
+    it('a page with no dialog of its own (Settings) says the drop and the return in the same toast, with no Show details (walkthrough B5 on #4186)', async () => {
+      let answering = false;
+      const dawCapabilities = vi.fn(async () => (answering ? on() : off()));
+      function SettingsLike() {
+        useDawAwayTracker();
+        useDawStateToast(0);
+        return null;
+      }
+      render(
+        <ApiProvider api={createMockApi({ dawCapabilities })}>
+          <OverlayProvider service={service}>
+            <SettingsLike />
+          </OverlayProvider>
+        </ApiProvider>,
+      );
+      await waitFor(() => expect(toasts().map((toast) => [toast.text, toast.action])).toEqual([['REAPER is not connected.', undefined]]));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      answering = true;
+      await focusAndRead();
+      await waitFor(() => expect(toasts().map((toast) => toast.text)).toEqual(['REAPER is connected.']), { timeout: 3_000 });
+    });
 
     it('Show details opens the dialog after the page that raised the toast has unmounted', async () => {
       const dawCapabilities = vi.fn(async () => off());
@@ -203,6 +243,9 @@ describe('DawConnectionChip (#2823, #4060)', () => {
       await closeDialog();
       view.rerender(page(false));
       await waitFor(() => expect(toasts().map((toast) => toast.text)).toContain('REAPER is not connected.'));
+      // Left longer ago than a page that just left counts as present (the Booth's notice leaves in the update that brings the answer): closing the dialog now counts
+      // as telling the narrator, so without this wait "connected" would rightly be said for a page left a moment ago.
+      await new Promise((resolve) => setTimeout(resolve, 1_600));
       answering = true;
       await focusAndRead();
       await waitFor(() => expect(toasts()).toHaveLength(0));

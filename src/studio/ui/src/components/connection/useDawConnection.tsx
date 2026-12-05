@@ -27,6 +27,16 @@ export interface DawConnection {
 }
 
 /**
+ * The DAW's state as the same toast, for a page that shows the state itself and has no not-connected dialog (Settings: its Recording & DAW card says it and starts the DAW).
+ * The toast has no Show details there; a screen reader hears the drop and the return as on every other page (walkthrough B5 on #4186).
+ */
+export function useDawStateToast(graceMs = DAW_CONNECT_GRACE_MS): void {
+  const daw = useDawStatus();
+  const connecting = useDawConnecting(Boolean(daw.off), graceMs);
+  useDawToast(daw.off ? (connecting.connecting ? connecting.label(daw.dawName) : connectSentence(daw.dawName)) : null, !connecting.connecting, null);
+}
+
+/**
  * The one DAW connection state and its two marks (#2823): the toast that says it (#4060) and the not-connected dialog. It reads the app's one DAW session
  * (`useDawStatus`), so every page that uses it shows the same state, a Check again on any of them is the read all of them show, and linking the
  * project file from the dialog (the app's one link action) makes every open page follow without a reload. The dialog opens by itself once per
@@ -63,6 +73,7 @@ export function useDawConnection({ stillWorks, graceMs = DAW_CONNECT_GRACE_MS, o
         readFailed={daw.readFailed}
         onCheckAgain={daw.retry}
         onCaps={daw.take}
+        connectingTitle={connecting.connecting ? connecting.label(daw.dawName) : undefined}
         onClose={state.close}
       />
     ) : null,

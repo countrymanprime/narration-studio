@@ -380,6 +380,11 @@ describe('AppShell engine chip', () => {
     expect(screen.getByRole('button', { name: /^REAPER: / })).toBeTruthy();
   });
 
+  it('marks the engine chip with data-engine-chip, where the DAW connection dialog hands focus back when what opened it is gone (#4060)', () => {
+    renderShell({ daw: 'REAPER', dawFileLinked: false });
+    expect(document.querySelector('[data-engine-chip] button')).toBe(screen.getByRole('button', { name: /^REAPER: / }));
+  });
+
   it('shows "Built-in" and drops the link action when engine is builtin', () => {
     renderShell({ engine: 'builtin', daw: 'REAPER' });
     expect(screen.getByText('Built-in')).toBeTruthy();

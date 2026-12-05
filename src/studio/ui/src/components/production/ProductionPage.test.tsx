@@ -22,6 +22,13 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { addressPath } from '../../navigation/address';
 import { ProductionPage } from './ProductionPage';
+import { useDawAwayTracker } from '../connection/useDawAwayTracker';
+
+/** The app's one DAW tracker (`App`): it takes the DAW's toast away when the DAW answers, whichever page is up. */
+function AppTracker() {
+  useDawAwayTracker();
+  return null;
+}
 import { chaptersOf } from '../../api/chaptersOf';
 
 afterEach(() => {
@@ -66,11 +73,19 @@ async function renderPage({
           </TooltipProvider>
         </StudioProvider>
         <OverlayHost />
+        <AppTracker />
       </ApiProvider>
     </MemoryRouter>,
   );
   return { api, go, goToBooth, notify };
 }
+
+/** What the DAW's toast says now, on the overlay the page raises it on. */
+const dawToasts = () =>
+  overlay
+    .getSnapshot()
+    .toasts.filter((toast) => toast.topic === 'daw-connection')
+    .map((toast) => toast.text);
 
 const pipeline = () => screen.findByRole('table', { name: 'Chapter pipeline' });
 
@@ -351,10 +366,13 @@ describe('daw-dialog-check-again', () => {
     const dawCapabilities = vi.fn(async () => structuredClone(DAW_SETUPS[running ? 'reaper' : 'reaper-off']));
     await renderPage({ overrides: { dawCapabilities } });
     const dialog = await screen.findByRole('dialog');
+    // The toast says it too, while the DAW is off.
+    await waitFor(() => expect(dawToasts()).toEqual(['REAPER is not connected.']));
     running = true;
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByRole('button', { name: /REAPER not connected/ })).toBeNull();
+    // The DAW's toast goes with the answer (the app's tracker), not only the dialog.
+    await waitFor(() => expect(dawToasts()).toEqual([]));
   });
 
   it('closes with the header X and stays closed; Show details reopens it', async () => {
@@ -447,9 +465,10 @@ describe('daw-connect-grace', () => {
     });
     await screen.findByText('Connecting to REAPER…');
     act(() => push(structuredClone(DAW_SETUPS['reaper'])));
-    // The standing toast is taken away by the app's tracker (useDawAwayTracker, tested in DawConnectionChip.test.tsx); this page only never opens its dialog.
+    // The app's tracker (mounted as in the app) takes the toast away once the DAW answers, and the page never opens its dialog.
+    await waitFor(() => expect(screen.queryByText('Connecting to REAPER…')).toBeNull());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('button', { name: /not connected/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show details' })).toBeNull();
   });
 });
 
@@ -464,9 +483,11 @@ describe('daw-dialog-follows-the-host', () => {
       overrides: { dawCapabilities: vi.fn(async () => structuredClone(DAW_SETUPS['reaper-off'])), subscribeDawCapabilities },
     });
     await screen.findByRole('dialog');
+    await waitFor(() => expect(dawToasts()).toEqual(['REAPER is not connected.']));
     act(() => push(structuredClone(DAW_SETUPS['reaper'])));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByRole('button', { name: /REAPER not connected/ })).toBeNull();
+    // The DAW's toast goes with the answer (the app's tracker), not only the dialog.
+    await waitFor(() => expect(dawToasts()).toEqual([]));
   });
 });
 

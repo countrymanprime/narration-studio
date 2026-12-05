@@ -97,6 +97,59 @@ describe('the DAW toast (#4060)', () => {
     await wait(1_200);
     expect(texts()).toEqual([OFF]);
   });
+
+  it('a word waiting out its settle time is dropped when the state goes back to the word already said within the second', async () => {
+    const { texts, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: CONNECTING, final: false }));
+    await wait(1_200);
+    expect(texts()).toEqual([CONNECTING]);
+    page.rerender(view({ off: OFF, final: true }));
+    await wait(300);
+    page.rerender(view({ off: CONNECTING, final: false }));
+    await wait(2_000);
+    expect(texts()).toEqual([CONNECTING]);
+  });
+
+  it('a page reached while the same toast is up and under 12 s old does not say it again (the same toast stays)', async () => {
+    const { service, view, wait } = setup();
+    const page = render(view({ off: OFF, final: true }));
+    await wait(10);
+    const id = service.getSnapshot().toasts[0]!.id;
+    page.rerender(view(null));
+    page.rerender(view({ off: OFF, final: true }));
+    await wait(10);
+    expect(service.getSnapshot().toasts[0]!.id).toBe(id);
+  });
+
+  it('a page reached more than 12 s after the sentence was said says it again, though a toast on the topic still stands', async () => {
+    const { service, view, wait } = setup();
+    const page = render(view({ off: OFF, final: true }));
+    await wait(10);
+    const id = service.getSnapshot().toasts[0]!.id;
+    page.rerender(view(null));
+    await wait(13_000);
+    // A toast on the topic still stands (raised again from outside, without touching what was said and when).
+    service.toast(OFF, { topic: 'daw-connection', action: { label: 'Show details', onAction: () => undefined }, durationMs: 60_000 });
+    const kept = service.getSnapshot().toasts[0]!.id;
+    expect(kept).not.toBe(id);
+    page.rerender(view({ off: OFF, final: true }));
+    await wait(10);
+    expect(service.getSnapshot().toasts[0]!.id).not.toBe(kept);
+  });
+
+  it('says no "connected" when the loss was told but the page that said it left long before the DAW answered', async () => {
+    const { service, texts, view, wait } = setup();
+    const page = render(view({ off: OFF, final: true }));
+    await wait(10);
+    page.rerender(view(null));
+    await wait(3_000);
+    act(() => {
+      noteAnswered(service, 'REAPER');
+    });
+    await wait(2_000);
+    expect(texts()).toEqual([]);
+  });
 });
 
 describe('the app tracker (#4060)', () => {
@@ -106,6 +159,36 @@ describe('the app tracker (#4060)', () => {
   }
   const stateWith = (caps: DawCapabilities | null): DawSessionState =>
     ({ caps, capsCheckedAt: null, capsHeardAt: null, capsReadFailed: false, capsError: '', choice: undefined, offSince: null }) as unknown as DawSessionState;
+
+  it("a 'connected' still waiting out its settle is dropped when the DAW drops again with no page mounted", async () => {
+    const { service, texts, view, wait } = setup();
+    const page = render(view({ off: OFF, final: true }));
+    await wait(10);
+    expect(texts()).toEqual([OFF]);
+    // The DAW answers; the narrator leaves for a page that says nothing about the DAW within the second, so "connected" is still waiting.
+    act(() => {
+      noteAnswered(service, 'REAPER');
+    });
+    page.rerender(view(null));
+    await wait(100);
+    // The DAW drops again: only the app's tracker is mounted.
+    const dropped = stateWith(structuredClone(DAW_SETUPS['reaper-off']));
+    const session = {
+      getState: () => dropped,
+      subscribe: () => () => undefined,
+      checkConnection: async () => undefined,
+      takeCapabilities: () => undefined,
+    } as unknown as DawSession;
+    render(
+      <DawSessionContext.Provider value={session}>
+        <OverlayProvider service={service}>
+          <Tracker />
+        </OverlayProvider>
+      </DawSessionContext.Provider>,
+    );
+    await wait(2_000);
+    expect(service.getSnapshot().toasts.filter((toast) => toast.topic === 'daw-connection')).toEqual([]);
+  });
 
   it('does not take a DAW that has not been heard from (no read yet, or the session stopped) for one that answered', async () => {
     const { service, texts, wait } = setup();
