@@ -18,8 +18,8 @@ afterEach(() => {
 const CONNECTING = 'Connecting to REAPER…';
 const OFF = 'REAPER is not connected.';
 
-function Probe({ off, final, dialog = false }: { off: string | null; final: boolean; dialog?: boolean }) {
-  useDawToast(off, final, () => undefined, dialog);
+function Probe({ off, final, dialog = false, details = true }: { off: string | null; final: boolean; dialog?: boolean; details?: boolean }) {
+  useDawToast(off, final, details ? () => undefined : null, dialog);
   return null;
 }
 
@@ -27,7 +27,7 @@ function setup() {
   vi.useFakeTimers();
   const service = createOverlayService();
   const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
-  const view = (props: { off: string | null; final: boolean; dialog?: boolean } | null) => (
+  const view = (props: { off: string | null; final: boolean; dialog?: boolean; details?: boolean } | null) => (
     <OverlayProvider service={service}>{props ? <Probe {...props} /> : null}</OverlayProvider>
   );
   const wait = (ms: number) =>
@@ -125,6 +125,32 @@ describe('the DAW toast (#4060)', () => {
     await wait(1_200);
     const after = service.getSnapshot().toasts.filter((toast) => toast.topic === 'daw-connection');
     expect(after.map((toast) => toast.id)).toEqual(said.map((toast) => toast.id));
+  });
+
+  it('the word that settles says the toast again when the one on screen has a button that is no longer on offer (the page lost its dialog)', async () => {
+    const { service, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: OFF, final: true, dialog: true }));
+    await wait(300);
+    page.rerender(view({ off: OFF, final: true, dialog: false }));
+    await wait(10);
+    expect(service.getSnapshot().toasts.map((toast) => toast.action?.label)).toEqual(['Show details']);
+    page.rerender(view({ off: OFF, final: true, dialog: false, details: false }));
+    await wait(1_200);
+    expect(service.getSnapshot().toasts.map((toast) => [toast.text, toast.action?.label])).toEqual([[OFF, undefined]]);
+  });
+
+  it('the word that settles says the toast when the one the close said was dismissed meanwhile', async () => {
+    const { service, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: OFF, final: true, dialog: true }));
+    await wait(300);
+    page.rerender(view({ off: OFF, final: true, dialog: false }));
+    await wait(10);
+    act(() => service.dismissTopic('daw-connection'));
+    expect(service.getSnapshot().toasts).toEqual([]);
+    await wait(1_200);
+    expect(service.getSnapshot().toasts.map((toast) => [toast.text, toast.action?.label])).toEqual([[OFF, 'Show details']]);
   });
 
   it('a page reached while the same toast is up and under 12 s old does not say it again (the same toast stays)', async () => {

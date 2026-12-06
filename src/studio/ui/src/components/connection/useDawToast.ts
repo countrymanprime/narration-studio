@@ -124,7 +124,7 @@ function openDawDetails(): void {
 
 /**
  * The DAW's connection state as a toast (#4060): `off` is the sentence for a DAW that is not answering (the connecting one from `useDawConnecting`, or `connectSentence`; `final` is true for the latter), `null`
- * is one that answers (said by `useDawAwayTracker`, which is always mounted). A change seen while the page is mounted is said once it has held for the settle time; a page arriving says what it finds
+ * is one that answers (said by `useDawAwayTracker`, which is always mounted). A change seen while the page is mounted is said once it has held for the settle time, unless the toast on screen already says exactly that; a page arriving says what it finds
  * at once, unless the same sentence is still on screen and less than `TOAST_ACTION_MS` old, so a narrator on a limited page always knows why. Once "not connected" has been said, the connecting word does not
  * step it back (a project switch is not a DAW event), and the word for "connected" goes the instant the DAW drops again. The toast carries the one button that opens the dialog with the reasons, and no button
  * while that dialog is up (closing it says the toast again, with the button); it loses the button when no page with a dialog is mounted, and a word waiting to be said is dropped with the last page. It is an
