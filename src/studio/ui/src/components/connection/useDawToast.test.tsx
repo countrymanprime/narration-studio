@@ -18,8 +18,8 @@ afterEach(() => {
 const CONNECTING = 'Connecting to REAPER…';
 const OFF = 'REAPER is not connected.';
 
-function Probe({ off, final }: { off: string | null; final: boolean }) {
-  useDawToast(off, final, () => undefined);
+function Probe({ off, final, dialog = false }: { off: string | null; final: boolean; dialog?: boolean }) {
+  useDawToast(off, final, () => undefined, dialog);
   return null;
 }
 
@@ -27,7 +27,7 @@ function setup() {
   vi.useFakeTimers();
   const service = createOverlayService();
   const texts = () => service.getSnapshot().toasts.map((toast) => toast.text);
-  const view = (props: { off: string | null; final: boolean } | null) => (
+  const view = (props: { off: string | null; final: boolean; dialog?: boolean } | null) => (
     <OverlayProvider service={service}>{props ? <Probe {...props} /> : null}</OverlayProvider>
   );
   const wait = (ms: number) =>
@@ -109,6 +109,22 @@ describe('the DAW toast (#4060)', () => {
     page.rerender(view({ off: CONNECTING, final: false }));
     await wait(2_000);
     expect(texts()).toEqual([CONNECTING]);
+  });
+
+  // The narrator closes the dialog that opened by itself before the final word has held its settle time: closing says the toast with its button, and the word that was still
+  // settling must not say the identical toast again a moment later, which would swap the button for a new one under a press in progress (#4292).
+  it('the word that settles after the dialog was closed does not replace the toast the close already said with its button', async () => {
+    const { service, view, wait } = setup();
+    const page = render(view({ off: null, final: false }));
+    page.rerender(view({ off: OFF, final: true, dialog: true }));
+    await wait(300);
+    page.rerender(view({ off: OFF, final: true, dialog: false }));
+    await wait(10);
+    const said = service.getSnapshot().toasts.filter((toast) => toast.topic === 'daw-connection');
+    expect(said.map((toast) => [toast.text, toast.action?.label])).toEqual([[OFF, 'Show details']]);
+    await wait(1_200);
+    const after = service.getSnapshot().toasts.filter((toast) => toast.topic === 'daw-connection');
+    expect(after.map((toast) => toast.id)).toEqual(said.map((toast) => toast.id));
   });
 
   it('a page reached while the same toast is up and under 12 s old does not say it again (the same toast stays)', async () => {

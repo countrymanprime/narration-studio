@@ -196,7 +196,17 @@ export function useDawToast(off: string | null, final: boolean, details: (() => 
       return;
     }
     if (!final && saidFinal) return;
-    settle(say);
+    settle(() => {
+      // The toast on screen already says this, with the button if one is on offer now (closing the dialog said it with its way back a moment ago): said again it would
+      // only swap the button for a new one, under a press that may be on it. What was said is noted as before.
+      const standing = overlay.getSnapshot().toasts.find((toast) => toast.topic === DAW_TOPIC);
+      if (standing && standing.text === off && Boolean(standing.action) === (!dialog.current && owner.current.open !== null)) {
+        offered.current = Boolean(standing.action);
+        markSaid(off, final);
+        return;
+      }
+      say();
+    });
   }, [off, final, overlay]);
   // The dialog and the toast do not say the same thing twice: while the dialog is up the toast has no button, and when the narrator closes it the toast is said again with the way back.
   const wasOpen = useRef(dialogOpen);
