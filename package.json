@@ -31,17 +31,17 @@
     "release:promote": "node scripts/release/promote.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@nx/js": "^24.0.6",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@nx/js": "^24.1.0",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
-    "knip": "^6.48.0",
-    "lint-staged": "^17.6.2",
+    "knip": "^6.49.0",
+    "lint-staged": "^17.6.3",
     "markdown-it": "15.0.3",
     "markdownlint-cli2": "0.24.2",
-    "mermaid": "^12.3.0",
-    "nx": "^24.0.6",
+    "mermaid": "^12.4.0",
+    "nx": "^24.1.0",
     "pyright": "1.1.414"
   }
 }
