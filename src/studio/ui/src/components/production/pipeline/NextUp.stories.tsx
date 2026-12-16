@@ -51,3 +51,48 @@ export const AlmostRecorded: Story = {
     await expect(drawn(sub)).not.toMatch(/about <0h/);
   },
 };
+
+// #4304: the Pickup session row spells out up to three chapters ("Chapter 2, Chapter 3 and Chapter 5") and past that says a count.
+const CHAPTERS = Array.from({ length: 40 }, (_, i) => `Chapter ${i + 1}`);
+const pickupInputs = (count: number, lines: number) => ({
+  ...NEXT_UP_EMPTY,
+  pickups: {
+    lines,
+    chapters: CHAPTERS.slice(0, count),
+    titles: CHAPTERS.slice(0, count).map((name) => `${name}: A chapter title that is long enough to wrap in a narrow card`),
+  },
+});
+
+export const PickupChaptersNamed: Story = {
+  args: { inputs: pickupInputs(3, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Pickup session · 1 line')).toBeTruthy();
+    await expect(canvas.getByText('Chapter 1, Chapter 2 and Chapter 3')).toBeTruthy();
+  },
+};
+
+// Past the cap the row says a count that is a button: it opens the full headings, one to a line, in a list that scrolls inside the card.
+export const PickupChaptersMany: Story = {
+  args: { inputs: pickupInputs(40, 57) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole('button', { name: '40 chapters' });
+    await expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    await expect(await canvas.findByRole('list', { name: 'Chapters with open pickups' })).toBeTruthy();
+  },
+};
+
+// Three names that do not read in one line are a count too: the cap is length as well as number.
+export const PickupChaptersLong: Story = {
+  args: {
+    inputs: {
+      ...NEXT_UP_EMPTY,
+      pickups: { lines: 3, chapters: ['The Extraordinarily Long Chapter Title', 'Another Very Long Chapter Heading Here', 'A Third Long Heading'] },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button', { name: '3 chapters' })).toBeTruthy();
+  },
+};

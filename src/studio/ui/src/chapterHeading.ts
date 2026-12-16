@@ -42,3 +42,6 @@ export const cardLabel = (chapter: Named): string => (isCredits(chapter) ? 'Cred
 
 /** What the boundary above a card calls the chapter before it: "End of chapter 7", or "End of opening credits". */
 export const endedName = (chapter: Named): string => (isCredits(chapter) ? chapterName(chapter).toLowerCase() : chapterName(chapter, 'short'));
+
+/** What a chapter with no title at all is called where its name is spoken or listed (the Script card's heading name, Next up's list). */
+export const UNTITLED_CHAPTER = 'Untitled chapter';

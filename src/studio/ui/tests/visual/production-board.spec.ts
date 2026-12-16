@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { settlePage } from './helpers/settle';
 import { productionDrivers } from './drivers/production';
 import { openProduction } from './drivers/shared';
@@ -191,6 +192,80 @@ for (const query of ['?mockProduction=on-pace', '?mockProduction=linked']) {
       });
       expect(result.figures, 'the figure cells are drawn').toBeGreaterThan(10);
       expect(result.found).toEqual([]);
+    });
+  }
+}
+
+// #4304: Next up's Pickup session row names a few chapters; past that it is a count, "12 chapters", that opens the headings one to a line (?mockPickupChapters=many puts an open pickup in every chapter).
+// The row is one short line closed; opened, the list is bounded and scrolls inside the card, so nothing is covered (it is not a floating hint), every heading is reachable, and Review pickups still works.
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1440, 1100, 960]) {
+    test(`Production / Next up's Pickup session row is one line and its list covers nothing / ${width} ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 700 });
+      await openProduction(page, '?mockPickupChapters=many');
+      const row = page.getByRole('list', { name: 'Next up' }).getByRole('listitem').filter({ hasText: 'Pickup session' });
+      // The pointer waits at the page's top right edge, not at 0,0: a scroll there would hover the nav rail, which then opens over the page.
+      await page.mouse.move(width - 2, 2);
+      await expect(row).not.toContainText('match mic');
+      const count = row.getByRole('button', { name: /^\d+ chapters$/ });
+      await expect(count).toHaveAttribute('aria-expanded', 'false');
+      const line = parseFloat(await count.evaluate((el) => getComputedStyle(el).lineHeight)) || 20;
+      expect((await count.boundingBox())!.height, 'the closed row is one line').toBeLessThan(line * 2);
+      const next = (await card(page, 'Next up').boundingBox())!;
+      expect(await row.evaluate((li) => li.scrollWidth <= li.clientWidth + 1), 'nothing runs sideways').toBe(true);
+      // Keyboard: the count is a tab stop that opens with Enter and shows the headings, one to a line, in a box that scrolls.
+      await count.focus();
+      await page.keyboard.press('Enter');
+      await expect(count).toHaveAttribute('aria-expanded', 'true');
+      const list = row.getByRole('list', { name: 'Chapters with open pickups' });
+      await expect(list.getByRole('listitem')).toHaveCount(12);
+      const panel = list.locator('xpath=..');
+      // Keyboard focus on the scrolling list is visible while the fade is on: the fade is a mask, which would clip the global ring drawn just outside the panel's box, so the primitive lays the mask
+      // past the box (#4304). Read in the pixels: the strip just left of the box, where the ring is, is drawn in the ring's colour.
+      await panel.focus();
+      await expect(panel).toHaveAttribute('data-more-below', '');
+      const ring = await panel.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { style: style.outlineStyle, color: style.outlineColor, mask: style.maskImage };
+      });
+      expect(ring.style, 'the focused list has the global ring').not.toBe('none');
+      expect(ring.mask, 'while the fade is on').not.toBe('none');
+      const at = (await panel.boundingBox())!;
+      await page.mouse.move(width - 2, 2);
+      const strip = await page.screenshot({ clip: { x: at.x - 3, y: at.y + at.height / 2, width: 1, height: 1 } });
+      const { data } = await sharp(strip).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const want = ring.color.match(/\d+/g)!.slice(0, 3).map(Number);
+      expect(
+        Array.from(data).map((v, i) => Math.abs(v - want[i]!)),
+        'the ring is drawn beside the box while the fade is on',
+      ).toEqual([0, 0, 0]);
+      const box = (await panel.boundingBox())!;
+      expect(box.height, 'the list is bounded').toBeLessThanOrEqual(10 * 16 + 1);
+      expect(box.x + box.width, 'and stays inside its card').toBeLessThanOrEqual(next.x + next.width + 0.5);
+      expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight), 'it scrolls inside itself').toBe(true);
+      // Every heading is reachable: the last one scrolls into the box and into the window.
+      const last = list.getByRole('listitem').last();
+      await last.scrollIntoViewIfNeeded();
+      const inBox = await last.evaluate((li) => {
+        const parent = li.closest('[data-panel], div')!.getBoundingClientRect();
+        const at = li.getBoundingClientRect();
+        return at.top >= parent.top - 1 && at.bottom <= parent.bottom + 1 && at.bottom <= window.innerHeight + 1;
+      });
+      expect(inBox, 'the last heading can be read').toBe(true);
+      // Nothing is covered: the middle of every button in the row and of its card's controls answers to itself.
+      for (const button of await card(page, 'Next up').getByRole('button').all()) {
+        const hit = await button.evaluate((el) => {
+          // Centred in the window, clear of the sticky header, so only something laid over the button can be on top of it.
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return top === el || el.contains(top) ? 'clear' : `covered by ${top?.tagName} ${top?.className.slice(0, 40)} over ${el.textContent}`;
+        });
+        expect(hit, 'a button in Next up has nothing over it').toBe('clear');
+      }
+      await row.getByRole('button', { name: 'Review pickups' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Pickups' })).toBeVisible();
     });
   }
 }

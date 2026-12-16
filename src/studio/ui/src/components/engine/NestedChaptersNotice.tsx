@@ -4,21 +4,24 @@ import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { IconButton } from '../primitives/IconButton';
 import { StatusBadge } from '../primitives/StatusBadge';
 import type { ChapterFolders } from '../../api/contracts/chapterTrackMap';
-import { plural } from '../../plural';
+import { nameList, plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
+import { hasVisibleText } from '../../visibleText';
 
 // A name in the title and the summary is cut to this many characters: a REAPER track name can be any length (qa-breaker B4).
 const NAME_MAX = 60;
 const short = (name: string) => (name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name);
-const folderOf = (name: string) => (name.trim() ? `${short(name.trim())}’s folder` : 'the top level');
+/** A folder's name for a title; one with no visible name is the top level, never a gap. */
+const folderLabel = (name: string) => (hasVisibleText(name) ? short(name.trim()) : 'the top level');
+const folderOf = (name: string) => (hasVisibleText(name) ? `${short(name.trim())}’s folder` : 'the top level');
 
 /** The sentence that says which chapters sit inside which folders. */
 function nestingSentence(check: ChapterFolders): string {
   const chapters = check.moves.filter((move) => move.chapterId);
   const folders = [...new Set(chapters.map((move) => move.fromName))];
-  const named = chapters.map((move) => short(trackName(move.trackName)));
-  const who = named.length <= 2 ? named.join(' and ') : `${named.slice(0, 2).join(', ')} and ${named.length - 2} more`;
-  return `In REAPER, ${who} ${named.length === 1 ? 'sits' : 'sit'} inside ${folders.map(folderOf).join(' and ')}, so ${
+  const named = [...new Set(chapters.map((move) => short(trackName(move.trackName))))];
+  const who = nameList(named, 'chapter', 3);
+  return `In REAPER, ${who} ${named.length === 1 ? 'sits' : 'sit'} inside ${nameList(folders.map(folderOf), 'folder', 3)}, so ${
     named.length === 1 ? 'it is' : 'they are'
   } read as ${folders.length === 1 ? 'its voices' : 'their voices'}.`;
 }
@@ -63,7 +66,7 @@ export function NestedChaptersNotice({
 
   const shown = opened ?? check;
   const shownChapters = shown.moves.filter((move) => move.chapterId);
-  const shownFolders = [...new Set(shownChapters.map((move) => short(move.fromName)))];
+  const shownFolders = [...new Set(shownChapters.map((move) => folderLabel(move.fromName)))];
   return (
     <span className="flex flex-wrap items-center justify-end gap-2">
       <StatusBadge tone="warning" label={`${plural(chapters.length, 'chapter')} nested`} />
@@ -72,7 +75,7 @@ export function NestedChaptersNotice({
       </Button>
       {opened && (
         <ConfirmDialog
-          title={`Move ${shownChapters.length === 1 ? 'a chapter' : plural(shownChapters.length, 'chapter')} out of ${shownFolders.join(' and ')}?`}
+          title={`Move ${shownChapters.length === 1 ? 'a chapter' : plural(shownChapters.length, 'chapter')} out of ${nameList(shownFolders, 'folder', 3)}?`}
           body={`${nestingSentence(shown)} Only the folder setting of the track just before each chapter changes in REAPER, and one Undo in REAPER takes it back.`}
           confirmLabel="Move them out"
           pending={repairing}
