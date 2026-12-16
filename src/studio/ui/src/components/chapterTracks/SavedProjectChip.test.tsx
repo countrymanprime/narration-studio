@@ -6,7 +6,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { folderKey, projectStorageKey } from '../../projectFolder';
 import { ChapterTrackStateProvider } from './ChapterTrackState';
+import { PROJECT_KEY_COPY } from './trackCopy';
 import { SAVED_PROJECT, SavedProjectChip } from './SavedProjectChip';
 
 afterEach(cleanup);
@@ -19,9 +21,15 @@ const answer = (source: 'live' | 'saved') => async () => ({
   message: source === 'saved' ? 'REAPER is not answering, so these are the tracks as of the last save.' : '',
 });
 
+/** A stamp that is another one on each call: the project changed since the last read, so a focus reads in full (a window coming back only checks the stamp). */
+const movingStamp = () => {
+  let n = 0;
+  return async () => ({ saved: (n += 1).toString(16).padStart(16, '0'), live: 'absent' as const, revision: '' });
+};
+
 function mount(tracksLive: () => ReturnType<ReturnType<typeof answer>>, enabled = true) {
   render(
-    <ApiProvider api={createMockApi({ tracksLive })}>
+    <ApiProvider api={createMockApi({ tracksLive, tracksStamp: movingStamp() })}>
       <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled={enabled} notify={vi.fn()}>
         <SavedProjectChip />
       </ChapterTrackStateProvider>
@@ -120,5 +128,41 @@ describe('SavedProjectChip', () => {
 describe('the pages that show a chapter’s tracks', () => {
   it.each(['proof/ProofChapterPage.tsx', 'editing/page/EditingBody.tsx', 'pickups/PickupsPage.tsx'])('%s draws the Saved project chip', (file) => {
     expect(readFileSync(join(__dirname, '..', file), 'utf8')).toContain('<SavedProjectChip />');
+  });
+
+  // #4303: a copy of the last run's saved tracks draws the mark at once, with its own age and "refreshing" until a read or a stamp check proves it current.
+  it('draws for a copy of the last run, with its age, before a read answers', async () => {
+    const user = userEvent.setup();
+    const stamp = { saved: '00000000000000aa', live: 'absent' as const, revision: '' };
+    const api = createMockApi({ tracksLive: () => new Promise<never>(() => {}), tracksStamp: () => new Promise<never>(() => {}) });
+    window.localStorage.setItem(
+      projectStorageKey(PROJECT_KEY_COPY, 'C:/Projects/Alice'),
+      JSON.stringify({
+        schema: 1,
+        folder: folderKey('C:/Projects/Alice'),
+        documentId: 'doc',
+        writtenAt: 1,
+        tracks: {
+          stamp,
+          readAt: Date.now() - 60_000,
+          path: 'a.rpp',
+          source: 'saved',
+          reason: 'not_running',
+          message: 'REAPER is closed.',
+          revision: '',
+          outline: [],
+        },
+      }),
+    );
+    render(
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={vi.fn()} documentId="doc">
+          <SavedProjectChip />
+        </ChapterTrackStateProvider>
+      </ApiProvider>,
+    );
+    const chip = await screen.findByRole('group', { name: SAVED_PROJECT });
+    await user.hover(chip);
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/REAPER is closed\. Last read 1 min ago · refreshing\.$/);
   });
 });

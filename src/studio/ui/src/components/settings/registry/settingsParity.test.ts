@@ -126,8 +126,11 @@ const STORAGE: Parity = {
     'narration.master.diagnosticsSource.':
       "The kind of file (rendered chapters or raw recordings) Master & QC Diagnostics checks: a per-project choice of one check's input, kept so the page reopens as it was left, not a preference of the app.",
     'narration.readAloud.flags': 'Read only; nothing writes it.',
+    'narration.chapterTracks.copy.':
+      "The copy of the project's tracks and chapter links the last run read, so a relaunch paints before the host answers: a cache, safe to delete, not a preference.",
+    'narration.chapterTracks.index': 'The list of projects that hold such a copy, so the oldest goes first: a cache, safe to delete, not a preference.',
   },
-  cap: 9,
+  cap: 11,
 };
 
 // ---- Files that write a host settings field outside the Settings page.

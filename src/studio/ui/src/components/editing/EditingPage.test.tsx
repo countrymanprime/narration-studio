@@ -659,6 +659,8 @@ describe('EditingPage', () => {
           chapterTrackMapList: async () => (linked ? await whole.chapterTrackMapList() : { documentId: 'd', mappings: [] }),
           workspaceAlignment: async (chapterId: string) => (linked ? await whole.workspaceAlignment(chapterId) : await unlinked.workspaceAlignment!(chapterId)),
           chapterTrackMatch: async () => match(),
+          // A link made elsewhere writes the project's link file, which is what the stamp a returning window checks is made of.
+          tracksStamp: async () => ({ saved: linked ? '0000000000000001' : '0000000000000000', live: 'absent' as const, revision: '' }),
         },
       });
       await script();

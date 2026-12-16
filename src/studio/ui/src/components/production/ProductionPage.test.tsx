@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../api/ApiContext';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { readTrackCopy } from '../chapterTracks/trackCopy';
 import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { createMockApi } from '../../api/mockApi';
 import { PRODUCTION_SCENARIOS } from '../../api/productionMock';
@@ -875,6 +876,55 @@ describe('deleted-files-have-no-importers', () => {
     await pipeline();
     await userEvent.setup().click(within(screen.getByRole('region', { name: 'Recorded vs plan' })).getByRole('button', { name: 'Open schedule' }));
     expect(go).toHaveBeenLastCalledWith('/schedule');
+  });
+});
+
+// #4303: a relaunch paints the board's link cells from the copy of the last run and reads nothing from the host while the project is as the copy left it.
+describe('the board on a relaunch from the copy of the last run', () => {
+  it('reads no tracks and no links at launch, and a returning window only checks the stamp', async () => {
+    window.localStorage.clear();
+    const api = createMockApi({}, { voiceFolders: true });
+    const data = await api.bootstrap();
+    const documentId = data.manuscript!.id;
+    const launch = () =>
+      render(
+        <MemoryRouter>
+          <ApiProvider api={api}>
+            <StudioProvider>
+              <TooltipProvider>
+                <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={documentId}>
+                  <ProductionPage
+                    data={data}
+                    go={vi.fn()}
+                    notify={vi.fn()}
+                    goToScript={vi.fn()}
+                    goToBooth={vi.fn()}
+                    refreshBootstrap={async () => {}}
+                    dawConnectGraceMs={0}
+                  />
+                </ChapterTrackStateProvider>
+              </TooltipProvider>
+            </StudioProvider>
+          </ApiProvider>
+        </MemoryRouter>,
+      );
+    const first = launch();
+    await pipeline();
+    await waitFor(() => expect(readTrackCopy('C:/Projects/Alice', documentId)?.links?.details).toBeDefined());
+    await waitFor(() => expect(readTrackCopy('C:/Projects/Alice', documentId)?.tracks).toBeDefined());
+    first.unmount();
+    const tracks = vi.spyOn(api, 'tracksLive');
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    const detail = vi.spyOn(api, 'chapterTrackLinks');
+    const stamp = vi.spyOn(api, 'tracksStamp');
+    launch();
+    await pipeline();
+    await waitFor(() => expect(stamp).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(tracks).not.toHaveBeenCalled();
+    expect(links).not.toHaveBeenCalled();
+    expect(detail).not.toHaveBeenCalled();
   });
 });
 

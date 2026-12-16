@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePort } from '../../ports/usePort';
+import type { TracksSource, TracksStamp } from '../../api/contracts/tracks';
+
+/**
+ * When the page may trust a copy of the project's tracks and links, and when it reads them in full (#4303). This is the one place that calls `tracksStamp`
+ * (`useTrackFreshness.guard.test.ts`), and the table below is the whole rule:
+ *
+ * | Trigger                                                  | What it does                                                                     |
+ * | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+ * | mount, a screen starts watching                          | a stamp check; a full read when it says changed (or the screen needs items)      |
+ * | window focus or visible, the timer (5 s, 30 s with a revision) | a stamp check; a full read only when it says changed                       |
+ * | `chaptersync:state`, Production's focus and mount        | a stamp check of the links (`allowLinks`)                                        |
+ * | `daw_tracks_changed`                                     | a full read of the tracks, then of the links, whatever the stamp says            |
+ * | the launch check (5 s after the chapter list, 60 s at most), then every TRACKS_VERIFY_MS | a full read, stamps ignored: a lying stamp converges |
+ * | Refresh, a toast's Retry, Check again, a change written here, the link dialog | a full read (`force`), stamps ignored                          |
+ *
+ * A stamp is read BEFORE the data it describes and kept with the answer, so a change between the two costs one more read, never a false "unchanged". A copy is
+ * unchanged only when the files the host reads are the ones the stamp named and REAPER stands as it did: present with the same revision, or absent where the
+ * answer was the saved file's. While REAPER's heartbeat is unknown the copy stays provisional (shown, not confirmed) until an event or the next tick. A stamp
+ * that fails or hangs is never a message: the copy stays provisional and the next tick asks again.
+ */
+
+/** A full read, stamps ignored, every this long while a screen watches and the window is visible: the end of a lying stamp. */
+export const TRACKS_VERIFY_MS = 300_000;
+/** The launch check waits this long after the chapter list first answered (the page's busiest moment is over) ... */
+export const LAUNCH_CHECK_DELAY_MS = 5_000;
+/** ... and runs at the latest this long after the page mounted, answered or not. */
+export const LAUNCH_CHECK_LATEST_MS = 60_000;
+/** A stamp call unanswered after this long is given up for this check. */
+export const STAMP_LIMIT_MS = 10_000;
+
+export type Verdict = 'current' | 'changed' | 'provisional';
+
+/** What a held answer was read against. `source` and `revision` are the tracks answer's own; links keep the stamp alone. */
+export type Held = { stamp: TracksStamp | null; source?: TracksSource; revision?: string };
+export type HeldParts = { tracks?: Held; links?: Held };
+
+/** Whether the part held is still what the host would answer now: the table above, as a function. A part held with no stamp (an older host, a failed stamp) has no basis and is changed. */
+export function verdictOf(part: 'tracks' | 'links', held: Held | undefined, now: TracksStamp): Verdict {
+  if (!held?.stamp) return 'changed';
+  if (held.stamp.saved !== now.saved) return 'changed';
+  if (now.live === 'unknown') return 'provisional';
+  if (part === 'tracks') {
+    return now.live === 'present'
+      ? held.source === 'live' && held.revision === now.revision
+        ? 'current'
+        : 'changed'
+      : held.source === 'saved'
+        ? 'current'
+        : 'changed';
+  }
+  return now.live === 'present'
+    ? held.stamp.live === 'present' && held.stamp.revision === now.revision
+      ? 'current'
+      : 'changed'
+    : held.stamp.live === 'absent'
+      ? 'current'
+      : 'changed';
+}
+
+/** The stamp, or null when the host has no such binding (an older host), it failed or it did not answer in STAMP_LIMIT_MS. */
+function readStamp(call: () => Promise<TracksStamp>): Promise<TracksStamp | null> {
+  let timer = 0;
+  const limit = new Promise<null>((resolve) => {
+    timer = window.setTimeout(() => resolve(null), STAMP_LIMIT_MS);
+  });
+  let asked: Promise<TracksStamp | null>;
+  try {
+    asked = call().catch(() => null);
+  } catch {
+    asked = Promise.resolve(null);
+  }
+  return Promise.race([asked, limit]).finally(() => window.clearTimeout(timer));
+}
+
+export type Freshness = {
+  /** The stamp to keep with the answer of the read about to start, or null (never an error). */
+  takeStamp: () => Promise<TracksStamp | null>;
+  /** Keeps what an answer was read against. */
+  hold: (part: 'tracks' | 'links', held: Held) => void;
+  /** Whether an automatic read of the part is due: true with nothing held (or held with no stamp) and when the stamp says changed; false when it says current or cannot say. */
+  allow: (part: 'tracks' | 'links') => Promise<boolean>;
+  /** Whether the links held are what a read taken at `stamp` would give (the tracks just answered at it): a links read after the tracks is needed only when not. */
+  linksCurrentAt: (stamp: TracksStamp | null) => boolean;
+  /** A read of the part answered in full: it is confirmed now. */
+  confirm: () => void;
+};
+
+/**
+ * The stamp, the held answers and the two full-read timers of the shared chapter-track state. `watching` is that a screen asks for the state and the window is
+ * visible; `chaptersAnswered` is that the chapter list answered (the launch check waits for it); `launchCheck` is whether a copy is waiting to be proved,
+ * and `verify` the full read both timers call.
+ */
+export function useTrackFreshness({
+  initial,
+  watching,
+  chaptersAnswered,
+  launchCheck,
+  verify,
+}: {
+  initial: HeldParts;
+  watching: boolean;
+  chaptersAnswered: boolean;
+  launchCheck: boolean;
+  verify: () => void;
+}): { freshness: Freshness; confirmedAt: number | null } {
+  const tracks = usePort('tracks');
+  const held = useRef<HeldParts>(initial);
+  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+  // The newest check of each part: an older one that answers late leaves the answer to it.
+  const latest = useRef({ tracks: 0, links: 0 });
+
+  const takeStamp = useCallback(() => readStamp(() => tracks.tracksStamp()), [tracks]);
+  const hold = useCallback((part: 'tracks' | 'links', value: Held) => {
+    held.current = { ...held.current, [part]: value };
+  }, []);
+  const confirm = useCallback(() => setConfirmedAt(Date.now()), []);
+  const allow = useCallback(
+    async (part: 'tracks' | 'links') => {
+      const mine = held.current[part];
+      // Nothing held, or held with no stamp (an older host): the read of stage A, as before there was a copy.
+      if (!mine?.stamp) return true;
+      const check = ++latest.current[part];
+      const now = await takeStamp();
+      // The stamp could not be read: the held answer stays provisional and the next tick asks again.
+      if (!now || check !== latest.current[part]) return false;
+      const verdict = verdictOf(part, held.current[part], now);
+      if (verdict === 'current') setConfirmedAt(Date.now());
+      return verdict === 'changed';
+    },
+    [takeStamp],
+  );
+  const linksCurrentAt = useCallback((stamp: TracksStamp | null) => !!stamp && verdictOf('links', held.current.links, stamp) === 'current', []);
+
+  const verifyRef = useRef(verify);
+  verifyRef.current = verify;
+  // The launch check: once, 5 s after the chapter list answered and at most 60 s after mount, while a screen watches and the window is visible.
+  const launched = useRef(false);
+  const mountedAt = useRef(Date.now());
+  const answeredAt = useRef<number | null>(null);
+  if (chaptersAnswered && answeredAt.current === null) answeredAt.current = Date.now();
+  useEffect(() => {
+    if (!watching || !launchCheck || launched.current) return;
+    const due = Math.min((answeredAt.current ?? Infinity) + LAUNCH_CHECK_DELAY_MS, mountedAt.current + LAUNCH_CHECK_LATEST_MS);
+    const run = () => {
+      if (launched.current || Date.now() < due || document.visibilityState !== 'visible') return;
+      launched.current = true;
+      verifyRef.current();
+    };
+    // A hidden window runs it when it is shown again.
+    const timer = window.setTimeout(run, Math.max(0, due - Date.now()));
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', run);
+    };
+  }, [watching, launchCheck, chaptersAnswered]);
+  // Every TRACKS_VERIFY_MS after that.
+  useEffect(() => {
+    if (!watching) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') verifyRef.current();
+    }, TRACKS_VERIFY_MS);
+    return () => window.clearInterval(timer);
+  }, [watching]);
+
+  const freshness = useMemo(() => ({ takeStamp, hold, allow, linksCurrentAt, confirm }), [takeStamp, hold, allow, linksCurrentAt, confirm]);
+  // When this run last proved what is held current, or a real read answered (Unix ms); null before either. A state of its own, so a check that finds nothing changed
+  // does not make the stable `freshness` a new object.
+  return { freshness, confirmedAt };
+}

@@ -135,6 +135,8 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
     const row = document.querySelector<HTMLElement>('[data-row="daw.voices"]')!;
     await within(row).findByRole('table', { name: /^Voices of / });
     const before = list.mock.calls.length;
+    // A track changed in REAPER and saved moves a file the host reads: the stamp a returning window checks says so.
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });

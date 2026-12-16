@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
+import type { TracksStamp } from '../../api/contracts/tracks';
+import { LAUNCH_CHECK_DELAY_MS, LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS, TRACKS_VERIFY_MS, useTrackFreshness, verdictOf, type Held } from './useTrackFreshness';
+
+const stamp = (over: Partial<TracksStamp> = {}): TracksStamp => ({ saved: '00000000000000aa', live: 'absent', revision: '', ...over });
+const REV = '00000000000000ff';
+
+afterEach(cleanup);
+
+// The table of the state matrix (the comment in useTrackFreshness.ts): each row is one case of "may this copy stand in for a read?".
+describe('verdictOf', () => {
+  const savedTracks: Held = { stamp: stamp(), source: 'saved', revision: '' };
+  const liveTracks: Held = { stamp: stamp({ live: 'present', revision: REV }), source: 'live', revision: REV };
+
+  it('is current when nothing the host reads changed and REAPER stands as it did', () => {
+    expect(verdictOf('tracks', savedTracks, stamp())).toBe('current');
+    expect(verdictOf('tracks', liveTracks, stamp({ live: 'present', revision: REV }))).toBe('current');
+    expect(verdictOf('links', { stamp: stamp() }, stamp())).toBe('current');
+    expect(verdictOf('links', { stamp: stamp({ live: 'present', revision: REV }) }, stamp({ live: 'present', revision: REV }))).toBe('current');
+  });
+  it('is changed when a file changed, whoever REAPER is', () => {
+    for (const now of [
+      stamp({ saved: '00000000000000ab' }),
+      stamp({ saved: '00000000000000ab', live: 'present', revision: REV }),
+      stamp({ saved: '', live: 'unknown' }),
+    ])
+      expect(verdictOf('tracks', savedTracks, now)).toBe('changed');
+    expect(verdictOf('links', { stamp: stamp() }, stamp({ saved: '00000000000000ab' }))).toBe('changed');
+  });
+  it('is changed when REAPER has the project open and the copy is the saved file’s, or the other way', () => {
+    expect(verdictOf('tracks', savedTracks, stamp({ live: 'present', revision: REV }))).toBe('changed');
+    expect(verdictOf('tracks', liveTracks, stamp())).toBe('changed');
+    expect(verdictOf('links', { stamp: stamp() }, stamp({ live: 'present', revision: REV }))).toBe('changed');
+    expect(verdictOf('links', { stamp: stamp({ live: 'present', revision: REV }) }, stamp())).toBe('changed');
+  });
+  it('is changed when REAPER’s track list has another revision', () => {
+    expect(verdictOf('tracks', liveTracks, stamp({ live: 'present', revision: '00000000000000fe' }))).toBe('changed');
+    expect(verdictOf('links', { stamp: stamp({ live: 'present', revision: REV }) }, stamp({ live: 'present', revision: '00000000000000fe' }))).toBe('changed');
+  });
+  it('stays provisional while the heartbeat is unknown and the files are as they were', () => {
+    expect(verdictOf('tracks', savedTracks, stamp({ live: 'unknown' }))).toBe('provisional');
+    expect(verdictOf('links', { stamp: stamp() }, stamp({ live: 'unknown' }))).toBe('provisional');
+  });
+  it('has no basis to trust a part held with no stamp (an older host, a stamp that failed)', () => {
+    expect(verdictOf('tracks', undefined, stamp())).toBe('changed');
+    expect(verdictOf('tracks', { stamp: null, source: 'saved' }, stamp())).toBe('changed');
+    expect(verdictOf('links', { stamp: null }, stamp())).toBe('changed');
+  });
+});
+
+describe('the freshness hook', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function setup(
+    api: ReturnType<typeof createMockApi>,
+    props: { watching?: boolean; chaptersAnswered?: boolean; launchCheck?: boolean; initial?: Parameters<typeof useTrackFreshness>[0]['initial'] } = {},
+  ) {
+    const verify = vi.fn();
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+    const view = renderHook(
+      (p: { watching: boolean; chaptersAnswered: boolean }) =>
+        useTrackFreshness({ initial: props.initial ?? {}, launchCheck: props.launchCheck ?? true, verify, ...p }),
+      {
+        wrapper,
+        initialProps: { watching: props.watching ?? true, chaptersAnswered: props.chaptersAnswered ?? false },
+      },
+    );
+    return { view, verify };
+  }
+
+  it('allows a read with nothing held, and says so without asking the host', async () => {
+    const api = createMockApi();
+    const asked = vi.spyOn(api, 'tracksStamp');
+    const { view } = setup(api);
+    await expect(view.result.current.freshness.allow('tracks')).resolves.toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('allows a read only when the stamp says changed, and confirms when it says current', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const { view } = setup(api, { initial: { tracks: { stamp: now, source: now.live === 'present' ? 'live' : 'saved', revision: now.revision } } });
+    await act(async () => expect(await view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(view.result.current.confirmedAt).not.toBeNull();
+    const moved = createMockApi();
+    const { view: other } = setup(moved, { initial: { tracks: { stamp: { ...now, saved: 'ffffffffffffffff' }, source: 'saved', revision: '' } } });
+    await act(async () => expect(await other.result.current.freshness.allow('tracks')).toBe(true));
+    expect(other.result.current.confirmedAt).toBeNull();
+  });
+
+  it('never throws or reads when the stamp fails or hangs: the copy stays provisional', async () => {
+    const held = { tracks: { stamp: stamp(), source: 'saved' as const, revision: '' } };
+    const failing = createMockApi();
+    failing.tracksStamp = () => Promise.reject(new Error('no such binding'));
+    const a = setup(failing, { initial: held });
+    await act(async () => expect(await a.view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(a.view.result.current.confirmedAt).toBeNull();
+    const hanging = createMockApi();
+    hanging.tracksStamp = () => new Promise(() => {});
+    const b = setup(hanging, { initial: held });
+    let answer: boolean | undefined;
+    void b.view.result.current.freshness.allow('tracks').then((due) => (answer = due));
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_LIMIT_MS - 1));
+    expect(answer).toBeUndefined();
+    await act(async () => vi.advanceTimersByTimeAsync(2));
+    expect(answer).toBe(false);
+  });
+
+  it('runs the launch check once, 5 s after the chapter list answered', async () => {
+    const { view, verify } = setup(createMockApi());
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(verify).not.toHaveBeenCalled();
+    view.rerender({ watching: true, chaptersAnswered: true });
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_DELAY_MS - 1));
+    expect(verify).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(verify).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(TRACKS_VERIFY_MS - 100_000));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the launch check at the latest 60 s after mount when the chapter list never answers, and not at all with no copy', async () => {
+    const { verify } = setup(createMockApi());
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS - 1));
+    expect(verify).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(verify).toHaveBeenCalledTimes(1);
+    const none = setup(createMockApi(), { launchCheck: false });
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS + 1));
+    expect(none.verify).not.toHaveBeenCalled();
+  });
+
+  it('verifies every TRACKS_VERIFY_MS while watching and visible, not while hidden or unwatched', async () => {
+    const { view, verify } = setup(createMockApi(), { launchCheck: false });
+    await act(async () => vi.advanceTimersByTimeAsync(TRACKS_VERIFY_MS));
+    expect(verify).toHaveBeenCalledTimes(1);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => vi.advanceTimersByTimeAsync(TRACKS_VERIFY_MS));
+    expect(verify).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    view.rerender({ watching: false, chaptersAnswered: false });
+    await act(async () => vi.advanceTimersByTimeAsync(TRACKS_VERIFY_MS * 2));
+    expect(verify).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
+  });
+
+  it('holds the launch check back while the window is hidden and runs it when it is shown', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { verify } = setup(createMockApi());
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS + 1));
+    expect(verify).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(verify).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
+  });
+});

@@ -796,6 +796,8 @@ describe("the Booth's voices", () => {
     const { hook } = await mount({}, false, api);
     await waitFor(() => expect(hook.current.voices.length).toBeGreaterThan(0));
     const before = reads.mock.calls.length;
+    // The voice was changed in the DAW and saved: the files the host reads are not what they were, which is what a returning window's stamp check finds.
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });

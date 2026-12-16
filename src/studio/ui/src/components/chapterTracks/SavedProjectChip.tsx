@@ -16,9 +16,13 @@ export const SAVED_PROJECT = 'Saved project';
  */
 export function SavedProjectChip() {
   const state = useChapterTrackState();
-  const seconds = useSecondsSince(state.readAt);
-  if (state.readAt === null || state.source !== 'saved') return null;
-  const ago = seconds === null ? '' : ` ${state.live.stale ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}.`;
+  const copy = state.live.copy;
+  // The copy of the last run stands in until a read answers: its age is its own (or the check's, once it is proved current), and it says it is being refreshed.
+  const seconds = useSecondsSince(state.readAt ?? (copy ? (copy.confirmedAt ?? copy.at) : null));
+  if ((state.readAt === null && !copy) || state.source !== 'saved') return null;
+  const unconfirmed = state.readAt === null && copy?.confirmedAt === null;
+  const ago =
+    seconds === null ? '' : ` ${state.live.stale || unconfirmed ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}${unconfirmed ? ' · refreshing' : ''}.`;
   return (
     <TooltipTarget text={`${state.live.message || 'The tracks in the saved project.'}${ago}`}>
       <HeaderChip role="group" aria-label={SAVED_PROJECT} focusable>

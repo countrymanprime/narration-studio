@@ -2,13 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { cutHostWords } from './chapterLink';
 import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
-import type { ChapterTrackLinks } from '../../api/contracts/chapterTrackMap';
+import type { ChapterTrackLinks, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
+import type { TracksStamp } from '../../api/contracts/tracks';
+import { summarizeTrack } from '../../api/chapterTrackSummary';
 import { usePort } from '../../ports/usePort';
-import { AbandonedRead, liveTracksBackoffMs, TRACKS_READ_TOPIC, untilAbandoned, useLiveTracks, type LiveTracks } from '../engine/useLiveTracks';
+import { AbandonedRead, liveTracksBackoffMs, TRACKS_READ_TOPIC, untilAbandoned, useLiveTracks, type LiveGate, type LiveTracks } from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
 import { describeApiError } from '../../api/errorMessage';
+import { useChapters } from '../../studio/useChapters';
+import { createCopyWriter, readTrackCopy } from './trackCopy';
+import { useTrackFreshness } from './useTrackFreshness';
 
 /**
  * The project's tracks and the chapter-to-track links, read once for every screen that watches them (#3269: "those should all be a
@@ -33,6 +38,14 @@ export type ChapterTrackState = {
   readDocumentId: () => Promise<string>;
   /** Reads the links alone now and answers them (a change made here, a panel told they changed); rejects when the read fails. */
   refreshLinks: () => Promise<TrackMapping[]>;
+  /** The tracks without their items: from this run's read when one answered, else from the copy of an earlier run (`fromCopy`); undefined before either. Counts and spans are as of the last save. */
+  outline?: { path: string; tracks: ChapterTrackSummary[] };
+  /** When this run last proved what is shown current (a stamp check found nothing changed, or a read answered); null before. With `fromCopy`, null means the copy is being checked. */
+  confirmedAt: number | null;
+  /** What `outline`, `mappings` or `details` show is the copy of an earlier run, not yet replaced by a read of this one. `project` and `readAt` never come from the copy. */
+  fromCopy: boolean;
+  /** Asks whether the links changed (a stamp check, no read) and reads them when they did: for a page coming back (focus) or told something may have changed. */
+  checkLinks: () => void;
   /** The state is being read for this project (a DAW file is linked and a screen watches): until `readAt` is set, an empty answer means not read yet. */
   reading: boolean;
   /** The links (with each chapter's link state, when a screen asks for it) have not answered yet and no read of them has failed: what is not there is being read, not missing. */
@@ -64,6 +77,9 @@ const NO_LIVE: LiveTracks = {
 };
 const EMPTY: ChapterTrackState = {
   mappings: [],
+  confirmedAt: null,
+  fromCopy: false,
+  checkLinks: () => {},
   linksReadAt: null,
   readAt: null,
   reading: false,
@@ -78,7 +94,7 @@ const EMPTY: ChapterTrackState = {
 };
 
 /** What a screen asks the state to read: the tracks with the links (`tracks`), or the links alone (`links`: the Audacity panel, which has no REAPER tracks to read). */
-type WatchKind = 'tracks' | 'links' | 'detail';
+type WatchKind = 'tracks' | 'items' | 'links' | 'detail';
 type Watch = { state: ChapterTrackState; watch: (kind: WatchKind) => () => void; defaultWants: boolean; projectFolder: string };
 
 const NO_WATCH: Watch = { state: EMPTY, watch: () => () => {}, defaultWants: true, projectFolder: '' };
@@ -115,15 +131,25 @@ export function ChapterTrackStateProvider({
   projectFolder,
   enabled,
   notify,
+  documentId,
   children,
 }: {
   projectFolder: string;
   enabled: boolean;
   notify: Notify;
+  /** The manuscript document the links belong to (the bootstrap's): the copy of an earlier run is used only for the same one. Empty or absent keeps no copy. */
+  documentId?: string;
   children: ReactNode;
 }) {
   const trackMap = usePort('chapterTrackMap');
+  // The copy of an earlier run (#4303): read once, at mount, for a project with a DAW file linked; the provider is keyed by the project and the document.
+  const copyKept = enabled && !!documentId && !!projectFolder;
+  const [seed] = useState(() => (copyKept ? readTrackCopy(projectFolder, documentId) : undefined));
+  const writer = useMemo(() => (copyKept ? createCopyWriter(projectFolder, documentId, seed) : undefined), [copyKept, projectFolder, documentId, seed]);
+  useEffect(() => () => writer?.flush(), [writer]);
   const [watchers, setWatchers] = useState(0);
+  // Screens that need the tracks' items (the audio on them), not only the outline: the tracks are read in full for them.
+  const [itemWatchers, setItemWatchers] = useState(0);
   const [linkWatchers, setLinkWatchers] = useState(0);
   // Screens that also want each chapter's link state (status, candidates, warnings): the links are then read with that detail.
   const [detailWatchers, setDetailWatchers] = useState(0);
@@ -136,10 +162,53 @@ export function ChapterTrackStateProvider({
   const wantDetailRef = useRef(false);
   wantDetailRef.current = wantDetail;
   const retryRef = useRef<() => void>(() => {});
-  const live = useLiveTracks({ enabled: reading, readKey: folderKey(projectFolder), notify, onRetry: () => retryRef.current() });
-  const [mappings, setMappings] = useState<TrackMapping[]>([]);
-  const [mappingsAt, setMappingsAt] = useState<number | null>(null);
-  const [details, setDetails] = useState<ChapterTrackLinks>();
+  // What the freshness check decides with (`useTrackFreshness`): the stamps the copy's parts were read against.
+  const verifyRef = useRef<() => void>(() => {});
+  const { chapters: chapterList } = useChapters(false);
+  const { freshness, confirmedAt } = useTrackFreshness({
+    initial: {
+      tracks: seed?.tracks && { stamp: seed.tracks.stamp, source: seed.tracks.source, revision: seed.tracks.revision },
+      links: seed?.links && { stamp: seed.links.stamp },
+    },
+    watching: reading || readingLinks,
+    chaptersAnswered: chapterList !== undefined,
+    launchCheck: !!seed,
+    verify: () => verifyRef.current(),
+  });
+  // The tracks' last answer's stamp and revision (for the copy), and whether an event or a full read asked for the links to be read after the tracks whatever their stamp says.
+  const tracksAnswer = useRef<{ stamp: TracksStamp | null; revision: string }>({ stamp: null, revision: '' });
+  const forceLinks = useRef(false);
+  // A screen needs items and the tracks have not been read in full this run: the stamp cannot say the copy is current, it has no items.
+  const itemsDue = useRef(false);
+  const liveGate = useMemo<LiveGate>(
+    () => ({
+      allow: async () => itemsDue.current || (await freshness.allow('tracks')),
+      before: freshness.takeStamp,
+      answered: (answer, stamp) => {
+        tracksAnswer.current = { stamp, revision: answer.revision };
+        freshness.hold('tracks', { stamp, source: answer.source, revision: answer.revision });
+        freshness.confirm();
+      },
+      heard: () => {
+        forceLinks.current = true;
+      },
+    }),
+    [freshness],
+  );
+  const live = useLiveTracks({
+    enabled: reading,
+    readKey: folderKey(projectFolder),
+    notify,
+    onRetry: () => retryRef.current(),
+    gate: liveGate,
+    seedRevision: seed?.tracks?.revision,
+  });
+  const [mappings, setMappings] = useState<TrackMapping[]>(() => seed?.links?.mappings ?? []);
+  const [mappingsAt, setMappingsAt] = useState<number | null>(() => seed?.links?.readAt ?? null);
+  const [details, setDetails] = useState<ChapterTrackLinks | undefined>(() => seed?.links?.details);
+  // A links read of this run answered: until then what is shown is the copy's.
+  const [linksRead, setLinksRead] = useState(false);
+  const linksAnswer = useRef<{ stamp: TracksStamp | null; details?: ChapterTrackLinks }>({ stamp: null });
   const refreshLive = live.refresh;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
@@ -150,8 +219,8 @@ export function ChapterTrackStateProvider({
   // The newest links read's number and whether one is in flight: the tracks answering again never restarts a read that has not answered, so
   // a read that never returns is given up after LIVE_TRACKS_ABANDON_MS on its own, however often the tracks answer, and is no failure.
   const linksRun = useRef(0);
-  const mappingsRef = useRef<TrackMapping[]>([]);
-  const documentIdRef = useRef('');
+  const mappingsRef = useRef<TrackMapping[]>(seed?.links?.mappings ?? []);
+  const documentIdRef = useRef(seed?.links ? seed.documentId : '');
   // The newest links read's promise: a read it superseded settles with it, so a caller that waited on the older one (a change's re-read) is
   // answered with the links as of the newest read, never with the old ones, and a hung older read never fails its caller after the fact.
   const newestLinks = useRef<Promise<TrackMapping[]>>(Promise.resolve([]));
@@ -178,10 +247,19 @@ export function ChapterTrackStateProvider({
       // The detail is one more read of the same host state, asked for only while a screen wants it, answered with the links.
       const wantsDetail = wantDetailRef.current;
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
-      const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
-      const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]);
+      // The stamp is taken before the data it will describe and kept with the answer (`useTrackFreshness`).
+      let taken: TracksStamp | null = null;
+      const both = freshness.takeStamp().then((stamp) => {
+        taken = stamp;
+        const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
+        return Promise.all([trackMap.chapterTrackMapList(), detailRead]);
+      });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         appliedRun.current = run;
+        linksAnswer.current = { stamp: taken, details: detail ?? undefined };
+        freshness.hold('links', { stamp: taken });
+        freshness.confirm();
+        setLinksRead(true);
         abandons.current = 0;
         window.clearTimeout(retryTimer.current);
         linksFailing.current = false;
@@ -240,7 +318,7 @@ export function ChapterTrackStateProvider({
       newestLinks.current = read;
       return read;
     },
-    [trackMap, notify],
+    [trackMap, notify, freshness],
   );
   readLinksRef.current = readLinks;
 
@@ -250,6 +328,24 @@ export function ChapterTrackStateProvider({
     readLinks(true);
     refreshLive();
   }, [readLinks, refreshLive]);
+  const readingRef = useRef(false);
+  readingRef.current = reading;
+  // A page coming back or told something may have changed: the links are read only when the stamp says they did.
+  const checkLinks = useCallback(
+    () =>
+      void freshness.allow('links').then((due) => {
+        if (due) void readLinks(false);
+      }),
+    [freshness, readLinks],
+  );
+  // The launch check and every TRACKS_VERIFY_MS: a full read of the tracks and the links, stamps ignored, so a stamp that lied (a take's source moved outside the app,
+  // a save inside one mtime tick) cannot outlast them.
+  verifyRef.current = () => {
+    forceLinks.current = true;
+    if (readingRef.current) rereadLive();
+    else readLinks(true);
+  };
+
   // The check on a link the chapter already has is a press too: it reads the tracks and the links and answers what the tracks read found (the
   // table says it), or `failed` when either read did, with that read's one toast.
   const recheck = useCallback(async () => {
@@ -302,8 +398,65 @@ export function ChapterTrackStateProvider({
       window.clearTimeout(retryTimer.current);
       return;
     }
-    readLinks(false);
-  }, [readingLinks, live.readAt, readLinks]);
+    if (live.readAt !== null) {
+      // The tracks answered: the links are read after them unless the stamp taken for that read says the links held are still what the host holds. An event
+      // or a full verify says they are read whatever the stamp says.
+      const forced = forceLinks.current;
+      forceLinks.current = false;
+      if (forced || !freshness.linksCurrentAt(tracksAnswer.current.stamp)) readLinks(forced);
+      return;
+    }
+    // No tracks answer yet (the tracks are being checked or read, or only the links are watched): a stamp check of the links, and a read when it says they changed.
+    let current = true;
+    void freshness.allow('links').then((due) => {
+      if (current && due) void readLinks(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [readingLinks, live.readAt, readLinks, freshness]);
+
+  // A screen that needs items arrived after the tracks started being read (the outline alone was enough until then): they are read in full now. One that is there
+  // when reading starts is covered by the live read's own start (the gate says due while items are needed).
+  const needsItems = itemWatchers > 0 && reading && live.readAt === null;
+  itemsDue.current = needsItems;
+  const readingBefore = useRef(false);
+  useEffect(() => {
+    if (needsItems && readingBefore.current) rereadLive();
+  }, [needsItems, rereadLive]);
+  useEffect(() => {
+    readingBefore.current = reading;
+  });
+
+  // The copy of this run's answers, for the next launch: each part when it changed (the writer skips a part that is as written).
+  const outline = useMemo(
+    () =>
+      live.project
+        ? { path: live.project.path, tracks: live.project.tracks.map((track) => summarizeTrack(track, mappings)) }
+        : seed?.tracks
+          ? { path: seed.tracks.path, tracks: seed.tracks.outline }
+          : undefined,
+    [live.project, mappings, seed],
+  );
+  useEffect(() => {
+    const stamp = tracksAnswer.current.stamp;
+    if (!writer || live.readAt === null || !stamp || !live.source || !outline) return;
+    writer.set('tracks', {
+      stamp,
+      readAt: live.readAt,
+      path: outline.path,
+      source: live.source,
+      reason: live.reason,
+      message: live.message,
+      revision: tracksAnswer.current.revision,
+      outline: outline.tracks,
+    });
+  }, [writer, live.readAt, live.source, live.reason, live.message, outline]);
+  useEffect(() => {
+    const stamp = linksAnswer.current.stamp;
+    if (!writer || !linksRead || mappingsAt === null || !stamp) return;
+    writer.set('links', { stamp, readAt: mappingsAt, mappings, details: linksAnswer.current.details });
+  }, [writer, linksRead, mappingsAt, mappings]);
 
   // The host learns which tracks carry which voice assignment from each read of the tracks (so a renamed track keeps its characters): the
   // voice setup the pickers and the Booth show is read again after each, so they never differ from what the host decides.
@@ -313,14 +466,20 @@ export function ChapterTrackStateProvider({
   }, [live.readAt, refreshVoiceSetup]);
 
   const watch = useCallback((kind: WatchKind) => {
-    const set = kind === 'tracks' ? setWatchers : kind === 'detail' ? setDetailWatchers : setLinkWatchers;
+    const set = kind === 'tracks' || kind === 'items' ? setWatchers : kind === 'detail' ? setDetailWatchers : setLinkWatchers;
     set((n) => n + 1);
-    return () => set((n) => n - 1);
+    if (kind === 'items') setItemWatchers((n) => n + 1);
+    return () => {
+      set((n) => n - 1);
+      if (kind === 'items') setItemWatchers((n) => n - 1);
+    };
   }, []);
   // A change whose answer already says what the links are: shown at once, reconciled by the next read.
   const applyMappings = useCallback(
     (next: TrackMapping[]) => {
       mappingsRef.current = next;
+      // The detail is not in the answer to a change: what the copy keeps of it is dropped until the next read.
+      linksAnswer.current = { ...linksAnswer.current, details: undefined };
       // This answer is newer than every read sent so far: one of them answering later must not put the old links back.
       appliedRun.current = linksRun.current;
       setMappings(next);
@@ -344,6 +503,21 @@ export function ChapterTrackStateProvider({
     if (needDetail) readLinks(true, 'throw').catch(() => {});
   }, [needDetail, readLinks]);
 
+  const copyTracks = live.readAt === null ? seed?.tracks : undefined;
+  const fromCopy = !!copyTracks || (!!seed?.links && !linksRead);
+  const liveShown = useMemo<LiveTracks>(
+    () =>
+      copyTracks
+        ? {
+            ...live,
+            source: copyTracks.source,
+            reason: copyTracks.reason,
+            message: copyTracks.message,
+            copy: { at: copyTracks.readAt, confirmedAt },
+          }
+        : live,
+    [live, copyTracks, confirmedAt],
+  );
   const state = useMemo<ChapterTrackState>(
     () =>
       // Nothing to read (no project): nothing of an earlier project's tracks or links stays on a screen.
@@ -351,7 +525,11 @@ export function ChapterTrackStateProvider({
         ? EMPTY
         : {
             project: live.project,
-            source: live.source,
+            source: liveShown.source,
+            outline,
+            confirmedAt,
+            fromCopy,
+            checkLinks,
             mappings,
             details,
             linksReadAt: mappingsAt,
@@ -366,7 +544,7 @@ export function ChapterTrackStateProvider({
             refreshLinks,
             readDocumentId,
             // The Engine panel's Refresh is a press: it reads the links with the tracks.
-            live: { ...live, refresh, recheck },
+            live: { ...liveShown, refresh, recheck },
           },
     [
       projectFolder,
@@ -374,6 +552,11 @@ export function ChapterTrackStateProvider({
       readingLinks,
       wantDetail,
       live,
+      liveShown,
+      outline,
+      confirmedAt,
+      fromCopy,
+      checkLinks,
       linksStale,
       mappings,
       details,
@@ -400,21 +583,22 @@ export function ChapterTrackStateProvider({
  * The tracks and links every watching screen shares. Calling it starts the reading while `enabled` (default: the project has a DAW file
  * linked and the DAW is not Audacity, so a project with no REAPER file is never asked); the reading stops when no screen wants it. A screen
  * that does not want it gets an empty state, so it never shows tracks it did not ask for. The Engine panel passes its own `enabled` (a
- * project file is selected), because it is where the file gets linked. `when` is the screen's own condition (a panel is open) on top of that. `detail: true` wants the links with each chapter's link state (the Production board and its track panel); `tracks: false` wants the links alone (a screen that reads no REAPER
+ * project file is selected), because it is where the file gets linked. `when` is the screen's own condition (a panel is open) on top of that. `detail: true` wants the links with each chapter's link state (the Production board and its track panel); `items: false` wants the tracks' outline only (their counts, from the copy of an earlier run when the host has not changed), so the tracks are not read in full for it; the default is the items too, as before the copy. `tracks: false` wants the links alone (a screen that reads no REAPER
  * tracks of its own, such as the Audacity panel, or one that only needs who is linked to what).
  */
 export function useChapterTrackState({
   enabled,
   tracks = true,
+  items = tracks,
   detail = false,
   when = true,
-}: { enabled?: boolean; tracks?: boolean; detail?: boolean; when?: boolean } = {}): ChapterTrackState {
+}: { enabled?: boolean; tracks?: boolean; items?: boolean; detail?: boolean; when?: boolean } = {}): ChapterTrackState {
   const inTree = useContext(ChapterTrackStateContext);
   // Outside any provider (an overlay dialog), the app's mounted state, when there is one.
   const registered = useSyncExternalStore(subscribeMounted, readMounted);
   const { state, watch, defaultWants } = inTree === NO_PROVIDER && registered ? registered : inTree;
   const wants = (enabled ?? defaultWants) && when;
-  useEffect(() => (wants ? watch(detail ? 'detail' : tracks ? 'tracks' : 'links') : undefined), [wants, tracks, detail, watch]);
+  useEffect(() => (wants ? watch(detail ? 'detail' : tracks ? (items ? 'items' : 'tracks') : 'links') : undefined), [wants, tracks, items, detail, watch]);
   return wants ? state : EMPTY;
 }
 
@@ -430,11 +614,20 @@ export function useChapterTrackProject(): string | null {
 }
 
 /** The app shell's two per-project readers, the voice setup and the chapter-track state, mounted together. */
-export function ProjectTrackProviders({ children, ...state }: { projectFolder: string; enabled: boolean; notify: Notify; children: ReactNode }) {
+export function ProjectTrackProviders({
+  children,
+  ...state
+}: {
+  projectFolder: string;
+  enabled: boolean;
+  notify: Notify;
+  documentId?: string;
+  children: ReactNode;
+}) {
   return (
     <VoiceSetupProvider projectFolder={state.projectFolder}>
       {/* Keyed by the project: another project starts with none of the last one's tracks or links. */}
-      <ChapterTrackStateProvider key={folderKey(state.projectFolder)} {...state}>
+      <ChapterTrackStateProvider key={`${folderKey(state.projectFolder)}|${state.documentId ?? ''}`} {...state}>
         {children}
       </ChapterTrackStateProvider>
     </VoiceSetupProvider>

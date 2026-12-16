@@ -1,0 +1,302 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
+import { mockDocumentId } from '../../api/mockHost/state';
+import { projectStorageKey } from '../../projectFolder';
+import { LIVE_TRACKS_SAVED_POLL_MS } from '../engine/useLiveTracks';
+import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
+import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
+import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
+
+const FOLDER = 'C:/Projects/Alice';
+
+beforeEach(() => window.localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  delete window.__NARRATION_MOCK_DAW__;
+});
+
+type Api = ReturnType<typeof createMockApi>;
+type Watch = { items?: boolean; detail?: boolean; enabled?: boolean };
+
+/** One launch of the page: the provider over the mock host, and one screen watching as `watches` says. A second `launch` on the same api is a relaunch. */
+function launch(
+  api: Api,
+  { watches = [{ items: false }], documentId = mockDocumentId, enabled = true }: { watches?: Watch[]; documentId?: string; enabled?: boolean } = {},
+) {
+  const notify = vi.fn();
+  const seen: { current?: ChapterTrackState } = {};
+  function Screen({ items, detail, enabled: own }: Watch) {
+    const state = useChapterTrackState(detail ? { tracks: false, detail: true } : { items, enabled: own });
+    if (!detail) seen.current = state;
+    return null;
+  }
+  const tree = (list: Watch[]) => (
+    <ApiProvider api={api}>
+      <ProjectTrackProviders projectFolder={FOLDER} enabled={enabled} notify={notify} documentId={documentId}>
+        {list.map((watch, i) => (
+          <Screen key={i} {...watch} />
+        ))}
+      </ProjectTrackProviders>
+    </ApiProvider>
+  );
+  const view = render(tree(watches));
+  return { seen, notify, rerender: (list: Watch[]) => view.rerender(tree(list)), unmount: view.unmount };
+}
+
+const calls = (api: Api) => ({
+  tracks: vi.spyOn(api, 'tracksLive'),
+  links: vi.spyOn(api, 'chapterTrackMapList'),
+  detail: vi.spyOn(api, 'chapterTrackLinks'),
+  stamp: vi.spyOn(api, 'tracksStamp'),
+});
+
+/** The first launch, to the point where its copy is on disk, then closed. */
+async function firstRun(api: Api, watches: Watch[] = [{ items: false }, { detail: true }]) {
+  const run = launch(api, { watches });
+  await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+  await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+  run.unmount();
+  const copy = readTrackCopy(FOLDER, mockDocumentId);
+  expect(copy?.tracks && copy.links?.details).toBeTruthy();
+  return copy!;
+}
+
+describe('the relaunch from the copy of the last run', () => {
+  it('paints the outline, the links and the detail with no data call, and never sets readAt', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const copy = await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api, { watches: [{ items: false }, { detail: true }] });
+    // The first render, before anything is awaited.
+    expect(run.seen.current?.fromCopy).toBe(true);
+    expect(run.seen.current?.outline?.tracks.map((t) => t.guid)).toEqual(copy.tracks!.outline.map((t) => t.guid));
+    expect(run.seen.current?.mappings).toEqual(copy.links!.mappings);
+    expect(run.seen.current?.details).toEqual(copy.links!.details);
+    expect(run.seen.current?.linksPending).toBe(false);
+    expect(run.seen.current?.linksReadAt).toBe(copy.links!.readAt);
+    expect(run.seen.current?.readAt).toBeNull();
+    expect(run.seen.current?.project).toBeUndefined();
+    // The stamp says nothing changed: confirmed, and still no read of the host's data.
+    await waitFor(() => expect(run.seen.current?.confirmedAt).not.toBeNull());
+    expect(spies.stamp).toHaveBeenCalled();
+    expect(spies.tracks).not.toHaveBeenCalled();
+    expect(spies.links).not.toHaveBeenCalled();
+    expect(spies.detail).not.toHaveBeenCalled();
+    expect(run.seen.current?.readAt).toBeNull();
+    expect(run.notify).not.toHaveBeenCalled();
+  });
+
+  it('reads in the background when the stamp changed, and the answer replaces the copy whole (a deleted track does not linger)', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const copy = await firstRun(api);
+    const gone = copy.tracks!.outline[0]!.guid;
+    const real = api.tracksLive.bind(api);
+    api.tracksLive = async () => {
+      const answer = await real();
+      return { ...answer, project: { ...answer.project, tracks: answer.project.tracks.filter((t) => t.guid !== gone) } };
+    };
+    // A save in REAPER moved a file the host reads.
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    const run = launch(api, { watches: [{ items: false }] });
+    expect(run.seen.current?.outline?.tracks.some((t) => t.guid === gone)).toBe(true);
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    expect(run.seen.current?.fromCopy).toBe(false);
+    expect(run.seen.current?.outline?.tracks.some((t) => t.guid === gone)).toBe(false);
+    await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.tracks?.outline.some((t) => t.guid === gone)).toBe(false));
+  });
+
+  it('asks for the tracks in full when a screen needs their items, and not for one that needs the outline', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const outlineOnly = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(outlineOnly.seen.current?.confirmedAt).not.toBeNull());
+    expect(spies.tracks).not.toHaveBeenCalled();
+    // An items screen arrives later.
+    outlineOnly.rerender([{ items: false }, { items: true }]);
+    await waitFor(() => expect(outlineOnly.seen.current?.project).toBeDefined());
+    expect(spies.tracks).toHaveBeenCalledTimes(1);
+    expect(outlineOnly.seen.current?.readAt).not.toBeNull();
+    // Fetched only for their items: the links the stamp vouches for are not read again after them.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(spies.links).not.toHaveBeenCalled();
+    expect(spies.detail).not.toHaveBeenCalled();
+    outlineOnly.unmount();
+    // An items screen at launch reads once, not twice.
+    spies.tracks.mockClear();
+    const itemsAtLaunch = launch(api, { watches: [{ items: true }] });
+    await waitFor(() => expect(itemsAtLaunch.seen.current?.project).toBeDefined());
+    expect(spies.tracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps no copy for a project with no DAW file to read (an Audacity project, or none linked)', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    // A screen that says it reads (the Engine panel, where a file gets linked) is not bound by the provider's `enabled`.
+    const run = launch(api, { enabled: false, watches: [{ items: true, enabled: true }] });
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    run.unmount();
+    expect(window.localStorage.getItem(projectStorageKey(PROJECT_KEY_COPY, FOLDER))).toBeNull();
+    expect(window.localStorage.getItem(TRACK_COPY_INDEX_KEY)).toBeNull();
+  });
+
+  it('keeps no copy for a project with no document, or of another document', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const noDocument = launch(api, { documentId: '' });
+    await waitFor(() => expect(noDocument.seen.current?.readAt).not.toBeNull());
+    noDocument.unmount();
+    expect(window.localStorage.getItem(projectStorageKey(PROJECT_KEY_COPY, FOLDER))).toBeNull();
+    await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const other = launch(api, { documentId: 'another-manuscript' });
+    expect(other.seen.current?.fromCopy).toBe(false);
+    expect(other.seen.current?.outline).toBeUndefined();
+    await waitFor(() => expect(other.seen.current?.readAt).not.toBeNull());
+  });
+});
+
+describe('the stamp kept with an answer', () => {
+  it('is read before the data of its read, for the tracks and for the links', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const spies = calls(api);
+    const run = launch(api, { watches: [{ items: true }] });
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    const first = (spy: { mock: { invocationCallOrder: number[] } }) => spy.mock.invocationCallOrder[0]!;
+    const stamps = spies.stamp.mock.invocationCallOrder;
+    expect(stamps.some((order) => order < first(spies.tracks))).toBe(true);
+    expect(stamps.some((order) => order < first(spies.links))).toBe(true);
+    expect(stamps.filter((order) => order < first(spies.links)).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('the answers of this run, with no copy before them', () => {
+  it('a stamp check of the links reads them only when the stamp moved since the read', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const spies = calls(api);
+    const run = launch(api, { watches: [{ items: true }, { detail: true }] });
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await waitFor(() => expect(run.seen.current?.details).toBeDefined());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    spies.links.mockClear();
+    act(() => run.seen.current!.checkLinks());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(spies.links).not.toHaveBeenCalled();
+    const chapter = (await api.chapterTrackLinks()).chapters[0]!;
+    await api.chapterTrackUnlink(chapter.chapterId);
+    act(() => run.seen.current!.checkLinks());
+    await waitFor(() => expect(spies.links).toHaveBeenCalled());
+  });
+});
+
+describe('the freshness triggers on a relaunch', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('a returning window and the timer check the stamp and read nothing while it says unchanged', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    const stamps = spies.stamp.mock.calls.length;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_TRACKS_SAVED_POLL_MS));
+    // The focus asked once, and the timer (every 30 s while REAPER's revision is known) once more.
+    expect(spies.stamp.mock.calls.length).toBeGreaterThan(stamps + 1);
+    expect(spies.tracks).not.toHaveBeenCalled();
+    expect(spies.links).not.toHaveBeenCalled();
+    expect(run.seen.current?.readAt).toBeNull();
+  });
+
+  it('a stamp that fails or hangs is never a message: the copy stays provisional and the next tick asks again', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    spies.stamp.mockImplementation(() => Promise.reject(new Error('The host has no such binding.')));
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_TRACKS_SAVED_POLL_MS));
+    expect(run.notify).not.toHaveBeenCalled();
+    expect(run.seen.current?.confirmedAt).toBeNull();
+    expect(run.seen.current?.fromCopy).toBe(true);
+    expect(spies.tracks).not.toHaveBeenCalled();
+    spies.stamp.mockImplementation(() => new Promise(() => {}));
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_LIMIT_MS * 2));
+    expect(run.notify).not.toHaveBeenCalled();
+    spies.stamp.mockRestore();
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_TRACKS_SAVED_POLL_MS));
+    expect(run.seen.current?.confirmedAt).not.toBeNull();
+  });
+
+  it('a copy is provisional while REAPER’s heartbeat is unknown, and the first track-list event reads in full, tracks then links', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const real = api.tracksStamp.bind(api);
+    let unknown = true;
+    api.tracksStamp = async () => (unknown ? { ...(await real()), live: 'unknown' as const, revision: '' } : real());
+    const tracksLive = vi.spyOn(api, 'tracksLive');
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_TRACKS_SAVED_POLL_MS));
+    expect(run.seen.current?.confirmedAt).toBeNull();
+    expect(tracksLive).not.toHaveBeenCalled();
+    unknown = false;
+    act(() => window.__NARRATION_MOCK_DAW__!.addTrackInDaw('Added in REAPER'));
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    expect(tracksLive.mock.invocationCallOrder[0]).toBeLessThan(links.mock.invocationCallOrder[0]!);
+  });
+
+  // The stamp lies when a file changed and nothing a stamp is made of did: a take's source moved outside the app, a save inside one mtime tick.
+  it('a lying stamp converges at the launch check, and Refresh ends it at once', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const copy = await firstRun(api);
+    const before = copy.tracks!.outline.length;
+    window.__NARRATION_MOCK_DAW__!.changeQuietly();
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api, { watches: [{ items: false }, { detail: true }] });
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_TRACKS_SAVED_POLL_MS));
+    // The stamp says unchanged, so the copy still shows the old tracks.
+    expect(spies.tracks).not.toHaveBeenCalled();
+    expect(run.seen.current?.outline?.tracks).toHaveLength(before);
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS));
+    await waitFor(() => expect(run.seen.current?.outline?.tracks).toHaveLength(before + 1));
+    expect(spies.tracks).toHaveBeenCalled();
+    expect(spies.links).toHaveBeenCalled();
+    expect(run.seen.current?.fromCopy).toBe(false);
+  });
+
+  it('Refresh is a forced read: it ignores an unchanged stamp', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const copy = await firstRun(api);
+    window.__NARRATION_MOCK_DAW__!.changeQuietly();
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(run.seen.current?.outline?.tracks).toHaveLength(copy.tracks!.outline.length);
+    act(() => run.seen.current!.refresh());
+    await waitFor(() => expect(run.seen.current?.outline?.tracks).toHaveLength(copy.tracks!.outline.length + 1));
+  });
+
+  it('checkLinks reads the links only when the stamp says they changed', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api, { watches: [{ detail: true }, { items: false }] });
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    act(() => run.seen.current!.checkLinks());
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(spies.links).not.toHaveBeenCalled();
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => run.seen.current!.checkLinks());
+    await waitFor(() => expect(spies.links).toHaveBeenCalled());
+  });
+});

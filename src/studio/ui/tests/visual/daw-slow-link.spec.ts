@@ -43,6 +43,13 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
     'stall then recover': '"Reading the tracks…" for 7 s',
   },
+  // #4303 slice 2: the relaunch paints the link cells and the track outline from the copy, but the Engine panel's tools still wait for the tracks' items, which it asks for when it
+  // opens (Production no longer reads them at launch). They move to the outline in the slice that takes the screens off `readAt`; until then these three are expected failures.
+  'the engine panel lists the tracks on a relaunch': {
+    '3 s': 'the tools show when the items read answers, 3 s after the panel opens',
+    '10 s': 'the tools show when the items read answers, 7 s after the panel opens',
+    'stall then recover': 'the tools show when the items read answers, 7 s after the panel opens',
+  },
 };
 const known = (scenario: string, profile: Profile) => {
   const why = KNOWN[scenario]?.[profile];
@@ -181,6 +188,32 @@ for (const { name, text, ms } of PROFILES) {
       await expect(fallback).toHaveCount(0);
       expect(await errorToasts(page)).toEqual([]);
       // The panel is never blocked by the read.
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
+    });
+
+    // #4303 stage B: the second launch of a project paints from the copy of the first (browser storage), so the tools need not wait for REAPER. The first visit is
+    // on a fast link, the link is made slow, and the page is loaded again.
+    test('the engine panel lists the tracks on a relaunch', async ({ page }) => {
+      known('the engine panel lists the tracks on a relaunch', name);
+      await collectErrorToasts(page);
+      await page.goto('/?mockDawLatency=0ms');
+      await settlePage(page);
+      await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+      // The copy is written when the browser is idle after the answers; wait for it before the reload.
+      await expect
+        .poll(() => page.evaluate(() => Object.keys(window.localStorage).some((key) => key.startsWith('narration.chapterTracks.copy.'))), { timeout: 10_000 })
+        .toBe(true);
+      await page.goto(`/?mockDawLatency=${text}`);
+      await settlePage(page);
+      await page
+        .locator('header')
+        .getByRole('button', { name: /^REAPER: / })
+        .click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
+      expect(await errorToasts(page)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
     });

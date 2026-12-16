@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cutHostWords } from '../chapterTracks/chapterLink';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
-import type { TracksProject, TracksSavedReason, TracksSource } from '../../api/contracts/tracks';
+import type { TracksLive, TracksProject, TracksSavedReason, TracksSource, TracksStamp } from '../../api/contracts/tracks';
 import { usePort } from '../../ports/usePort';
 import { overlay } from '../../overlay/overlayService';
 import { retryAction, type Notify } from '../primitives/Toast';
@@ -27,6 +27,18 @@ export const TRACKS_READ_TOPIC = 'tracks-read';
  * keeps what it shows and waits. This must stay above that wait with room for the saved file's parse and the binding's own trip
  * (`useLiveTracks.guard.test.ts`). */
 export const LIVE_TRACKS_ABANDON_MS = 60_000;
+
+/**
+ * What the shared state injects so a copy of the tracks can stand in for a read (#4303; `useTrackFreshness`): the automatic reads that come from the window or the timer
+ * ask `allow` first; a press, a changed read key and `daw_tracks_changed` are never asked. `before` is the stamp taken before the read's data (kept with the answer by
+ * `answered`), and `heard` says an event arrived, so the links are read after it whatever their stamp says.
+ */
+export type LiveGate = {
+  allow: () => Promise<boolean>;
+  before: () => Promise<TracksStamp | null>;
+  answered: (answer: TracksLive, stamp: TracksStamp | null) => void;
+  heard: () => void;
+};
 
 export type LiveTracks = {
   /** The project's tracks from the last read that answered; undefined before the first. */
@@ -56,6 +68,8 @@ export type LiveTracks = {
   reread: () => void;
   /** Reads the tracks unless a read is already in flight, which it then shares (the Link chapters dialog opening). */
   join: () => void;
+  /** The tracks shown are a copy from an earlier run (`readAt` is null): when it was read, and when this run last proved it current (null: not yet, it is being checked). */
+  copy?: { at: number; confirmedAt: number | null };
 };
 
 /** A read given up after LIVE_TRACKS_ABANDON_MS: the host's binding never returned. It is no failure the narrator is told about. */
@@ -89,12 +103,17 @@ export function useLiveTracks({
   readKey,
   notify,
   onRetry,
+  gate,
+  seedRevision = '',
 }: {
   enabled: boolean;
   readKey: unknown;
   notify: Notify;
   /** What a failure toast's Retry does, when it is not this hook's own `refresh` (the shared state, which also reads the links and works with no screen watching). */
   onRetry?: () => void;
+  gate?: LiveGate;
+  /** The revision of the copy the page started from (`useTrackFreshness`): known, the timer asks only every LIVE_TRACKS_SAVED_POLL_MS until a read says otherwise. */
+  seedRevision?: string;
 }): LiveTracks {
   const tracks = usePort('tracks');
   const [state, setState] = useState<Omit<LiveTracks, 'refresh' | 'recheck' | 'reread' | 'join' | 'busy' | 'refreshing'>>({
@@ -127,7 +146,7 @@ export function useLiveTracks({
   const hasProject = useRef(false);
   // The track-list revision the list shown was read at; '' is none known (no read yet, a failed read, the saved file, an older script), and
   // the timer reads. `heard` is that an event arrived during a read: the read may have left before the change, so one more follows it.
-  const revision = useRef('');
+  const revision = useRef(seedRevision);
   const heard = useRef(false);
   // Timer ticks since the last read while a revision is held (LIVE_TRACKS_SAVED_POLL_MS).
   const quiet = useRef(0);
@@ -137,6 +156,8 @@ export function useLiveTracks({
   const refreshRef = useRef<() => void>(() => {});
   const onRetryRef = useRef(onRetry);
   onRetryRef.current = onRetry;
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
 
   const read = useCallback(
     (force: boolean, pressed: boolean): Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }> => {
@@ -151,9 +172,14 @@ export function useLiveTracks({
         // does, so the status line's "Refreshing…" never stands beside a failure it has superseded. The read's own end says the next thing, on the same topic.
         overlay.dismissTopic(TRACKS_READ_TOPIC);
       }
-      const asked = tracks.tracksLive();
-      const apply = (answer: Awaited<typeof asked>) => {
+      // The stamp is taken before the data it will describe, and kept with the answer.
+      const before = gateRef.current;
+      const asked = before
+        ? before.before().then((stamp) => tracks.tracksLive().then((answer) => ({ answer, stamp })))
+        : tracks.tracksLive().then((answer) => ({ answer, stamp: null }));
+      const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
+        before?.answered(answer, stamp);
         failing.current = false;
         failures.current = 0;
         skipTicks.current = 0;
@@ -247,16 +273,17 @@ export function useLiveTracks({
     };
   }, []);
 
-  // readKey has no meaning of its own: a change asks for a fresh read (another linked file, Check again).
-  useEffect(() => {
-    void read(true, false);
-  }, [read, readKey]);
-
+  // The ordinary reads: the window coming back and the timer ask the gate (a stamp check when a copy is held) before they read; an event reads at once.
   useEffect(() => {
     if (!enabled) return;
     const auto = () => void read(false, false);
+    const checked = () => {
+      const current = gateRef.current;
+      if (!current) return auto();
+      void current.allow().then((due) => due && auto());
+    };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') auto();
+      if (document.visibilityState === 'visible') checked();
     };
     // The timer keeps the backoff; coming back to the window (focus, visibility) is the narrator, and reads at once.
     const onTimer = () => {
@@ -271,22 +298,43 @@ export function useLiveTracks({
     const timer = window.setInterval(onTimer, LIVE_TRACKS_POLL_MS);
     readRef.current = auto;
     // REAPER's list changed, its revision became known or not known, or REAPER has another project with the same list: the host sends
-    // the event only on a change, so each one reads. A hidden window reads when it is shown again.
+    // the event only on a change, so each one reads. A hidden window reads when it is shown again. It is subscribed before the first stamp is read (the mount
+    // read below), so a heartbeat that arrives while the stamp is out is not lost.
     const stop = tracks.subscribeTracksChanged(() => {
+      gateRef.current?.heard();
       if (inFlight.current > 0) heard.current = true;
       else if (document.visibilityState === 'visible') auto();
     });
-    window.addEventListener('focus', auto);
+    window.addEventListener('focus', checked);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(timer);
       stop();
       readRef.current = () => {};
       heard.current = false;
-      window.removeEventListener('focus', auto);
+      window.removeEventListener('focus', checked);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [enabled, read, tracks]);
+
+  // readKey has no meaning of its own: a change asks for a fresh read (another linked file, Check again). The first read, and the one when reading switches on, ask the gate.
+  const lastKey = useRef(readKey);
+  useEffect(() => {
+    const changed = lastKey.current !== readKey;
+    lastKey.current = readKey;
+    const current = gateRef.current;
+    if (!enabled || changed || !current) {
+      void read(true, false);
+      return;
+    }
+    let live = true;
+    void current.allow().then((due) => {
+      if (live && due) void read(true, false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [read, readKey, enabled]);
 
   // Switched off (the last watcher left): nothing hears the event any more, so the list does not claim to follow it when it is switched on again.
   useEffect(() => {

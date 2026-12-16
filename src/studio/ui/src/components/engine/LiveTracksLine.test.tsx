@@ -66,4 +66,21 @@ describe('LiveTracksLine', () => {
     );
     expect(screen.getByRole('status').textContent).toMatch(/Can’t tell whether these are REAPER’s tracks now/);
   });
+
+  // #4303: the tracks of the last run stand in until a read answers; the line says how old they are and that they are being checked.
+  it('draws a copy of the last run as "Last read <age> · refreshing" until it is proved current', () => {
+    const { rerender } = render(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, copy: { at: Date.now() - 125_000, confirmedAt: null } })} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('Last read 2 min ago · refreshing')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).not.toMatch(/not been read/);
+    rerender(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, copy: { at: Date.now() - 125_000, confirmedAt: Date.now() - 3_000 } })} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('REAPER now · read 3 s ago')).toBeTruthy();
+  });
 });

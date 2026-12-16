@@ -145,7 +145,7 @@ export const chapterFoldersSchema = z
     'a refusal says why',
   ) satisfies z.ZodType<ChapterFolders>;
 
-const chapterTrackSummarySchema = z.object({
+export const chapterTrackSummarySchema = z.object({
   guid: z.string(),
   index: z.number().int(),
   name: z.string(),
