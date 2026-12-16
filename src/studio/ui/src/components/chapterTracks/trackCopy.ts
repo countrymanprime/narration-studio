@@ -17,11 +17,13 @@ export const TRACK_COPY_MAX_PROJECTS = 4;
 /** The links' detail is left out of a copy when it is longer than this many characters (a 5000-chapter book): the links alone still paint. */
 export const TRACK_COPY_MAX_DETAIL_CHARS = 1_500_000;
 
-const removeKey = (key: string) => {
+/** Removes a stored key; false when storage refused (blocked), in which case the key stays and a later write overwrites it. Never throws. */
+const removeKey = (key: string): boolean => {
   try {
     window.localStorage.removeItem(key);
+    return true;
   } catch {
-    /* nothing to remove */
+    return false;
   }
 };
 

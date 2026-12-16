@@ -127,7 +127,7 @@ export function useBoothVoices({
 
   // The chapter's one link, once the shared state has answered (a read of this run, or the copy of an earlier one): a chapter with no one link has no folder to read.
   // The links count as answered only once they were read (this run's, or the copy's): a failed links read leaves them unread, not empty, so the chapter is not taken to have no link.
-  const answered = trackState.outline !== undefined && trackState.linksReadAt !== null && !trackState.linksPending;
+  const answered = trackState.outline !== undefined && trackState.linksReadAt !== null;
   const chapter = chapterLink(trackState.mappings, chapterId);
   const link = answered && chapter.state === 'linked' ? (chapter.trackGuid ?? '') : '';
   const tracks: ChapterTrackSummary[] = useMemo(() => (link ? (trackState.outline?.tracks ?? []) : []), [link, trackState.outline]);

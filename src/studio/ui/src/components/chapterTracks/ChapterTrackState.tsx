@@ -11,7 +11,7 @@ import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
 import { describeApiError } from '../../api/errorMessage';
-import { useChapters } from '../../studio/useChapters';
+import { useChaptersAnswered } from '../../studio/useChaptersAnswered';
 import { createCopyWriter, readTrackCopy } from './trackCopy';
 import { useTrackFreshness } from './useTrackFreshness';
 
@@ -169,14 +169,14 @@ export function ChapterTrackStateProvider({
   const retryRef = useRef<() => void>(() => {});
   // What the freshness check decides with (`useTrackFreshness`): the stamps the copy's parts were read against.
   const verifyRef = useRef<() => void>(() => {});
-  const { chapters: chapterList } = useChapters(false);
+  const chaptersAnswered = useChaptersAnswered();
   const { freshness, confirmedAt } = useTrackFreshness({
     initial: {
       tracks: seed?.tracks && { stamp: seed.tracks.stamp, source: seed.tracks.source, revision: seed.tracks.revision },
       links: seed?.links && { stamp: seed.links.stamp },
     },
     watching: reading || readingLinks,
-    chaptersAnswered: chapterList !== undefined,
+    chaptersAnswered,
     launchCheck: !!seed,
     verify: () => verifyRef.current(),
   });

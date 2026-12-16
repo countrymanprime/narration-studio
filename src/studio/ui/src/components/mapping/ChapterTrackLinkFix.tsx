@@ -4,10 +4,12 @@ import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { chapterName } from '../../chapterName';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { usePendingAction } from '../../hooks/usePendingAction';
+import { READING_TRACKS } from '../engine/destination';
 import { useChapterTrackState, useChapterTrackProject } from '../chapterTracks/ChapterTrackState';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { useChapterNameOf } from '../chapterTracks/useChapterNameOf';
 import { isSameProject } from '../../projectFolder';
+import { ToolResult } from '../engine/ToolResult';
 import { MappingConfirm } from './MappingConfirm';
 
 /**
@@ -42,13 +44,14 @@ export function ChapterTrackLinkFix({
   const listError = state.outline ? '' : state.live.error;
   if (listError)
     return (
-      <p style={{ color: 'var(--danger-text)' }}>
-        The REAPER tracks could not be listed: {listError} <EnginePanelLink onOpen={onNavigate} />
-      </p>
+      <ToolResult tone="danger" message={`The REAPER tracks could not be listed: ${listError}`}>
+        <EnginePanelLink onOpen={onNavigate} />
+      </ToolResult>
     );
   // Both the tracks and the links have answered (a read of this run or the copy of an earlier one) before the prompt shows, so the "linked to" notes are there
-  // from the first draw. A links read that failed (the state is stale) leaves the notes off rather than leaving the prompt reading for good.
-  if (!state.outline || (state.linksPending && !state.stale)) return <p role="status">Reading the REAPER tracks…</p>;
+  // from the first draw. A links read that failed (the state is stale) leaves the notes off rather than leaving the prompt reading for good. The links are what this
+  // prompt needs, not their detail, which another screen may be waiting on (`linksPending` waits for it): the copy's links are enough.
+  if (!state.outline || (state.linksReadAt === null && !state.stale)) return <p role="status">{READING_TRACKS}</p>;
   return (
     <MappingConfirm
       chapterTitle={chapterName(chapter, 'short')}

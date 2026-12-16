@@ -8,7 +8,7 @@ import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../api/mockFixtures';
 import { headingName } from '../../chapterHeading';
 import type { NarrationApi } from '../../types';
-import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import { ChapterTrackLinkFix } from './ChapterTrackLinkFix';
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
@@ -70,6 +70,31 @@ describe('ChapterTrackLinkFix (#3413)', () => {
     );
     expect(await picker()).toBeTruthy();
     expect(screen.queryByText('Reading the REAPER tracks…')).toBeNull();
+    window.localStorage.clear();
+  });
+
+  // The prompt sits on Production, whose list also wants each chapter's link detail: a copy with the links and no detail held back the picker until the detail read
+  // came (never, with the host held). The picker needs the links, not their detail.
+  it('offers the tracks from the copy while another screen waits for the links detail the copy lacks', async () => {
+    window.localStorage.clear();
+    await seedTrackCopy('C:/Projects/Alice');
+    const api = createMockApi({}, { heldTracksMs: Infinity });
+    function WantsDetail() {
+      useChapterTrackState({ tracks: false, detail: true });
+      return null;
+    }
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+            <WantsDetail />
+            <ChapterTrackLinkFix chapter={chapter} notify={vi.fn()} onLinked={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(await picker()).toBeTruthy();
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
     window.localStorage.clear();
   });
 

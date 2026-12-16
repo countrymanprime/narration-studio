@@ -76,8 +76,13 @@ describe('LinkChaptersDialog', () => {
     );
     for (const chapter of WIRE_CHAPTERS) expect(await screen.findByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
     const stamp = screen.getByRole('button', { name: 'Stamp items' });
-    expect((stamp as HTMLButtonElement).disabled).toBe(true);
+    // Held off with its reason, not natively disabled: it keeps its place in the tab order and says why, and the dash in the count column says the same.
+    expect(stamp.getAttribute('aria-disabled')).toBe('true');
+    expect(stamp.getAttribute('aria-description')).toBe('Reading tracks…');
+    expect((stamp as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Stamp 0 items' })).toBeNull();
+    const mapping = screen.getByRole('table', { name: /mapping/ });
+    expect(within(mapping).getAllByText('Reading tracks…').length).toBeGreaterThan(0);
   });
 
   // #3043: a chapter linked to a folder of voices has its audio on the folder's children.

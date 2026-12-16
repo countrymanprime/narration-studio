@@ -38,8 +38,6 @@ const COVERED: Record<string, readonly string[]> = {
 
 /** Source file -> why the credits are left out of what it reads (a chapter's own text, or nothing to list). */
 const EXEMPT: Record<string, string> = {
-  'components/chapterTracks/ChapterTrackState.tsx':
-    'reads the chapter list only to know that it has answered before the launch check of the copy of the tracks (#4303); it lists, counts and names no chapter',
   'components/production/target/TargetInfoButton.tsx':
     "counts the narration chapters' words for the pace figure; the credits are narration chapters and count like any other (ProductionPage.test)",
   'components/chapterTracks/useChapterNameOf.ts': 'names one chapter by its id; the credits are named like any chapter (useChapterNameOf.test)',

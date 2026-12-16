@@ -20,7 +20,8 @@ import type { LiveTracks } from './useLiveTracks';
 import type { ChapterTrackRow } from './chapterTrackRows';
 import type { ChapterLinks } from './useChapterLinks';
 import { folderChildren, folderLinkLabel, wordsCount } from './voices';
-import { destinationFor } from './destination';
+import { destinationFor, READING_TRACKS } from './destination';
+import { TooltipTarget } from '../primitives/Tooltip';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import type { LineIdentityLine, LineIdentityRowStatus, LineIdentityState, LineIdentityStampRow, Track, TrackItem } from '../../types';
 import { plural } from '../../plural';
@@ -262,7 +263,13 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
           <Button variant="secondary" onClick={onClose}>
             {running || stamped ? 'Close' : 'Cancel'}
           </Button>
-          <Button onClick={approve} disabled={preview.length === 0 || reading} pending={running}>
+          {/* Until the items are read there is nothing to stamp: the button stays focusable and says why (a native `disabled` would say nothing). */}
+          <Button
+            onClick={approve}
+            disabled={owned ? preview.length === 0 || reading : false}
+            disabledReason={owned ? undefined : READING_TRACKS}
+            pending={running}
+          >
             {owned ? `Stamp ${plural(preview.length, 'item')}` : 'Stamp items'}
           </Button>
         </>
@@ -336,7 +343,18 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                     fullWidth
                   />
                 </TableCell>
-                <TableCell numeric>{count ?? '–'}</TableCell>
+                <TableCell numeric>
+                  {count ??
+                    (owned ? (
+                      '–'
+                    ) : (
+                      // The items are still being read: the dash is "not yet", and says so.
+                      <TooltipTarget text={READING_TRACKS}>
+                        <span aria-hidden="true">–</span>
+                        <span className="sr-only">{READING_TRACKS}</span>
+                      </TooltipTarget>
+                    ))}
+                </TableCell>
               </TableRow>
             );
           })}
