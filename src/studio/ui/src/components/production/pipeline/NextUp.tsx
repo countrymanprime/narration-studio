@@ -23,7 +23,7 @@ type Props = {
 /** The Pickup session row spells chapters out only while they are at most this many and read in one line (this many characters); past either it says a count that opens the list. */
 const NAMES_SHOWN = 3;
 const NAMES_FIT = 40;
-const AMBIGUOUS = /\sand\s|,|،|\sو\s/i;
+const AMBIGUOUS = /\sand\s|\s&\s|,|،|\sو\s/i;
 
 /**
  * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings,
@@ -140,7 +140,7 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
           title={`Pickup session · ${plural(item.lines, 'line')}`}
           sub={<PickupChapters chapters={item.chapters} titles={item.titles} />}
         >
-          <Button variant="secondary" size="sm" onClick={() => onGo('pickups')}>
+          <Button variant="secondary" size="sm" data-focus-fallback onClick={() => onGo('pickups')}>
             Review pickups
           </Button>
         </Item>
@@ -160,11 +160,14 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
 export function NextUp({ inputs, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
   // Focus inside Next up survives the data changing under it: when the part that had focus leaves (the list closes because the chapters dropped to three, the row goes
-  // because the pickups were cleared), focus moves to Next up itself rather than to the page body.
+  // because the pickups were cleared), focus moves to the row's Review pickups button (a real control with the global ring), else the first button here, else Next up itself, never to the page body.
   const keeper = useRef<HTMLDivElement>(null);
   const held = useRef(false);
   useEffect(() => {
-    if (held.current && (document.activeElement === document.body || document.activeElement === null)) keeper.current?.focus({ preventScroll: true });
+    if (held.current && (document.activeElement === document.body || document.activeElement === null))
+      (keeper.current?.querySelector<HTMLElement>('[data-focus-fallback]') ?? keeper.current?.querySelector<HTMLElement>('button') ?? keeper.current)?.focus({
+        preventScroll: true,
+      });
   });
   return (
     <div

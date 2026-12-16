@@ -119,10 +119,10 @@ describe('the Pickup session row', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
-  it('says a count, not a sentence, when a name holds "and", a comma or an Arabic "و"', () => {
+  it('says a count, not a sentence, when a name holds "and", "&", a comma or an Arabic "و"', () => {
     draw(['War and Peace', 'Pride and Prejudice']);
     expect(sub()).toBe('2 chapters');
-    for (const names of [['Salt and Pepper'], ['One, Two', 'Three'], ['الليل، والنهار'], ['الشمس و القمر', 'Two']]) {
+    for (const names of [['Salt and Pepper'], ['War & Peace', 'Chapter 2'], ['One, Two', 'Three'], ['الليل، والنهار'], ['الشمس و القمر', 'Two']]) {
       cleanup();
       draw(names);
       expect(sub(), names.join('|')).toBe(`${names.length} chapter${names.length === 1 ? '' : 's'}`);
@@ -207,6 +207,7 @@ describe('the Pickup session row', () => {
         expect(document.activeElement).toBe(target());
         rerender(view(next));
         expect(document.activeElement, `after ${next?.length ?? 'no'} chapters`).not.toBe(document.body);
+        if (next) expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review pickups' }));
         cleanup();
       }
     });

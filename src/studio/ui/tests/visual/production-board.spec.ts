@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { settlePage } from './helpers/settle';
 import { productionDrivers } from './drivers/production';
 import { openProduction } from './drivers/shared';
@@ -220,17 +221,25 @@ for (const scheme of ['light', 'dark'] as const) {
       const list = row.getByRole('list', { name: 'Chapters with open pickups' });
       await expect(list.getByRole('listitem')).toHaveCount(12);
       const panel = list.locator('xpath=..');
-      // Keyboard focus on the scrolling list is visible while the fade is on: an inset outline that the mask over the panel's edge does not clip (#4304).
+      // Keyboard focus on the scrolling list is visible while the fade is on: the fade is a mask, which would clip the global ring drawn just outside the panel's box, so the primitive lays the mask
+      // past the box (#4304). Read in the pixels: the strip just left of the box, where the ring is, is drawn in the ring's colour.
       await panel.focus();
       await expect(panel).toHaveAttribute('data-more-below', '');
       const ring = await panel.evaluate((el) => {
         const style = getComputedStyle(el);
-        return { width: parseFloat(style.outlineWidth), style: style.outlineStyle, offset: parseFloat(style.outlineOffset), mask: style.maskImage };
+        return { style: style.outlineStyle, color: style.outlineColor, mask: style.maskImage };
       });
-      expect(ring.style, 'the focused list has an outline').not.toBe('none');
-      expect(ring.width).toBeGreaterThanOrEqual(2);
-      expect(ring.offset, 'drawn inside the box, where the fade mask does not clip it').toBeLessThan(0);
+      expect(ring.style, 'the focused list has the global ring').not.toBe('none');
       expect(ring.mask, 'while the fade is on').not.toBe('none');
+      const at = (await panel.boundingBox())!;
+      await page.mouse.move(width - 2, 2);
+      const strip = await page.screenshot({ clip: { x: at.x - 3, y: at.y + at.height / 2, width: 1, height: 1 } });
+      const { data } = await sharp(strip).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const want = ring.color.match(/\d+/g)!.slice(0, 3).map(Number);
+      expect(
+        Array.from(data).map((v, i) => Math.abs(v - want[i]!)),
+        'the ring is drawn beside the box while the fade is on',
+      ).toEqual([0, 0, 0]);
       const box = (await panel.boundingBox())!;
       expect(box.height, 'the list is bounded').toBeLessThanOrEqual(10 * 16 + 1);
       expect(box.x + box.width, 'and stays inside its card').toBeLessThanOrEqual(next.x + next.width + 0.5);

@@ -124,9 +124,9 @@ describe('Disclosure', () => {
       expect(panel.hasAttribute('data-more-below')).toBe(false);
     });
 
-    // The fade is a mask, and a mask clips what lies outside the panel's box: an outside focus outline would vanish while more lies below (#4304). jsdom lays nothing out, so this
-    // pins the classes (an inset outline on a focusable panel with the fade); the Playwright check in production-board.spec.ts reads the computed outline in a browser.
-    it('draws the focus ring of a focusable panel inside its edge, so the fade cannot clip it', () => {
+    // The fade is a mask, and a mask clips what lies outside the panel's box, where the global focus ring is drawn (#4304). jsdom lays nothing out and resolves no cascade, so this pins the
+    // classes (a mask laid past the box and not clipped to it, no outline utility of the primitive's own); the Playwright check in production-board.spec.ts reads the pixels of the ring in a browser.
+    it('lays the fade past the panel box so the global focus ring is not clipped, without a focus outline of its own', () => {
       render(
         <Disclosure title="Chapters" open onOpenChange={() => {}} panelClassName="overflow-y-auto" panelFocusable scrollCue>
           <p>Chapter Five</p>
@@ -134,8 +134,9 @@ describe('Disclosure', () => {
       );
       const panel = screen.getByText('Chapter Five').parentElement!;
       expect(panel.getAttribute('tabindex')).toBe('0');
-      expect(panel.className).toContain('focus-visible:-outline-offset-2');
-      expect(panel.className).toContain('focus-visible:outline-2');
+      expect(panel.className).toContain('[mask-clip:no-clip]');
+      expect(panel.className).toContain('[mask-position:-4px_-4px]');
+      expect(panel.className).not.toMatch(/focus-visible:-?outline/);
     });
 
     it('draws plain when everything fits', () => {
