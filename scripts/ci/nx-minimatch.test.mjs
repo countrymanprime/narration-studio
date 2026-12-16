@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const nxBin = createRequire(join(root, 'package.json')).resolve('nx/bin/nx.js');
 
 test('nx still matches a project glob, so `nx show projects --projects=<glob>` keeps working', () => {
-  const out = execFileSync(process.execPath, [nxBin, 'show', 'projects', '--projects=u*'], {
+  const out = execFileSync(process.execPath, [nxBin, 'show', 'projects', '--projects=u*', '--json'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' },
