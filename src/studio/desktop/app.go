@@ -105,6 +105,9 @@ type Host struct {
 	// tracer is the activity trace (trace_host.go); launched is when this Host was built, for the uptime on its last record.
 	tracer   *trace.Tracer
 	launched time.Time
+	// stampNow is the clock the tracks stamp judges a file's age by (nil: time.Now); stampSeq numbers the stamps salted by a racy file (tracks_stamp.go).
+	stampNow func() time.Time
+	stampSeq atomic.Uint64
 	// dawTracedReach and dawTracedKind are the reachability and DAW kind the trace last recorded (1 reachable, 2 not, 0 never
 	// looked), so only a flip is written; drainErrClass is the class of the last bridge-reader error it recorded.
 	// +checklocks:mu

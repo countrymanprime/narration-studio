@@ -101,6 +101,7 @@ func tracksLiveIn(ctx context.Context, svc hostServices, lister dawport.TrackLis
 	if err != nil {
 		return tracksLive{}, err
 	}
+	rememberSelection(svc, selected)
 	saved, savedErr := readProject(selected)
 	if savedErr != nil {
 		savedErr = fmt.Errorf("could not read %s: %w", filepath.Base(selected), savedErr)

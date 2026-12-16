@@ -1,15 +1,23 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
 	"desktop/internal/daw"
+	"desktop/internal/dawport"
+	"desktop/internal/persist"
+	"desktop/internal/project"
+	"desktop/internal/voicetracks"
 )
 
 func stampOf(t *testing.T, host *Host) tracksStamp {
@@ -119,26 +127,37 @@ func reaperHost(t *testing.T, host *Host) *Host {
 	return host
 }
 
+// warmed makes the host's selection known to the stamp, as a read of the tracks does.
+func warmed(t *testing.T, host *Host) string {
+	t.Helper()
+	if host.tracksCache == nil {
+		host.tracksCache = newLiveTracksCache()
+	}
+	selected, err := selectedProjectFile(host.config.projectFolder, host.settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rememberSelection(host.services(), selected)
+	return selected
+}
+
 func TestTracksStampLiveTakesAllThreeValues(t *testing.T) {
 	host, _ := newTestHostForChapterMatch(t)
 	reaperHost(t, host)
-	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	rpp := warmed(t, host)
 	now := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
 	clock := now
 	reach := daw.NewReachabilityWithClock(nil, func() time.Time { return clock })
 	host.reachability = reach
-	host.launched = now
-	tracksStampNow = func() time.Time { return clock }
-	t.Cleanup(func() { tracksStampNow = time.Now })
 
-	// No heartbeat yet and the host is young: unknown.
+	// No heartbeat yet and the project is young: unknown.
 	if got := stampOf(t, host); got.Live != tracksStampUnknown || got.Revision != "" {
-		t.Fatalf("young host, no heartbeat: %+v, want unknown", got)
+		t.Fatalf("young project, no heartbeat: %+v, want unknown", got)
 	}
-	// No heartbeat and the host older than the timeout and the grace: absent.
+	// No heartbeat and the project older than the timeout and the grace: absent.
 	clock = now.Add(daw.HeartbeatTimeout() + tracksStampGrace + time.Second)
 	if got := stampOf(t, host); got.Live != tracksStampAbsent {
-		t.Fatalf("old host, no heartbeat: %+v, want absent", got)
+		t.Fatalf("old project, no heartbeat: %+v, want absent", got)
 	}
 	// A heartbeat for the selected project: present, with its revision.
 	beat := tracksBeat("00c3a1f29b7d4e58")
@@ -151,9 +170,297 @@ func TestTracksStampLiveTakesAllThreeValues(t *testing.T) {
 	other := tracksBeat("00c3a1f29b7d4e58")
 	other.Fields[2] = filepath.Join(t.TempDir(), "Other.rpp")
 	reach.Record(other)
-	host.launched = clock
 	if got := stampOf(t, host); got.Live != tracksStampAbsent || got.Revision != "" {
 		t.Fatalf("other project: %+v, want absent with no revision", got)
+	}
+	// An unsaved project is not the saved one, as liveProject has it.
+	unsaved := tracksBeat("00c3a1f29b7d4e58")
+	unsaved.Fields[2], unsaved.Fields[3] = rpp, "1"
+	reach.Record(unsaved)
+	if got := stampOf(t, host); got.Live != tracksStampAbsent {
+		t.Fatalf("unsaved project: %+v, want absent", got)
+	}
+}
+
+func TestTracksStampNeverSaysPresentWithoutARevisionOrBeforeTheSelectionIsKnown(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	reaperHost(t, host)
+	reach := daw.NewReachability(nil)
+	host.reachability = reach
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	beat := tracksBeat("")
+	beat.Fields[2] = rpp
+	reach.Record(beat)
+	// The heartbeat matches but no read has chosen a file yet: the stamp cannot say.
+	if got := stampOf(t, host); got.Live != tracksStampUnknown || got.Revision != "" {
+		t.Fatalf("selection not known: %+v, want unknown", got)
+	}
+	warmed(t, host)
+	// An older script sends no revision: a page cannot rely on the event, so it is not present.
+	if got := stampOf(t, host); got.Live != tracksStampUnknown || got.Revision != "" {
+		t.Fatalf("no revision: %+v, want unknown with none", got)
+	}
+	// A revision the page's schema refuses is no revision.
+	odd := tracksBeat("NOT-HEX")
+	odd.Fields[2] = rpp
+	reach.Record(odd)
+	if got := stampOf(t, host); got.Live != tracksStampUnknown || got.Revision != "" {
+		t.Fatalf("odd revision: %+v, want unknown with none", got)
+	}
+	// A DAW whose adapter has no heartbeat is never present.
+	host.config.daw = "Audacity"
+	good := tracksBeat("00c3a1f29b7d4e58")
+	good.Fields[2] = rpp
+	reach.Record(good)
+	if got := stampOf(t, host); got.Live == tracksStampPresent || got.Revision != "" {
+		t.Fatalf("no heartbeat capability: %+v, want not present", got)
+	}
+}
+
+func TestTracksStampLiveAgreesWithTracksLiveOnASymlinkedSpelling(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	reaperHost(t, host)
+	rpp := warmed(t, host)
+	link := filepath.Join(t.TempDir(), "Spelling.rpp")
+	if err := os.Symlink(rpp, link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	reach := daw.NewReachability(nil)
+	host.reachability = reach
+	beat := tracksBeat("00c3a1f29b7d4e58")
+	beat.Fields[2] = link
+	reach.Record(beat)
+	if !sameProjectFile(link, rpp) {
+		t.Fatal("precondition: sameProjectFile must call the two spellings one file")
+	}
+	if got := stampOf(t, host); got.Live != tracksStampPresent || got.Revision != "00c3a1f29b7d4e58" {
+		t.Fatalf("symlinked spelling: %+v, want present as liveProject has it", got)
+	}
+}
+
+func TestTracksStampGraceStartsAgainWithANewProject(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	reaperHost(t, host)
+	warmed(t, host)
+	now := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
+	clock := now
+	reach := func() *daw.Reachability { return daw.NewReachabilityWithClock(nil, func() time.Time { return clock }) }
+	host.reachability = reach()
+	clock = now.Add(time.Hour)
+	if got := stampOf(t, host).Live; got != tracksStampAbsent {
+		t.Fatalf("an hour with no heartbeat: %q, want absent", got)
+	}
+	// A project switch builds a new tracker (configureLocked): its first heartbeat may be on its way, however old the app is.
+	host.reachability = reach()
+	if got := stampOf(t, host).Live; got != tracksStampUnknown {
+		t.Fatalf("just after a project switch: %q, want unknown", got)
+	}
+	clock = clock.Add(daw.HeartbeatTimeout() + tracksStampGrace + time.Second)
+	if got := stampOf(t, host).Live; got != tracksStampAbsent {
+		t.Fatalf("after the grace: %q, want absent", got)
+	}
+}
+
+func TestTracksStampDecodesNothing(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	reaperHost(t, host)
+	folder := host.config.projectFolder
+	manifest := project.Path(folder)
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte(`{"name":"Alice"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	decodedBefore, listedBefore := persist.Work()
+	for range 5 {
+		stampOf(t, host)
+	}
+	decodedAfter, listedAfter := persist.Work()
+	if decodedAfter != decodedBefore || listedAfter != listedBefore {
+		t.Fatalf("five stamps decoded %d files and listed %d folders, want none", decodedAfter-decodedBefore, listedAfter-listedBefore)
+	}
+}
+
+func TestTracksStampLeavesACorruptManifestAlone(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	folder := host.config.projectFolder
+	manifest := project.Path(folder)
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		stampOf(t, host)
+	}
+	if data, err := os.ReadFile(manifest); err != nil || string(data) != "{" {
+		t.Fatalf("project.json = %q, %v, want it left as it was", data, err)
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(manifest), "*.corrupt-*"))
+	more, _ := filepath.Glob(filepath.Join(folder, "*.corrupt-*"))
+	if len(left)+len(more) != 0 {
+		t.Fatalf("a stamp quarantined a file: %v %v", left, more)
+	}
+}
+
+func TestTracksStampDoesNotVouchForAFileChangedJustNow(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	mtime := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	_ = filepath.WalkDir(host.config.projectFolder, func(path string, entry os.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			_ = os.Chtimes(path, mtime.Add(-time.Hour), mtime.Add(-time.Hour))
+		}
+		return nil
+	})
+	if err := os.Chtimes(rpp, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	now := mtime.Add(time.Second)
+	host.stampNow = func() time.Time { return now }
+	first, second := stampOf(t, host).Saved, stampOf(t, host).Saved
+	if first == second {
+		t.Fatalf("a file written a second ago: the stamp %q is equal across asks, want it salted", first)
+	}
+	now = mtime.Add(tracksStampRacy + time.Second)
+	first, second = stampOf(t, host).Saved, stampOf(t, host).Saved
+	if first != second {
+		t.Fatalf("a file written %v ago: %q then %q, want equal", tracksStampRacy+time.Second, first, second)
+	}
+}
+
+func TestTracksStampSeesAFileReplacedByAnotherOfTheSameSizeAndTime(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	mtime := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	if err := os.Chtimes(rpp, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	before := stampOf(t, host).Saved
+	data, err := os.ReadFile(rpp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same bytes, same size, same time, a different file: a restore that keeps times.
+	replacement := rpp + ".new"
+	if err := os.WriteFile(replacement, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replacement, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the old file open so its identity cannot be handed to the new one.
+	old, err := os.Open(rpp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = old.Close() }()
+	if err := os.Rename(replacement, rpp); err != nil {
+		t.Skipf("cannot replace an open file here: %v", err)
+	}
+	if fileIdentity(rpp, mustStat(t, rpp)) == "" {
+		t.Skip("this platform gives no file identity")
+	}
+	if after := stampOf(t, host).Saved; after == before {
+		t.Fatal("the stamp did not change for a replaced file with the same size and time")
+	}
+}
+
+// seedTracksStampInputs gives the host's project every file a read of the tracks or the links can depend on, through the services that own them.
+func seedTracksStampInputs(t *testing.T, host *Host, ids []string) {
+	t.Helper()
+	folder := host.config.projectFolder
+	rpp := filepath.Join(folder, "Alice.rpp")
+	manifest := &project.Manifest{Marker: project.Marker, Name: "Alice", CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), DawProjectFile: &project.DawLink{Absolute: rpp, Relative: "Alice.rpp"}}
+	if err := manifest.Save(folder); err != nil {
+		t.Fatal(err)
+	}
+	value := rpp
+	if err := host.settings.Save("Tracks", "project", map[string]*string{"selectedRpp": &value}); err != nil {
+		t.Fatal(err)
+	}
+	documentID, store, err := mappingContext(host.services())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Confirm(documentID, "{11111111-1111-4111-8111-111111111111}", ids[0], "Chapter I"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := voicetracks.New(voicetracks.Config{Project: folder}).SetLayout(voicetracks.LayoutFolders); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.manuscript.SetChapterStatus(ids[0], "recording"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustStat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
+func TestTracksStampHashesTheClassOfAStatErrorNotItsWords(t *testing.T) {
+	dir := t.TempDir()
+	if got, _ := statFile(filepath.Join(dir, "missing")); got != "absent" {
+		t.Fatalf("missing = %q, want absent", got)
+	}
+	if got, _ := statFile(dir); got != "notfile" {
+		t.Fatalf("a folder = %q, want notfile", got)
+	}
+}
+
+// Every file a read of the tracks or the chapter links depends on must move the stamp: each file under the project's data folder is
+// replaced by an unreadable one in turn, and when that changes what the reads answer, the stamp must have changed too.
+func TestTracksStampCoversEveryFileTheReadsDependOn(t *testing.T) {
+	host, ids := newTestHostForChapterMatch(t)
+	root := host.config.projectFolder
+	seedTracksStampInputs(t, host, ids)
+	var relative []string
+	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() && filepath.Ext(path) != ".wav" {
+			rel, _ := filepath.Rel(root, path)
+			relative = append(relative, rel)
+		}
+		return nil
+	})
+	for _, want := range tracksStampFiles(root) {
+		if want == "" {
+			continue
+		}
+		if rel, _ := filepath.Rel(root, want); !slices.Contains(relative, rel) && !strings.Contains(want, "snapshot") {
+			t.Fatalf("the fixture has no %s to try (files: %v)", rel, relative)
+		}
+	}
+	if len(relative) < 3 {
+		t.Fatalf("the fixture has only %v", relative)
+	}
+	answers := func(host *Host) string {
+		svc := host.services()
+		live, liveErr := tracksLiveIn(context.Background(), svc, nil, dawport.Support{Reason: dawport.ReasonStandalone}, time.Time{})
+		links, linksErr := chapterTrackLinksIn(svc)
+		out, _ := json.Marshal([]any{live, fmt.Sprint(liveErr), links, fmt.Sprint(linksErr)})
+		return string(out)
+	}
+	for _, rel := range relative {
+		fresh, freshIDs := newTestHostForChapterMatch(t)
+		seedTracksStampInputs(t, fresh, freshIDs)
+		fresh.stampNow = func() time.Time { return time.Now().Add(time.Hour) } // the seeded files are not "just written" to this stamp
+		path := filepath.Join(fresh.config.projectFolder, rel)
+		before, stampBefore := answers(fresh), stampOf(t, fresh).Saved
+		past := time.Now().Add(-time.Hour)
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(path, past, past)
+		if after := answers(fresh); after != before && stampOf(t, fresh).Saved == stampBefore {
+			t.Errorf("%s changes what the reads answer, and the stamp does not move: add it to tracksStampFiles", rel)
+		}
 	}
 }
 
@@ -161,6 +468,7 @@ func TestContractTracksStamp(t *testing.T) {
 	host, _ := newTestHostForChapterMatch(t)
 	reaperHost(t, host)
 	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	warmed(t, host)
 	reach := daw.NewReachability(nil)
 	beat := tracksBeat("00c3a1f29b7d4e58")
 	beat.Fields[2] = rpp
