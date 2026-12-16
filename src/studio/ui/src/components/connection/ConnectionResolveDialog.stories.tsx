@@ -192,7 +192,7 @@ export const ChapterSeveralTracks: Story = {
 export const ChapterLoading: Story = {
   args: { props: linking, api: { chapterTrackMatch: () => NEVER } },
   play: async () => {
-    await expect(await within(await dialog()).findByText('Reading the REAPER tracks…')).toBeVisible();
+    await expect(await within(await dialog()).findByText('Reading tracks…')).toBeVisible();
   },
 };
 

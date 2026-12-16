@@ -20,7 +20,14 @@ export function SavedProjectChip() {
   const copy = state.live.copy;
   // The copy of the last run stands in until a read answers: its age is its own, the last real read's, and it says it is being refreshed until it is proved.
   const seconds = useSecondsSince(state.readAt ?? copy?.at ?? null);
-  if ((state.readAt === null && !copy) || state.source !== 'saved') return null;
+  // Where tracks are being read the chip's place is kept whether or not the chip comes: it appears (or goes) when the first read says whose tracks they are, and a
+  // header that moved its buttons at that moment moved them under the narrator's pointer. The hidden copy is the chip's own size, so the slot is exactly its width.
+  if ((state.readAt === null && !copy) || state.source !== 'saved')
+    return state.reading ? (
+      <span aria-hidden="true" className="invisible" data-saved-project-slot>
+        <HeaderChip>{SAVED_PROJECT}</HeaderChip>
+      </span>
+    ) : null;
   const ago =
     seconds === null
       ? ''

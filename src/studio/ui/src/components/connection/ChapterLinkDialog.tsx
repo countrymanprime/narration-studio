@@ -14,7 +14,7 @@ import { useSecondsSince } from '../layout/CheckLine';
 import { bestChoice, trackChoices } from '../mapping/trackChoices';
 import { TrackSelect } from '../mapping/TrackSelect';
 import { ResolveShell } from './ResolveShell';
-import { destinationFor } from '../engine/destination';
+import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
 
 /** How long the track match may take: a host that never answers ends in the failed state, where adding a track is offered, not in reading for good. */
@@ -306,16 +306,12 @@ export function ChapterLinkDialog({
               disabled: !picked || read.status !== 'ready' || creating,
               // Never a button that only looks dead: the tooltip says what it waits for.
               disabledReason:
-                read.status !== 'ready'
-                  ? `Reading the ${dawName} tracks…`
-                  : creating
-                    ? `Adding the ${dest.noun}…`
-                    : `Choose a ${dest.noun} to link ${chapterName} to.`,
+                read.status !== 'ready' ? READING_TRACKS : creating ? `Adding the ${dest.noun}…` : `Choose a ${dest.noun} to link ${chapterName} to.`,
             }
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}
     >
-      {read.status === 'loading' && <p role="status">Reading the {dawName} tracks…</p>}
+      {read.status === 'loading' && <p role="status">{READING_TRACKS}</p>}
       {read.status === 'failed' && (
         <p role="alert" className="text-[var(--danger-text)]">
           The {dawName} tracks could not be read: {read.message}

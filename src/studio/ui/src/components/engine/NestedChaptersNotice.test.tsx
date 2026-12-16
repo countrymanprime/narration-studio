@@ -217,6 +217,19 @@ describe("the Chapter links panel's nested-chapters repair (#2838)", () => {
     expect(calls).toBe(before + 1);
   });
 
+  it('draws the folder check’s Check again with another icon than the tracks’ read-again beside it', async () => {
+    const api = createMockApi({}, { nestedChapters: true });
+    api.chapterFoldersCheck = async () => {
+      throw new Error('The host did not answer.');
+    };
+    renderTable(api);
+    await screen.findByText('Folders not checked');
+    const icon = (name: string) => screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-icon');
+    // The tracks' read-again beside it is the `retry` icon (a rotate arrow); this one is another.
+    expect(icon('Check the folders again')).toBeTruthy();
+    expect(['rotate', 'arrows-rotate']).not.toContain(icon('Check the folders again'));
+  });
+
   it('a very long track name is shortened in the title and the summary, so the dialog stays usable (qa-breaker B4)', async () => {
     const api = createMockApi({}, { nestedChapters: true });
     const nested = await api.chapterFoldersCheck();

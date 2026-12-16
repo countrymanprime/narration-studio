@@ -50,6 +50,22 @@ describe('SavedProjectChip', () => {
     expect(hint).toMatch(/ Read \d+ s ago\.$/);
   });
 
+  // Owner persona C: the chip coming in pushed the header's buttons 90 px. Its place is kept while the tracks are read, with or without the chip.
+  it('keeps the chip’s place, hidden from the page and from assistive technology, while REAPER’s own tracks are shown', async () => {
+    mount(answer('live'));
+    await waitFor(() => expect(document.querySelector('[data-saved-project-slot]')).not.toBeNull());
+    expect(screen.queryByRole('group', { name: SAVED_PROJECT })).toBeNull();
+    const slot = document.querySelector('[data-saved-project-slot]')!;
+    expect(slot.getAttribute('aria-hidden')).toBe('true');
+    expect(slot.textContent).toBe(SAVED_PROJECT);
+  });
+
+  it('draws nothing where no tracks are read at all', async () => {
+    mount(answer('live'), false);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.querySelector('[data-saved-project-slot]')).toBeNull();
+  });
+
   // The age is the engine panel's status line's wording (`secondsAgoText`), so past a minute both say "2 min ago", not "125 s ago".
   it('words an age past a minute as the status line does', async () => {
     const user = userEvent.setup();

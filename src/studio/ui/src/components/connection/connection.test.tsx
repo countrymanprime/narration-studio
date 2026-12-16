@@ -667,7 +667,7 @@ describe('the not-linked dialog', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: dialogRead });
       await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
-      expect(screen.queryByText(/Reading the REAPER tracks/)).toBeNull();
+      expect(screen.queryByText(/Reading tracks/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true');
     });
 
@@ -689,7 +689,7 @@ describe('the not-linked dialog', () => {
       prefetchMatch('C:/Projects/Bob', 'c3', async () => match());
       await new Promise((resolve) => setTimeout(resolve, 0));
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
-      expect(await screen.findByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(await screen.findByText(/Reading tracks/)).toBeTruthy();
     });
 
     it('while it reads with nothing ahead, Link says what it waits for on its tooltip', async () => {
@@ -697,7 +697,7 @@ describe('the not-linked dialog', () => {
       const linkButton = await screen.findByRole('button', { name: 'Link track' });
       expect(linkButton.getAttribute('aria-disabled')).toBe('true');
       await userEvent.hover(linkButton);
-      expect((await screen.findByRole('tooltip')).textContent).toBe('Reading the REAPER tracks…');
+      expect((await screen.findByRole('tooltip')).textContent).toBe('Reading tracks…');
     });
 
     it('a press right after the read behind turns Link track into Create a new track does not add a track nobody asked for', async () => {
@@ -758,7 +758,7 @@ describe('the not-linked dialog', () => {
     it('an open dialog that is still reading takes the read ahead when it lands', async () => {
       let answer: (value: ChapterTrackMatch) => void = () => undefined;
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
-      expect(await screen.findByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(await screen.findByText(/Reading tracks/)).toBeTruthy();
       prefetchMatch('C:/Projects/Alice', 'c3', () => new Promise<ChapterTrackMatch>((resolve) => (answer = resolve)));
       answer(match());
       expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
@@ -893,7 +893,7 @@ describe('the not-linked dialog', () => {
     vi.useFakeTimers();
     try {
       view(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise(() => {}) });
-      expect(screen.getByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(screen.getByText(/Reading tracks/)).toBeTruthy();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(8100);
       });
@@ -922,7 +922,7 @@ describe('the not-linked dialog', () => {
     await userEvent.click(again);
     expect(chapterTrackMatch).toHaveBeenCalledTimes(2);
     expect(onCheckedAgain).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Reading the REAPER tracks/)).toBeTruthy();
+    expect(screen.getByText(/Reading tracks/)).toBeTruthy();
     await act(async () => release(match()));
     expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
   });
