@@ -1,4 +1,5 @@
 import { chapterTrackOf } from './chapterTrackItems';
+import { summarizeTrack } from './chapterTrackSummary';
 import type { ChapterSyncPreview } from './contracts/chapterSync';
 import type {
   ChapterRegionKind,
@@ -10,7 +11,6 @@ import type {
   ChapterTrackLinks,
   ChapterTrackLinksProject,
   ChapterTrackMatch,
-  ChapterTrackSummary,
   RecordedEnd,
   TrackMapping,
 } from './contracts/chapterTrackMap';
@@ -136,26 +136,6 @@ export function mockChapterTrackMatch(chapterId: string, chapters: ManuscriptCha
   const best = project.tracks.find((track) => track.guid === candidates[0].trackGuid);
   return best ? withTrack(best, candidates[0], 'matched') : { ...base, status: 'none', track: null, candidates: [], warnings: [], recordedEnd: null };
 }
-
-const summarizeTrack = (track: Track, mappings: TrackMapping[]): ChapterTrackSummary => {
-  const ends = track.items.map((item) => item.position + item.length);
-  return {
-    guid: track.guid,
-    index: track.index,
-    name: track.name,
-    color: track.color,
-    muted: track.muted,
-    soloed: track.soloed,
-    depth: track.depth,
-    isFolder: track.isFolder,
-    itemCount: track.items.length,
-    playableCount: track.items.filter((item) => item.sourceAvailable && item.supported).length,
-    missingSourceCount: track.items.filter((item) => !item.sourceAvailable).length,
-    unsupportedCount: track.items.filter((item) => item.sourceAvailable && !item.supported).length,
-    span: track.items.length ? { start: Math.min(...track.items.map((item) => item.position)), end: Math.max(...ends) } : null,
-    linkedChapterId: mappings.find((mapping) => mapping.trackGuid === track.guid)?.chapterId ?? '',
-  };
-};
 
 const PROJECT_MESSAGE: Record<ChapterTrackLinksProject, string> = {
   ready: '',

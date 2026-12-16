@@ -176,6 +176,7 @@ export function createManuscriptMock(
         return wireClone(importJob);
       }
       imported = true;
+      s.savedStamp += 1;
       const sourceName = importJob.preview?.sourceName ?? 'Alice.docx';
       const format = importJob.preview?.format ?? 'docx';
       importJob = {
@@ -256,6 +257,7 @@ export function createManuscriptMock(
       }
       const clearedLinks = kind === 'narration' ? [] : s.chapterTrackMappings.filter((link) => link.chapterId === chapterId);
       s.chapterTrackMappings = s.chapterTrackMappings.filter((link) => !clearedLinks.includes(link));
+      s.savedStamp += 1;
       const chapter = s.chapters.find((item) => item.id === chapterId) ?? found;
       return wireClone({ chapter: withMeasurement(chapter), previousKind, clearedLinks });
     },
@@ -264,6 +266,7 @@ export function createManuscriptMock(
       const found = s.chapters.find((item) => item.id === chapter || item.title === chapter);
       if (!found) throw new Error(`Unknown chapter: ${chapter}`);
       found.status = status;
+      s.savedStamp += 1;
       return wireClone(withMeasurement(found));
     },
     noteList: async (chapter) => wireClone(chapter ? notes.filter((note) => note.chapter === chapter) : notes),

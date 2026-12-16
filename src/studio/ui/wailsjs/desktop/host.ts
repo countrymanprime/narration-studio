@@ -1100,11 +1100,11 @@ export function DawSetMonitorLevel(level: number): $CancellablePromise<string> {
 }
 
 /**
- * DawSoloChapter soloes chapterID's linked track in the DAW while the narrator has that chapter open in the Booth, so every other chapter is quiet and not touched
- * (#3428, solo in place on the chapter, chosen from the owner's A2). It is one change on one track: the chapter's own voices stay audible and are never
+ * DawSoloChapter soloes chapterID's linked track in the DAW while the DAW records that chapter, so every other chapter is quiet and not touched
+ * (#3428, solo in place on the chapter, chosen from the owner's A2; only while recording since #3670). It is one change on one track: the chapter's own voices stay audible and are never
  * muted, a track the narrator already soloed or muted stays as it is, and the chapter put in place before is put back first. It adds no undo step and
- * changes nothing while the DAW records or plays an isolated track (the DAW does it right after). The page sends it when it enters a chapter with
- * Booth.follow_chapter_in_daw on; DawSoloRestore puts it back. An engine that cannot do this (Audacity) answers as done with nothing changed. A DAW that
+ * applies at once while a take runs and waits while a record_start waits or a play isolates a track (the DAW does it as soon as a take runs). The page sends it when
+ * the recording starts with Booth.follow_chapter_in_daw on; DawSoloRestore puts it back when the recording stops, and the DAW itself takes it off on its first tick after the stop. An engine that cannot do this (Audacity) answers as done with nothing changed. A DAW that
  * does not answer, a chapter with no or several links and a track the DAW no longer has are refused with the sentence and nothing changed.
  */
 export function DawSoloChapter(chapterID: string): $CancellablePromise<string> {
@@ -1112,7 +1112,7 @@ export function DawSoloChapter(chapterID: string): $CancellablePromise<string> {
 }
 
 /**
- * DawSoloRestore puts back the solo DawSoloChapter set, when the narrator leaves the Booth or turns the switch off: only the tracks it
+ * DawSoloRestore puts back the solo DawSoloChapter set, when the recording stops, the narrator leaves the Booth or turns the switch off: only the tracks it
  * soloed, and only where the narrator has not changed the solo since. It does not look at the switch, so it works after the switch was turned off. While
  * the DAW records it touches nothing and the DAW puts it back itself once the recording stops. A DAW with nothing to put back answers as done.
  */
@@ -1736,7 +1736,7 @@ export function FindingsThread(id: string, op: string, messageID: string, who: s
 
 /**
  * GuideAttributeSpeakers attributes every unconfirmed quoted line and returns {cues, attributed, filled, changed, keptConfirmed,
- * previous}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
+ * previous, modelFilled, modelNote}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
  */
 export function GuideAttributeSpeakers(): $CancellablePromise<string> {
     return $Call.ByID(3642666976);
@@ -2382,7 +2382,7 @@ export function ProductionOpenReportsFolder(): $CancellablePromise<string> {
 }
 
 /**
- * ProductionOverview is the Production page's board, KPI figures and "Next up" list.
+ * ProductionOverview is the Production page's per-chapter numbers (hours logged, per finished hour, readiness) and KPI figures; the chapters themselves come from ManuscriptChapters.
  */
 export function ProductionOverview(): $CancellablePromise<string> {
     return $Call.ByID(1544329002);
@@ -3133,6 +3133,15 @@ export function TracksSelect(path: string): $CancellablePromise<string> {
 }
 
 /**
+ * TracksStamp is what a page asks before it reads TracksLive and ChapterTrackLinks again: an opaque token over the files those reads use, how REAPER
+ * stands to the project (present, absent or unknown) and the track list's revision. A few stats and the heartbeat's getters; it reads no .rpp and asks
+ * REAPER nothing (tracks_stamp.go).
+ */
+export function TracksStamp(): $CancellablePromise<string> {
+    return $Call.ByID(3328517641);
+}
+
+/**
  * TranscriptAddEquivalence makes later comparisons count a one-word misread as a match, by adding its script word and heard word as
  * one group to TranscriptCompare/equivalences.csv. id is the note's finding id (Proof's note inspector) or a row id of this
  * session's run. A pair the file already holds is not written again; anything but a one-word misread is refused.
@@ -3499,7 +3508,8 @@ export function WorkspaceSnap(chapterID: string, itemGUID: string, sourceTime: n
  * share of the passage's script words it read as written (from the stored alignment of its range), what its own
  * source range measures (the longest pause, level, noise floor and breaths, each a value or a reason; clarity is not
  * measured) and where its place came from ("map" for a take the Booth's passage map stamped over the passage, "aligned"
- * for one recorded elsewhere). It reads only and starts no job; a take whose file
+ * for one recorded elsewhere). It reads the project and starts no job; each range's measured figures are kept in the
+ * project's evidence cache while its file is unchanged, so only the first call for a take decodes it. A take whose file
  * cannot be read has reasons, not an error. A passage WorkspaceTakes refuses is refused with the same sentence.
  */
 export function WorkspaceTakeEvidence(chapterID: string, firstToken: number, lastToken: number): $CancellablePromise<string> {

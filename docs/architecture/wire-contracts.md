@@ -79,6 +79,7 @@ The Lua script is imported into REAPER by the narrator, so it can be older or ne
 | `parseWire`, `WireError`, Standard Schema types, live-event health | `src/studio/ui/src/api/wire/` |
 | Schemas by domain | `src/studio/ui/src/api/schemas/` (`base.ts` has the null helpers) |
 | Contract tests, cast scan | `src/studio/ui/src/api/wireContracts.test.ts`, `wireCasts.test.ts` |
+| The tracks stamp (`TracksStamp`, additive: no `hostAPIVersion` bump): `saved` is an opaque 16-hex token over the chosen `.rpp` path and the size and mtime of the files a tracks or chapter-links read uses; `live` is `present`, `absent` or `unknown`; `revision` is the heartbeat's | `src/studio/desktop/tracks_stamp.go`, `schemas/tracks.ts`, golden `tracks-stamp.json` |
 | Golden payloads and their README | `tests/fixtures/contracts/` |
 | Go golden helper, id and path stabilizers | `src/studio/desktop/internal/contractfile/` |
 | Python golden helper | `src/studio/libs/python/narration_common/contract_files.py` |

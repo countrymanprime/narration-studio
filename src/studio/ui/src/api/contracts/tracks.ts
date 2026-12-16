@@ -59,6 +59,15 @@ export type TracksLive = {
   revision: string;
 };
 
+/** How REAPER stands to the selected project as the host's last heartbeat has it: `present` (answering, with that project open), `absent` (not
+ * running, or another project open), `unknown` (no heartbeat heard yet since the app started, and one may still come). */
+export type TracksStampLive = 'present' | 'absent' | 'unknown';
+
+/** `TracksStamp`: a cheap answer (a few file stats and the heartbeat's getters; no .rpp read, no REAPER trip) for "is a copy of the tracks still current?".
+ * `saved` is opaque: equal strings mean the files a read of the tracks and the chapter links uses are the ones they were when it was taken, '' with
+ * no project. `revision` is the heartbeat's track-list revision when `live` is `present`, else ''. */
+export type TracksStamp = { saved: string; live: TracksStampLive; revision: string };
+
 /** daw_tracks_changed (src/studio/desktop/bindings_daw_trackschanged.go): REAPER's track-list revision changed (a track added, removed, renamed
  * or moved), or became known or not known ('': REAPER stopped answering, its bridge script sends none, or no DAW is linked). The same revision is
  * sent again when REAPER may have started over or opened another project with the same list, so every event means "read again". */
@@ -76,6 +85,8 @@ export interface TracksApi {
   tracksList(): Promise<TracksProject>;
   /** The tracks REAPER has now, saved or not, when it has the linked project open; otherwise the saved file's, with why. Changes nothing. */
   tracksLive(): Promise<TracksLive>;
+  /** Whether what a copy of the tracks was read from has changed: see `TracksStamp`. Never held by a slow DAW link. Changes nothing. */
+  tracksStamp(): Promise<TracksStamp>;
   /** Each `daw_tracks_changed`: read the tracks again. Returns the unsubscribe. */
   subscribeTracksChanged(onUpdate: (change: TracksChanged) => void): () => void;
   /** Builds a playable URL for a resolved track item source file; synchronous, not a request. */

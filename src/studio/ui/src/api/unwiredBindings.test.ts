@@ -20,7 +20,8 @@ function sources(dir: string): string[] {
  * Host bindings no screen calls (audit cluster 25, docs/research/ui-function-audit/inventory-shell.md section 1.7): either retired or never
  * wired. The list only shrinks: wire a binding (or delete it from the host) and take its name out, and a new binding cannot arrive without a caller.
  */
-const UNWIRED: string[] = [];
+// `tracksStamp` (#4303) arrives one slice before the launch copy that asks it; that slice takes it out.
+const UNWIRED: string[] = ['tracksStamp'];
 
 const text = sources(root)
   .map((path) => readFileSync(path, 'utf8'))

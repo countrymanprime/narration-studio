@@ -220,8 +220,10 @@ export function createMockApi(
     dawFileLinked: project.dawFileLinked,
     peekCoverage: (chapterId) => peekCoverage(chapterId),
     dawRecording: () => dawControl.recording(),
+    dawLive: () => dawControl.state().reachable && dawControl.state().openProject === 'linked',
   });
   dawControl.addTrackInDaw = chapterTracks.addTrackInDaw;
+  dawControl.changeQuietly = chapterTracks.changeQuietly;
   // Another project opened in the DAW is a change of its track list as the host tells it (the epoch moves): daw_tracks_changed, with the list as it is.
   const openProjectInDaw = dawControl.openProject;
   dawControl.openProject = (which) => {

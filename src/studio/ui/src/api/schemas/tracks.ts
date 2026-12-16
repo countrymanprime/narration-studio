@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Track, TrackItem, TracksChanged, TracksDiscovery, TracksLive, TracksProject } from '../contracts/tracks';
+import type { Track, TrackItem, TracksChanged, TracksDiscovery, TracksLive, TracksProject, TracksStamp } from '../contracts/tracks';
 import { listFromNull } from './base';
 
 const trackItemSchema = z.object({
@@ -41,6 +41,13 @@ export const tracksLiveSchema = z.object({
   project: tracksProjectSchema,
   revision: tracksRevisionSchema,
 }) satisfies z.ZodType<TracksLive>;
+
+/** TracksStamp: `saved` is 16 lower-case hex digits, or '' with no project. */
+export const tracksStampSchema = z.strictObject({
+  saved: z.string().regex(/^([0-9a-f]{16})?$/),
+  live: z.enum(['present', 'absent', 'unknown']),
+  revision: tracksRevisionSchema,
+}) satisfies z.ZodType<TracksStamp>;
 
 /** daw_tracks_changed. */
 export const tracksChangedSchema = z.strictObject({ revision: tracksRevisionSchema }) satisfies z.ZodType<TracksChanged>;

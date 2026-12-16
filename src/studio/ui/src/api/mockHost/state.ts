@@ -317,6 +317,8 @@ export type MockState = {
   chaptersUnnested: boolean;
   /** How many times TracksLive was read, so `liveTracks: 'failing'` answers the first read only. */
   liveTrackReads: number;
+  /** The mock's TracksStamp `saved` token: a counter every mock change to the tracks, the links or the manuscript raises, as a changed file changes the host's stamp. */
+  savedStamp: number;
   jobEndListeners: Set<(event: JobEnded) => void>;
   endJob: (event: JobEnded) => void;
   /** The Story Bible's dialogue cues. */
@@ -345,6 +347,7 @@ export function createMockState(initial: MockApiSeed): MockState {
     createdTracks: 0,
     chaptersUnnested: false,
     liveTrackReads: 0,
+    savedStamp: 0,
     jobEndListeners,
     endJob: (event) => void setTimeout(() => jobEndListeners.forEach((listener) => listener(event)), 0),
     dialogueCues: wireClone(WIRE_DIALOGUE_CUES),

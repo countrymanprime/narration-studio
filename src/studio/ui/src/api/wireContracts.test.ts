@@ -147,7 +147,7 @@ import {
 } from './schemas/production';
 import { PRODUCTION_SCENARIOS } from './productionMock';
 import { findingMarkerSchema, findingNavigationSchema, findingSchema, findingsPageSchema, findingsSummarySchema } from './schemas/findings';
-import { tracksChangedSchema, tracksDiscoverySchema, tracksLiveSchema, tracksProjectSchema } from './schemas/tracks';
+import { tracksChangedSchema, tracksDiscoverySchema, tracksLiveSchema, tracksProjectSchema, tracksStampSchema } from './schemas/tracks';
 import {
   chapterRegionPlanSchema,
   chapterRegionsCreatedSchema,
@@ -1755,6 +1755,13 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(tracksChangedSchema.safeParse({ revision: 'not hex' }).success).toBe(false);
     expect(tracksChangedSchema.safeParse({ revision: '' }).success).toBe(true);
     expect(tracksLiveSchema.safeParse({ ...(await api.tracksLive()), revision: undefined }).success).toBe(false);
+    // TracksStamp: the host golden parses, `saved` is 16 hex digits or '', `live` is one of three, and the mock's answer passes the same schema.
+    expectMatches(tracksStampSchema, readGolden('tracks-stamp.json'), 'tracks-stamp.json');
+    expectMatches(tracksStampSchema, await api.tracksStamp(), 'mock tracks stamp');
+    expect(tracksStampSchema.safeParse({ saved: '', live: 'unknown', revision: '' }).success).toBe(true);
+    expect(tracksStampSchema.safeParse({ saved: 'XYZ', live: 'present', revision: '' }).success).toBe(false);
+    expect(tracksStampSchema.safeParse({ saved: '', live: 'maybe', revision: '' }).success).toBe(false);
+    expect(tracksStampSchema.safeParse({ saved: '', live: 'absent' }).success).toBe(false);
     const changes: unknown[] = [];
     const adds = createMockApi({}, { reaperState: 'no_link' });
     const stopChanges = adds.subscribeTracksChanged((change) => changes.push(change));
@@ -4939,6 +4946,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'tracksSelect',
       'tracksList',
       'tracksLive',
+      'tracksStamp',
       'chapterTrackMapList',
       'chapterTrackSet',
       'chapterTrackCreate',
