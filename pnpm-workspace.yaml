@@ -18,7 +18,7 @@ minimumReleaseAge: 4320
 # Transitive dev-tool dependencies pinned by their parents below the patched version (#1133): nx pins undici,
 # markdownlint-cli2 pins markdown-it, smol-toml, katex and re2js, mermaid pins dompurify, commitlint's ajv pins fast-uri and storybook's
 # docgen plugin pins glob. Each override is a floor (>=), so a parent that moves past it is not held back; drop an entry when
-# `pnpm audit` is clean without it. `minimatch` is deliberately not overridden: minimatch 11 dropped `makeRe`, which nx 23 calls, and an override to 11 broke `nx show projects --projects=...` in CI. None of these ships in the desktop app (`pnpm audit --prod` is clean).
+# `pnpm audit` is clean without it. `minimatch` is deliberately not overridden: minimatch 11 dropped `makeRe`, which nx 23 called, and an override to 11 broke `nx show projects --projects=...` in CI (nx 24.1 pins minimatch 11 itself and no longer needs it; `scripts/ci/nx-minimatch.test.mjs` runs that command). None of these ships in the desktop app (`pnpm audit --prod` is clean).
 overrides:
   undici@7: '>=7.30.1'
   dompurify@<3.4.17: '>=3.4.17'
