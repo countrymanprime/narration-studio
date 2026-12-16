@@ -13,6 +13,7 @@ import type {
   TeleprompterDevice,
   TrackMapping,
   TracksDiscovery,
+  TracksProject,
 } from '../../types';
 import type { JobEnded } from '../contracts/system';
 import {
@@ -67,6 +68,8 @@ export type MockApiSeed = {
   voiceFoldersEmpty?: boolean;
   /** Every track of the saved project holds no item, as when the chapter was never recorded (`?mockEmptyTracks=1`): Editing's note says the track is empty. */
   emptyTracks?: boolean;
+  /** The saved project the host reads, in place of the Alice fixtures (`?mockBookHours=N&mockBookTracks=1`, fixtures/bookSize.ts), so a sized book has the tracks and takes of a sized book. */
+  tracksProject?: TracksProject;
   /** Chapters 2 and 3's linked tracks sit inside Chapter 1's folder in REAPER, as the append bug left the owner's project (#2838,
    * `?mockNestedChapters=1`): the Chapter links panel offers to move them out. */
   nestedChapters?: boolean;

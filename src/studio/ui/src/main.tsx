@@ -3,7 +3,7 @@ import { retryAction } from './components/primitives/Toast';
 import { AUDACITY_LINK_MOCK_SEEDS, type AudacityLinkMockName } from './api/audacityLinkMock';
 import { DAW_CHOICE_MOCK_SEEDS, type DawChoiceMockName } from './api/dawChoiceMock';
 import { DAW_MOCK_SCRIPTS, type DawMockControl, type DawMockSeed } from './api/dawMock';
-import { bookOfHours } from './fixtures/bookSize';
+import { bookOfHours, bookTracks } from './fixtures/bookSize';
 import { BOOTH_STRESS, MIC_STRESS, boothStressSeed, micStressDevices } from './fixtures/boothStress';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -194,6 +194,8 @@ const mockBoothStress = BOOTH_STRESS.find((name) => name === mockParams.get('moc
 // benchmark (scripts/dev/page-bench.mjs). `?mockCallLog=1` records every host call (name, ms, answer bytes) in `window.__hostCalls`.
 const mockBookHours = Number(mockParams.get('mockBookHours')) || undefined;
 const mockCallLog = mockParams.has('mockCallLog');
+// `?mockBookTracks=1` (with `mockBookHours`) gives that book a saved REAPER project of one track of 100 takes a chapter, each linked to its chapter (fixtures/bookSize.ts).
+const mockBookTracks = mockParams.has('mockBookTracks');
 const mockMicsStress = MIC_STRESS.find((name) => name === mockParams.get('mockMics'));
 // `?mockNoDevices=1` boots the teleprompter with an empty device listing, so the
 // blocked "No microphone found" state (no typed fallback) can be seen without a host.
@@ -682,6 +684,8 @@ const mockInitial = {
     : {}),
   ...(chapterLink === 'confirmed' ? { chapterTrackMappings: WIRE_TICKED_CHAPTER_LINKS.slice(0, 1) } : {}),
   ...(chapterLink === 'recorded' ? { chapterTrackMappings: WIRE_TICKED_CHAPTER_LINKS } : {}),
+  // After the link scenarios: a sized book's links are its own chapters', not the Alice project's.
+  ...(mockBookHours && mockBookTracks ? bookTracks(bookOfHours(mockBookHours).chapters) : {}),
   ...(mockLineIdentity ? { lineIdentity: mockLineIdentity } : {}),
   ...(mockPickups ? { pickups: mockPickups } : {}),
   ...(mockRenderConfig ? { renderConfig: mockRenderConfig } : {}),

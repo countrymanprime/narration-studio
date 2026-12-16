@@ -10,6 +10,11 @@
 //   nodes    DOM nodes in the page
 // Each cell is the median of --runs runs (default 5). Usage:
 //   node scripts/dev/page-bench.mjs [--hours 1,5,17,40] [--runs 5] [--pages Production,Script] [--out table.md] [--json out.json]
+// --launch measures the launch of one page instead (the Production page by default, `--path /booth` for another): per size in --hours and DAW link in --latency
+// (`0ms,3s,10s,stall-recover`, the mock's `?mockDawLatency=`), the host calls made until the page settles (or --cap seconds, 30), their answers' KB, the time of
+// the first chapter row (first paint), of the Rec. cells all filled (`rec`) and of the last answer, cold (empty browser storage) and with --relaunch the second
+// launch of a project (a visit on a fast link first, then a new page on the slow one). --tracks gives the book a REAPER project of 100 takes a chapter
+// (`?mockBookTracks=1`, fixtures/bookSize.ts); without it the tracks answers are the five-track Alice project at every size (#4303).
 // Build first: `pnpm --dir src/studio/ui run build:mock`. Serves node_modules/.cache/mock-build (or UI_BUILD_DIR, relative to the UI project) on UI_APP_PORT (default 4391).
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -19,13 +24,15 @@ import { extname, join } from 'node:path';
 const ui = join(import.meta.dirname, '../../src/studio/ui');
 const { chromium } = createRequire(join(ui, 'package.json'))('@playwright/test');
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1] === undefined || all[i + 1].startsWith('--') ? 'true' : all[i + 1]]] : acc), []));
 const HOURS = (args.hours ?? '1,5,17,40').split(',').map(Number);
 const RUNS = Number(args.runs ?? 5);
 const PAGES = [
   ['Production', '/'], ['Schedule', '/schedule'], ['Script', '/script'], ['Story Bible', '/story-bible'], ['Booth', '/booth'],
   ['Editing', '/editing'], ['Proof', '/proof'], ['Pickups', '/pickups'], ['Master & QC', '/master'], ['Delivery', '/delivery'], ['Settings', '/settings'],
 ].filter(([name]) => !args.pages || args.pages.split(',').includes(name));
+const LATENCIES = (args.latency ?? '0ms,3s,10s,stall-recover').split(',');
+const CAP_MS = Number(args.cap ?? 30) * 1000;
 const PORT = Number(process.env.UI_APP_PORT ?? 4391);
 const ORIGIN = `http://localhost:${PORT}`;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -97,6 +104,100 @@ async function measureWarm(browser, hours, name) {
   return result;
 }
 
+
+// In the page, from the first script: when the pipeline table first has a chapter row (`paint`) and when every Rec. cell it draws is measured (`rec`: the last time
+// the cells went from not all measured to all measured), as performance.now() since the navigation began, the same clock the call log uses.
+const LAUNCH_PROBE = () => {
+  const seen = { paint: null, rec: null };
+  window.__launchSeen = seen;
+  const check = () => {
+    const table = document.querySelector('[aria-label="Chapter pipeline"]');
+    if (!table) return;
+    if (seen.paint === null && table.querySelector('tbody tr')) seen.paint = performance.now();
+    // The opening and closing credits are never recorded against a track, so they are not Rec. cells to wait for.
+    const cells = [...table.querySelectorAll('[data-recorded]')].filter((cell) => !/credits/i.test(cell.getAttribute('aria-label') ?? ''));
+    const filled = cells.length > 0 && cells.every((cell) => cell.getAttribute('data-recorded') === 'measured');
+    if (!filled) seen.rec = null;
+    else seen.rec ??= performance.now();
+  };
+  new MutationObserver(check).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+};
+
+/** In the page: resolves with the window's end once nothing is in flight and the DOM has been still for 200 ms, or at `cap`. */
+const SETTLE = (cap) =>
+  new Promise((resolve) => {
+    let lastChange = performance.now();
+    new MutationObserver(() => (lastChange = performance.now())).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    const tick = () => {
+      const now = performance.now();
+      const quiet = (window.__hostPending ?? 0) === 0 && !document.querySelector('[aria-busy="true"]') && now - lastChange >= 200 && now > 250;
+      if (quiet || now >= cap) resolve({ end: Math.min(now, cap), settled: quiet });
+      else setTimeout(tick, 25);
+    };
+    tick();
+  });
+
+async function launchOnce(browser, { hours, latency, path, mode, tracks }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const url = `${ORIGIN}${path}?mockBookHours=${hours}&mockCallLog=1${tracks ? '&mockBookTracks=1' : ''}&mockDawLatency=`;
+  try {
+    if (mode === 'relaunch') {
+      const first = await context.newPage();
+      await first.goto(`${url}0ms`);
+      await first.getByRole('table', { name: 'Chapter pipeline' }).waitFor({ timeout: 60_000 });
+      await first.evaluate(SETTLE, 20_000);
+      // A launch that keeps a copy of the tracks writes it when the browser is idle after the answers; wait for it (a build without one never has it).
+      await first.waitForFunction(() => Object.keys(window.localStorage).some((key) => key.startsWith('narration.chapterTracks.copy.')), null, { timeout: 8000 }).catch(() => {});
+      await first.waitForTimeout(500);
+      await first.close();
+    }
+    const page = await context.newPage();
+    await page.addInitScript(LAUNCH_PROBE);
+    await page.goto(`${url}${latency}`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => document.getElementById('root')?.childElementCount);
+    const { end, settled } = await page.evaluate(SETTLE, CAP_MS);
+    const seen = await page.evaluate(() => window.__launchSeen);
+    const calls = (await page.evaluate(() => window.__hostCalls)).filter((call) => call.start <= end);
+    return {
+      paint: seen.paint ?? NaN,
+      rec: seen.rec ?? NaN,
+      calls: calls.length,
+      kb: calls.reduce((n, c) => n + c.bytes, 0) / 1024,
+      last: Math.max(0, ...calls.map((c) => c.start + c.ms)),
+      end,
+      settled,
+      list: calls.map(({ name, start, ms, bytes }) => ({ n: name, start: Math.round(start), ms: Math.round(ms), kb: Math.round(bytes / 1024) })),
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+async function launchTable(browser) {
+  const modes = args.relaunch !== undefined ? ['cold', 'relaunch'] : ['cold'];
+  const path = args.path ?? '/';
+  const rows = [];
+  for (const hours of HOURS)
+    for (const latency of LATENCIES)
+      for (const mode of modes) {
+        const runs = [];
+        for (let r = 0; r < RUNS; r++) runs.push(await launchOnce(browser, { hours, latency, path, mode, tracks: args.tracks !== undefined }));
+        const pick = (key) => {
+          const known = runs.map((x) => x[key]).filter((v) => !Number.isNaN(v));
+          return known.length ? median(known) : NaN;
+        };
+        const row = { hours, latency, mode, paint: pick('paint'), rec: pick('rec'), calls: pick('calls'), kb: pick('kb'), last: pick('last'), settled: runs.filter((x) => x.settled).length, runs: runs.length, perCall: runs[Math.floor(runs.length / 2)].list };
+        rows.push(row);
+        console.log(`${hours}h ${latency} ${mode}: paint ${row.paint.toFixed(0)} rec ${row.rec.toFixed(0)} calls ${row.calls} ${row.kb.toFixed(0)}KB last ${row.last.toFixed(0)} settled ${row.settled}/${row.runs}`);
+      }
+  const ms = (v) => (Number.isNaN(v) ? 'never' : v.toFixed(0));
+  const lines = ['| Book | DAW link | Launch | First paint ms | Rec. cells filled ms | Calls | Answers KB | Last answer ms | Settled before the cap |', '|' + '---|'.repeat(9)];
+  for (const r of rows) lines.push(`| ${r.hours} h | ${r.latency} | ${r.mode} | ${ms(r.paint)} | ${ms(r.rec)} | ${r.calls} | ${r.kb.toFixed(0)} | ${ms(r.last)} | ${r.settled} / ${r.runs} |`);
+  if (args.out) writeFileSync(args.out, lines.join('\n') + '\n');
+  if (args.json) writeFileSync(args.json, JSON.stringify(rows, null, 1));
+  console.log('\n' + lines.join('\n'));
+}
+
 // The mock build is static files: serve them here (an unknown path gets index.html, as `vite preview` does) rather than start another tool.
 const root = join(ui, process.env.UI_BUILD_DIR ?? 'node_modules/.cache/mock-build');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.png': 'image/png' };
@@ -112,6 +213,11 @@ try {
     await new Promise((r) => setTimeout(r, 200));
   }
   const browser = await chromium.launch({ args: ['--no-sandbox', '--js-flags=--expose-gc'], ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
+  if (args.launch !== undefined) {
+    await launchTable(browser);
+    await browser.close();
+    process.exit(0);
+  }
   const rows = [];
   for (const hours of HOURS) {
     for (const [name, path] of PAGES) {
