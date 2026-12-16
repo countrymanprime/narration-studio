@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
+import { READING_TRACKS } from '../engine/destination';
 import { chapterCheckStatus, chapterCheckStatusText, relativeTime, shortReasonText } from './chapterCheckStatus';
 
 const link: ChapterTrackLink = {
@@ -46,6 +47,23 @@ describe('chapterCheckStatus', () => {
   it('shows not_linked with no link read yet, or a none status with no candidates', () => {
     expect(chapterCheckStatus(undefined, undefined, false)).toEqual({ kind: 'unlinked' });
     expect(chapterCheckStatus(link, undefined, false)).toEqual({ kind: 'unlinked' });
+  });
+
+  // #4303: a link row that has not been read is not a chapter with no track.
+  it('shows reading, not unlinked, while the links read is in flight and no row is there', () => {
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, { reading: true })).toEqual({ kind: 'reading' });
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, { reading: false })).toEqual({ kind: 'unlinked' });
+    // A row that has answered is what it says, whatever else is being read; a running check still leads.
+    expect(chapterCheckStatus(link, undefined, false, undefined, undefined, { reading: true })).toEqual({ kind: 'unlinked' });
+    expect(chapterCheckStatus(undefined, undefined, true, 10, false, { reading: true })).toMatchObject({ kind: 'checking' });
+  });
+
+  it('words reading neutrally, with no detail', () => {
+    const text = chapterCheckStatusText('Chapter 6', { kind: 'reading' });
+    expect(text.label).toBe(READING_TRACKS);
+    expect(text.detail).toBeUndefined();
+    expect(text.name).toBe('Recording check for Chapter 6: reading the track links');
+    expect(chapterCheckStatusText('Chapter 6', { kind: 'reading' }, undefined, 'folders').name).toContain('folder links');
   });
 
   it('shows the track-link trouble before freshness: missing, needs_track, suggested', () => {

@@ -114,6 +114,8 @@ read**. The Rec. cell's tip and its name for a screen reader also say how far th
 chapter is recorded, the place the [Booth](booth.md#where-you-stopped) reopens it at: *Recorded through ¶ 12 (38%)*, or *Recorded to
 the end*, with *about* when the figure comes only from the track's length.
 
+The Record cell's tip names the chapter's recording check (*Recording check: …*). Until the track links have been read, for instance just after the app opens, it says **Reading tracks…**, not that no track is linked.
+
 A ✓ in **Record** beside **Not linked** is not a contradiction: the tick is the chapter's stage, and you can set a stage by hand
 on a chapter that has no track, or keep it after unlinking the track. Nothing measures that chapter's audio until you link a track
 in its track panel, and the Record cell's tip says so.

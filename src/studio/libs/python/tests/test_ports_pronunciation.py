@@ -79,7 +79,7 @@ def test_the_port_imports_no_engine_and_nothing_that_fetches():
         for alias in node.names
     }
 
-    banned = {"pronouncing", "phonemizer", "piper", "requests", "httpx", "socket", "http", "webbrowser"}
+    banned = {"pronouncing", "phonemizer", "piper", "piper_tts", "requests", "httpx", "socket", "http", "webbrowser"}
     assert not {m for m in modules if m.split(".")[0] in banned or m == "urllib.request"}
 
 

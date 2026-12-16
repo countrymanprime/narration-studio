@@ -136,8 +136,9 @@ pnpm --dir src/studio/ui exec playwright test tests/visual/overlays.spec.ts -g "
 
 - A cell that fails today is listed in the spec's `KNOWN` table with what the narrator gets, and runs as an expected failure (`test.fail`): the change that fixes it must remove the entry, because an expected failure that passes fails the run. Add no entry for new work.
 - The profile is set in the address (`?mockDawLatency=3s`) for a page that opens on a slow link, and from the test (`window.__NARRATION_MOCK_DAW_LATENCY__`) for a link that turns slow under a page that is up.
+- A busy host is another thing from a slow REAPER: `?mockHold=tracks:12s` (the existing `?mockHold=`, with a duration; bare `tracks` never answers) holds the track and link reads (`tracksLive`, `chapterTrackLinks`, `chapterTrackMapList`) that long before they answer, so the page's own wait for a binding can be tested (#4303; mock builds only).
 - It does not cover Editing's follow, Pickups or the Script page; those are still to add.
-- Run it alone: `pnpm --dir src/studio/ui exec playwright test tests/visual/daw-slow-link.spec.ts --trace off` (about 45 s).
+- Run it alone: `pnpm --dir src/studio/ui exec playwright test tests/visual/daw-slow-link.spec.ts --trace off` (about 2 min, the 61 s case waits out the page's 60 s bound).
 
 ## Mock match
 

@@ -3,6 +3,7 @@ import { StudioProvider } from '../../studio/StudioProvider';
 import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { overlay } from '../../overlay/overlayService';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -474,6 +475,63 @@ describe("EnginePanel's live track list", () => {
     // The tracks are still listed, and no alert is pushed into the page.
     expect(within(await trackTable()).getAllByText(WIRE_TRACKS_PROJECT.tracks[0].name).length).toBeGreaterThan(0);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // #4303 round 2 (ux-reviewer): the panel's Refresh pressed while the failure's toast was up, on a slow link, drew "Refreshing the tracks…" beside the live failure for the whole read.
+  it('the Refresh pressed while the failure toast is up takes the toast away and shows one state while the slow read is out', async () => {
+    const user = userEvent.setup();
+    overlay.dismissTopic(TRACKS_READ_TOPIC);
+    const notify = (text: string, tone?: 'info' | 'error', action?: never, icon?: never, durationMs?: number, topic?: string) =>
+      overlay.toast(text, { tone, topic, durationMs });
+    let mode: 'good' | 'fail' | 'slow' = 'good';
+    let release: () => void = () => {};
+    const api = createMockApi({
+      tracksLive: async () => {
+        if (mode === 'fail') throw new Error('REAPER did not answer in time.');
+        if (mode === 'slow') await new Promise<void>((resolve) => (release = resolve));
+        return live(WIRE_TRACKS_PROJECT.tracks);
+      },
+    });
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify as never}>
+            <EnginePanel open onClose={() => {}} notify={notify as never} link={LINKED} onOpenRecordingSettings={() => {}} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const links = await linksCard();
+    await within(links).findByText('REAPER’s tracks now, saved or not.');
+    mode = 'fail';
+    await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
+    expect(await within(links).findByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeTruthy();
+    const toasts = () => overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC);
+    expect(toasts()).toHaveLength(1);
+    mode = 'slow';
+    await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
+    // The read is out: the panel says it is refreshing, and the failure's toast is not standing beside it.
+    expect(await within(links).findByText(/^Refreshing the tracks… · last read \d+ s ago$/)).toBeTruthy();
+    expect(toasts()).toHaveLength(0);
+    release();
+    await within(links).findByText(/^REAPER now · read \d+ s ago$/);
+    expect(within(links).queryByText(/Refreshing the tracks/)).toBeNull();
+    overlay.dismissTopic(TRACKS_READ_TOPIC);
+  });
+
+  // The tracks can answer before the links do (two reads, each answering when the host does): rows then would all say "Not linked" for chapters whose link is only not read yet.
+  it('draws no chapter rows while the links have not answered, only the header with its status and Refresh, then the rows', async () => {
+    let release: () => void = () => {};
+    const real = createMockApi({}, { chapterSync: 'activity' });
+    renderPanel({ chapterTrackMapList: () => new Promise((resolve) => (release = () => resolve(real.chapterTrackMapList()))) }, { chapterSync: 'activity' });
+    const header = await screen.findByRole('region', { name: 'Chapter links' });
+    expect(within(header).getByRole('button', { name: 'Read the tracks from REAPER again' })).toBeTruthy();
+    await waitFor(() => expect(within(header).getByText(/^REAPER now · read \d+ s ago$/)).toBeTruthy());
+    expect(screen.queryByRole('table', { name: 'Chapter links' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Not linked' })).toBeNull();
+    release();
+    const table = await trackTable();
+    await waitFor(() => expect(within(table).getAllByRole('img', { name: 'Linked' }).length).toBeGreaterThanOrEqual(2));
   });
 
   // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh

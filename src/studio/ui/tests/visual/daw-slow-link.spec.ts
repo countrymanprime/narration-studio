@@ -37,8 +37,9 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': 'the lane shows only when the arm answers',
     'stall then recover': 'the lane shows when the stall ends',
   },
+  // #4303 stage A removed the page's own 10 s error for these, but the tools still wait for the first live read: they show at once only once the page paints from what it
+  // already holds (stage B), so these three stay expected failures until then.
   'the engine panel lists the tracks': {
-    '3 s': '"Reading the tracks from REAPER…" for 3 s with no tracks',
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
     'stall then recover': '"Reading the tracks…" for 7 s',
   },
@@ -47,6 +48,9 @@ const known = (scenario: string, profile: Profile) => {
   const why = KNOWN[scenario]?.[profile];
   test.fail(why !== undefined, `#3752, known on a ${profile} link: ${why}`);
 };
+
+/** The words that said a slow read had failed (#4303): the tracks line's "REAPER did not answer" and the links read's "not read in time". */
+const NOT_ANSWERED = /did not answer|not read in time/;
 
 const voiceButton = (page: Page) => page.getByRole('button', { name: /^Voice:/ });
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
@@ -181,6 +185,26 @@ for (const { name, text, ms } of PROFILES) {
       await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
     });
 
+    // #4303: a slow read is not an error. Launching on a slow link says nothing about the DAW's speed on the Production page or in the Engine panel.
+    test('launching raises no error toast and no "did not answer" line on Production or the Engine panel', async ({ page }) => {
+      await collectErrorToasts(page);
+      await page.goto(`/?mockDawLatency=${text}`);
+      await settlePage(page);
+      await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+      await page.waitForTimeout(Math.min(ms + 2_000, 12_000));
+      expect(await errorToasts(page)).toEqual([]);
+      await expect(page.getByText(NOT_ANSWERED)).toHaveCount(0);
+      await page
+        .locator('header')
+        .getByRole('button', { name: /^REAPER: / })
+        .click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+      await page.waitForTimeout(Math.min(ms + 2_000, 12_000));
+      await expect(panel.getByText(NOT_ANSWERED)).toHaveCount(0);
+      expect(await errorToasts(page)).toEqual([]);
+    });
+
     test('Check recordings opens', async ({ page }) => {
       await collectErrorToasts(page);
       await page.goto(`/?mockDawLatency=${text}`);
@@ -196,3 +220,76 @@ for (const { name, text, ms } of PROFILES) {
     });
   });
 }
+
+// #4303: the host itself can be busy at launch, so the binding that reads the tracks and the links answers late (`?mockHold=tracks:12s`, src/api/mockApi.ts).
+// The page used to give those reads 10 s and then toast an error for a REAPER that had not failed. It now waits, says nothing and fills in when they land.
+test.describe('a host that answers its track and link reads 12 s late', () => {
+  test('raises no error toast and shows no "did not answer" line, on Production or the Engine panel, and fills in when the reads land', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/?mockHold=tracks:12s');
+    await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+    await page
+      .locator('header')
+      .getByRole('button', { name: /^REAPER: / })
+      .click();
+    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+    // Past the 10 s the page used to give a read.
+    await page.waitForTimeout(11_500);
+    expect(await errorToasts(page)).toEqual([]);
+    await expect(panel.getByText(NOT_ANSWERED)).toHaveCount(0);
+    // The reads land at 12 s and the tracks are listed.
+    await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: 10_000 });
+    expect(await errorToasts(page)).toEqual([]);
+  });
+});
+
+test.describe('a host that holds its track and link reads past what the page waits for', () => {
+  // A host that answers after the page has given the read up (60 s): the abandon is silent for every reader, the links' own among them (it once toasted "The read took too long").
+  test('a host that answers 61 s late raises no toast when the page gives the read up', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/?mockHold=tracks:61s');
+    await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(63_000);
+    expect(await errorToasts(page)).toEqual([]);
+  });
+
+  // The Booth's voice control is a neutral "Reading tracks…" while the read is out, never the "No voice tracks" warning, and becomes the voice when it lands.
+  test('the Booth voice control says it is reading, not that there are no voice tracks, while the host holds the read', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/booth?mockVoiceFolders=1&mockHold=tracks:12s');
+    await expect(page.getByRole('button', { name: /Reading tracks/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('No voice tracks')).toHaveCount(0);
+    await page.waitForTimeout(6_000);
+    await expect(page.getByText('No voice tracks')).toHaveCount(0);
+    await expect(voiceButton(page)).toBeVisible({ timeout: 30_000 });
+    expect(await errorToasts(page)).toEqual([]);
+  });
+});
+
+// #4303 round 2 (ux-reviewer): the panel's Refresh pressed with the failure's toast up on a slow link drew "Refreshing the tracks…" beside the live toast for the whole read.
+// The press takes the toast away when its read starts; the page shows one state until the read ends.
+test.describe('the Engine panel Refresh with a failure toast up', () => {
+  test('takes the toast away while the slow read is out, and the failure comes back only when it ends', async ({ page }) => {
+    await page.goto('/?mockLiveTracks=failing');
+    await settlePage(page);
+    await page
+      .locator('header')
+      .getByRole('button', { name: /^REAPER: / })
+      .click();
+    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+    const toast = page.locator('[data-toast-stack] > [data-tone="error"]').filter({ hasText: 'did not answer' });
+    const refresh = panel.getByRole('button', { name: 'Read the tracks from REAPER again' }).first();
+    // The first press fails after a good read: the toast stands and the line says the tracks are from the last read.
+    await expect(panel.getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeVisible({ timeout: 20_000 });
+    await expect(toast).toHaveCount(1);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('3s'));
+    await refresh.click();
+    await expect(panel.getByText(/^Refreshing the tracks… · last read \d+ s ago$/)).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    // The read ends in the same failure: the toast and the line say so again, once.
+    await expect(panel.getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeVisible({ timeout: 15_000 });
+    await expect(toast).toHaveCount(1);
+  });
+});

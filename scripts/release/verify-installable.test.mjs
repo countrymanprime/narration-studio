@@ -14,7 +14,7 @@ const executable = (name) => (process.platform === 'win32' ? `${name}.exe` : nam
 
 // A minimal release tree: what prepare-resources.py leaves in resources/ (runtime/ next to config/ and reaper/), with one file for
 // each thing verify-installable looks for. Each test removes one thing and requires the script to name it.
-function healthyTree() {
+function healthyTree(piperFolder = 'piper') {
   const root = mkdtempSync(join(tmpdir(), 'verify-installable-'));
   const runtime = join(root, 'runtime');
   const touch = (...parts) => {
@@ -24,7 +24,7 @@ function healthyTree() {
   };
   for (const name of ['manuscript-guide', 'transcript-compare', 'manuscript-teleprompter']) touch('runtime', name, executable(name));
   const internal = ['runtime', 'manuscript-guide', '_internal'];
-  touch(...internal, 'piper', 'espeak-ng-data', 'en_dict');
+  touch(...internal, piperFolder, 'espeak-ng-data', 'en_dict');
   touch(...internal, 'onnxruntime', 'capi', 'onnxruntime.dll');
   touch(...internal, 'cmudict', 'data', 'cmudict.dict');
   touch(...internal, 'cmudict-1.1.3.dist-info', 'METADATA');
@@ -41,8 +41,8 @@ function verify(runtime) {
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
-function withTree(remove, expected) {
-  const tree = healthyTree();
+function withTree(remove, expected, piperFolder) {
+  const tree = healthyTree(piperFolder);
   try {
     if (remove) rmSync(join(tree.root, ...remove), { recursive: true, force: true });
     const { status, output } = verify(tree.runtime);
@@ -65,6 +65,25 @@ test('a frozen guide without the Piper voice runtime fails', () => withTree(['ru
 
 test('a frozen guide without the espeak-ng data fails and names it', () =>
   withTree(['runtime', 'manuscript-guide', '_internal', 'piper', 'espeak-ng-data'], /piper\/espeak-ng-data/));
+
+// piper-tts 1.9 moved its package from piper/ to piper_tts/ (#4300): either layout is a good freeze, and the one the environment lacks is not required.
+test('a frozen guide with Piper under piper_tts (piper-tts 1.9) passes', () => withTree(null, null, 'piper_tts'));
+
+test('a frozen guide without the espeak-ng data fails and names it, under piper_tts too', () =>
+  withTree(['runtime', 'manuscript-guide', '_internal', 'piper_tts', 'espeak-ng-data'], /piper_tts\/espeak-ng-data/, 'piper_tts'));
+
+// What piper-tts 1.9.1 gave a freeze that imported through the `piper` alias: no piper_tts, no onnxruntime, at most the alias's own folder.
+test('a frozen guide with neither Piper package fails and names the one to look for', () => {
+  const tree = healthyTree('piper');
+  try {
+    for (const name of ['piper', 'onnxruntime']) rmSync(join(tree.root, 'runtime', 'manuscript-guide', '_internal', name), { recursive: true, force: true });
+    const { status, output } = verify(tree.runtime);
+    assert.notEqual(status, 0);
+    assert.match(output, /piper_tts, onnxruntime/);
+  } finally {
+    tree.cleanup();
+  }
+});
 
 test('a frozen guide without the CMU dictionary data fails and names it', () =>
   withTree(['runtime', 'manuscript-guide', '_internal', 'cmudict', 'data'], /cmudict\/data/));

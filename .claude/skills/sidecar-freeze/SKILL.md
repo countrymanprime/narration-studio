@@ -28,7 +28,7 @@ The release carries each Python sidecar as a PyInstaller `--onedir` freeze. A fr
 ## What to do
 
 1. **Decide what the new thing needs from the freeze.** PyInstaller follows plain `import` statements. It does not follow:
-   - **Data files** a package reads from its own folder (`piper/espeak-ng-data`, `cmudict/data`, `faster_whisper`'s Silero VAD model): add the package to the sidecar's `collect_data`.
+   - **Data files** a package reads from its own folder (Piper's `espeak-ng-data` under `piper_tts/` (`piper/` before piper-tts 1.9: a renamed package with an alias PyInstaller cannot follow needs the real name imported and collected, #4300), `cmudict/data`, `faster_whisper`'s Silero VAD model): add the package to the sidecar's `collect_data`.
    - **Package metadata** a package reads with `importlib.metadata` (`cmudict` reads its own version): add it to `copy_metadata`.
    - **Native libraries loaded with `ctypes`** (`moonshine.dll`, `onnxruntime.dll`): add the package to `collect_binaries`. A package with a PyInstaller hook in `pyinstaller-hooks-contrib` (`sounddevice`) needs nothing here, but still needs a check (step 3).
    - **Your own data files:** keep them as Python (a module of constants), so an import carries them. A data file beside a script is lost.

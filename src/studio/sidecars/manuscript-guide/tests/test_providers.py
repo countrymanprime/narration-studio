@@ -282,3 +282,98 @@ def test_piper_voice_adapter_speaks_through_the_free_synthesize_to_file(tmp_path
     adapter.synthesize_to_file("hello", tmp_path / "out.wav")
 
     assert (tmp_path / "out.wav").is_file()
+
+
+# piper-tts 1.9 renamed its package from `piper` to `piper_tts`, leaving `piper` as an alias PyInstaller cannot follow (#4300): the freeze of an
+# import through the alias carries neither package nor onnxruntime. The adapters import the real name first and the old one before 1.9.
+
+
+def _fake_piper_modules(**present):
+    """sys.modules entries for the names in `present` (a name to the attributes of a stand-in module); every other piper name is absent."""
+    import types
+
+    names = ["piper_tts", "piper_tts.phonemize_espeak", "piper_tts.voice", "piper", "piper.phonemize_espeak", "piper.voice"]
+    modules = dict.fromkeys(names)  # None in sys.modules makes the import raise ModuleNotFoundError
+    for name, attributes in present.items():
+        module = types.ModuleType(name)
+        module.__dict__.update(attributes)
+        modules[name] = module
+    return modules
+
+
+def test_piper_espeak_imports_piper_tts_when_it_is_installed():
+    espeak = {"ESPEAK_DATA_DIR": "new-data", "EspeakPhonemizer": object}
+    modules = _fake_piper_modules(piper_tts={"__path__": []}, **{"piper_tts.phonemize_espeak": espeak})
+    modules["piper.phonemize_espeak"] = None
+    with patch.dict(sys.modules, modules):
+        assert providers.piper_espeak() == (Path("new-data"), object)
+
+
+def test_piper_espeak_falls_back_to_the_old_package_name_before_piper_tts_1_9():
+    espeak = {"ESPEAK_DATA_DIR": "old-data", "EspeakPhonemizer": object}
+    modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.phonemize_espeak": espeak})
+    with patch.dict(sys.modules, modules):
+        assert providers.piper_espeak() == (Path("old-data"), object)
+
+
+def test_piper_voice_class_follows_the_same_rule():
+    new = type("NewVoice", (), {})
+    old = type("OldVoice", (), {})
+    with patch.dict(
+        sys.modules,
+        _fake_piper_modules(
+            piper_tts={"__path__": []}, **{"piper_tts.voice": {"PiperVoice": new}}, piper={"__path__": []}, **{"piper.voice": {"PiperVoice": old}}
+        ),
+    ):
+        assert providers.piper_voice_class() is new
+    modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.voice": {"PiperVoice": old}})
+    with patch.dict(sys.modules, modules):
+        assert providers.piper_voice_class() is old
+
+
+def test_a_dependency_missing_inside_piper_tts_is_not_taken_for_the_old_package_name():
+    # Falling back to `piper` here would hide the real failure (onnxruntime absent) behind a working old package, or behind the alias's own error.
+    import types
+
+    class Broken:
+        def __getattr__(self, name):
+            raise ModuleNotFoundError("No module named 'onnxruntime'", name="onnxruntime")
+
+    package = types.ModuleType("piper_tts")
+    package.__path__ = []
+    old = {"ESPEAK_DATA_DIR": "old-data", "EspeakPhonemizer": object}
+    modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.phonemize_espeak": old})
+    modules.update({"piper_tts": package, "piper_tts.phonemize_espeak": Broken()})
+    with patch.dict(sys.modules, modules), pytest.raises(ModuleNotFoundError, match="onnxruntime"):
+        providers.piper_espeak()
+
+
+def test_a_dependency_missing_inside_piper_tts_voice_is_not_taken_for_the_old_package_name():
+    import types
+
+    package = types.ModuleType("piper_tts")
+    package.__path__ = []
+
+    class Broken:
+        def __getattr__(self, name):
+            raise ModuleNotFoundError("No module named 'onnxruntime'", name="onnxruntime")
+
+    modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.voice": {"PiperVoice": type("OldVoice", (), {})}})
+    modules.update({"piper_tts": package, "piper_tts.voice": Broken()})
+    with patch.dict(sys.modules, modules), pytest.raises(ModuleNotFoundError, match="onnxruntime"):
+        providers.piper_voice_class()
+
+
+def test_only_providers_names_the_piper_package_so_the_freeze_has_one_place_to_follow():
+    # A `from piper.<x> import …` elsewhere in the guide's core would go through the alias piper-tts 1.9 left, which PyInstaller cannot follow (#4300),
+    # and fail only in the frozen app: the one place that knows both package names is providers.py.
+    import ast
+
+    offenders = []
+    for path in sorted(_CORE_DIR.glob("*.py")):
+        if path.name == "providers.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            offenders += [f"{path.name}: {name}" for name in names if name.split(".")[0] in {"piper", "piper_tts"}]
+    assert offenders == []
