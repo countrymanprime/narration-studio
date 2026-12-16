@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { READING_TRACKS_WHY } from '../../engine/destination';
 import type { Voice } from '../../engine/voices';
 import type { BoothVoices } from './useBoothVoices';
 import { VoiceControl } from './VoiceControl';
@@ -181,6 +182,12 @@ describe('the voice control', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(screen.queryByText('No voice tracks')).toBeNull();
     expect(button.innerHTML).not.toContain('warn-text');
+    // No caret: there is no list to open while the tracks are read, so the only drawing is the busy spinner.
+    expect(button.querySelectorAll('svg')).toHaveLength(1);
+    // Its reason is reachable, and says nothing of trying again.
+    await userEvent.hover(button);
+    expect(await screen.findByText(READING_TRACKS_WHY, {}, { timeout: 3000 })).toBeTruthy();
+    expect(READING_TRACKS_WHY).not.toMatch(/try again/i);
     await userEvent.click(button);
     expect(screen.queryByRole('button', { name: /Create tracks|Link or create a folder/ })).toBeNull();
     expect(onCreate).not.toHaveBeenCalled();

@@ -25,7 +25,8 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
     return live.busy ? line('Reading the tracks from REAPER…', READING_TRACKS) : line('The tracks have not been read yet.', 'Tracks not read yet');
   }
   // The narrator pressed Refresh or Retry after a failed read and it is in flight: the failure is no news until that read ends, and what is shown stays (#4303).
-  // Only a press says it: the timer's own reads would flip this line against the failure's toast, which stands until it is dismissed or the read is pressed.
+  // Only a press says it, and a press takes the failure's toast away when it starts (useLiveTracks), so this line never stands beside it; the timer's own reads
+  // would flip this line against a toast that is still up, so they do not set `refreshing`.
   if (live.stale && live.refreshing) return line('Refreshing the tracks…', `Refreshing the tracks… · last read ${seconds} s ago`);
   if (live.stale) return line(`Can’t tell whether these are REAPER’s tracks now: ${live.error}`, `REAPER did not answer · last read ${seconds} s ago`);
   if (live.source === 'live') return line('REAPER’s tracks now, saved or not.', `REAPER now · read ${seconds} s ago`);

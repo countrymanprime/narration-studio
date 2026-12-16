@@ -51,11 +51,11 @@ describe('chapterCheckStatus', () => {
 
   // #4303: a link row that has not been read is not a chapter with no track.
   it('shows reading, not unlinked, while the links read is in flight and no row is there', () => {
-    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, true)).toEqual({ kind: 'reading' });
-    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, false)).toEqual({ kind: 'unlinked' });
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, { reading: true })).toEqual({ kind: 'reading' });
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, { reading: false })).toEqual({ kind: 'unlinked' });
     // A row that has answered is what it says, whatever else is being read; a running check still leads.
-    expect(chapterCheckStatus(link, undefined, false, undefined, undefined, true)).toEqual({ kind: 'unlinked' });
-    expect(chapterCheckStatus(undefined, undefined, true, 10, false, true)).toMatchObject({ kind: 'checking' });
+    expect(chapterCheckStatus(link, undefined, false, undefined, undefined, { reading: true })).toEqual({ kind: 'unlinked' });
+    expect(chapterCheckStatus(undefined, undefined, true, 10, false, { reading: true })).toMatchObject({ kind: 'checking' });
   });
 
   it('words reading neutrally, with no detail', () => {

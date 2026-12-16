@@ -6,7 +6,7 @@ import { createMockApi } from '../../api/mockApi';
 import { createOverlayService } from '../../overlay/overlayService';
 import { TRACKS_READ_TOPIC, LIVE_TRACKS_ABANDON_MS, LIVE_TRACKS_POLL_MS } from '../engine/useLiveTracks';
 import { useVoiceSetup } from '../engine/voiceLayout';
-import { ChapterTrackStateProvider, LINKS_READ_TOPIC, ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
+import { ChapterTrackStateProvider, ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 
 afterEach(cleanup);
 
@@ -106,7 +106,7 @@ describe('the shared chapter-track state', () => {
     });
     expect(answer?.failed).toBe(true);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('locked'), 'error', expect.anything(), undefined, undefined, LINKS_READ_TOPIC);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('locked'), 'error', expect.anything(), undefined, undefined, TRACKS_READ_TOPIC);
   });
 
   it('reads nothing while no screen watches, or while disabled', async () => {
@@ -368,6 +368,35 @@ describe('the shared chapter-track state', () => {
     }
   });
 
+  // The launch's read and a screen's own forced read (the Engine panel's) are two reads of the links: the older answering first is the page's only news until the
+  // newer one answers, so it shows (a host that answers each a little late would otherwise leave the tracks drawn with every chapter "Not linked").
+  it('a links read a newer one superseded is applied while the newer has not answered', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    const releases: Array<() => void> = [];
+    api.chapterTrackMapList = () => new Promise((resolve) => releases.push(() => resolve(real())));
+    const { seen } = mount(api);
+    await act(async () => {});
+    await act(async () => void seen.current?.refreshLinks().catch(() => {}));
+    expect(releases).toHaveLength(2);
+    await act(async () => releases[0]());
+    expect(seen.current?.mappings.length).toBeGreaterThan(0);
+    expect(seen.current?.linksReadAt).not.toBeNull();
+  });
+
+  it('a change applied while an older links read is out is not undone by that read answering', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    const releases: Array<() => void> = [];
+    api.chapterTrackMapList = () => new Promise((resolve) => releases.push(() => resolve(real())));
+    const { seen } = mount(api);
+    await act(async () => {});
+    await act(async () => void seen.current?.refreshLinks().catch(() => {}));
+    await act(async () => seen.current?.applyMappings([]));
+    await act(async () => releases[0]());
+    expect(seen.current?.mappings).toEqual([]);
+  });
+
   // One outage, one notice: a host that fails the tracks and the links together toasts them on one topic, so the newest replaces the first (the overlay's topic rule).
   it('the tracks read and the links read failing together are one topic, so one notice', async () => {
     const api = createMockApi({}, { voiceFolders: true });
@@ -401,7 +430,7 @@ describe('the shared chapter-track state', () => {
     await act(async () => seen.current!.reread());
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     expect(notify.mock.calls[0][2]).toBeDefined();
-    expect(notify.mock.calls[0][5]).toBe(LINKS_READ_TOPIC);
+    expect(notify.mock.calls[0][5]).toBe(TRACKS_READ_TOPIC);
     expect(seen.current?.mappings).toEqual(held);
     expect(seen.current?.stale).toBe(true);
     expect(seen.current?.linksPending).toBe(false);

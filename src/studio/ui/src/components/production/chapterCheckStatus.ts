@@ -28,7 +28,7 @@ export type ChapterCheckStatus =
  * for a project with no chapter-sync data yet); `checking` covers both a check this page started and one the
  * background scheduler started (`sync.checking`) or is already running when the page opens (`coverage`).
  * `background` is `CoverageState.background`: the host started this run on its own, so the label says so.
- * `reading` is that the links read is still in flight: a chapter with no `link` row then says so, not that no track is linked.
+ * `options.reading` is that the links read is still in flight: a chapter with no `link` row then says so, not that no track is linked.
  */
 export function chapterCheckStatus(
   link: ChapterTrackLink | undefined,
@@ -36,7 +36,7 @@ export function chapterCheckStatus(
   checking: boolean,
   percent?: number,
   background?: boolean,
-  reading = false,
+  { reading = false }: { reading?: boolean } = {},
 ): ChapterCheckStatus {
   if (checking) return { kind: 'checking', percent, background };
   if (!link) return reading ? { kind: 'reading' } : { kind: 'unlinked' };

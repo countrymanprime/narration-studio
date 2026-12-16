@@ -9,7 +9,8 @@ import type { ProductionChapter } from './composeOverview';
 import { STATUS_LABELS, STATUS_ORDER } from '../../chapterStatus';
 import { registerContextProvider, type ContextProvider } from '../../registries/context';
 import type { ChapterStatus, ManuscriptChapter } from '../../types';
-import { LINKS_READ_TOPIC, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { EditingCheckPanel } from '../editing/EditingCheckPanel';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { retryAction, type Notify } from '../primitives/Toast';
@@ -154,7 +155,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
           retryAction(() => void loadTrackLinks(afterWrite)),
           undefined,
           undefined,
-          LINKS_READ_TOPIC,
+          TRACKS_READ_TOPIC,
         );
       }
     },

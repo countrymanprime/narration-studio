@@ -178,6 +178,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // A REAPER project whose tracks have not been read yet (the first read is running, or failed and was a toast with Retry): Chapter links'
   // header holds the status and the Refresh until they are, so the narrator always has a way to read them again (UX rule 7, breaker B1).
   const awaitingTracks = !forAudacity && !!discovery?.selected && !project;
+  // The links answer on their own schedule: tracks that came first show no row until they have, since a chapter whose link is only not read yet is not "Not linked".
+  const awaitingLinks = !!project && !forAudacity && links.pending;
 
   return (
     // The gap between cards is the slide-over body's own padding (1.1rem), so the space above the first card and between cards match (R3EN2-16).
@@ -234,8 +236,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
               : `${plural(unmappedCount, 'chapter')} can’t get a stage suggestion until their track links are confirmed below.`}
           </p>
         )}
-        {project && <ChapterLinksTable links={links} notify={notify} live={forAudacity ? undefined : live} />}
-        {awaitingTracks && (
+        {project && !awaitingLinks && <ChapterLinksTable links={links} notify={notify} live={forAudacity ? undefined : live} />}
+        {(awaitingTracks || awaitingLinks) && (
           <Panel title="Chapter links" flush subtitle={<LiveTracksStatus live={live} />} actions={<LiveTracksRefresh live={live} />}>
             {null}
           </Panel>

@@ -3,6 +3,7 @@ import { cutHostWords } from '../chapterTracks/chapterLink';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { TracksProject, TracksSavedReason, TracksSource } from '../../api/contracts/tracks';
 import { usePort } from '../../ports/usePort';
+import { overlay } from '../../overlay/overlayService';
 import { retryAction, type Notify } from '../primitives/Toast';
 
 /** How often the panel reads REAPER's tracks again while the window is visible and REAPER reports no track-list revision (an older bridge
@@ -143,6 +144,9 @@ export function useLiveTracks({
       if (pressed) {
         pressedRead.current = id;
         setRefreshing(true);
+        // A press answers the notice about the read before it: the failure's toast (or the last answer's) goes the moment the new read starts, as the toast's own Retry
+        // does, so the status line's "Refreshing…" never stands beside a failure it has superseded. The read's own end says the next thing, on the same topic.
+        overlay.dismissTopic(TRACKS_READ_TOPIC);
       }
       const asked = tracks.tracksLive();
       const apply = (answer: Awaited<typeof asked>) => {
@@ -168,7 +172,11 @@ export function useLiveTracks({
       const run = untilAbandoned(asked)
         .then((answer) => {
           if (!mounted.current) return { failed: false };
-          if (id !== latest.current) return newest.current ?? { failed: false };
+          if (id !== latest.current) {
+            // A read a newer one superseded answers for the moment it read: it is shown unless a newer read has answered, as a given-up read's late answer is.
+            if (appliedRead.current < id) apply(answer);
+            return newest.current ?? { failed: false };
+          }
           return apply(answer);
         })
         .catch((reason: unknown) => {

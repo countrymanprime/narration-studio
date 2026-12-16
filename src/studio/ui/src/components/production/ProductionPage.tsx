@@ -310,7 +310,7 @@ export function ProductionPage({
       checks: Object.fromEntries(
         narrated.map((c) => {
           const syncRow = syncOf.get(c.id);
-          return [c.id, chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false, undefined, undefined, linksPending)];
+          return [c.id, chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false, undefined, undefined, { reading: linksPending })];
         }),
       ),
     });

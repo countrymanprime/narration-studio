@@ -10,7 +10,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../api/ApiContext';
-import { ChapterTrackStateProvider, LINKS_READ_TOPIC, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { createMockApi } from '../../api/mockApi';
 import { PRODUCTION_SCENARIOS } from '../../api/productionMock';
 import { DAW_SETUPS } from '../../fixtures/daw';
@@ -734,7 +735,7 @@ describe('the row menu keeps the features the mock has none for', () => {
         expect.objectContaining({ label: 'Retry' }),
         undefined,
         undefined,
-        LINKS_READ_TOPIC,
+        TRACKS_READ_TOPIC,
       ),
     );
     expect(notify.mock.calls.filter(([text]) => /linked/i.test(String(text)) && !/could not be read/.test(String(text)))).toHaveLength(1);

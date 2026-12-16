@@ -13,7 +13,7 @@ import { SpeakerTag } from '../../primitives/SpeakerTag';
 import { VOICE_CONTROL_ID, type BoothVoices } from './useBoothVoices';
 import { searchOrder, searchRank } from '../../../nameSearch.selectors';
 import { nameList } from '../../../plural';
-import { destinationFor, READING_TRACKS } from '../../engine/destination';
+import { destinationFor, READING_TRACKS, READING_TRACKS_WHY } from '../../engine/destination';
 import { CharacterBadge } from './CharacterBadge';
 import { chordText, EVERYONE_ELSE, hasVoiceFolder, IN_CHAPTER, madeTracks, voiceChord, voiceName, withoutTrack, type Cast, type WhoCharacter } from './whoIsIn';
 
@@ -107,14 +107,17 @@ function NoVoices({
 }) {
   // The one sentence the voice keys say too (`destinationFor`), so the popup and a key never disagree about why.
   const why = destinationFor('folders').noVoiceKeys(linkKind);
-  // The tracks are still being read: nothing is missing yet, so the face is the busy button with the Engine panel's word for it, no warning, no list to open (#4303).
+  // The tracks are still being read: nothing is missing yet, so the face is the busy button with the Engine panel's word for it, no warning, no list to open and so no
+  // caret (#4303). Its reason is the hint every gated control carries (`TooltipTarget`), on hover and on focus.
   if (linkKind === 'unread')
     return (
-      <Button id={VOICE_CONTROL_ID} variant="secondary" pending title={why}>
-        <TriggerFace>
-          <span className="min-w-0 truncate">{READING_TRACKS}</span>
-        </TriggerFace>
-      </Button>
+      <TooltipTarget text={READING_TRACKS_WHY}>
+        <Button id={VOICE_CONTROL_ID} variant="secondary" pending>
+          <span className="flex max-w-[18rem] min-w-0 items-center gap-2 normal-case">
+            <span className="min-w-0 truncate">{READING_TRACKS}</span>
+          </span>
+        </Button>
+      </TooltipTarget>
     );
   // A folder to create them in (linked, empty or all off): the tracks are made there; any other link state links or creates the folder first.
   const folder = hasVoiceFolder(linkKind);

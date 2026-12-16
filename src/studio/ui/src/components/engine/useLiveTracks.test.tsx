@@ -37,6 +37,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { Track, TracksLive } from '../../api/contracts/tracks';
+import { overlay } from '../../overlay/overlayService';
 import {
   LIVE_TRACKS_BACKOFF_MAX_MS,
   LIVE_TRACKS_POLL_MS,
@@ -460,6 +461,63 @@ describe('reading the live track list', () => {
   });
 
   // #4303: a host that is a little over the bound every time must still converge: the given-up read's answer counts while no newer read has answered.
+  // A read the timer sent, a press sent after it: the older one answers first. It is the page's only news until the newer one answers (a host that always answers a
+  // little over the wait would otherwise never show anything), and the newer one still wins when it comes.
+  it('a read a newer one superseded is applied while no newer read has answered, and the newer answer then replaces it', async () => {
+    const { api, pending } = heldHost();
+    const { hook } = mount(api);
+    await settle();
+    await act(async () => hook.current.refresh());
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
+    expect(hook.current.readAt).not.toBeNull();
+    await act(async () => pending[1].resolve(answer([track(0, 'Chapter 1'), track(1, 'Added')])));
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1', 'Added']);
+  });
+
+  // #4303 round 2: the panel's own Refresh while the failure's toast is up. The toast's Retry dismisses the toast it is on; the panel's Refresh is not on it, so the press
+  // does, or "Refreshing the tracks…" stands beside the failure it supersedes for the whole read.
+  it('a press takes the failure toast away when its read starts, so one state is shown while the read is out', async () => {
+    overlay.dismissTopic(TRACKS_READ_TOPIC);
+    const { api, pending } = heldHost();
+    const notify = vi.fn((text: string, tone: 'info' | 'error' = 'info', _action?: unknown, _icon?: unknown, _ms?: number, topic?: string) =>
+      overlay.toast(text, { tone, topic }),
+    );
+    const { hook } = mount(api, {}, notify as never);
+    await settle();
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    await act(async () => hook.current.reread());
+    await act(async () => pending[1].reject(new Error('REAPER did not answer in time.')));
+    expect(hook.current.stale).toBe(true);
+    const failureToasts = () => overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC);
+    expect(failureToasts()).toHaveLength(1);
+    await act(async () => hook.current.refresh());
+    // The slow read is out: the toast is gone, and the page says one thing (it is refreshing, with the tracks it had).
+    expect(hook.current.refreshing).toBe(true);
+    expect(hook.current.stale).toBe(true);
+    expect(failureToasts()).toHaveLength(0);
+    await act(async () => pending[2].resolve(answer([track(0, 'Chapter 1')])));
+    expect(hook.current.stale).toBe(false);
+    expect(failureToasts()).toHaveLength(0);
+  });
+
+  it('a press that fails again raises its toast again after dismissing the old one: one toast, not two', async () => {
+    overlay.dismissTopic(TRACKS_READ_TOPIC);
+    const { api, pending } = heldHost();
+    const notify = vi.fn((text: string, tone: 'info' | 'error' = 'info', _action?: unknown, _icon?: unknown, _ms?: number, topic?: string) =>
+      overlay.toast(text, { tone, topic }),
+    );
+    const { hook } = mount(api, {}, notify as never);
+    await settle();
+    await act(async () => pending[0].reject(new Error('REAPER did not answer in time.')));
+    await act(async () => hook.current.refresh());
+    expect(overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC)).toHaveLength(0);
+    await act(async () => pending[1].reject(new Error('REAPER did not answer in time.')));
+    expect(overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC)).toHaveLength(1);
+    overlay.dismissTopic(TRACKS_READ_TOPIC);
+  });
+
   it('an answer that arrives after the read was given up, before a newer read has answered, is applied', async () => {
     vi.useFakeTimers();
     const { api, pending } = heldHost();

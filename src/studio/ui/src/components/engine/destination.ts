@@ -20,6 +20,9 @@ export const READING_TRACKS = 'Reading tracks…';
 /** The sentence while the project's tracks have not been read (the first read has not answered or failed): the chapter's link is not known to be missing. */
 export const TRACKS_UNREAD = 'The tracks are still being read, so there is no voice to choose yet. Try again in a moment.';
 
+/** What the busy "Reading tracks…" voice control says when hovered or focused: why it is not a voice yet, and that it becomes one by itself. */
+export const READING_TRACKS_WHY = 'The tracks are being read from REAPER. The voices appear here once they are.';
+
 export type ChapterLinkKind = 'none' | 'track' | 'empty' | 'marked' | 'unknown' | 'unread';
 
 /**

@@ -85,13 +85,6 @@ const EMPTY: ChapterTrackState = {
   live: NO_LIVE,
 };
 
-/**
- * The topic of a chapter-links read's failure toast, shared by every screen that reads them: one failing read is one toast, not one per reader (#4303).
- * It is the tracks read's topic too: a host that fails both reads at once is one outage, so one notice stands (the newest replaces the one before),
- * and its Retry reads both.
- */
-export const LINKS_READ_TOPIC = TRACKS_READ_TOPIC;
-
 /** What a screen asks the state to read: the tracks with the links (`tracks`), or the links alone (`links`: the Audacity panel, which has no REAPER tracks to read). */
 type WatchKind = 'tracks' | 'links' | 'detail';
 type Watch = { state: ChapterTrackState; watch: (kind: WatchKind) => () => void; defaultWants: boolean; projectFolder: string };
@@ -210,7 +203,12 @@ export function ChapterTrackStateProvider({
       };
       const read = untilAbandoned(both)
         .then((answered) => {
-          if (run !== linksRun.current) return supersededAnswer();
+          // A read a newer one superseded still answers for the moment it read, and is applied unless a newer read has answered (the abandon rule below): a host
+          // that is always a little over the wait would otherwise never show the links, and the tracks would show without them.
+          if (run !== linksRun.current) {
+            if (appliedRun.current < run) apply(answered);
+            return supersededAnswer();
+          }
           return apply(answered);
         })
         .catch((reason: unknown) => {
@@ -237,7 +235,7 @@ export function ChapterTrackStateProvider({
           setLinksStale(true);
           // A caller that shows the failure itself (`refreshLinks`) asks for none from here.
           if (mode === 'toast' && (pressed || !linksFailing.current))
-            notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, LINKS_READ_TOPIC);
+            notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
           // Only a read that toasted counts as a run of failures: a caller that showed the failure itself must not silence the next toast.
           if (mode === 'toast') linksFailing.current = true;
           // The state's own reads end here (the toast said it); a caller that asked to show the failure gets it.
@@ -268,7 +266,7 @@ export function ChapterTrackStateProvider({
       (reason: unknown) => {
         // This one toasts, so it counts as a toasted failure: the poll that follows does not toast the same outage again.
         linksFailing.current = true;
-        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, LINKS_READ_TOPIC);
+        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
         return false;
       },
     );
@@ -331,6 +329,8 @@ export function ChapterTrackStateProvider({
   const applyMappings = useCallback(
     (next: TrackMapping[]) => {
       mappingsRef.current = next;
+      // This answer is newer than every read sent so far: one of them answering later must not put the old links back.
+      appliedRun.current = linksRun.current;
       setMappings(next);
       setMappingsAt(Date.now());
       // The links' detail (status, candidates) is not in the answer to a change, so a screen that shows it is told by a quiet read.
