@@ -393,6 +393,7 @@ export function createMockApi(
   });
   // `?mockPlan=loading|fails`: the Schedule's read of the plan never answers, or fails.
   // `?mockHold=overview,entities`: those reads never answer, so Production and the Story Bible stay on their loading skeleton.
+  // `?mockHold=tracks:12s`: the track and link reads answer that long late, as a host busy at launch answers (#4303); bare `tracks` never answers.
   const held = new Set(initial.held ?? []);
   // The real host opens the file manager, which the page cannot show, so the mock records each ask (window.__NARRATION_MOCK_REPORTS__) and
   // can refuse it (`?mockOpenFolder=fail`).
@@ -702,7 +703,19 @@ export function createMockApi(
     window.__NARRATION_MOCK_DAW__ = control;
     window.__NARRATION_MOCK_BASE__ = api;
   }
-  return final;
+  return initial.heldTracksMs === undefined ? final : withHeldHostReads(final, initial.heldTracksMs);
+}
+
+/**
+ * `api` with the host calls a busy host answers late at launch (#4303: the track list and the chapter links, which parse the saved project) answering `ms` late
+ * (`?mockHold=tracks:12s`), or never (`Infinity`). `?mockDawLatency=` models REAPER's slowness behind the host; this models the host's own.
+ */
+function withHeldHostReads(api: NarrationApi, ms: number): NarrationApi {
+  const late =
+    <A extends unknown[], T>(read: (...args: A) => Promise<T>) =>
+    (...args: A): Promise<T> =>
+      Number.isFinite(ms) ? new Promise<T>((resolve, reject) => setTimeout(() => read(...args).then(resolve, reject), ms)) : new Promise<T>(() => {});
+  return { ...api, tracksLive: late(api.tracksLive), chapterTrackLinks: late(api.chapterTrackLinks), chapterTrackMapList: late(api.chapterTrackMapList) };
 }
 
 /**

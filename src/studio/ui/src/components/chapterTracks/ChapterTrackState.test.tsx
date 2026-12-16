@@ -3,7 +3,8 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
-import { TRACKS_READ_TOPIC, LIVE_TRACKS_ABANDON_MS } from '../engine/useLiveTracks';
+import { createOverlayService } from '../../overlay/overlayService';
+import { TRACKS_READ_TOPIC, LIVE_TRACKS_ABANDON_MS, LIVE_TRACKS_POLL_MS } from '../engine/useLiveTracks';
 import { useVoiceSetup } from '../engine/voiceLayout';
 import { ChapterTrackStateProvider, LINKS_READ_TOPIC, ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 
@@ -204,6 +205,184 @@ describe('the shared chapter-track state', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // #4303: an abandoned read is quiet for every caller, not only the poll: a press, a check and a dialog's own read say nothing of it either.
+  it('a links read a caller asked to show the failure of is quiet when it is abandoned: it answers what is shown, and no one is told', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      api.chapterTrackMapList = () => new Promise(() => {});
+      const { notify, seen } = mount(api);
+      let answer: unknown = 'pending';
+      let failure: unknown;
+      void seen.current!.refreshLinks().then(
+        (mappings) => (answer = mappings),
+        (reason: unknown) => (failure = reason),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 1000);
+      });
+      expect(failure).toBeUndefined();
+      expect(answer).toEqual([]);
+      expect(notify).not.toHaveBeenCalled();
+      expect(seen.current?.stale).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asking for the document of links that were given up is a plain "not read yet", never the abandon\'s own words', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      api.chapterTrackMapList = () => new Promise(() => {});
+      const { seen } = mount(api);
+      let failure: unknown;
+      void seen.current!.readDocumentId().catch((reason: unknown) => (failure = reason));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 1000);
+      });
+      expect((failure as Error).message).toBe('The chapter links have not been read yet.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a recheck whose links read is abandoned does not fail and toasts nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      const real = api.chapterTrackMapList.bind(api);
+      let calls = 0;
+      api.chapterTrackMapList = () => (++calls === 2 ? new Promise(() => {}) : real());
+      const { notify, seen } = mount(api);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      let answer: Awaited<ReturnType<ChapterTrackState['live']['recheck']>> | undefined;
+      void seen.current!.live.recheck().then((read) => (answer = read));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 1000);
+      });
+      expect(answer?.failed).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a given-up links read is read again on the backoff with the tracks hung too, so the links recover for a screen that watches only them', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      const real = api.chapterTrackMapList.bind(api);
+      let calls = 0;
+      api.chapterTrackMapList = () => (++calls === 1 ? new Promise(() => {}) : real());
+      api.tracksLive = () => new Promise(() => {});
+      const notify = vi.fn();
+      const seen: { current?: ChapterTrackState } = {};
+      function Watcher() {
+        seen.current = useChapterTrackState({ tracks: false });
+        return null;
+      }
+      render(
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
+            <Watcher />
+          </ChapterTrackStateProvider>
+        </ApiProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS - 1000);
+      });
+      expect(seen.current?.linksPending).toBe(true);
+      expect(calls).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000 + LIVE_TRACKS_POLL_MS + 100);
+      });
+      expect(calls).toBeGreaterThan(1);
+      expect(seen.current?.linksPending).toBe(false);
+      expect(seen.current?.mappings.length).toBeGreaterThan(0);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a given-up detail read is read again on the backoff for a screen that wants each chapter link state', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      const real = api.chapterTrackLinks.bind(api);
+      let calls = 0;
+      api.chapterTrackLinks = () => (++calls === 1 ? new Promise(() => {}) : real());
+      api.tracksLive = () => new Promise(() => {});
+      const notify = vi.fn();
+      const seen: { current?: ChapterTrackState } = {};
+      function Watcher() {
+        seen.current = useChapterTrackState({ tracks: false, detail: true });
+        return null;
+      }
+      render(
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
+            <Watcher />
+          </ChapterTrackStateProvider>
+        </ApiProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + LIVE_TRACKS_POLL_MS + 100);
+      });
+      expect(seen.current?.details).toBeDefined();
+      expect(seen.current?.linksPending).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a links answer that comes after the read was given up, before a newer one answers, is applied', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createMockApi({}, { voiceFolders: true });
+      const real = api.chapterTrackMapList.bind(api);
+      let release: () => void = () => {};
+      let calls = 0;
+      api.chapterTrackMapList = () => (++calls === 1 ? new Promise((resolve) => (release = () => resolve(real()))) : new Promise(() => {}));
+      api.tracksLive = () => new Promise(() => {});
+      const { notify, seen } = mount(api);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 1000);
+      });
+      expect(seen.current?.mappings).toEqual([]);
+      await act(async () => {
+        release();
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(seen.current?.mappings.length).toBeGreaterThan(0);
+      expect(seen.current?.linksPending).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // One outage, one notice: a host that fails the tracks and the links together toasts them on one topic, so the newest replaces the first (the overlay's topic rule).
+  it('the tracks read and the links read failing together are one topic, so one notice', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    api.tracksLive = async () => {
+      throw new Error('the host is down');
+    };
+    api.chapterTrackMapList = async () => {
+      throw new Error('the host is down');
+    };
+    const service = createOverlayService();
+    const { notify: spy } = mount(api);
+    await waitFor(() => expect(spy.mock.calls.filter((call) => call[1] === 'error').length).toBeGreaterThanOrEqual(2));
+    for (const call of spy.mock.calls) service.toast(call[0], { tone: call[1], topic: call[5] });
+    expect(new Set(spy.mock.calls.map((call) => call[5]))).toEqual(new Set([TRACKS_READ_TOPIC]));
+    expect(service.getSnapshot().toasts.filter((toast) => toast.tone === 'error')).toHaveLength(1);
   });
 
   it('a links read that fails after a good one is one toast with a Retry, and the links shown stay', async () => {

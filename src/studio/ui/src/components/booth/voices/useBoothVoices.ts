@@ -205,11 +205,14 @@ export function useBoothVoices({
       });
     });
     // A slow read is not a failure: it waits. One that never returns is given up quietly (the next read of the shared tracks starts another).
-    void untilAbandoned(work).catch((reason: unknown) => {
+    // The wait ends with the effect, so its timer never outlives the page it was for.
+    const stop = new AbortController();
+    void untilAbandoned(work, stop.signal).catch((reason: unknown) => {
       if (live && !(reason instanceof AbandonedRead)) report(reason);
     });
     return () => {
       live = false;
+      stop.abort();
     };
   }, [chapterId, link, trackState.readAt, storyBible, voiceTracks, failed, revision]);
 

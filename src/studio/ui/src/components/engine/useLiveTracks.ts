@@ -12,7 +12,7 @@ export const LIVE_TRACKS_POLL_MS = 5_000;
 export const LIVE_TRACKS_SAVED_POLL_MS = 30_000;
 /** The longest the timer waits between reads while REAPER does not answer: each failed automatic read doubles the wait (5 s, 10 s, 20 s, 40 s, then this), a good read ends it.
  * The wait is counted in timer ticks, so a clock set back or forward changes nothing, and it is about this long from the failure: the read's own time (up to
- * LIVE_TRACKS_TIMEOUT_MS) and the tick's phase come on top. */
+ * LIVE_TRACKS_ABANDON_MS) and the tick's phase come on top. */
 export const LIVE_TRACKS_BACKOFF_MAX_MS = 60_000;
 /** The topic of a tracks read's toast: a read's answer replaces the failure (or the earlier answer) it follows, so two opposite messages never stand together (#3339). */
 export const TRACKS_READ_TOPIC = 'tracks-read';
@@ -57,11 +57,15 @@ export type LiveTracks = {
 /** A read given up after LIVE_TRACKS_ABANDON_MS: the host's binding never returned. It is no failure the narrator is told about. */
 export class AbandonedRead extends Error {}
 
-/** `read`, or an AbandonedRead once LIVE_TRACKS_ABANDON_MS passes with no answer; the late answer is then dropped. */
-export function untilAbandoned<T>(read: Promise<T>): Promise<T> {
+/**
+ * `read`, or an AbandonedRead once LIVE_TRACKS_ABANDON_MS passes with no answer; what the caller does with the late answer is its own (a reader keeps it unless a newer
+ * read has answered). `stop` ends the wait for a caller that has gone (its effect cleaned up): the limit's timer is cleared and the race simply never settles.
+ */
+export function untilAbandoned<T>(read: Promise<T>, stop?: AbortSignal): Promise<T> {
   let timer = 0;
   const limit = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => reject(new AbandonedRead('The read took too long and was stopped.')), LIVE_TRACKS_ABANDON_MS);
+    stop?.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
   });
   return Promise.race([read, limit]).finally(() => window.clearTimeout(timer));
 }
@@ -72,7 +76,7 @@ export function untilAbandoned<T>(read: Promise<T>): Promise<T> {
  * focus, on `refresh`, and when REAPER's track list changes: on `daw_tracks_changed` while the last read carried a revision, else every
  * LIVE_TRACKS_POLL_MS while the window is visible (every LIVE_TRACKS_SAVED_POLL_MS with a revision, for a save in REAPER). A newer read always wins: an older one that answers late is
  * dropped, and an automatic read waits while one is in flight. A read still out is `busy`, never a failure; one unanswered after
- * LIVE_TRACKS_ABANDON_MS is given up silently and the poll goes on, less often while it keeps not answering (LIVE_TRACKS_BACKOFF_MAX_MS). A failure (the read
+ * LIVE_TRACKS_ABANDON_MS is given up silently (its answer, if it comes later, still counts until a newer read has answered) and the poll goes on, less often while it keeps not answering (LIVE_TRACKS_BACKOFF_MAX_MS). A failure (the read
  * rejected) is a toast with Retry: once for a run of automatic failures, and again on each press. After a good read the tracks are
  * kept and marked stale. Disabled (an Audacity project, whose tracks come from its snapshot), it never reads.
  */
@@ -103,6 +107,8 @@ export function useLiveTracks({
   const pressedRead = useRef(0);
   // The newest read's number: an answer for any other is an older read answering late.
   const latest = useRef(0);
+  // The newest read whose answer is shown: a given-up read that answers late is applied only while no newer read has answered.
+  const appliedRead = useRef(0);
   // The newest read's answer: a press that a newer read took over resolves with it, so it still gets its answer (#3339).
   const newest = useRef<Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }>>(undefined);
   const inFlight = useRef(0);
@@ -138,30 +144,43 @@ export function useLiveTracks({
         pressedRead.current = id;
         setRefreshing(true);
       }
-      const run = untilAbandoned(tracks.tracksLive())
+      const asked = tracks.tracksLive();
+      const apply = (answer: Awaited<typeof asked>) => {
+        appliedRead.current = id;
+        failing.current = false;
+        failures.current = 0;
+        skipTicks.current = 0;
+        hasProject.current = true;
+        revision.current = answer.revision;
+        quiet.current = 0;
+        setState({
+          project: answer.project,
+          source: answer.source,
+          reason: answer.reason,
+          message: answer.message,
+          readAt: Date.now(),
+          stale: false,
+          error: '',
+          following: answer.revision !== '',
+        });
+        return { project: answer.project, source: answer.source, failed: false };
+      };
+      const run = untilAbandoned(asked)
         .then((answer) => {
           if (!mounted.current) return { failed: false };
           if (id !== latest.current) return newest.current ?? { failed: false };
-          failing.current = false;
-          failures.current = 0;
-          skipTicks.current = 0;
-          hasProject.current = true;
-          revision.current = answer.revision;
-          quiet.current = 0;
-          setState({
-            project: answer.project,
-            source: answer.source,
-            reason: answer.reason,
-            message: answer.message,
-            readAt: Date.now(),
-            stale: false,
-            error: '',
-            following: answer.revision !== '',
-          });
-          return { project: answer.project, source: answer.source, failed: false };
+          return apply(answer);
         })
         .catch((reason: unknown) => {
           if (!mounted.current) return { failed: false };
+          // A given-up read that answers late is still an answer: it is applied unless a newer read has answered (a host that is always a little over the limit converges).
+          if (reason instanceof AbandonedRead)
+            asked.then(
+              (late) => {
+                if (mounted.current && appliedRead.current < id) apply(late);
+              },
+              () => {},
+            );
           if (id !== latest.current) return newest.current ?? { failed: false };
           // A read that never returned is given up quietly: no toast, no error line, the shown tracks stay as they are, and the timer tries again
           // on the backoff (a REAPER that does not answer costs each read its limit).

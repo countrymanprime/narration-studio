@@ -338,7 +338,7 @@ Editing, Proof and Pickups read the same tracks, and while they are the saved pr
 
 ![Chapter links when REAPER is not answering: the header says the tracks are the saved project's](../../images/ui/engine-panel-live-tracks-saved.webp)
 
-A slow read is not an error: while the app is busy (just after it opens, on a big book) a read can take many seconds, and the header, the tracks and the links stay as they are, with no message. After a failed read the header says **Refreshing the tracks…** while the next one runs. A read that never returns is given up after a minute and tried again, without a message. If a read fails after a good one (REAPER or the app answers with an error), the header reads **REAPER did not answer** with when the tracks were last read, the
+A slow read is not an error: while the app is busy (just after it opens, on a big book) a read can take many seconds, and the header, the tracks and the links stay as they are, with no message. After a failed read, pressing **Refresh** or **Retry** makes the header say **Refreshing the tracks…** while that read runs; the reads the app makes on its own do not change the header. A read that never returns is given up after a minute and tried again, without a message. If a read fails after a good one (REAPER or the app answers with an error), the header reads **REAPER did not answer** with when the tracks were last read, the
 tracks stay as they were, and a message with **Retry** says why, once. To try again, press **Retry** in the message or **Refresh**
 in the header. If the first read fails, the card shows only that header, with **Refresh**, until a read answers.
 

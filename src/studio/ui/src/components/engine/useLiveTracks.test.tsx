@@ -459,6 +459,24 @@ describe('reading the live track list', () => {
     expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1', 'Added']);
   });
 
+  // #4303: a host that is a little over the bound every time must still converge: the given-up read's answer counts while no newer read has answered.
+  it('an answer that arrives after the read was given up, before a newer read has answered, is applied', async () => {
+    vi.useFakeTimers();
+    const { api, pending } = heldHost();
+    const { hook, notify } = mount(api);
+    await settle();
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    expect(pending).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_ABANDON_MS + 1));
+    expect(hook.current.busy).toBe(false);
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
+    await act(async () => pending[1].resolve(answer([track(0, 'Chapter 1'), track(1, 'Late')])));
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1', 'Late']);
+    expect(hook.current.stale).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   // #4303: the host can be busy at launch; a late answer is not a failure.
   it('a read that answers after 12 s raises no toast, keeps what is shown, then applies the answer', async () => {
     vi.useFakeTimers();

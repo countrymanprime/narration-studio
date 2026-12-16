@@ -16,7 +16,6 @@ import { withTracing } from './api/withTracing';
 import { withCallLog } from './api/withCallLog';
 import { withChapterListWrites } from './api/chapterListWrites';
 import { parseDawLatency, withDawLatency } from './api/dawLatency';
-import { withHostHold } from './api/hostHold';
 import { withCoalescedReads } from './api/withCoalescedReads';
 import type { RecordingMockSeed } from './api/recordingMock';
 import { createMockApi } from './api/mockApi';
@@ -289,7 +288,12 @@ const mockAssetsVerify = (['damaged', 'absent', 'fails', 'silent', 'hangs'] as c
 const mockMove = (['copying', 'verifying', 'fails', 'moved', 'cancel'] as const).find((seed) => seed === mockParams.get('mockMove'));
 const mockAssetNames = mockParams.get('mockAssetNames') === 'long' ? ('long' as const) : undefined;
 // `?mockHold=overview,entities` makes those reads never answer, so Production and the Story Bible show their loading skeleton.
-const mockHold = (mockParams.get('mockHold') ?? '').split(',').filter((name): name is 'overview' | 'entities' => name === 'overview' || name === 'entities');
+// `?mockHold=tracks:12s` holds the track and link reads that long before they answer, as a host busy at launch does (#4303); bare `tracks` never answers.
+const mockHoldItems = (mockParams.get('mockHold') ?? '').split(',');
+const mockHold = mockHoldItems.filter((name): name is 'overview' | 'entities' => name === 'overview' || name === 'entities');
+const mockHoldTracks = mockHoldItems.find((item) => item === 'tracks' || item.startsWith('tracks:'));
+const mockHoldTracksMs =
+  mockHoldTracks === undefined ? undefined : mockHoldTracks === 'tracks' ? Infinity : parseDawLatency(mockHoldTracks.slice('tracks:'.length)).delay;
 // `?mockPlan=loading|fails` makes the Schedule's read of the production plan never answer, or fail, so it shows its loading skeleton or its error.
 const mockPlan = (['loading', 'fails'] as const).find((seed) => seed === mockParams.get('mockPlan'));
 // `?mockChapters=loading|fails` makes the read of the manuscript's chapters never answer, or fail, so a page that reads them (the Booth) shows its loading skeleton or its error.
@@ -583,6 +587,7 @@ const mockInitial = {
   ...(mockCuesRead ? { cuesRead: mockCuesRead } : {}),
   ...(mockPlan ? { planRead: mockPlan } : {}),
   ...(mockHold.length > 0 ? { held: mockHold } : {}),
+  ...(mockHoldTracksMs !== undefined ? { heldTracksMs: mockHoldTracksMs } : {}),
   ...(mockOpenFolder ? { openFolder: mockOpenFolder } : {}),
   ...(mockSettings ? { settings: mockSettings } : {}),
   ...(mockVoiceSamples ? { voiceSamples: mockVoiceSamples } : {}),
@@ -749,12 +754,7 @@ const mockInitial = {
 };
 if (import.meta.env.VITE_USE_MOCK_API === '1') installMockAudioOutputs(mockAudioOutputs);
 // `?mockDawLatency=<profile>` puts the mock on a slow DAW link (api/dawLatency.ts, docs/architecture/reaper-bridge.md#a-slow-link-on-demand).
-// `?mockHostHold=12s` holds the track and link reads that long before they answer, as a host busy at launch does (api/hostHold.ts, #4303).
-const mockApi = () =>
-  withHostHold(
-    withDawLatency(createMockApi(window.__NARRATION_MOCK_OVERRIDES__, mockInitial), parseDawLatency(mockParams.get('mockDawLatency') ?? '')),
-    mockParams.get('mockHostHold'),
-  );
+const mockApi = () => withDawLatency(createMockApi(window.__NARRATION_MOCK_OVERRIDES__, mockInitial), parseDawLatency(mockParams.get('mockDawLatency') ?? ''));
 const hostApi = import.meta.env.VITE_USE_MOCK_API === '1' ? mockApi() : wailsClient;
 if (hostApi === wailsClient) {
   enableUiLog();

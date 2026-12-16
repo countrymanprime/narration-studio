@@ -222,12 +222,12 @@ for (const { name, text, ms } of PROFILES) {
   });
 }
 
-// #4303: the host itself can be busy at launch, so the binding that reads the tracks and the links answers late (`?mockHostHold=`, src/api/hostHold.ts).
+// #4303: the host itself can be busy at launch, so the binding that reads the tracks and the links answers late (`?mockHold=tracks:12s`, src/api/mockApi.ts).
 // The page used to give those reads 10 s and then toast an error for a REAPER that had not failed. It now waits, says nothing and fills in when they land.
 test.describe('a host that answers its track and link reads 12 s late', () => {
   test('raises no error toast and shows no "did not answer" line, on Production or the Engine panel, and fills in when the reads land', async ({ page }) => {
     await collectErrorToasts(page);
-    await page.goto('/?mockHostHold=12s');
+    await page.goto('/?mockHold=tracks:12s');
     await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
     await page
       .locator('header')
@@ -241,6 +241,29 @@ test.describe('a host that answers its track and link reads 12 s late', () => {
     await expect(panel.getByText(NOT_ANSWERED)).toHaveCount(0);
     // The reads land at 12 s and the tracks are listed.
     await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: 10_000 });
+    expect(await errorToasts(page)).toEqual([]);
+  });
+});
+
+test.describe('a host that holds its track and link reads past what the page waits for', () => {
+  // A host that answers after the page has given the read up (60 s): the abandon is silent for every reader, the links' own among them (it once toasted "The read took too long").
+  test('a host that answers 61 s late raises no toast when the page gives the read up', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/?mockHold=tracks:61s');
+    await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(63_000);
+    expect(await errorToasts(page)).toEqual([]);
+  });
+
+  // The Booth's voice control is a neutral "Reading tracks…" while the read is out, never the "No voice tracks" warning, and becomes the voice when it lands.
+  test('the Booth voice control says it is reading, not that there are no voice tracks, while the host holds the read', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/booth?mockVoiceFolders=1&mockHold=tracks:12s');
+    await expect(page.getByRole('button', { name: /Reading tracks/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('No voice tracks')).toHaveCount(0);
+    await page.waitForTimeout(6_000);
+    await expect(page.getByText('No voice tracks')).toHaveCount(0);
+    await expect(voiceButton(page)).toBeVisible({ timeout: 30_000 });
     expect(await errorToasts(page)).toEqual([]);
   });
 });

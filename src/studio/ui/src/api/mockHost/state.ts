@@ -132,6 +132,8 @@ export type MockApiSeed = {
   assetNames?: 'long';
   /** `?mockHold=`: the reads named here never answer, so the page that makes them stays on its loading skeleton: the Production overview, the Story Bible's entries. */
   held?: readonly ('overview' | 'entities')[];
+  /** `?mockHold=tracks:12s`: the track list and chapter-link reads answer this many ms late (`Infinity` for bare `tracks`: never), as a host busy at launch answers them (#4303). */
+  heldTracksMs?: number;
   /** `?mockOpenFolder=fail`: the file manager refuses to open the reports folder, so the dialog's failure toast with Retry can be seen. */
   openFolder?: 'fail';
   /** `?mockPlan=`: the read of the production plan (the Schedule's) never answers (`loading`) or fails (`fails`), so the Schedule shows its loading skeleton or its error. */

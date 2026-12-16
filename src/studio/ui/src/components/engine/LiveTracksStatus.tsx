@@ -4,6 +4,7 @@ import { plural } from '../../plural';
 import { useSecondsSince } from '../layout/CheckLine';
 import { IconButton } from '../primitives/IconButton';
 import { TooltipTarget } from '../primitives/Tooltip';
+import { READING_TRACKS } from './destination';
 import { TRACKS_READ_TOPIC, type LiveTracks } from './useLiveTracks';
 
 type Line = {
@@ -21,10 +22,11 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
   const line = (announce: string, short: string): Line => ({ announce, short, full: `${announce}${ago}` });
   if (live.readAt === null) {
     if (live.error) return line(tracksUnreadable({ live }) ?? '', 'Tracks not read yet');
-    return live.busy ? line('Reading the tracks from REAPER…', 'Reading tracks…') : line('The tracks have not been read yet.', 'Tracks not read yet');
+    return live.busy ? line('Reading the tracks from REAPER…', READING_TRACKS) : line('The tracks have not been read yet.', 'Tracks not read yet');
   }
-  // A read after a failed one is in flight: the failure is no news until that read ends, and what is shown stays (#4303).
-  if (live.stale && live.busy) return line('Refreshing the tracks…', `Refreshing the tracks… · last read ${seconds} s ago`);
+  // The narrator pressed Refresh or Retry after a failed read and it is in flight: the failure is no news until that read ends, and what is shown stays (#4303).
+  // Only a press says it: the timer's own reads would flip this line against the failure's toast, which stands until it is dismissed or the read is pressed.
+  if (live.stale && live.refreshing) return line('Refreshing the tracks…', `Refreshing the tracks… · last read ${seconds} s ago`);
   if (live.stale) return line(`Can’t tell whether these are REAPER’s tracks now: ${live.error}`, `REAPER did not answer · last read ${seconds} s ago`);
   if (live.source === 'live') return line('REAPER’s tracks now, saved or not.', `REAPER now · read ${seconds} s ago`);
   return line(live.message || 'The tracks in the saved project.', `Saved project · read ${seconds} s ago`);

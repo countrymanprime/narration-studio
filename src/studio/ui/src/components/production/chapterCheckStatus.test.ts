@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
+import { READING_TRACKS } from '../engine/destination';
 import { chapterCheckStatus, chapterCheckStatusText, relativeTime, shortReasonText } from './chapterCheckStatus';
 
 const link: ChapterTrackLink = {
@@ -59,7 +60,7 @@ describe('chapterCheckStatus', () => {
 
   it('words reading neutrally, with no detail', () => {
     const text = chapterCheckStatusText('Chapter 6', { kind: 'reading' });
-    expect(text.label).toBe('Reading');
+    expect(text.label).toBe(READING_TRACKS);
     expect(text.detail).toBeUndefined();
     expect(text.name).toBe('Recording check for Chapter 6: reading the track links');
     expect(chapterCheckStatusText('Chapter 6', { kind: 'reading' }, undefined, 'folders').name).toContain('folder links');

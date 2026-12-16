@@ -7,7 +7,7 @@ import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
 import { chapterTrackButtonState } from './chapterTrackButtonState';
 import { plural } from '../../plural';
 import { linkStateLabel } from '../chapterTracks/chapterLink';
-import { destinationFor } from '../engine/destination';
+import { destinationFor, READING_TRACKS } from '../engine/destination';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterCheckStatus =
@@ -136,7 +136,7 @@ export function chapterCheckStatusText(
         name: `Recording check for ${chapterTitle}: linked ${noun} is missing`,
       };
     case 'reading':
-      return { label: 'Reading', name: `Recording check for ${chapterTitle}: reading the ${noun} links` };
+      return { label: READING_TRACKS, name: `Recording check for ${chapterTitle}: reading the ${noun} links` };
     case 'unlinked':
       return { label: linkStateLabel('unlinked', folders), name: `Recording check for ${chapterTitle}: no ${noun} linked yet` };
   }

@@ -125,7 +125,7 @@ describe('the voice control', () => {
   });
 
   // #4228: in a Voice folders project the dropdown is there in every link state, with the reason and the next step.
-  describe.each(['none', 'track', 'empty', 'marked', 'unknown', 'unread'] as const)('a Voice folders chapter whose link is %s', (linkKind) => {
+  describe.each(['none', 'track', 'empty', 'marked', 'unknown'] as const)('a Voice folders chapter whose link is %s', (linkKind) => {
     function NoVoices({ onCreate }: { onCreate?: () => void }) {
       const [open, setOpen] = useState(false);
       return (
@@ -158,6 +158,32 @@ describe('the voice control', () => {
       await userEvent.click(action);
       expect(onCreate).toHaveBeenCalledTimes(1);
     });
+  });
+
+  // #4303: while the tracks are being read nothing is missing yet, so the control is the busy button with the Engine panel's word, not the "No voice tracks" warning.
+  it('says the tracks are being read, with no warning and no list, while the link is unread', async () => {
+    const onCreate = vi.fn();
+    render(
+      <VoiceControl
+        voices={[]}
+        current={undefined}
+        choosing={false}
+        arm={{ state: 'unknown' }}
+        onChoose={vi.fn()}
+        open={false}
+        onOpenChange={vi.fn()}
+        folders
+        linkKind="unread"
+        onCreateTracks={onCreate}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Reading tracks/ });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByText('No voice tracks')).toBeNull();
+    expect(button.innerHTML).not.toContain('warn-text');
+    await userEvent.click(button);
+    expect(screen.queryByRole('button', { name: /Create tracks|Link or create a folder/ })).toBeNull();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 
   it('a project that is not Voice folders draws nothing when the chapter has no voice', () => {

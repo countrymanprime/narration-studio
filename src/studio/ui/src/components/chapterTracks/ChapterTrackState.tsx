@@ -4,7 +4,15 @@ import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks } from '../../api/contracts/chapterTrackMap';
 import { usePort } from '../../ports/usePort';
-import { AbandonedRead, untilAbandoned, useLiveTracks, type LiveTracks } from '../engine/useLiveTracks';
+import {
+  AbandonedRead,
+  LIVE_TRACKS_BACKOFF_MAX_MS,
+  LIVE_TRACKS_POLL_MS,
+  TRACKS_READ_TOPIC,
+  untilAbandoned,
+  useLiveTracks,
+  type LiveTracks,
+} from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
@@ -77,8 +85,12 @@ const EMPTY: ChapterTrackState = {
   live: NO_LIVE,
 };
 
-/** The topic of a chapter-links read's failure toast, shared by every screen that reads them: one failing read is one toast, not one per reader (#4303). */
-export const LINKS_READ_TOPIC = 'chapter-links-read';
+/**
+ * The topic of a chapter-links read's failure toast, shared by every screen that reads them: one failing read is one toast, not one per reader (#4303).
+ * It is the tracks read's topic too: a host that fails both reads at once is one outage, so one notice stands (the newest replaces the one before),
+ * and its Retry reads both.
+ */
+export const LINKS_READ_TOPIC = TRACKS_READ_TOPIC;
 
 /** What a screen asks the state to read: the tracks with the links (`tracks`), or the links alone (`links`: the Audacity panel, which has no REAPER tracks to read). */
 type WatchKind = 'tracks' | 'links' | 'detail';
@@ -159,6 +171,14 @@ export function ChapterTrackStateProvider({
   // answered with the links as of the newest read, never with the old ones, and a hung older read never fails its caller after the fact.
   const newestLinks = useRef<Promise<TrackMapping[]>>(Promise.resolve([]));
   const linksBusy = useRef(false);
+  // A links read given up after LIVE_TRACKS_ABANDON_MS is retried on the same backoff as the tracks' (5 s, 10 s, ... LIVE_TRACKS_BACKOFF_MAX_MS), however the
+  // tracks fare: with them hung too, and for a screen that wants only the links, nothing else would read again. A good read ends it.
+  const abandons = useRef(0);
+  const retryTimer = useRef(0);
+  // The newest read whose answer is shown: a given-up read that answers late is applied only while no newer read has answered (#4303).
+  const appliedRun = useRef(0);
+  const readLinksRef = useRef<(force: boolean, mode?: 'toast' | 'throw') => Promise<TrackMapping[]>>(() => Promise.resolve([]));
+  const readingLinksRef = useRef(false);
 
   const readLinks = useCallback(
     (force: boolean, mode: 'toast' | 'throw' = 'toast') => {
@@ -175,25 +195,43 @@ export function ChapterTrackStateProvider({
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
       const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
       const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]);
+      const apply = ([answer, detail]: Awaited<typeof both>) => {
+        appliedRun.current = run;
+        abandons.current = 0;
+        window.clearTimeout(retryTimer.current);
+        linksFailing.current = false;
+        setLinksStale(detail === null);
+        mappingsRef.current = answer.mappings;
+        documentIdRef.current = answer.documentId;
+        setMappings(answer.mappings);
+        if (detail) setDetails(detail);
+        setMappingsAt(Date.now());
+        return answer.mappings;
+      };
       const read = untilAbandoned(both)
-        .then(([answer, detail]) => {
+        .then((answered) => {
           if (run !== linksRun.current) return supersededAnswer();
-          linksFailing.current = false;
-          setLinksStale(detail === null);
-          mappingsRef.current = answer.mappings;
-          documentIdRef.current = answer.documentId;
-          setMappings(answer.mappings);
-          if (detail) setDetails(detail);
-          setMappingsAt(Date.now());
-          return answer.mappings;
+          return apply(answered);
         })
         .catch((reason: unknown) => {
           // A read a newer one superseded is silent whatever its caller asked: its answer is not the current one, so a failure of it is no
           // news (a hung read's limit firing after the change that replaced it worked).
           if (run !== linksRun.current) return supersededAnswer();
-          // A read that never returned is given up quietly: what is shown stays, and the next read (the tracks answering, a press) goes on.
+          // A read that never returned is given up quietly, for every caller (a press, a check, a dialog too): no toast, no failure, what is shown stays, and
+          // a retry is scheduled. The answer, should it still come, is applied unless a newer read has answered.
           if (reason instanceof AbandonedRead) {
-            if (mode === 'throw') throw reason;
+            both.then(
+              (late) => {
+                if (appliedRun.current < run) apply(late);
+              },
+              () => {},
+            );
+            abandons.current += 1;
+            const wait = Math.min(LIVE_TRACKS_POLL_MS * 2 ** Math.min(abandons.current - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS);
+            window.clearTimeout(retryTimer.current);
+            retryTimer.current = window.setTimeout(() => {
+              if (readingLinksRef.current) void readLinksRef.current(false);
+            }, wait);
             return mappingsRef.current;
           }
           setLinksStale(true);
@@ -214,6 +252,7 @@ export function ChapterTrackStateProvider({
     },
     [trackMap, notify],
   );
+  readLinksRef.current = readLinks;
 
   // A press (Refresh, a toast's Retry) reads the tracks and the links again; a quiet re-read (a changed read key) does the same without the
   // press's spinner or its extra toast.
@@ -263,10 +302,14 @@ export function ChapterTrackStateProvider({
 
   // The links are read each time the tracks answer (unless one is still out), so the two describe one moment; a failed links read keeps the
   // last answer.
+  readingLinksRef.current = readingLinks;
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
   useEffect(() => {
     if (!readingLinks) {
       // Nobody wants it: the next watcher starts clean, and a failure it meets is toasted again.
       linksFailing.current = false;
+      abandons.current = 0;
+      window.clearTimeout(retryTimer.current);
       return;
     }
     readLinks(false);
@@ -299,6 +342,8 @@ export function ChapterTrackStateProvider({
   const refreshLinks = useCallback(() => readLinks(true, 'throw'), [readLinks]);
   const readDocumentId = useCallback(async () => {
     if (!documentIdRef.current) await readLinks(true, 'throw');
+    // A read given up (it is quiet) leaves no document to start a check against: this press is the one that says so.
+    if (!documentIdRef.current) throw new Error('The chapter links have not been read yet.');
     return documentIdRef.current;
   }, [readLinks]);
   // A screen asking for the detail after the links were already being read gets its first answer now.

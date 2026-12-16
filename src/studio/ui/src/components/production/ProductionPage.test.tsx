@@ -976,3 +976,19 @@ describe('the board follows a link changed elsewhere', () => {
     });
   });
 });
+
+// #4303: until the links have answered, a chapter's recording check is being read, not "Not linked": the page hands the shared state's `linksPending` to the status.
+describe('the Record cell while the track links are still being read', () => {
+  it('says the links are being read, not that no track is linked', async () => {
+    await renderPage({
+      overrides: { chapterTrackLinks: () => new Promise(() => {}), chapterTrackMapList: () => new Promise(() => {}) },
+      initial: { production: PRODUCTION_SCENARIOS['on-pace'], voiceFolders: true },
+    });
+    const table = await pipeline();
+    const cells = [...table.querySelectorAll<HTMLElement>('[data-cell="record"]')];
+    expect(cells.length).toBeGreaterThan(0);
+    await userEvent.hover(cells[0]);
+    await waitFor(() => expect(document.body.textContent).toContain('Recording check: Reading tracks…'));
+    expect(document.body.textContent).not.toContain('Recording check: Not linked');
+  });
+});
