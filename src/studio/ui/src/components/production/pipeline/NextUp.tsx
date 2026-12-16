@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { Button } from '../../primitives/Button';
@@ -8,7 +8,8 @@ import { hm } from '../../schedule/dates';
 import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
 import { nameList, plural } from '../../../plural';
-import { TooltipTarget } from '../../primitives/Tooltip';
+import { Disclosure } from '../../primitives/Disclosure';
+import { isolatedIfRtl } from '../../../visibleText';
 
 type Props = {
   inputs: NextUpInputs;
@@ -17,8 +18,41 @@ type Props = {
   timer: { running: boolean; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
 };
 
-/** How many chapter names the Pickup session row spells out; past this it says a count ("4 chapters") and the hover or focus hint lists them. */
-const PICKUP_NAMES_SHOWN = 3;
+/** The Pickup session row spells chapters out only while they are at most this many and read in one line (this many characters); past either it says a count that opens the list. */
+const NAMES_SHOWN = 3;
+const NAMES_FIT = 40;
+
+/**
+ * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings,
+ * one to a line in a list that scrolls inside the card. Opened by the narrator, never by a hover, so it covers nothing and a screen reader hears the list.
+ */
+function PickupChapters({ chapters, titles }: { chapters: readonly string[]; titles?: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  // A heading that is blank is skipped, and two chapters with one short label are named once, so the sentence never has a gap or says "Chapter 1 and Chapter 1".
+  const distinct = [...new Set(chapters.map((name) => name.trim()).filter(Boolean))];
+  const named = nameList(distinct, 'chapter', NAMES_SHOWN);
+  const fits = distinct.length > 0 && distinct.length <= NAMES_SHOWN && Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
+  if (fits) return <>{named}</>;
+  const full = titles && titles.length === chapters.length ? titles : chapters;
+  return (
+    <Disclosure
+      title={plural(chapters.length, 'chapter')}
+      open={open}
+      onOpenChange={setOpen}
+      panelFocusable
+      scrollCue
+      panelClassName="max-h-40 overflow-y-auto"
+    >
+      <ul aria-label="Chapters with open pickups" className="m-0 list-none p-0 pt-1">
+        {full.map((name, at) => (
+          <li key={at} className="[overflow-wrap:anywhere]">
+            {isolatedIfRtl(name.trim()) || 'Untitled chapter'}
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
 
 /** The status each item is, so its disc is drawn in the tone that status has everywhere: recording is in progress, a pickup session is an open pickup (D10), a failed check fails, a changed chapter is changed. */
 const DISC: Record<string, StatusId> = { rec: 'in_progress', pick: 'open_pickup', fail: 'fail' };
@@ -39,7 +73,7 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
       <div className="flex min-w-0 flex-col gap-1.5">
         <div>
           <span className="block text-[0.9375rem] leading-[1.35] font-semibold [overflow-wrap:anywhere]">{title}</span>
-          <span className="block text-[0.8125rem] leading-[1.4] [overflow-wrap:anywhere] text-[var(--text-muted)]">{sub}</span>
+          <div className="text-[0.8125rem] leading-[1.4] [overflow-wrap:anywhere] text-[var(--text-muted)]">{sub}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">{children}</div>
       </div>
@@ -86,27 +120,19 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
         </Item>
       );
     }
-    case 'pick': {
-      const named = nameList(item.chapters, 'chapter', PICKUP_NAMES_SHOWN);
-      // Past the cap the row says a count; the full list reads on hover and on keyboard focus, so the names are never lost.
-      const sub =
-        item.chapters.length > PICKUP_NAMES_SHOWN ? (
-          <TooltipTarget text={nameList(item.titles ?? item.chapters, 'chapter', Infinity)} inline>
-            <span tabIndex={0} className="rounded-sm">
-              {named}
-            </span>
-          </TooltipTarget>
-        ) : (
-          named
-        );
+    case 'pick':
       return (
-        <Item icon="↺" status="pick" title={`Pickup session · ${plural(item.lines, 'line')}`} sub={sub}>
+        <Item
+          icon="↺"
+          status="pick"
+          title={`Pickup session · ${plural(item.lines, 'line')}`}
+          sub={<PickupChapters chapters={item.chapters} titles={item.titles} />}
+        >
           <Button variant="secondary" size="sm" onClick={() => onGo('pickups')}>
             Review pickups
           </Button>
         </Item>
       );
-    }
     case 'fail':
       return (
         <Item icon="◠" status="fail" title={`${item.tag} fails ${plural(item.fails.length, 'ACX check')}`} sub={item.fails.join(' · ')}>

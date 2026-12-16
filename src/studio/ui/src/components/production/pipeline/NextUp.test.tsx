@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordedPercent } from '../../../recordedThrough';
 import { WPH } from '../../schedule/estimates';
@@ -87,7 +87,7 @@ describe('Next up says the Record cell’s percent', () => {
   });
 });
 
-// #4304: the Pickup session row names a few chapters, never all of them in one run-on line.
+// #4304: the Pickup session row names a few chapters, never all of them in one run-on line; past that it says a count that opens the headings, one to a line.
 describe('the Pickup session row', () => {
   const draw = (chapters: string[], lines = chapters.length, titles?: string[]) =>
     render(
@@ -95,7 +95,7 @@ describe('the Pickup session row', () => {
     );
   const row = () => screen.getByText(/^Pickup session/).closest('li') as HTMLElement;
   /** What the row's second line draws: its text without the bidi isolates the page puts round a right-to-left name. */
-  const sub = () => (row().querySelectorAll('span.block')[1]!.textContent ?? '').replace(/[⁦-⁩]/g, '');
+  const sub = () => (screen.getByText(/^Pickup session/).parentElement!.children[1]!.textContent ?? '').replace(/[⁦-⁩]/g, '');
   const names = (n: number) => Array.from({ length: n }, (_, i) => `Chapter ${i + 1}`);
 
   it.each([
@@ -120,32 +120,53 @@ describe('the Pickup session row', () => {
   });
 
   it('keeps a title that holds "and" as one name', () => {
-    draw(['Pride and Prejudice', 'Sense and Sensibility']);
-    expect(sub()).toBe('Pride and Prejudice and Sense and Sensibility');
+    draw(['War and Peace', 'Pride and Prejudice']);
+    expect(sub()).toBe('War and Peace and Pride and Prejudice');
   });
 
-  it('draws very long, right-to-left and emoji names in one wrapping line', () => {
-    const long = 'The Extraordinarily Long Chapter Title '.repeat(12).trim();
-    draw([long, 'الفصل الأول', '🎙️ Chapter 3 🎧']);
-    expect(sub()).toBe(`${long}, الفصل الأول and 🎙️ Chapter 3 🎧`);
-    expect(row().innerHTML).toContain('overflow-wrap:anywhere');
+  it('draws right-to-left and emoji names in the sentence while they read in one line', () => {
+    draw(['الفصل الأول', '🎙️ Chapter 3 🎧']);
+    expect(sub()).toBe('الفصل الأول and 🎙️ Chapter 3 🎧');
   });
 
-  it('has no hint while every name is shown', () => {
+  // The cap counts length too: three long names are not a sentence, they are a count that opens the list.
+  it.each([
+    ['long titles', ['The Extraordinarily Long Chapter Title', 'Another Very Long Chapter Heading Here', 'A Third Long Heading']],
+    ['emoji titles', ['🎩🐇🕳️', '👩🏽‍❤️‍💋‍👨🏿 the long one and more words', '🏳️‍🌈 and 🫖 tea at the table']],
+  ])('says a count for %s', (_, chapters) => {
+    draw(chapters);
+    expect(sub()).toBe('3 chapters');
+  });
+
+  it('skips a blank heading, names a repeated label once, and counts a very long heading instead of printing it', () => {
+    draw(['', 'Chapter 1', '  ', 'Chapter 1']);
+    expect(sub()).toBe('Chapter 1');
+    cleanup();
+    draw(['x'.repeat(10_000)]);
+    expect(sub()).toBe('1 chapter');
+  });
+
+  it('has no list while every name is shown', () => {
     draw(names(3));
-    expect(row().querySelector('[tabindex]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /chapters/ })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Chapters with open pickups' })).toBeNull();
   });
 
-  it('puts the count past the cap on a keyboard stop, and the full headings in its hint', async () => {
-    const full = names(40).map((n) => `${n}: A title`);
+  it('opens the full headings one to a line from a button, and closes them again', async () => {
+    const full = names(40).map((n) => `${n}: Pride and Prejudice`);
     draw(names(40), 40, full);
-    const target = screen.getByText('40 chapters');
-    expect(target.getAttribute('tabindex')).toBe('0');
-    act(() => target.focus());
-    expect(document.activeElement).toBe(target);
-    const hint = await screen.findByRole('tooltip');
-    expect(hint.textContent).toBe(nameListOf(full));
+    const button = screen.getByRole('button', { name: '40 chapters' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('list', { name: 'Chapters with open pickups' })).toBeNull();
+    fireEvent.click(button);
+    const list = await screen.findByRole('list', { name: 'Chapters with open pickups' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(full);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Chapters with open pickups' })).toBeNull());
   });
 });
-
-const nameListOf = (all: string[]): string => `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;

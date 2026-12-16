@@ -70,7 +70,6 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/production/ManuscriptImport.tsx`
 - `src/components/production/overview/CheckCountsCard.tsx`
 - `src/components/production/overview/KpiRow.tsx`
-- `src/components/production/pipeline/NextUp.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`
 - `src/components/production/pipeline/PipelineTable.tsx`
 - `src/components/production/readiness/ReadinessChip.tsx`

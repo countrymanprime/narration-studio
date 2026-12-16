@@ -40,7 +40,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'next-up-pickup-chapters',
     description:
-      'Production with open pickups in six chapters (?mockPickupChapters=many): Next up\'s "Pickup session · 6 lines" row says "6 chapters" on a keyboard stop whose hint lists them, in one line with no instruction prose, and nothing under it moves (#4304)',
+      'Production with open pickups in every chapter (12) (?mockPickupChapters=many): Next up\'s "Pickup session · 12 lines" row says "12 chapters" on a button that opens the headings one to a line in a list that scrolls inside the card, in one line with no instruction prose (#4304)',
   },
   {
     page: 'production',

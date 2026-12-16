@@ -4,7 +4,7 @@ import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { IconButton } from '../primitives/IconButton';
 import { StatusBadge } from '../primitives/StatusBadge';
 import type { ChapterFolders } from '../../api/contracts/chapterTrackMap';
-import { plural } from '../../plural';
+import { nameList, plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
 
 // A name in the title and the summary is cut to this many characters: a REAPER track name can be any length (qa-breaker B4).
@@ -17,8 +17,8 @@ function nestingSentence(check: ChapterFolders): string {
   const chapters = check.moves.filter((move) => move.chapterId);
   const folders = [...new Set(chapters.map((move) => move.fromName))];
   const named = chapters.map((move) => short(trackName(move.trackName)));
-  const who = named.length <= 2 ? named.join(' and ') : `${named.slice(0, 2).join(', ')} and ${named.length - 2} more`;
-  return `In REAPER, ${who} ${named.length === 1 ? 'sits' : 'sit'} inside ${folders.map(folderOf).join(' and ')}, so ${
+  const who = nameList(named, 'chapter', 3);
+  return `In REAPER, ${who} ${named.length === 1 ? 'sits' : 'sit'} inside ${nameList(folders.map(folderOf), 'folder', 3)}, so ${
     named.length === 1 ? 'it is' : 'they are'
   } read as ${folders.length === 1 ? 'its voices' : 'their voices'}.`;
 }
@@ -72,7 +72,7 @@ export function NestedChaptersNotice({
       </Button>
       {opened && (
         <ConfirmDialog
-          title={`Move ${shownChapters.length === 1 ? 'a chapter' : plural(shownChapters.length, 'chapter')} out of ${shownFolders.join(' and ')}?`}
+          title={`Move ${shownChapters.length === 1 ? 'a chapter' : plural(shownChapters.length, 'chapter')} out of ${nameList(shownFolders, 'folder', 3)}?`}
           body={`${nestingSentence(shown)} Only the folder setting of the track just before each chapter changes in REAPER, and one Undo in REAPER takes it back.`}
           confirmLabel="Move them out"
           pending={repairing}

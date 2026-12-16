@@ -195,7 +195,7 @@ export const productionDrivers: Record<string, Driver> = {
   'next-up-pickup-chapters': async (page) => {
     await openProduction(page, '?mockPickupChapters=many');
     const row = page.getByRole('list', { name: 'Next up' }).getByRole('listitem').filter({ hasText: 'Pickup session' });
-    await row.getByText('6 chapters', { exact: true }).waitFor();
+    await row.getByText('12 chapters', { exact: true }).waitFor();
   },
   'recorded-linked': async (page) => {
     await openProduction(page, '?mockProduction=linked');

@@ -72,11 +72,27 @@ export const PickupChaptersNamed: Story = {
   },
 };
 
-// Past the cap the row says a count, and its keyboard stop carries the full headings as a hint.
+// Past the cap the row says a count that is a button: it opens the full headings, one to a line, in a list that scrolls inside the card.
 export const PickupChaptersMany: Story = {
   args: { inputs: pickupInputs(40, 57) },
   play: async ({ canvasElement }) => {
-    const count = within(canvasElement).getByText('40 chapters');
-    await expect(count.getAttribute('tabindex')).toBe('0');
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole('button', { name: '40 chapters' });
+    await expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    await expect(await canvas.findByRole('list', { name: 'Chapters with open pickups' })).toBeTruthy();
+  },
+};
+
+// Three names that do not read in one line are a count too: the cap is length as well as number.
+export const PickupChaptersLong: Story = {
+  args: {
+    inputs: {
+      ...NEXT_UP_EMPTY,
+      pickups: { lines: 3, chapters: ['The Extraordinarily Long Chapter Title', 'Another Very Long Chapter Heading Here', 'A Third Long Heading'] },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button', { name: '3 chapters' })).toBeTruthy();
   },
 };

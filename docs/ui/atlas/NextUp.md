@@ -12,6 +12,7 @@ Storybook title: `Production/NextUp`. Source: `src/components/production/pipelin
 - Almost Recorded
 - Pickup Chapters Named
 - Pickup Chapters Many
+- Pickup Chapters Long
 
 ## Used by
 

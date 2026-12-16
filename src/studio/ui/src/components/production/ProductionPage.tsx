@@ -1,4 +1,5 @@
-import { cardLabel, headingName } from '../../chapterHeading';
+import { chapterName } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
@@ -208,11 +209,12 @@ export function ProductionPage({
     [narrated],
   );
 
-  // The short label ("Chapter 3") Next up spells out; a heading with no label of its own is named whole.
+  const bookOrder = useMemo(() => narrated.map((c) => c.id), [narrated]);
+  // The short name ("Chapter 3", the title alone) Next up spells out.
   const labelOf = useCallback(
     (chapterId: string) => {
       const chapter = narrated.find((c) => c.id === chapterId);
-      return chapter ? cardLabel(chapter) || headingName(chapter) : chapterId;
+      return chapter ? chapterName(chapter, 'short') : chapterId;
     },
     [narrated],
   );
@@ -480,7 +482,11 @@ export function ProductionPage({
                       : null,
                     pickups:
                       openPickups > 0
-                        ? { lines: openPickups, chapters: pickupChapters(openLines ?? [], labelOf), titles: pickupChapters(openLines ?? [], nameOf) }
+                        ? {
+                            lines: openPickups,
+                            chapters: pickupChapters(openLines ?? [], labelOf, bookOrder),
+                            titles: pickupChapters(openLines ?? [], nameOf, bookOrder),
+                          }
                         : null,
                     failing: pipelineSources.failing,
                     wph,

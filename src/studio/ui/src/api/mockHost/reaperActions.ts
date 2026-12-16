@@ -445,9 +445,9 @@ function tailClause(text: string): string {
   return at < 0 ? sentence : `…${sentence.slice(at)}`;
 }
 
-/** `?mockPickupChapters=many`: one open misread in each of the first six chapters, on that chapter's first line, so Production's Next up has several chapters to name. */
+/** `?mockPickupChapters=many`: one open misread in each chapter, on that chapter's first line, so Production's Next up has several chapters to name. */
 function spreadPickups(paragraphs: readonly ManuscriptParagraph[]): PickupItem[] {
-  return WIRE_CHAPTERS.slice(0, 6).flatMap((chapter) => {
+  return WIRE_CHAPTERS.flatMap((chapter) => {
     const line = paragraphs.find((paragraph) => paragraph.chapterId === chapter.id) ?? WIRE_PARAGRAPHS.find((paragraph) => paragraph.chapterId === chapter.id);
     if (!line) return [];
     return [
