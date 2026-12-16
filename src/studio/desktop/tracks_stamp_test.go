@@ -11,12 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"desktop/internal/brand"
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
 	"desktop/internal/daw"
 	"desktop/internal/dawport"
 	"desktop/internal/persist"
 	"desktop/internal/project"
+	"desktop/internal/settings"
 	"desktop/internal/voicetracks"
 )
 
@@ -54,6 +56,7 @@ func TestTracksStampChangesWithEachFileAReadUses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	host.stampNow = func() time.Time { return time.Now().Add(time.Hour) }
 	before := stampOf(t, host).Saved
 	if len(before) != 16 || before != stampOf(t, host).Saved {
 		t.Fatalf("saved = %q, want 16 hex digits and the same on a second ask", before)
@@ -342,7 +345,12 @@ func TestTracksStampSeesAFileReplacedByAnotherOfTheSameSizeAndTime(t *testing.T)
 	if err := os.Chtimes(rpp, mtime, mtime); err != nil {
 		t.Fatal(err)
 	}
+	// The clock is an hour past every file's time, so the racy-time salt (which would make every ask differ) is out of it and the file's identity is what is tested.
+	host.stampNow = func() time.Time { return time.Now().Add(time.Hour) }
 	before := stampOf(t, host).Saved
+	if again := stampOf(t, host).Saved; again != before {
+		t.Fatalf("two asks with nothing changed: %q then %q, want equal (the salt must not be what tells files apart)", before, again)
+	}
 	data, err := os.ReadFile(rpp)
 	if err != nil {
 		t.Fatal(err)
@@ -496,4 +504,90 @@ func TestContractTracksStamp(t *testing.T) {
 	}
 	payload["saved"] = "0123456789abcdef"
 	contractfile.Check(t, "tracks-stamp", payload)
+}
+
+// The files a read uses are named here by hand, not taken from tracksStampFiles, so dropping one from that list fails this test.
+func TestTracksStampMovesWithEachNamedInput(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	folder := host.config.projectFolder
+	base := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	host.stampNow = func() time.Time { return time.Now().Add(time.Hour) }
+	data := filepath.Join(folder, brand.ProjectFolder)
+	for _, rel := range []string{
+		filepath.Join(brand.ProjectFolder, "project.json"),
+		filepath.Join(brand.ProjectFolder, "manuscript", "manuscript.json"),
+		filepath.Join(brand.ProjectFolder, "manuscript-notes.json"),
+	} {
+		path := filepath.Join(folder, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_ = os.Chtimes(path, base, base)
+		before := stampOf(t, host).Saved
+		if err := os.WriteFile(path, []byte(`{"changed":true}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(path, base, base)
+		if after := stampOf(t, host).Saved; after == before {
+			t.Errorf("%s changed and the stamp did not move (inputs under %s)", rel, data)
+		}
+	}
+}
+
+// A linked .rpp outside the project folder is in no listing: the stamp takes it from the selection the last read made.
+func TestTracksStampCoversALinkedProjectOutsideTheFolder(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	if host.tracksCache == nil {
+		host.tracksCache = newLiveTracksCache()
+	}
+	base := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	host.stampNow = func() time.Time { return time.Now().Add(time.Hour) }
+	outside := filepath.Join(t.TempDir(), "Elsewhere.rpp")
+	if err := os.WriteFile(outside, []byte("<REAPER_PROJECT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(outside, base, base)
+	rememberSelection(host.services(), outside)
+	before := stampOf(t, host).Saved
+	if err := os.WriteFile(outside, []byte("<REAPER_PROJECT 0.1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(outside, base, base)
+	if after := stampOf(t, host).Saved; after == before {
+		t.Fatal("the linked .rpp outside the project folder changed and the stamp did not move")
+	}
+}
+
+// What a read chose is trusted only while the two files that decide the choice are as they were: either one changing ends it.
+func TestTracksStampSelectionKeyFollowsTheManifestAndTheSettingsDocument(t *testing.T) {
+	host, _ := newTestHostForChapterMatch(t)
+	folder := host.config.projectFolder
+	for name, path := range map[string]string{"project.json": project.Path(folder), "the settings document": settings.ProjectFile(folder)} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := selectionKey(folder)
+		if err := os.WriteFile(path, []byte(`{"a":1}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if after := selectionKey(folder); after == before {
+			t.Errorf("%s changed and the selection key did not", name)
+		}
+	}
+	cache := newLiveTracksCache()
+	cache.rememberSelection("X.rpp", selectionKey(folder))
+	if err := os.WriteFile(settings.ProjectFile(folder), []byte(`{"a":2,"b":3}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.recallSelection(selectionKey(folder)); ok {
+		t.Fatal("a selection made before the settings document changed is still recalled")
+	}
 }

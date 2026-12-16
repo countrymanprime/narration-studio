@@ -172,7 +172,7 @@ const CREATE = afterTracks(outcome('failed', NOT_CONFIRMED_TRACK), LONG_MS);
  * The host calls that send REAPER a command and wait for its answer, each with what the real host answers when REAPER does not answer in time (traced from the
  * bindings in src/studio/desktop for #3752). A call that is not here is not slowed: it reads files or the heartbeat, starts a job whose answer is an event, or its
  * answer on a silent REAPER depends on state this layer cannot see (`dawReleaseBoothMonitor` and `dawSoloRestore`: only when a monitoring or a solo is owed; the voice-sample and teleprompter
- * follow calls). `tracksStamp` is never held: the host answers it from file stats and the heartbeat's getters and asks REAPER nothing. `chapterTrackLinks`, `chapterTrackMatch` and `boothVoiceGet` answer from the saved project after 7 s; the mock has one project, so here they answer as usual, late.
+ * follow calls). `tracksStamp` is never held: the host answers it from file stats, one folder listing and the heartbeat's getters and asks REAPER nothing. `chapterTrackLinks`, `chapterTrackMatch` and `boothVoiceGet` answer from the saved project after 7 s; the mock has one project, so here they answer as usual, late.
  */
 export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   tracksLive: {
