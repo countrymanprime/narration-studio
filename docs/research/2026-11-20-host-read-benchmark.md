@@ -567,7 +567,7 @@ That is 347 bytes a chapter before and 94 after at 17 h (332 and 90 at 40 h), ab
 | 40 h (103 chapters) | 75–98 / 29.8–39.1 | 3.85 MB | 89–132 / 39–45 | 0.1 / 0.0–0.1 | 59 bytes |
 | 300 chapters | 260–332 / 92–107 | 11.2 MB | 311–405 / 184–192 | 0.1 / 0.0 | 59 bytes |
 
-The stamp is a read of the saved project's file stats and the heartbeat: 117 allocations and no decode of the project, at every size. Its cost does not grow with the book; `TracksLive` does, with the items (4,400 at 17 h, 10,300 at 40 h, 30,000 at 300 chapters).
+The stamp is a read of the saved project's file stats and the heartbeat. The `TracksStamp` cells are from the head with `fbbd731ed` merged (the stamp stat-only): 0.1 ms the first call, 0.0 warm, 141 to 143 first-call allocations and 111 warm, no decode and no listing, at every size (before that commit it decoded one file: 117 allocations, 1 decode, the same times). Its cost does not grow with the book; `TracksLive` does, with the items (4,400 at 17 h, 10,300 at 40 h, 30,000 at 300 chapters).
 
 **Whether the webview's side of `TracksLive` is over 150 ms.** The decode, measured: `JSON.parse` and the page's `parseWireJson` with its schema over the mock's `TracksLive` payload (a throwaway Vitest, V8 in Node on this container, not committed; the mock's takes have shorter names than the seeded books', so scale by 1.2 for the host's sizes):
 
