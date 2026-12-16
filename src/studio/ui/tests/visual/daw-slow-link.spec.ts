@@ -40,7 +40,6 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
   // #4303 stage A removed the page's own 10 s error for these, but the tools still wait for the first live read: they show at once only once the page paints from what it
   // already holds (stage B), so these three stay expected failures until then.
   'the engine panel lists the tracks': {
-    '3 s': '"Reading the tracks from REAPER…" for 3 s with no tracks',
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
     'stall then recover': '"Reading the tracks…" for 7 s',
   },
@@ -265,5 +264,32 @@ test.describe('a host that holds its track and link reads past what the page wai
     await expect(page.getByText('No voice tracks')).toHaveCount(0);
     await expect(voiceButton(page)).toBeVisible({ timeout: 30_000 });
     expect(await errorToasts(page)).toEqual([]);
+  });
+});
+
+// #4303 round 2 (ux-reviewer): the panel's Refresh pressed with the failure's toast up on a slow link drew "Refreshing the tracks…" beside the live toast for the whole read.
+// The press takes the toast away when its read starts; the page shows one state until the read ends.
+test.describe('the Engine panel Refresh with a failure toast up', () => {
+  test('takes the toast away while the slow read is out, and the failure comes back only when it ends', async ({ page }) => {
+    await page.goto('/?mockLiveTracks=failing');
+    await settlePage(page);
+    await page
+      .locator('header')
+      .getByRole('button', { name: /^REAPER: / })
+      .click();
+    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+    const toast = page.locator('[data-toast-stack] > [data-tone="error"]').filter({ hasText: 'did not answer' });
+    const refresh = panel.getByRole('button', { name: 'Read the tracks from REAPER again' }).first();
+    // The first press fails after a good read: the toast stands and the line says the tracks are from the last read.
+    await expect(panel.getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeVisible({ timeout: 20_000 });
+    await expect(toast).toHaveCount(1);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('3s'));
+    await refresh.click();
+    await expect(panel.getByText(/^Refreshing the tracks… · last read \d+ s ago$/)).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    // The read ends in the same failure: the toast and the line say so again, once.
+    await expect(panel.getByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeVisible({ timeout: 15_000 });
+    await expect(toast).toHaveCount(1);
   });
 });
