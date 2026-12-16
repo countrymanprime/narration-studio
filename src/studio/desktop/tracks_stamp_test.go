@@ -47,7 +47,8 @@ func TestTracksStampChangesWithEachFileAReadUses(t *testing.T) {
 			}
 		}
 	}
-	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// Far from now, so the racy-time rule never applies to these files whatever the date the test runs on.
+	base := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, path := range files {
 		if err := os.Chtimes(path, base, base); err != nil {
 			t.Fatal(err)
@@ -96,6 +97,9 @@ func TestTracksStampChangesWithEachFileAReadUses(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = os.Chtimes(path, base, base)
+		// A file made again is another file where the system numbers files (Windows gives it a new file index; Linux often reuses the inode), so the stamp's own premise
+		// holds only for a file rewritten in place: the next file is compared with the stamp as it stands now, which is what the loop above asserts per file.
+		before = stampOf(t, host).Saved
 	}
 }
 

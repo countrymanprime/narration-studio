@@ -188,11 +188,11 @@ export function ChapterTrackStateProvider({
   const liveGate = useMemo<LiveGate>(
     () => ({
       allow: async () => itemsDue.current || (await freshness.allow('tracks')),
-      before: freshness.takeStamp,
+      before: freshness.startStamp,
       answered: (answer, stamp) => {
         tracksAnswer.current = { stamp, revision: answer.revision };
         freshness.hold('tracks', { stamp, source: answer.source, revision: answer.revision });
-        freshness.confirm();
+        freshness.read('tracks');
       },
       heard: () => {
         forceLinks.current = true;
@@ -253,17 +253,19 @@ export function ChapterTrackStateProvider({
       const wantsDetail = wantDetailRef.current;
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
       // The stamp is taken before the data it will describe and kept with the answer (`useTrackFreshness`).
+      // The stamp call is asked first and the data's straight after it, never after the stamp's answer: a stamp that is slow or never answers delays no read (a press, an event).
       let taken: TracksStamp | null = null;
-      const both = freshness.takeStamp().then((stamp) => {
-        taken = stamp;
-        const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
-        return Promise.all([trackMap.chapterTrackMapList(), detailRead]);
+      const stampOf = freshness.startStamp();
+      const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
+      const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]).then(async (answer) => {
+        taken = await stampOf();
+        return answer;
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         appliedRun.current = run;
         linksAnswer.current = { stamp: taken, details: detail ?? undefined };
         freshness.hold('links', { stamp: taken });
-        freshness.confirm();
+        freshness.read('links');
         setLinksRead(true);
         abandons.current = 0;
         window.clearTimeout(retryTimer.current);
@@ -347,8 +349,17 @@ export function ChapterTrackStateProvider({
   // a save inside one mtime tick) cannot outlast them.
   verifyRef.current = () => {
     forceLinks.current = true;
-    if (readingRef.current) rereadLive();
-    else readLinks(true);
+    if (!readingRef.current) {
+      forceLinks.current = false;
+      void readLinks(true);
+      return;
+    }
+    // The links are read after the tracks answer (`forceLinks`); a tracks read that did not answer (it failed, or was given up) must not leave them unread: they are read now.
+    rereadLive((answer) => {
+      if (answer.project || !forceLinks.current) return;
+      forceLinks.current = false;
+      void readLinks(true);
+    });
   };
 
   // The check on a link the chapter already has is a press too: it reads the tracks and the links and answers what the tracks read found (the

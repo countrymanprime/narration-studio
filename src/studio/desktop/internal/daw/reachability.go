@@ -54,6 +54,7 @@ type Reachability struct {
 	now   func() time.Time
 	// created is when this tracker was built: a project switch makes a new tracker, so it is also when this project's wait for a first
 	// heartbeat began (Standing.Age).
+	// +checklocks:mu
 	created time.Time
 }
 

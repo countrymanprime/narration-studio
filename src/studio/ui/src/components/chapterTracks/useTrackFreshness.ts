@@ -29,6 +29,10 @@ export const LAUNCH_CHECK_DELAY_MS = 5_000;
 export const LAUNCH_CHECK_LATEST_MS = 60_000;
 /** A stamp call unanswered after this long is given up for this check. */
 export const STAMP_LIMIT_MS = 10_000;
+/** A read's answer waits this long for the stamp that was asked for alongside it, and goes without one (its part is then held with no stamp, so the next check reads) when it has not come. */
+export const STAMP_GRACE_MS = 1_000;
+/** How often the full-read clock is looked at. */
+const VERIFY_TICK_MS = 5_000;
 
 export type Verdict = 'current' | 'changed' | 'provisional';
 
@@ -77,14 +81,20 @@ function readStamp(call: () => Promise<TracksStamp>): Promise<TracksStamp | null
 export type Freshness = {
   /** The stamp to keep with the answer of the read about to start, or null (never an error). */
   takeStamp: () => Promise<TracksStamp | null>;
+  /**
+   * Asks for the stamp NOW, beside a data call the caller starts straight after, and returns what the caller calls when the data has answered: it gives the stamp (null when it
+   * has not come in STAMP_GRACE_MS or failed). The data call never waits for the stamp, so a slow or hung stamp delays no read; the stamp was asked for first, so it is never
+   * newer than the data it is kept with.
+   */
+  startStamp: () => () => Promise<TracksStamp | null>;
   /** Keeps what an answer was read against. */
   hold: (part: 'tracks' | 'links', held: Held) => void;
   /** Whether an automatic read of the part is due: true with nothing held (or held with no stamp) and when the stamp says changed; false when it says current or cannot say. */
   allow: (part: 'tracks' | 'links') => Promise<boolean>;
   /** Whether the links held are what a read taken at `stamp` would give (the tracks just answered at it): a links read after the tracks is needed only when not. */
   linksCurrentAt: (stamp: TracksStamp | null) => boolean;
-  /** A read of the part answered in full: it is confirmed now. */
-  confirm: () => void;
+  /** A read of the part answered in full: that part is confirmed now, and the full-read clock restarts. */
+  read: (part: 'tracks' | 'links') => void;
 };
 
 /**
@@ -107,15 +117,57 @@ export function useTrackFreshness({
 }): { freshness: Freshness; confirmedAt: number | null } {
   const tracks = usePort('tracks');
   const held = useRef<HeldParts>(initial);
-  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+  // Confirmation is per part: the copy reads as confirmed only when every part it holds has been proved current or read again this run, so a links answer never
+  // vouches for tracks that were judged changed and are not read yet. A later check that says changed or provisional takes the part's confirmation back.
+  const required = useRef<('tracks' | 'links')[]>((['tracks', 'links'] as const).filter((part) => !!initial[part]));
+  const [confirmed, setConfirmed] = useState<{ tracks: number | null; links: number | null }>({ tracks: null, links: null });
+  const confirmedAt = useMemo(() => {
+    const parts = required.current.length > 0 ? required.current : (['tracks', 'links'] as const);
+    const times = parts.map((part) => confirmed[part]);
+    return times.every((time) => time !== null) ? Math.max(...(times as number[])) : null;
+  }, [confirmed]);
+  const setPart = useCallback(
+    (part: 'tracks' | 'links', at: number | null) => setConfirmed((previous) => (previous[part] === at ? previous : { ...previous, [part]: at })),
+    [],
+  );
+  // The monotonic time (performance.now, which a clock set back or forward does not move) of the last full read asked for, answered or not.
+  const lastFull = useRef(performance.now());
   // The newest check of each part: an older one that answers late leaves the answer to it.
   const latest = useRef({ tracks: 0, links: 0 });
 
-  const takeStamp = useCallback(() => readStamp(() => tracks.tracksStamp()), [tracks]);
+  // One stamp call is out at a time: a host that does not answer one is not asked another by every read, and each caller shares the answer (or the limit) of the one in flight.
+  const stampOut = useRef<Promise<TracksStamp | null> | null>(null);
+  const takeStamp = useCallback(() => {
+    if (!stampOut.current) {
+      const asked = readStamp(() => tracks.tracksStamp());
+      stampOut.current = asked;
+      void asked.finally(() => {
+        if (stampOut.current === asked) stampOut.current = null;
+      });
+    }
+    return stampOut.current;
+  }, [tracks]);
+  const startStamp = useCallback(() => {
+    const asked = takeStamp();
+    return () =>
+      new Promise<TracksStamp | null>((resolve) => {
+        const timer = window.setTimeout(() => resolve(null), STAMP_GRACE_MS);
+        void asked.then((stamp) => {
+          window.clearTimeout(timer);
+          resolve(stamp);
+        });
+      });
+  }, [takeStamp]);
   const hold = useCallback((part: 'tracks' | 'links', value: Held) => {
     held.current = { ...held.current, [part]: value };
   }, []);
-  const confirm = useCallback(() => setConfirmedAt(Date.now()), []);
+  const read = useCallback(
+    (part: 'tracks' | 'links') => {
+      lastFull.current = performance.now();
+      setPart(part, Date.now());
+    },
+    [setPart],
+  );
   const allow = useCallback(
     async (part: 'tracks' | 'links') => {
       const mine = held.current[part];
@@ -126,46 +178,51 @@ export function useTrackFreshness({
       // The stamp could not be read: the held answer stays provisional and the next tick asks again.
       if (!now || check !== latest.current[part]) return false;
       const verdict = verdictOf(part, held.current[part], now);
-      if (verdict === 'current') setConfirmedAt(Date.now());
+      setPart(part, verdict === 'current' ? Date.now() : null);
       return verdict === 'changed';
     },
-    [takeStamp],
+    [takeStamp, setPart],
   );
   const linksCurrentAt = useCallback((stamp: TracksStamp | null) => !!stamp && verdictOf('links', held.current.links, stamp) === 'current', []);
 
   const verifyRef = useRef(verify);
   verifyRef.current = verify;
-  // The launch check: once, 5 s after the chapter list answered and at most 60 s after mount, while a screen watches and the window is visible.
+  // The launch check: once, 5 s after the chapter list answered and at most 60 s after mount, while a screen watches and the window is visible. Both waits are counted
+  // on the monotonic clock: a system clock set back after mount must not push the check out to the next verify.
   const launched = useRef(false);
-  const mountedAt = useRef(Date.now());
+  const mountedAt = useRef(performance.now());
   const answeredAt = useRef<number | null>(null);
-  if (chaptersAnswered && answeredAt.current === null) answeredAt.current = Date.now();
+  if (chaptersAnswered && answeredAt.current === null) answeredAt.current = performance.now();
   useEffect(() => {
     if (!watching || !launchCheck || launched.current) return;
     const due = Math.min((answeredAt.current ?? Infinity) + LAUNCH_CHECK_DELAY_MS, mountedAt.current + LAUNCH_CHECK_LATEST_MS);
     const run = () => {
-      if (launched.current || Date.now() < due || document.visibilityState !== 'visible') return;
+      if (launched.current || performance.now() < due || document.visibilityState !== 'visible') return;
       launched.current = true;
+      lastFull.current = performance.now();
       verifyRef.current();
     };
     // A hidden window runs it when it is shown again.
-    const timer = window.setTimeout(run, Math.max(0, due - Date.now()));
+    const timer = window.setTimeout(run, Math.max(0, due - performance.now()));
     document.addEventListener('visibilitychange', run);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', run);
     };
   }, [watching, launchCheck, chaptersAnswered]);
-  // Every TRACKS_VERIFY_MS after that.
+  // A full read at least every TRACKS_VERIFY_MS of the time since the last one asked for, while a screen watches and the window is visible: the clock is the last full read's,
+  // so a screen leaving and coming back (`watching` flipping) does not start the wait again.
   useEffect(() => {
     if (!watching) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') verifyRef.current();
-    }, TRACKS_VERIFY_MS);
+      if (document.visibilityState !== 'visible' || performance.now() - lastFull.current < TRACKS_VERIFY_MS) return;
+      lastFull.current = performance.now();
+      verifyRef.current();
+    }, VERIFY_TICK_MS);
     return () => window.clearInterval(timer);
   }, [watching]);
 
-  const freshness = useMemo(() => ({ takeStamp, hold, allow, linksCurrentAt, confirm }), [takeStamp, hold, allow, linksCurrentAt, confirm]);
+  const freshness = useMemo(() => ({ takeStamp, startStamp, hold, allow, linksCurrentAt, read }), [takeStamp, startStamp, hold, allow, linksCurrentAt, read]);
   // When this run last proved what is held current, or a real read answered (Unix ms); null before either. A state of its own, so a check that finds nothing changed
   // does not make the stable `freshness` a new object.
   return { freshness, confirmedAt };

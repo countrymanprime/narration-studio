@@ -30,12 +30,12 @@ export const LIVE_TRACKS_ABANDON_MS = 60_000;
 
 /**
  * What the shared state injects so a copy of the tracks can stand in for a read (#4303; `useTrackFreshness`): the automatic reads that come from the window or the timer
- * ask `allow` first; a press, a changed read key and `daw_tracks_changed` are never asked. `before` is the stamp taken before the read's data (kept with the answer by
+ * ask `allow` first; a press, a changed read key and `daw_tracks_changed` are never asked. `before` asks for the stamp before the read's data and gives what to call when the data answered (kept with the answer by
  * `answered`), and `heard` says an event arrived, so the links are read after it whatever their stamp says.
  */
 export type LiveGate = {
   allow: () => Promise<boolean>;
-  before: () => Promise<TracksStamp | null>;
+  before: () => () => Promise<TracksStamp | null>;
   answered: (answer: TracksLive, stamp: TracksStamp | null) => void;
   heard: () => void;
 };
@@ -64,8 +64,8 @@ export type LiveTracks = {
   refresh: () => void;
   /** Reads now like `refresh` and answers the project, or `failed` when the read failed (its own toast says so); neither when no live read applies (Audacity's project, or a newer read replaced this one). */
   recheck: () => Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }>;
-  /** Reads the tracks now as the timer does: not a press, so no spinner, and a failure is the run's one toast (a changed read key). */
-  reread: () => void;
+  /** Reads the tracks now as the timer does: not a press, so no spinner, and a failure is the run's one toast (a changed read key). `answered` is told what `recheck` would answer, for a caller that must act when the read gave nothing. */
+  reread: (answered?: (answer: { project?: TracksProject; source?: TracksSource; failed: boolean }) => void) => void;
   /** Reads the tracks unless a read is already in flight, which it then shares (the Link chapters dialog opening). */
   join: () => void;
   /** The tracks shown are a copy from an earlier run (`readAt` is null): when it was read, and when this run last proved it current (null: not yet, it is being checked). */
@@ -172,11 +172,11 @@ export function useLiveTracks({
         // does, so the status line's "Refreshing…" never stands beside a failure it has superseded. The read's own end says the next thing, on the same topic.
         overlay.dismissTopic(TRACKS_READ_TOPIC);
       }
-      // The stamp is taken before the data it will describe, and kept with the answer.
+      // The stamp is asked for before the data it will describe, and kept with the answer when it comes in time: the data call never waits for it, so a
+      // stamp that is slow or never answers delays no read (a press, an event), and a stamp is never newer than the answer it is kept with.
       const before = gateRef.current;
-      const asked = before
-        ? before.before().then((stamp) => tracks.tracksLive().then((answer) => ({ answer, stamp })))
-        : tracks.tracksLive().then((answer) => ({ answer, stamp: null }));
+      const stampOf = before?.before();
+      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
       const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
         before?.answered(answer, stamp);
@@ -344,7 +344,10 @@ export function useLiveTracks({
   const refresh = useCallback(() => void read(true, true), [read]);
   refreshRef.current = refresh;
   const recheck = useCallback(() => read(true, true), [read]);
-  const reread = useCallback(() => void read(true, false), [read]);
+  const reread = useCallback(
+    (answered?: (answer: { project?: TracksProject; source?: TracksSource; failed: boolean }) => void) => void read(true, false).then(answered),
+    [read],
+  );
   const join = useCallback(() => void read(false, false), [read]);
   // One object while nothing changed, so a consumer that depends on it does not render on every render of this hook's owner.
   return useMemo(() => ({ ...state, busy, refreshing, refresh, recheck, reread, join }), [state, busy, refreshing, refresh, recheck, reread, join]);

@@ -52,7 +52,9 @@ type liveTracksCache struct {
 	// selection is the .rpp the last read of the tracks or the chapter links chose, and selectionKey the state of project.json and the
 	// settings document it was chosen under (the tracks stamp's, tracks_stamp.go).
 	// +checklocks:mu
-	selection, selectionKey string
+	selection string
+	// +checklocks:mu
+	selectionKey string
 }
 
 // rememberSelection records the .rpp a read chose under key. A nil cache remembers nothing.
