@@ -34,7 +34,7 @@ from narration_common.ports.pronunciation import SOURCES
 from narration_common.ports.tts import ENGINES as TTS_ENGINES
 
 # Importing this also registers Piper into ENGINES and CMU/eSpeak into SOURCES.
-from providers import load_voice, synthesize_to_file
+from providers import load_voice, piper_espeak, synthesize_to_file
 
 # The characters that end a sentence, for sentence_around.
 SENTENCE_END_CHARACTERS = ".!?…"
@@ -356,13 +356,12 @@ def check_cmudict() -> str:
 
 
 def check_espeak(data_dir: Path | None = None) -> str:
-    """Starts Piper's bundled espeak-ng and phonemizes a common word. A frozen build without ``piper/espeak-ng-data`` fails here."""
-    from piper.phonemize_espeak import ESPEAK_DATA_DIR, EspeakPhonemizer
-
-    directory = Path(data_dir) if data_dir is not None else Path(ESPEAK_DATA_DIR)
+    """Starts Piper's bundled espeak-ng and phonemizes a common word. A frozen build without Piper's ``espeak-ng-data`` (under ``piper_tts`` from piper-tts 1.9, ``piper`` before) fails here."""
+    espeak_data_dir, phonemizer = piper_espeak()
+    directory = Path(data_dir) if data_dir is not None else Path(espeak_data_dir)
     if not directory.is_dir():
         raise ValueError(f"the espeak-ng data directory was not found: {directory}")
-    sentences = EspeakPhonemizer(directory).phonemize("en-us", SELF_CHECK_WORD)
+    sentences = phonemizer(directory).phonemize("en-us", SELF_CHECK_WORD)
     phonemes = "".join("".join(sentence) for sentence in sentences)
     if not phonemes.strip():
         raise ValueError(f"espeak-ng produced no phonemes for {SELF_CHECK_WORD!r}")

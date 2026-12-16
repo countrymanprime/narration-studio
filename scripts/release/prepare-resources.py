@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -57,6 +58,16 @@ REAPER = RESOURCES / "reaper"
 
 # The freezes run at the same time, so their output is written one whole line at a time.
 _PRINT_LOCK = threading.Lock()
+
+
+def piper_package() -> str:
+    """The import name of the piper-tts package in the environment being frozen.
+
+    piper-tts 1.9 renamed `piper` to `piper_tts` and left `piper` as an alias that redirects at run time, which PyInstaller cannot follow (the guide
+    imports `piper_tts` first, providers.py `piper_espeak`; #4300). The freeze collects the data of the package that is really installed, and
+    verify-installable.mjs accepts either name.
+    """
+    return "piper_tts" if importlib.util.find_spec("piper_tts") else "piper"
 
 
 class Sidecar(NamedTuple):
@@ -180,7 +191,7 @@ def main() -> None:
     shared_python = ROOT / PYTHON_LIB_DIR
     sidecars_root = ROOT / SIDECARS_DIR
     sidecars = [
-        # Piper speaks through its bundled espeak-ng and needs piper/espeak-ng-data (about 19 MB, plus a few MB of other Piper data);
+        # Piper speaks through its bundled espeak-ng and needs its espeak-ng-data (piper_tts/ from piper-tts 1.9, piper/ before; about 19 MB, plus a few MB of other Piper data);
         # the CMU dictionary (cmudict, read by pronouncing) needs its data file and its package metadata (it reads its own version).
         # PyInstaller has no hook for either: without them a frozen preview could not speak, and the frozen guide logged "CMU
         # pronunciation unavailable (No package metadata was found for cmudict)". the program's `--smoke` runs `manuscript-guide
@@ -194,7 +205,7 @@ def main() -> None:
             "manuscript-guide",
             sidecars_root / "manuscript-guide" / "core" / "manuscript_guide.py",
             [shared_python, sidecars_root / "manuscript-guide" / "core"],
-            ("piper", "cmudict"),
+            (piper_package(), "cmudict"),
             ("cmudict", *OPTIONAL_TOOL_METADATA),
             exclude_modules=OPTIONAL_TOOL_MODULES,
             hidden_imports=OPTIONAL_TOOL_IMPORTS,

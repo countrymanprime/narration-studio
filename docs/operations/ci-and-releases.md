@@ -376,7 +376,7 @@ exercise without a voice; the one-word synthesis is a local check with `--piper-
 (`scripts/release/prepare-resources.py`). Seed the voice with `pnpm run assets:seed -- tts`.
 
 `scripts/release/verify-installable.mjs`, which runs before the native build, keeps its checks separate: the three sidecars, the
-Piper and ONNX Runtime folders of the frozen guide, the guide's `piper/espeak-ng-data`, `cmudict/data` and cmudict package metadata
+Piper (`piper_tts`, or `piper` before piper-tts 1.9) and ONNX Runtime folders of the frozen guide, the guide's `piper_tts/espeak-ng-data` (`piper/` before piper-tts 1.9, #4300), `cmudict/data` and cmudict package metadata
 (`cmudict-<version>.dist-info`), on Windows the Teleprompter's `moonshine_voice/moonshine.dll` and `moonshine_voice/onnxruntime.dll`
 (loaded with `ctypes`, so PyInstaller cannot find them; `--collect-binaries moonshine_voice`, [Manuscript Teleprompter](../architecture/manuscript-teleprompter.md)),
 the four asset catalogs, and the REAPER files. Each has a test in

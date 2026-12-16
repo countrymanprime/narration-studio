@@ -179,10 +179,27 @@ def test_the_guide_freeze_carries_piper_data_and_the_cmu_dictionary(script, monk
     script.main()
 
     guide = next(call for call in fake.calls if call["name"] == "manuscript-guide")
-    assert {"piper", "cmudict"} <= set(flag_values(guide, "--collect-data"))
+    assert {script.piper_package(), "cmudict"} <= set(flag_values(guide, "--collect-data"))
     assert "cmudict" in flag_values(guide, "--copy-metadata")
     for other in (call for call in fake.calls if call["name"] != "manuscript-guide"):
-        assert "piper" not in flag_values(other, "--collect-data"), "only the guide speaks; the others must not grow by 19 MB"
+        assert {"piper", "piper_tts"}.isdisjoint(flag_values(other, "--collect-data")), "only the guide speaks; the others must not grow by 19 MB"
+
+
+@pytest.mark.parametrize(("installed", "collected"), [(True, "piper_tts"), (False, "piper")])
+def test_the_guide_freeze_collects_the_piper_package_the_environment_has(script, monkeypatch, installed, collected):
+    # piper-tts 1.9 renamed its package from `piper` to `piper_tts` (leaving `piper` as an alias PyInstaller cannot follow): collecting the old name
+    # gives a freeze with no espeak-ng-data, which verify-installable.mjs refuses (#4300). The name follows what is installed, so the lock can move.
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: (object() if installed else None) if name == "piper_tts" else real(name, *a, **k))
+    fake = FakePyInstaller()
+    install(monkeypatch, script, fake)
+
+    script.main()
+
+    guide = next(call for call in fake.calls if call["name"] == "manuscript-guide")
+    data = set(flag_values(guide, "--collect-data"))
+    assert collected in data
+    assert ({"piper", "piper_tts"} - {collected}).isdisjoint(data)
 
 
 def test_every_freeze_excludes_the_development_tools_the_environment_carries(script, monkeypatch):
