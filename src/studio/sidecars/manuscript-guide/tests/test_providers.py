@@ -346,3 +346,34 @@ def test_a_dependency_missing_inside_piper_tts_is_not_taken_for_the_old_package_
     modules.update({"piper_tts": package, "piper_tts.phonemize_espeak": Broken()})
     with patch.dict(sys.modules, modules), pytest.raises(ModuleNotFoundError, match="onnxruntime"):
         providers.piper_espeak()
+
+
+def test_a_dependency_missing_inside_piper_tts_voice_is_not_taken_for_the_old_package_name():
+    import types
+
+    package = types.ModuleType("piper_tts")
+    package.__path__ = []
+
+    class Broken:
+        def __getattr__(self, name):
+            raise ModuleNotFoundError("No module named 'onnxruntime'", name="onnxruntime")
+
+    modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.voice": {"PiperVoice": type("OldVoice", (), {})}})
+    modules.update({"piper_tts": package, "piper_tts.voice": Broken()})
+    with patch.dict(sys.modules, modules), pytest.raises(ModuleNotFoundError, match="onnxruntime"):
+        providers.piper_voice_class()
+
+
+def test_only_providers_names_the_piper_package_so_the_freeze_has_one_place_to_follow():
+    # A `from piper.<x> import …` elsewhere in the guide's core would go through the alias piper-tts 1.9 left, which PyInstaller cannot follow (#4300),
+    # and fail only in the frozen app: the one place that knows both package names is providers.py.
+    import ast
+
+    offenders = []
+    for path in sorted(_CORE_DIR.glob("*.py")):
+        if path.name == "providers.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            offenders += [f"{path.name}: {name}" for name in names if name.split(".")[0] in {"piper", "piper_tts"}]
+    assert offenders == []
