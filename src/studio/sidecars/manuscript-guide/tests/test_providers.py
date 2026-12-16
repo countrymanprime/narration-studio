@@ -306,14 +306,14 @@ def test_piper_espeak_imports_piper_tts_when_it_is_installed():
     modules = _fake_piper_modules(piper_tts={"__path__": []}, **{"piper_tts.phonemize_espeak": espeak})
     modules["piper.phonemize_espeak"] = None
     with patch.dict(sys.modules, modules):
-        assert providers.piper_espeak() == ("new-data", object)
+        assert providers.piper_espeak() == (Path("new-data"), object)
 
 
 def test_piper_espeak_falls_back_to_the_old_package_name_before_piper_tts_1_9():
     espeak = {"ESPEAK_DATA_DIR": "old-data", "EspeakPhonemizer": object}
     modules = _fake_piper_modules(piper={"__path__": []}, **{"piper.phonemize_espeak": espeak})
     with patch.dict(sys.modules, modules):
-        assert providers.piper_espeak() == ("old-data", object)
+        assert providers.piper_espeak() == (Path("old-data"), object)
 
 
 def test_piper_voice_class_follows_the_same_rule():

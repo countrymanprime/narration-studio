@@ -230,7 +230,7 @@ def _piper_import_failed(error: ModuleNotFoundError) -> bool:
     return error.name == "piper_tts" or (error.name or "").startswith("piper_tts.")
 
 
-def piper_espeak() -> tuple[str, Any]:
+def piper_espeak() -> tuple[Path, Any]:
     """Piper's espeak-ng data folder and its phonemizer class.
 
     piper-tts 1.9 renamed its package from ``piper`` to ``piper_tts`` and left ``piper`` as an alias that redirects at run time, which
@@ -238,22 +238,22 @@ def piper_espeak() -> tuple[str, Any]:
     is imported first, and the old one for piper-tts before 1.9. Both are literal imports, so the freeze finds whichever is installed.
     """
     try:
-        from piper_tts.phonemize_espeak import ESPEAK_DATA_DIR, EspeakPhonemizer
+        from piper_tts.phonemize_espeak import ESPEAK_DATA_DIR, EspeakPhonemizer  # pyright: ignore[reportMissingImports]  # piper-tts 1.9+
     except ModuleNotFoundError as error:
         if not _piper_import_failed(error):
             raise
-        from piper.phonemize_espeak import ESPEAK_DATA_DIR, EspeakPhonemizer
-    return ESPEAK_DATA_DIR, EspeakPhonemizer
+        from piper.phonemize_espeak import ESPEAK_DATA_DIR, EspeakPhonemizer  # pyright: ignore[reportMissingImports]  # piper-tts before 1.9
+    return Path(ESPEAK_DATA_DIR), EspeakPhonemizer
 
 
 def piper_voice_class() -> Any:
     """Piper's ``PiperVoice``, imported as `piper_espeak` imports the phonemizer."""
     try:
-        from piper_tts.voice import PiperVoice
+        from piper_tts.voice import PiperVoice  # pyright: ignore[reportMissingImports]  # piper-tts 1.9+
     except ModuleNotFoundError as error:
         if not _piper_import_failed(error):
             raise
-        from piper.voice import PiperVoice
+        from piper.voice import PiperVoice  # pyright: ignore[reportMissingImports]  # piper-tts before 1.9
     return PiperVoice
 
 
