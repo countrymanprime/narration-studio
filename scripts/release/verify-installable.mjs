@@ -19,15 +19,18 @@ if (missing.length) {
   throw new Error(`Release runtime is incomplete: ${missing.join(', ')}. Build the native Python tool sidecars before publishing.`);
 }
 const guideInternal = resolve(runtime, 'manuscript-guide', '_internal');
-const previewRuntimeMissing = ['piper', 'onnxruntime'].filter((name) => !existsSync(resolve(guideInternal, name)));
+// piper-tts 1.9 moved its package, and the espeak-ng-data in it, from piper/ to piper_tts/ and left `piper` as an alias PyInstaller cannot follow (#4300): the
+// freeze carries whichever the environment has (prepare-resources.py piper_package), so the folder that holds the voice runtime is whichever of the two is there.
+const piperPackage = ['piper_tts', 'piper'].find((name) => existsSync(resolve(guideInternal, name))) ?? 'piper_tts';
+const previewRuntimeMissing = [piperPackage, 'onnxruntime'].filter((name) => !existsSync(resolve(guideInternal, name)));
 if (previewRuntimeMissing.length) {
   throw new Error(`Release preview runtime is incomplete: ${previewRuntimeMissing.join(', ')}. Manuscript Guide must embed Piper and ONNX Runtime.`);
 }
 // The frozen Story Bible sidecar must carry the data its Piper voice and its pronunciations read: PyInstaller has no hook for
-// piper/espeak-ng-data or for cmudict (its dictionary and its package metadata), so a freeze that misses them breaks previews.
+// Piper's espeak-ng-data or for cmudict (its dictionary and its package metadata), so a freeze that misses them breaks previews.
 // the program's `--smoke` proves they load; this proves they are in the tree before it is embedded.
 const guideDataMissing = [
-  ['piper', 'espeak-ng-data'],
+  [piperPackage, 'espeak-ng-data'],
   ['cmudict', 'data'],
 ]
   .filter((parts) => !existsSync(resolve(guideInternal, ...parts)))
