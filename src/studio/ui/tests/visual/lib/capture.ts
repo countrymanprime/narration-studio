@@ -224,6 +224,11 @@ async function boot(page: Page, viewport: Viewport, driver: Driver, problems: st
   await (appDrivers as { beforeCapture?: (page: Page) => Promise<void> }).beforeCapture?.(page);
   await page.goto('/');
   await settlePage(page);
+  // The tracks and links this first load kept for the next launch (#4303) are the default seed's: a driver that opens the app again with a seed of its own (`?mockChapterLink=none`)
+  // is a different project's first launch, not a relaunch, so it starts with none.
+  await page.evaluate(() =>
+    Object.keys(window.localStorage).forEach((key) => key.startsWith('narration.chapterTracks.') && window.localStorage.removeItem(key)),
+  );
   await driver(page);
 }
 

@@ -1,4 +1,4 @@
-import type { ManuscriptChapter, Track, TrackMapping } from '../../types';
+import type { ManuscriptChapter, TrackHead, TrackMapping } from '../../types';
 import { isNarrationChapter } from '../../chapterKinds';
 import { chapterLink, linkStateOf, type ChapterLinkState } from '../chapterTracks/chapterLink';
 
@@ -20,7 +20,7 @@ export type ChapterTrackRow = {
 /** Builds one row per narration chapter (reference chapters are hidden here the way the page-flip reader hides them,
  * since they have no audio to link) joined against the confirmed mappings and the tracks currently in the project.
  * A chapter with more than one confirmed track (the store may hold several links) is `several`, with its first mapping shown. */
-export function chapterTrackRows(chapters: ManuscriptChapter[], tracks: Track[], mappings: TrackMapping[]): ChapterTrackRow[] {
+export function chapterTrackRows(chapters: ManuscriptChapter[], tracks: readonly TrackHead[], mappings: TrackMapping[]): ChapterTrackRow[] {
   const trackByGuid = new Map(tracks.map((track) => [track.guid, track]));
   return chapters.filter(isNarrationChapter).map((chapter) => {
     const link = chapterLink(mappings, chapter.id);

@@ -33,6 +33,9 @@ export type Track = {
   isFolder: boolean;
 };
 
+/** A track without its items: what the outline (`ChapterTrackSummary`) and a full `Track` both have, and all that naming, ordering and nesting a track need. */
+export type TrackHead = Omit<Track, 'items'>;
+
 export type TracksProject = {
   path: string;
   tracks: Track[];

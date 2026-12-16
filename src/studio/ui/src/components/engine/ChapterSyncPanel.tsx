@@ -5,7 +5,7 @@ import { describeApiError } from '../../api/errorMessage';
 import { useChapterSync } from '../../hooks/useChapterSync';
 import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
 import type { TrackMapping } from '../../api/contracts/chapterTrackMap';
-import type { Track } from '../../types';
+import type { TrackHead } from '../../types';
 import type { Notify } from '../primitives/Toast';
 import { retryAction } from '../primitives/Toast';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
@@ -58,7 +58,7 @@ export function ChapterSyncPanel({
   // the shared state's tracks and links, so a link made elsewhere shows here, and the names the manuscript's current headings.
   const [preview, setPreview] = useState<ChapterSyncPreview>();
   // Read only while there is a Needs-you list to pick from, and never for another DAW's project.
-  const trackState = useChapterTrackState({ enabled: daw.daw === 'REAPER', when: (preview?.needsYou.length ?? 0) > 0 });
+  const trackState = useChapterTrackState({ enabled: daw.daw === 'REAPER', items: false, when: (preview?.needsYou.length ?? 0) > 0 });
   // The picker's "(linked to X)" and the sentence after a Link name a chapter by the same current heading.
   const nameOf = useChapterNameOf(Boolean(preview?.needsYou.length));
   const [toggling, setToggling] = useState(false);
@@ -182,7 +182,7 @@ export function ChapterSyncPanel({
           <SectionLabel as="h3">Needs you ({preview.needsYou.length})</SectionLabel>
           {preview.needsYou.map((item) => {
             const fallback = item.best?.trackGuid ?? item.candidates[0]?.trackGuid ?? '';
-            const choices = syncChoices(item, trackState.project?.tracks, trackState.mappings, nameOf);
+            const choices = syncChoices(item, trackState.outline?.tracks, trackState.mappings, nameOf);
             // A pick (or suggestion) whose track the picker does not offer is no pick: the select shows its placeholder and Link waits.
             const wanted = picked[item.chapterId] ?? fallback;
             const selected = choices.some((choice) => choice.guid === wanted) ? wanted : '';
@@ -242,7 +242,7 @@ function SyncFacts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
  */
 function syncChoices(
   item: ChapterSyncPreview['needsYou'][number],
-  tracks: readonly Track[] | undefined,
+  tracks: readonly (TrackHead & { itemCount?: number })[] | undefined,
   mappings: readonly TrackMapping[],
   nameOf: (chapterId: string) => string | undefined,
 ): TrackChoice[] {
@@ -250,7 +250,17 @@ function syncChoices(
   const listed =
     tracks && tracks.length > 0
       ? tracks
-      : item.candidates.map((c) => ({ guid: c.trackGuid, name: c.trackName, index: c.trackIndex, depth: 0, isFolder: false, items: [] }) as unknown as Track);
+      : item.candidates.map((c) => ({
+          guid: c.trackGuid,
+          name: c.trackName,
+          index: c.trackIndex,
+          depth: 0,
+          isFolder: false,
+          color: '',
+          muted: false,
+          soloed: false,
+          itemCount: 0,
+        }));
   const best = item.best?.trackGuid ?? item.candidates[0]?.trackGuid ?? null;
   return rankedChoices(
     plainTrackChoices(listed, mappings, item.chapterId, nameOf),

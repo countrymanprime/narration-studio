@@ -596,10 +596,14 @@ export function useChapterTrackState({
   const inTree = useContext(ChapterTrackStateContext);
   // Outside any provider (an overlay dialog), the app's mounted state, when there is one.
   const registered = useSyncExternalStore(subscribeMounted, readMounted);
-  const { state, watch, defaultWants } = inTree === NO_PROVIDER && registered ? registered : inTree;
+  const { state, watch, defaultWants, projectFolder } = inTree === NO_PROVIDER && registered ? registered : inTree;
   const wants = (enabled ?? defaultWants) && when;
   useEffect(() => (wants ? watch(detail ? 'detail' : tracks ? (items ? 'items' : 'tracks') : 'links') : undefined), [wants, tracks, items, detail, watch]);
-  return wants ? state : EMPTY;
+  // Reading from the first render that wants it: the provider counts this screen's watch one commit later, and a screen that took that commit for "nothing to read" would
+  // paint an empty answer first (the Editing page's audio, which is not "none" but not read yet).
+  const reading = wants && !!projectFolder && !state.reading;
+  const early = useMemo(() => (reading ? { ...state, reading: true } : state), [reading, state]);
+  return wants ? early : EMPTY;
 }
 
 /**

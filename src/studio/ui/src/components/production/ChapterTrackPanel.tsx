@@ -79,9 +79,11 @@ export function ChapterTrackPanel({
   const api = useApi();
   const actions = useChapterLinkActions();
   // The tracks are the shared state's, the same ones the Engine list and the Booth show (REAPER's now, the saved file's when it is not open).
+  // The picker and the names are the outline's; playing a track needs its items, so those are read too and only the play button waits for them.
   const trackState = useChapterTrackState({ when: open });
   const nameOf = useChapterNameOf(open);
-  const tracks: Track[] | undefined = trackState.project?.tracks;
+  const tracks = trackState.outline?.tracks;
+  const playable: Track[] | undefined = trackState.project?.tracks;
   const layout = useVoiceLayout();
   // What a chapter links to, in the project's words: a track, or a folder in a Voice folders project.
   const { noun, Noun } = destinationFor(layout);
@@ -103,8 +105,8 @@ export function ChapterTrackPanel({
   // (rules of hooks) with a safe fallback index, but nothing is shown until trackIndex resolves, so playing track 0
   // by mistake is never possible - the caller can't reach the button.
   const linkedTrackGuid = link?.track?.trackGuid;
-  const trackIndex = useMemo(() => (tracks ?? []).findIndex((track) => track.guid === linkedTrackGuid), [tracks, linkedTrackGuid]);
-  const player = useTrackPlayback(tracks ?? [], trackIndex < 0 ? 0 : trackIndex, noop, api.mediaUrl);
+  const trackIndex = useMemo(() => (playable ?? []).findIndex((track) => track.guid === linkedTrackGuid), [playable, linkedTrackGuid]);
+  const player = useTrackPlayback(playable ?? [], trackIndex < 0 ? 0 : trackIndex, noop, api.mediaUrl);
   const canPlay = trackIndex >= 0 && player.canPlay;
   const shortName = chapterName({ title: chapterTitle, subtitle }, 'short');
 

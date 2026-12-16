@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/chapterTracks/trackCopy.ts#1':
+    'A stored copy of the tracks that cannot be removed (storage blocked): there is nothing to remove, and the copy is only a convenience for the next launch.',
   'src/studio/store/keyedCache.ts#1':
     "A chapter text's size measured by a function that threw: the value's JSON is measured instead, so one odd answer cannot stop the cache holding the rest.",
   'src/studio/store/keyedCache.ts#2':

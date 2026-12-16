@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,7 +17,7 @@ import type { Notify } from '../primitives/Toast';
 afterEach(cleanup);
 
 function Table({ notify }: { notify: Notify }) {
-  const links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+  const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
   return <ChapterLinksTable links={links} notify={notify} />;
 }
 

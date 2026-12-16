@@ -25,3 +25,7 @@ export const summarizeTrack = (track: Track, mappings: readonly TrackMapping[]):
     linkedChapterId: mappings.find((mapping) => mapping.trackGuid === track.guid)?.chapterId ?? '',
   };
 };
+
+/** `summarizeTrack` over a project's tracks: the outline of a list. */
+export const summarizeTracks = (tracks: readonly Track[], mappings: readonly TrackMapping[] = []): ChapterTrackSummary[] =>
+  tracks.map((track) => summarizeTrack(track, mappings));

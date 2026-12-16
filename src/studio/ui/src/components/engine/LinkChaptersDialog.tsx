@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import { chapterName } from '../../chapterName';
 import { useApi } from '../../api/ApiContext';
-import { chapterItemsByNearestLink, chapterTrackOf } from '../../api/chapterTrackItems';
+import { chapterItemsByNearestLink } from '../../api/chapterTrackItems';
+import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { Checkbox } from '../primitives/Checkbox';
@@ -57,7 +58,7 @@ const SEVERAL_VALUE = '\u0000several';
 /** The items each linked chapter owns (chapterItemsByNearestLink), so an item under two linked tracks is counted and stamped for the nearer one. The
  * opening and closing credits are linked here but own nothing: they are not in the manuscript, so a stamp with their id would read back as a
  * chapter that is no longer in it. */
-function itemsOwnedByChapter(rows: ChapterTrackRow[], tracks: Track[]): Map<string, TrackItem[]> {
+function itemsOwnedByChapter(rows: ChapterTrackRow[], tracks: readonly Track[]): Map<string, TrackItem[]> {
   const links = new Map<string, string>();
   for (const { chapter, mapping, state } of rows) {
     if (mapping && (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id)) links.set(chapter.id, mapping.trackGuid);
@@ -165,6 +166,9 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const joinOnOpen = useRef(live?.join);
   useEffect(() => joinOnOpen.current?.(), []);
   const { tracks, rows } = links;
+  // The pickers list the outline (`links.tracks`) and paint with the dialog. What a chapter would stamp is the items of its track, which only a full read of
+  // the tracks has: until it answers there is nothing to stamp yet, which is not the same as no audio (the count is a dash and Stamp waits).
+  const full = useChapterTrackState({ enabled: true }).project?.tracks;
   const [overwrite, setOverwrite] = useState(false);
   const [state, setState] = useState<LineIdentityState>({
     phase: 'idle',
@@ -192,8 +196,8 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const stampError = lastAction === 'stamp' ? failure : '';
   const readError = lastAction === 'read' ? failure : '';
 
-  const owned = useMemo(() => itemsOwnedByChapter(rows, tracks), [rows, tracks]);
-  const preview = useMemo(() => stampRows(rows, owned), [rows, owned]);
+  const owned = useMemo(() => (full ? itemsOwnedByChapter(rows, full) : undefined), [rows, full]);
+  const preview = useMemo(() => (owned ? stampRows(rows, owned) : []), [rows, owned]);
   const running = state.phase === 'stamping';
   // A stamp that ended says so even when every item was already stamped (applied 0, unchanged N); a Read ends in success with these all zero.
   const stamped = state.phase === 'success' && state.stamp.applied + state.stamp.unchanged + state.stamp.missingCount + state.stamp.conflictsCount > 0;
@@ -259,7 +263,7 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
             {running || stamped ? 'Close' : 'Cancel'}
           </Button>
           <Button onClick={approve} disabled={preview.length === 0 || reading} pending={running}>
-            {`Stamp ${plural(preview.length, 'item')}`}
+            {owned ? `Stamp ${plural(preview.length, 'item')}` : 'Stamp items'}
           </Button>
         </>
       }
@@ -303,7 +307,7 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
         <TableBody>
           {rows.map(({ chapter, mapping, state }) => {
             const count =
-              (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id) && chapterTrackOf(tracks, mapping?.trackGuid)
+              owned && (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id) && tracks.some((track) => track.guid === mapping?.trackGuid)
                 ? (owned.get(chapter.id)?.length ?? 0)
                 : undefined;
             // A link whose track is gone is shown as the section shows it, not as "Not linked".

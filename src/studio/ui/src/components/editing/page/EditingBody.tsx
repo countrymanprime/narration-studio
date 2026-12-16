@@ -87,6 +87,7 @@ import { NoAudioBanner } from './NoAudioBanner';
 import { useRereadFeedback } from './useRereadFeedback';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
+import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
 import { useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
@@ -570,7 +571,15 @@ export function EditingBody(props: EditingBodyProps) {
   // The read after a save is the same read as **Read again**: it shows pending and says when the saved project still has no audio.
   const save = useSaveInDaw(reread);
   const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
-  const playUnavailable = read.audio.kind === 'ready' ? undefined : `${noAudioText(read.audio, chapterName, dawName, layout).headline}`;
+  // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
+  const playUnavailable =
+    read.audio.kind !== 'ready'
+      ? `${noAudioText(read.audio, chapterName, dawName, layout).headline}`
+      : read.itemsRead.kind === 'reading'
+        ? READING_TRACKS
+        : read.itemsRead.kind === 'unreadable'
+          ? read.itemsRead.reason
+          : undefined;
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -580,7 +589,7 @@ export function EditingBody(props: EditingBodyProps) {
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}
-              legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} />}
+              legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} reading={read.audio.kind === 'reading'} />}
               status={
                 <>
                   <SavedProjectChip />

@@ -8,13 +8,13 @@ import { chapterTrackRows, type ChapterTrackRow } from './chapterTrackRows';
 import { chapterLink } from '../chapterTracks/chapterLink';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
-import type { ManuscriptChapter, Track, TrackMapping } from '../../types';
-import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
+import type { ManuscriptChapter, TrackMapping } from '../../types';
+import type { ChapterTrackCreateResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { createQuietWindow } from '../../quietWindow';
 
 export type ChapterLinks = {
-  /** The tracks in the project the links are read against, with any track `create` added that the track list does not have yet. */
-  tracks: Track[];
+  /** The tracks in the project the links are read against (their outline: names, nesting and counts, no items), with any track `create` added that the track list does not have yet. */
+  tracks: ChapterTrackSummary[];
   /** The chapter list as the host sends it: the opening and closing credits are the first and last of them. */
   chapters: ManuscriptChapter[];
   /** Every confirmed chapter-to-track link the host holds. */
@@ -53,12 +53,23 @@ export function resetChapterTrackCreateGuard(): void {
 }
 
 /** A track a create answered with, as the track list draws it, and when the answer came. */
-type AddedTrack = { track: Track; answeredAt: number };
+type AddedTrack = { track: ChapterTrackSummary; answeredAt: number };
 
 /** The tracks a created answer added, as the track list draws them, so the row is Linked before the next read of the DAW's tracks lists them. */
 function createdTracks(result: Extract<ChapterTrackCreateResult, { outcome: 'created' }>, answeredAt: number): AddedTrack[] {
-  const base = { color: '', muted: false, soloed: false, items: [] };
-  const folder: Track = { ...base, ...result.track, depth: 0, isFolder: Boolean(result.voice) };
+  // Made a moment ago: it holds no audio yet.
+  const base = {
+    color: '',
+    muted: false,
+    soloed: false,
+    itemCount: 0,
+    playableCount: 0,
+    missingSourceCount: 0,
+    unsupportedCount: 0,
+    span: null,
+    linkedChapterId: '',
+  };
+  const folder: ChapterTrackSummary = { ...base, ...result.track, depth: 0, isFolder: Boolean(result.voice) };
   // A folder made with its Narrator, and the voices and Extras it was made with (#3748): every child is a track of the folder.
   const children = result.children?.length ? result.children : result.voice ? [result.voice] : [];
   const made = result.voice
@@ -73,7 +84,13 @@ function createdTracks(result: Extract<ChapterTrackCreateResult, { outcome: 'cre
  * so no surface keeps a copy that can disagree with another. "Linked" means a confirmed mapping whose track is still in the project
  * (`chapterTrackRows`). `refreshKey` asks for a re-read after a change made elsewhere; `onChanged` tells the panel one was made here; not `enabled`, nothing is read yet.
  */
-export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: () => void, tracksReadAt: number | null = null, enabled = true): ChapterLinks {
+export function useChapterLinks(
+  tracks: ChapterTrackSummary[],
+  refreshKey: number,
+  onChanged: () => void,
+  tracksReadAt: number | null = null,
+  enabled = true,
+): ChapterLinks {
   const actions = useChapterLinkActions();
   // The chapter list is the one every page shares (the store's slot): read on mount, read again by the store when a job ends, a chapter syncs or the window is
   // used again,. A failed read keeps the list as it was.

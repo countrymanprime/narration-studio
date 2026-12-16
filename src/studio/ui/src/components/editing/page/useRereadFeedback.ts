@@ -25,7 +25,7 @@ export function useRereadFeedback(read: ChapterRead, chapterName: string, onRere
     // A press always answers (owner rule): tracks that could not be read answer with the shared sentence, not "read the saved project, still no
     // audio", which would be false. The shared state toasts a run of failed reads only once, so this press cannot rely on that toast.
     if (read.audio.kind === 'unreadable') overlay.toast(read.audio.reason);
-    else if (read.audio.kind !== 'ready')
+    else if (read.audio.kind !== 'ready' && read.audio.kind !== 'reading')
       overlay.toast(`Read ${isolatedIfRtl(nameIn(chapterName))} again from the saved project: there is still no audio in it.`);
   }, [read, rereading, chapterName]);
   // A read that never returns ends in a toast, not in a button pending for good.

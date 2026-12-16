@@ -11,6 +11,7 @@ import type { NarrationApi } from '../../types';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import { ChapterTrackLinkFix } from './ChapterTrackLinkFix';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
 
 afterEach(cleanup);
 
@@ -51,6 +52,25 @@ describe('ChapterTrackLinkFix (#3413)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open the audio engine panel' }));
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(openEngine).toHaveBeenCalledTimes(1);
+  });
+
+  // #4303: the picker lists the tracks of the last run's copy at once, and a host whose tracks read has not answered does not keep it on "Reading the REAPER tracks…".
+  it('offers the tracks from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    await seedTrackCopy('C:/Projects/Alice');
+    const api = createMockApi({}, { heldTracksMs: Infinity });
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+            <ChapterTrackLinkFix chapter={chapter} notify={vi.fn()} onLinked={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(await picker()).toBeTruthy();
+    expect(screen.queryByText('Reading the REAPER tracks…')).toBeNull();
+    window.localStorage.clear();
   });
 
   it('offers the tracks, and links the chosen one', async () => {

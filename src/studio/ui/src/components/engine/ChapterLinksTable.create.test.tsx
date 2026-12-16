@@ -31,6 +31,7 @@
 // | a read after the answer lacks it       | the row shows Track missing (the answer's copy is dropped, B4)                        |
 // | reload mid-action, leave mid-action    | not tested: the host call is not cancellable; the link is the host's and is re-read   |
 // |                                        | on the next mount (useChapterLinks reads the mapping on mount)                        |
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -103,7 +104,7 @@ function renderTable({
   function Table() {
     const [read, setRead] = useState<{ tracks: Track[]; readAt: number | null }>({ tracks, readAt: null });
     harness.setTracks = (next, readAt = null) => setRead({ tracks: next, readAt });
-    const links = useChapterLinks(read.tracks, 0, () => {}, read.readAt);
+    const links = useChapterLinks(summarizeTracks(read.tracks), 0, () => {}, read.readAt);
     return <ChapterLinksTable links={links} notify={notify} live={live} />;
   }
   const { unmount } = render(

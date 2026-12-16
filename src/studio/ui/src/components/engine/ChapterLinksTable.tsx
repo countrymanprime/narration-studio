@@ -18,7 +18,8 @@ import type { Notify } from '../primitives/Toast';
 import type { ChapterLinkState, ChapterTrackRow } from './chapterTrackRows';
 import { useQuietWindow } from '../../quietWindow';
 import type { ChapterLinks } from './useChapterLinks';
-import type { ManuscriptChapter, Track, TrackMapping } from '../../types';
+import type { ManuscriptChapter, TrackHead, TrackMapping } from '../../types';
+import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { addressPath } from '../../navigation/address';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
@@ -189,7 +190,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   );
 }
 
-const kindInWords = (track: Track, tracks: Track[], voiceFolders: boolean, notVoiceGuids: readonly string[]): string =>
+const kindInWords = (track: TrackHead, tracks: readonly TrackHead[], voiceFolders: boolean, notVoiceGuids: readonly string[]): string =>
   kindWords(track.isFolder, track.isFolder ? wordsCount(folderChildren(tracks, track.guid), notVoiceGuids, voiceFolders) : 0, voiceFolders);
 
 /** How a track is named in a message: quoted, cut at a sensible length, and named as every page names a track with no name (`trackName`). */
@@ -204,7 +205,7 @@ function quoted(name: string, index?: number): string {
 export function recheckSentence(
   short: string,
   was: string | undefined,
-  tracks: Track[],
+  tracks: readonly TrackHead[],
   guid: string | undefined,
   voiceFolders = false,
   how: 'live' | 'saved' | 'held' = 'live',
@@ -269,7 +270,7 @@ function ChapterLinkRow({
   onEditingCheck,
 }: {
   row: ChapterTrackRow;
-  tracks: Track[];
+  tracks: ChapterTrackSummary[];
   mappings: TrackMapping[];
   /** Names a chapter by the manuscript's current heading, for "(linked to X)". */
   nameOf: (chapterId: string) => string | undefined;
@@ -360,7 +361,7 @@ function ChapterLinkRow({
 
   // The linked track, and the voices inside it when the link is a folder, each with items the app cannot play.
   const unplayable = linkedTrack
-    ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.items.some((item) => !item.supported || !item.sourceAvailable))
+    ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.missingSourceCount + track.unsupportedCount > 0)
     : false;
   const destination = destinationFor(folders ? 'folders' : 'flat');
   const badge = { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };

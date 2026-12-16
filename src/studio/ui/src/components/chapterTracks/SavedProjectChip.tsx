@@ -15,7 +15,7 @@ export const SAVED_PROJECT = 'Saved project';
  * and Pickups cannot disagree about it.
  */
 export function SavedProjectChip() {
-  const state = useChapterTrackState();
+  const state = useChapterTrackState({ items: false });
   const copy = state.live.copy;
   // The copy of the last run stands in until a read answers: its age is its own (or the check's, once it is proved current), and it says it is being refreshed.
   const seconds = useSecondsSince(state.readAt ?? (copy ? (copy.confirmedAt ?? copy.at) : null));

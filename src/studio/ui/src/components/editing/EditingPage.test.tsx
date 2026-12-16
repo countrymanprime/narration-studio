@@ -494,10 +494,24 @@ describe('EditingPage', () => {
     window.localStorage.clear();
   });
 
+  // #4303: the script is on the page as soon as it is read; whether the chapter has audio waits for the tracks, and until they answer the page says it is reading them,
+  // never that there is no audio.
+  it('paints the script while the tracks have not been read, without claiming there is no audio', async () => {
+    const never = () => new Promise<never>(() => {});
+    mount({ api: { heard: false, tracksLive: never, chapterTrackMapList: never } });
+    const box = await script();
+    expect(within(box).getAllByText(/Garden/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Reading tracks…').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No audio to edit')).toBeNull();
+    expect(screen.queryByText('Not transcribed yet')).toBeNull();
+    expect(document.querySelector('#noaudio')).toBeNull();
+  });
+
   it('not-transcribed-state', async () => {
     mount({ api: { heard: false } });
     await script();
-    expect(screen.getAllByText('Not transcribed yet').length).toBeGreaterThan(0);
+    // The text is on the page before the tracks say whether the chapter has audio; it is then not transcribed.
+    expect((await screen.findAllByText('Not transcribed yet')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('group', { name: /What is marked/ })).toBeNull();
     expect(document.querySelectorAll('[data-st="mis"], [data-st="extra"]')).toHaveLength(0);
   });

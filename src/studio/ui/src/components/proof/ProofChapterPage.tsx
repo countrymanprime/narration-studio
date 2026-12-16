@@ -22,7 +22,7 @@ import { PreviewPanel } from './PreviewPanel';
 import { ProofingStagePanel } from './ProofingStagePanel';
 import { NativeTakesPanel } from './NativeTakesPanel';
 import { useChapterCompare } from './useChapterCompare';
-import { chapterTrackOf } from '../../api/chapterTrackItems';
+import { chapterTrackCountOf } from '../../api/chapterTrackItems';
 import { chapterLink, linkStateLabel, linkStateOf } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor } from '../engine/destination';
@@ -88,11 +88,15 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
   const [loadError, setLoadError] = useState('');
   // False until the chapters and track links have been read, so "no such chapter" is told apart from "still reading".
   // The links are the shared state's: a chapter linked, relinked or unlinked elsewhere changes this page's notice at once (#3366).
-  const links = useChapterTrackState({ enabled: true });
+  // The outline says whether the linked track is still in the project: the page's notice paints from the copy of the last run while REAPER's items are not read.
+  const links = useChapterTrackState({ enabled: true, items: false });
   const link = chapterLink(links.mappings, chapterId);
   const linkedTrackGuid = link.trackGuid;
   // A link to a track the project lacks is its own state, said once the tracks have been read (before that, no track found means not read yet).
-  const linkMissing = links.readAt !== null && linkStateOf(link, Boolean(links.project && chapterTrackOf(links.project.tracks, linkedTrackGuid))) === 'missing';
+  const linkMissing =
+    links.outline !== undefined &&
+    links.linksReadAt !== null &&
+    linkStateOf(link, Boolean(chapterTrackCountOf(links.outline.tracks, linkedTrackGuid))) === 'missing';
   const [read, setRead] = useState(false);
   const [reload, setReload] = useState(0);
   // Retry after a failed read: counted apart from `reload` (which only re-reads the check's state) so both reads run again.

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -21,12 +22,17 @@ afterEach(cleanup);
 
 // The dialog as the engine panel mounts it: drawn from the one chapter-links reader.
 function Dialog({ onClose, tracks = WIRE_TRACKS_PROJECT.tracks }: { onClose: () => void; tracks?: Track[] }) {
-  const links = useChapterLinks(tracks, 0, () => {});
+  const links = useChapterLinks(summarizeTracks(tracks), 0, () => {});
   return <LinkChaptersDialog links={links} onClose={onClose} />;
 }
 
 function renderDialog(overrides: Partial<NarrationApi> = {}, initial: Parameters<typeof createMockApi>[1] = {}, onClose = vi.fn(), tracks?: Track[]) {
   const api = createMockApi(overrides, initial);
+  // The pickers list the outline of `tracks`; what is stamped is their items, which the dialog reads from the host's tracks.
+  if (tracks) {
+    const real = api.tracksLive.bind(api);
+    api.tracksLive = async () => ({ ...(await real()), project: { ...WIRE_TRACKS_PROJECT, tracks } });
+  }
   const service = createOverlayService();
   const toast = vi.spyOn(service, 'toast');
   render(
@@ -48,7 +54,30 @@ describe('LinkChaptersDialog', () => {
     for (const chapter of WIRE_CHAPTERS) {
       expect(await screen.findByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
     }
-    expect(screen.getByRole('button', { name: 'Stamp 0 items' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Stamp 0 items' })).toBeTruthy();
+  });
+
+  // #4303: the dialog paints with the outline; the items to stamp come with the full read of the tracks, and until it answers nothing is counted as zero.
+  it('lists the chapters and their tracks while the items are not read, with Stamp waiting and no count', async () => {
+    const api = createMockApi({}, { heldTracksMs: Infinity });
+    const service = createOverlayService();
+    function Held() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      return <LinkChaptersDialog links={links} onClose={() => {}} />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <OverlayProvider service={service}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+            <Held />
+          </ChapterTrackStateProvider>
+        </OverlayProvider>
+      </ApiProvider>,
+    );
+    for (const chapter of WIRE_CHAPTERS) expect(await screen.findByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
+    const stamp = screen.getByRole('button', { name: 'Stamp items' });
+    expect((stamp as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Stamp 0 items' })).toBeNull();
   });
 
   // #3043: a chapter linked to a folder of voices has its audio on the folder's children.
@@ -430,7 +459,7 @@ describe('LinkChaptersDialog', () => {
     const user = userEvent.setup();
     const api = createMockApi();
     function Reopen() {
-      const links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
       const [open, setOpen] = useState(true);
       return (
         <>

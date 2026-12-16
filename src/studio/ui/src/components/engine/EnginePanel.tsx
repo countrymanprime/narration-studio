@@ -1,6 +1,7 @@
 import { startingStatement } from '../../daw/dawSession';
 import { apiErrorMessage } from '../../api/errorMessage';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { useApi } from '../../api/ApiContext';
@@ -26,7 +27,8 @@ import { useAudacityProject } from './useProjectTool';
 import { useDawStarting } from '../../daw/useDawSession';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
-import type { Track, TracksDiscovery, TracksProject } from '../../types';
+import type { TracksDiscovery, TracksProject } from '../../types';
+import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { plural } from '../../plural';
 
 function basename(path: string): string {
@@ -39,7 +41,7 @@ function folderOf(path: string): string {
   return cut > 0 ? path.slice(0, cut) : '';
 }
 
-const NO_TRACKS: Track[] = [];
+const NO_TRACKS: ChapterTrackSummary[] = [];
 
 export type EngineLinkState = {
   dawFileLinked: boolean;
@@ -108,7 +110,9 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // The shared state reads them (one reader for every screen, #3269); this panel wants the reading as soon as a project file is selected,
   // because it is where the file gets linked, and asks for a fresh read when the linked file or the link facts change (Check again, a relink).
   // Not before the link has been read (or has failed to be): until then the panel cannot tell a REAPER project from an Audacity one, and an Audacity project must never be asked for REAPER's tracks.
-  const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected });
+  // The list, the links and the tools need the tracks' names, nesting and counts: the outline, which a relaunch has from the copy of the last run before REAPER answers.
+  // The dialog that stamps items asks for them itself.
+  const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected, items: false });
   const live = trackState.live;
   // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
   const readKey = `${discovery?.selected ?? ''}|${toolKnown}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
@@ -119,7 +123,8 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
     lastReadKey.current = readKey;
     rereadTracks();
   }, [readKey, rereadTracks]);
-  const project = forAudacity ? audacityProject : live.project;
+  const audacityOutline = useMemo(() => audacityProject && { path: audacityProject.path, tracks: summarizeTracks(audacityProject.tracks) }, [audacityProject]);
+  const project = forAudacity ? audacityOutline : trackState.outline;
   const voices = useVoiceTracks(notify);
   // Chapter sync draws the layout switch as its Layout row while it is drawn at all; otherwise the Voices card does.
   const [layoutInSync, setLayoutInSync] = useState(false);

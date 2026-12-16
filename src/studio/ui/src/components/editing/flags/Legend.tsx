@@ -1,5 +1,6 @@
 import { KindMark } from '../../primitives/KindMark';
 import { Badge, toneColors } from '../../primitives/StatusBadge';
+import { READING_TRACKS } from '../../engine/destination';
 import type { ChapterDoc } from '../model';
 import { FLAG_KINDS, FLAG_LABEL, flagKindId } from './flagText';
 
@@ -10,6 +11,8 @@ export interface LegendProps {
   doc: ChapterDoc;
   /** The chapter has no audio to edit (its words were never matched to a recording), which is not the same as nothing transcribed. */
   noAudio?: boolean;
+  /** The chapter's tracks are still being read: nothing is known of its audio, so the badge says so and not that there is none. */
+  reading?: boolean;
 }
 
 /**
@@ -18,12 +21,12 @@ export interface LegendProps {
  * line rather than being cut mid-word, and the kinds with nothing marked are listed last so they are the ones that go (alignment audit XED-5,
  * R4TA-10).
  */
-export function Legend({ doc, noAudio = false }: LegendProps) {
+export function Legend({ doc, noAudio = false, reading = false }: LegendProps) {
   if (!doc.aligned) {
     return (
       // Drawn only where the header has room, as "Flagged by" is (the same width): in a crowded header it wrapped, was cut mid-word or pushed the header taller, and the note over the script says the same.
       <div id="legend" className={`${WHEN_WIDE} min-w-0 text-[length:var(--font-size-sm)]`}>
-        <Badge label={noAudio ? 'No audio to edit' : 'Not transcribed yet'} colors={toneColors('neutral')} />
+        <Badge label={reading ? READING_TRACKS : noAudio ? 'No audio to edit' : 'Not transcribed yet'} colors={toneColors('neutral')} />
       </div>
     );
   }

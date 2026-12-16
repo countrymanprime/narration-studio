@@ -5,12 +5,12 @@ import { usePort } from '../../ports/usePort';
 import { useDawState } from '../../daw/useDawSession';
 import { recorderName, wrongProjectReason } from '../../studio/dawNames';
 import { useDawStatus } from '../connection/useDawStatus';
-import type { Track } from '../../types';
+import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
 
-const NO_TRACKS: Track[] = [];
+const NO_TRACKS: ChapterTrackSummary[] = [];
 const noop = () => {};
 
 export type DawToolsSource = {
@@ -39,9 +39,10 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const reachable = useDawState((state) => state.caps?.reachable);
   const [wrongProject, setWrongProject] = useState<string | null>(null);
   // The tracks are the shared state's (the Engine list and the Booth read the same ones), read while the menu has been opened and the project is not Audacity's.
-  const trackState = useChapterTrackState({ enabled: enabled && !forAudacity });
-  const tracks = trackState.project?.tracks ?? NO_TRACKS;
-  const readError = trackState.project ? '' : trackState.live.error;
+  // The menu needs the tracks' names and counts, which the copy of the last run holds: it is drawn at once and reads REAPER's items only for a dialog that wants them.
+  const trackState = useChapterTrackState({ enabled: enabled && !forAudacity, items: false });
+  const tracks = trackState.outline?.tracks ?? NO_TRACKS;
+  const readError = trackState.outline ? '' : trackState.live.error;
   // Each opening of the menu, and the DAW starting to answer, reads once more, so a read that failed is tried again.
   const { reread } = trackState;
   useEffect(() => {
@@ -69,7 +70,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const links = useChapterLinks(tracks, opened, noop, null, enabled);
   const linked = links.rows.filter((row) => row.state === 'linked' || row.state === 'several').length;
   const dawOff =
-    !trackState.project && trackState.reading && !readError
+    !trackState.outline && trackState.reading && !readError
       ? 'Reading the REAPER project…'
       : readError
         ? `The REAPER project could not be read: ${readError.slice(0, 200)}`

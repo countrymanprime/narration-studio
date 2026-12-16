@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { audioOf } from './chapterSource';
+import { READING_TRACKS } from '../../engine/destination';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 
 describe('noAudioText', () => {
@@ -40,5 +42,18 @@ describe('checkRecordingsReason (#4042)', () => {
     expect(checkRecordingsReason({ kind: 'unreadable', reason: 'The tracks could not be read.' })).toBe('The tracks could not be read.');
     for (const kind of ['unlinked', 'missing'] as const) expect(checkRecordingsReason({ kind })).toBe('This chapter has no audio to check yet.');
     expect(checkRecordingsReason({ kind: 'empty' })).toBe('This chapter has no audio to check yet.');
+  });
+});
+
+// #4303: a chapter whose tracks have not been read says so; it is never told it has no audio, whatever the DAW is.
+describe('a chapter whose tracks are being read', () => {
+  it('is not known to have audio or none: reading, unless the alignment already names an item the project has', () => {
+    expect(audioOf('reading', 0, 0)).toEqual({ kind: 'reading' });
+    expect(audioOf('reading', 0, 2)).toEqual({ kind: 'ready' });
+  });
+  it('says "Reading tracks…" for the DAW and for the built-in recorder, and makes no claim that nothing is recorded', () => {
+    expect(noAudioText({ kind: 'reading' }, 'Chapter 1', 'REAPER').headline).toBe(READING_TRACKS);
+    expect(noAudioText({ kind: 'reading' }, 'Chapter 1', null).headline).toBe(READING_TRACKS);
+    expect(checkRecordingsReason({ kind: 'reading' })).toBe(READING_TRACKS);
   });
 });

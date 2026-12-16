@@ -8,6 +8,7 @@ import { VoiceSetupProvider } from '../../engine/voiceLayout';
 import { destinationFor } from '../../engine/destination';
 import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
 
@@ -47,6 +48,32 @@ async function mount(seed: Parameters<typeof createMockApi>[1], recording = fals
 }
 
 describe("the Booth's voices", () => {
+  // #4303: a relaunch on a link where the host's tracks read is out for good still lists the voices of the last run, from the copy.
+  it('lists the voices from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    await seedTrackCopy('C:/Projects/Alice', { voiceFolders: true });
+    const api = createMockApi({}, { voiceFolders: true, heldTracksMs: Infinity });
+    const notify = vi.fn();
+    const hook: { current?: BoothVoices } = {};
+    function Probe() {
+      hook.current = useBoothVoices({ chapterId, notify, recording: false });
+      return null;
+    }
+    render(
+      <ApiProvider api={api}>
+        <VoiceSetupProvider projectFolder="C:/Projects/Alice">
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify} documentId={SEEDED_DOCUMENT_ID}>
+            <Probe />
+          </ChapterTrackStateProvider>
+        </VoiceSetupProvider>
+      </ApiProvider>,
+    );
+    await waitFor(() => expect(hook.current?.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']));
+    expect(hook.current?.linkKind).not.toBe('unread');
+    expect(notify).not.toHaveBeenCalled();
+    window.localStorage.clear();
+  });
+
   it('a voice folder lists its tracks with their keys and starts on the Narrator voice', async () => {
     const { hook } = await mount({ voiceFolders: true });
     expect(hook.current.voices.map((voice) => [voice.key, voice.name])).toEqual([

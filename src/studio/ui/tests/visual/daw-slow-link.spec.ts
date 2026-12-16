@@ -37,18 +37,11 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': 'the lane shows only when the arm answers',
     'stall then recover': 'the lane shows when the stall ends',
   },
-  // #4303 stage A removed the page's own 10 s error for these, but the tools still wait for the first live read: they show at once only once the page paints from what it
-  // already holds (stage B), so these three stay expected failures until then.
+  // #4303: the first launch of a project has no copy of the last run to paint from, so the tools still wait for the first read of the tracks (a relaunch does not: its cells
+  // below pass). They stay expected failures on a slow first launch.
   'the engine panel lists the tracks': {
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
     'stall then recover': '"Reading the tracks…" for 7 s',
-  },
-  // #4303 slice 2: the relaunch paints the link cells and the track outline from the copy, but the Engine panel's tools still wait for the tracks' items, which it asks for when it
-  // opens (Production no longer reads them at launch). They move to the outline in the slice that takes the screens off `readAt`; until then these three are expected failures.
-  'the engine panel lists the tracks on a relaunch': {
-    '3 s': 'the tools show when the items read answers, 3 s after the panel opens',
-    '10 s': 'the tools show when the items read answers, 7 s after the panel opens',
-    'stall then recover': 'the tools show when the items read answers, 7 s after the panel opens',
   },
 };
 const known = (scenario: string, profile: Profile) => {
@@ -195,7 +188,6 @@ for (const { name, text, ms } of PROFILES) {
     // #4303 stage B: the second launch of a project paints from the copy of the first (browser storage), so the tools need not wait for REAPER. The first visit is
     // on a fast link, the link is made slow, and the page is loaded again.
     test('the engine panel lists the tracks on a relaunch', async ({ page }) => {
-      known('the engine panel lists the tracks on a relaunch', name);
       await collectErrorToasts(page);
       await page.goto('/?mockDawLatency=0ms');
       await settlePage(page);
