@@ -23,6 +23,8 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
     if (live.error) return line(tracksUnreadable({ live }) ?? '', 'Tracks not read yet');
     return live.busy ? line('Reading the tracks from REAPER…', 'Reading tracks…') : line('The tracks have not been read yet.', 'Tracks not read yet');
   }
+  // A read after a failed one is in flight: the failure is no news until that read ends, and what is shown stays (#4303).
+  if (live.stale && live.busy) return line('Refreshing the tracks…', `Refreshing the tracks… · last read ${seconds} s ago`);
   if (live.stale) return line(`Can’t tell whether these are REAPER’s tracks now: ${live.error}`, `REAPER did not answer · last read ${seconds} s ago`);
   if (live.source === 'live') return line('REAPER’s tracks now, saved or not.', `REAPER now · read ${seconds} s ago`);
   return line(live.message || 'The tracks in the saved project.', `Saved project · read ${seconds} s ago`);

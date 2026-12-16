@@ -16,7 +16,8 @@
 //   rapid double-fire                          'two Refresh presses send two reads and only the newer answer is kept'
 //   answers out of order                       'an older read answering after a newer one never replaces it'
 //   repeats an event                           'the same answer twice changes nothing the panel draws' (one render's worth: the project is replaced, not merged)
-//   never answers                              'a read still unanswered after LIVE_TRACKS_TIMEOUT_MS is treated as failed and the poll resumes'
+//   never answers                              'a read still unanswered after LIVE_TRACKS_ABANDON_MS is given up quietly and the poll resumes on the backoff'
+//   answers late (12 s)                        'a read that answers after 12 s raises no toast and keeps what is shown'
 //   answers late, after its limit              same test: its late answer never replaces the newer read's
 //   two readers at once (the dialog opening)   'joining while a read is in flight sends nothing more, and reads when none is'
 //   leave mid-action (unmount mid-read)        'an answer after the panel closed is dropped'
@@ -40,7 +41,7 @@ import {
   LIVE_TRACKS_BACKOFF_MAX_MS,
   LIVE_TRACKS_POLL_MS,
   LIVE_TRACKS_SAVED_POLL_MS,
-  LIVE_TRACKS_TIMEOUT_MS,
+  LIVE_TRACKS_ABANDON_MS,
   TRACKS_READ_TOPIC,
   useLiveTracks,
   type LiveTracks,
@@ -421,9 +422,9 @@ describe('reading the live track list', () => {
     expect(hook.current.project).toEqual(first);
   });
 
-  // Ported from 'a read that never answers stays busy': such a read used to hold every automatic read back for good (breaker B2); it now
-  // counts as failed after its limit, and the poll goes on.
-  it('a read still unanswered after LIVE_TRACKS_TIMEOUT_MS is treated as failed and the poll resumes', async () => {
+  // Ported from 'a read that never answers stays busy': such a read used to hold every automatic read back for good (breaker B2); it is now
+  // given up after a long bound, quietly (#4303), and the poll goes on.
+  it('a read still unanswered after LIVE_TRACKS_ABANDON_MS is given up quietly and the poll resumes on the backoff', async () => {
     vi.useFakeTimers();
     const { api, pending } = heldHost();
     const { hook, notify } = mount(api);
@@ -432,26 +433,78 @@ describe('reading the live track list', () => {
     // The next poll's read never answers.
     await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
     expect(pending).toHaveLength(2);
-    // Within its limit the timer and focus wait for it, and the Refresh button does not spin for it.
-    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    // However long it takes the timer and focus wait for it, and the Refresh button does not spin for it.
+    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_ABANDON_MS - 2 * LIVE_TRACKS_POLL_MS));
     await act(async () => window.dispatchEvent(new Event('focus')));
     expect(pending).toHaveLength(2);
     expect(hook.current.busy).toBe(true);
     expect(hook.current.refreshing).toBe(false);
     expect(hook.current.stale).toBe(false);
-    // Past its limit it is a failure: stale, busy no more, one toast.
-    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_TIMEOUT_MS - LIVE_TRACKS_POLL_MS));
-    expect(hook.current.stale).toBe(true);
+    expect(notify).not.toHaveBeenCalled();
+    // Past the bound it is given up: not stale, no error, no toast, busy no more.
+    await act(async () => vi.advanceTimersByTime(2 * LIVE_TRACKS_POLL_MS));
+    expect(hook.current.stale).toBe(false);
+    expect(hook.current.error).toBe('');
     expect(hook.current.busy).toBe(false);
-    expect(notify).toHaveBeenCalledTimes(1);
-    // The poll resumes.
+    expect(notify).not.toHaveBeenCalled();
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
+    // The poll resumes (on the backoff: not at the very next tick).
     await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
-    expect(pending).toHaveLength(3);
-    await act(async () => pending[2].resolve(answer([track(0, 'Chapter 1'), track(1, 'Added')])));
+    await act(async () => vi.advanceTimersByTime(LIVE_TRACKS_POLL_MS));
+    expect(pending.length).toBeGreaterThanOrEqual(3);
+    await act(async () => pending[pending.length - 1].resolve(answer([track(0, 'Chapter 1'), track(1, 'Added')])));
     expect(hook.current.stale).toBe(false);
     // The read that went quiet answering at last changes nothing.
     await act(async () => pending[1].resolve(answer([])));
     expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1', 'Added']);
+  });
+
+  // #4303: the host can be busy at launch; a late answer is not a failure.
+  it('a read that answers after 12 s raises no toast, keeps what is shown, then applies the answer', async () => {
+    vi.useFakeTimers();
+    const { api, pending } = heldHost();
+    const { hook, notify } = mount(api);
+    await settle();
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    await act(async () => hook.current.reread());
+    expect(pending).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTime(12_000));
+    expect(notify).not.toHaveBeenCalled();
+    expect(hook.current.busy).toBe(true);
+    expect(hook.current.stale).toBe(false);
+    expect(hook.current.error).toBe('');
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
+    await act(async () => pending[1].resolve(answer([track(0, 'Chapter 1'), track(1, 'Chapter 2')])));
+    expect(notify).not.toHaveBeenCalled();
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1', 'Chapter 2']);
+  });
+
+  it('a first read that answers after 12 s is only reading: no toast, no error', async () => {
+    vi.useFakeTimers();
+    const { api, pending } = heldHost();
+    const { hook, notify } = mount(api);
+    await settle();
+    await act(async () => vi.advanceTimersByTime(12_000));
+    expect(notify).not.toHaveBeenCalled();
+    expect(hook.current.busy).toBe(true);
+    expect(hook.current.error).toBe('');
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('a read that rejects after a good one is one toast with a Retry, and the tracks shown stay', async () => {
+    const { api, pending } = heldHost();
+    const { hook, notify } = mount(api);
+    await settle();
+    await act(async () => pending[0].resolve(answer([track(0, 'Chapter 1')])));
+    await act(async () => hook.current.reread());
+    await act(async () => pending[1].reject(new Error('REAPER did not answer in time.')));
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][1]).toBe('error');
+    expect(notify.mock.calls[0][2]).toBeDefined();
+    expect(hook.current.stale).toBe(true);
+    expect(hook.current.project?.tracks.map((t) => t.name)).toEqual(['Chapter 1']);
   });
 
   it('joining while a read is in flight sends nothing more, and reads when none is', async () => {

@@ -149,6 +149,7 @@ describe('record-cell-shows-status-without-a-click', () => {
     [{ kind: 'checking', percent: 40 } as const, 'Checking 40%'],
     [{ kind: 'never', changedAt: null } as const, 'Never checked'],
     [{ kind: 'needs_track', count: 2 } as const, 'Needs a track'],
+    [{ kind: 'reading' } as const, 'Recording check: Reading'],
   ])('says %j', (check, text) => {
     const [row] = rowsOf([chapter('c4', { status: 'recording' })], { checks: { c4: check } });
     expect(row!.cells.record.tip).toContain(text);

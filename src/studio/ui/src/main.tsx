@@ -16,6 +16,7 @@ import { withTracing } from './api/withTracing';
 import { withCallLog } from './api/withCallLog';
 import { withChapterListWrites } from './api/chapterListWrites';
 import { parseDawLatency, withDawLatency } from './api/dawLatency';
+import { withHostHold } from './api/hostHold';
 import { withCoalescedReads } from './api/withCoalescedReads';
 import type { RecordingMockSeed } from './api/recordingMock';
 import { createMockApi } from './api/mockApi';
@@ -748,7 +749,12 @@ const mockInitial = {
 };
 if (import.meta.env.VITE_USE_MOCK_API === '1') installMockAudioOutputs(mockAudioOutputs);
 // `?mockDawLatency=<profile>` puts the mock on a slow DAW link (api/dawLatency.ts, docs/architecture/reaper-bridge.md#a-slow-link-on-demand).
-const mockApi = () => withDawLatency(createMockApi(window.__NARRATION_MOCK_OVERRIDES__, mockInitial), parseDawLatency(mockParams.get('mockDawLatency') ?? ''));
+// `?mockHostHold=12s` holds the track and link reads that long before they answer, as a host busy at launch does (api/hostHold.ts, #4303).
+const mockApi = () =>
+  withHostHold(
+    withDawLatency(createMockApi(window.__NARRATION_MOCK_OVERRIDES__, mockInitial), parseDawLatency(mockParams.get('mockDawLatency') ?? '')),
+    mockParams.get('mockHostHold'),
+  );
 const hostApi = import.meta.env.VITE_USE_MOCK_API === '1' ? mockApi() : wailsClient;
 if (hostApi === wailsClient) {
   enableUiLog();

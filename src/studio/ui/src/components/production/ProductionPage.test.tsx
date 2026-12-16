@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../api/ApiContext';
-import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, LINKS_READ_TOPIC, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { createMockApi } from '../../api/mockApi';
 import { PRODUCTION_SCENARIOS } from '../../api/productionMock';
 import { DAW_SETUPS } from '../../fixtures/daw';
@@ -727,7 +727,16 @@ describe('the row menu keeps the features the mock has none for', () => {
         ?.onSelect(),
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The change was made, but the list could not be read again'), 'error'));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The change was made, but the list could not be read again'),
+        'error',
+        undefined,
+        undefined,
+        undefined,
+        LINKS_READ_TOPIC,
+      ),
+    );
     expect(notify.mock.calls.filter(([text]) => /linked/i.test(String(text)) && !/could not be read/.test(String(text)))).toHaveLength(1);
     expect(notify.mock.calls.filter(([, tone]) => tone === 'error')).toHaveLength(1);
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Error: /), 'error');

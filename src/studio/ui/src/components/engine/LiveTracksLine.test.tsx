@@ -44,4 +44,16 @@ describe('LiveTracksLine', () => {
     );
     expect(screen.getByRole('status').textContent).toMatch(/Can’t tell whether these are REAPER’s tracks now/);
   });
+
+  // #4303: a read after a failed one is in flight, not another failure; the line says so in the same slot and keeps the tracks.
+  it('says it is refreshing, not that REAPER did not answer, while a read runs after a failed one', () => {
+    render(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ stale: true, busy: true, error: 'REAPER did not answer' })} />
+      </TooltipProvider>,
+    );
+    const text = screen.getByRole('status').textContent ?? '';
+    expect(text).toMatch(/Refreshing the tracks/);
+    expect(text).not.toMatch(/did not answer/);
+  });
 });

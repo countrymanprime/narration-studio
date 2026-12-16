@@ -6,7 +6,7 @@ import { createMockApi } from '../../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../../api/mockFixtures';
 import { VoiceSetupProvider } from '../../engine/voiceLayout';
 import { destinationFor } from '../../engine/destination';
-import { LIVE_TRACKS_TIMEOUT_MS } from '../../engine/useLiveTracks';
+import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
@@ -727,9 +727,9 @@ describe("the Booth's voices", () => {
     expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(2);
   });
 
-  // A read that never answers must not hold every later read back: after the limit it fails with a toast, and the next poll reads again.
-  // (A fake clock passes the limit, 10 s.)
-  it('tells the narrator when a read never answers, and reads again after it', async () => {
+  // A read that never answers must not hold every later read back: after the long bound it is given up without a word, and the next poll reads again.
+  // (A fake clock passes the bound, 60 s.)
+  it('gives up a read that never answers without a toast, and reads again after it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const api = createMockApi({}, { voiceFolders: true });
@@ -742,8 +742,8 @@ describe("the Booth's voices", () => {
       };
       const { notify, hook } = await mount({}, false, api);
       expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(0);
-      await act(() => vi.advanceTimersByTimeAsync(LIVE_TRACKS_TIMEOUT_MS + 500));
-      expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(1);
+      await act(() => vi.advanceTimersByTimeAsync(LIVE_TRACKS_ABANDON_MS + 500));
+      expect(notify.mock.calls.filter((call) => call[1] === 'error')).toHaveLength(0);
       act(() => {
         window.dispatchEvent(new Event('focus'));
       });

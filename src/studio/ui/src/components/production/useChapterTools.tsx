@@ -9,7 +9,7 @@ import type { ProductionChapter } from './composeOverview';
 import { STATUS_LABELS, STATUS_ORDER } from '../../chapterStatus';
 import { registerContextProvider, type ContextProvider } from '../../registries/context';
 import type { ChapterStatus, ManuscriptChapter } from '../../types';
-import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { LINKS_READ_TOPIC, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { EditingCheckPanel } from '../editing/EditingCheckPanel';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import type { Notify } from '../primitives/Toast';
@@ -111,7 +111,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const [chapters, setChapters] = useState<ManuscriptChapter[]>();
   // Each chapter's link state is the app's one chapter-track state, not a read of this board's own: a chapter linked or created in the Engine
   // panel shows here at once (#3355), and a change made here shows there.
-  const { details: savedLinks, refreshLinks } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
+  const { details: savedLinks, refreshLinks, linksPending } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
   // The links are read from the saved project; the tracks the Engine list and the Booth show are REAPER's now. A chapter linked to a track deleted or
   // renamed in REAPER since the save reads Track missing / the new name here too, on the board, in the row menu and in the track panel (#3415).
   const liveTracks = useChapterTrackState({ enabled: true, when: active }).project?.tracks;
@@ -148,7 +148,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
       try {
         await refreshLinks();
       } catch (error) {
-        notify(afterWrite ? linkFailureSentence('unread', error) : describeApiError(error), 'error');
+        notify(afterWrite ? linkFailureSentence('unread', error) : describeApiError(error), 'error', undefined, undefined, undefined, LINKS_READ_TOPIC);
       }
     },
     [notify, refreshLinks],
@@ -384,5 +384,5 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const openChapterId =
     checkingId ??
     (open?.kind === 'track' ? open.chapterId : open?.kind === 'editing' ? open.chapter.id : open?.kind === 'credits' ? `credits-${open.credits}` : undefined);
-  return { panels, trackLinks, reload, openEditingCheck, openChapterId };
+  return { panels, trackLinks, linksPending, reload, openEditingCheck, openChapterId };
 }

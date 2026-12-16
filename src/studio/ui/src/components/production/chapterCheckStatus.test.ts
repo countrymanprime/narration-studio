@@ -48,6 +48,23 @@ describe('chapterCheckStatus', () => {
     expect(chapterCheckStatus(link, undefined, false)).toEqual({ kind: 'unlinked' });
   });
 
+  // #4303: a link row that has not been read is not a chapter with no track.
+  it('shows reading, not unlinked, while the links read is in flight and no row is there', () => {
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, true)).toEqual({ kind: 'reading' });
+    expect(chapterCheckStatus(undefined, undefined, false, undefined, undefined, false)).toEqual({ kind: 'unlinked' });
+    // A row that has answered is what it says, whatever else is being read; a running check still leads.
+    expect(chapterCheckStatus(link, undefined, false, undefined, undefined, true)).toEqual({ kind: 'unlinked' });
+    expect(chapterCheckStatus(undefined, undefined, true, 10, false, true)).toMatchObject({ kind: 'checking' });
+  });
+
+  it('words reading neutrally, with no detail', () => {
+    const text = chapterCheckStatusText('Chapter 6', { kind: 'reading' });
+    expect(text.label).toBe('Reading');
+    expect(text.detail).toBeUndefined();
+    expect(text.name).toBe('Recording check for Chapter 6: reading the track links');
+    expect(chapterCheckStatusText('Chapter 6', { kind: 'reading' }, undefined, 'folders').name).toContain('folder links');
+  });
+
   it('shows the track-link trouble before freshness: missing, needs_track, suggested', () => {
     expect(chapterCheckStatus({ ...link, status: 'confirmed', track, warnings: ['confirmed-track-missing'] }, syncRow, false)).toEqual({ kind: 'missing' });
     expect(chapterCheckStatus({ ...link, status: 'ambiguous', candidates: [track, { ...track, trackGuid: '{U}' }] }, syncRow, false)).toEqual({

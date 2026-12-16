@@ -37,6 +37,8 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': 'the lane shows only when the arm answers',
     'stall then recover': 'the lane shows when the stall ends',
   },
+  // #4303 stage A removed the page's own 10 s error for these, but the tools still wait for the first live read: they show at once only once the page paints from what it
+  // already holds (stage B), so these three stay expected failures until then.
   'the engine panel lists the tracks': {
     '3 s': '"Reading the tracks from REAPER…" for 3 s with no tracks',
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
@@ -47,6 +49,9 @@ const known = (scenario: string, profile: Profile) => {
   const why = KNOWN[scenario]?.[profile];
   test.fail(why !== undefined, `#3752, known on a ${profile} link: ${why}`);
 };
+
+/** The words that said a slow read had failed (#4303): the tracks line's "REAPER did not answer" and the links read's "not read in time". */
+const NOT_ANSWERED = /did not answer|not read in time/;
 
 const voiceButton = (page: Page) => page.getByRole('button', { name: /^Voice:/ });
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
@@ -181,6 +186,26 @@ for (const { name, text, ms } of PROFILES) {
       await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
     });
 
+    // #4303: a slow read is not an error. Launching on a slow link says nothing about the DAW's speed on the Production page or in the Engine panel.
+    test('launching raises no error toast and no "did not answer" line on Production or the Engine panel', async ({ page }) => {
+      await collectErrorToasts(page);
+      await page.goto(`/?mockDawLatency=${text}`);
+      await settlePage(page);
+      await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+      await page.waitForTimeout(Math.min(ms + 2_000, 12_000));
+      expect(await errorToasts(page)).toEqual([]);
+      await expect(page.getByText(NOT_ANSWERED)).toHaveCount(0);
+      await page
+        .locator('header')
+        .getByRole('button', { name: /^REAPER: / })
+        .click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+      await page.waitForTimeout(Math.min(ms + 2_000, 12_000));
+      await expect(panel.getByText(NOT_ANSWERED)).toHaveCount(0);
+      expect(await errorToasts(page)).toEqual([]);
+    });
+
     test('Check recordings opens', async ({ page }) => {
       await collectErrorToasts(page);
       await page.goto(`/?mockDawLatency=${text}`);
@@ -196,3 +221,26 @@ for (const { name, text, ms } of PROFILES) {
     });
   });
 }
+
+// #4303: the host itself can be busy at launch, so the binding that reads the tracks and the links answers late (`?mockHostHold=`, src/api/hostHold.ts).
+// The page used to give those reads 10 s and then toast an error for a REAPER that had not failed. It now waits, says nothing and fills in when they land.
+test.describe('a host that answers its track and link reads 12 s late', () => {
+  test('raises no error toast and shows no "did not answer" line, on Production or the Engine panel, and fills in when the reads land', async ({ page }) => {
+    await collectErrorToasts(page);
+    await page.goto('/?mockHostHold=12s');
+    await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+    await page
+      .locator('header')
+      .getByRole('button', { name: /^REAPER: / })
+      .click();
+    const panel = page.getByRole('dialog', { name: 'Audio engine' });
+    await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+    // Past the 10 s the page used to give a read.
+    await page.waitForTimeout(11_500);
+    expect(await errorToasts(page)).toEqual([]);
+    await expect(panel.getByText(NOT_ANSWERED)).toHaveCount(0);
+    // The reads land at 12 s and the tracks are listed.
+    await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: 10_000 });
+    expect(await errorToasts(page)).toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@ import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks } from '../../api/contracts/chapterTrackMap';
 import { usePort } from '../../ports/usePort';
-import { LIVE_TRACKS_TIMEOUT_MS, useLiveTracks, type LiveTracks } from '../engine/useLiveTracks';
+import { AbandonedRead, untilAbandoned, useLiveTracks, type LiveTracks } from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
@@ -35,6 +35,8 @@ export type ChapterTrackState = {
   refreshLinks: () => Promise<TrackMapping[]>;
   /** The state is being read for this project (a DAW file is linked and a screen watches): until `readAt` is set, an empty answer means not read yet. */
   reading: boolean;
+  /** The links (with each chapter's link state, when a screen asks for it) have not answered yet and no read of them has failed: what is not there is being read, not missing. */
+  linksPending: boolean;
   /** The last read failed after a good one: what is shown is from `readAt`. */
   stale: boolean;
   /** Reads the tracks and the links now as a press does (a button, a toast's Retry): a failure toasts and the status line spins. */
@@ -65,6 +67,7 @@ const EMPTY: ChapterTrackState = {
   linksReadAt: null,
   readAt: null,
   reading: false,
+  linksPending: false,
   stale: false,
   refresh: () => {},
   reread: () => {},
@@ -73,6 +76,9 @@ const EMPTY: ChapterTrackState = {
   readDocumentId: () => Promise.reject(new Error('The chapter links are not being read for a project.')),
   live: NO_LIVE,
 };
+
+/** The topic of a chapter-links read's failure toast, shared by every screen that reads them: one failing read is one toast, not one per reader (#4303). */
+export const LINKS_READ_TOPIC = 'chapter-links-read';
 
 /** What a screen asks the state to read: the tracks with the links (`tracks`), or the links alone (`links`: the Audacity panel, which has no REAPER tracks to read). */
 type WatchKind = 'tracks' | 'links' | 'detail';
@@ -145,7 +151,7 @@ export function ChapterTrackStateProvider({
   const retryPressed = useRef(false);
   const [linksStale, setLinksStale] = useState(false);
   // The newest links read's number and whether one is in flight: the tracks answering again never restarts a read that has not answered, so
-  // its limit is its own and a hung read fails after LIVE_TRACKS_TIMEOUT_MS however often the tracks answer.
+  // a read that never returns is given up after LIVE_TRACKS_ABANDON_MS on its own, however often the tracks answer, and is no failure.
   const linksRun = useRef(0);
   const mappingsRef = useRef<TrackMapping[]>([]);
   const documentIdRef = useRef('');
@@ -164,16 +170,12 @@ export function ChapterTrackStateProvider({
       // What a read a newer one superseded answers with: the newest read's answer. A caller that shows its own failure (`throw`) gets the failure; one
       // that does not hold the result (the poll, a press) must not be handed a rejection nobody catches.
       const supersededAnswer = () => (mode === 'throw' ? newestLinks.current : newestLinks.current.catch(() => mappingsRef.current));
-      let timer = 0;
-      const limit = new Promise<never>((_, reject) => {
-        timer = window.setTimeout(() => reject(new Error('The chapter links were not read in time.')), LIVE_TRACKS_TIMEOUT_MS);
-      });
       // The detail is one more read of the same host state, asked for only while a screen wants it, answered with the links.
       const wantsDetail = wantDetailRef.current;
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
       const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
       const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]);
-      const read = Promise.race([both, limit])
+      const read = untilAbandoned(both)
         .then(([answer, detail]) => {
           if (run !== linksRun.current) return supersededAnswer();
           linksFailing.current = false;
@@ -189,9 +191,15 @@ export function ChapterTrackStateProvider({
           // A read a newer one superseded is silent whatever its caller asked: its answer is not the current one, so a failure of it is no
           // news (a hung read's limit firing after the change that replaced it worked).
           if (run !== linksRun.current) return supersededAnswer();
+          // A read that never returned is given up quietly: what is shown stays, and the next read (the tracks answering, a press) goes on.
+          if (reason instanceof AbandonedRead) {
+            if (mode === 'throw') throw reason;
+            return mappingsRef.current;
+          }
           setLinksStale(true);
           // A caller that shows the failure itself (`refreshLinks`) asks for none from here.
-          if (mode === 'toast' && (pressed || !linksFailing.current)) notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current));
+          if (mode === 'toast' && (pressed || !linksFailing.current))
+            notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, LINKS_READ_TOPIC);
           // Only a read that toasted counts as a run of failures: a caller that showed the failure itself must not silence the next toast.
           if (mode === 'toast') linksFailing.current = true;
           // The state's own reads end here (the toast said it); a caller that asked to show the failure gets it.
@@ -199,7 +207,6 @@ export function ChapterTrackStateProvider({
           return mappingsRef.current;
         })
         .finally(() => {
-          window.clearTimeout(timer);
           if (run === linksRun.current) linksBusy.current = false;
         });
       newestLinks.current = read;
@@ -222,7 +229,7 @@ export function ChapterTrackStateProvider({
       (reason: unknown) => {
         // This one toasts, so it counts as a toasted failure: the poll that follows does not toast the same outage again.
         linksFailing.current = true;
-        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current));
+        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, LINKS_READ_TOPIC);
         return false;
       },
     );
@@ -314,6 +321,7 @@ export function ChapterTrackStateProvider({
             // Not ready until both the tracks and the links have answered for this project.
             readAt: live.readAt !== null && mappingsAt !== null ? live.readAt : null,
             reading,
+            linksPending: readingLinks && !linksStale && (wantDetail ? details === undefined : mappingsAt === null),
             stale: live.stale || linksStale,
             refresh,
             reread,
@@ -323,7 +331,23 @@ export function ChapterTrackStateProvider({
             // The Engine panel's Refresh is a press: it reads the links with the tracks.
             live: { ...live, refresh, recheck },
           },
-    [projectFolder, reading, live, linksStale, mappings, details, mappingsAt, refresh, recheck, reread, applyMappings, refreshLinks, readDocumentId],
+    [
+      projectFolder,
+      reading,
+      readingLinks,
+      wantDetail,
+      live,
+      linksStale,
+      mappings,
+      details,
+      mappingsAt,
+      refresh,
+      recheck,
+      reread,
+      applyMappings,
+      refreshLinks,
+      readDocumentId,
+    ],
   );
   const value = useMemo(() => ({ state, watch, defaultWants: enabled, projectFolder }), [state, watch, enabled, projectFolder]);
   useEffect(() => {
