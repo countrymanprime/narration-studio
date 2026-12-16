@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordedPercent } from '../../../recordedThrough';
 import { WPH } from '../../schedule/estimates';
@@ -86,3 +86,66 @@ describe('Next up says the Record cell’s percent', () => {
     expect(sub.textContent).not.toMatch(/left/);
   });
 });
+
+// #4304: the Pickup session row names a few chapters, never all of them in one run-on line.
+describe('the Pickup session row', () => {
+  const draw = (chapters: string[], lines = chapters.length, titles?: string[]) =>
+    render(
+      <NextUp inputs={{ recording: null, pickups: { lines, chapters, titles }, failing: null }} onGo={vi.fn()} timer={{ running: false, onStart: vi.fn() }} />,
+    );
+  const row = () => screen.getByText(/^Pickup session/).closest('li') as HTMLElement;
+  /** What the row's second line draws: its text without the bidi isolates the page puts round a right-to-left name. */
+  const sub = () => (row().querySelectorAll('span.block')[1]!.textContent ?? '').replace(/[⁦-⁩]/g, '');
+  const names = (n: number) => Array.from({ length: n }, (_, i) => `Chapter ${i + 1}`);
+
+  it.each([
+    [1, 'Chapter 1'],
+    [2, 'Chapter 1 and Chapter 2'],
+    [3, 'Chapter 1, Chapter 2 and Chapter 3'],
+    [4, '4 chapters'],
+    [40, '40 chapters'],
+  ])('with %s chapters reads "%s"', (count, text) => {
+    draw(names(count));
+    expect(sub()).toBe(text);
+    expect(row().textContent).not.toMatch(/match mic|gain and position/);
+  });
+
+  it.each([
+    [1, 'Pickup session · 1 line'],
+    [2, 'Pickup session · 2 lines'],
+    [1234, 'Pickup session · 1,234 lines'],
+  ])('titles %s lines "%s"', (lines, title) => {
+    draw(['Chapter 2'], lines);
+    expect(screen.getByText(title)).toBeTruthy();
+  });
+
+  it('keeps a title that holds "and" as one name', () => {
+    draw(['Pride and Prejudice', 'Sense and Sensibility']);
+    expect(sub()).toBe('Pride and Prejudice and Sense and Sensibility');
+  });
+
+  it('draws very long, right-to-left and emoji names in one wrapping line', () => {
+    const long = 'The Extraordinarily Long Chapter Title '.repeat(12).trim();
+    draw([long, 'الفصل الأول', '🎙️ Chapter 3 🎧']);
+    expect(sub()).toBe(`${long}, الفصل الأول and 🎙️ Chapter 3 🎧`);
+    expect(row().innerHTML).toContain('overflow-wrap:anywhere');
+  });
+
+  it('has no hint while every name is shown', () => {
+    draw(names(3));
+    expect(row().querySelector('[tabindex]')).toBeNull();
+  });
+
+  it('puts the count past the cap on a keyboard stop, and the full headings in its hint', async () => {
+    const full = names(40).map((n) => `${n}: A title`);
+    draw(names(40), 40, full);
+    const target = screen.getByText('40 chapters');
+    expect(target.getAttribute('tabindex')).toBe('0');
+    act(() => target.focus());
+    expect(document.activeElement).toBe(target);
+    const hint = await screen.findByRole('tooltip');
+    expect(hint.textContent).toBe(nameListOf(full));
+  });
+});
+
+const nameListOf = (all: string[]): string => `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;

@@ -73,6 +73,8 @@ export type MockApiSeed = {
   noManuscript?: boolean;
   /** The Pickups list cannot be read: every read is refused with a reason (`unreadable`), or never answers (`loading`). */
   pickupList?: 'unreadable' | 'loading';
+  /** The sample open pickups are spread over the first six chapters, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */
+  pickupChapters?: 'many';
   /** Replaces the Alice chapters at boot (fixtures/scenario.ts); the bundled manuscript then does not load over them. */
   chapters?: ManuscriptChapter[];
   /** Replaces the Alice paragraphs at boot; seed it with `chapters`. */

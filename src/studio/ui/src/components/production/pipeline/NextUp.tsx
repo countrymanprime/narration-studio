@@ -7,7 +7,8 @@ import { SpokenFigure } from '../../primitives/SpokenFigure';
 import { hm } from '../../schedule/dates';
 import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
-import { plural } from '../../../plural';
+import { nameList, plural } from '../../../plural';
+import { TooltipTarget } from '../../primitives/Tooltip';
 
 type Props = {
   inputs: NextUpInputs;
@@ -15,6 +16,9 @@ type Props = {
   /** The stage timer. A timer is started from the item of the chapter being recorded and hidden while one runs. */
   timer: { running: boolean; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
 };
+
+/** How many chapter names the Pickup session row spells out; past this it says a count ("4 chapters") and the hover or focus hint lists them. */
+const PICKUP_NAMES_SHOWN = 3;
 
 /** The status each item is, so its disc is drawn in the tone that status has everywhere: recording is in progress, a pickup session is an open pickup (D10), a failed check fails, a changed chapter is changed. */
 const DISC: Record<string, StatusId> = { rec: 'in_progress', pick: 'open_pickup', fail: 'fail' };
@@ -82,14 +86,27 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
         </Item>
       );
     }
-    case 'pick':
+    case 'pick': {
+      const named = nameList(item.chapters, 'chapter', PICKUP_NAMES_SHOWN);
+      // Past the cap the row says a count; the full list reads on hover and on keyboard focus, so the names are never lost.
+      const sub =
+        item.chapters.length > PICKUP_NAMES_SHOWN ? (
+          <TooltipTarget text={nameList(item.titles ?? item.chapters, 'chapter', Infinity)} inline>
+            <span tabIndex={0} className="rounded-sm">
+              {named}
+            </span>
+          </TooltipTarget>
+        ) : (
+          named
+        );
       return (
-        <Item icon="↺" status="pick" title={`Pickup session · ${item.lines} lines`} sub={`${item.chapters.join(' and ')} · match mic, gain and position first`}>
+        <Item icon="↺" status="pick" title={`Pickup session · ${plural(item.lines, 'line')}`} sub={sub}>
           <Button variant="secondary" size="sm" onClick={() => onGo('pickups')}>
             Review pickups
           </Button>
         </Item>
       );
+    }
     case 'fail':
       return (
         <Item icon="◠" status="fail" title={`${item.tag} fails ${plural(item.fails.length, 'ACX check')}`} sub={item.fails.join(' · ')}>

@@ -194,3 +194,34 @@ for (const query of ['?mockProduction=on-pace', '?mockProduction=linked']) {
     });
   }
 }
+
+// #4304: Next up's Pickup session row names a few chapters ("6 chapters" past three), in one short line. Spreading the open pickups over six chapters (?mockPickupChapters=many)
+// must not make the row taller than its count line, push the card past its column, or move when the count takes keyboard focus (its hint opens in a layer above the page).
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1440, 1100, 960]) {
+    test(`Production / Next up's Pickup session row stays one short line, and its hint moves nothing / ${width} ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 1000 });
+      await openProduction(page, '?mockPickupChapters=many');
+      const row = page.getByRole('list', { name: 'Next up' }).getByRole('listitem').filter({ hasText: 'Pickup session' });
+      await expect(row.getByText('Pickup session · 6 lines')).toBeVisible();
+      await expect(row).not.toContainText('match mic');
+      const count = row.getByText('6 chapters', { exact: true });
+      const before = (await row.boundingBox())!;
+      const next = (await card(page, 'Next up').boundingBox())!;
+      expect(before.x + before.width, 'the row stays inside its card').toBeLessThanOrEqual(next.x + next.width + 0.5);
+      expect(await row.evaluate((li) => li.scrollWidth <= li.clientWidth + 1), 'nothing runs sideways').toBe(true);
+      // Keyboard first: Tab until the count has focus, then its hint names every chapter and the row has not moved.
+      await page.keyboard.press('Tab');
+      await count.focus();
+      await expect(count).toBeFocused();
+      const hint = page.getByRole('tooltip');
+      await expect(hint).toContainText('Chapter 1');
+      await expect(hint).toContainText('Chapter 6');
+      const after = (await row.boundingBox())!;
+      expect({ x: after.x, y: after.y, w: after.width, h: after.height }).toEqual({ x: before.x, y: before.y, w: before.width, h: before.height });
+      await page.keyboard.press('Escape');
+      await expect(hint).toHaveCount(0);
+    });
+  }
+}

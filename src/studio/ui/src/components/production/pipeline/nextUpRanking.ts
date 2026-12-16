@@ -10,8 +10,8 @@ type Group = 0 | 1 | 2 | 3;
 export type NextUpInputs = {
   /** The chapter being recorded: the first whose status is `recording`. `share` is the measured fraction recorded and `percent` the percent every page shows for it (`recordedPercent`), both null when not measured. */
   recording: { chapterId: string; stage: ChapterStatus; name: string; words: number; share: number | null; percent: number | null } | null;
-  /** The open pickup lines, project-wide, and the names of the chapters they are in. */
-  pickups: { lines: number; chapters: readonly string[] } | null;
+  /** The open pickup lines, project-wide, and the short labels of the chapters they are in (`titles`: their full headings, in the same order, for the hint). */
+  pickups: { lines: number; chapters: readonly string[]; titles?: readonly string[] } | null;
   /** The first chapter that fails the delivery check, and what failed. */
   failing: { chapterId: string; tag: string; fails: readonly string[] } | null;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
@@ -31,7 +31,7 @@ export type NextItem =
       percent: number | null;
       hoursLeft: number | null;
     }
-  | { kind: 'pick'; group: Group; stage: number; risk: number; lines: number; chapters: readonly string[] }
+  | { kind: 'pick'; group: Group; stage: number; risk: number; lines: number; chapters: readonly string[]; titles?: readonly string[] }
   | { kind: 'fail'; group: Group; stage: number; risk: number; chapterId: string; tag: string; fails: readonly string[] };
 
 /**
@@ -64,6 +64,7 @@ export function rankNextUp(inputs: NextUpInputs): NextItem[] {
       risk: inputs.pickups.lines * PICKUP_HOURS,
       lines: inputs.pickups.lines,
       chapters: inputs.pickups.chapters,
+      titles: inputs.pickups.titles,
     });
   }
   if (inputs.failing && inputs.failing.fails.length > 0) {

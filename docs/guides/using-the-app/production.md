@@ -96,7 +96,7 @@ from.
 
 **Next up** lists what to do next, ranked by the hours of work it puts at risk: finishing the
 chapter being recorded (with **Open Booth** and **Start timer**), a pickup session when the
-Pickups list has open lines (naming the chapters they are in), and the first chapter whose
+Pickups list has open lines (titled "Pickup session · 3 lines", naming the chapters they are in by their short labels: "Chapter 3, Chapter 7 and Chapter 9", or past three a count, "6 chapters", whose full list shows on hover and on keyboard focus; before you record the pickups, match the mic, gain and position to the first take), and the first chapter whose
 measured file fails the delivery check, with each failed check, its value and its limit
 ("noise floor −57.8 dBFS (limit ≤ −60 dBFS)") and **Inspect failed check**, which opens
 [Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. Its percent recorded is the

@@ -38,6 +38,12 @@ export const productionStates: StateEntry[] = [
   },
   {
     page: 'production',
+    state: 'next-up-pickup-chapters',
+    description:
+      'Production with open pickups in six chapters (?mockPickupChapters=many): Next up\'s "Pickup session · 6 lines" row says "6 chapters" on a keyboard stop whose hint lists them, in one line with no instruction prose, and nothing under it moves (#4304)',
+  },
+  {
+    page: 'production',
     state: 'recorded-linked',
     description:
       'Production with every chapter linked to its track and no stage moved on (?mockProduction=linked): the Recorded audio tile sums the measured audio, and each pipeline row shows its Rec. length beside its Est. length - recorded in full, part-way, under a minute ("<0h 01m"), "None yet" for a linked track with nothing on it, and "No track", "Several tracks", "Track gone" and "No project" for the four that measure nothing - with Record under way from the audio while the stage still says not started',

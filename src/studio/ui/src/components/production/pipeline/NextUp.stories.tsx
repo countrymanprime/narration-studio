@@ -51,3 +51,32 @@ export const AlmostRecorded: Story = {
     await expect(drawn(sub)).not.toMatch(/about <0h/);
   },
 };
+
+// #4304: the Pickup session row spells out up to three chapters ("Chapter 2, Chapter 3 and Chapter 5") and past that says a count.
+const CHAPTERS = Array.from({ length: 40 }, (_, i) => `Chapter ${i + 1}`);
+const pickupInputs = (count: number, lines: number) => ({
+  ...NEXT_UP_EMPTY,
+  pickups: {
+    lines,
+    chapters: CHAPTERS.slice(0, count),
+    titles: CHAPTERS.slice(0, count).map((name) => `${name}: A chapter title that is long enough to wrap in a narrow card`),
+  },
+});
+
+export const PickupChaptersNamed: Story = {
+  args: { inputs: pickupInputs(3, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Pickup session · 1 line')).toBeTruthy();
+    await expect(canvas.getByText('Chapter 1, Chapter 2 and Chapter 3')).toBeTruthy();
+  },
+};
+
+// Past the cap the row says a count, and its keyboard stop carries the full headings as a hint.
+export const PickupChaptersMany: Story = {
+  args: { inputs: pickupInputs(40, 57) },
+  play: async ({ canvasElement }) => {
+    const count = within(canvasElement).getByText('40 chapters');
+    await expect(count.getAttribute('tabindex')).toBe('0');
+  },
+};

@@ -22,7 +22,7 @@ export function failingChapter(chapters: readonly Chapter[], files: readonly Mea
   return null;
 }
 
-/** The chapters with an open pickup line, each named once in the order the lines list them (the mock's "Ch 3 and Ch 7"). */
+/** The chapters with an open pickup line, each named once in the order the lines list them. */
 export function pickupChapters(lines: readonly { chapterId: string }[], nameOf: (chapterId: string) => string): string[] {
   return [...new Set(lines.map((line) => line.chapterId))].map(nameOf);
 }

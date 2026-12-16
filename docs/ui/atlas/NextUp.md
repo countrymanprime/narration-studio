@@ -10,6 +10,8 @@ Storybook title: `Production/NextUp`. Source: `src/components/production/pipelin
 - Empty
 - Timer Running
 - Almost Recorded
+- Pickup Chapters Named
+- Pickup Chapters Many
 
 ## Used by
 

@@ -423,7 +423,7 @@ export function createReaperActionsMock(initial: MockApiSeed, projectFolder: () 
       if (chapterTagsEmbedAlwaysErrors) throw new Error('could not write chapter tags to the new copy');
       return wireClone(WIRE_CHAPTER_TAGS_EMBED_SUCCESS);
     },
-    ...createPickupListMock(manuscript, initial.pickupList),
+    ...createPickupListMock(manuscript, initial.pickupList, initial.pickupChapters),
   } satisfies Partial<NarrationApi>;
   return { bindings };
 }
@@ -443,6 +443,34 @@ function tailClause(text: string): string {
   const cut = [...sentence.matchAll(/(?:[,:;]\s+|\s*(?:--|—)\s*)/g)].map((m) => m.index + m[0].length).filter((at) => sentence.length - at >= 20);
   const at = cut.length ? cut[cut.length - 1] : -1;
   return at < 0 ? sentence : `…${sentence.slice(at)}`;
+}
+
+/** `?mockPickupChapters=many`: one open misread in each of the first six chapters, on that chapter's first line, so Production's Next up has several chapters to name. */
+function spreadPickups(paragraphs: readonly ManuscriptParagraph[]): PickupItem[] {
+  return WIRE_CHAPTERS.slice(0, 6).flatMap((chapter) => {
+    const line = paragraphs.find((paragraph) => paragraph.chapterId === chapter.id) ?? WIRE_PARAGRAPHS.find((paragraph) => paragraph.chapterId === chapter.id);
+    if (!line) return [];
+    return [
+      {
+        id: `speech:${chapter.id}:misread:${line.id}:0`,
+        chapterId: chapter.id,
+        paragraphId: line.id,
+        paragraph: line.index,
+        context: line.text,
+        time: 60,
+        at: 60,
+        type: 'misread' as const,
+        gap: 'misread' as const,
+        script: firstSentence(line.text),
+        source: 'speech' as const,
+        confidence: 0.95,
+        confReason: '',
+        included: true,
+        done: false,
+        waiting: false,
+      },
+    ];
+  });
 }
 
 /**
@@ -543,12 +571,14 @@ const PICKUP_LINE_MAX = 500;
 function createPickupListMock(
   manuscript?: PickupManuscript,
   unreadable?: MockApiSeed['pickupList'],
+  spread?: MockApiSeed['pickupChapters'],
 ): Pick<NarrationApi, 'pickupsList' | 'pickupsOpenCount' | 'pickupsAdd' | 'pickupsRemove' | 'pickupsSetIncluded' | 'pickupsSetDone'> {
   const lines = () => manuscript?.paragraphs() ?? WIRE_PARAGRAPHS;
-  let items = samplePickups(WIRE_PARAGRAPHS);
+  const sampled = (paragraphs: readonly ManuscriptParagraph[]) => (spread ? spreadPickups(paragraphs) : samplePickups(paragraphs));
+  let items = sampled(WIRE_PARAGRAPHS);
   // Every call waits for the manuscript, so the list is placed on its lines before anything reads or changes it.
   const placed = (manuscript?.ready ?? Promise.resolve()).then(() => {
-    items = samplePickups(lines());
+    items = sampled(lines());
   });
   const removed = new Set<string>();
   // The host lists a note decided Needs pickup as a line of its own and drops it when the decision changes (pickuplist.acceptedFindings):

@@ -1,4 +1,4 @@
-import { headingName } from '../../chapterHeading';
+import { cardLabel, headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
@@ -204,6 +204,15 @@ export function ProductionPage({
     (chapterId: string) => {
       const chapter = narrated.find((c) => c.id === chapterId);
       return chapter ? headingName(chapter) : chapterId;
+    },
+    [narrated],
+  );
+
+  // The short label ("Chapter 3") Next up spells out; a heading with no label of its own is named whole.
+  const labelOf = useCallback(
+    (chapterId: string) => {
+      const chapter = narrated.find((c) => c.id === chapterId);
+      return chapter ? cardLabel(chapter) || headingName(chapter) : chapterId;
     },
     [narrated],
   );
@@ -469,7 +478,10 @@ export function ProductionPage({
                           percent: recordedPercent(recordingChapter, wph),
                         }
                       : null,
-                    pickups: openPickups > 0 ? { lines: openPickups, chapters: pickupChapters(openLines ?? [], nameOf) } : null,
+                    pickups:
+                      openPickups > 0
+                        ? { lines: openPickups, chapters: pickupChapters(openLines ?? [], labelOf), titles: pickupChapters(openLines ?? [], nameOf) }
+                        : null,
                     failing: pipelineSources.failing,
                     wph,
                   }}
