@@ -172,11 +172,13 @@ describe('EditingCheckPanel', () => {
 
   it('labels a track another chapter holds before the press (#3365)', async () => {
     const user = userEvent.setup();
-    const { api } = renderPanel({ editing: { refusal: 'unmapped' } });
-    const held = (await api.tracksList()).tracks[0];
-    vi.spyOn(api, 'chapterTrackMapList').mockResolvedValue({
-      documentId: 'doc',
-      mappings: [{ trackGuid: held.guid, chapterId: 'other-chapter', chapterTitle: 'Chapter 9', confirmedAt: '2026-01-01T00:00:00Z' }],
+    // The links answer is the host's from the first read: the page no longer waits for a stamp before it asks, so a spy put on after the render came too late for it.
+    const held = (await createMockApi({}, {}).tracksList()).tracks[0];
+    renderPanel({ editing: { refusal: 'unmapped' } }, undefined, {
+      chapterTrackMapList: async () => ({
+        documentId: 'doc',
+        mappings: [{ trackGuid: held.guid, chapterId: 'other-chapter', chapterTitle: 'Chapter 9', confirmedAt: '2026-01-01T00:00:00Z' }],
+      }),
     });
     const dialog = await panel();
     await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));

@@ -2,6 +2,7 @@ import { HeaderChip } from '../primitives/HeaderChip';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { useSecondsSince } from '../layout/CheckLine';
 import { secondsAgoText } from '../engine/audacityLinkText';
+import { copyRead } from './copyRead';
 import { useChapterTrackState } from './ChapterTrackState';
 
 /** What the chip says: the one wording on every page that shows it (#3394). */
@@ -17,12 +18,15 @@ export const SAVED_PROJECT = 'Saved project';
 export function SavedProjectChip() {
   const state = useChapterTrackState({ items: false });
   const copy = state.live.copy;
-  // The copy of the last run stands in until a read answers: its age is its own (or the check's, once it is proved current), and it says it is being refreshed.
-  const seconds = useSecondsSince(state.readAt ?? (copy ? (copy.confirmedAt ?? copy.at) : null));
+  // The copy of the last run stands in until a read answers: its age is its own, the last real read's, and it says it is being refreshed until it is proved.
+  const seconds = useSecondsSince(state.readAt ?? copy?.at ?? null);
   if ((state.readAt === null && !copy) || state.source !== 'saved') return null;
-  const unconfirmed = state.readAt === null && copy?.confirmedAt === null;
   const ago =
-    seconds === null ? '' : ` ${state.live.stale || unconfirmed ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}${unconfirmed ? ' · refreshing' : ''}.`;
+    seconds === null
+      ? ''
+      : state.readAt === null && copy
+        ? ` ${copyRead(copy, seconds).sentence}.`
+        : ` ${state.live.stale ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}.`;
   return (
     <TooltipTarget text={`${state.live.message || 'The tracks in the saved project.'}${ago}`}>
       <HeaderChip role="group" aria-label={SAVED_PROJECT} focusable>

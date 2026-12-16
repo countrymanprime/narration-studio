@@ -1,3 +1,4 @@
+import { READING_TRACKS } from '../../engine/destination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import type { ChapterDoc } from '../model';
@@ -35,6 +36,8 @@ export interface WaveDockProps {
   playFrom?: (from: number, to?: number) => void;
   /** Why the chapter has no times to draw against, when it has none. */
   reason?: string;
+  /** The tracks' items are still being read: a chapter whose waveform the host has none for yet is not known to be silent. */
+  itemsReading?: boolean;
 }
 
 /**
@@ -43,7 +46,7 @@ export interface WaveDockProps {
  * end arrows and the arrow keys scroll it, and while it is scrolled by hand the script marks and shows the lines on screen. A right click
  * without a move opens its menu.
  */
-export function WaveDock({ chapterId, clocks, take, playFrom, reason }: WaveDockProps) {
+export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReading = false }: WaveDockProps) {
   const { doc, state, dispatch } = useEditingPage();
   const peaks = useRibbonPeaks(chapterId);
   const end = useMemo(() => docEnd(doc), [doc]);
@@ -137,6 +140,8 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason }: WaveDock
   );
 
   const entry = pickEntries(peaks, clocks, 0, end);
+  // No waveform while the tracks are still read says so, not that the host has no audio.
+  const waiting = itemsReading && !('peaks' in entry);
   // Messages rise above the dock and the bar under it, not over the waveform's buttons.
   const dock = useRef<HTMLElement>(null);
   useToastClearance(dock, true, true);
@@ -157,10 +162,12 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason }: WaveDock
         scale={peakScale(peaks)}
         describe={describe}
         menu={menu}
-        loading={(peaks.status === 'loading' || ('reading' in entry && entry.reading === true)) && doc.aligned}
+        loading={(peaks.status === 'loading' || waiting || ('reading' in entry && entry.reading === true)) && doc.aligned}
         {...('peaks' in entry
           ? { peaks: entry.peaks }
-          : { reason: doc.aligned ? entry.reason : (reason ?? 'The chapter is not transcribed yet, so its words have no times.') })}
+          : {
+              reason: doc.aligned ? (waiting ? READING_TRACKS : entry.reason) : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
+            })}
       />
     </section>
   );

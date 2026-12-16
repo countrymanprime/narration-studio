@@ -8,6 +8,7 @@ import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { plural } from '../../../plural';
 import { useToastClearance } from '../../../hooks/useToastClearance';
+import { overlay } from '../../../overlay/overlayService';
 
 /**
  * The bar at the foot of the script: transport, what is selected, and what the selection can do. The actions are whatever the other slices
@@ -56,7 +57,7 @@ export function SelectionBar({
           action={playback.playing ? 'pause' : 'play'}
           label={playLabel}
           variant="primary"
-          {...(unavailable && !playback.playing ? { disabledReason: unavailable } : {})}
+          {...(unavailable && !playback.playing ? { disabledReason: unavailable, onGatedPress: () => overlay.toast(unavailable) } : {})}
           onClick={playback.toggle}
         />
         <IconButton action="nextWord" repeats onClick={() => playback.skip(1)} />

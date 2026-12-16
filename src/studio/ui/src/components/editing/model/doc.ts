@@ -145,6 +145,8 @@ export interface ChapterDoc {
   index: Map<string, number>;
   /** Whether the recogniser has transcribed the recording. */
   aligned: boolean;
+  /** The chapter's tracks are still being read: what is not audible is not known to be missing, and a refusal says so. */
+  reading?: boolean;
   engine: { id: string; name: string };
   counts: FlagCounts;
 }

@@ -2,6 +2,7 @@ import { useToasts } from '../../hooks/useToasts';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { plural } from '../../plural';
 import { useSecondsSince } from '../layout/CheckLine';
+import { copyRead } from '../chapterTracks/copyRead';
 import { IconButton } from '../primitives/IconButton';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { secondsAgoText } from './audacityLinkText';
@@ -22,13 +23,15 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
   const age = seconds === null ? '' : secondsAgoText(seconds);
   const ago = seconds === null ? '' : ` ${live.stale ? 'Last read' : 'Read'} ${age}.`;
   const line = (announce: string, short: string): Line => ({ announce, short, full: `${announce}${ago}` });
-  if (live.readAt === null && live.copy && !live.error) {
-    // The tracks are the copy of the last run: being checked, or proved unchanged by a stamp that cannot say more than that the project is as it was.
-    const copyAge = secondsAgoText(seconds ?? 0);
-    if (live.copy.confirmedAt === null) return line('The tracks as last read, being checked.', `Last read ${copyAge} · refreshing`);
+  if (live.readAt === null && live.copy) {
+    // The tracks are the copy of the last run. A read of this run that failed leaves them as they were, said once, here (its toast says why); otherwise they are being
+    // checked, or proved unchanged by a stamp that cannot say more than that the project is as it was.
+    const { unconfirmed, age: copyAge, sentence } = copyRead(live.copy, seconds);
+    if (live.error) return line(`The tracks as last read ${copyAge}, which could not be refreshed: ${live.error}`, `Last read ${copyAge} · not refreshed`);
+    if (unconfirmed) return line('The tracks as last read, being checked.', sentence);
     return live.source === 'live'
-      ? line('REAPER’s tracks, as last read.', `REAPER now · read ${copyAge}`)
-      : line(live.message || 'The tracks in the saved project.', `Saved project · read ${copyAge}`);
+      ? line('REAPER’s tracks, as last read.', `REAPER now · ${sentence.toLowerCase()}`)
+      : line(live.message || 'The tracks in the saved project.', `Saved project · ${sentence.toLowerCase()}`);
   }
   if (live.readAt === null) {
     if (live.error) return line(tracksUnreadable({ live }) ?? '', 'Tracks not read yet');
@@ -49,7 +52,7 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
  * told the sentence when it changes, never the ticking seconds. A failed read itself is a toast (useLiveTracks).
  */
 export function LiveTracksStatus({ live }: { live: LiveTracks }) {
-  const seconds = useSecondsSince(live.readAt ?? (live.copy ? (live.copy.confirmedAt ?? live.copy.at) : null));
+  const seconds = useSecondsSince(live.readAt ?? live.copy?.at ?? null);
   const { announce, short, full } = liveTracksLine(live, seconds);
   return (
     <>

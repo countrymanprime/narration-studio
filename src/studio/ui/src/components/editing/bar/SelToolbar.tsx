@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { IconButton } from '../../primitives/IconButton';
-import { summarize } from '../model';
+import { noAudioFor, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
@@ -79,7 +79,7 @@ export function SelToolbar({ host, playback, hidden = false }: { host: RefObject
       <IconButton
         action="play"
         label="Play the selection"
-        disabledReason={summary.audible.length ? undefined : 'There is no audio for these words.'}
+        disabledReason={summary.audible.length ? undefined : noAudioFor(summary)}
         onClick={playback.playSelection}
       />
       {actions.map((a) => (

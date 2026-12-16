@@ -215,7 +215,8 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   // The document follows what was read of the chapter and whether it has audio to be set against, not the items the audio plays from: the items arriving later
   // change what plays, not the page's words, so the page does not take them for a new document.
   const heard = read?.audio.kind === 'ready';
-  const doc = useMemo(() => (base ? docOfParts(base, heard, phrasesOf) : undefined), [base, heard, phrasesOf]);
+  const reading = read?.audio.kind === 'reading';
+  const doc = useMemo(() => (base ? docOfParts(base, heard, phrasesOf, reading) : undefined), [base, heard, phrasesOf, reading]);
   const source = useMemo((): ChapterSource => {
     if (error) return { status: 'error', message: error, details };
     if (!read || !doc) return { status: 'loading' };

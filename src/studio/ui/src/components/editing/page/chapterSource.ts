@@ -130,13 +130,15 @@ export function docOfParts(
   read: Pick<ChapterRead, 'workspace' | 'answer' | 'cuts' | 'effects' | 'accepted'>,
   heard: boolean,
   phrasesOf: (paragraphId: string) => readonly QuotedPhrase[] = () => [],
+  reading = false,
 ): ChapterDoc {
   const answer: HeardAnswer = heard ? read.answer : { heard: null, reason: NO_AUDIO_REASON, reasons: [] };
-  return docFromHeard(scriptOf(read.workspace, phrasesOf), answer, {
+  const doc = docFromHeard(scriptOf(read.workspace, phrasesOf), answer, {
     cuts: docCutsOf(read.cuts),
     effects: read.effects.filter((e) => !e.stale).map((e) => ({ id: e.id, keys: [...e.keys] })),
     accepted: read.accepted,
   });
+  return reading ? { ...doc, reading: true } : doc;
 }
 
 const paraOf = (doc: ChapterDoc, at: number) => doc.paras.find((p) => p.start != null && p.end != null && at >= p.start && at <= p.end) ?? null;

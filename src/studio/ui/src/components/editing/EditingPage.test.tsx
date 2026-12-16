@@ -507,6 +507,20 @@ describe('EditingPage', () => {
     expect(document.querySelector('#noaudio')).toBeNull();
   });
 
+  // The same wait, from the keyboard and the pointer: the held-off Play says why, the page's own way (a toast), and the word tools say the tracks are being read.
+  it('answers Space and a press of the held-off Play with the reading reason, and describes it', async () => {
+    const never = () => new Promise<never>(() => {});
+    mount({ api: { heard: false, tracksLive: never, chapterTrackMapList: never } });
+    await script();
+    const play = await screen.findByRole('button', { name: 'Play from here' });
+    expect(play.getAttribute('aria-disabled')).toBe('true');
+    expect(play.getAttribute('aria-description')).toBe('Reading tracks…');
+    fireEvent.click(play);
+    expect((await screen.findAllByText('Reading tracks…')).length).toBeGreaterThan(1);
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
+    expect(screen.queryByText('Nothing has been transcribed yet.')).toBeNull();
+  });
+
   it('not-transcribed-state', async () => {
     mount({ api: { heard: false } });
     await script();

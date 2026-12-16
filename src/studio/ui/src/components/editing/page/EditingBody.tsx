@@ -454,6 +454,18 @@ export function EditingBody(props: EditingBodyProps) {
     [doc, dispatch],
   );
 
+  const layout = useVoiceLayout();
+  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
+  // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
+  const playUnavailable =
+    read.audio.kind !== 'ready'
+      ? `${noAudioText(read.audio, chapterName, dawName, layout).headline}`
+      : read.itemsRead.kind === 'reading'
+        ? READING_TRACKS
+        : read.itemsRead.kind === 'unreadable'
+          ? read.itemsRead.reason
+          : undefined;
+
   // Keys.
   const toggleStrip = panels.strip.toggle;
   // Below 1360 the timeline is a drawer tab, and S shows and hides it as it does the strip (the mock's `toggleStrip`).
@@ -472,7 +484,8 @@ export function EditingBody(props: EditingBodyProps) {
   useEditingKeys({
     keymap,
     handlers: {
-      play: playback.toggle,
+      // Space with Play held off says why, as a press of its button does (the reason is a toast, as a cut's refusal is).
+      play: playUnavailable && !playback.playing ? () => overlay.toast(playUnavailable) : playback.toggle,
       remove: cut.remove,
       mute: cut.mute,
       fx: fx.fx,
@@ -565,21 +578,10 @@ export function EditingBody(props: EditingBodyProps) {
     onReread: props.onReread,
   });
 
-  const layout = useVoiceLayout();
   // Nothing can play on a chapter with no audio (no linked track, a track that is gone or empty, or nothing recorded yet): Play says why.
   const { rereading, reread } = useRereadFeedback(read, chapterName, props.onReread);
   // The read after a save is the same read as **Read again**: it shows pending and says when the saved project still has no audio.
   const save = useSaveInDaw(reread);
-  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
-  // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
-  const playUnavailable =
-    read.audio.kind !== 'ready'
-      ? `${noAudioText(read.audio, chapterName, dawName, layout).headline}`
-      : read.itemsRead.kind === 'reading'
-        ? READING_TRACKS
-        : read.itemsRead.kind === 'unreadable'
-          ? read.itemsRead.reason
-          : undefined;
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -643,6 +645,7 @@ export function EditingBody(props: EditingBodyProps) {
                 take={dockTake}
                 playFrom={playlist.length ? (start, end) => playback.playFrom(start, end) : undefined}
                 reason={reason ?? undefined}
+                itemsReading={read.itemsRead.kind === 'reading'}
               />
             ) : null}
             <SelectionBar

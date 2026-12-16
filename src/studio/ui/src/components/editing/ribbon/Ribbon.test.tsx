@@ -76,11 +76,11 @@ function Driver({ run }: { run: (d: ReturnType<typeof useEditingPage>['dispatch'
     </button>
   );
 }
-function page(doc: ChapterDoc, api = createMockApi(), run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void) {
+function page(doc: ChapterDoc, api = createMockApi(), run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void, itemsReading = false) {
   return render(
     <ApiProvider api={api}>
       <EditingPageProvider doc={doc}>
-        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} />
         {run ? <Driver run={run} /> : null}
       </EditingPageProvider>
     </ApiProvider>,
@@ -150,6 +150,19 @@ describe('one waveform, docked', () => {
     page(doc, withPeaks(undefined, 'No waveform: the source is not a WAV.'));
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
     expect(dock().style.height).toBe(height);
+  });
+});
+
+describe('the waveform while the tracks are still read', () => {
+  it('says the tracks are being read, not that the host has no audio', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(document.body.textContent).not.toMatch(/No audio to draw|The host has no audio/);
+  });
+
+  it('still says there is no audio once the tracks were read', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false);
+    await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
   });
 });
 

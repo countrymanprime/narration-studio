@@ -8,6 +8,29 @@ import { TooltipTarget } from './Tooltip';
 
 afterEach(cleanup);
 
+describe('IconButton held off with a reason', () => {
+  it('says the reason to assistive technology and lets the screen answer a press with it', () => {
+    const onClick = vi.fn();
+    const onGatedPress = vi.fn();
+    render(<IconButton label="Play" disabledReason="Reading tracks…" onGatedPress={onGatedPress} onClick={onClick} />);
+    const button = screen.getByRole('button', { name: 'Play' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-description')).toBe('Reading tracks…');
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onGatedPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no description when it is on, and a pending press is no refusal', () => {
+    const onGatedPress = vi.fn();
+    const { rerender } = render(<IconButton label="Play" disabledReason="" onGatedPress={onGatedPress} />);
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-description')).toBeNull();
+    rerender(<IconButton label="Play" pending onGatedPress={onGatedPress} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(onGatedPress).not.toHaveBeenCalled();
+  });
+});
+
 describe('IconButton', () => {
   it('is a button named by its label, and never submits a form by accident', () => {
     render(
