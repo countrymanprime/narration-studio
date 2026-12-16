@@ -15,6 +15,9 @@ export const LIVE_TRACKS_SAVED_POLL_MS = 30_000;
  * The wait is counted in timer ticks, so a clock set back or forward changes nothing, and it is about this long from the failure: the read's own time (up to
  * LIVE_TRACKS_ABANDON_MS) and the tick's phase come on top. */
 export const LIVE_TRACKS_BACKOFF_MAX_MS = 60_000;
+
+/** The wait after the n-th read in a row that failed or was given up: the poll doubled each time (5 s, 10 s, ...), up to LIVE_TRACKS_BACKOFF_MAX_MS. */
+export const liveTracksBackoffMs = (n: number): number => Math.min(LIVE_TRACKS_POLL_MS * 2 ** Math.min(n - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS);
 /** The topic of a tracks read's toast: a read's answer replaces the failure (or the earlier answer) it follows, so two opposite messages never stand together (#3339). */
 export const TRACKS_READ_TOPIC = 'tracks-read';
 
@@ -196,7 +199,7 @@ export function useLiveTracks({
             revision.current = '';
             if (!pressed && !force) {
               failures.current += 1;
-              skipTicks.current = Math.min(2 ** Math.min(failures.current - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS / LIVE_TRACKS_POLL_MS) - 1;
+              skipTicks.current = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS - 1;
             }
             return { failed: false };
           }
@@ -214,7 +217,7 @@ export function useLiveTracks({
           revision.current = '';
           if (!pressed && !force) {
             failures.current += 1;
-            const ticks = Math.min(2 ** Math.min(failures.current - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS / LIVE_TRACKS_POLL_MS);
+            const ticks = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS;
             skipTicks.current = ticks - 1;
           }
           // The toast above keeps describeApiError's wording; the line a panel draws is the bare message, without the "Error: " prefix.

@@ -4,15 +4,7 @@ import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks } from '../../api/contracts/chapterTrackMap';
 import { usePort } from '../../ports/usePort';
-import {
-  AbandonedRead,
-  LIVE_TRACKS_BACKOFF_MAX_MS,
-  LIVE_TRACKS_POLL_MS,
-  TRACKS_READ_TOPIC,
-  untilAbandoned,
-  useLiveTracks,
-  type LiveTracks,
-} from '../engine/useLiveTracks';
+import { AbandonedRead, liveTracksBackoffMs, TRACKS_READ_TOPIC, untilAbandoned, useLiveTracks, type LiveTracks } from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
@@ -225,7 +217,7 @@ export function ChapterTrackStateProvider({
               () => {},
             );
             abandons.current += 1;
-            const wait = Math.min(LIVE_TRACKS_POLL_MS * 2 ** Math.min(abandons.current - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS);
+            const wait = liveTracksBackoffMs(abandons.current);
             window.clearTimeout(retryTimer.current);
             retryTimer.current = window.setTimeout(() => {
               if (readingLinksRef.current) void readLinksRef.current(false);

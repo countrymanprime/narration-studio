@@ -61,7 +61,11 @@ export function audacityChipStatus(link: AudacityLink): AudacityChipStatus {
 export function heardText(link: AudacityLink, receivedAt: number | undefined, now: number): string | null {
   if (link.heardSecondsAgo === null) return null;
   const since = receivedAt === undefined ? 0 : Math.max(0, Math.floor((now - receivedAt) / 1000));
-  const seconds = link.heardSecondsAgo + since;
+  return secondsAgoText(link.heardSecondsAgo + since);
+}
+
+/** "12 s ago", "3 min ago", "2 h ago": the one wording for an age in whole seconds, for the Audacity link and the tracks' status line alike. */
+export function secondsAgoText(seconds: number): string {
   if (seconds < 60) return `${seconds} s ago`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
