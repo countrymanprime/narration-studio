@@ -1069,6 +1069,7 @@
         "src/components/master/DeliveryProfilePanel.tsx",
         "src/components/production/ImportReview.tsx",
         "src/components/production/RecordingCheckReport.tsx",
+        "src/components/production/pipeline/NextUp.tsx",
         "src/components/settings/page/CategoryPane.tsx",
         "src/components/storybible/source/NamePronunciation.tsx"
       ],
@@ -2340,7 +2341,10 @@
         "Ranked",
         "Empty",
         "Timer Running",
-        "Almost Recorded"
+        "Almost Recorded",
+        "Pickup Chapters Named",
+        "Pickup Chapters Many",
+        "Pickup Chapters Long"
       ],
       "consumers": [
         "src/components/production/ProductionPage.tsx"

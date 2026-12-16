@@ -137,6 +137,8 @@ const mockCreditsMissing = mockParams.has('mockCreditsMissing');
 const mockNoManuscript = mockParams.has('mockNoManuscript');
 // `?mockPickupList=unreadable|loading` makes every read of the Pickups list fail, to see the page's reason and Retry without a host, or never answer, to see it loading.
 const mockPickupList = (['unreadable', 'loading'] as const).find((seed) => seed === mockParams.get('mockPickupList'));
+// `?mockPickupChapters=many` spreads the sample open pickups over every chapter (one each), so Production's Next up names several chapters (#4304).
+const mockPickupChapters = mockParams.get('mockPickupChapters') === 'many';
 // `?mockManuscriptCandidate=1` boots a project with no imported manuscript but a
 // manuscript.docx in its folder, so Home shows the import offer.
 const mockManuscriptCandidate = mockParams.has('mockManuscriptCandidate');
@@ -592,6 +594,7 @@ const mockInitial = {
   ...(mockInvalidPayload ? { invalidPayload: mockInvalidPayload } : {}),
   ...(mockNoManuscript ? { noManuscript: true } : {}),
   ...(mockPickupList ? { pickupList: mockPickupList } : {}),
+  ...(mockPickupChapters ? { pickupChapters: 'many' as const } : {}),
   ...(mockNoDaw ? { dawFileLinked: false } : {}),
   ...(mockDawRunning ? { dawRunningProject: true } : {}),
   ...(mockDawMismatch ? { dawEngineMismatch: true } : {}),

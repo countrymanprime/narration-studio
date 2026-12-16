@@ -339,6 +339,7 @@
     "app.spec.ts|pickups / show-where": 9.2,
     "app.spec.ts|pickups / unreadable": 9.3,
     "app.spec.ts|production / at-risk": 5.1,
+    "app.spec.ts|production / next-up-pickup-chapters": 5.5,
     "app.spec.ts|production / chapter-remove-confirm": 8,
     "app.spec.ts|production / chapter-removed-list": 5.5,
     "app.spec.ts|production / chapter-sync-consent": 7.3,
