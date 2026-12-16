@@ -22,7 +22,9 @@ export function failingChapter(chapters: readonly Chapter[], files: readonly Mea
   return null;
 }
 
-/** The chapters with an open pickup line, each named once in the order the lines list them (the mock's "Ch 3 and Ch 7"). */
-export function pickupChapters(lines: readonly { chapterId: string }[], nameOf: (chapterId: string) => string): string[] {
-  return [...new Set(lines.map((line) => line.chapterId))].map(nameOf);
+/** The chapters with an open pickup line, each named once, in book order (`bookOrder`: the chapter ids as the book lists them; a chapter it does not hold goes last, in the order the lines list it). */
+export function pickupChapters(lines: readonly { chapterId: string }[], nameOf: (chapterId: string) => string, bookOrder: readonly string[] = []): string[] {
+  const rank = new Map(bookOrder.map((id, at) => [id, at]));
+  const place = (id: string): number => rank.get(id) ?? bookOrder.length;
+  return [...new Set(lines.map((line) => line.chapterId))].sort((a, b) => place(a) - place(b)).map(nameOf);
 }

@@ -43,4 +43,8 @@ describe('pickupChapters', () => {
     const names: Record<string, string> = { c1: 'One', c2: 'Two' };
     expect(pickupChapters([{ chapterId: 'c2' }, { chapterId: 'c1' }, { chapterId: 'c2' }], (id) => names[id] ?? id)).toEqual(['Two', 'One']);
   });
+  it('lists them in book order when the book order is given, a chapter it does not hold last', () => {
+    const lines = [{ chapterId: 'c3' }, { chapterId: 'c9' }, { chapterId: 'c1' }, { chapterId: 'c6' }];
+    expect(pickupChapters(lines, (id) => id, ['c1', 'c3', 'c6'])).toEqual(['c1', 'c3', 'c6', 'c9']);
+  });
 });

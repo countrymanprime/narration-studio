@@ -11,6 +11,12 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 //
 // Controlled: the caller holds `open`, so a group can be opened for a reason of its own (a row was moved into it). `aside` sits beside the
 // button, never inside it, because a control inside a button is not valid: it is where an info icon goes.
+// The fade (`scrollCue`) is a mask, and a mask clips what lies outside the panel's border box, which is where the one global focus ring is drawn (2px outline, 2px offset):
+// a focusable panel would lose its ring while more lies below. So the mask image is laid 4px past the box on every side and not clipped to it (`mask-clip: no-clip`): the ring
+// lies on opaque mask at the top and sides, and the fade still starts 1.25rem above the box's bottom edge. The primitive carries no focus outline of its own (focusRing.test.ts).
+const FADE =
+  'data-[more-below]:[mask-image:linear-gradient(to_bottom,black_calc(100%-4px-1.25rem),transparent_calc(100%-4px))] data-[more-below]:[mask-size:calc(100%+8px)_calc(100%+8px)] data-[more-below]:[mask-position:-4px_-4px] data-[more-below]:[mask-repeat:no-repeat] data-[more-below]:[mask-clip:no-clip]';
+
 export function Disclosure({
   title,
   summary,
@@ -82,10 +88,7 @@ export function Disclosure({
       </div>
       <BaseCollapsible.Panel
         ref={panel}
-        className={
-          `${panelClassName} ${scrollCue ? 'data-[more-below]:[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]' : ''}`.trim() ||
-          undefined
-        }
+        className={`${panelClassName} ${scrollCue ? FADE : ''}`.trim() || undefined}
         tabIndex={panelFocusable ? 0 : undefined}
         keepMounted={keepMounted}
       >
