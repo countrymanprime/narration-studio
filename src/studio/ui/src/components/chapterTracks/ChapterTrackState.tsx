@@ -142,10 +142,15 @@ export function ChapterTrackStateProvider({
   children: ReactNode;
 }) {
   const trackMap = usePort('chapterTrackMap');
-  // The copy of an earlier run (#4303): read once, at mount, for a project with a DAW file linked; the provider is keyed by the project and the document.
+  // The copy of an earlier run (#4303): read once, at mount, for a project with a DAW file linked; the provider is keyed by the project.
   const copyKept = enabled && !!documentId && !!projectFolder;
   const [seed] = useState(() => (copyKept ? readTrackCopy(projectFolder, documentId) : undefined));
-  const writer = useMemo(() => (copyKept ? createCopyWriter(projectFolder, documentId, seed) : undefined), [copyKept, projectFolder, documentId, seed]);
+  // A copy written for another document (the manuscript was imported or replaced since) is not carried into this one's.
+  const writerSeed = seed?.documentId === documentId ? seed : undefined;
+  const writer = useMemo(
+    () => (copyKept ? createCopyWriter(projectFolder, documentId, writerSeed) : undefined),
+    [copyKept, projectFolder, documentId, writerSeed],
+  );
   useEffect(() => () => writer?.flush(), [writer]);
   const [watchers, setWatchers] = useState(0);
   // Screens that need the tracks' items (the audio on them), not only the outline: the tracks are read in full for them.
@@ -630,8 +635,8 @@ export function ProjectTrackProviders({
 }) {
   return (
     <VoiceSetupProvider projectFolder={state.projectFolder}>
-      {/* Keyed by the project: another project starts with none of the last one's tracks or links. */}
-      <ChapterTrackStateProvider key={`${folderKey(state.projectFolder)}|${state.documentId ?? ''}`} {...state}>
+      {/* Keyed by the project: another project starts with none of the last one's tracks or links. Not by the document: an import changes it while the screens above this stay mounted (a dialog open through it). */}
+      <ChapterTrackStateProvider key={folderKey(state.projectFolder)} {...state}>
         {children}
       </ChapterTrackStateProvider>
     </VoiceSetupProvider>
