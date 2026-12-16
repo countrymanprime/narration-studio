@@ -187,7 +187,7 @@ var readBudgets = []readBudget{
 	{"ChapterSyncState", workBudget{199, 1, 220000}, workBudget{155, 1, 175000}},
 	{"FindingsSummary", workBudget{44, 2, 22000}, workBudget{44, 2, 22000}},
 	// The tracks stamp is stats and getters: no file decoded, no folder listed, at any size of book (#4303).
-	{"TracksStamp", workBudget{1, 0, 200}, workBudget{1, 0, 150}},
+	{"TracksStamp", workBudget{0, 0, 200}, workBudget{0, 0, 150}},
 }
 
 // The budgets count work, not time: a shared runner's clock varies by more than a regression would move it, and the same

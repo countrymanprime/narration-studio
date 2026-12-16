@@ -49,6 +49,30 @@ type liveTracksCache struct {
 	generation uint64
 	// +checklocks:mu
 	now func() time.Time
+	// selection is the .rpp the last read of the tracks or the chapter links chose, and selectionKey the state of project.json and the
+	// settings document it was chosen under (the tracks stamp's, tracks_stamp.go).
+	// +checklocks:mu
+	selection, selectionKey string
+}
+
+// rememberSelection records the .rpp a read chose under key. A nil cache remembers nothing.
+func (c *liveTracksCache) rememberSelection(selected, key string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.selection, c.selectionKey = selected, key
+}
+
+// recallSelection is the remembered .rpp when key is still the state it was chosen under.
+func (c *liveTracksCache) recallSelection(key string) (string, bool) {
+	if c == nil {
+		return "", false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.selection, c.selection != "" && c.selectionKey == key
 }
 
 // liveTracksFlight is one read that callers arriving meanwhile wait on instead of sending their own.
