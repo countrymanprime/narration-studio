@@ -12,7 +12,7 @@ import type { ChapterStatus, ManuscriptChapter } from '../../types';
 import { LINKS_READ_TOPIC, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { EditingCheckPanel } from '../editing/EditingCheckPanel';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
-import type { Notify } from '../primitives/Toast';
+import { retryAction, type Notify } from '../primitives/Toast';
 import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
@@ -148,7 +148,14 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
       try {
         await refreshLinks();
       } catch (error) {
-        notify(afterWrite ? linkFailureSentence('unread', error) : describeApiError(error), 'error', undefined, undefined, undefined, LINKS_READ_TOPIC);
+        notify(
+          afterWrite ? linkFailureSentence('unread', error) : describeApiError(error),
+          'error',
+          retryAction(() => void loadTrackLinks(afterWrite)),
+          undefined,
+          undefined,
+          LINKS_READ_TOPIC,
+        );
       }
     },
     [notify, refreshLinks],

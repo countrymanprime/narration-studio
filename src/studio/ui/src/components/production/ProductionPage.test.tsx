@@ -731,7 +731,7 @@ describe('the row menu keeps the features the mock has none for', () => {
       expect(notify).toHaveBeenCalledWith(
         expect.stringContaining('The change was made, but the list could not be read again'),
         'error',
-        undefined,
+        expect.objectContaining({ label: 'Retry' }),
         undefined,
         undefined,
         LINKS_READ_TOPIC,
