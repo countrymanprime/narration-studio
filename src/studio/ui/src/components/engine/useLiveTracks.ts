@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cutHostWords } from '../chapterTracks/chapterLink';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
-import type { TracksLive, TracksProject, TracksSavedReason, TracksSource } from '../../api/contracts/tracks';
+import type { TracksProject, TracksSavedReason, TracksSource } from '../../api/contracts/tracks';
 import { usePort } from '../../ports/usePort';
+import { overlay } from '../../overlay/overlayService';
 import { retryAction, type Notify } from '../primitives/Toast';
 
 /** How often the panel reads REAPER's tracks again while the window is visible and REAPER reports no track-list revision (an older bridge
@@ -12,14 +13,20 @@ export const LIVE_TRACKS_POLL_MS = 5_000;
 export const LIVE_TRACKS_SAVED_POLL_MS = 30_000;
 /** The longest the timer waits between reads while REAPER does not answer: each failed automatic read doubles the wait (5 s, 10 s, 20 s, 40 s, then this), a good read ends it.
  * The wait is counted in timer ticks, so a clock set back or forward changes nothing, and it is about this long from the failure: the read's own time (up to
- * LIVE_TRACKS_TIMEOUT_MS) and the tick's phase come on top. */
+ * LIVE_TRACKS_ABANDON_MS) and the tick's phase come on top. */
 export const LIVE_TRACKS_BACKOFF_MAX_MS = 60_000;
+
+/** The wait after the n-th read in a row that failed or was given up: the poll doubled each time (5 s, 10 s, ...), up to LIVE_TRACKS_BACKOFF_MAX_MS. */
+export const liveTracksBackoffMs = (n: number): number => Math.min(LIVE_TRACKS_POLL_MS * 2 ** Math.min(n - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS);
 /** The topic of a tracks read's toast: a read's answer replaces the failure (or the earlier answer) it follows, so two opposite messages never stand together (#3339). */
 export const TRACKS_READ_TOPIC = 'tracks-read';
 
-/** How long one read may go unanswered before it counts as failed: the host gives REAPER 7 s (tracksLiveTimeout in tracks_live.go), and
- * this leaves time for the saved file's parse and the binding's own trip. A read that never answers must not hold every later read back. */
-export const LIVE_TRACKS_TIMEOUT_MS = 10_000;
+/** How long one read may go unanswered before it is abandoned: not a failure and never a message, only a read that never returns (a lost binding)
+ * giving up its place so the next one can run, on the backoff. A slow read is in flight, not an error (#4303): the host gives REAPER 7 s
+ * (tracksLiveTimeout in tracks_live.go) and answers a silent REAPER as the saved project, so a read this late means the host was busy, and the page
+ * keeps what it shows and waits. This must stay above that wait with room for the saved file's parse and the binding's own trip
+ * (`useLiveTracks.guard.test.ts`). */
+export const LIVE_TRACKS_ABANDON_MS = 60_000;
 
 export type LiveTracks = {
   /** The project's tracks from the last read that answered; undefined before the first. */
@@ -51,13 +58,18 @@ export type LiveTracks = {
   join: () => void;
 };
 
-class UnansweredError extends Error {}
+/** A read given up after LIVE_TRACKS_ABANDON_MS: the host's binding never returned. It is no failure the narrator is told about. */
+export class AbandonedRead extends Error {}
 
-/** `read`, or a failure once LIVE_TRACKS_TIMEOUT_MS passes with no answer; the late answer is then dropped. */
-function withinLimit(read: Promise<TracksLive>): Promise<TracksLive> {
+/**
+ * `read`, or an AbandonedRead once LIVE_TRACKS_ABANDON_MS passes with no answer; what the caller does with the late answer is its own (a reader keeps it unless a newer
+ * read has answered). `stop` ends the wait for a caller that has gone (its effect cleaned up): the limit's timer is cleared and the race simply never settles.
+ */
+export function untilAbandoned<T>(read: Promise<T>, stop?: AbortSignal): Promise<T> {
   let timer = 0;
   const limit = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new UnansweredError('REAPER did not answer.')), LIVE_TRACKS_TIMEOUT_MS);
+    timer = window.setTimeout(() => reject(new AbandonedRead('The read took too long and was stopped.')), LIVE_TRACKS_ABANDON_MS);
+    stop?.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
   });
   return Promise.race([read, limit]).finally(() => window.clearTimeout(timer));
 }
@@ -67,8 +79,9 @@ function withinLimit(read: Promise<TracksLive>): Promise<TracksLive> {
  * saved .rpp with why (`TracksLive`). It reads when the panel opens and when `readKey` changes (the linked file, Check again), on window
  * focus, on `refresh`, and when REAPER's track list changes: on `daw_tracks_changed` while the last read carried a revision, else every
  * LIVE_TRACKS_POLL_MS while the window is visible (every LIVE_TRACKS_SAVED_POLL_MS with a revision, for a save in REAPER). A newer read always wins: an older one that answers late is
- * dropped, and an automatic read waits while one is in flight. A read unanswered after LIVE_TRACKS_TIMEOUT_MS counts as failed, so the poll
- * goes on, less often while REAPER keeps not answering (LIVE_TRACKS_BACKOFF_MAX_MS). A failure is a toast with Retry: once for a run of automatic failures, and again on each press. After a good read the tracks are
+ * dropped, and an automatic read waits while one is in flight. A read still out is `busy`, never a failure; one unanswered after
+ * LIVE_TRACKS_ABANDON_MS is given up silently (its answer, if it comes later, still counts until a newer read has answered) and the poll goes on, less often while it keeps not answering (LIVE_TRACKS_BACKOFF_MAX_MS). A failure (the read
+ * rejected) is a toast with Retry: once for a run of automatic failures, and again on each press. After a good read the tracks are
  * kept and marked stale. Disabled (an Audacity project, whose tracks come from its snapshot), it never reads.
  */
 export function useLiveTracks({
@@ -98,6 +111,8 @@ export function useLiveTracks({
   const pressedRead = useRef(0);
   // The newest read's number: an answer for any other is an older read answering late.
   const latest = useRef(0);
+  // The newest read whose answer is shown: a given-up read that answers late is applied only while no newer read has answered.
+  const appliedRead = useRef(0);
   // The newest read's answer: a press that a newer read took over resolves with it, so it still gets its answer (#3339).
   const newest = useRef<Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }>>(undefined);
   const inFlight = useRef(0);
@@ -132,32 +147,62 @@ export function useLiveTracks({
       if (pressed) {
         pressedRead.current = id;
         setRefreshing(true);
+        // A press answers the notice about the read before it: the failure's toast (or the last answer's) goes the moment the new read starts, as the toast's own Retry
+        // does, so the status line's "Refreshing…" never stands beside a failure it has superseded. The read's own end says the next thing, on the same topic.
+        overlay.dismissTopic(TRACKS_READ_TOPIC);
       }
-      const run = withinLimit(tracks.tracksLive())
+      const asked = tracks.tracksLive();
+      const apply = (answer: Awaited<typeof asked>) => {
+        appliedRead.current = id;
+        failing.current = false;
+        failures.current = 0;
+        skipTicks.current = 0;
+        hasProject.current = true;
+        revision.current = answer.revision;
+        quiet.current = 0;
+        setState({
+          project: answer.project,
+          source: answer.source,
+          reason: answer.reason,
+          message: answer.message,
+          readAt: Date.now(),
+          stale: false,
+          error: '',
+          following: answer.revision !== '',
+        });
+        return { project: answer.project, source: answer.source, failed: false };
+      };
+      const run = untilAbandoned(asked)
         .then((answer) => {
           if (!mounted.current) return { failed: false };
-          if (id !== latest.current) return newest.current ?? { failed: false };
-          failing.current = false;
-          failures.current = 0;
-          skipTicks.current = 0;
-          hasProject.current = true;
-          revision.current = answer.revision;
-          quiet.current = 0;
-          setState({
-            project: answer.project,
-            source: answer.source,
-            reason: answer.reason,
-            message: answer.message,
-            readAt: Date.now(),
-            stale: false,
-            error: '',
-            following: answer.revision !== '',
-          });
-          return { project: answer.project, source: answer.source, failed: false };
+          if (id !== latest.current) {
+            // A read a newer one superseded answers for the moment it read: it is shown unless a newer read has answered, as a given-up read's late answer is.
+            if (appliedRead.current < id) apply(answer);
+            return newest.current ?? { failed: false };
+          }
+          return apply(answer);
         })
         .catch((reason: unknown) => {
           if (!mounted.current) return { failed: false };
+          // A given-up read that answers late is still an answer: it is applied unless a newer read has answered (a host that is always a little over the limit converges).
+          if (reason instanceof AbandonedRead)
+            asked.then(
+              (late) => {
+                if (mounted.current && appliedRead.current < id) apply(late);
+              },
+              () => {},
+            );
           if (id !== latest.current) return newest.current ?? { failed: false };
+          // A read that never returned is given up quietly: no toast, no error line, the shown tracks stay as they are, and the timer tries again
+          // on the backoff (a REAPER that does not answer costs each read its limit).
+          if (reason instanceof AbandonedRead) {
+            revision.current = '';
+            if (!pressed && !force) {
+              failures.current += 1;
+              skipTicks.current = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS - 1;
+            }
+            return { failed: false };
+          }
           const text = cutHostWords(describeApiError(reason));
           if (pressed || !failing.current)
             notifyRef.current(
@@ -172,7 +217,7 @@ export function useLiveTracks({
           revision.current = '';
           if (!pressed && !force) {
             failures.current += 1;
-            const ticks = Math.min(2 ** Math.min(failures.current - 1, 10), LIVE_TRACKS_BACKOFF_MAX_MS / LIVE_TRACKS_POLL_MS);
+            const ticks = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS;
             skipTicks.current = ticks - 1;
           }
           // The toast above keeps describeApiError's wording; the line a panel draws is the bare message, without the "Error: " prefix.

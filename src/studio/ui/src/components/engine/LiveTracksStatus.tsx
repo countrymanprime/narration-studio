@@ -4,6 +4,8 @@ import { plural } from '../../plural';
 import { useSecondsSince } from '../layout/CheckLine';
 import { IconButton } from '../primitives/IconButton';
 import { TooltipTarget } from '../primitives/Tooltip';
+import { secondsAgoText } from './audacityLinkText';
+import { READING_TRACKS } from './destination';
 import { TRACKS_READ_TOPIC, type LiveTracks } from './useLiveTracks';
 
 type Line = {
@@ -17,15 +19,20 @@ type Line = {
 
 /** Whose tracks these are and when they were read: REAPER's now, the saved project's and why, or a read that has gone quiet. */
 function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
-  const ago = seconds === null ? '' : ` ${live.stale ? 'Last read' : 'Read'} ${seconds} s ago.`;
+  const age = seconds === null ? '' : secondsAgoText(seconds);
+  const ago = seconds === null ? '' : ` ${live.stale ? 'Last read' : 'Read'} ${age}.`;
   const line = (announce: string, short: string): Line => ({ announce, short, full: `${announce}${ago}` });
   if (live.readAt === null) {
     if (live.error) return line(tracksUnreadable({ live }) ?? '', 'Tracks not read yet');
-    return live.busy ? line('Reading the tracks from REAPER…', 'Reading tracks…') : line('The tracks have not been read yet.', 'Tracks not read yet');
+    return live.busy ? line('Reading the tracks from REAPER…', READING_TRACKS) : line('The tracks have not been read yet.', 'Tracks not read yet');
   }
-  if (live.stale) return line(`Can’t tell whether these are REAPER’s tracks now: ${live.error}`, `REAPER did not answer · last read ${seconds} s ago`);
-  if (live.source === 'live') return line('REAPER’s tracks now, saved or not.', `REAPER now · read ${seconds} s ago`);
-  return line(live.message || 'The tracks in the saved project.', `Saved project · read ${seconds} s ago`);
+  // The narrator pressed Refresh or Retry after a failed read and it is in flight: the failure is no news until that read ends, and what is shown stays (#4303).
+  // Only a press says it, and a press takes the failure's toast away when it starts (useLiveTracks), so this line never stands beside it; the timer's own reads
+  // would flip this line against a toast that is still up, so they do not set `refreshing`.
+  if (live.stale && live.refreshing) return line('Refreshing the tracks…', `Refreshing the tracks… · last read ${age}`);
+  if (live.stale) return line(`Can’t tell whether these are REAPER’s tracks now: ${live.error}`, `REAPER did not answer · last read ${age}`);
+  if (live.source === 'live') return line('REAPER’s tracks now, saved or not.', `REAPER now · read ${age}`);
+  return line(live.message || 'The tracks in the saved project.', `Saved project · read ${age}`);
 }
 
 /**

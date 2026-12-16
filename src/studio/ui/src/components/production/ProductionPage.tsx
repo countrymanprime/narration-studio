@@ -306,6 +306,7 @@ export function ProductionPage({
   // The pipeline's rows, built once per input that changes rather than on every render: a 5000-chapter book re-rendered all of them each time
   // any hook of the page resolved (#1764). The lookups are indexed, so building is linear in the chapters, not quadratic.
   const trackLinkRows = tools.trackLinks?.chapters;
+  const linksPending = tools.linksPending;
   const syncRows = sync?.chapters;
   const { proof: proofSource, master: masterSource, prep: prepSource } = pipelineSources;
   const rows = useMemo(() => {
@@ -329,11 +330,11 @@ export function ProductionPage({
       checks: Object.fromEntries(
         narrated.map((c) => {
           const syncRow = syncOf.get(c.id);
-          return [c.id, chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false)];
+          return [c.id, chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false, undefined, undefined, { reading: linksPending })];
         }),
       ),
     });
-  }, [openLines, narrated, pipelineRows, trackLinkRows, syncRows, proofSource, masterSource, prepSource, wph, layout]);
+  }, [openLines, narrated, pipelineRows, trackLinkRows, linksPending, syncRows, proofSource, masterSource, prepSource, wph, layout]);
 
   const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));

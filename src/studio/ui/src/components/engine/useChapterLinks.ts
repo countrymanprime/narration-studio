@@ -21,6 +21,8 @@ export type ChapterLinks = {
   mappings: TrackMapping[];
   /** One row per linkable chapter, the opening and closing credits included, each with its link state. */
   rows: ChapterTrackRow[];
+  /** The links have not answered yet and no read of them has failed: a row then would say "Not linked" for a chapter whose link is only not read, so a screen draws no rows. */
+  pending: boolean;
   /** Why the last read or change failed; empty when it did not. */
   error: string;
   /** The chapter whose link is being changed, or empty. */
@@ -241,6 +243,7 @@ export function useChapterLinks(tracks: Track[], refreshKey: number, onChanged: 
     chapters,
     mappings,
     rows,
+    pending: trackState.linksPending,
     error: error || (chaptersError ? apiErrorMessage(chaptersError) : ''),
     busyChapterId,
     creatingChapterId,

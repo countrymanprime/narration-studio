@@ -311,7 +311,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ProductionPage.tsx#1': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/useChapterSyncToast.ts#1': na(NA),
   'src/components/production/useChapterTools.tsx#1': no(ED),
-  'src/components/production/useChapterTools.tsx#2': no(ED),
+  'src/components/production/useChapterTools.tsx#2': yes(
+    "The Production board's read of the chapter links: it shares the links toast's topic with the shared state's own, so it carries the same Retry (#4303).",
+  ),
   'src/components/production/useChapterTools.tsx#3': no(ED),
   'src/components/production/useChapterTools.tsx#4': no(BT),
   'src/components/production/useChapterTools.tsx#5': no(BT),

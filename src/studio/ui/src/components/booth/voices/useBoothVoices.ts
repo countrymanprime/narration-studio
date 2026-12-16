@@ -11,7 +11,7 @@ import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
 import { useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
-import { LIVE_TRACKS_TIMEOUT_MS } from '../../engine/useLiveTracks';
+import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { withAddedVoices, type WhoCharacter } from './whoIsIn';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
@@ -204,18 +204,15 @@ export function useBoothVoices({
         added: voice?.added ?? [],
       });
     });
-    // A read that never answers must not hold the page: after the limit the run fails, and the next read of the shared tracks starts another.
-    let timer = 0;
-    const limit = new Promise<never>((_, reject) => {
-      timer = window.setTimeout(() => reject(new Error('REAPER did not answer.')), LIVE_TRACKS_TIMEOUT_MS);
+    // A slow read is not a failure: it waits. One that never returns is given up quietly (the next read of the shared tracks starts another).
+    // The wait ends with the effect, so its timer never outlives the page it was for.
+    const stop = new AbortController();
+    void untilAbandoned(work, stop.signal).catch((reason: unknown) => {
+      if (live && !(reason instanceof AbandonedRead)) report(reason);
     });
-    void Promise.race([work, limit])
-      .catch((reason: unknown) => live && report(reason))
-      .finally(() => {
-        window.clearTimeout(timer);
-      });
     return () => {
       live = false;
+      stop.abort();
     };
   }, [chapterId, link, trackState.readAt, storyBible, voiceTracks, failed, revision]);
 

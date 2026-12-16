@@ -14,8 +14,14 @@ export type CreatedDestination = Pick<Extract<ChapterTrackCreateResult, { outcom
 /** The one sentence for a link to a track the project does not hold; the host (linkGoneSentence in bindings_booth_voice.go) and the Booth mock say the same. */
 export const LINK_GONE = 'This chapter’s track is gone from the project, so no voice is listed.';
 
+/** The short word for tracks being read, wherever a control or a line stands in for them until they have been (the Engine panel's header, the Booth's voice control). */
+export const READING_TRACKS = 'Reading tracks…';
+
 /** The sentence while the project's tracks have not been read (the first read has not answered or failed): the chapter's link is not known to be missing. */
 export const TRACKS_UNREAD = 'The tracks are still being read, so there is no voice to choose yet. Try again in a moment.';
+
+/** What the busy "Reading tracks…" voice control says when hovered or focused: why it is not a voice yet, and that it becomes one by itself. */
+export const READING_TRACKS_WHY = 'The tracks are being read from REAPER. The voices appear here once they are.';
 
 export type ChapterLinkKind = 'none' | 'track' | 'empty' | 'marked' | 'unknown' | 'unread';
 

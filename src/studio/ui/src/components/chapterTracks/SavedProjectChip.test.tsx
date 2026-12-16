@@ -42,6 +42,18 @@ describe('SavedProjectChip', () => {
     expect(hint).toMatch(/ Read \d+ s ago\.$/);
   });
 
+  // The age is the engine panel's status line's wording (`secondsAgoText`), so past a minute both say "2 min ago", not "125 s ago".
+  it('words an age past a minute as the status line does', async () => {
+    const user = userEvent.setup();
+    mount(answer('saved'));
+    const chip = await screen.findByRole('group', { name: SAVED_PROJECT });
+    await user.hover(chip);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 125_000);
+    await waitFor(() => expect(screen.getByRole('tooltip').textContent).toMatch(/ Read 2 min ago\.$/), { timeout: 3000 });
+    vi.restoreAllMocks();
+  });
+
   // qa-breaker (#3568, B3): the reason is for the keyboard too, as the disabled Hear button's is.
   it('takes a Tab stop, and focusing it shows the host’s sentence', async () => {
     const user = userEvent.setup();

@@ -7,7 +7,7 @@ import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
 import { chapterTrackButtonState } from './chapterTrackButtonState';
 import { plural } from '../../plural';
 import { linkStateLabel } from '../chapterTracks/chapterLink';
-import { destinationFor } from '../engine/destination';
+import { destinationFor, READING_TRACKS } from '../engine/destination';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterCheckStatus =
@@ -18,7 +18,9 @@ export type ChapterCheckStatus =
   | { kind: 'needs_track'; count: number }
   | { kind: 'suggested'; trackName: string }
   | { kind: 'missing' }
-  | { kind: 'unlinked' };
+  | { kind: 'unlinked' }
+  /** The links have not answered yet: nothing is known about this chapter's track, which is not the same as none being linked (#4303). */
+  | { kind: 'reading' };
 
 /**
  * `link` is this chapter's row from `ChapterTrackLinks` (undefined while that read is still in flight, or the
@@ -26,6 +28,7 @@ export type ChapterCheckStatus =
  * for a project with no chapter-sync data yet); `checking` covers both a check this page started and one the
  * background scheduler started (`sync.checking`) or is already running when the page opens (`coverage`).
  * `background` is `CoverageState.background`: the host started this run on its own, so the label says so.
+ * `options.reading` is that the links read is still in flight: a chapter with no `link` row then says so, not that no track is linked.
  */
 export function chapterCheckStatus(
   link: ChapterTrackLink | undefined,
@@ -33,9 +36,10 @@ export function chapterCheckStatus(
   checking: boolean,
   percent?: number,
   background?: boolean,
+  { reading = false }: { reading?: boolean } = {},
 ): ChapterCheckStatus {
   if (checking) return { kind: 'checking', percent, background };
-  if (!link) return { kind: 'unlinked' };
+  if (!link) return reading ? { kind: 'reading' } : { kind: 'unlinked' };
   const button = chapterTrackButtonState(link);
   switch (button.kind) {
     case 'missing':
@@ -131,6 +135,8 @@ export function chapterCheckStatusText(
         detail: 'not in the saved project',
         name: `Recording check for ${chapterTitle}: linked ${noun} is missing`,
       };
+    case 'reading':
+      return { label: READING_TRACKS, name: `Recording check for ${chapterTitle}: reading the ${noun} links` };
     case 'unlinked':
       return { label: linkStateLabel('unlinked', folders), name: `Recording check for ${chapterTitle}: no ${noun} linked yet` };
   }

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../api/ApiContext';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { createMockApi } from '../../api/mockApi';
 import { PRODUCTION_SCENARIOS } from '../../api/productionMock';
 import { DAW_SETUPS } from '../../fixtures/daw';
@@ -727,7 +728,16 @@ describe('the row menu keeps the features the mock has none for', () => {
         ?.onSelect(),
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The change was made, but the list could not be read again'), 'error'));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('The change was made, but the list could not be read again'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        TRACKS_READ_TOPIC,
+      ),
+    );
     expect(notify.mock.calls.filter(([text]) => /linked/i.test(String(text)) && !/could not be read/.test(String(text)))).toHaveLength(1);
     expect(notify.mock.calls.filter(([, tone]) => tone === 'error')).toHaveLength(1);
     expect(notify).not.toHaveBeenCalledWith(expect.stringMatching(/^Error: /), 'error');
@@ -965,5 +975,21 @@ describe('the board follows a link changed elsewhere', () => {
       expect(tile).toMatch(/^Recorded audio<0h 01m/);
       expect(table).toContain('1%');
     });
+  });
+});
+
+// #4303: until the links have answered, a chapter's recording check is being read, not "Not linked": the page hands the shared state's `linksPending` to the status.
+describe('the Record cell while the track links are still being read', () => {
+  it('says the links are being read, not that no track is linked', async () => {
+    await renderPage({
+      overrides: { chapterTrackLinks: () => new Promise(() => {}), chapterTrackMapList: () => new Promise(() => {}) },
+      initial: { production: PRODUCTION_SCENARIOS['on-pace'], voiceFolders: true },
+    });
+    const table = await pipeline();
+    const cells = [...table.querySelectorAll<HTMLElement>('[data-cell="record"]')];
+    expect(cells.length).toBeGreaterThan(0);
+    await userEvent.hover(cells[0]);
+    await waitFor(() => expect(document.body.textContent).toContain('Recording check: Reading tracks…'));
+    expect(document.body.textContent).not.toContain('Recording check: Not linked');
   });
 });
