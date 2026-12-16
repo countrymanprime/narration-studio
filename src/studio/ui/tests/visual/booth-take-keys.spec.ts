@@ -369,27 +369,41 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     });
   }
 
-  test('Keep recording is one Escape away from "Stop recording?", or Tab then Enter, which does what the focused button says', async ({ page }) => {
-    await openBooth(page);
-    await page.getByRole('button', { name: /^Record$/ }).click();
-    await expect(stop(page)).toBeVisible();
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.keyboard.press('Escape');
-    const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
-    await expect(question).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(question).toHaveCount(0);
-    expect(await dawRecording(page)).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(question).toBeVisible();
-    await page.keyboard.press('Tab');
-    await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
-    // The one exception to the take key: on a focused button of this question Enter does what the button says (the question takes no Enter for its first 400 ms).
-    await enterHoldOver(question);
-    await page.keyboard.press('Enter');
-    await expect(question).toHaveCount(0);
-    expect(await dawRecording(page)).toBe(true);
-  });
+  // The question takes focus a frame after it shows. A Tab pressed before that lands on the focus guard and reaches its last button, not Keep recording (#4316: 22 ms after the
+  // Escape in the one run in about 400 that missed it, on a loaded runner). So the case waits, as a narrator would see it, until focus is in the question; the second run holds
+  // animation frames back (as `daw-slow-link` and the voice-key spec hold them) so that wait is always needed and a case that stops waiting fails here.
+  for (const framesHeld of [false, true]) {
+    test(`Keep recording is one Escape away from "Stop recording?", or Tab then Enter, which does what the focused button says${framesHeld ? ' (frames held back)' : ''}`, async ({
+      page,
+    }) => {
+      if (framesHeld) {
+        await page.addInitScript(() => {
+          const raf = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = (callback) => raf((time) => void window.setTimeout(() => callback(time), 300));
+        });
+      }
+      await openBooth(page);
+      await page.getByRole('button', { name: /^Record$/ }).click();
+      await expect(stop(page)).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+      const question = page.getByRole('alertdialog', { name: 'Stop recording?' });
+      await expect(question).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(question).toHaveCount(0);
+      expect(await dawRecording(page)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(question).toBeVisible();
+      await expect.poll(() => question.evaluate((el) => el.contains(document.activeElement)), { message: 'the question has taken focus' }).toBe(true);
+      await page.keyboard.press('Tab');
+      await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+      // The one exception to the take key: on a focused button of this question Enter does what the button says (the question takes no Enter for its first 400 ms).
+      await enterHoldOver(question);
+      await page.keyboard.press('Enter');
+      await expect(question).toHaveCount(0);
+      expect(await dawRecording(page)).toBe(true);
+    });
+  }
 
   test('a question opened by a click on a jump menu row opens with no button focused, and the take key stops the take', async ({ page }) => {
     await openBooth(page);
