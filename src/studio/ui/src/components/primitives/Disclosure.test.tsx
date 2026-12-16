@@ -124,6 +124,20 @@ describe('Disclosure', () => {
       expect(panel.hasAttribute('data-more-below')).toBe(false);
     });
 
+    // The fade is a mask, and a mask clips what lies outside the panel's box: an outside focus outline would vanish while more lies below (#4304). jsdom lays nothing out, so this
+    // pins the classes (an inset outline on a focusable panel with the fade); the Playwright check in production-board.spec.ts reads the computed outline in a browser.
+    it('draws the focus ring of a focusable panel inside its edge, so the fade cannot clip it', () => {
+      render(
+        <Disclosure title="Chapters" open onOpenChange={() => {}} panelClassName="overflow-y-auto" panelFocusable scrollCue>
+          <p>Chapter Five</p>
+        </Disclosure>,
+      );
+      const panel = screen.getByText('Chapter Five').parentElement!;
+      expect(panel.getAttribute('tabindex')).toBe('0');
+      expect(panel.className).toContain('focus-visible:-outline-offset-2');
+      expect(panel.className).toContain('focus-visible:outline-2');
+    });
+
     it('draws plain when everything fits', () => {
       const { panel, measure } = renderCue();
       measure(57, 57, 0);

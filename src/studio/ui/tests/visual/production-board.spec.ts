@@ -220,6 +220,17 @@ for (const scheme of ['light', 'dark'] as const) {
       const list = row.getByRole('list', { name: 'Chapters with open pickups' });
       await expect(list.getByRole('listitem')).toHaveCount(12);
       const panel = list.locator('xpath=..');
+      // Keyboard focus on the scrolling list is visible while the fade is on: an inset outline that the mask over the panel's edge does not clip (#4304).
+      await panel.focus();
+      await expect(panel).toHaveAttribute('data-more-below', '');
+      const ring = await panel.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { width: parseFloat(style.outlineWidth), style: style.outlineStyle, offset: parseFloat(style.outlineOffset), mask: style.maskImage };
+      });
+      expect(ring.style, 'the focused list has an outline').not.toBe('none');
+      expect(ring.width).toBeGreaterThanOrEqual(2);
+      expect(ring.offset, 'drawn inside the box, where the fade mask does not clip it').toBeLessThan(0);
+      expect(ring.mask, 'while the fade is on').not.toBe('none');
       const box = (await panel.boundingBox())!;
       expect(box.height, 'the list is bounded').toBeLessThanOrEqual(10 * 16 + 1);
       expect(box.x + box.width, 'and stays inside its card').toBeLessThanOrEqual(next.x + next.width + 0.5);
@@ -230,7 +241,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const inBox = await last.evaluate((li) => {
         const parent = li.closest('[data-panel], div')!.getBoundingClientRect();
         const at = li.getBoundingClientRect();
-        return at.top >= parent.top - 1 && at.bottom <= parent.bottom + 1 && at.bottom <= window.innerHeight;
+        return at.top >= parent.top - 1 && at.bottom <= parent.bottom + 1 && at.bottom <= window.innerHeight + 1;
       });
       expect(inBox, 'the last heading can be read').toBe(true);
       // Nothing is covered: the middle of every button in the row and of its card's controls answers to itself.

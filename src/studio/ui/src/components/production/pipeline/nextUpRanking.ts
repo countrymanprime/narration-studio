@@ -10,7 +10,7 @@ type Group = 0 | 1 | 2 | 3;
 export type NextUpInputs = {
   /** The chapter being recorded: the first whose status is `recording`. `share` is the measured fraction recorded and `percent` the percent every page shows for it (`recordedPercent`), both null when not measured. */
   recording: { chapterId: string; stage: ChapterStatus; name: string; words: number; share: number | null; percent: number | null } | null;
-  /** The open pickup lines, project-wide, and the short labels of the chapters they are in (`titles`: their full headings, in the same order, for the hint). */
+  /** The open pickup lines, project-wide, and the short labels of the chapters they are in (`titles`: their full headings, in the same order, for the list the count opens). */
   pickups: { lines: number; chapters: readonly string[]; titles?: readonly string[] } | null;
   /** The first chapter that fails the delivery check, and what failed. */
   failing: { chapterId: string; tag: string; fails: readonly string[] } | null;

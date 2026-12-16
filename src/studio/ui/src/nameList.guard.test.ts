@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // with ' and ' by hand, which prints one run-on line for 40 chapters and cannot tell a title that holds "and" from the joiner. This guard sees one spelling only:
 // `<list named chapters/titles/names/headings/folders/named>.join(' and ')`. It does not see a fixed pair of words ("a Narrator track and the master"), a list under another
 // name (`users.join(' and ')` in DeliveryProfilesPanel), or the hand-written copies of `nameList` (`slice(0, -1).join(', ')} and ...`, in stopRecordingSpec, ModelsPane,
-// TargetPopover, chapterSyncText and PreviewPanel): those are listed on #4304 as follow-up, and no allowlist stands in for them here.
+// TargetPopover, chapterSyncText and PreviewPanel): those are listed in the body of PR 4305 as follow-up, and no allowlist stands in for them here.
 const SRC = __dirname;
 
 function* sources(dir: string): Generator<string> {

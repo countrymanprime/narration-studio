@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { Button } from '../../primitives/Button';
@@ -10,6 +10,8 @@ import type { GoTarget } from './pipelineRows';
 import { nameList, plural } from '../../../plural';
 import { Disclosure } from '../../primitives/Disclosure';
 import { isolatedIfRtl } from '../../../visibleText';
+import { UNTITLED_CHAPTER } from '../../../chapterHeading';
+import { hasVisibleText } from '../../../visibleText';
 
 type Props = {
   inputs: NextUpInputs;
@@ -21,6 +23,7 @@ type Props = {
 /** The Pickup session row spells chapters out only while they are at most this many and read in one line (this many characters); past either it says a count that opens the list. */
 const NAMES_SHOWN = 3;
 const NAMES_FIT = 40;
+const AMBIGUOUS = /\sand\s|,|،|\sو\s/i;
 
 /**
  * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings,
@@ -28,10 +31,19 @@ const NAMES_FIT = 40;
  */
 function PickupChapters({ chapters, titles }: { chapters: readonly string[]; titles?: readonly string[] }) {
   const [open, setOpen] = useState(false);
-  // A heading that is blank is skipped, and two chapters with one short label are named once, so the sentence never has a gap or says "Chapter 1 and Chapter 1".
-  const distinct = [...new Set(chapters.map((name) => name.trim()).filter(Boolean))];
+  // One name for each chapter in the sentence and in the list: a blank heading is called what the Script page calls it, and two chapters that would read the same make it a count.
+  const spoken = (name: string) => (hasVisibleText(name) ? name.trim() : UNTITLED_CHAPTER);
+  const distinct = [...new Set(chapters.map(spoken))];
   const named = nameList(distinct, 'chapter', NAMES_SHOWN);
-  const fits = distinct.length > 0 && distinct.length <= NAMES_SHOWN && Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
+  // A name that holds the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 chapters: that is a count.
+  // The sentence names every chapter once: when two chapters would read the same ("Chapter 1" for "Chapter 1 — Part Two" and "Part Three"), it is the count.
+  const fits =
+    distinct.length === chapters.length &&
+    distinct.length <= NAMES_SHOWN &&
+    !distinct.some((name) => AMBIGUOUS.test(name)) &&
+    Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
+  // A list that was open does not come back open when the count returns.
+  if (fits && open) setOpen(false);
   if (fits) return <>{named}</>;
   const full = titles && titles.length === chapters.length ? titles : chapters;
   return (
@@ -46,7 +58,7 @@ function PickupChapters({ chapters, titles }: { chapters: readonly string[]; tit
       <ul aria-label="Chapters with open pickups" className="m-0 list-none p-0 pt-1">
         {full.map((name, at) => (
           <li key={at} className="[overflow-wrap:anywhere]">
-            {isolatedIfRtl(name.trim()) || 'Untitled chapter'}
+            {isolatedIfRtl(spoken(name))}
           </li>
         ))}
       </ul>
@@ -147,12 +159,32 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
 /** What to do next, ranked by risk to the due date (the mock's NextUp). */
 export function NextUp({ inputs, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
-  if (items.length === 0) return <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">Nothing needs you right now.</p>;
+  // Focus inside Next up survives the data changing under it: when the part that had focus leaves (the list closes because the chapters dropped to three, the row goes
+  // because the pickups were cleared), focus moves to Next up itself rather than to the page body.
+  const keeper = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    if (held.current && (document.activeElement === document.body || document.activeElement === null)) keeper.current?.focus({ preventScroll: true });
+  });
   return (
-    <ol aria-label="Next up">
-      {items.map((item) => (
-        <Rendered key={item.kind} item={item} onGo={onGo} timer={timer} />
-      ))}
-    </ol>
+    <div
+      ref={keeper}
+      tabIndex={-1}
+      onFocus={() => (held.current = true)}
+      onBlur={(event) => {
+        if (event.relatedTarget) held.current = false;
+      }}
+      className="outline-none"
+    >
+      {items.length === 0 ? (
+        <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">Nothing needs you right now.</p>
+      ) : (
+        <ol aria-label="Next up">
+          {items.map((item) => (
+            <Rendered key={item.kind} item={item} onGo={onGo} timer={timer} />
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }

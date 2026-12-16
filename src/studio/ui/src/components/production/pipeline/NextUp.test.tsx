@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordedPercent } from '../../../recordedThrough';
 import { WPH } from '../../schedule/estimates';
@@ -119,9 +119,14 @@ describe('the Pickup session row', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
-  it('keeps a title that holds "and" as one name', () => {
+  it('says a count, not a sentence, when a name holds "and", a comma or an Arabic "و"', () => {
     draw(['War and Peace', 'Pride and Prejudice']);
-    expect(sub()).toBe('War and Peace and Pride and Prejudice');
+    expect(sub()).toBe('2 chapters');
+    for (const names of [['Salt and Pepper'], ['One, Two', 'Three'], ['الليل، والنهار'], ['الشمس و القمر', 'Two']]) {
+      cleanup();
+      draw(names);
+      expect(sub(), names.join('|')).toBe(`${names.length} chapter${names.length === 1 ? '' : 's'}`);
+    }
   });
 
   it('draws right-to-left and emoji names in the sentence while they read in one line', () => {
@@ -138,9 +143,18 @@ describe('the Pickup session row', () => {
     expect(sub()).toBe('3 chapters');
   });
 
-  it('skips a blank heading, names a repeated label once, and counts a very long heading instead of printing it', () => {
-    draw(['', 'Chapter 1', '  ', 'Chapter 1']);
-    expect(sub()).toBe('Chapter 1');
+  it('names a blank heading the same in the sentence, the count and the list, and a repeated label as a count', () => {
+    draw(['', 'Chapter 1']);
+    expect(sub()).toBe('Untitled chapter and Chapter 1');
+    cleanup();
+    draw(['Chapter 1', 'Chapter 2', '', 'Chapter 3', ' ']);
+    expect(sub()).toBe('5 chapters');
+    fireEvent.click(screen.getByRole('button', { name: '5 chapters' }));
+    expect(
+      within(screen.getByRole('list', { name: 'Chapters with open pickups' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Chapter 1', 'Chapter 2', 'Untitled chapter', 'Chapter 3', 'Untitled chapter']);
     cleanup();
     draw(['x'.repeat(10_000)]);
     expect(sub()).toBe('1 chapter');
@@ -168,5 +182,41 @@ describe('the Pickup session row', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(button);
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Chapters with open pickups' })).toBeNull());
+  });
+
+  it('calls a heading of only an invisible character untitled, and says a count when two chapters would read the same', () => {
+    draw(['\u200B', 'Chapter 2']);
+    expect(sub()).toBe('Untitled chapter and Chapter 2');
+    cleanup();
+    draw(['Chapter 1', 'Chapter 1']);
+    expect(sub()).toBe('2 chapters');
+  });
+
+  describe('focus and state when the data changes under it', () => {
+    const inputs = (chapters: string[] | null) => ({ recording: null, pickups: chapters && { lines: chapters.length, chapters }, failing: null });
+    const view = (chapters: string[] | null) => <NextUp inputs={inputs(chapters)} onGo={vi.fn()} timer={{ running: false, onStart: vi.fn() }} />;
+
+    it.each([
+      ['the count', () => screen.getByRole('button', { name: '12 chapters' })],
+      ['the list', () => screen.getByRole('list', { name: 'Chapters with open pickups' }).parentElement!],
+    ])('keeps focus in Next up when %s goes because the chapters drop to three or fewer, or the row goes', (_, target) => {
+      for (const next of [['Chapter 1', 'Chapter 2', 'Chapter 3'], ['Chapter 1', 'Chapter 2'], null]) {
+        const { rerender } = render(view(names(12)));
+        fireEvent.click(screen.getByRole('button', { name: '12 chapters' }));
+        act(() => target().focus());
+        expect(document.activeElement).toBe(target());
+        rerender(view(next));
+        expect(document.activeElement, `after ${next?.length ?? 'no'} chapters`).not.toBe(document.body);
+        cleanup();
+      }
+    });
+
+    it('does not bring a list back open when the count returns', () => {
+      const { rerender } = render(view(names(12)));
+      fireEvent.click(screen.getByRole('button', { name: '12 chapters' }));
+      rerender(view(['Chapter 1', 'Chapter 2']));
+      rerender(view(names(12)));
+      expect(screen.getByRole('button', { name: '12 chapters' }).getAttribute('aria-expanded')).toBe('false');
+    });
   });
 });

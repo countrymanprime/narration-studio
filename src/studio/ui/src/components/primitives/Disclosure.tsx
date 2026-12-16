@@ -11,6 +11,10 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 //
 // Controlled: the caller holds `open`, so a group can be opened for a reason of its own (a row was moved into it). `aside` sits beside the
 // button, never inside it, because a control inside a button is not valid: it is where an info icon goes.
+// The focus ring of a panel that scrolls, drawn inside its edge: the fade (`scrollCue`) is a mask on the panel, and a mask clips what lies outside the panel's box, so
+// an outside outline would be cut away while more lies below. Inset, its top and sides are never under the fade, so the ring shows at every scroll position.
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]';
+
 export function Disclosure({
   title,
   summary,
@@ -83,7 +87,7 @@ export function Disclosure({
       <BaseCollapsible.Panel
         ref={panel}
         className={
-          `${panelClassName} ${scrollCue ? 'data-[more-below]:[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]' : ''}`.trim() ||
+          `${panelClassName} ${panelFocusable ? FOCUS_RING : ''} ${scrollCue ? 'data-[more-below]:[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]' : ''}`.trim() ||
           undefined
         }
         tabIndex={panelFocusable ? 0 : undefined}
