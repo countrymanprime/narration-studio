@@ -105,7 +105,7 @@ class ManuscriptGuideTests(unittest.TestCase):
             "import importlib.util, sys;"
             f"spec = importlib.util.spec_from_file_location('manuscript_guide', r'{MODULE_PATH}');"
             "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module);"
-            "print(any(name == 'piper' or name.startswith('piper.') for name in sys.modules))"
+            "print(any(name.split('.')[0] in ('piper', 'piper_tts') for name in sys.modules))"
         )
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         self.assertEqual("False", result.stdout.strip(), result.stderr)

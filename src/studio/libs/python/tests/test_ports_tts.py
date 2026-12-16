@@ -82,7 +82,7 @@ def test_the_port_imports_no_engine_and_no_numpy():
         for alias in node.names
     }
 
-    assert not {m for m in modules if m.split(".")[0] in {"numpy", "piper", "onnxruntime", "phonemizer"}}
+    assert not {m for m in modules if m.split(".")[0] in {"numpy", "piper", "piper_tts", "onnxruntime", "phonemizer"}}
 
 
 def test_the_engines_registry_speaks_of_voice_engines_and_starts_empty():
