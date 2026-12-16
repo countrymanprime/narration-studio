@@ -11,7 +11,7 @@ import type { RangeLocator } from '../range/common/locate';
 import type { PlaylistSegment } from '../../proof/playlist';
 import { audioOf, docOfParts, lengthOf, locatorOf, playlistOf, type ChapterRead, type ItemsRead } from './chapterSource';
 import { apiErrorDetails, apiErrorMessage } from '../../../api/errorMessage';
-import { chapterLink, linkStateOf, tracksUnreadable } from '../../chapterTracks/chapterLink';
+import { chapterLink, linkStateOf, LINKS_UNREADABLE, tracksUnreadable } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 
 type ChapterSource =
@@ -124,8 +124,10 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   // claim there is no audio.
   const { outline: tracksOutline, project: tracksProject, mappings: tracksMappings, reread: tracksReread } = tracks;
   // A first read that failed is not waited on either: the text shows and nothing plays, as it did when the page read the tracks itself.
-  const waiting = tracks.reading && (tracksOutline === undefined || tracks.linksReadAt === null) && !tracks.live.error;
-  const unreadable = tracksUnreadable({ project: tracksOutline, live: tracks.live });
+  // The links read failed and nothing was read before it (no copy): the page stops waiting and says so, it does not stay on "reading" for good.
+  const linksFailed = tracks.reading && tracks.linksReadAt === null && !tracks.linksPending;
+  const waiting = tracks.reading && (tracksOutline === undefined || tracks.linksReadAt === null) && !tracks.live.error && !linksFailed;
+  const unreadable = tracksUnreadable({ project: tracksOutline, live: tracks.live }) ?? (linksFailed ? LINKS_UNREADABLE : null);
   // The items are not what the page paints from, so a read of them that has not answered is a reason to wait to play, or the shared sentence when it failed.
   const itemsUnreadable = tracksUnreadable(tracks);
   const guid = chapterLink(tracksMappings, chapterId).trackGuid;
@@ -159,7 +161,12 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
         : itemsUnreadable !== null
           ? { kind: 'unreadable', reason: itemsUnreadable }
           : { kind: 'reading' };
-    const link = waiting ? ('reading' as const) : tracksOutline ? linkStateOf(chapterLink(tracksMappings, chapterId), Boolean(outlined)) : ('unknown' as const);
+    // A link is read from the links, so a state that never read them (a copy holding only the tracks, then a failed read) knows nothing of it: unknown, never "unlinked".
+    const link = waiting
+      ? ('reading' as const)
+      : tracksOutline && tracks.linksReadAt !== null
+        ? linkStateOf(chapterLink(tracksMappings, chapterId), Boolean(outlined))
+        : ('unknown' as const);
     // A chapter with no items asks the DAW whether it has unsaved changes (where a take recorded since the last save is): until it has said, that chapter's audio is not known.
     const pending = unsaved === undefined;
     return {
@@ -190,6 +197,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
     unreadable,
     itemsUnreadable,
     tracks.reading,
+    tracks.linksReadAt,
   ]);
 
   const patch = useCallback((change: Partial<Base>) => setState((s) => (s.base ? { ...s, base: { ...s.base, ...change } } : s)), []);

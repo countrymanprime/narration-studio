@@ -74,6 +74,20 @@ describe("the Booth's voices", () => {
     window.localStorage.clear();
   });
 
+  it('says the link is unread, not that the chapter has none, when the links read failed', async () => {
+    const api = createMockApi(
+      {
+        chapterTrackMapList: async () => {
+          throw new Error('the links file is locked');
+        },
+      },
+      { voiceFolders: true },
+    );
+    const { hook } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(hook.current.linkKind).toBe('unread');
+  });
+
   it('a voice folder lists its tracks with their keys and starts on the Narrator voice', async () => {
     const { hook } = await mount({ voiceFolders: true });
     expect(hook.current.voices.map((voice) => [voice.key, voice.name])).toEqual([

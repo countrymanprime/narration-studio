@@ -58,6 +58,9 @@ export const cutHostWords = (text: string): string => (text.length > MAX_WHY ? `
  * says (Pickups' refusal, Editing's note, Proof's timeline slot, the Engine panel's status line), or null when the tracks were read, are still
  * being read, or an earlier read is still shown (that case is the Saved project mark and "Last read"). #3394.
  */
+/** What a page says when the chapter links could not be read and nothing else says what is on the chapter. */
+export const LINKS_UNREADABLE = 'The chapter links could not be read.';
+
 export function tracksUnreadable(state: { project?: unknown; live: { error: string } }): string | null {
   if (state.project !== undefined || !state.live.error) return null;
   return `The tracks could not be read: ${cutHostWords(state.live.error)}`;
