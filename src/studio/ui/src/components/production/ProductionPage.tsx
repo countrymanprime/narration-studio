@@ -1,3 +1,4 @@
+import { chapterName } from '../../chapterName';
 import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
@@ -200,12 +201,31 @@ export function ProductionPage({
 
   const overview = found ? composed : undefined;
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
+  const narratedById = useMemo(() => new Map(narrated.map((c) => [c.id, c])), [narrated]);
   const nameOf = useCallback(
     (chapterId: string) => {
-      const chapter = narrated.find((c) => c.id === chapterId);
+      const chapter = narratedById.get(chapterId);
       return chapter ? headingName(chapter) : chapterId;
     },
-    [narrated],
+    [narratedById],
+  );
+
+  const bookOrder = useMemo(() => narrated.map((c) => c.id), [narrated]);
+  // The short name ("Chapter 3", the title alone) Next up spells out.
+  const labelOf = useCallback(
+    (chapterId: string) => {
+      const chapter = narratedById.get(chapterId);
+      return chapter ? chapterName(chapter, 'short') : chapterId;
+    },
+    [narratedById],
+  );
+  // Read once per change of the lines or the chapters, not on every render: a book with thousands of open lines sorts them once.
+  const pickupsInput = useMemo(
+    () =>
+      openLines && openLines.length > 0
+        ? { lines: openLines.length, chapters: pickupChapters(openLines, labelOf, bookOrder), titles: pickupChapters(openLines, nameOf, bookOrder) }
+        : null,
+    [openLines, labelOf, nameOf, bookOrder],
   );
 
   const stages = useStageRecommendations({ refreshKey: manuscriptKey, notify, onStatus: () => void read() });
@@ -470,7 +490,7 @@ export function ProductionPage({
                           percent: recordedPercent(recordingChapter, wph),
                         }
                       : null,
-                    pickups: openPickups > 0 ? { lines: openPickups, chapters: pickupChapters(openLines ?? [], nameOf) } : null,
+                    pickups: pickupsInput,
                     failing: pipelineSources.failing,
                     wph,
                   }}

@@ -96,10 +96,10 @@ from.
 
 **Next up** lists what to do next, ranked by the hours of work it puts at risk: finishing the
 chapter being recorded (with **Open Booth** and **Start timer**), a pickup session when the
-Pickups list has open lines (naming the chapters they are in), and the first chapter whose
+Pickups list has open lines, and the first chapter whose
 measured file fails the delivery check, with each failed check, its value and its limit
 ("noise floor −57.8 dBFS (limit ≤ −60 dBFS)") and **Inspect failed check**, which opens
-[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. Its percent recorded is the
+[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list that scrolls inside the card; press it again to close the list. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
 same figure as the chapter's **Record** cell, its tip, the **Rec.** figure's name and the Booth's "Recorded through" note and chapter menus (one number on every page: a chapter with a recorded second on its track is never shown at 0% (audio under one second counts as none: the **Rec.** figure says **None yet**, the cell 0%), and never at 100% until it is recorded to the end). Every total on this page counts the
 narration chapters only: a chapter removed from recording, and reference material, are left out here and in [Schedule](schedule.md).
 
