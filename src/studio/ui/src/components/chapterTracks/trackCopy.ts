@@ -25,11 +25,15 @@ const removeKey = (key: string) => {
   }
 };
 
+/** What every copy's storage key starts with: the only keys this file ever removes, whatever an index says. */
+const COPY_KEY_PREFIX = projectStorageKey(PROJECT_KEY_COPY, '');
+
+/** The index's entries that name a copy; anything else in a damaged or foreign index is not ours and is left in storage. */
 function readIndex(): string[] {
   try {
     const raw = window.localStorage.getItem(TRACK_COPY_INDEX_KEY);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.every((key) => typeof key === 'string') ? (parsed as string[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === 'string' && key.startsWith(COPY_KEY_PREFIX)) : [];
   } catch {
     return [];
   }
@@ -41,6 +45,14 @@ function writeIndex(keys: string[]): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+function readItem(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
   }
 }
 
@@ -66,32 +78,41 @@ export function readTrackCopy(projectFolder: string, documentId: string): TrackC
 }
 
 /**
- * Keeps `copy` for this project (the links' detail dropped past TRACK_COPY_MAX_DETAIL_CHARS) and the copy index, with at most TRACK_COPY_MAX_PROJECTS projects: the
- * oldest others are removed. A full storage removes the oldest other copy and tries once more, then gives up silently: the page paints from the host as it did
- * before the copy.
+ * Keeps `copy` for this project (the links' detail dropped when the whole copy is past TRACK_COPY_MAX_DETAIL_CHARS) and the copy index, with at most TRACK_COPY_MAX_PROJECTS
+ * projects: the oldest others are removed. A full storage makes room by removing the oldest other copy and tries once more; when even that does not make room the other copy is put
+ * back, this project's own older copy (now stale) is removed so none is left that the index does not name, and the write is given up silently: the page paints from the host as
+ * it did before the copy.
  */
 export function writeTrackCopy(projectFolder: string, copy: TrackCopy): void {
   const own = projectStorageKey(PROJECT_KEY_COPY, projectFolder);
-  const kept: TrackCopy =
-    copy.links?.details && JSON.stringify(copy.links.details).length > TRACK_COPY_MAX_DETAIL_CHARS
-      ? { ...copy, links: { ...copy.links, details: undefined } }
-      : copy;
-  const text = JSON.stringify(kept);
+  let text = JSON.stringify(copy);
+  if (copy.links?.details && text.length > TRACK_COPY_MAX_DETAIL_CHARS) text = JSON.stringify({ ...copy, links: { ...copy.links, details: undefined } });
   const others = readIndex().filter((key) => key !== own);
   for (const old of others.slice(TRACK_COPY_MAX_PROJECTS - 1)) removeKey(old);
-  let index = [own, ...others.slice(0, TRACK_COPY_MAX_PROJECTS - 1)];
-  if (!writeProjectStorage(PROJECT_KEY_COPY, projectFolder, text)) {
-    const oldest = index.length > 1 ? index[index.length - 1]! : undefined;
-    if (oldest === undefined) return;
+  const kept = others.slice(0, TRACK_COPY_MAX_PROJECTS - 1);
+  if (writeProjectStorage(PROJECT_KEY_COPY, projectFolder, text)) {
+    writeIndex([own, ...kept]);
+    return;
+  }
+  const oldest = kept.at(-1);
+  if (oldest !== undefined) {
+    const saved = readItem(oldest);
     removeKey(oldest);
-    index = index.slice(0, -1);
-    if (!writeProjectStorage(PROJECT_KEY_COPY, projectFolder, text)) {
-      // Nothing more to give: what is left is the older copies, in the index, and this project has none.
-      writeIndex(index.filter((key) => key !== own));
+    if (writeProjectStorage(PROJECT_KEY_COPY, projectFolder, text)) {
+      writeIndex([own, ...kept.slice(0, -1)]);
       return;
     }
+    // Removing it did not make room: it stays as it was.
+    if (saved !== null) {
+      try {
+        window.localStorage.setItem(oldest, saved);
+      } catch {
+        kept.pop();
+      }
+    }
   }
-  writeIndex(index);
+  removeKey(own);
+  writeIndex(kept);
 }
 
 /** Runs `work` when the browser is idle (a timeout otherwise), so a write of a large copy never lands in the middle of a read's answer. */

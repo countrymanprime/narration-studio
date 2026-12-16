@@ -8,7 +8,7 @@ import { projectStorageKey } from '../../projectFolder';
 import { LIVE_TRACKS_SAVED_POLL_MS } from '../engine/useLiveTracks';
 import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
-import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
+import { LAUNCH_CHECK_LATEST_MS, STAMP_GRACE_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
 
 const FOLDER = 'C:/Projects/Alice';
 
@@ -285,6 +285,84 @@ describe('the freshness triggers on a relaunch', () => {
     await waitFor(() => expect(run.seen.current?.outline?.tracks).toHaveLength(copy.tracks!.outline.length + 1));
   });
 
+  it('a Refresh and a track-list event start the data reads while the stamp call is still out', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    let fire = () => {};
+    const subscribe = api.subscribeTracksChanged.bind(api);
+    api.subscribeTracksChanged = (onUpdate) => {
+      fire = () => onUpdate({ revision: '', reason: 'changed' } as never);
+      return subscribe(onUpdate);
+    };
+    api.tracksStamp = () => new Promise(() => {});
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    act(() => run.seen.current!.refresh());
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(spies.tracks).toHaveBeenCalled();
+    expect(spies.links).toHaveBeenCalled();
+    // The answers wait the stamp's short grace and go without it.
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_GRACE_MS + 50));
+    spies.tracks.mockClear();
+    spies.links.mockClear();
+    act(() => fire());
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_GRACE_MS + 100));
+    expect(spies.tracks).toHaveBeenCalled();
+    expect(spies.links).toHaveBeenCalled();
+    // Only one stamp call was ever out: the hung one is shared.
+    expect(spies.stamp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a track-list event reads the links after the tracks even when the stamp says the links are current', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    let fire = () => {};
+    const subscribe = api.subscribeTracksChanged.bind(api);
+    api.subscribeTracksChanged = (onUpdate) => {
+      fire = () => onUpdate({ revision: '', reason: 'changed' } as never);
+      return subscribe(onUpdate);
+    };
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    const run = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(spies.links).not.toHaveBeenCalled();
+    act(() => fire());
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await waitFor(() => expect(spies.links).toHaveBeenCalled());
+  });
+
+  it('the stamp of a links read is asked for before its data is', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const run = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_LIMIT_MS));
+    const spies = calls(api);
+    Object.values(spies).forEach((spy) => spy.mockClear());
+    await act(async () => {
+      await run.seen.current!.refreshLinks();
+    });
+    expect(spies.stamp).toHaveBeenCalled();
+    expect(spies.links).toHaveBeenCalled();
+    expect(spies.stamp.mock.invocationCallOrder[0]).toBeLessThan(spies.links.mock.invocationCallOrder[0]!);
+  });
+
+  it('the launch check reads the links whatever happens to the tracks read', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    api.tracksLive = async () => {
+      throw new Error('REAPER went away');
+    };
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(links).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS));
+    await waitFor(() => expect(links).toHaveBeenCalled());
+  });
+
   it('checkLinks reads the links only when the stamp says they changed', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     await firstRun(api);
@@ -298,5 +376,37 @@ describe('the freshness triggers on a relaunch', () => {
     api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
     act(() => run.seen.current!.checkLinks());
     await waitFor(() => expect(spies.links).toHaveBeenCalled());
+  });
+});
+
+describe('what the copy keeps and what it is confirmed by', () => {
+  it('a plain links read after a detail read keeps the detail in the copy', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const first = await firstRun(api);
+    const run = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+    await act(async () => {
+      await run.seen.current!.refreshLinks();
+    });
+    run.unmount();
+    const stored = readTrackCopy(FOLDER, mockDocumentId)!;
+    expect(stored.links?.details).toEqual(first.links!.details);
+  });
+
+  it('a failed tracks read leaves the copy unconfirmed even when the links read answered', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const real = api.tracksStamp.bind(api);
+    api.tracksStamp = async () => ({ ...(await real()), saved: 'moved-on' });
+    api.tracksLive = async () => {
+      throw new Error('REAPER went away');
+    };
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    const run = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(run.seen.current?.readAt).toBeNull();
+    expect(run.seen.current?.fromCopy).toBe(true);
+    expect(run.seen.current?.confirmedAt).toBeNull();
   });
 });

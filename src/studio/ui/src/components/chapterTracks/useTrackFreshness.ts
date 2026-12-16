@@ -30,7 +30,7 @@ export const LAUNCH_CHECK_LATEST_MS = 60_000;
 /** A stamp call unanswered after this long is given up for this check. */
 export const STAMP_LIMIT_MS = 10_000;
 /** A read's answer waits this long for the stamp that was asked for alongside it, and goes without one (its part is then held with no stamp, so the next check reads) when it has not come. */
-export const STAMP_GRACE_MS = 1_000;
+export const STAMP_GRACE_MS = 300;
 /** How often the full-read clock is looked at. */
 const VERIFY_TICK_MS = 5_000;
 

@@ -121,6 +121,34 @@ describe('the copy of a project’s tracks in browser storage', () => {
     expect(readTrackCopy('C:/p/b', 'doc')).toBeDefined();
   });
 
+  it('ignores index entries that are not copy keys and never removes them', () => {
+    window.localStorage.setItem('narration.settings.theme', 'dark');
+    window.localStorage.setItem('someOtherApp', 'x');
+    window.localStorage.setItem(TRACK_COPY_INDEX_KEY, JSON.stringify(['k1', 'k2', 'k3', 'narration.settings.theme', 'someOtherApp']));
+    writeTrackCopy('C:/p/a', copyOf('c:/p/a'));
+    expect(window.localStorage.getItem('narration.settings.theme')).toBe('dark');
+    expect(window.localStorage.getItem('someOtherApp')).toBe('x');
+    expect(JSON.parse(window.localStorage.getItem(TRACK_COPY_INDEX_KEY)!)).toEqual([keyOf('C:/p/a')]);
+  });
+
+  it('a write that cannot fit leaves the other projects’ copies alone and leaves no copy the index does not name', () => {
+    writeTrackCopy('C:/p/a', copyOf('c:/p/a'));
+    writeTrackCopy('C:/p/b', copyOf('c:/p/b'));
+    writeTrackCopy('C:/p/c', copyOf('c:/p/c'));
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === keyOf('C:/p/c')) throw new DOMException('full', 'QuotaExceededError');
+      return real.call(this, key, value);
+    });
+    writeTrackCopy('C:/p/c', copyOf('c:/p/c'));
+    expect(readTrackCopy('C:/p/a', 'doc')).toBeDefined();
+    expect(readTrackCopy('C:/p/b', 'doc')).toBeDefined();
+    // Its own older copy is stale now: it is removed, not left untracked.
+    expect(window.localStorage.getItem(keyOf('C:/p/c'))).toBeNull();
+    const index: string[] = JSON.parse(window.localStorage.getItem(TRACK_COPY_INDEX_KEY)!);
+    expect(index.sort()).toEqual([keyOf('C:/p/a'), keyOf('C:/p/b')].sort());
+  });
+
   it('gives up silently when the storage stays full or is blocked', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');

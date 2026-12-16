@@ -150,6 +150,50 @@ describe('the freshness hook', () => {
     visibility.mockRestore();
   });
 
+  it('still runs the launch check when the system clock was set back after mount', async () => {
+    const { verify } = setup(createMockApi());
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS + 1));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the verify wait from the last full read, so a screen leaving and coming back does not start it again', async () => {
+    const { view, verify } = setup(createMockApi(), { launchCheck: false });
+    await act(async () => vi.advanceTimersByTimeAsync(TRACKS_VERIFY_MS - 60_000));
+    view.rerender({ watching: false, chaptersAnswered: false });
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    view.rerender({ watching: true, chaptersAnswered: false });
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hung stamp call is shared, not asked again by every read', async () => {
+    const api = createMockApi();
+    const asked = vi.fn(() => new Promise<never>(() => {}));
+    api.tracksStamp = asked;
+    const { view } = setup(api);
+    const { takeStamp, startStamp } = view.result.current.freshness;
+    void takeStamp();
+    void takeStamp();
+    startStamp();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms the copy only when every part it holds is proved, and takes a part back when a later check says changed', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const source = now.live === 'present' ? ('live' as const) : ('saved' as const);
+    const initial = { tracks: { stamp: now, source, revision: now.revision }, links: { stamp: now } };
+    const { view } = setup(api, { initial });
+    await act(async () => expect(await view.result.current.freshness.allow('links')).toBe(false));
+    expect(view.result.current.confirmedAt).toBeNull();
+    await act(async () => expect(await view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(view.result.current.confirmedAt).not.toBeNull();
+    api.tracksStamp = async () => ({ ...now, saved: 'ffffffffffffffff' });
+    await act(async () => expect(await view.result.current.freshness.allow('tracks')).toBe(true));
+    expect(view.result.current.confirmedAt).toBeNull();
+  });
+
   it('holds the launch check back while the window is hidden and runs it when it is shown', async () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const { verify } = setup(createMockApi());

@@ -213,7 +213,7 @@ export function ChapterTrackStateProvider({
   const [details, setDetails] = useState<ChapterTrackLinks | undefined>(() => seed?.links?.details);
   // A links read of this run answered: until then what is shown is the copy's.
   const [linksRead, setLinksRead] = useState(false);
-  const linksAnswer = useRef<{ stamp: TracksStamp | null; details?: ChapterTrackLinks }>({ stamp: null });
+  const linksAnswer = useRef<{ stamp: TracksStamp | null; details?: ChapterTrackLinks }>({ stamp: null, details: seed?.links?.details });
   const refreshLive = live.refresh;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
@@ -263,7 +263,9 @@ export function ChapterTrackStateProvider({
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         appliedRun.current = run;
-        linksAnswer.current = { stamp: taken, details: detail ?? undefined };
+        // A read that asked for no detail (a plain read) leaves the detail of the one before it when the links are the same: the copy keeps it and is not rewritten for it.
+        const sameLinks = JSON.stringify(answer.mappings) === JSON.stringify(mappingsRef.current);
+        linksAnswer.current = { stamp: taken, details: detail ?? (detail === undefined && sameLinks ? linksAnswer.current.details : undefined) };
         freshness.hold('links', { stamp: taken });
         freshness.read('links');
         setLinksRead(true);
