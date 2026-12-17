@@ -35,7 +35,9 @@ export const LIVE_TRACKS_ABANDON_MS = 60_000;
  */
 export type LiveGate = {
   allow: () => Promise<boolean>;
-  before: () => () => Promise<TracksStamp | null>;
+  before: () => (late?: (stamp: TracksStamp) => void) => Promise<TracksStamp | null>;
+  /** The stamp of an answer that came in after it (and was shown by a second stamp to describe it): kept with that answer when it is still the newest. */
+  late: (answer: TracksLive, stamp: TracksStamp) => void;
   answered: (answer: TracksLive, stamp: TracksStamp | null) => void;
   heard: () => void;
 };
@@ -176,7 +178,7 @@ export function useLiveTracks({
       // stamp that is slow or never answers delays no read (a press, an event), and a stamp is never newer than the answer it is kept with.
       const before = gateRef.current;
       const stampOf = before?.before();
-      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
+      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf((late) => before?.late(answer, late)) : null }));
       const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
         before?.answered(answer, stamp);

@@ -162,11 +162,11 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
         scale={peakScale(peaks)}
         describe={describe}
         menu={menu}
-        loading={(peaks.status === 'loading' || waiting || ('reading' in entry && entry.reading === true)) && doc.aligned}
+        loading={(peaks.status === 'loading' || waiting || ('reading' in entry && entry.reading === true)) && (doc.aligned || waiting)}
         {...('peaks' in entry
           ? { peaks: entry.peaks }
           : {
-              reason: doc.aligned ? (waiting ? READING_TRACKS : entry.reason) : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
+              reason: waiting ? READING_TRACKS : doc.aligned ? entry.reason : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
             })}
       />
     </section>

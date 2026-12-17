@@ -179,6 +179,25 @@ describe('the freshness hook', () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a stamp only when it settled before the data answered, and none when it settled after', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    let settle: (value: TracksStamp) => void = () => {};
+    api.tracksStamp = () => new Promise<TracksStamp>((resolve) => (settle = resolve));
+    const { view } = setup(api);
+    const dataAnswered = view.result.current.freshness.startStamp();
+    // The data answers first; the stamp settles after it, so it may describe a newer host state than the data.
+    const lateAnswer = dataAnswered();
+    await act(async () => settle(now));
+    expect(await lateAnswer).toBeNull();
+    // Settled before the data answered: kept.
+    api.tracksStamp = async () => now;
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    const early = view.result.current.freshness.startStamp();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(await early()).toEqual(now);
+  });
+
   it('confirms the copy only when every part it holds is proved, and takes a part back when a later check says changed', async () => {
     const api = createMockApi();
     const now = await api.tracksStamp();
@@ -192,6 +211,46 @@ describe('the freshness hook', () => {
     api.tracksStamp = async () => ({ ...now, saved: 'ffffffffffffffff' });
     await act(async () => expect(await view.result.current.freshness.allow('tracks')).toBe(true));
     expect(view.result.current.confirmedAt).toBeNull();
+  });
+
+  it('runs the launch check when its timer fires a millisecond early against performance.now', async () => {
+    const real = performance.now.bind(performance);
+    let skew = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => real() - skew);
+    const { verify } = setup(createMockApi());
+    skew = 1;
+    await act(async () => vi.advanceTimersByTimeAsync(LAUNCH_CHECK_LATEST_MS));
+    // The timer fired while the monotonic clock was still a millisecond short of the deadline: nothing ran, and nothing was given up.
+    expect(verify).not.toHaveBeenCalled();
+    skew = 0;
+    await act(async () => vi.advanceTimersByTimeAsync(5));
+    expect(verify).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
+  it('keeps a stamp that answers after the data when a second stamp says nothing changed, and drops it when something did', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const { view } = setup(api);
+    const answers: Array<(value: TracksStamp) => void> = [];
+    api.tracksStamp = () => new Promise<TracksStamp>((resolve) => answers.push(resolve));
+    const late = vi.fn();
+    const dataAnswered = view.result.current.freshness.startStamp();
+    expect(await dataAnswered(late)).toBeNull();
+    await act(async () => answers[0]!(now));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]!(now));
+    expect(late).toHaveBeenCalledWith(now);
+
+    const changed = vi.fn();
+    api.tracksStamp = () => new Promise<TracksStamp>((resolve) => answers.push(resolve));
+    const second = view.result.current.freshness.startStamp();
+    await second(changed);
+    await act(async () => answers[2]!(now));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await act(async () => answers[3]!({ ...now, saved: 'moved-on' }));
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it('holds the launch check back while the window is hidden and runs it when it is shown', async () => {

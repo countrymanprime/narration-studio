@@ -8,7 +8,7 @@ import { projectStorageKey } from '../../projectFolder';
 import { LIVE_TRACKS_SAVED_POLL_MS } from '../engine/useLiveTracks';
 import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
-import { LAUNCH_CHECK_LATEST_MS, STAMP_GRACE_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
+import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
 
 const FOLDER = 'C:/Projects/Alice';
 
@@ -303,12 +303,12 @@ describe('the freshness triggers on a relaunch', () => {
     await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(spies.tracks).toHaveBeenCalled();
     expect(spies.links).toHaveBeenCalled();
-    // The answers wait the stamp's short grace and go without it.
-    await act(async () => vi.advanceTimersByTimeAsync(STAMP_GRACE_MS + 50));
+    // The answers go without the stamp.
+    await act(async () => vi.advanceTimersByTimeAsync(350));
     spies.tracks.mockClear();
     spies.links.mockClear();
     act(() => fire());
-    await act(async () => vi.advanceTimersByTimeAsync(STAMP_GRACE_MS + 100));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
     expect(spies.tracks).toHaveBeenCalled();
     expect(spies.links).toHaveBeenCalled();
     // Only one stamp call was ever out: the hung one is shared.
@@ -408,5 +408,84 @@ describe('what the copy keeps and what it is confirmed by', () => {
     expect(run.seen.current?.readAt).toBeNull();
     expect(run.seen.current?.fromCopy).toBe(true);
     expect(run.seen.current?.confirmedAt).toBeNull();
+  });
+});
+
+describe('what a detail names and what a slow stamp may vouch for', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('drops a detail read before a tracks answer when a plain links read follows it, instead of keeping it under a fresh stamp', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const run = launch(api, { watches: [{ items: false }, { detail: true }] });
+    await waitFor(() => expect(run.seen.current?.details).toBeDefined());
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    // The screen that wanted the detail leaves; a track is added in REAPER, so the tracks are read and the links with them, plain.
+    run.rerender([{ items: false }]);
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    act(() => window.__NARRATION_MOCK_DAW__!.addTrackInDaw('Added in REAPER'));
+    await waitFor(() => expect(run.seen.current?.details).toBeUndefined());
+    run.unmount();
+    expect(readTrackCopy(FOLDER, mockDocumentId)?.links?.details).toBeUndefined();
+  });
+
+  it('keeps the stamp of a read whose stamp answered 400 ms after the data, so the next ticks do not read again', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksStamp.bind(api);
+    api.tracksStamp = () => new Promise((resolve) => setTimeout(() => resolve(real()), 400));
+    const tracksLive = vi.spyOn(api, 'tracksLive');
+    const run = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(tracksLive.mock.calls.length).toBeLessThanOrEqual(2);
+    await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.tracks?.stamp).toBeTruthy());
+  });
+});
+
+describe('the manuscript is replaced while the screens stay mounted (#4303)', () => {
+  function mountWith(api: Api, documentId: string) {
+    const seen: { current?: ChapterTrackState } = {};
+    function Screen() {
+      seen.current = useChapterTrackState({ items: false });
+      return null;
+    }
+    const tree = (id: string) => (
+      <ApiProvider api={api}>
+        <ProjectTrackProviders projectFolder={FOLDER} enabled notify={vi.fn()} documentId={id}>
+          <Screen />
+        </ProjectTrackProviders>
+      </ApiProvider>
+    );
+    const view = render(tree(documentId));
+    return { seen, rerender: (id: string) => view.rerender(tree(id)) };
+  }
+
+  it('drops the old document id and links, reads the new document, and writes nothing under it until that read answers', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let host = 'doc-A';
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: host });
+    const { seen, rerender } = mountWith(api, 'doc-A');
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    await expect(seen.current!.readDocumentId()).resolves.toBe('doc-A');
+    await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-A')?.links).toBeTruthy());
+    host = 'doc-B';
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    rerender('doc-B');
+    expect(readTrackCopy(FOLDER, 'doc-B')?.links).toBeUndefined();
+    expect(readTrackCopy(FOLDER, 'doc-B')?.tracks).toBeUndefined();
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    await expect(seen.current!.readDocumentId()).resolves.toBe('doc-B');
+    await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-B')?.links).toBeTruthy());
+  });
+
+  it('a links read answered for another document than the page’s is not stored', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
+    const { seen } = mountWith(api, 'doc-NEW');
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(readTrackCopy(FOLDER, 'doc-NEW')?.links).toBeUndefined();
+    expect(readTrackCopy(FOLDER, 'doc-NEW')?.tracks).toBeUndefined();
   });
 });

@@ -7,7 +7,8 @@ import type { WorkspacePeaks } from '../../../api/contracts/workspace';
 import { createMockApi } from '../../../api/mockApi';
 import type { ChapterDoc } from '../model';
 import { EditingPageProvider, useEditingPage } from '../script/EditingPageState';
-import { marksDoc } from '../script/scriptFixtures';
+import { marksDoc, notTranscribed, PARAS } from '../script/scriptFixtures';
+import { docFromHeard } from '../script/docFromHeard';
 import { frameSubscribers } from './frameLoop';
 import { SWELL } from './waveSwell';
 import { sameClock, shiftPeaks } from './docClock';
@@ -158,6 +159,12 @@ describe('the waveform while the tracks are still read', () => {
     page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
     await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
     expect(document.body.textContent).not.toMatch(/No audio to draw|The host has no audio/);
+  });
+
+  it('says the tracks are being read over a chapter that has no words with times yet, not that nothing was transcribed', async () => {
+    page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(document.body.textContent).not.toMatch(/No audio to draw|transcribed/);
   });
 
   it('still says there is no audio once the tracks were read', async () => {

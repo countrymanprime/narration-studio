@@ -179,10 +179,15 @@ export function ChapterTrackStateProvider({
     chaptersAnswered,
     launchCheck: !!seed,
     verify: () => verifyRef.current(),
+    onLinksChanged: () => void readLinksRef.current(false),
   });
   // The tracks' last answer's stamp and revision (for the copy), and whether an event or a full read asked for the links to be read after the tracks whatever their stamp says.
-  const tracksAnswer = useRef<{ stamp: TracksStamp | null; revision: string }>({ stamp: null, revision: '' });
+  const tracksAnswer = useRef<{ stamp: TracksStamp | null; revision: string; answer?: unknown }>({ stamp: null, revision: '' });
   const forceLinks = useRef(false);
+  // A stamp that came late was kept with its answer: the copy is written again with it.
+  const [stampTick, setStampTick] = useState(0);
+  // How many tracks answers this run has had: a detail read before the last one names tracks that may have changed since.
+  const tracksEpoch = useRef(0);
   // A screen needs items and the tracks have not been read in full this run: the stamp cannot say the copy is current, it has no items.
   const itemsDue = useRef(false);
   const liveGate = useMemo<LiveGate>(
@@ -190,9 +195,17 @@ export function ChapterTrackStateProvider({
       allow: async () => itemsDue.current || (await freshness.allow('tracks')),
       before: freshness.startStamp,
       answered: (answer, stamp) => {
-        tracksAnswer.current = { stamp, revision: answer.revision };
+        tracksAnswer.current = { stamp, revision: answer.revision, answer };
+        tracksEpoch.current += 1;
         freshness.hold('tracks', { stamp, source: answer.source, revision: answer.revision });
         freshness.read('tracks');
+      },
+      late: (answer, stamp) => {
+        // Only the newest answer takes a late stamp: a newer one has its own.
+        if (tracksAnswer.current.answer !== answer || tracksAnswer.current.stamp) return;
+        tracksAnswer.current = { stamp, revision: answer.revision, answer };
+        freshness.hold('tracks', { stamp, source: answer.source, revision: answer.revision });
+        setStampTick((n) => n + 1);
       },
       heard: () => {
         forceLinks.current = true;
@@ -213,7 +226,11 @@ export function ChapterTrackStateProvider({
   const [details, setDetails] = useState<ChapterTrackLinks | undefined>(() => seed?.links?.details);
   // A links read of this run answered: until then what is shown is the copy's.
   const [linksRead, setLinksRead] = useState(false);
-  const linksAnswer = useRef<{ stamp: TracksStamp | null; details?: ChapterTrackLinks }>({ stamp: null, details: seed?.links?.details });
+  const linksAnswer = useRef<{ stamp: TracksStamp | null; details?: ChapterTrackLinks; detailEpoch: number }>({
+    stamp: null,
+    details: seed?.links?.details,
+    detailEpoch: 0,
+  });
   const refreshLive = live.refresh;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
@@ -226,6 +243,7 @@ export function ChapterTrackStateProvider({
   const linksRun = useRef(0);
   const mappingsRef = useRef<TrackMapping[]>(seed?.links?.mappings ?? []);
   const documentIdRef = useRef(seed?.links ? seed.documentId : '');
+  const heldDocument = useRef(documentId);
   // The newest links read's promise: a read it superseded settles with it, so a caller that waited on the older one (a change's re-read) is
   // answered with the links as of the newest read, never with the old ones, and a hung older read never fails its caller after the fact.
   const newestLinks = useRef<Promise<TrackMapping[]>>(Promise.resolve([]));
@@ -258,14 +276,26 @@ export function ChapterTrackStateProvider({
       const stampOf = freshness.startStamp();
       const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
       const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]).then(async (answer) => {
-        taken = await stampOf();
+        taken = await stampOf((late) => {
+          // A stamp that came after the data and was confirmed by a second one: kept when this read's answer is the one still shown.
+          if (appliedRun.current !== run || linksAnswer.current.stamp) return;
+          linksAnswer.current = { ...linksAnswer.current, stamp: late };
+          freshness.hold('links', { stamp: late });
+          setStampTick((n) => n + 1);
+        });
         return answer;
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         appliedRun.current = run;
-        // A read that asked for no detail (a plain read) leaves the detail of the one before it when the links are the same: the copy keeps it and is not rewritten for it.
+        // A read that asked for no detail (a plain read) leaves the detail of the one before it only when the links are the same and no tracks answer has come since that detail
+        // was read (it names tracks, which may have changed): the copy keeps it and is not rewritten for it. Otherwise the detail is dropped until a screen that wants it reads it.
         const sameLinks = JSON.stringify(answer.mappings) === JSON.stringify(mappingsRef.current);
-        linksAnswer.current = { stamp: taken, details: detail ?? (detail === undefined && sameLinks ? linksAnswer.current.details : undefined) };
+        const keepDetail = detail === undefined && sameLinks && linksAnswer.current.detailEpoch === tracksEpoch.current;
+        linksAnswer.current = {
+          stamp: taken,
+          details: detail ?? (keepDetail ? linksAnswer.current.details : undefined),
+          detailEpoch: detail ? tracksEpoch.current : keepDetail ? linksAnswer.current.detailEpoch : 0,
+        };
         freshness.hold('links', { stamp: taken });
         freshness.read('links');
         setLinksRead(true);
@@ -277,6 +307,7 @@ export function ChapterTrackStateProvider({
         documentIdRef.current = answer.documentId;
         setMappings(answer.mappings);
         if (detail) setDetails(detail);
+        else if (detail === undefined && !keepDetail) setDetails(undefined);
         setMappingsAt(Date.now());
         return answer.mappings;
       };
@@ -339,6 +370,21 @@ export function ChapterTrackStateProvider({
   }, [readLinks, refreshLive]);
   const readingRef = useRef(false);
   readingRef.current = reading;
+  // The manuscript was imported or replaced while the screens stay mounted: what was held (the old document's id, links and detail) is not this document's, and a read
+  // that started before is not either. Nothing of it is shown or written under the new one; the links are read now.
+  useEffect(() => {
+    if (heldDocument.current === documentId) return;
+    heldDocument.current = documentId;
+    documentIdRef.current = '';
+    mappingsRef.current = [];
+    linksAnswer.current = { stamp: null, details: undefined, detailEpoch: 0 };
+    freshness.hold('links', { stamp: null });
+    setMappings([]);
+    setMappingsAt(null);
+    setDetails(undefined);
+    setLinksRead(false);
+    if (readingLinksRef.current) void readLinksRef.current(true);
+  }, [documentId, freshness]);
   // A page coming back or told something may have changed: the links are read only when the stamp says they did.
   const checkLinks = useCallback(
     () =>
@@ -458,7 +504,8 @@ export function ChapterTrackStateProvider({
   );
   useEffect(() => {
     const stamp = tracksAnswer.current.stamp;
-    if (!writer || live.readAt === null || !stamp || !live.source || !outline) return;
+    // Not before this document's links answered: the outline carries the links, and an old document's must not be written under the new one's id.
+    if (!writer || live.readAt === null || !stamp || !live.source || !outline || (documentId && documentIdRef.current !== documentId)) return;
     writer.set('tracks', {
       stamp,
       readAt: live.readAt,
@@ -469,12 +516,13 @@ export function ChapterTrackStateProvider({
       revision: tracksAnswer.current.revision,
       outline: outline.tracks,
     });
-  }, [writer, live.readAt, live.source, live.reason, live.message, outline]);
+  }, [writer, live.readAt, live.source, live.reason, live.message, outline, stampTick, documentId]);
   useEffect(() => {
     const stamp = linksAnswer.current.stamp;
-    if (!writer || !linksRead || mappingsAt === null || !stamp) return;
+    // Only the answer of this document's own read: after an import the old answer is still held for one commit.
+    if (!writer || !linksRead || mappingsAt === null || !stamp || (documentId && documentIdRef.current !== documentId)) return;
     writer.set('links', { stamp, readAt: mappingsAt, mappings, details: linksAnswer.current.details });
-  }, [writer, linksRead, mappingsAt, mappings]);
+  }, [writer, linksRead, mappingsAt, mappings, documentId, stampTick]);
 
   // The host learns which tracks carry which voice assignment from each read of the tracks (so a renamed track keeps its characters): the
   // voice setup the pickers and the Booth show is read again after each, so they never differ from what the host decides.
@@ -497,7 +545,7 @@ export function ChapterTrackStateProvider({
     (next: TrackMapping[]) => {
       mappingsRef.current = next;
       // The detail is not in the answer to a change: what the copy keeps of it is dropped until the next read.
-      linksAnswer.current = { ...linksAnswer.current, details: undefined };
+      linksAnswer.current = { ...linksAnswer.current, details: undefined, detailEpoch: 0 };
       // This answer is newer than every read sent so far: one of them answering later must not put the old links back.
       appliedRun.current = linksRun.current;
       setMappings(next);
@@ -522,7 +570,7 @@ export function ChapterTrackStateProvider({
   }, [needDetail, readLinks]);
 
   const copyTracks = live.readAt === null ? seed?.tracks : undefined;
-  const fromCopy = !!copyTracks || (!!seed?.links && !linksRead);
+  const fromCopy = !!copyTracks || (!!seed?.links && seed.documentId === documentId && !linksRead);
   const liveShown = useMemo<LiveTracks>(
     () =>
       copyTracks

@@ -125,7 +125,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   const { outline: tracksOutline, project: tracksProject, mappings: tracksMappings, reread: tracksReread } = tracks;
   // A first read that failed is not waited on either: the text shows and nothing plays, as it did when the page read the tracks itself.
   // The links read failed and nothing was read before it (no copy): the page stops waiting and says so, it does not stay on "reading" for good.
-  const linksFailed = tracks.reading && tracks.linksReadAt === null && !tracks.linksPending;
+  const linksFailed = tracks.reading && tracks.linksReadAt === null && !tracks.linksPending && tracks.stale;
   const waiting = tracks.reading && (tracksOutline === undefined || tracks.linksReadAt === null) && !tracks.live.error && !linksFailed;
   const unreadable = tracksUnreadable({ project: tracksOutline, live: tracks.live }) ?? (linksFailed ? LINKS_UNREADABLE : null);
   // The items are not what the page paints from, so a read of them that has not answered is a reason to wait to play, or the shared sentence when it failed.
@@ -215,7 +215,9 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   // The document follows what was read of the chapter and whether it has audio to be set against, not the items the audio plays from: the items arriving later
   // change what plays, not the page's words, so the page does not take them for a new document.
   const heard = read?.audio.kind === 'ready';
-  const reading = read?.audio.kind === 'reading';
+  // `reading` is that the tracks are still read: the words that have no audio yet say so (READING_TRACKS), not that there is none. It follows the items too, so the buttons
+  // that need a word's audio explain themselves while the chapter's items are out; the document is built again once when they arrive, with the same words.
+  const reading = read?.audio.kind === 'reading' || read?.itemsRead.kind === 'reading';
   const doc = useMemo(() => (base ? docOfParts(base, heard, phrasesOf, reading) : undefined), [base, heard, phrasesOf, reading]);
   const source = useMemo((): ChapterSource => {
     if (error) return { status: 'error', message: error, details };

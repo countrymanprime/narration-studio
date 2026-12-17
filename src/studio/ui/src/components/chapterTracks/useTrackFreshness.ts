@@ -29,8 +29,6 @@ export const LAUNCH_CHECK_DELAY_MS = 5_000;
 export const LAUNCH_CHECK_LATEST_MS = 60_000;
 /** A stamp call unanswered after this long is given up for this check. */
 export const STAMP_LIMIT_MS = 10_000;
-/** A read's answer waits this long for the stamp that was asked for alongside it, and goes without one (its part is then held with no stamp, so the next check reads) when it has not come. */
-export const STAMP_GRACE_MS = 300;
 /** How often the full-read clock is looked at. */
 const VERIFY_TICK_MS = 5_000;
 
@@ -64,15 +62,20 @@ export function verdictOf(part: 'tracks' | 'links', held: Held | undefined, now:
 }
 
 /** The stamp, or null when the host has no such binding (an older host), it failed or it did not answer in STAMP_LIMIT_MS. */
-function readStamp(call: () => Promise<TracksStamp>): Promise<TracksStamp | null> {
+function readStamp(call: () => Promise<TracksStamp>, settled: { stamp?: TracksStamp | null }): Promise<TracksStamp | null> {
   let timer = 0;
   const limit = new Promise<null>((resolve) => {
     timer = window.setTimeout(() => resolve(null), STAMP_LIMIT_MS);
   });
   let asked: Promise<TracksStamp | null>;
   try {
-    asked = call().catch(() => null);
+    // The settle is noted the moment the host's own answer comes, ahead of the limit's race, so its order against the data's answer is the host's.
+    asked = call().then(
+      (stamp) => (settled.stamp = stamp),
+      () => (settled.stamp = null),
+    );
   } catch {
+    settled.stamp = null;
     asked = Promise.resolve(null);
   }
   return Promise.race([asked, limit]).finally(() => window.clearTimeout(timer));
@@ -82,11 +85,13 @@ export type Freshness = {
   /** The stamp to keep with the answer of the read about to start, or null (never an error). */
   takeStamp: () => Promise<TracksStamp | null>;
   /**
-   * Asks for the stamp NOW, beside a data call the caller starts straight after, and returns what the caller calls when the data has answered: it gives the stamp (null when it
-   * has not come in STAMP_GRACE_MS or failed). The data call never waits for the stamp, so a slow or hung stamp delays no read; the stamp was asked for first, so it is never
-   * newer than the data it is kept with.
+   * Asks for the stamp NOW, beside a data call the caller starts straight after, and returns what the caller calls when the data has answered: it gives the stamp only
+   * when the stamp settled BEFORE the data answered (null when it settled after, failed or never came, so the part is held with no stamp and the next check reads). A stamp
+   * that settles after the data may describe a host state newer than the data, and would vouch for it falsely. The data call never waits for the stamp. A stamp that is only
+   * slow (it came after the data) is not lost: with `late` given, a second stamp is asked once it settles, and when the two are equal nothing changed while the data was read, so
+   * the first is handed to `late` to be kept with that answer.
    */
-  startStamp: () => () => Promise<TracksStamp | null>;
+  startStamp: () => (late?: (stamp: TracksStamp) => void) => Promise<TracksStamp | null>;
   /** Keeps what an answer was read against. */
   hold: (part: 'tracks' | 'links', held: Held) => void;
   /** Whether an automatic read of the part is due: true with nothing held (or held with no stamp) and when the stamp says changed; false when it says current or cannot say. */
@@ -108,12 +113,15 @@ export function useTrackFreshness({
   chaptersAnswered,
   launchCheck,
   verify,
+  onLinksChanged,
 }: {
   initial: HeldParts;
   watching: boolean;
   chaptersAnswered: boolean;
   launchCheck: boolean;
   verify: () => void;
+  /** The stamp that proved the tracks current says the links held changed: the links are read now (the tracks check is the only one a quiet page runs). */
+  onLinksChanged?: () => void;
 }): { freshness: Freshness; confirmedAt: number | null } {
   const tracks = usePort('tracks');
   const held = useRef<HeldParts>(initial);
@@ -130,40 +138,52 @@ export function useTrackFreshness({
     (part: 'tracks' | 'links', at: number | null) => setConfirmed((previous) => (previous[part] === at ? previous : { ...previous, [part]: at })),
     [],
   );
-  // The monotonic time (performance.now, which a clock set back or forward does not move) of the last full read asked for, answered or not.
+  // The monotonic time (performance.now, which a clock set back or forward does not move) of the last full read of the TRACKS asked for, answered or not. The links have no
+  // clock of their own: a forced read of the links alone (a press on another screen, a change written) must not push the tracks' verify back.
   const lastFull = useRef(performance.now());
+  const onLinksChangedRef = useRef(onLinksChanged);
+  onLinksChangedRef.current = onLinksChanged;
   // The newest check of each part: an older one that answers late leaves the answer to it.
   const latest = useRef({ tracks: 0, links: 0 });
 
   // One stamp call is out at a time: a host that does not answer one is not asked another by every read, and each caller shares the answer (or the limit) of the one in flight.
-  const stampOut = useRef<Promise<TracksStamp | null> | null>(null);
+  const stampOut = useRef<{ promise: Promise<TracksStamp | null>; settled: { stamp?: TracksStamp | null } } | null>(null);
   const takeStamp = useCallback(() => {
     if (!stampOut.current) {
-      const asked = readStamp(() => tracks.tracksStamp());
-      stampOut.current = asked;
-      void asked.finally(() => {
-        if (stampOut.current === asked) stampOut.current = null;
+      const settled: { stamp?: TracksStamp | null } = {};
+      const promise = readStamp(() => tracks.tracksStamp(), settled);
+      const entry = { promise, settled };
+      stampOut.current = entry;
+      void promise.finally(() => {
+        if (stampOut.current === entry) stampOut.current = null;
       });
     }
-    return stampOut.current;
+    return stampOut.current.promise;
   }, [tracks]);
   const startStamp = useCallback(() => {
-    const asked = takeStamp();
-    return () =>
-      new Promise<TracksStamp | null>((resolve) => {
-        const timer = window.setTimeout(() => resolve(null), STAMP_GRACE_MS);
-        void asked.then((stamp) => {
-          window.clearTimeout(timer);
-          resolve(stamp);
+    void takeStamp();
+    const entry = stampOut.current!;
+    const { settled } = entry;
+    // Only a stamp the host answered before the data did is kept at once; one still out, or settled after, is none for now.
+    return (late?: (stamp: TracksStamp) => void) => {
+      const kept = settled.stamp ?? null;
+      if (!kept && late)
+        void entry.promise.then((first) => {
+          if (!first) return;
+          const again: { stamp?: TracksStamp | null } = {};
+          void readStamp(() => tracks.tracksStamp(), again).then((second) => {
+            if (second && second.saved === first.saved && second.live === first.live && second.revision === first.revision) late(first);
+          });
         });
-      });
-  }, [takeStamp]);
+      return Promise.resolve(kept);
+    };
+  }, [takeStamp, tracks]);
   const hold = useCallback((part: 'tracks' | 'links', value: Held) => {
     held.current = { ...held.current, [part]: value };
   }, []);
   const read = useCallback(
     (part: 'tracks' | 'links') => {
-      lastFull.current = performance.now();
+      if (part === 'tracks') lastFull.current = performance.now();
       setPart(part, Date.now());
     },
     [setPart],
@@ -179,6 +199,13 @@ export function useTrackFreshness({
       if (!now || check !== latest.current[part]) return false;
       const verdict = verdictOf(part, held.current[part], now);
       setPart(part, verdict === 'current' ? Date.now() : null);
+      // The tracks proved current at this stamp prove the links too when they are held and say so (a part left provisional while REAPER's heartbeat was unknown would
+      // otherwise wait for the launch check), and a links part that changed is read now.
+      if (part === 'tracks' && verdict === 'current' && held.current.links?.stamp) {
+        const linksVerdict = verdictOf('links', held.current.links, now);
+        if (linksVerdict === 'current') setPart('links', Date.now());
+        else if (linksVerdict === 'changed') onLinksChangedRef.current?.();
+      }
       return verdict === 'changed';
     },
     [takeStamp, setPart],
@@ -196,14 +223,21 @@ export function useTrackFreshness({
   useEffect(() => {
     if (!watching || !launchCheck || launched.current) return;
     const due = Math.min((answeredAt.current ?? Infinity) + LAUNCH_CHECK_DELAY_MS, mountedAt.current + LAUNCH_CHECK_LATEST_MS);
+    let timer = 0;
     const run = () => {
-      if (launched.current || performance.now() < due || document.visibilityState !== 'visible') return;
+      if (launched.current || document.visibilityState !== 'visible') return;
+      // A timer can fire a moment before the deadline on the monotonic clock: the deadline is looked at again, never taken from the one timeout.
+      if (performance.now() < due) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(run, Math.max(1, Math.ceil(due - performance.now())));
+        return;
+      }
       launched.current = true;
       lastFull.current = performance.now();
       verifyRef.current();
     };
     // A hidden window runs it when it is shown again.
-    const timer = window.setTimeout(run, Math.max(0, due - performance.now()));
+    timer = window.setTimeout(run, Math.max(0, due - performance.now()));
     document.addEventListener('visibilitychange', run);
     return () => {
       window.clearTimeout(timer);
