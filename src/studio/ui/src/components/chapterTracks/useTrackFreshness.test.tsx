@@ -228,29 +228,59 @@ describe('the freshness hook', () => {
     clock.mockRestore();
   });
 
-  it('keeps a stamp that answers after the data when a second stamp says nothing changed, and drops it when something did', async () => {
+  it('does not keep a stamp that settled after the data call was issued, however many equal stamps follow it', async () => {
     const api = createMockApi();
     const now = await api.tracksStamp();
     const { view } = setup(api);
     const answers: Array<(value: TracksStamp) => void> = [];
     api.tracksStamp = () => new Promise<TracksStamp>((resolve) => answers.push(resolve));
-    const late = vi.fn();
     const dataAnswered = view.result.current.freshness.startStamp();
-    expect(await dataAnswered(late)).toBeNull();
-    await act(async () => answers[0]!(now));
+    // The data answered first, the host moved on to S', and both the stamp asked with the data and a second one name S': neither is a lower bound of what the data showed.
+    const kept = await dataAnswered();
+    expect(kept).toBeNull();
+    const moved = { ...now, saved: 'moved-on' };
+    await act(async () => answers[0]!(moved));
     await act(async () => vi.advanceTimersByTimeAsync(1));
-    expect(answers).toHaveLength(2);
-    await act(async () => answers[1]!(now));
-    expect(late).toHaveBeenCalledWith(now);
+    // A second stamp asked now also names S': equal stamps do not bound the gap between the data's capture and the first stamp's.
+    void view.result.current.freshness.takeStamp();
+    await act(async () => answers[1]?.(moved));
+    view.result.current.freshness.hold('links', { stamp: kept });
+    await act(async () => expect(await view.result.current.freshness.allow('links')).toBe(true));
+  });
 
-    const changed = vi.fn();
-    api.tracksStamp = () => new Promise<TracksStamp>((resolve) => answers.push(resolve));
-    const second = view.result.current.freshness.startStamp();
-    await second(changed);
-    await act(async () => answers[2]!(now));
+  it('keeps for a read the newest stamp the host had answered before its data call, and a slow stamp costs the next read one extra check only', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const { view } = setup(api);
+    void view.result.current.freshness.takeStamp();
     await act(async () => vi.advanceTimersByTimeAsync(1));
-    await act(async () => answers[3]!({ ...now, saved: 'moved-on' }));
-    expect(changed).not.toHaveBeenCalled();
+    const answered = view.result.current.freshness.startStamp();
+    expect(await answered()).toEqual(now);
+  });
+
+  it('does not confirm from an answer the track-list event superseded, or from a check that was waiting for its stamp', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const source = now.live === 'present' ? ('live' as const) : ('saved' as const);
+    const initial = { tracks: { stamp: now, source, revision: now.revision }, links: { stamp: now } };
+    const { view } = setup(api, { initial });
+    let settle: (value: TracksStamp) => void = () => {};
+    api.tracksStamp = () => new Promise<TracksStamp>((resolve) => (settle = resolve));
+    let due: Promise<boolean> = Promise.resolve(false);
+    act(() => void (due = view.result.current.freshness.allow('tracks')));
+    act(() => view.result.current.freshness.doubt('tracks'));
+    await act(async () => settle(now));
+    await act(async () => expect(await due).toBe(false));
+    expect(view.result.current.confirmedAt).toBeNull();
+    // A read that started before the event answers after it: it does not confirm either; one that started after does.
+    const stale = view.result.current.freshness.startStamp();
+    act(() => view.result.current.freshness.doubt('tracks'));
+    act(() => view.result.current.freshness.read('tracks', stale.at));
+    act(() => view.result.current.freshness.read('links'));
+    expect(view.result.current.confirmedAt).toBeNull();
+    const fresh = view.result.current.freshness.startStamp();
+    act(() => view.result.current.freshness.read('tracks', fresh.at));
+    expect(view.result.current.confirmedAt).not.toBeNull();
   });
 
   it('holds the launch check back while the window is hidden and runs it when it is shown', async () => {

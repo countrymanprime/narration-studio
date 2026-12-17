@@ -15,7 +15,7 @@ import type { TracksSource, TracksStamp } from '../../api/contracts/tracks';
  * | the launch check (5 s after the chapter list, 60 s at most), then every TRACKS_VERIFY_MS | a full read, stamps ignored: a lying stamp converges |
  * | Refresh, a toast's Retry, Check again, a change written here, the link dialog | a full read (`force`), stamps ignored                          |
  *
- * A stamp is read BEFORE the data it describes and kept with the answer, so a change between the two costs one more read, never a false "unchanged". A copy is
+ * A stamp is one the host answered BEFORE the data call it describes was issued, and kept with the answer, so a change between the two costs one more read, never a false "unchanged"; a stamp that is slow (settles after the data call was issued) is not kept for that answer, and costs one more read at the next check, not one at every tick. A copy is
  * unchanged only when the files the host reads are the ones the stamp named and REAPER stands as it did: present with the same revision, or absent where the
  * answer was the saved file's. While REAPER's heartbeat is unknown the copy stays provisional (shown, not confirmed) until an event or the next tick. A stamp
  * that fails or hangs is never a message: the copy stays provisional and the next tick asks again.
@@ -81,17 +81,17 @@ function readStamp(call: () => Promise<TracksStamp>, settled: { stamp?: TracksSt
   return Promise.race([asked, limit]).finally(() => window.clearTimeout(timer));
 }
 
+/** What `startStamp` gives: call it when the data answered for the stamp; `at` is how many times each part had been doubted when the read started (pass it to `read`). */
+export type Stamper = (() => Promise<TracksStamp | null>) & { at: { tracks: number; links: number } };
+
 export type Freshness = {
   /** The stamp to keep with the answer of the read about to start, or null (never an error). */
   takeStamp: () => Promise<TracksStamp | null>;
   /**
-   * Asks for the stamp NOW, beside a data call the caller starts straight after, and returns what the caller calls when the data has answered: it gives the stamp only
-   * when the stamp settled BEFORE the data answered (null when it settled after, failed or never came, so the part is held with no stamp and the next check reads). A stamp
-   * that settles after the data may describe a host state newer than the data, and would vouch for it falsely. The data call never waits for the stamp. A stamp that is only
-   * slow (it came after the data) is not lost: with `late` given, a second stamp is asked once it settles, and when the two are equal nothing changed while the data was read, so
-   * the first is handed to `late` to be kept with that answer.
+   * Called when a read's data call is issued: the stamp to keep with its answer is the newest the host had answered BEFORE that moment (null when it had answered none), and a
+   * new stamp is asked now for the read after. Returns what the caller calls when the data answered. The data call never waits for a stamp.
    */
-  startStamp: () => (late?: (stamp: TracksStamp) => void) => Promise<TracksStamp | null>;
+  startStamp: () => Stamper;
   /** Keeps what an answer was read against. */
   hold: (part: 'tracks' | 'links', held: Held) => void;
   /** Whether an automatic read of the part is due: true with nothing held (or held with no stamp) and when the stamp says changed; false when it says current or cannot say. */
@@ -100,8 +100,11 @@ export type Freshness = {
   linksCurrentAt: (stamp: TracksStamp | null) => boolean;
   /** Something happened that may have changed the part (a track-list event) and its read has not answered: it is no longer proved current. */
   doubt: (part: 'tracks' | 'links') => void;
-  /** A read of the part answered in full: that part is confirmed now, and the full-read clock restarts. */
-  read: (part: 'tracks' | 'links') => void;
+  /**
+   * A read of the part answered in full: that part is confirmed now, and the full-read clock restarts. A read that started before the part was last doubted (`at`, from its
+   * `startStamp`) does not confirm: the event that doubted it came after what that read saw.
+   */
+  read: (part: 'tracks' | 'links', at?: Stamper['at']) => void;
 };
 
 /**
@@ -150,43 +153,50 @@ export function useTrackFreshness({
 
   // One stamp call is out at a time: a host that does not answer one is not asked another by every read, and each caller shares the answer (or the limit) of the one in flight.
   const stampOut = useRef<{ promise: Promise<TracksStamp | null>; settled: { stamp?: TracksStamp | null } } | null>(null);
+  // The newest stamp the host has answered, whenever it did. It is what a read that starts now may keep with its answer: it settled before the read's data call was issued.
+  const lastStamp = useRef<TracksStamp | null>(null);
+  const verifyRef = useRef(verify);
+  verifyRef.current = verify;
+  // How many times each part was doubted (a track-list event): a read that started before the last one, and a check still waiting for its stamp, do not confirm it.
+  const doubts = useRef({ tracks: 0, links: 0 });
   const takeStamp = useCallback(() => {
     if (!stampOut.current) {
       const settled: { stamp?: TracksStamp | null } = {};
       const promise = readStamp(() => tracks.tracksStamp(), settled);
       const entry = { promise, settled };
       stampOut.current = entry;
-      void promise.finally(() => {
+      void promise.then((stamp) => {
         if (stampOut.current === entry) stampOut.current = null;
+        if (!stamp) return;
+        lastStamp.current = stamp;
       });
     }
     return stampOut.current.promise;
   }, [tracks]);
   const startStamp = useCallback(() => {
+    // Only a stamp that settled BEFORE the data call is issued is a lower bound of what the data shows (the host's state at the stamp is never newer than the data's, so a change between
+    // the two shows as "changed" at the next check). One that settles while the data is out may have been taken after the data was, and would vouch for a state the data does not
+    // show, however many equal stamps follow it: it is not kept. The read costs one more check, never a false "unchanged". A new stamp is asked now for the read after this one.
+    const before = lastStamp.current;
     void takeStamp();
-    const entry = stampOut.current!;
-    const { settled } = entry;
-    // Only a stamp the host answered before the data did is kept at once; one still out, or settled after, is none for now.
-    return (late?: (stamp: TracksStamp) => void) => {
-      const kept = settled.stamp ?? null;
-      if (!kept && late)
-        void entry.promise.then((first) => {
-          if (!first) return;
-          const again: { stamp?: TracksStamp | null } = {};
-          void readStamp(() => tracks.tracksStamp(), again).then((second) => {
-            if (second && second.saved === first.saved && second.live === first.live && second.revision === first.revision) late(first);
-          });
-        });
-      return Promise.resolve(kept);
-    };
-  }, [takeStamp, tracks]);
+    return Object.assign(() => Promise.resolve(before), { at: { ...doubts.current } });
+  }, [takeStamp]);
   const hold = useCallback((part: 'tracks' | 'links', value: Held) => {
     held.current = { ...held.current, [part]: value };
   }, []);
-  const doubt = useCallback((part: 'tracks' | 'links') => setPart(part, null), [setPart]);
-  const read = useCallback(
+  const doubt = useCallback(
     (part: 'tracks' | 'links') => {
+      doubts.current[part] += 1;
+      // A check of the part that is waiting for its stamp is the newest no more: it must not confirm what the event doubted.
+      latest.current[part] += 1;
+      setPart(part, null);
+    },
+    [setPart],
+  );
+  const read = useCallback(
+    (part: 'tracks' | 'links', at?: { tracks: number; links: number }) => {
       if (part === 'tracks') lastFull.current = performance.now();
+      if (at && at[part] !== doubts.current[part]) return;
       setPart(part, Date.now());
     },
     [setPart],
@@ -215,8 +225,6 @@ export function useTrackFreshness({
   );
   const linksCurrentAt = useCallback((stamp: TracksStamp | null) => !!stamp && verdictOf('links', held.current.links, stamp) === 'current', []);
 
-  const verifyRef = useRef(verify);
-  verifyRef.current = verify;
   // The launch check: once, 5 s after the chapter list answered and at most 60 s after mount, while a screen watches and the window is visible. Both waits are counted
   // on the monotonic clock: a system clock set back after mount must not push the check out to the next verify.
   const launched = useRef(false);

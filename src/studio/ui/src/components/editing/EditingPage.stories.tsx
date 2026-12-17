@@ -125,8 +125,10 @@ export const NoAudioUnlinked: Story = {
   args: { noAudio: 'unlinked' },
   play: async ({ canvasElement }) => {
     await script(canvasElement);
-    // Link track with tracks to choose from, Create a new track (the primary action) without.
-    await within(await screen.findByRole('dialog')).findByRole('button', { name: /^(Link track|Create a new track)$/ });
+    // The page paints from the copy of the tracks, so the picker has them at once: Link track (the primary action) and, under it, Create a new track.
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByRole('button', { name: 'Link track' });
+    await dialog.findByRole('button', { name: 'Create a new track' });
     await expect(canvasElement.querySelectorAll('[data-mark="miss"]')).toHaveLength(0);
   },
 };

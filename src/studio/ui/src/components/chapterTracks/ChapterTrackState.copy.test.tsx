@@ -59,6 +59,11 @@ async function firstRun(api: Api, watches: Watch[] = [{ items: false }, { detail
   const run = launch(api, { watches });
   await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
   await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+  // The first read had no stamp the host had answered before its data call, so it holds none (a stamp that settles after it may describe a newer state): the next read is the
+  // one the copy is written from, and a Refresh is that read.
+  act(() => run.seen.current!.refresh());
+  await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.links?.stamp).toBeTruthy());
+  await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.tracks?.stamp).toBeTruthy());
   run.unmount();
   const copy = readTrackCopy(FOLDER, mockDocumentId);
   expect(copy?.tracks && copy.links?.details).toBeTruthy();
@@ -155,6 +160,9 @@ describe('the relaunch from the copy of the last run', () => {
     await firstRun(api);
     const spies = calls(api);
     Object.values(spies).forEach((spy) => spy.mockClear());
+    // The host's links answer names the document the page is on (an answer for another is refused), here the replacement manuscript.
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'another-manuscript' });
     const other = launch(api, { documentId: 'another-manuscript' });
     expect(other.seen.current?.fromCopy).toBe(false);
     expect(other.seen.current?.outline).toBeUndefined();
@@ -493,13 +501,65 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-B')?.links).toBeTruthy());
   });
 
+  it('a links read still out for the old document when the document changes is not applied when it answers', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    let answerA: (() => void) | undefined;
+    let calls = 0;
+    api.chapterTrackMapList = async () => {
+      calls += 1;
+      if (calls === 1) {
+        const answer = await real();
+        await new Promise<void>((resolve) => (answerA = resolve));
+        return { ...answer, documentId: 'doc-A' };
+      }
+      throw new Error('doc-B is not readable');
+    };
+    const { seen, rerender } = mountWith(api, 'doc-A');
+    await waitFor(() => expect(answerA).toBeDefined());
+    rerender('doc-B');
+    await act(async () => void answerA?.());
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    expect(seen.current!.mappings).toEqual([]);
+    await expect(seen.current!.readDocumentId()).rejects.not.toBe('doc-A');
+    expect(readTrackCopy(FOLDER, 'doc-A')?.links).toBeUndefined();
+  });
+
+  it('a detail read before a tracks answer that came while it was out is not kept by the next plain read', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const realLinks = api.chapterTrackLinks.bind(api);
+    let release: (() => void) | undefined;
+    let first = true;
+    api.chapterTrackLinks = async () => {
+      const answer = await realLinks();
+      if (first) {
+        first = false;
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return answer;
+    };
+    const run = launch(api, { watches: [{ items: false }, { detail: true }] });
+    await waitFor(() => expect(release).toBeDefined());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+    await act(async () => void release?.());
+    await waitFor(() => expect(run.seen.current?.details).toBeDefined());
+    // The tracks answered while the detail was out, so the detail names tracks that may have changed: a screen that wants no detail reads plain, and the detail is dropped.
+    run.rerender([{ items: false }]);
+    await act(async () => {
+      await run.seen.current!.refreshLinks();
+    });
+    expect(run.seen.current?.details).toBeUndefined();
+    run.unmount();
+  });
+
   it('a links read answered for another document than the page’s is not stored', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
     const { seen } = mountWith(api, 'doc-NEW');
-    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
-    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    // An answer for the old manuscript is neither shown nor stored under the new one.
+    expect(seen.current?.linksReadAt).toBeNull();
     expect(readTrackCopy(FOLDER, 'doc-NEW')?.links).toBeUndefined();
     expect(readTrackCopy(FOLDER, 'doc-NEW')?.tracks).toBeUndefined();
   });

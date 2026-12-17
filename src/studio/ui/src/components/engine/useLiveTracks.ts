@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cutHostWords } from '../chapterTracks/chapterLink';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { TracksLive, TracksProject, TracksSavedReason, TracksSource, TracksStamp } from '../../api/contracts/tracks';
+import type { Stamper } from '../chapterTracks/useTrackFreshness';
 import { usePort } from '../../ports/usePort';
 import { overlay } from '../../overlay/overlayService';
 import { retryAction, type Notify } from '../primitives/Toast';
@@ -35,10 +36,8 @@ export const LIVE_TRACKS_ABANDON_MS = 60_000;
  */
 export type LiveGate = {
   allow: () => Promise<boolean>;
-  before: () => (late?: (stamp: TracksStamp) => void) => Promise<TracksStamp | null>;
-  /** The stamp of an answer that came in after it (and was shown by a second stamp to describe it): kept with that answer when it is still the newest. */
-  late: (answer: TracksLive, stamp: TracksStamp) => void;
-  answered: (answer: TracksLive, stamp: TracksStamp | null) => void;
+  before: () => Stamper;
+  answered: (answer: TracksLive, stamp: TracksStamp | null, at?: Stamper['at']) => void;
   heard: () => void;
 };
 
@@ -178,10 +177,10 @@ export function useLiveTracks({
       // stamp that is slow or never answers delays no read (a press, an event), and a stamp is never newer than the answer it is kept with.
       const before = gateRef.current;
       const stampOf = before?.before();
-      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf((late) => before?.late(answer, late)) : null }));
+      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
       const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
-        before?.answered(answer, stamp);
+        before?.answered(answer, stamp, stampOf?.at);
         failing.current = false;
         failures.current = 0;
         skipTicks.current = 0;
