@@ -594,6 +594,20 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-B')?.links).toBeTruthy());
   });
 
+  it('shows none of the old document’s links the moment the document changes, whatever the new document’s read does', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-A' });
+    const { seen, rerender } = mountWith(api, 'doc-A');
+    await waitFor(() => expect(seen.current?.mappings.length).toBeGreaterThan(0));
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    // The new document's links never answer: nothing of doc-A may stay on the screen while they are out.
+    api.chapterTrackMapList = () => new Promise(() => {});
+    rerender('doc-B');
+    await waitFor(() => expect(seen.current?.mappings).toEqual([]));
+    expect(seen.current?.linksReadAt).toBeNull();
+  });
+
   it('a links read still out for the old document when the document changes is not applied when it answers', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
