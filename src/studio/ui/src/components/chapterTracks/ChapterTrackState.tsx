@@ -33,7 +33,8 @@ export type ChapterTrackState = {
   /** When the tracks last answered (Unix ms); null before the first. A change means everything above is a fresh read. */
   readAt: number | null;
   /** Replaces the links shown with these, for a change whose answer already says what they are (an unlink); the next read reconciles. */
-  applyMappings: (next: TrackMapping[]) => void;
+  /** `documentId` is the one the change answered for: an answer for another manuscript than the page's is dropped. */
+  applyMappings: (next: TrackMapping[], documentId?: string) => void;
   /** The manuscript document the links belong to (what a check is started against): the last links answer's, read now when none has come yet. */
   readDocumentId: () => Promise<string>;
   /** Reads the links alone now and answers them (a change made here, a panel told they changed); rejects when the read fails. */
@@ -549,7 +550,9 @@ export function ChapterTrackStateProvider({
   }, []);
   // A change whose answer already says what the links are: shown at once, reconciled by the next read.
   const applyMappings = useCallback(
-    (next: TrackMapping[]) => {
+    (next: TrackMapping[], answeredFor?: string) => {
+      // A change still out when the manuscript was replaced answers for the old one: nothing of it is shown, held or written.
+      if (answeredFor && documentNow.current && answeredFor !== documentNow.current) return;
       mappingsRef.current = next;
       // The detail is not in the answer to a change: what the copy keeps of it is dropped until the next read.
       linksAnswer.current = { ...linksAnswer.current, details: undefined, detailEpoch: 0 };

@@ -233,7 +233,7 @@ export function ChapterLinkDialog({
     actions.set(chapterId, picked, nameOf).then(
       ({ result, displacedNotice, linkedNotice }) => {
         setLinking(false);
-        applyMappings(result.mappings);
+        applyMappings(result.mappings, result.documentId);
         // The chapter that lost the track is named, as every other place that links says (#3365).
         if (displacedNotice) overlay.toast(linkedNotice);
         onLinked(result);
@@ -260,7 +260,7 @@ export function ChapterLinkDialog({
       (result) => {
         setCreating(false);
         if (result.outcome === 'created') {
-          applyMappings(result.mappings);
+          applyMappings(result.mappings, result.documentId);
           onLinked(result, result);
         } else overlay.toast(result.message, { tone: 'error' });
       },

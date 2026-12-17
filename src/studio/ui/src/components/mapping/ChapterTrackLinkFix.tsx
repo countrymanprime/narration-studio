@@ -67,7 +67,7 @@ export function ChapterTrackLinkFix({
             const { result, linkedNotice } = await actions.set(chapter.id, trackGuid, nameOf);
             written = true;
             notify(linkedNotice);
-            state.applyMappings(result.mappings);
+            state.applyMappings(result.mappings, result.documentId);
             await onLinked();
           } catch (reason) {
             // A toast, the picker stays: the narrator can choose again once the cause is gone.

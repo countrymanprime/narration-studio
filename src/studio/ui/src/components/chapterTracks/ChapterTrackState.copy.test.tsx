@@ -472,7 +472,7 @@ describe('what a detail names and what a slow stamp may vouch for', () => {
     expect(readTrackCopy(FOLDER, mockDocumentId)?.links?.details).toBeUndefined();
   });
 
-  it('keeps the stamp of a read whose stamp answered 400 ms after the data, so the next ticks do not read again', async () => {
+  it('a read whose stamp answers 400 ms late still keeps it, so the ticks that follow do not read the tracks again', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.tracksStamp.bind(api);
     api.tracksStamp = () => new Promise((resolve) => setTimeout(() => resolve(real()), 400));
@@ -526,8 +526,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     const { seen, rerender } = mountWith(api, 'doc-A');
     await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
     await expect(seen.current!.readDocumentId()).resolves.toBe('doc-A');
-    // The first read had no stamp the host had answered before its data call: the next is the one the copy is written from.
-    await act(async () => void (await seen.current!.refreshLinks()));
+    // The first read of a launch waits for its stamp, so the copy is written by that read alone.
     await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-A')?.links).toBeTruthy());
     host = 'doc-B';
     const links = vi.spyOn(api, 'chapterTrackMapList');
@@ -559,7 +558,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     await act(async () => void answerA?.());
     await act(async () => new Promise((r) => setTimeout(r, 100)));
     expect(seen.current!.mappings).toEqual([]);
-    await expect(seen.current!.readDocumentId()).rejects.not.toBe('doc-A');
+    await expect(seen.current!.readDocumentId()).rejects.toThrow();
     expect(readTrackCopy(FOLDER, 'doc-A')?.links).toBeUndefined();
   });
 
@@ -588,6 +587,38 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     });
     expect(run.seen.current?.details).toBeUndefined();
     run.unmount();
+  });
+
+  it('a change still out for the old document when the document changes is not shown or stored under the new one when it answers', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let host = 'doc-A';
+    const real = api.chapterTrackMapList.bind(api);
+    // The other manuscript has its own links: the mock host's one store is doc-A's.
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: host, mappings: host === 'doc-A' ? (await real()).mappings : [] });
+    const realSet = api.chapterTrackSet.bind(api);
+    let answerSet: (() => void) | undefined;
+    api.chapterTrackSet = async (chapterId, trackGuid) => {
+      const result = await realSet(chapterId, trackGuid);
+      await new Promise<void>((resolve) => (answerSet = resolve));
+      return { ...result, documentId: 'doc-A' };
+    };
+    const { seen, rerender } = mountWith(api, 'doc-A');
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    let change: Promise<unknown> = Promise.resolve();
+    act(() => {
+      change = api.chapterTrackSet('chapter-1', 'guid-x');
+    });
+    await waitFor(() => expect(answerSet).toBeDefined());
+    host = 'doc-B';
+    rerender('doc-B');
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    await act(async () => {
+      answerSet?.();
+      const result = (await change) as Awaited<ReturnType<typeof api.chapterTrackSet>>;
+      seen.current!.applyMappings(result.mappings, result.documentId);
+    });
+    expect(seen.current!.mappings.map((m) => m.trackGuid)).not.toContain('guid-x');
+    expect(readTrackCopy(FOLDER, 'doc-B')?.links?.mappings.map((m) => m.trackGuid) ?? []).not.toContain('guid-x');
   });
 
   it('a links read answered for another document than the page’s is not stored', async () => {

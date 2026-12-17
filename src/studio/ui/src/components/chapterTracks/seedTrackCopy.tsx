@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { expect } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -14,10 +14,8 @@ import { readTrackCopy } from './trackCopy';
 export async function seedTrackCopy(projectFolder: string, seed: Parameters<typeof createMockApi>[1] = {}): Promise<void> {
   const api = createMockApi({}, seed);
   let done = false;
-  let refresh = () => {};
   function Screen() {
     const state = useChapterTrackState({ items: false });
-    refresh = state.refresh;
     done = state.readAt !== null && state.linksReadAt !== null;
     return null;
   }
@@ -29,13 +27,14 @@ export async function seedTrackCopy(projectFolder: string, seed: Parameters<type
     </ApiProvider>,
   );
   await waitFor(() => expect(done).toBe(true));
-  // The first read had no stamp the host had answered before its data call, so it holds none: the next read is the one the copy is written from.
-  act(() => refresh());
+  // The first read of a launch waits for its stamp, so the copy is written by that read alone.
   await waitFor(() => expect(readTrackCopy(projectFolder, mockDocumentId)?.links?.stamp).toBeTruthy());
   await waitFor(() => expect(readTrackCopy(projectFolder, mockDocumentId)?.tracks?.stamp).toBeTruthy());
   // The provider's unmount writes the copy that is waiting.
   view.unmount();
-  expect(readTrackCopy(projectFolder, mockDocumentId)?.tracks).toBeDefined();
+  const copy = readTrackCopy(projectFolder, mockDocumentId);
+  expect(copy?.tracks?.stamp).toBeTruthy();
+  expect(copy?.links?.stamp).toBeTruthy();
 }
 
 /** The document id the seeded copy belongs to, for the provider of the relaunch. */
