@@ -49,7 +49,7 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
     for (const item of items) expect(item.getAttribute('aria-disabled')).toBeNull();
   });
 
-  // #4303: the tools are live from the copy of the last run; "Reading the REAPER project…" is only for a menu with no outline at all.
+  // #4303: the tools are live from the copy of the last run; "Reading tracks…" is only for a menu with no outline at all.
   it('opens live from the copy of the last run while the tracks read has not answered', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
@@ -73,7 +73,7 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
           .every((item) => item.getAttribute('aria-disabled') === null),
       ).toBe(true),
     );
-    expect(screen.queryByText('Reading the REAPER project…')).toBeNull();
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
     window.localStorage.clear();
   });
 

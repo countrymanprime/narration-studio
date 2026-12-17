@@ -24,7 +24,7 @@ import { addressPath } from '../../navigation/address';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
-import { childNames, destinationFor } from './destination';
+import { childNames, destinationFor, READING_TRACKS } from './destination';
 import { linkStateLabel } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
@@ -77,6 +77,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
     [],
   );
   const nameOf = chapterNameLookup(chapters);
+  // The tracks shown are the copy of the last run and nothing has proved it current: a track created against it may not be what REAPER has (the dialog's same policy).
+  const provisional = !!live && live.readAt === null && !!live.copy && live.copy.confirmedAt === null;
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
   const folders = useVoiceLayout() === 'folders';
   const { setup } = useVoiceSetup();
@@ -156,6 +158,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 busy={busyChapterId === row.chapter.id}
                 creating={creatingChapterId === row.chapter.id}
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
+                provisional={provisional}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
                   links.set(row.chapter.id, trackGuid);
@@ -263,6 +266,7 @@ function ChapterLinkRow({
   busy,
   creating,
   createLocked,
+  provisional,
   onCreate,
   onConfirm,
   onRecheck,
@@ -278,6 +282,8 @@ function ChapterLinkRow({
   creating: boolean;
   /** Another chapter's create is in flight: this row's button is off until it ends (walkthrough F1). */
   createLocked: boolean;
+  /** The tracks are an unconfirmed copy: Create waits for a read, as the Link dialog's does. */
+  provisional: boolean;
   onCreate: () => void;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
@@ -390,7 +396,13 @@ function ChapterLinkRow({
       label={`Create a ${folders ? 'folder' : 'track'} for ${short}`}
       pending={creating}
       disabledReason={
-        createLocked ? `Wait for the ${folders ? 'folder' : 'track'} being added` : busy && !creating ? 'Wait for the change in progress' : undefined
+        provisional
+          ? READING_TRACKS
+          : createLocked
+            ? `Wait for the ${folders ? 'folder' : 'track'} being added`
+            : busy && !creating
+              ? 'Wait for the change in progress'
+              : undefined
       }
       onClick={() => {
         // A double click on Clear lands its second press here, where Create now is: ignore it, Create adds a track in REAPER.

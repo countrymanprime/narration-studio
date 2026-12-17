@@ -9,6 +9,7 @@ import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
+import { READING_TRACKS } from './destination';
 
 const NO_TRACKS: ChapterTrackSummary[] = [];
 const noop = () => {};
@@ -71,7 +72,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const linked = links.rows.filter((row) => row.state === 'linked' || row.state === 'several').length;
   const dawOff =
     !trackState.outline && trackState.reading && !readError
-      ? 'Reading the REAPER project…'
+      ? READING_TRACKS
       : readError
         ? `The REAPER project could not be read: ${readError.slice(0, 200)}`
         : trackState.live.stale
