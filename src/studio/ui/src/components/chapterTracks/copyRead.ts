@@ -11,8 +11,17 @@ export type CopyAge = { at: number; confirmedAt: number | null };
 export function copyRead(copy: CopyAge, seconds: number | null): { unconfirmed: boolean; age: string; sentence: string } {
   const age = secondsAgoText(seconds ?? 0);
   const unconfirmed = copy.confirmedAt === null;
-  return { unconfirmed, age, sentence: unconfirmed ? `Last read ${age} · refreshing` : `Read ${age}` };
+  return { unconfirmed, age, sentence: unconfirmed ? readAge(age, { last: true, tail: 'refreshing' }) : readAge(age) };
+}
+
+/**
+ * The one builder of every sentence that says when tracks were read: `Read 5 s ago`, `Last read 5 s ago` (the last read after it failed, or the copy's while it is being checked),
+ * with an optional `lead` before it (`REAPER now · read 5 s ago`, the verb then in lower case) and `tail` after it (`Last read 5 s ago · refreshing`). `age` is `secondsAgoText`'s.
+ */
+export function readAge(age: string, { last = false, lead, tail }: { last?: boolean; lead?: string; tail?: string } = {}): string {
+  const said = `${last ? 'Last read' : 'Read'} ${age}`;
+  return [lead, lead ? said.charAt(0).toLowerCase() + said.slice(1) : said, tail].filter(Boolean).join(' · ');
 }
 
 /** How a screen words the age of a read of this run: `Read 5 s ago`, or `Last read 5 s ago` when the last read after it failed. The one place the Engine panel's status line and the Saved project chip take it from. */
-export const readSentence = (stale: boolean, seconds: number): string => `${stale ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}`;
+export const readSentence = (stale: boolean, seconds: number): string => readAge(secondsAgoText(seconds), { last: stale });

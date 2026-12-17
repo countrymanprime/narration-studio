@@ -646,7 +646,9 @@ export function EditingBody(props: EditingBodyProps) {
                 playFrom={playlist.length ? (start, end) => playback.playFrom(start, end) : undefined}
                 reason={reason ?? undefined}
                 itemsReading={read.itemsRead.kind === 'reading'}
-                itemsUnreadable={read.itemsRead.kind === 'unreadable' ? read.itemsRead.reason : undefined}
+                itemsUnreadable={
+                  read.itemsRead.kind === 'unreadable' ? read.itemsRead.reason : read.audio.kind === 'unreadable' ? read.audio.reason : undefined
+                }
               />
             ) : null}
             <SelectionBar
@@ -661,7 +663,7 @@ export function EditingBody(props: EditingBodyProps) {
         </DrawerLayout>
       </div>
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
-        <SelToolbar host={scriptBox} playback={playback} />
+        <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>
       {[...underLines].map((pid) => {
         const line = lines.byId.get(pid);

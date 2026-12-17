@@ -490,6 +490,8 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     const { seen, rerender } = mountWith(api, 'doc-A');
     await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
     await expect(seen.current!.readDocumentId()).resolves.toBe('doc-A');
+    // The first read had no stamp the host had answered before its data call: the next is the one the copy is written from.
+    await act(async () => void (await seen.current!.refreshLinks()));
     await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-A')?.links).toBeTruthy());
     host = 'doc-B';
     const links = vi.spyOn(api, 'chapterTrackMapList');

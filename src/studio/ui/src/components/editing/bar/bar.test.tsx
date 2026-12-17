@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ import { clock } from '../../../clock';
 import { SelectionActionButton } from './SelectionActionButton';
 import { SelectionBar } from './SelectionBar';
 import { SelToolbar, toolbarPlace } from './SelToolbar';
+import { overlay } from '../../../overlay/overlayService';
 import { registerSelectionAction } from './selectionActions';
 import { playSample, stopSample } from '../../voicesamples/samplePlayerStore';
 import { OUTPUT_DRAIN_SECONDS, STOP_FADE_SECONDS } from './playbackStop';
@@ -438,17 +439,27 @@ describe('the floating toolbar', () => {
       ))}
     </div>
   );
-  function Toolbar({ hidden }: { hidden?: boolean }) {
+  function Toolbar({ hidden, unavailable }: { hidden?: boolean; unavailable?: string }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
       <div ref={ref}>
         {host}
-        <SelToolbar host={ref} playback={playback} hidden={hidden} />
+        <SelToolbar host={ref} playback={playback} hidden={hidden} {...(unavailable ? { unavailable } : {})} />
       </div>
     );
   }
   const removers: (() => void)[] = [];
   afterEach(() => removers.splice(0).forEach((r) => r()));
+
+  it('gives Play the reason the transport gives while the page cannot play, and presses say it, never the false no-audio sentence', () => {
+    mount(<Toolbar unavailable="Reading tracks…" />);
+    dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
+    const play = within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Play the selection' });
+    expect(play.getAttribute('aria-disabled')).toBe('true');
+    expect(play.getAttribute('aria-description')).toBe('Reading tracks…');
+    act(() => play.click());
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('Reading tracks…');
+  });
 
   it('follows the selection with the registered actions, and is gone while playing, with a card open or with no selection', () => {
     mount(<Toolbar />);

@@ -521,6 +521,15 @@ describe('EditingPage', () => {
     expect(screen.queryByText('Nothing has been transcribed yet.')).toBeNull();
   });
 
+  // A fresh launch whose tracks could not be read at all: the dock gives the shared sentence, not that the chapter is not transcribed (it is).
+  it('says the tracks could not be read in the waveform dock, not that the chapter is not transcribed', async () => {
+    mount({ api: { heard: false, tracksLive: () => Promise.reject(new Error('REAPER went away')) } });
+    await script();
+    const dock = await screen.findByRole('region', { name: 'Waveform of the chapter' });
+    await waitFor(() => expect(dock.textContent).toContain('The tracks could not be read'));
+    expect(dock.textContent).not.toMatch(/not transcribed yet/);
+  });
+
   it('not-transcribed-state', async () => {
     mount({ api: { heard: false } });
     await script();
