@@ -279,6 +279,28 @@ describe('the freshness triggers on a relaunch', () => {
     expect(stampCallsAtData[0]).toBeLessThanOrEqual(2);
   });
 
+  it('an unforced read still in its settle window issues no data call after the provider unmounts or the last watcher leaves', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const spies = calls(api);
+    spies.stamp.mockImplementation(() => new Promise(() => {}));
+    const left = launch(api);
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS - 100));
+    left.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS + 100));
+    expect(spies.tracks).not.toHaveBeenCalled();
+    expect(spies.links).not.toHaveBeenCalled();
+    // The same when the screen leaves and the provider stays.
+    const api2 = createMockApi({}, { voiceFolders: true });
+    const spies2 = calls(api2);
+    spies2.stamp.mockImplementation(() => new Promise(() => {}));
+    const run = launch(api2);
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS - 100));
+    run.rerender([]);
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS + 100));
+    expect(spies2.tracks).not.toHaveBeenCalled();
+    expect(spies2.links).not.toHaveBeenCalled();
+  });
+
   it('a stamp that fails or hangs is never a message: the copy stays provisional and the next tick asks again', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     await firstRun(api);

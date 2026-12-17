@@ -6,7 +6,16 @@ import type { ChapterTrackLinks, ChapterTrackSummary } from '../../api/contracts
 import type { TracksStamp } from '../../api/contracts/tracks';
 import { summarizeTrack } from '../../api/chapterTrackSummary';
 import { usePort } from '../../ports/usePort';
-import { AbandonedRead, liveTracksBackoffMs, TRACKS_READ_TOPIC, untilAbandoned, useLiveTracks, type LiveGate, type LiveTracks } from '../engine/useLiveTracks';
+import {
+  AbandonedRead,
+  LeftRead,
+  liveTracksBackoffMs,
+  TRACKS_READ_TOPIC,
+  untilAbandoned,
+  useLiveTracks,
+  type LiveGate,
+  type LiveTracks,
+} from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
 import { folderKey } from '../../projectFolder';
@@ -254,6 +263,13 @@ export function ChapterTrackStateProvider({
   const appliedRun = useRef(0);
   const readLinksRef = useRef<(force: boolean, mode?: 'toast' | 'throw') => Promise<TrackMapping[]>>(() => Promise.resolve([]));
   const readingLinksRef = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // The next unforced read, after the backoff of the reads in a row that gave nothing (given up, or answered for another document).
   const retryLater = useCallback(() => {
@@ -290,7 +306,12 @@ export function ChapterTrackStateProvider({
         const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
         return Promise.all([trackMap.chapterTrackMapList(), detailRead]);
       };
-      const both = (force ? issue() : freshness.settle().then(issue)).then(async (answer) => {
+      const issueIfWanted = () => {
+        // The stamp's wait may outlast the screens that asked for the read (the last one left, or the page closed): nothing is read for nobody.
+        if (!alive.current || !readingLinksRef.current) throw new LeftRead('Nothing wants the links any more.');
+        return issue();
+      };
+      const both = (force ? issue() : freshness.settle().then(issueIfWanted)).then(async (answer) => {
         taken = (await stampOf?.()) ?? null;
         return answer;
       });
@@ -340,6 +361,7 @@ export function ChapterTrackStateProvider({
           return apply(answered);
         })
         .catch((reason: unknown) => {
+          if (reason instanceof LeftRead) return mappingsRef.current;
           // A read a newer one superseded is silent whatever its caller asked: its answer is not the current one, so a failure of it is no
           // news (a hung read's limit firing after the change that replaced it worked).
           if (run !== linksRun.current) return supersededAnswer();

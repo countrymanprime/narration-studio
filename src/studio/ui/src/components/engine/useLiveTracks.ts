@@ -77,6 +77,8 @@ export type LiveTracks = {
 
 /** A read given up after LIVE_TRACKS_ABANDON_MS: the host's binding never returned. It is no failure the narrator is told about. */
 export class AbandonedRead extends Error {}
+/** An unforced read that was waiting for its stamp when nothing wanted the tracks any more: its data call is never issued, and it is no failure. */
+export class LeftRead extends Error {}
 
 /**
  * `read`, or an AbandonedRead once LIVE_TRACKS_ABANDON_MS passes with no answer; what the caller does with the late answer is its own (a reader keeps it unless a newer
@@ -161,6 +163,8 @@ export function useLiveTracks({
   onRetryRef.current = onRetry;
   const gateRef = useRef(gate);
   gateRef.current = gate;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
 
   const read = useCallback(
     (force: boolean, pressed: boolean, settle = false): Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }> => {
@@ -185,7 +189,15 @@ export function useLiveTracks({
         return tracks.tracksLive();
       };
       // A forced read issues its data call at once, in the same turn.
-      const asked = (settle && before ? before.settle().then(issue) : issue()).then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
+      const issueIfWanted = () => {
+        // The stamp's wait may outlast the screen that asked for the read: nothing is read for nobody.
+        if (!enabledRef.current || !mounted.current) throw new LeftRead('Nothing wants the tracks any more.');
+        return issue();
+      };
+      const asked = (settle && before ? before.settle().then(issueIfWanted) : issue()).then(async (answer) => ({
+        answer,
+        stamp: stampOf ? await stampOf() : null,
+      }));
       const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
         before?.answered(answer, stamp, stampOf?.at);
@@ -218,7 +230,7 @@ export function useLiveTracks({
           return apply(answer);
         })
         .catch((reason: unknown) => {
-          if (!mounted.current) return { failed: false };
+          if (!mounted.current || reason instanceof LeftRead) return { failed: false };
           // A given-up read that answers late is still an answer: it is applied unless a newer read has answered (a host that is always a little over the limit converges).
           if (reason instanceof AbandonedRead)
             asked.then(
