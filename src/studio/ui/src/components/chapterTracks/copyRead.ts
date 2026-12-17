@@ -13,3 +13,6 @@ export function copyRead(copy: CopyAge, seconds: number | null): { unconfirmed: 
   const unconfirmed = copy.confirmedAt === null;
   return { unconfirmed, age, sentence: unconfirmed ? `Last read ${age} · refreshing` : `Read ${age}` };
 }
+
+/** How a screen words the age of a read of this run: `Read 5 s ago`, or `Last read 5 s ago` when the last read after it failed. The one place the Engine panel's status line and the Saved project chip take it from. */
+export const readSentence = (stale: boolean, seconds: number): string => `${stale ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}`;

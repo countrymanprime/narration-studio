@@ -51,7 +51,8 @@ export function EditingHeader({
       <Heading title="Editing" />
       <div className="contents @max-[36rem]/hd:order-2 @max-[36rem]/hd:flex @max-[36rem]/hd:max-w-full @max-[36rem]/hd:min-w-0">{stepper}</div>
       <div className="min-w-44 flex-1 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">{legend}</div>
-      <div className="flex items-center gap-2 @max-[36rem]/hd:order-1 @max-[36rem]/hd:ml-auto">
+      {/* Right-aligned on whatever line it lands, so a mark that arrives in `status` (Saved project) grows leftwards and moves none of the buttons. */}
+      <div className="ml-auto flex items-center gap-2 @max-[36rem]/hd:order-1">
         {status}
         {checkRecording ? (
           <CheckRecordingsButton variant="icon" chapterIds={checkRecording.chapterIds} onClosed={checkRecording.onClosed} reason={checkReason} />

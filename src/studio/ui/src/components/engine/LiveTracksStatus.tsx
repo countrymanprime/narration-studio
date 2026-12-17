@@ -2,7 +2,7 @@ import { useToasts } from '../../hooks/useToasts';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { plural } from '../../plural';
 import { useSecondsSince } from '../layout/CheckLine';
-import { copyRead } from '../chapterTracks/copyRead';
+import { copyRead, readSentence } from '../chapterTracks/copyRead';
 import { IconButton } from '../primitives/IconButton';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { secondsAgoText } from './audacityLinkText';
@@ -21,7 +21,7 @@ type Line = {
 /** Whose tracks these are and when they were read: REAPER's now, the saved project's and why, or a read that has gone quiet. */
 function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
   const age = seconds === null ? '' : secondsAgoText(seconds);
-  const ago = seconds === null ? '' : ` ${live.stale ? 'Last read' : 'Read'} ${age}.`;
+  const ago = seconds === null ? '' : ` ${readSentence(live.stale, seconds)}.`;
   const line = (announce: string, short: string): Line => ({ announce, short, full: `${announce}${ago}` });
   if (live.readAt === null && live.copy) {
     // The tracks are the copy of the last run. A read of this run that failed leaves them as they were, said once, here (its toast says why); otherwise they are being

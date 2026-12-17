@@ -50,20 +50,19 @@ describe('SavedProjectChip', () => {
     expect(hint).toMatch(/ Read \d+ s ago\.$/);
   });
 
-  // Owner persona C: the chip coming in pushed the header's buttons 90 px. Its place is kept while the tracks are read, with or without the chip.
-  it('keeps the chip’s place, hidden from the page and from assistive technology, while REAPER’s own tracks are shown', async () => {
+  // Nothing is held for it (a blank slot in every header shifted the buttons even with REAPER answering, ux-reviewer U1): where the tracks are REAPER's it draws nothing at all.
+  it('draws nothing once a read says the tracks are REAPER’s', async () => {
     mount(answer('live'));
-    await waitFor(() => expect(document.querySelector('[data-saved-project-slot]')).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('group', { name: SAVED_PROJECT })).toBeNull();
-    const slot = document.querySelector('[data-saved-project-slot]')!;
-    expect(slot.getAttribute('aria-hidden')).toBe('true');
-    expect(slot.textContent).toBe(SAVED_PROJECT);
+    expect(document.body.textContent).not.toContain(SAVED_PROJECT);
+    expect(document.querySelector('[data-saved-project-slot]')).toBeNull();
   });
 
   it('draws nothing where no tracks are read at all', async () => {
     mount(answer('live'), false);
     await new Promise((r) => setTimeout(r, 30));
-    expect(document.querySelector('[data-saved-project-slot]')).toBeNull();
+    expect(document.body.textContent).not.toContain(SAVED_PROJECT);
   });
 
   // The age is the engine panel's status line's wording (`secondsAgoText`), so past a minute both say "2 min ago", not "125 s ago".

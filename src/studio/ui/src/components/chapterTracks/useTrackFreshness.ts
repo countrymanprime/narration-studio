@@ -98,6 +98,8 @@ export type Freshness = {
   allow: (part: 'tracks' | 'links') => Promise<boolean>;
   /** Whether the links held are what a read taken at `stamp` would give (the tracks just answered at it): a links read after the tracks is needed only when not. */
   linksCurrentAt: (stamp: TracksStamp | null) => boolean;
+  /** Something happened that may have changed the part (a track-list event) and its read has not answered: it is no longer proved current. */
+  doubt: (part: 'tracks' | 'links') => void;
   /** A read of the part answered in full: that part is confirmed now, and the full-read clock restarts. */
   read: (part: 'tracks' | 'links') => void;
 };
@@ -181,6 +183,7 @@ export function useTrackFreshness({
   const hold = useCallback((part: 'tracks' | 'links', value: Held) => {
     held.current = { ...held.current, [part]: value };
   }, []);
+  const doubt = useCallback((part: 'tracks' | 'links') => setPart(part, null), [setPart]);
   const read = useCallback(
     (part: 'tracks' | 'links') => {
       if (part === 'tracks') lastFull.current = performance.now();
@@ -256,7 +259,10 @@ export function useTrackFreshness({
     return () => window.clearInterval(timer);
   }, [watching]);
 
-  const freshness = useMemo(() => ({ takeStamp, startStamp, hold, allow, linksCurrentAt, read }), [takeStamp, startStamp, hold, allow, linksCurrentAt, read]);
+  const freshness = useMemo(
+    () => ({ takeStamp, startStamp, hold, allow, linksCurrentAt, read, doubt }),
+    [takeStamp, startStamp, hold, allow, linksCurrentAt, read, doubt],
+  );
   // When this run last proved what is held current, or a real read answered (Unix ms); null before either. A state of its own, so a check that finds nothing changed
   // does not make the stable `freshness` a new object.
   return { freshness, confirmedAt };

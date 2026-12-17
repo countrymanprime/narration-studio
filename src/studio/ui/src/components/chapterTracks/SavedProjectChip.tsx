@@ -1,8 +1,7 @@
 import { HeaderChip } from '../primitives/HeaderChip';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { useSecondsSince } from '../layout/CheckLine';
-import { secondsAgoText } from '../engine/audacityLinkText';
-import { copyRead } from './copyRead';
+import { copyRead, readSentence } from './copyRead';
 import { useChapterTrackState } from './ChapterTrackState';
 
 /** What the chip says: the one wording on every page that shows it (#3394). */
@@ -20,20 +19,10 @@ export function SavedProjectChip() {
   const copy = state.live.copy;
   // The copy of the last run stands in until a read answers: its age is its own, the last real read's, and it says it is being refreshed until it is proved.
   const seconds = useSecondsSince(state.readAt ?? copy?.at ?? null);
-  // Where tracks are being read the chip's place is kept whether or not the chip comes: it appears (or goes) when the first read says whose tracks they are, and a
-  // header that moved its buttons at that moment moved them under the narrator's pointer. The hidden copy is the chip's own size, so the slot is exactly its width.
-  if ((state.readAt === null && !copy) || state.source !== 'saved')
-    return state.reading ? (
-      <span aria-hidden="true" className="invisible" data-saved-project-slot>
-        <HeaderChip>{SAVED_PROJECT}</HeaderChip>
-      </span>
-    ) : null;
-  const ago =
-    seconds === null
-      ? ''
-      : state.readAt === null && copy
-        ? ` ${copyRead(copy, seconds).sentence}.`
-        : ` ${state.live.stale ? 'Last read' : 'Read'} ${secondsAgoText(seconds)}.`;
+  // Nothing is reserved for it: it comes when the first read says the tracks are the saved file's. Each page puts it where its arrival moves nothing but the flexible
+  // space beside it (a layout measurement in tests/visual/saved-project-chip.spec.ts).
+  if ((state.readAt === null && !copy) || state.source !== 'saved') return null;
+  const ago = seconds === null ? '' : state.readAt === null && copy ? ` ${copyRead(copy, seconds).sentence}.` : ` ${readSentence(state.live.stale, seconds)}.`;
   return (
     <TooltipTarget text={`${state.live.message || 'The tracks in the saved project.'}${ago}`}>
       <HeaderChip role="group" aria-label={SAVED_PROJECT} focusable>

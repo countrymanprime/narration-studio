@@ -441,6 +441,21 @@ describe('what a detail names and what a slow stamp may vouch for', () => {
   });
 });
 
+describe('a copy proved current stops being so when REAPER says the tracks changed', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('takes the confirmation back at a track-list event while the read it asks for has not answered', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    api.tracksLive = () => new Promise(() => {});
+    const run = launch(api);
+    await waitFor(() => expect(run.seen.current?.confirmedAt).not.toBeNull());
+    act(() => window.__NARRATION_MOCK_DAW__!.addTrackInDaw('Added in REAPER'));
+    await waitFor(() => expect(run.seen.current?.confirmedAt).toBeNull());
+    expect(run.seen.current?.live.copy?.confirmedAt).toBeNull();
+  });
+});
+
 describe('the manuscript is replaced while the screens stay mounted (#4303)', () => {
   function mountWith(api: Api, documentId: string) {
     const seen: { current?: ChapterTrackState } = {};

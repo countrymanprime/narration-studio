@@ -235,7 +235,8 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
           onOpenFinding={(findingId) => goToEditing(chapterId, findingId)}
         />
       </>,
-      <div className="flex flex-wrap items-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+        {/* First, in a row aligned to the right: a mark that arrives with the first read grows leftwards and moves none of the buttons. */}
         <SavedProjectChip />
         {alignment && <SectionLabel>{CHECK_STATE_LABEL[alignment.state]}</SectionLabel>}
         {alignment?.basis && <span>as of last save {formatWhen(alignment.basis.modifiedAt)}</span>}

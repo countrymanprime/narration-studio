@@ -209,6 +209,8 @@ export function ChapterTrackStateProvider({
       },
       heard: () => {
         forceLinks.current = true;
+        // The tracks changed in REAPER and the read of them has not answered: what is shown is no longer proved current ("REAPER now" over a list that is out of date).
+        freshness.doubt('tracks');
       },
     }),
     [freshness],
