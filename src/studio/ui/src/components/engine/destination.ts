@@ -17,6 +17,9 @@ export const LINK_GONE = 'This chapter’s track is gone from the project, so no
 /** The short word for tracks being read, wherever a control or a line stands in for them until they have been (the Engine panel's header, the Booth's voice control). */
 export const READING_TRACKS = 'Reading tracks…';
 
+/** The picker's placeholder when the links were refused: short enough for the 13rem picker column, which cuts anything past about 21 characters; the full sentence is the Failed line above the list. */
+export const LINKS_UNREAD = 'Links unread';
+
 /** The sentence while the project's tracks have not been read (the first read has not answered or failed): the chapter's link is not known to be missing. */
 export const TRACKS_UNREAD = 'The tracks are still being read, so there is no voice to choose yet. Try again in a moment.';
 

@@ -664,7 +664,8 @@ describe('EditingPage', () => {
       await script();
       await user.click(await screen.findByRole('button', { name: 'DAW tools' }));
       const menu = await screen.findByRole('menu');
-      expect(menu.contains(document.activeElement)).toBe(true);
+      // The menu library moves focus into the popup a frame after it mounts; the narrator is on the menu only once it has, and the links must arrive after that.
+      await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       arrive();
       await shown();
       await act(async () => {});

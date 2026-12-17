@@ -20,7 +20,7 @@ import type { LiveTracks } from './useLiveTracks';
 import type { ChapterTrackRow } from './chapterTrackRows';
 import type { ChapterLinks } from './useChapterLinks';
 import { folderChildren, folderLinkLabel, wordsCount } from './voices';
-import { destinationFor, READING_TRACKS, tracksNotReadWhy } from './destination';
+import { destinationFor, LINKS_UNREAD, READING_TRACKS, tracksNotReadWhy } from './destination';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import type { LineIdentityLine, LineIdentityRowStatus, LineIdentityState, LineIdentityStampRow, Track, TrackItem } from '../../types';
@@ -351,7 +351,7 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                     label={pickerLabel(chapterName(chapter, 'short'))}
                     value={links.pending || links.unreadable ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
                     // While the links are really pending the picker says it is reading; refused, nothing is being read, so it says why it cannot be used.
-                    placeholder={links.unreadable ? links.error : READING_TRACKS}
+                    placeholder={links.unreadable ? LINKS_UNREAD : READING_TRACKS}
                     onChange={(value) => (value === SEVERAL_VALUE ? undefined : value ? links.set(chapter.id, value) : links.unlink(chapter.id))}
                     options={options}
                     disabled={links.pending || links.unreadable || links.busyChapterId === chapter.id || running}

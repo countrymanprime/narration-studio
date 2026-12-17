@@ -14,7 +14,7 @@ import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
 import { ChapterLinksTable } from './ChapterLinksTable';
 import { DawToolsMenu } from './DawToolsMenu';
 import { LinkChaptersDialog } from './LinkChaptersDialog';
-import { READING_TRACKS } from './destination';
+import { LINKS_UNREAD, READING_TRACKS } from './destination';
 import { dawToolGate, DAW_TOOLS } from './dawTools';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
 import { useDawToolsSource, type DawToolsSource } from './useDawToolsSource';
@@ -132,8 +132,12 @@ describe('links the host refused to answer', () => {
     const pickers = screen.getAllByRole('combobox');
     expect(pickers.length).toBeGreaterThan(0);
     for (const picker of pickers) {
-      expect(picker.getAttribute('title')).toBe(LINKS_UNREADABLE);
+      expect(picker.getAttribute('title')).toBe(LINKS_UNREAD);
       expect(picker.getAttribute('title')).not.toBe(READING_TRACKS);
+      // The picker column is 13rem (MAPPING_COLUMNS). Measured in the visual review at 960 and 1100 px, it shows 21 characters of the 36-character sentence
+      // ("The chapter links co…"): the placeholder has to fit that, and the sentence itself stays in the Failed line above the list.
+      expect(picker.getAttribute('title')?.length).toBeLessThanOrEqual(21);
     }
+    expect(screen.getByText(LINKS_UNREADABLE)).toBeTruthy();
   });
 });
