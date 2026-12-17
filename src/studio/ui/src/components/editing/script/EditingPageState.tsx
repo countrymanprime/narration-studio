@@ -12,6 +12,10 @@ interface EditingPage {
 
 const Ctx = createContext<EditingPage | null>(null);
 
+/** The same document but for `reading`: its parts are the same objects (the flag is a copy of the document, not a new one), so nothing is serialised. */
+const sameBesidesReading = (a: ChapterDoc, b: ChapterDoc): boolean =>
+  a.items === b.items && a.paras === b.paras && a.index === b.index && a.aligned === b.aligned && a.counts === b.counts && a.engine === b.engine;
+
 /** Holds the page state for one document, and lets all of it go when a key no longer belongs to the document. */
 export function EditingPageProvider({ doc, children }: { doc: ChapterDoc; children: ReactNode }) {
   const [state, dispatch] = useReducer(pageReducer, initialPageState);
@@ -25,7 +29,7 @@ export function EditingPageProvider({ doc, children }: { doc: ChapterDoc; childr
   useEffect(() => {
     const before = shown.current;
     shown.current = doc;
-    if (before !== doc && JSON.stringify({ ...before, reading: undefined }) === JSON.stringify({ ...doc, reading: undefined })) return;
+    if (before !== doc && sameBesidesReading(before, doc)) return;
     dispatch({ type: 'dropSpan' });
   }, [doc]);
   const selected = useMemo(() => selectedKeysOf(doc, state), [doc, state]);
