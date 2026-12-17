@@ -5,6 +5,7 @@ import { CleanupToolsDialog } from './CleanupToolsDialog';
 import { CreateChapterRegionsDialog } from './CreateChapterRegionsDialog';
 import { LinkChaptersDialog } from './LinkChaptersDialog';
 import { RenderConfigDialog } from './RenderConfigDialog';
+import { READING_TRACKS } from './destination';
 import type { ChapterLinks } from './useChapterLinks';
 import type { LiveTracks } from './useLiveTracks';
 
@@ -89,6 +90,8 @@ export type DawToolFacts = {
   wrongProject?: string | null;
   /** How many chapters are linked to a track; left out where the caller has the links beside the tool (the Engine panel), so the gate does not ask. */
   linkedChapterCount?: number;
+  /** The links have not answered yet: the tools that need a link say they are reading rather than that none is linked (#4303). */
+  linksPending?: boolean;
 };
 
 /**
@@ -101,6 +104,7 @@ export function dawToolGate(tool: DawTool, facts: DawToolFacts): CapabilityEntry
   if (facts.dawOff) return { level: 'not_yet_available', available: false, message: facts.dawOff };
   if (facts.wrongProject) return { level: 'not_yet_available', available: false, message: facts.wrongProject };
   if (facts.trackCount === 0) return { level: 'not_yet_available', available: false, message: 'This REAPER project has no tracks yet.' };
+  if (facts.linksPending && tool.group === 'structure') return { level: 'not_yet_available', available: false, message: READING_TRACKS };
   if (facts.linkedChapterCount === 0 && tool.group === 'structure')
     return { level: 'not_yet_available', available: false, message: 'No chapter is linked to a REAPER track yet. Link one on Production.' };
   if (tool.id === 'link-chapters' && facts.chapterCount === 0)

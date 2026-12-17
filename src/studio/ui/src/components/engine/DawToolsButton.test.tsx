@@ -44,14 +44,6 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
           .every((item) => item.getAttribute('aria-disabled') === null),
       ).toBe(true),
     );
-    console.log(
-      'ITEMS',
-      JSON.stringify(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((i) => i.textContent),
-      ),
-    );
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual(['Prepare chapter render…', 'Create chapter regions…']);
     for (const item of items) expect(item.getAttribute('aria-disabled')).toBeNull();
@@ -90,6 +82,14 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
     renderButton({ chapterTrackMapList: async () => ({ mappings: [] }) as never });
     await open(user);
     await waitFor(() => expect(screen.getAllByText('No chapter is linked to a REAPER track yet. Link one on Production.')).toHaveLength(2));
+  });
+
+  it('says the tracks are being read, never that no chapter is linked, while the links have not answered (#4303)', async () => {
+    const user = userEvent.setup();
+    renderButton({ chapterTrackMapList: () => new Promise(() => {}) });
+    await open(user);
+    await waitFor(() => expect(screen.getAllByText('Reading tracks…').length).toBeGreaterThan(0));
+    expect(screen.queryByText('No chapter is linked to a REAPER track yet. Link one on Production.')).toBeNull();
   });
 
   it('says the project has no tracks when it has none', async () => {

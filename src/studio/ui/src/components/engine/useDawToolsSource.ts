@@ -85,6 +85,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
     forAudacity,
     dawOff: forAudacity ? null : dawOff,
     wrongProject: forAudacity ? null : wrongProject,
-    linkedChapterCount: links.chapters.length > 0 ? linked : undefined,
+    // Not known while the links have not answered: an empty list read before they did is not "none linked" (#4303).
+    linkedChapterCount: links.chapters.length > 0 && !links.pending ? linked : undefined,
   };
 }
