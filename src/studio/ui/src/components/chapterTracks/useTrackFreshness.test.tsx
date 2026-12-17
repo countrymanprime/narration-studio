@@ -59,13 +59,19 @@ describe('the freshness hook', () => {
 
   function setup(
     api: ReturnType<typeof createMockApi>,
-    props: { watching?: boolean; chaptersAnswered?: boolean; launchCheck?: boolean; initial?: Parameters<typeof useTrackFreshness>[0]['initial'] } = {},
+    props: {
+      watching?: boolean;
+      chaptersAnswered?: boolean;
+      launchCheck?: boolean;
+      initial?: Parameters<typeof useTrackFreshness>[0]['initial'];
+      onLinksChanged?: () => void;
+    } = {},
   ) {
     const verify = vi.fn();
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
     const view = renderHook(
       (p: { watching: boolean; chaptersAnswered: boolean }) =>
-        useTrackFreshness({ initial: props.initial ?? {}, launchCheck: props.launchCheck ?? true, verify, ...p }),
+        useTrackFreshness({ initial: props.initial ?? {}, launchCheck: props.launchCheck ?? true, verify, onLinksChanged: props.onLinksChanged, ...p }),
       {
         wrapper,
         initialProps: { watching: props.watching ?? true, chaptersAnswered: props.chaptersAnswered ?? false },
@@ -281,6 +287,54 @@ describe('the freshness hook', () => {
     const fresh = view.result.current.freshness.startStamp();
     act(() => view.result.current.freshness.read('tracks', fresh.at));
     expect(view.result.current.confirmedAt).not.toBeNull();
+  });
+
+  it('pins the full-read bound at five minutes, and runs a verify read at five minutes of fake time and not before', async () => {
+    expect(TRACKS_VERIFY_MS).toBe(300_000);
+    const { verify } = setup(createMockApi(), { launchCheck: false });
+    await act(async () => vi.advanceTimersByTimeAsync(295_000));
+    expect(verify).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks proved current confirm the links held with them, without a check of the links of their own', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const source = now.live === 'present' ? ('live' as const) : ('saved' as const);
+    const { view } = setup(api, { initial: { tracks: { stamp: now, source, revision: now.revision }, links: { stamp: now } } });
+    await act(async () => expect(await view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(view.result.current.confirmedAt).not.toBeNull();
+  });
+
+  it('tracks proved current while the links held say changed: the links are read now, and a links part that is current is not', async () => {
+    const api = createMockApi();
+    const now = await api.tracksStamp();
+    const source = now.live === 'present' ? ('live' as const) : ('saved' as const);
+    const other = now.live === 'present' ? stamp() : stamp({ live: 'present', revision: REV });
+    const onLinksChanged = vi.fn();
+    const changed = setup(api, { initial: { tracks: { stamp: now, source, revision: now.revision }, links: { stamp: other } }, onLinksChanged });
+    await act(async () => expect(await changed.view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(onLinksChanged).toHaveBeenCalledTimes(1);
+    expect(changed.view.result.current.confirmedAt).toBeNull();
+    const same = vi.fn();
+    const current = setup(api, { initial: { tracks: { stamp: now, source, revision: now.revision }, links: { stamp: now } }, onLinksChanged: same });
+    await act(async () => expect(await current.view.result.current.freshness.allow('tracks')).toBe(false));
+    expect(same).not.toHaveBeenCalled();
+  });
+
+  it('keeps a stamp that settled less than 100 ms ago for the read about to start, and asks again once it is older', async () => {
+    const api = createMockApi();
+    const asked = vi.spyOn(api, 'tracksStamp');
+    const { view } = setup(api);
+    await act(async () => void view.result.current.freshness.takeStamp());
+    expect(asked).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    await act(async () => view.result.current.freshness.settle());
+    expect(asked).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    await act(async () => view.result.current.freshness.settle());
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 
   it('holds the launch check back while the window is hidden and runs it when it is shown', async () => {
