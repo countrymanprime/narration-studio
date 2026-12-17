@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type Dispatch, type ReactNode } from 'react';
 import type { ChapterDoc } from '../model';
 import { initialPageState, isStale, pageReducer, selectedKeysOf, type PageAction, type PageState } from './scriptState';
 
@@ -19,8 +19,15 @@ export function EditingPageProvider({ doc, children }: { doc: ChapterDoc; childr
   useEffect(() => {
     if (stale) dispatch({ type: 'reset' });
   }, [stale]);
-  // A new document means the words may have moved: the range keeps its words, not its exact times.
-  useEffect(() => dispatch({ type: 'dropSpan' }), [doc]);
+  // A new document means the words may have moved: the range keeps its words, not its exact times. The same document that only stops saying its tracks are being read
+  // (`reading`, which comes when the chapter's items arrive) has moved nothing, and a range the narrator drew stays as it is.
+  const shown = useRef(doc);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = doc;
+    if (before !== doc && JSON.stringify({ ...before, reading: undefined }) === JSON.stringify({ ...doc, reading: undefined })) return;
+    dispatch({ type: 'dropSpan' });
+  }, [doc]);
   const selected = useMemo(() => selectedKeysOf(doc, state), [doc, state]);
   const value = useMemo(() => ({ doc, state, dispatch, selected }), [doc, state, selected]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

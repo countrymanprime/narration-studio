@@ -1,13 +1,13 @@
 // #4303: the "Saved project" mark arrives with the first read of the tracks (REAPER not answering, `?mockLiveTracks=saved`), and nothing already on the page moves for it:
 // no slot is held for it while REAPER answers (ux-reviewer U1), and where it comes in it grows into the flexible space beside the buttons. The header buttons are measured
-// before the read lands (held 3 s, `?mockHold=tracks:3s`) and after, at the two widths the persona walks used.
+// before the read lands (held 3 s, `?mockHold=tracks:3s`) and after, at the two widths the persona walks used and a narrow one.
 import { expect, test } from '@playwright/test';
 
 test.setTimeout(60_000);
 
 const PAGES = ['editing', 'proof/chapter-1', 'pickups'] as const;
 
-for (const width of [1440, 960]) {
+for (const width of [1440, 960, 640]) {
   for (const path of PAGES) {
     test(`the Saved project mark moves no button on /${path} at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
@@ -32,6 +32,8 @@ for (const width of [1440, 960]) {
       expect(before.length).toBeGreaterThan(2);
       await expect(page.getByRole('group', { name: 'Saved project' })).toBeVisible({ timeout: 10_000 });
       const after = await buttons();
+      // The same buttons are in the same band: one that wrapped below it (or went missing) is not in `after`, and a name-matched move check alone would not see it.
+      expect(after.map((button) => button.name)).toEqual(before.map((button) => button.name));
       const moved = before
         .filter((button) => after.some((then) => then.name === button.name && (then.x !== button.x || then.y !== button.y)))
         .map((button) => button.name);
