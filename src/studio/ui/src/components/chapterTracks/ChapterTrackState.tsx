@@ -13,7 +13,7 @@ import { folderKey } from '../../projectFolder';
 import { describeApiError } from '../../api/errorMessage';
 import { useChaptersAnswered } from '../../studio/useChaptersAnswered';
 import { createCopyWriter, readTrackCopy } from './trackCopy';
-import { useTrackFreshness } from './useTrackFreshness';
+import { useTrackFreshness, type Stamper } from './useTrackFreshness';
 
 /**
  * The project's tracks and the chapter-to-track links, read once for every screen that watches them (#3269: "those should all be a
@@ -192,6 +192,7 @@ export function ChapterTrackStateProvider({
     () => ({
       allow: async () => itemsDue.current || (await freshness.allow('tracks')),
       before: freshness.startStamp,
+      settle: freshness.settle,
       answered: (answer, stamp, at) => {
         tracksAnswer.current = { stamp, revision: answer.revision, answer };
         tracksEpoch.current += 1;
@@ -267,14 +268,20 @@ export function ChapterTrackStateProvider({
       const wantsDetail = wantDetailRef.current;
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
       // The stamp is taken before the data it will describe and kept with the answer (`useTrackFreshness`).
-      // The stamp call is asked first and the data's straight after it, never after the stamp's answer: a stamp that is slow or never answers delays no read (a press, an event).
+      // A forced read (a press, an event, a write) asks the stamp and the data together and never waits for the stamp; an unforced one waits for it, at most STAMP_SETTLE_MS.
       let taken: TracksStamp | null = null;
-      const stampOf = freshness.startStamp();
+      let stampOf: Stamper | undefined;
       // The tracks answers this read's detail can be set against: those before it started (one that comes while it is out may have changed the tracks the detail names).
-      const epochAtStart = tracksEpoch.current;
-      const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
-      const both = Promise.all([trackMap.chapterTrackMapList(), detailRead]).then(async (answer) => {
-        taken = await stampOf();
+      let epochAtStart = tracksEpoch.current;
+      // An unforced read lets the stamp settle first (bounded), so the first read of a launch keeps one; a forced one never waits for it.
+      const issue = () => {
+        stampOf = freshness.startStamp();
+        epochAtStart = tracksEpoch.current;
+        const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
+        return Promise.all([trackMap.chapterTrackMapList(), detailRead]);
+      };
+      const both = (force ? issue() : freshness.settle().then(issue)).then(async (answer) => {
+        taken = (await stampOf?.()) ?? null;
         return answer;
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
@@ -291,7 +298,7 @@ export function ChapterTrackStateProvider({
           detailEpoch: detail ? epochAtStart : keepDetail ? linksAnswer.current.detailEpoch : 0,
         };
         freshness.hold('links', { stamp: taken });
-        freshness.read('links', stampOf.at);
+        freshness.read('links', stampOf?.at);
         setLinksRead(true);
         abandons.current = 0;
         window.clearTimeout(retryTimer.current);

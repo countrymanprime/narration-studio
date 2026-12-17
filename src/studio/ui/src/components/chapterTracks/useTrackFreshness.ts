@@ -29,6 +29,8 @@ export const LAUNCH_CHECK_DELAY_MS = 5_000;
 export const LAUNCH_CHECK_LATEST_MS = 60_000;
 /** A stamp call unanswered after this long is given up for this check. */
 export const STAMP_LIMIT_MS = 10_000;
+/** An unforced read waits at most this long for the stamp to settle before it issues its data call, then goes without one. */
+export const STAMP_SETTLE_MS = 300;
 /** How often the full-read clock is looked at. */
 const VERIFY_TICK_MS = 5_000;
 
@@ -89,9 +91,14 @@ export type Freshness = {
   takeStamp: () => Promise<TracksStamp | null>;
   /**
    * Called when a read's data call is issued: the stamp to keep with its answer is the newest the host had answered BEFORE that moment (null when it had answered none), and a
-   * new stamp is asked now for the read after. Returns what the caller calls when the data answered. The data call never waits for a stamp.
+   * new stamp is asked now for the read after. Returns what the caller calls when the data answered. The data call never waits for a stamp here: an unforced read awaits `settle` before calling this.
    */
   startStamp: () => Stamper;
+  /**
+   * Resolves when the stamp call in flight (or a fresh one) has settled, or after STAMP_SETTLE_MS, whichever is first; never rejects. An UNFORCED read (launch, focus, timer,
+   * a screen starting to watch) awaits it before it issues its data call, so the stamp it keeps settled before that call; a forced read (a press, an event, a write) never calls it.
+   */
+  settle: () => Promise<void>;
   /** Keeps what an answer was read against. */
   hold: (part: 'tracks' | 'links', held: Held) => void;
   /** Whether an automatic read of the part is due: true with nothing held (or held with no stamp) and when the stamp says changed; false when it says current or cannot say. */
@@ -173,6 +180,17 @@ export function useTrackFreshness({
     }
     return stampOut.current.promise;
   }, [tracks]);
+  const settle = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, STAMP_SETTLE_MS);
+        void takeStamp().then(() => {
+          window.clearTimeout(timer);
+          resolve();
+        });
+      }),
+    [takeStamp],
+  );
   const startStamp = useCallback(() => {
     // Only a stamp that settled BEFORE the data call is issued is a lower bound of what the data shows (the host's state at the stamp is never newer than the data's, so a change between
     // the two shows as "changed" at the next check). One that settles while the data is out may have been taken after the data was, and would vouch for a state the data does not
@@ -268,8 +286,8 @@ export function useTrackFreshness({
   }, [watching]);
 
   const freshness = useMemo(
-    () => ({ takeStamp, startStamp, hold, allow, linksCurrentAt, read, doubt }),
-    [takeStamp, startStamp, hold, allow, linksCurrentAt, read, doubt],
+    () => ({ takeStamp, startStamp, settle, hold, allow, linksCurrentAt, read, doubt }),
+    [takeStamp, startStamp, settle, hold, allow, linksCurrentAt, read, doubt],
   );
   // When this run last proved what is held current, or a real read answered (Unix ms); null before either. A state of its own, so a check that finds nothing changed
   // does not make the stable `freshness` a new object.

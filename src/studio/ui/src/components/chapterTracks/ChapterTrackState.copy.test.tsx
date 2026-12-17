@@ -8,7 +8,7 @@ import { projectStorageKey } from '../../projectFolder';
 import { LIVE_TRACKS_SAVED_POLL_MS } from '../engine/useLiveTracks';
 import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
-import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS } from './useTrackFreshness';
+import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS, STAMP_SETTLE_MS } from './useTrackFreshness';
 
 const FOLDER = 'C:/Projects/Alice';
 
@@ -59,9 +59,7 @@ async function firstRun(api: Api, watches: Watch[] = [{ items: false }, { detail
   const run = launch(api, { watches });
   await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
   await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
-  // The first read had no stamp the host had answered before its data call, so it holds none (a stamp that settles after it may describe a newer state): the next read is the
-  // one the copy is written from, and a Refresh is that read.
-  act(() => run.seen.current!.refresh());
+  // The first read of a launch waited for its stamp, so the copy is written by that read alone: no Refresh, focus or timer follows.
   await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.links?.stamp).toBeTruthy());
   await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.tracks?.stamp).toBeTruthy());
   run.unmount();
@@ -181,6 +179,44 @@ describe('the stamp kept with an answer', () => {
     expect(stamps.some((order) => order < first(spies.tracks))).toBe(true);
     expect(stamps.some((order) => order < first(spies.links))).toBe(true);
     expect(stamps.filter((order) => order < first(spies.links)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the first read of a launch on a fast host ends with a stamped copy in storage, with no later check', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const run = launch(api, { watches: [{ items: false }, { detail: true }] });
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+    await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.tracks?.stamp).toBeTruthy());
+    await waitFor(() => expect(readTrackCopy(FOLDER, mockDocumentId)?.links?.stamp).toBeTruthy());
+  });
+
+  it('a hung stamp delays the first unforced read by at most the settle bound, and the read still happens, unstamped', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    api.tracksStamp = () => new Promise(() => {});
+    const spies = calls(api);
+    const run = launch(api, { watches: [{ items: false }] });
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS - 50));
+    expect(spies.tracks).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(spies.tracks).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    expect(spies.stamp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a forced read (Refresh) never waits for a stamp that is out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    api.tracksStamp = () => new Promise(() => {});
+    const spies = calls(api);
+    const run = launch(api, { watches: [{ items: false }] });
+    await act(async () => vi.advanceTimersByTimeAsync(STAMP_SETTLE_MS + 100));
+    await waitFor(() => expect(run.seen.current?.readAt).not.toBeNull());
+    spies.tracks.mockClear();
+    spies.links.mockClear();
+    act(() => run.seen.current!.refresh());
+    expect(spies.tracks).toHaveBeenCalledTimes(1);
+    expect(spies.links).toHaveBeenCalledTimes(1);
   });
 });
 

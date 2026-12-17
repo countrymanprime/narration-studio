@@ -37,6 +37,8 @@ export const LIVE_TRACKS_ABANDON_MS = 60_000;
 export type LiveGate = {
   allow: () => Promise<boolean>;
   before: () => Stamper;
+  /** Bounded wait for the stamp to settle: an unforced read awaits it before its data call is issued (a forced one never does). */
+  settle: () => Promise<void>;
   answered: (answer: TracksLive, stamp: TracksStamp | null, at?: Stamper['at']) => void;
   heard: () => void;
 };
@@ -161,7 +163,7 @@ export function useLiveTracks({
   gateRef.current = gate;
 
   const read = useCallback(
-    (force: boolean, pressed: boolean): Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }> => {
+    (force: boolean, pressed: boolean, settle = false): Promise<{ project?: TracksProject; source?: TracksSource; failed: boolean }> => {
       if (!enabled || (!force && inFlight.current > 0)) return Promise.resolve({ failed: false });
       const id = ++latest.current;
       inFlight.current += 1;
@@ -176,8 +178,14 @@ export function useLiveTracks({
       // The stamp is asked for before the data it will describe, and kept with the answer when it comes in time: the data call never waits for it, so a
       // stamp that is slow or never answers delays no read (a press, an event), and a stamp is never newer than the answer it is kept with.
       const before = gateRef.current;
-      const stampOf = before?.before();
-      const asked = tracks.tracksLive().then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
+      // An unforced read (the launch, the window, the timer, a screen starting to watch) lets the stamp settle first (bounded), so the first read of a launch keeps one.
+      let stampOf: Stamper | undefined;
+      const issue = () => {
+        stampOf = before?.before();
+        return tracks.tracksLive();
+      };
+      // A forced read issues its data call at once, in the same turn.
+      const asked = (settle && before ? before.settle().then(issue) : issue()).then(async (answer) => ({ answer, stamp: stampOf ? await stampOf() : null }));
       const apply = ({ answer, stamp }: Awaited<typeof asked>) => {
         appliedRead.current = id;
         before?.answered(answer, stamp, stampOf?.at);
@@ -277,11 +285,11 @@ export function useLiveTracks({
   // The ordinary reads: the window coming back and the timer ask the gate (a stamp check when a copy is held) before they read; an event reads at once.
   useEffect(() => {
     if (!enabled) return;
-    const auto = () => void read(false, false);
+    const auto = (settle = false) => void read(false, false, settle);
     const checked = () => {
       const current = gateRef.current;
-      if (!current) return auto();
-      void current.allow().then((due) => due && auto());
+      if (!current) return auto(true);
+      void current.allow().then((due) => due && auto(true));
     };
     const onVisible = () => {
       if (document.visibilityState === 'visible') checked();
@@ -297,14 +305,14 @@ export function useLiveTracks({
       else onVisible();
     };
     const timer = window.setInterval(onTimer, LIVE_TRACKS_POLL_MS);
-    readRef.current = auto;
+    readRef.current = () => auto(false);
     // REAPER's list changed, its revision became known or not known, or REAPER has another project with the same list: the host sends
     // the event only on a change, so each one reads. A hidden window reads when it is shown again. It is subscribed before the first stamp is read (the mount
     // read below), so a heartbeat that arrives while the stamp is out is not lost.
     const stop = tracks.subscribeTracksChanged(() => {
       gateRef.current?.heard();
       if (inFlight.current > 0) heard.current = true;
-      else if (document.visibilityState === 'visible') auto();
+      else if (document.visibilityState === 'visible') auto(false);
     });
     window.addEventListener('focus', checked);
     document.addEventListener('visibilitychange', onVisible);
@@ -330,7 +338,7 @@ export function useLiveTracks({
     }
     let live = true;
     void current.allow().then((due) => {
-      if (live && due) void read(true, false);
+      if (live && due) void read(true, false, true);
     });
     return () => {
       live = false;
@@ -349,7 +357,7 @@ export function useLiveTracks({
     (answered?: (answer: { project?: TracksProject; source?: TracksSource; failed: boolean }) => void) => void read(true, false).then(answered),
     [read],
   );
-  const join = useCallback(() => void read(false, false), [read]);
+  const join = useCallback(() => void read(false, false, true), [read]);
   // One object while nothing changed, so a consumer that depends on it does not render on every render of this hook's owner.
   return useMemo(() => ({ ...state, busy, refreshing, refresh, recheck, reread, join }), [state, busy, refreshing, refresh, recheck, reread, join]);
 }
