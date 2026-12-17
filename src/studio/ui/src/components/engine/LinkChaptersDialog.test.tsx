@@ -61,7 +61,8 @@ describe('LinkChaptersDialog', () => {
 
   // #4303: the dialog paints with the outline; the items to stamp come with the full read of the tracks, and until it answers nothing is counted as zero.
   it('lists the chapters and their tracks while the items are not read, with Stamp waiting and no count', async () => {
-    const api = createMockApi({}, { heldTracksMs: Infinity });
+    // Only the full read of the tracks is held: the links answer, so the pickers show them (held links make every picker say reading).
+    const api = createMockApi({ tracksLive: () => new Promise(() => {}) });
     const service = createOverlayService();
     function Held() {
       const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
@@ -77,6 +78,9 @@ describe('LinkChaptersDialog', () => {
       </ApiProvider>,
     );
     for (const chapter of WIRE_CHAPTERS) expect(await screen.findByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
+    // The links answer on their own: until they have, the pickers say reading (their placeholder), which is not what this test is about.
+    const first = screen.getByRole('combobox', { name: `Track for ${WIRE_CHAPTERS[0].title}` }) as HTMLSelectElement;
+    await waitFor(() => expect(first.selectedOptions[0]?.textContent).not.toBe('Reading tracks…'));
     const stamp = screen.getByRole('button', { name: 'Stamp items' });
     // Held off with its reason, not natively disabled: it keeps its place in the tab order and says why, and the dash in the count column says the same.
     expect(stamp.getAttribute('aria-disabled')).toBe('true');
@@ -85,6 +89,19 @@ describe('LinkChaptersDialog', () => {
     expect(screen.queryByRole('button', { name: 'Stamp 0 items' })).toBeNull();
     // Said once for a screen reader, not by every dash in the column.
     expect(screen.getAllByText('Reading tracks…')).toHaveLength(1);
+  });
+
+  // #4303: links that have not answered are not "none linked": every row would read "Not linked" and Stamp "0 items" for a project whose chapter 1 is linked.
+  it('says reading, never "Not linked" or "Stamp 0 items", while the chapter links have not answered', async () => {
+    renderDialog({ chapterTrackMapList: () => new Promise(() => {}) });
+    for (const chapter of WIRE_CHAPTERS) {
+      const picker = await screen.findByRole('combobox', { name: `Track for ${chapter.title}` });
+      expect((picker as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Reading tracks…');
+      expect(picker.hasAttribute('disabled') || picker.getAttribute('aria-disabled') === 'true').toBe(true);
+    }
+    const stamp = screen.getByRole('button', { name: 'Stamp items' });
+    expect(stamp.getAttribute('aria-description')).toBe('Reading tracks…');
+    expect(screen.queryByRole('button', { name: 'Stamp 0 items' })).toBeNull();
   });
 
   // A read that failed is not "reading": nothing is reading, and the reason says what is true.

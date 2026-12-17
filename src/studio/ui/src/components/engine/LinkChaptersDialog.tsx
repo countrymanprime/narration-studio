@@ -55,6 +55,8 @@ const STAMPED_COLUMNS = ['15rem', '5.5rem', '13rem', 'auto'] as const;
 
 /** The picker value of the row for a chapter with several links: no track's, so every track (the first included) is a pick that replaces them. */
 const SEVERAL_VALUE = '\u0000several';
+/** The picker value while the links have not answered: no option has it, so the picker shows its placeholder (reading) rather than "Not linked". */
+const PENDING_VALUE = '\u0000pending';
 
 /** The items each linked chapter owns (chapterItemsByNearestLink), so an item under two linked tracks is counted and stamped for the nearer one. The
  * opening and closing credits are linked here but own nothing: they are not in the manuscript, so a stamp with their id would read back as a
@@ -197,14 +199,15 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const stampError = lastAction === 'stamp' ? failure : '';
   const readError = lastAction === 'read' ? failure : '';
 
-  const owned = useMemo(() => (full ? itemsOwnedByChapter(rows, full) : undefined), [rows, full]);
+  // Until the links have answered every row would read "Not linked" and the stamp "0 items": neither is known, so nothing is counted yet (#4303).
+  const owned = useMemo(() => (full && !links.pending ? itemsOwnedByChapter(rows, full) : undefined), [rows, full, links.pending]);
   const preview = useMemo(() => (owned ? stampRows(rows, owned) : []), [rows, owned]);
   const running = state.phase === 'stamping';
   // A stamp that ended says so even when every item was already stamped (applied 0, unchanged N); a Read ends in success with these all zero.
   const stamped = state.phase === 'success' && state.stamp.applied + state.stamp.unchanged + state.stamp.missingCount + state.stamp.conflictsCount > 0;
   const reading = state.phase === 'reading';
   // Why there is nothing to stamp or count yet: the items are being read, or the read failed and nothing is reading them.
-  const itemsWhy = (live && tracksUnreadable({ live })) ?? READING_TRACKS;
+  const itemsWhy = (!links.pending && live && tracksUnreadable({ live })) || READING_TRACKS;
   // A Read ends in success with no stamp counts; a Stamp's success has some, so the empty-read line follows the state, not the last button pressed
   // (a Read refused after a Stamp, or a dialog reopened while a Read ran, keep the state's own meaning).
   const readFoundNothing = state.phase === 'success' && state.lines.length === 0 && state.linesRead === 0 && !stamped && !failure;
@@ -346,10 +349,11 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                 <TableCell>
                   <Select
                     label={pickerLabel(chapterName(chapter, 'short'))}
-                    value={severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
+                    value={links.pending ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
+                    placeholder={READING_TRACKS}
                     onChange={(value) => (value === SEVERAL_VALUE ? undefined : value ? links.set(chapter.id, value) : links.unlink(chapter.id))}
                     options={options}
-                    disabled={links.busyChapterId === chapter.id || running}
+                    disabled={links.pending || links.busyChapterId === chapter.id || running}
                     fullWidth
                   />
                 </TableCell>
