@@ -31,7 +31,7 @@ export const LAUNCH_CHECK_LATEST_MS = 60_000;
 export const STAMP_LIMIT_MS = 10_000;
 /** An unforced read waits at most this long for the stamp to settle before it issues its data call, then goes without one. */
 /** A stamp that settled this recently is the one a read about to start keeps: a check of the same tick (`allow`) has just asked, so the read does not ask again. */
-export const STAMP_REUSE_MS = 100;
+const STAMP_REUSE_MS = 100;
 export const STAMP_SETTLE_MS = 300;
 /** How often the full-read clock is looked at. */
 const VERIFY_TICK_MS = 5_000;
