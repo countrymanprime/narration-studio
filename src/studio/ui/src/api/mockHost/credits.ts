@@ -16,7 +16,7 @@ import type {
 import { STATUS_ORDER } from '../../chapterStatus';
 import { mockRecordedLength } from '../chapterTrackMatchMock';
 import { mockTracksProject, wireClone } from '../mockFixtures';
-import { type MockApiSeed, mockDocumentId, type MockState } from './state';
+import { type MockApiSeed, type MockState } from './state';
 import type { MockSettings } from './settings';
 
 // A JS mirror of src/studio/desktop/internal/credits.Render: `[Token]` placeholders resolved from `values`, and `{...}`
@@ -236,7 +236,7 @@ export function createCreditsMock(
       banner: unresolved && creditsSetupDismissed !== 'project',
       dismissed: creditsSetupDismissed,
       dismissedAt: creditsSetupDismissed === 'project' ? '2026-09-25T12:00:00Z' : null,
-      documentId: mockDocumentId,
+      documentId: s.documentId,
       narratorGlobal: mockNarratorGlobal(),
       fields,
       candidates: detected,

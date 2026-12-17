@@ -3,7 +3,7 @@ import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
 import type { Command, Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
-import type { Range, SelSummary } from '../../model';
+import { noAudioFor, type Range, type SelSummary } from '../../model';
 import { tokensOf, type RangeLocator } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { appliedSpan, subWordNote } from '../common/spanRequest';
@@ -51,7 +51,7 @@ function cutLabel(n: number, start: number, mute: boolean): string {
 export function cutRefusal(plan: RangePlan | null, sum: SelSummary, locator: RangeLocator): string {
   if (!plan) return CHECKING;
   if (plan.kind === 'refused') return plan.reason;
-  if (!sum.audible.length) return sum.hasCut ? CUT_ALREADY : NO_AUDIO;
+  if (!sum.audible.length) return sum.hasCut ? CUT_ALREADY : noAudioFor(sum);
   if (sum.ranges.some((r) => !tokensOf(locator, r))) return ONLY_SAID;
   return '';
 }

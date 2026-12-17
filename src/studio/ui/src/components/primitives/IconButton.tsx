@@ -42,6 +42,8 @@ type Base = Omit<ComponentPropsWithRef<'button'>, 'aria-label' | 'title'> & {
   // the reason here instead and pair it with a plain `<TooltipTarget text={disabledReason}>`; the tooltip is reachable because the
   // button itself, not a wrapper, carries it.
   disabledReason?: string;
+  /** Called when the button is pressed while `disabledReason` holds it off: a screen that answers the press with the reason (a toast, as its key does) says it here. */
+  onGatedPress?: () => void;
   /** What the tooltip says when the button is usable, in place of its label: for a button whose label is a short name and whose hint says what pressing it will do. */
   hint?: string;
   /** A held Enter or Space presses the button again with every key repeat (stepping, zooming, scrolling). Absent, a held key presses once, so a play control does not toggle with every repeat (`keyRepeat.ts`). */
@@ -75,6 +77,7 @@ export function IconButton({
   pending = false,
   replacesPressed,
   disabledReason,
+  onGatedPress,
   hint,
   onClick,
   onKeyDown,
@@ -92,8 +95,17 @@ export function IconButton({
       aria-keyshortcuts={label === undefined && action !== undefined ? CATALOG[action].shortcut : undefined}
       aria-busy={pending || undefined}
       aria-disabled={gated || undefined}
+      // The reason a button is off is its description for assistive technology, as the hint is for the pointer.
+      aria-description={disabledReason || undefined}
       // A press does nothing while pending or gated, and it does not submit a form either (`preventDefault` stops the native submit).
-      onClick={gated ? (event) => event.preventDefault() : (event) => !echo(event) && onClick?.(event)}
+      onClick={
+        gated
+          ? (event) => {
+              event.preventDefault();
+              if (disabledReason && !pending) onGatedPress?.();
+            }
+          : (event) => !echo(event) && onClick?.(event)
+      }
       // `display` has no specificity here, so a caller can hide it (`hidden max-md:inline-flex`) without a class fight.
       className={`${SIZE_CLASSES[size]} items-center justify-center rounded-[var(--radius-button)] border disabled:pointer-events-none disabled:opacity-55 aria-busy:pointer-events-none aria-busy:opacity-60 not-aria-busy:aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-55 [:where(&)]:inline-flex [:where(&)]:flex-none ${VARIANT_CLASSES[variant]} ${className}`}
       onKeyDown={(event) => {

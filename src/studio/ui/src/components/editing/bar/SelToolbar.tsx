@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { IconButton } from '../../primitives/IconButton';
-import { summarize } from '../model';
+import { noAudioFor, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { clamp } from '../../../clamp';
+import { overlay } from '../../../overlay/overlayService';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -37,7 +38,18 @@ export function toolbarPlace(
  * The dark toolbar that floats over the first selected line: play, then whatever the other slices registered for it. It is gone while the
  * audio plays, while a card is open and with no selection. `host` is the scrolling element the words sit in.
  */
-export function SelToolbar({ host, playback, hidden = false }: { host: RefObject<HTMLElement | null>; playback: ScriptPlayback; hidden?: boolean }) {
+export function SelToolbar({
+  host,
+  playback,
+  hidden = false,
+  unavailable,
+}: {
+  host: RefObject<HTMLElement | null>;
+  playback: ScriptPlayback;
+  hidden?: boolean;
+  /** Why the page cannot play yet (its tracks are being read, or could not be): the same reason the transport's Play gives, and a press says it too. */
+  unavailable?: string;
+}) {
   const { doc, state, selected } = useEditingPage();
   const actions = useSelectionActions('toolbar');
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -79,7 +91,8 @@ export function SelToolbar({ host, playback, hidden = false }: { host: RefObject
       <IconButton
         action="play"
         label="Play the selection"
-        disabledReason={summary.audible.length ? undefined : 'There is no audio for these words.'}
+        disabledReason={unavailable ?? (summary.audible.length ? undefined : noAudioFor(summary))}
+        {...(unavailable ? { onGatedPress: () => overlay.toast(unavailable) } : {})}
         onClick={playback.playSelection}
       />
       {actions.map((a) => (

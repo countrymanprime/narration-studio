@@ -13,7 +13,7 @@ import {
   chapterFoldersSchema,
   trackSelectResultSchema,
 } from '../schemas/chapterTrackMap';
-import { tracksChangedSchema, tracksDiscoverySchema, tracksLiveSchema, tracksProjectSchema } from '../schemas/tracks';
+import { tracksChangedSchema, tracksDiscoverySchema, tracksLiveSchema, tracksProjectSchema, tracksStampSchema } from '../schemas/tracks';
 
 export const chapterTracksGoldens: Record<string, z.ZodType> = {
   'tracks-project.json': tracksProjectSchema,
@@ -21,6 +21,7 @@ export const chapterTracksGoldens: Record<string, z.ZodType> = {
   'daw-tracks-changed.json': tracksChangedSchema,
   'tracks-live-live.json': tracksLiveSchema,
   'tracks-live-saved.json': tracksLiveSchema,
+  'tracks-stamp.json': tracksStampSchema,
   'tracks-discovery-none.json': tracksDiscoverySchema,
   'tracks-discovery-several.json': tracksDiscoverySchema,
   'tracks-discovery-selected.json': tracksDiscoverySchema,

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS, WIRE_DISCREPANCIES, WIRE_TRACKS_PROJECT, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -143,6 +144,41 @@ describe('ProofChapterPage', () => {
     );
     expect(await screen.findByText(/linked track is no longer in the project/)).toBeTruthy();
     expect(screen.queryByText(/isn’t linked to a REAPER track yet/)).toBeNull();
+  });
+
+  // #4303: the notice paints from the copy of the last run on a relaunch whose tracks read has not answered.
+  it('says the linked track is missing from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    const gone = [{ trackGuid: '{GONE}', chapterId: chapter.id, chapterTitle: chapter.title, confirmedAt: '2026-01-01T00:00:00Z' }];
+    await seedTrackCopy('project', { chapterTrackMappings: gone });
+    const api = createMockApi({}, { chapterTrackMappings: gone, heldTracksMs: Infinity });
+    render(
+      <ApiProvider api={api}>
+        <ProjectTrackProviders projectFolder="project" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+          <CommandRouter>
+            <MemoryRouter initialEntries={[`/proof/${chapter.id}`]}>
+              <Routes>
+                <Route
+                  path="/proof/:chapterId"
+                  element={
+                    <ProofChapterPage
+                      notify={() => {}}
+                      transcript={WIRE_TRANSCRIPT}
+                      dawFileLinked
+                      goToManuscript={() => {}}
+                      goToEditing={() => {}}
+                      refreshKey="test"
+                    />
+                  }
+                />
+              </Routes>
+            </MemoryRouter>
+          </CommandRouter>
+        </ProjectTrackProviders>
+      </ApiProvider>,
+    );
+    expect(await screen.findByText(/linked track is no longer in the project/)).toBeTruthy();
+    window.localStorage.clear();
   });
 });
 

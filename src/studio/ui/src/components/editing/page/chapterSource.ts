@@ -44,13 +44,22 @@ const sourceShift = (clocks: ItemClocks, item: number, at: number): number | nul
  * Whether the chapter has audio the page can edit. When it has none, why: no track is linked to it (`unlinked`), the linked track is not in the
  * saved project (`missing`), or the track holds nothing (`empty`). `unsaved` is on an `empty` chapter when the DAW has changes its saved file lacks (`'unknown'` when it could not say, so the page does not tell the narrator to record again), and `missing` when the link's track is not in the saved project: the page
  * reads the saved project only, so a take recorded since the last save is not there yet and the way forward is to save, not to record.
+ * `reading` is a chapter whose tracks have not been read yet (no outline of them, from this run or an earlier one): nothing says whether there is audio, which is not
+ * the same as none, so the script shows and no note claims otherwise.
  */
 export type ChapterAudio =
   | { kind: 'ready' }
+  | { kind: 'reading' }
   | { kind: 'unlinked' | 'missing' }
   | { kind: 'empty'; folder?: boolean; unsaved?: boolean | 'unknown'; missing?: boolean }
   // The tracks could not be read, so nothing says whether there is audio: `reason` is the shared sentence (`tracksUnreadable`).
-  | { kind: 'unreadable'; reason: string };
+  | { kind: 'unreadable'; reason: string; told?: boolean };
+
+/**
+ * Whether `items` are the chapter's real items. The page paints the chapter's audio from the outline of the tracks (their counts) while the items are not read, so an
+ * empty `items` is then not "no audio": playing waits for them (`reading`), or says why they cannot be read (`unreadable`, the shared sentence).
+ */
+export type ItemsRead = { kind: 'known' } | { kind: 'reading' } | { kind: 'unreadable'; reason: string };
 
 /** Everything the page reads for one chapter, as the ports answered. */
 export interface ChapterRead {
@@ -59,8 +68,9 @@ export interface ChapterRead {
   cuts: EditCut[];
   effects: WordFx[];
   accepted: string[];
-  /** The chapter's track items from the saved project; empty when the chapter has no linked track. */
+  /** The chapter's track items from the saved project; empty when the chapter has no linked track, and while `itemsRead` says they are not read. */
   items: TrackItem[];
+  itemsRead: ItemsRead;
   /** What the DAW calls where the chapter's audio is (`track “Chapter 1”`), or the chapter's own name. */
   place: string;
   /** Whether there is audio to edit. Without it the document is the plain script: a word cannot be "not read" in a recording that is not there. */
@@ -72,19 +82,22 @@ const NO_AUDIO_REASON = 'There is no audio for this chapter.';
 /**
  * The chapter's audio from its link: audio exists when its linked track holds items or the alignment names an item the saved project still has
  * (`live`; the built-in recorder has no track to link). With neither, the link says why. `unknown` is a project that could not be read, which says
- * nothing about the link, so the page does not claim there is no audio.
+ * nothing about the link, so the page does not claim there is no audio; `reading` is one that has not been read yet, which says nothing either.
  */
 export function audioOf(
-  link: ChapterLinkState | 'unknown',
+  link: ChapterLinkState | 'unknown' | 'reading',
   trackItems: number,
   liveItems: number,
   folder = false,
   unsaved: boolean | 'unknown' = false,
   unreadable: string | null = null,
+  told = false,
 ): ChapterAudio {
   // A project that could not be read says nothing about the link, but a page with nothing that proves audio exists must say why it plays nothing.
-  if (link === 'unknown' && unreadable !== null && trackItems === 0 && liveItems === 0) return { kind: 'unreadable', reason: unreadable };
-  if (link === 'unknown' || trackItems > 0 || liveItems > 0) return { kind: 'ready' };
+  if (link === 'unknown' && unreadable !== null && trackItems === 0 && liveItems === 0)
+    return told ? { kind: 'unreadable', reason: unreadable, told } : { kind: 'unreadable', reason: unreadable };
+  if (link === 'reading' && trackItems === 0 && liveItems === 0) return { kind: 'reading' };
+  if (link === 'unknown' || link === 'reading' || trackItems > 0 || liveItems > 0) return { kind: 'ready' };
   // A linked track the saved project lacks may be one added since the last save: with unsaved changes that is a save to make, not a link to fix.
   // A chapter with several links plays its first track, as it did before the one vocabulary: it is `linked` here.
   const linked = link === 'linked' || link === 'several';
@@ -108,12 +121,26 @@ function scriptOf(
 
 /** The chapter's document with its cuts, effects and accepted words. */
 export function docOf(read: ChapterRead, phrasesOf: (paragraphId: string) => readonly QuotedPhrase[] = () => []): ChapterDoc {
-  const answer: HeardAnswer = read.audio.kind === 'ready' ? read.answer : { heard: null, reason: NO_AUDIO_REASON, reasons: [] };
-  return docFromHeard(scriptOf(read.workspace, phrasesOf), answer, {
+  return docOfParts(read, read.audio.kind === 'ready', phrasesOf);
+}
+
+/**
+ * The document from what was read of the chapter's text, cuts, effects and accepted words, set against what was heard when `heard` (the chapter has audio). It does not
+ * look at the track items, so a page that gets them later keeps the document it has.
+ */
+export function docOfParts(
+  read: Pick<ChapterRead, 'workspace' | 'answer' | 'cuts' | 'effects' | 'accepted'>,
+  heard: boolean,
+  phrasesOf: (paragraphId: string) => readonly QuotedPhrase[] = () => [],
+  reading = false,
+): ChapterDoc {
+  const answer: HeardAnswer = heard ? read.answer : { heard: null, reason: NO_AUDIO_REASON, reasons: [] };
+  const doc = docFromHeard(scriptOf(read.workspace, phrasesOf), answer, {
     cuts: docCutsOf(read.cuts),
     effects: read.effects.filter((e) => !e.stale).map((e) => ({ id: e.id, keys: [...e.keys] })),
     accepted: read.accepted,
   });
+  return reading ? { ...doc, reading: true } : doc;
 }
 
 const paraOf = (doc: ChapterDoc, at: number) => doc.paras.find((p) => p.start != null && p.end != null && at >= p.start && at <= p.end) ?? null;

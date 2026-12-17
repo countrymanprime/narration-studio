@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -22,7 +23,7 @@ describe('the chapter links reader', () => {
     };
     const seen: { current?: ChapterLinks } = {};
     function Probe({ refreshKey }: { refreshKey: number }) {
-      seen.current = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, refreshKey, () => {});
+      seen.current = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), refreshKey, () => {});
       return null;
     }
     const tree = (refreshKey: number) => (
@@ -50,7 +51,7 @@ describe('the chapter links reader', () => {
     api.chapterTrackUnlink = async () => Promise.reject(new Error('nope'));
     const seen: { current?: ChapterLinks } = {};
     function Probe() {
-      seen.current = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+      seen.current = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
       return null;
     }
     render(
@@ -82,7 +83,7 @@ describe('the chapter links reader', () => {
     function Probe() {
       const [key, setKey] = useState(0);
       seen.state = useChapterTrackState();
-      seen.current = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, key, () => {
+      seen.current = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), key, () => {
         changed.push(1);
         setKey((n) => n + 1);
       });
@@ -120,7 +121,7 @@ describe('the chapter links reader', () => {
     const api = createMockApi({}, { voiceFolders: true });
     const seen: { links?: ChapterLinks; other?: ChapterTrackState } = {};
     function Engine() {
-      seen.links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+      seen.links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
       return null;
     }
     function Booth() {

@@ -6,13 +6,14 @@ import { plainTrackChoices, type ChapterNameOf } from './trackChoices';
 import { TrackSelect } from './TrackSelect';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
-import type { Track, TrackMapping } from '../../types';
+import type { TrackHead, TrackMapping } from '../../types';
 
 type Props = {
   /** The chapter this link is for, used only to name the track picker for a screen reader. */
   chapterTitle: string;
   /** Every REAPER track the narrator can link to. */
-  tracks: Track[];
+  /** The tracks to pick from: their outline is enough (names, nesting, and whether a track holds audio, from its item count). */
+  tracks: readonly (TrackHead & { itemCount?: number })[];
   /** Every confirmed link, so a track another chapter holds is labelled "(linked to X)" before the press, as the Chapter links list does. */
   links?: readonly TrackMapping[];
   /** The chapter being linked, so its own link is not a holder. */

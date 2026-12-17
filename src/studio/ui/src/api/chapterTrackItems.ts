@@ -1,4 +1,5 @@
-import type { Track, TrackItem } from './contracts/tracks';
+import type { ChapterTrackSummary } from './contracts/chapterTrackMap';
+import type { Track, TrackHead, TrackItem } from './contracts/tracks';
 
 /**
  * The track a chapter is linked to and the audio on it. A chapter linked to a folder of voices (the Voice folders layout) has its audio on the
@@ -7,18 +8,36 @@ import type { Track, TrackItem } from './contracts/tracks';
  * link into items: a page that reads `track.items` of the linked track itself sees an empty folder and says the chapter has no audio.
  */
 export function chapterTrackOf(tracks: readonly Track[], guid: string | undefined): { track: Track; items: TrackItem[] } | undefined {
+  const span = trackWithinFolder(tracks, guid);
+  return span && { track: span[0], items: span.flatMap((track) => track.items) };
+}
+
+/**
+ * `chapterTrackOf` over the outline of the tracks (no items): the track a chapter is linked to and how many items sit on it, a folder's children included.
+ * What the page knows of a chapter's audio before the items are read, from the counts the outline carries.
+ */
+export function chapterTrackCountOf(
+  tracks: readonly ChapterTrackSummary[],
+  guid: string | undefined,
+): { track: ChapterTrackSummary; itemCount: number } | undefined {
+  const span = trackWithinFolder(tracks, guid);
+  return span && { track: span[0], itemCount: span.reduce((sum, track) => sum + track.itemCount, 0) };
+}
+
+/** The track with `guid` and, when it is a folder, the tracks inside it (the ones after it whose depth is greater, nested folders included). */
+function trackWithinFolder<T extends TrackHead>(tracks: readonly T[], guid: string | undefined): [T, ...T[]] | undefined {
   if (guid === undefined) return undefined;
   const at = tracks.findIndex((candidate) => candidate.guid === guid);
   if (at < 0) return undefined;
   const track = tracks[at];
-  const items = [...track.items];
+  const span: [T, ...T[]] = [track];
   if (track.isFolder) {
     for (const inner of tracks.slice(at + 1)) {
       if (inner.depth <= track.depth) break;
-      items.push(...inner.items);
+      span.push(inner);
     }
   }
-  return { track, items };
+  return span;
 }
 
 /**

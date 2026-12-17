@@ -123,7 +123,7 @@ pnpm --dir src/studio/ui exec playwright test tests/visual/overlays.spec.ts -g "
 
 ## Slow DAW link suite
 
-`src/studio/ui/tests/visual/daw-slow-link.spec.ts` holds the rule that the narrator does not notice a slow DAW (#3752). It puts the mock's DAW link on six profiles (0 ms, 300 ms, 1 s, 3 s, 10 s, and a stall of 8 s that recovers; [A slow link on demand](../architecture/reaper-bridge.md#a-slow-link-on-demand)) and runs six scenarios on each:
+`src/studio/ui/tests/visual/daw-slow-link.spec.ts` holds the rule that the narrator does not notice a slow DAW (#3752). It puts the mock's DAW link on six profiles (0 ms, 300 ms, 1 s, 3 s, 10 s, and a stall of 8 s that recovers; [A slow link on demand](../architecture/reaper-bridge.md#a-slow-link-on-demand)) and runs the scenarios below on each:
 
 | Scenario                                                   | Fails when                                                                                                                                         |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -133,6 +133,7 @@ pnpm --dir src/studio/ui exec playwright test tests/visual/overlays.spec.ts -g "
 | Stop ends the take and never says the DAW is not answering | The take is still recording after the stop has reached the DAW, or the page says the DAW is not answering or did not confirm                       |
 | The engine panel lists the tracks                          | The tracks are not on screen within 2.5 s, the saved-project fallback is shown for a REAPER that is only slow, or the panel does not close at once |
 | Check recordings opens                                     | The dialog is not usable within 1.5 s, or it reports the links unread or REAPER not answering                                                      |
+| The engine panel lists the tracks on a relaunch            | As the engine panel's, after a first visit on a fast link wrote the copy of the tracks (#4303) and the page was loaded again on the slow profile   |
 
 - A cell that fails today is listed in the spec's `KNOWN` table with what the narrator gets, and runs as an expected failure (`test.fail`): the change that fixes it must remove the entry, because an expected failure that passes fails the run. Add no entry for new work.
 - The profile is set in the address (`?mockDawLatency=3s`) for a page that opens on a slow link, and from the test (`window.__NARRATION_MOCK_DAW_LATENCY__`) for a link that turns slow under a page that is up.

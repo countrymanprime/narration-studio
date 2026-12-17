@@ -696,7 +696,7 @@ for (const lag of [20, 60]) {
     const tools = page.getByRole('button', { name: 'DAW tools' });
     await tools.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('menu').getByText('Reading the REAPER project…')).toHaveCount(0);
+    await expect(page.getByRole('menu').getByText('Reading tracks…')).toHaveCount(0);
     await highlight(page, /^Prepare chapter render/);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(lag);

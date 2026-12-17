@@ -11,7 +11,7 @@ import { SectionLabel } from '../primitives/SectionLabel';
 import { Select } from '../primitives/Select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
 import { ToolResult } from './ToolResult';
-import type { ChapterRegionPlan, ChapterRegionState, ChapterRegionsCreated, Track } from '../../types';
+import type { ChapterRegionPlan, ChapterRegionState, ChapterRegionsCreated, TrackHead } from '../../types';
 import { clock } from '../../clock';
 import { plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
@@ -72,7 +72,7 @@ function CreditsPicker({
  * resolver). Reachable from the audio engine panel next to "Link chapters to tracks" and "Prepare the chapter render", not
  * a new nav item. Styled after LinkChaptersDialog.tsx: both preview a REAPER write derived from the same confirmed
  * chapter links before gating the primary action on the preview's readiness, over the same Table/Select primitives. */
-export function CreateChapterRegionsDialog({ tracks, onClose }: { tracks: Track[]; onClose: () => void }) {
+export function CreateChapterRegionsDialog({ tracks, onClose }: { tracks: readonly TrackHead[]; onClose: () => void }) {
   const api = useApi();
   const regionsCapability = useCapability('regions');
   const [openingTrackGuid, setOpeningTrackGuid] = useState('');

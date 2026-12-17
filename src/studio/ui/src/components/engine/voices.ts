@@ -1,7 +1,7 @@
 // What the Voices card shows for a chapter linked to a REAPER folder (docs/prds/booth-voice-tracks.prd.md, decisions 2, 3 and F): the
 // folder's children in REAPER order with their number-pad key, and the characters each records, from the narrator's assignment by
 // track name (or the track it was renamed from) or, with none, the Story Bible entry whose name or alias is the track's name.
-import type { Track } from '../../api/contracts/tracks';
+import type { TrackHead } from '../../api/contracts/tracks';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksState } from '../../api/contracts/voiceTracks';
 import { plural } from '../../plural';
@@ -44,15 +44,15 @@ export const kindInWords = (isFolder: boolean, children: number, voiceFolders: b
 
 /** How many of a folder's children the words count: in a Voice folders project a child marked as not a voice is a track but not one of the folder's
  * voices, so "3 voices" agrees with the Voices card and the Booth; in any other project every child is a track. */
-export function wordsCount(children: readonly Pick<Track, 'guid'>[], notVoiceGuids: readonly string[], voiceFolders: boolean): number {
+export function wordsCount(children: readonly Pick<TrackHead, 'guid'>[], notVoiceGuids: readonly string[], voiceFolders: boolean): number {
   return voiceFolders ? children.filter((child) => !notVoiceGuids.includes(child.guid.toLowerCase())).length : children.length;
 }
 
-export function folderChildren(tracks: readonly Track[], folderGuid: string): Track[] {
+export function folderChildren<T extends TrackHead>(tracks: readonly T[], folderGuid: string): T[] {
   const at = tracks.findIndex((track) => track.guid === folderGuid);
   const folder = tracks[at];
   if (!folder?.isFolder) return [];
-  const children: Track[] = [];
+  const children: T[] = [];
   for (const track of tracks.slice(at + 1)) {
     if (track.depth <= folder.depth) break;
     if (track.depth === folder.depth + 1) children.push(track);
@@ -62,11 +62,11 @@ export function folderChildren(tracks: readonly Track[], folderGuid: string): Tr
 
 /** The assignment a track carries: the one named as the track is, else the one the track was seen on before it was renamed (a rename to a
  * name no assignment has keeps what the track had; a rename to one that has an assignment takes that one). */
-export function assignmentOf(setup: VoiceTracksState, track: Pick<Track, 'guid' | 'name'>) {
+export function assignmentOf(setup: VoiceTracksState, track: Pick<TrackHead, 'guid' | 'name'>) {
   return setup.tracks.find((entry) => entry.track === track.name.trim()) ?? setup.tracks.find((entry) => entry.guids.includes(track.guid.toLowerCase()));
 }
 
-function charactersOf(track: Track, entities: readonly GuideEntity[], setup: VoiceTracksState, narrator: boolean): VoiceCharacter[] {
+function charactersOf(track: TrackHead, entities: readonly GuideEntity[], setup: VoiceTracksState, narrator: boolean): VoiceCharacter[] {
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
   const assigned = assignmentOf(setup, track);
   const extra: VoiceCharacter[] = [];
@@ -86,7 +86,7 @@ function charactersOf(track: Track, entities: readonly GuideEntity[], setup: Voi
 
 /** The voices of the chapter linked to `folderGuid`: the first Narrator child is key 0 wherever it sits, the others 1 to 9 in order. */
 export function folderVoices(
-  tracks: readonly Track[],
+  tracks: readonly TrackHead[],
   folderGuid: string,
   entities: readonly GuideEntity[],
   setup: VoiceTracksState,

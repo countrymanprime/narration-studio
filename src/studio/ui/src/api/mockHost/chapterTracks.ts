@@ -16,7 +16,7 @@ import type {
 import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, WIRE_VOICE_FOLDER_GUID, mockTracksProject, wireClone } from '../mockFixtures';
 import { mockChapterRegionPlan, mockChapterSyncPreview, mockChapterTrackLinks, mockChapterTrackMatch } from '../chapterTrackMatchMock';
 import type { CoverageResult } from '../contracts/coverage';
-import { type MockApiSeed, mockDocumentId, type MockState } from './state';
+import { type MockApiSeed, type MockState } from './state';
 
 // The two credits ids docs/architecture/manuscript-teleprompter.md, src/studio/desktop/internal/coverage/credits.go give a real title outside the manuscript's own chapter list.
 const CREDITS_CHECK_TITLE: Record<string, string | undefined> = { 'credits-opening': 'Opening credits', 'credits-closing': 'Closing credits' };
@@ -35,6 +35,7 @@ export function createChapterTracksMock(
     knownVoices,
     markNotVoice,
     notVoiceGuids,
+    dawLive = () => true,
   }: {
     manuscriptReady: Promise<void>;
     /** The project's layout (voice-tracks.json) as ChapterTrackCreate reads it at the press: a folder with a Narrator child, or one track. */
@@ -49,6 +50,8 @@ export function createChapterTracksMock(
     peekCoverage: (chapterId: string) => CoverageResult;
     /** Whether the DAW records now (a take started in it by hand, or the app's own): the host refuses to add or move tracks then. */
     dawRecording?: () => boolean;
+    /** Whether the mock DAW answers with the linked project open: TracksStamp's `live` is present then. */
+    dawLive?: () => boolean;
     /** The chapter list as the host sends it: the credits around the manuscript's chapters. */
     chaptersWithCredits: () => ManuscriptChapter[];
   },
@@ -91,6 +94,23 @@ export function createChapterTracksMock(
     const guid = `{c0ffee00-0000-4000-8000-${String(s.createdTracks).padStart(12, '0')}}`;
     added.push({ guid, name, index: project.tracks.length + added.length, color: '', muted: false, soloed: false, items: [], depth: 0, isFolder: false });
     publishTracksChanged();
+  };
+  // A test hook (DawMockControl.changeQuietly): the saved project gains a track with no stamp change, no event and no revision, as a file changed behind the
+  // app's back would, so a page that trusts the stamp is shown to be lying until a full read.
+  const changeQuietly = () => {
+    s.createdTracks += 1;
+    const guid = `{c0ffee00-0000-4000-8000-${String(s.createdTracks).padStart(12, '0')}}`;
+    project.tracks.push({
+      guid,
+      name: `Quiet ${s.createdTracks}`,
+      index: project.tracks.length,
+      color: '',
+      muted: false,
+      soloed: false,
+      items: [],
+      depth: 0,
+      isFolder: false,
+    });
   };
   const liveProject = (): TracksProject => ({ ...project, tracks: [...project.tracks, ...added] });
   // A Voice folders project links Chapter 1 to its folder, in place of the default seed's link to its first track. A seed that made Chapter 1's
@@ -295,6 +315,7 @@ export function createChapterTracksMock(
       match: link.match,
     }));
     s.chapterTrackMappings = [...s.chapterTrackMappings, ...linked];
+    if (linked.length > 0) s.savedStamp += 1;
     chapterSyncLastSync = at;
     const batch: ChapterSyncBatch | null = linked.length > 0 ? { at, trigger, linked, newTracks: [] } : null;
     if (batch) chapterSyncActivity = [batch, ...chapterSyncActivity].slice(0, 20);
@@ -306,6 +327,7 @@ export function createChapterTracksMock(
     tracksDiscover: async () => wireClone(s.tracksDiscovery),
     tracksSelect: async (path) => {
       s.tracksDiscovery = { ...s.tracksDiscovery, selected: path };
+      s.savedStamp += 1;
       return wireClone(s.tracksDiscovery);
     },
     tracksList: async () => wireClone(project),
@@ -329,11 +351,21 @@ export function createChapterTracksMock(
       const revision = initial.liveTracks === 'failing' ? '' : tracksRevision();
       return wireClone({ source: 'live' as const, reason: '' as const, message: '', readAt, project: liveProject(), revision });
     },
+    // TracksStamp (src/studio/desktop/tracks_stamp.go): the counter as `saved`, and `live` from the mock DAW: present while it answers with the linked project
+    // open (and `?mockLiveTracks=saved`, REAPER not answering, is absent), with the revision a live read carries.
+    tracksStamp: async () => {
+      const present = initial.liveTracks !== 'saved' && dawFileLinked() && dawLive();
+      return {
+        saved: s.savedStamp.toString(16).padStart(16, '0'),
+        live: present ? ('present' as const) : ('absent' as const),
+        revision: present ? tracksRevision() : '',
+      };
+    },
     subscribeTracksChanged: (onUpdate) => {
       tracksChangedSubs.add(onUpdate);
       return () => tracksChangedSubs.delete(onUpdate);
     },
-    chapterTrackMapList: async () => ({ documentId: mockDocumentId, mappings: wireClone(s.chapterTrackMappings) }),
+    chapterTrackMapList: async () => ({ documentId: s.documentId, mappings: wireClone(s.chapterTrackMappings) }),
     chapterTrackSet: async (chapterId, trackGuid) => {
       await manuscriptReady;
       const chapter = s.chapters.find((candidate) => candidate.id === chapterId);
@@ -344,8 +376,9 @@ export function createChapterTracksMock(
       const displaced = s.chapterTrackMappings.find((existing) => existing.trackGuid === trackGuid && existing.chapterId !== chapterId) ?? null;
       const link: TrackMapping = { trackGuid, chapterId, chapterTitle: title, confirmedAt: new Date().toISOString(), origin: 'manual', match: null };
       s.chapterTrackMappings = [...s.chapterTrackMappings.filter((existing) => existing.trackGuid !== trackGuid && existing.chapterId !== chapterId), link];
+      s.savedStamp += 1;
       publishLinksChanged();
-      return wireClone({ documentId: mockDocumentId, link, displaced, mappings: s.chapterTrackMappings });
+      return wireClone({ documentId: s.documentId, link, displaced, mappings: s.chapterTrackMappings });
     },
     // ChapterTrackCreate (src/studio/desktop/chaptertrackcreate.go): `?mockReaperState=` decides what the DAW answers, as it does for Select in
     // REAPER. The new track (a folder with a Narrator child in a Voice folders project) joins REAPER's live list (TracksLive) at once; the saved
@@ -434,11 +467,12 @@ export function createChapterTracksMock(
         match: null,
       };
       s.chapterTrackMappings = [...s.chapterTrackMappings.filter((existing) => existing.chapterId !== chapterId), link];
+      s.savedStamp += 1;
       publishTracksChanged();
       publishLinksChanged();
       return wireClone({
         outcome: 'created' as const,
-        documentId: mockDocumentId,
+        documentId: s.documentId,
         link,
         displaced: null,
         mappings: s.chapterTrackMappings,
@@ -468,6 +502,7 @@ export function createChapterTracksMock(
         };
       }
       s.chaptersUnnested = true;
+      s.savedStamp += 1;
       return wireClone({ ...plan, outcome: 'repaired' as const });
     },
     chapterTrackUnlink: async (chapterId) => {
@@ -475,8 +510,9 @@ export function createChapterTracksMock(
       if (!s.chapters.some((candidate) => candidate.id === chapterId) && !CREDITS_CHECK_TITLE[chapterId])
         throw new Error('that chapter is not part of the current manuscript');
       s.chapterTrackMappings = s.chapterTrackMappings.filter((existing) => existing.chapterId !== chapterId);
+      s.savedStamp += 1;
       publishLinksChanged();
-      return { documentId: mockDocumentId, mappings: wireClone(s.chapterTrackMappings) };
+      return { documentId: s.documentId, mappings: wireClone(s.chapterTrackMappings) };
     },
     chapterTrackLinks: async () => {
       await manuscriptReady;
@@ -507,6 +543,7 @@ export function createChapterTracksMock(
       if (!link) throw new Error('that track has no link to undo');
       if (link.origin !== 'auto') throw new Error('only an automatic link can be undone; unlink this track instead');
       s.chapterTrackMappings = s.chapterTrackMappings.filter((mapping) => mapping !== link);
+      s.savedStamp += 1;
       chapterSyncRejected.add(`${link.trackGuid}\u0000${link.chapterTitle}`);
       const state = mockChapterSyncState(null);
       publishChapterSync(state);
@@ -576,6 +613,7 @@ export function createChapterTracksMock(
   return {
     bindings,
     addTrackInDaw,
+    changeQuietly,
     announceTracksChanged: publishTracksChanged,
     publishChapterSync,
     publishLinksChanged,

@@ -7,7 +7,8 @@ import type { WorkspacePeaks } from '../../../api/contracts/workspace';
 import { createMockApi } from '../../../api/mockApi';
 import type { ChapterDoc } from '../model';
 import { EditingPageProvider, useEditingPage } from '../script/EditingPageState';
-import { marksDoc } from '../script/scriptFixtures';
+import { marksDoc, notTranscribed, PARAS } from '../script/scriptFixtures';
+import { docFromHeard } from '../script/docFromHeard';
 import { frameSubscribers } from './frameLoop';
 import { SWELL } from './waveSwell';
 import { sameClock, shiftPeaks } from './docClock';
@@ -76,11 +77,17 @@ function Driver({ run }: { run: (d: ReturnType<typeof useEditingPage>['dispatch'
     </button>
   );
 }
-function page(doc: ChapterDoc, api = createMockApi(), run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void) {
+function page(
+  doc: ChapterDoc,
+  api = createMockApi(),
+  run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void,
+  itemsReading = false,
+  itemsUnreadable?: string,
+) {
   return render(
     <ApiProvider api={api}>
       <EditingPageProvider doc={doc}>
-        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} itemsUnreadable={itemsUnreadable} />
         {run ? <Driver run={run} /> : null}
       </EditingPageProvider>
     </ApiProvider>,
@@ -150,6 +157,37 @@ describe('one waveform, docked', () => {
     page(doc, withPeaks(undefined, 'No waveform: the source is not a WAV.'));
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
     expect(dock().style.height).toBe(height);
+  });
+});
+
+describe('the waveform while the tracks are still read', () => {
+  it('says the tracks are being read, not that the host has no audio', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(document.body.textContent).not.toMatch(/No audio to draw|The host has no audio/);
+  });
+
+  it('says the tracks are being read even when the host has peaks, so a held chapter announces it as the others do', async () => {
+    page(marksDoc(), withPeaks(peaks(0, 20)), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(screen.queryByRole('img', { name: 'Audio on screen' })).toBeNull();
+  });
+
+  it('says the tracks are being read over a chapter that has no words with times yet, not that nothing was transcribed', async () => {
+    page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(document.body.textContent).not.toMatch(/No audio to draw|transcribed/);
+  });
+
+  it('says the tracks could not be read, as Play does, not that the host has no audio, when their read failed', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false, 'The tracks could not be read: REAPER went away');
+    await waitFor(() => expect(screen.getByText(/No audio to draw\./).textContent).toContain('The tracks could not be read: REAPER went away'));
+    expect(document.body.textContent).not.toContain('The host has no audio');
+  });
+
+  it('still says there is no audio once the tracks were read', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false);
+    await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
   });
 });
 

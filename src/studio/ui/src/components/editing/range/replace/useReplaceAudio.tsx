@@ -7,7 +7,7 @@ import type { Journal } from '../../../../studio/journal/createJournal';
 import { SelectionActionButton } from '../../bar/SelectionActionButton';
 import { registerSelectionAction } from '../../bar/selectionActions';
 import { registerWordMenuSection } from '../../menu/wordMenuRegistry';
-import { summarize, type SelSummary } from '../../model';
+import { noAudioFor, summarize, type SelSummary } from '../../model';
 import { useEditingPage } from '../../script/EditingPageState';
 import { returnToScript } from '../../script/returnToScript';
 import { cutScope, tokensOf, type RangeLocator } from '../common/locate';
@@ -23,7 +23,6 @@ export interface ReplaceAudioOptions {
 }
 
 const CHECKING = 'Checking what the DAW can do.';
-const NO_AUDIO = 'There is no audio for these words.';
 const ONLY_SAID = 'Only words of the script can be replaced: these were said and are not in it.';
 const CUT = 'Some of these words are cut. Restore them first.';
 const REPLACED = 'Some of these words are already replaced. Put your audio back first.';
@@ -39,7 +38,7 @@ export function replaceRefusal(
   if (!available) return CHECKING;
   if (!available.ok) return available.reason;
   if (sum.hasCut) return CUT;
-  if (!sum.audible.length) return NO_AUDIO;
+  if (!sum.audible.length) return noAudioFor(sum);
   if (sum.ranges.some((r) => !tokensOf(locator, r))) return ONLY_SAID;
   if (sum.audible.some((i) => replaced.has(i.key))) return REPLACED;
   return '';

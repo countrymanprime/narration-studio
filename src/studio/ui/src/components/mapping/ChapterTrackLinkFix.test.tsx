@@ -8,9 +8,10 @@ import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../api/mockFixtures';
 import { headingName } from '../../chapterHeading';
 import type { NarrationApi } from '../../types';
-import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import { ChapterTrackLinkFix } from './ChapterTrackLinkFix';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
 
 afterEach(cleanup);
 
@@ -53,6 +54,50 @@ describe('ChapterTrackLinkFix (#3413)', () => {
     expect(openEngine).toHaveBeenCalledTimes(1);
   });
 
+  // #4303: the picker lists the tracks of the last run's copy at once, and a host whose tracks read has not answered does not keep it on "Reading tracks…".
+  it('offers the tracks from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    await seedTrackCopy('C:/Projects/Alice');
+    const api = createMockApi({}, { heldTracksMs: Infinity });
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+            <ChapterTrackLinkFix chapter={chapter} notify={vi.fn()} onLinked={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(await picker()).toBeTruthy();
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
+    window.localStorage.clear();
+  });
+
+  // The prompt sits on Production, whose list also wants each chapter's link detail: a copy with the links and no detail held back the picker until the detail read
+  // came (never, with the host held). The picker needs the links, not their detail.
+  it('offers the tracks from the copy while another screen waits for the links detail the copy lacks', async () => {
+    window.localStorage.clear();
+    await seedTrackCopy('C:/Projects/Alice');
+    const api = createMockApi({}, { heldTracksMs: Infinity });
+    function WantsDetail() {
+      useChapterTrackState({ tracks: false, detail: true });
+      return null;
+    }
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+            <WantsDetail />
+            <ChapterTrackLinkFix chapter={chapter} notify={vi.fn()} onLinked={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(await picker()).toBeTruthy();
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
+    window.localStorage.clear();
+  });
+
   it('offers the tracks, and links the chosen one', async () => {
     const { onLinked } = show();
     await choose();
@@ -60,11 +105,11 @@ describe('ChapterTrackLinkFix (#3413)', () => {
     await waitFor(() => expect(onLinked).toHaveBeenCalledOnce());
   });
 
-  // The qa-breaker on #3417: a failed links read left the prompt on "Reading the REAPER tracks…" for good.
+  // The qa-breaker on #3417: a failed links read left the prompt on "Reading tracks…" for good.
   it('shows the tracks, without the "linked to" notes, when only the links read fails', async () => {
     show({ chapterTrackMapList: () => Promise.reject(new Error('the host is busy')) });
     expect(await picker()).toBeTruthy();
-    expect(screen.queryByText(/Reading the REAPER tracks/)).toBeNull();
+    expect(screen.queryByText(/Reading tracks/)).toBeNull();
   });
 
   // The qa-breaker on #3417: a rejected link was worded as a track-list failure and took the picker away.
@@ -107,7 +152,7 @@ describe('ChapterTrackLinkFix (#3413)', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText(/no longer open/)).toBeTruthy();
-    expect(screen.queryByText(/Reading the REAPER tracks/)).toBeNull();
+    expect(screen.queryByText(/Reading tracks/)).toBeNull();
   });
 
   it('says the project is no longer open when another project is opened under the prompt', async () => {

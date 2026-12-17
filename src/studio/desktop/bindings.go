@@ -1003,6 +1003,11 @@ func (h *Host) TracksList() (string, error) { return encodeBinding(h.tracksList(
 // source "live". Otherwise it is the saved .rpp, source "saved", with the reason and a sentence saying why. It changes nothing.
 func (h *Host) TracksLive() (string, error) { return encodeBinding(h.tracksLive()) }
 
+// TracksStamp is what a page asks before it reads TracksLive and ChapterTrackLinks again: an opaque token over the files those reads use, how REAPER
+// stands to the project (present, absent or unknown) and the track list's revision. A few stats and the heartbeat's getters; it reads no .rpp and asks
+// REAPER nothing (tracks_stamp.go).
+func (h *Host) TracksStamp() (string, error) { return encodeBinding(h.tracksStamp()) }
+
 // ChapterTrackMatch finds the track holding chapterID and where its recorded
 // audio ends: a
 // confirmed link first, then the shared chapter-to-track matcher over track

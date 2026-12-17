@@ -9,6 +9,7 @@ import { StudioProvider } from '../../../studio/StudioProvider';
 import { ThemeProvider } from '../../../theme/ThemeContext';
 import { useVoiceLayout, useVoiceSetup } from '../../engine/voiceLayout';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { SettingsPage } from '../page/SettingsPage';
 import { ROWS } from '../registry/rows';
@@ -27,7 +28,7 @@ function EnginePanelProbe() {
   );
 }
 
-async function renderSettings(seed: MockApiSeed = {}) {
+async function renderSettings(seed: MockApiSeed = {}, documentId?: string) {
   const api = createMockApi({}, { daw: {}, ...seed });
   const setEnabled = vi.spyOn(api, 'chapterSyncSetEnabled');
   const setNarrator = vi.spyOn(api, 'voiceTracksSetNarrator');
@@ -39,7 +40,7 @@ async function renderSettings(seed: MockApiSeed = {}) {
         <ApiProvider api={api}>
           <StudioProvider>
             <TooltipProvider>
-              <ProjectTrackProviders projectFolder={data.projectFolder} enabled notify={vi.fn()}>
+              <ProjectTrackProviders projectFolder={data.projectFolder} enabled notify={vi.fn()} documentId={documentId}>
                 <EnginePanelProbe />
                 <main tabIndex={-1}>
                   <SettingsPage
@@ -114,6 +115,17 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
     await waitFor(() => expect(setCharacters).toHaveBeenCalled());
   });
 
+  // #4303: a relaunch whose tracks read has not answered lists the voices of the last run, from the copy.
+  it('lists a folder’s voices from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    const seed = { daw: {}, voiceFolders: true };
+    await seedTrackCopy((await createMockApi({}, seed).bootstrap()).projectFolder, seed);
+    await renderSettings({ voiceFolders: true, heldTracksMs: Infinity }, SEEDED_DOCUMENT_ID);
+    const row = document.querySelector<HTMLElement>('[data-row="daw.voices"]')!;
+    expect(await within(row).findByRole('table', { name: /^Voices of / })).toBeTruthy();
+    window.localStorage.clear();
+  });
+
   it('keeps the last of two quick choices, sent once the first has answered', async () => {
     const { setEnabled } = await renderSettings({ chapterSync: 'linked' });
     const group = await screen.findByRole('radiogroup', { name: 'Sync chapters to tracks' });
@@ -135,6 +147,8 @@ describe('the Chapter sync and Voices settings (parity audit)', () => {
     const row = document.querySelector<HTMLElement>('[data-row="daw.voices"]')!;
     await within(row).findByRole('table', { name: /^Voices of / });
     const before = list.mock.calls.length;
+    // A track changed in REAPER and saved moves a file the host reads: the stamp a returning window checks says so.
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });

@@ -1,11 +1,12 @@
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { registerWordMenuSection, type WordMenuSelection } from './wordMenuRegistry';
 import { plural } from '../../../plural';
+import { noAudioFor } from '../model';
 
 /** Why Play selection is off, or undefined when the selection has audio. */
 function playRefusal({ doc, summary }: WordMenuSelection): string | undefined {
   if (!doc.aligned) return 'Nothing has been transcribed yet.';
-  if (summary.audible.length === 0) return 'There is no audio for these words.';
+  if (summary.audible.length === 0) return noAudioFor(summary);
   return undefined;
 }
 

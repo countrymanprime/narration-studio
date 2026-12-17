@@ -50,9 +50,15 @@ export function EditingHeader({
     <header className="@container/hd flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2">
       <Heading title="Editing" />
       <div className="contents @max-[36rem]/hd:order-2 @max-[36rem]/hd:flex @max-[36rem]/hd:max-w-full @max-[36rem]/hd:min-w-0">{stepper}</div>
-      <div className="min-w-44 flex-1 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">{legend}</div>
+      {/* A mark that arrives in `status` (Saved project, Not linked to a track) is part of the legend's cell, after the legend: that cell is the header's flexible space, so what the
+          row wraps on is the cell's own minimum width, which is 14 rem: room for both marks (13.5 rem together) with the legend given way, so a mark never spills out of the cell onto a button
+          and the row wraps at the same width whether or not a mark arrives (tests/visual/saved-project-chip.spec.ts measures both). The cell never wraps: the legend gives the mark its room (it already wraps whole entries onto a hidden line where it is
+          crowded). Nothing is held while the mark is not there. */}
+      <div className="flex min-w-56 flex-1 items-center gap-x-3 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">
+        <div className="min-w-0 flex-1">{legend}</div>
+        <div className="flex flex-none items-center gap-2 empty:hidden">{status}</div>
+      </div>
       <div className="flex items-center gap-2 @max-[36rem]/hd:order-1 @max-[36rem]/hd:ml-auto">
-        {status}
         {checkRecording ? (
           <CheckRecordingsButton variant="icon" chapterIds={checkRecording.chapterIds} onClosed={checkRecording.onClosed} reason={checkReason} />
         ) : null}

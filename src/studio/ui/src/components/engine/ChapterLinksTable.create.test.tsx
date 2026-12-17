@@ -31,7 +31,9 @@
 // | a read after the answer lacks it       | the row shows Track missing (the answer's copy is dropped, B4)                        |
 // | reload mid-action, leave mid-action    | not tested: the host call is not cancellable; the link is the host's and is re-read   |
 // |                                        | on the next mount (useChapterLinks reads the mapping on mount)                        |
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -103,7 +105,7 @@ function renderTable({
   function Table() {
     const [read, setRead] = useState<{ tracks: Track[]; readAt: number | null }>({ tracks, readAt: null });
     harness.setTracks = (next, readAt = null) => setRead({ tracks: next, readAt });
-    const links = useChapterLinks(read.tracks, 0, () => {}, read.readAt);
+    const links = useChapterLinks(summarizeTracks(read.tracks), 0, () => {}, read.readAt);
     return <ChapterLinksTable links={links} notify={notify} live={live} />;
   }
   const { unmount } = render(
@@ -584,5 +586,64 @@ describe('A linked track with no name', () => {
     await within(row).findByRole('img', { name: 'Linked' });
     expect(within(row).getByText(/^Track \d+$/)).toBeTruthy();
     expect(within(row).queryByText(/Linked track is missing/)).toBeNull();
+  });
+});
+
+describe('ChapterLinksTable: create is off against a copy that is not proved current', () => {
+  it('says reading and does nothing while the tracks shown are an unconfirmed copy, and is on once the copy is confirmed', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
+    const api = createMockApi();
+    const create = vi.spyOn(api, 'chapterTrackCreate');
+    const live: LiveTracks = { ...liveStub(), readAt: null, copy: { at: Date.now() - 60_000, confirmedAt: null } };
+    function Table({ shown }: { shown: LiveTracks }) {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      return <ChapterLinksTable links={links} notify={vi.fn()} live={shown} />;
+    }
+    const tree = (shown: LiveTracks) => (
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+          <MemoryRouter>
+            <Table shown={shown} />
+          </MemoryRouter>
+        </ChapterTrackStateProvider>
+      </ApiProvider>
+    );
+    const view = render(tree(live));
+    const { row } = await firstRow();
+    const button = within(row).getByRole('button', { name: `Create a track for ${short(0)}` });
+    expect(button.getAttribute('aria-description') ?? button.getAttribute('aria-disabled')).toBeTruthy();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-description')).toBe('Reading tracks…');
+    await user.click(button);
+    expect(create).not.toHaveBeenCalled();
+    view.rerender(tree({ ...live, copy: { at: live.copy!.at, confirmedAt: Date.now() } }));
+    expect(
+      within(row)
+        .getByRole('button', { name: `Create a track for ${short(0)}` })
+        .getAttribute('aria-disabled'),
+    ).not.toBe('true');
+  });
+
+  it('says why the tracks could not be read, not that they are being read, when the copy was never confirmed and the read failed', async () => {
+    const api = createMockApi();
+    const live: LiveTracks = { ...liveStub(), readAt: null, error: 'REAPER did not answer', copy: { at: Date.now() - 60_000, confirmedAt: null } };
+    function Table() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      return <ChapterLinksTable links={links} notify={vi.fn()} live={live} />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+          <MemoryRouter>
+            <Table />
+          </MemoryRouter>
+        </ChapterTrackStateProvider>
+      </ApiProvider>,
+    );
+    const { row } = await firstRow();
+    const button = within(row).getByRole('button', { name: `Create a track for ${short(0)}` });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-description')).toBe(tracksUnreadable({ live }));
+    expect(button.getAttribute('aria-description')).not.toBe('Reading tracks…');
   });
 });

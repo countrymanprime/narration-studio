@@ -516,3 +516,91 @@ That is 347 bytes a chapter before and 94 after at 17 h (332 and 90 at 40 h), ab
 ## The chapter list names its project (#4040)
 
 `ManuscriptChapters` now answers `{"project": ..., "chapters": [...]}` instead of the bare array: `project` is the folder text the service that read the list belongs to, the same text `Bootstrap` sends as `projectFolder`. The envelope adds 26 bytes plus the JSON-escaped folder. Measured on the 17 h book (`node scripts/dev/host-read-bench.mjs seed /tmp/claude-0/bench17 --size 17h`, then `reads --runs 1`) the answer is 64,172 bytes with a 21-character folder, 47 bytes more than the 64,125 the array alone was (64.1 KB, as in the [host reads table](#host-reads)); that is the answer of the branch, and the "before" size is the array it carried, computed by subtracting the envelope (the run on the parent was not repeated). At 40 h the same arithmetic gives about 149.6 KB plus the folder, 149.7 KB: computed, not measured. The host calls, decodes and listings do not change: it is the same read with a longer answer.
+
+## After #4303 stage B: painting a launch from the copy of the tracks
+
+[#4303](https://github.com/countrymanprime/narration-studio/issues/4303), stage B (this branch, measured at head `6967faed3`) against `main` at `b2528c225` (two commits past the branch's merge base `a83f6aae4`: a Python dependency bump and a Playwright spec, neither in the page), where stage A ([#4307](https://github.com/countrymanprime/narration-studio/pull/4307), a slow read shown as refreshing, not an error) is merged. The `TracksStamp` binding is stage B's own. Stage B keeps a copy of the last run's track outline in the browser's storage, paints the pages' tools from it on the next launch, and reads the items only where something plays or stamps them. The same container as [above](#host-reads) (4 vCPU, Linux 6.18, Chromium on the mock; Go 1.27.3 for the host reads). One run of each command below, three runs per cell, medians. **The container was shared while this ran**: other sessions' Node and Go processes held the load average at 4 to 12 on 4 vCPU during the mock runs and the host reads, so absolute times are noisier than in the earlier measurement of this note (at `e5c72dac8`, before the fix rounds this branch has had since) and the host read times are 2 to 4 times as long.
+
+### On the mock
+
+`node scripts/dev/page-bench.mjs --launch --tracks --hours 1,17,40 --latency 0ms,3s,10s,stall-recover --runs 3 --relaunch` on the Production page, once for each build. Each cell is "before → after". `--tracks` gives the mock book what the seeded books above have, a REAPER project of one track a chapter with 100 takes each, every chapter linked (`?mockBookTracks=1`, `bookTracks` in `fixtures/bookSize.ts`); without it the mock's tracks answers are the five-track Alice project at every size. Both builds ran with that same seed, the before build being `main` plus only the seed and the script (the commit `486a01a3d` applied to a detached `main`). The DAW link is the mock's `?mockDawLatency=`: none, every DAW call held 3 s or 10 s, and a stall of 8 s from the start that then recovers. Cold is a browser with empty storage; relaunch is a second launch in the same browser after a visit on a fast link. The visit is what writes the copy: the script waits for a `narration.chapterTracks.copy.` key in the page's storage after it (a build without a copy never has one), and a separate check on the final build confirmed it: after one first visit at 17 h the key `narration.chapterTracks.copy.c:/projects/alice-in-wonderland` held 73 KB within 116 ms of the table appearing, so every "after" relaunch below had a copy to paint from and no visit was run twice. The window of a launch ends when no call is in flight and the page has been still for 200 ms, or at 30 s (every run ended before that, 3 of 3 in every cell). First paint is the first chapter row of the pipeline table; Rec. cells filled is the moment every Rec. figure of the table is a measured length (the credits rows have none); last answer is when the last call of the window was answered.
+
+| Book | DAW link | Launch | Calls | Answers, KB | First paint, ms | Rec. cells filled, ms | Last answer, ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 h | none | cold | 49 → 50 | 189 → 189 | 584 → 445 | 584 → 445 | 629 → 475 |
+| 1 h | none | relaunch | 49 → 45 | 189 → 94 | 452 → 427 | 452 → 427 | 481 → 445 |
+| 1 h | 3 s | cold | 49 → 50 | 189 → 189 | 454 → 442 | 454 → 442 | 3401 → 3394 |
+| 1 h | 3 s | relaunch | 49 → 45 | 189 → 94 | 507 → 441 | 507 → 441 | 3455 → 3243 |
+| 1 h | 10 s | cold | 48 → 49 | 189 → 188 | 600 → 491 | 600 → 492 | 7524 → 7448 |
+| 1 h | 10 s | relaunch | 48 → 44 | 189 → 94 | 482 → 569 | 482 → 569 | 7424 → 600 |
+| 1 h | stall, recover | cold | 47 → 48 | 188 → 188 | 450 → 456 | 450 → 457 | 7390 → 7415 |
+| 1 h | stall, recover | relaunch | 47 → 43 | 188 → 93 | 563 → 486 | 564 → 486 | 7499 → 513 |
+| 17 h | none | cold | 49 → 50 | 1541 → 1534 | 544 → 762 | 544 → 763 | 589 → 866 |
+| 17 h | none | relaunch | 49 → 45 | 1541 → 150 | 667 → 665 | 667 → 666 | 716 → 735 |
+| 17 h | 3 s | cold | 49 → 50 | 1541 → 1534 | 520 → 559 | 520 → 560 | 3446 → 3516 |
+| 17 h | 3 s | relaunch | 49 → 45 | 1541 → 150 | 520 → 622 | 520 → 622 | 3449 → 3341 |
+| 17 h | 10 s | cold | 48 → 49 | 1541 → 1533 | 506 → 679 | 506 → 680 | 7463 → 7586 |
+| 17 h | 10 s | relaunch | 48 → 44 | 1541 → 150 | 532 → 655 | 532 → 655 | 7452 → 707 |
+| 17 h | stall, recover | cold | 47 → 48 | 1540 → 1533 | 546 → 551 | 546 → 551 | 7479 → 7509 |
+| 17 h | stall, recover | relaunch | 47 → 43 | 1540 → 149 | 600 → 631 | 601 → 631 | 7521 → 694 |
+| 40 h | none | cold | 49 → 50 | 3487 → 3470 | 663 → 777 | 663 → 778 | 773 → 936 |
+| 40 h | none | relaunch | 49 → 45 | 3487 → 230 | 1213 → 696 | 1213 → 697 | 1437 → 754 |
+| 40 h | 3 s | cold | 49 → 50 | 3487 → 3470 | 969 → 977 | 969 → 977 | 3923 → 3880 |
+| 40 h | 3 s | relaunch | 49 → 45 | 3487 → 230 | 1217 → 889 | 1218 → 889 | 4042 → 3418 |
+| 40 h | 10 s | cold | 48 → 48 | 3487 → 3470 | 1101 → 739 | 1102 → 739 | 7905 → 7665 |
+| 40 h | 10 s | relaunch | 48 → 44 | 3487 → 229 | 1202 → 621 | 1203 → 622 | 8068 → 714 |
+| 40 h | stall, recover | cold | 47 → 47 | 3487 → 3469 | 915 → 643 | 915 → 643 | 7814 → 7568 |
+| 40 h | stall, recover | relaunch | 47 → 43 | 3487 → 229 | 776 → 632 | 777 → 633 | 7676 → 717 |
+
+- **A relaunch no longer reads the items at launch.** `TracksLive` (3.1 MB at 40 h) and `ChapterTrackLinks` (119 KB) were in every launch's window before; after, a relaunch makes four calls fewer (45 against 49 on a fast link, 43 to 44 against 47 to 48 on the others) and its answers are 230 KB at 40 h (150 KB at 17 h, 94 KB at 1 h), 93 to 94 % less at 17 and 40 h and 50 % at 1 h. The call list of the 40 h relaunch on a fast link is now `tracksStamp` (one call, 0 KB) and one `voiceTracksGet`, where it was `tracksLive`, `chapterTrackLinks`, two `chapterTrackMapList` and two `voiceTracksGet`.
+- **The wait for a slow DAW leaves the relaunch.** At 10 s and on a stall the last answer of a relaunch came at 7.4 to 8.1 s before (the page's own cap on a held read) and after at 0.5 to 0.7 s, at every size. At 3 s it stays 3.2 to 3.4 s: the call still held is `workspaceProjectFx`, which asks the DAW and is not part of stage B.
+- **What got worse.** A cold launch (no copy) makes one call more, 50 against 49 (the stamp check runs twice, and a `chapterTrackMapList` call is gone), and its tracks read starts about 55 ms later at 40 h (561 against 505 ms in the median run's call list; 455 against 403 ms at 17 h) because it follows a stamp check, which the mock answers in 4 to 35 ms. The answers are within 17 KB of before. The 300 ms stamp settle (`STAMP_SETTLE_MS`) is the cap on that wait; here it was never reached, because the mock's stamp answers in tens of milliseconds, and it matters only when the stamp itself is held. A cold launch's last answer on a fast link is later at 17 h (589 → 866 ms) and 40 h (773 → 936 ms) and its first paint at 17 h (544 → 762 ms), where the first paint does not wait for the tracks; those cells are also the ones with the spread of three runs on a loaded container (the before column's own 40 h relaunch cells read 1.2 s where its cold ones read 0.7 s), so this table cannot say whether the cold launch is slower by more than the stamp's 50 ms.
+- **First paint and Rec. cells did not move with the tracks, by construction.** In the mock (and in the host) a chapter's recorded length comes with the chapter list, so the Rec. cells fill at the same instant as the first row and never waited for the tracks read; the two columns are one number to within a millisecond. Their differences between the builds in either direction (relaunch 40 h on a fast link: 1213 → 696 ms; cold 17 h: 544 → 762 ms; relaunch 1 h at 10 s: 482 → 569 ms) are the spread of three runs on a shared, loaded container, which this note's other sections put at about 10 % or 100 ms in a quiet one; do not read them as stage B's doing. What stage B moves is what waits for the tracks: the engine panel's tools, Link chapters, the Booth's voices, Editing's chapter audio. This table does not time those; `daw-slow-link.spec.ts` asserts them (the engine panel lists the tracks on a relaunch within 2.5 s on a 10 s link).
+
+### On the real host
+
+`TracksStamp` is a row of the host read table already (`perfreads_test.go`); `node scripts/dev/host-read-bench.mjs reads <book> --runs 3 --only TracksLive,TracksStamp,ChapterTrackLinks` prints just these rows (the `--only` option is new). Seeded as above, no DAW (`TracksLive` answers the saved project's tracks), three processes; first call on a host that has read nothing, then the warm median, in ms, over 3 runs. Re-run at head `6967faed3` (the Go side changed since `fbbd731ed`, the head the earlier run had, by a one-line `daw/reachability.go`, four lines of `tracks_cache.go` and tests; the allocation counts below match the earlier run). **The times of this run are 2 to 4 times the earlier ones** (earlier, `TracksLive` 75 to 98 ms first and 30 to 39 ms warm at 40 h) because the container's load average was 5 to 12 on 4 vCPUs from other sessions' processes while it ran; the answers' sizes and allocation counts are identical, so the earlier unloaded times are the better figure for the host's own cost and the ones the two paragraphs after this table use. What this run does show is the stamp against the read, on the same loaded machine.
+
+| Book | `TracksLive` first / warm | `TracksLive` answer | `ChapterTrackLinks` first / warm | `TracksStamp` first / warm | `TracksStamp` answer |
+| --- | --- | --- | --- | --- | --- |
+| 1 h (3 chapters) | 6.3–10.7 / 3.8–4.5 | 112 KB | 8.0–13.3 / 4.1–4.5 | 0.1–0.2 / 0.1 | 59 bytes |
+| 17 h (44 chapters) | 103–117 / 57–62 | 1.65 MB | 111–140 / 59–67 | 0.1–0.3 / 0.1 | 59 bytes |
+| 40 h (103 chapters) | 252–321 / 122–140 | 3.85 MB | 233–329 / 142–154 | 0.1–0.2 / 0.1 | 59 bytes |
+| 300 chapters | 655–727 / 384–455 | 11.2 MB | 811–937 / 433–541 | 0.1 / 0.1 | 59 bytes |
+
+The stamp is the saved project's file stats, one listing of the project folder and the heartbeat. The `TracksStamp` cells are from the head with `fbbd731ed` merged (the stamp stat-only): 0.1 to 0.3 ms the first call, 0.1 warm (0.0 to 0.1 in the earlier, quieter run), 141 to 150 first-call allocations and 111 to 112 warm, no decode and no record-folder listing (it does list the project folder once, `tracks.Discover`, for the `.rpp` files), at every size (before that commit it decoded one file: 117 allocations, 1 decode, the same times). Its cost does not grow with the book; `TracksLive` does, with the items (4,400 at 17 h, 10,300 at 40 h, 30,000 at 300 chapters).
+
+**Whether the webview's side of `TracksLive` is over 150 ms.** The decode, measured: `JSON.parse` and the page's `parseWireJson` with its schema over the mock's `TracksLive` payload (a throwaway Vitest, V8 in Node on this container, not committed; the mock's takes have shorter names than the seeded books', so scale by 1.2 for the host's sizes):
+
+| Book | Payload | `JSON.parse` | `parseWireJson` (median of 11, first call) |
+| --- | --- | --- | --- |
+| 17 h | 1.29 MB | 2.4 ms | 5.8 ms (6.8) |
+| 40 h | 3.03 MB | 5.5 ms | 12.4 ms (12.0) |
+| 300 chapters | 8.87 MB | 17 ms | 30 ms (29) |
+
+So the decode is about 15 ms at 40 h and about 40 ms at 300 chapters, under 150 ms with room. **Not measured: the receive**, the bytes' trip from the Go host through Wails into the webview (WebView2 on Windows), which only the real app on Windows can time; here it is a 3.85 MB string at 40 h and an 11.2 MB one at 300 chapters, and the decode is the smaller part if the transfer costs more than about 100 ms. The Linux real app (below) cannot split it either: its log has the page's whole wait.
+
+**Whether a save-triggered read is over 500 ms.** A save in REAPER changes the saved file, so the host reads the project again as a first call (the content hash changed), and a page that reads the stamp then reads in full. From the table, on the host (Go) side: `TracksLive` alone is 75 to 98 ms at 40 h and 260 to 332 ms at 300 chapters, and with `ChapterTrackLinks` beside it (the page asks both) about 170 to 230 ms and 570 to 740 ms, plus the decode above (15 and 40 ms) if the two run one after the other. So **at 40 h no, at 300 chapters yes by the pair (about 600 to 780 ms), no by `TracksLive` alone (about 300 to 370 ms)**; the real figure on the owner's machine depends on whether the page asks the two together and on the webview's receive. This is the number that decides a stage C.
+
+### The real app (Linux, no DAW)
+
+Measured at `e5c72dac8` and not re-run at `6967faed3` (the real app's launch needs the host binary built and driven under Xvfb; the container's disk was full to its last 65 MB while this note was re-measured, and the load above made a three-run launch median meaningless). `scripts/dev/real-app/page_times.py --launch-only` (the real host under Xvfb and WebKitGTK, `NARRATION_DEBUG=1`; [real-app-driver.md](../operations/real-app-driver.md#timing-the-pages)) on a copy of the seeded book per run, a fresh state folder, the cold launch and then the host started again over the same state for the relaunch, three runs, medians. The two hosts were built from `main` and from this branch. Calls are the answered calls of the launch window the script counts; the "Busy until" column of the script read 0.00 in every run (its process-name match does not find these binaries' names), so it is left out.
+
+| Book | Launch | Calls | First answer, s | Last answer, s | Summed wait, s |
+| --- | --- | --- | --- | --- | --- |
+| 17 h (44 chapters) | cold | 44 → 45 | 1.25 → 1.29 | 6.63 → 6.46 | 16.2 → 14.8 |
+| 17 h (44 chapters) | relaunch | 46 → 45 | 0.83 → 0.88 | 6.30 → 6.90 | 12.9 → 9.8 |
+| 40 h (103 chapters) | cold | 46 → 45 | 1.38 → 1.37 | 7.02 → 6.64 | 23.3 → 23.0 |
+| 40 h (103 chapters) | relaunch | 46 → 45 | 0.88 → 0.88 | 6.45 → 7.34 | 15.5 → 13.2 |
+| 300 chapters | cold | 46 → 45 | 1.33 → 1.21 | 7.44 → 6.43 | 26.0 → 22.9 |
+| 300 chapters | relaunch | 46 → 45 | 0.89 → 0.86 | 7.07 → 8.03 | 22.9 → 15.2 |
+
+With no DAW the host answers the saved project at once, so this container shows no wait for stage B to remove: the call count and the first and last answers are inside the spread of the runs (a second on 3 runs), and the summed wait of a relaunch is lower by 2 to 8 s, which is the skipped `TracksLive` and links reads under the other calls' concurrent load, not a measured gain of the page's time. What a slow REAPER does to a launch is in the mock table above, not here.
+
+### What these numbers do not cover
+
+- **The owner's machine, Windows and WebView2**, and so the receive of the answers by the webview and the real cost of their transfer.
+- **A real REAPER** (no REAPER here): the live `tracks_read` round trip, and what a real REAPER does to the 3 s, 10 s and stall columns, which are the mock's `SlowLink` model of it.
+- **The tools that wait for the tracks** on the mock (engine panel, Link chapters, Booth voices, Editing audio): their time to appear on a relaunch is asserted by `daw-slow-link.spec.ts` and not timed in the table.
+- **A cold start with an empty operating-system file cache**, and runs past three: differences under about 10 % are noise.
+- **The mock's tracks are linear takes of equal length**; the seeded host books' takes are the same shape, but a real project's items vary in name length, so its payload is larger than the mock's by the factor above.

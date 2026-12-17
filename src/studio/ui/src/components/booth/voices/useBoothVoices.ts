@@ -5,7 +5,7 @@ import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
-import type { Track } from '../../../api/contracts/tracks';
+import type { ChapterTrackSummary } from '../../../api/contracts/chapterTrackMap';
 import { describeApiError } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
@@ -103,7 +103,8 @@ export function useBoothVoices({
   const { setup, replace } = useVoiceSetup();
   // The tracks and the links every screen shares (#3269): REAPER's live list over the saved file, read on window focus and every few seconds
   // while a screen watches, so a voice renamed, added or deleted in REAPER is seen before a save and the Booth never disagrees with the Engine.
-  const trackState = useChapterTrackState();
+  // The voices are the tracks' names and nesting, so the outline is enough: the Booth paints from the copy of an earlier run while REAPER's items are not read.
+  const trackState = useChapterTrackState({ items: false });
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
   // The voice the host records this chapter on (BoothVoiceGet), read with the tracks: never a voice the page assumed, so a choice made
   // before the Booth was left, or the voice a refused switch kept, is what the control shows.
@@ -124,11 +125,12 @@ export function useBoothVoices({
     stamp: { voice: string; recording: boolean; asking: boolean; epoch: number };
   } | null>(null);
 
-  // The chapter's one link, once the shared state has answered: a chapter with no one link has no folder to read.
-  const answered = trackState.readAt !== null;
+  // The chapter's one link, once the shared state has answered (a read of this run, or the copy of an earlier one): a chapter with no one link has no folder to read.
+  // The links count as answered only once they were read (this run's, or the copy's): a failed links read leaves them unread, not empty, so the chapter is not taken to have no link.
+  const answered = trackState.outline !== undefined && trackState.linksReadAt !== null;
   const chapter = chapterLink(trackState.mappings, chapterId);
   const link = answered && chapter.state === 'linked' ? (chapter.trackGuid ?? '') : '';
-  const tracks: Track[] = useMemo(() => (link ? (trackState.project?.tracks ?? []) : []), [link, trackState.project]);
+  const tracks: ChapterTrackSummary[] = useMemo(() => (link ? (trackState.outline?.tracks ?? []) : []), [link, trackState.outline]);
   // Every track some chapter is linked to: such a track is that chapter's own, never a voice of this one (as the host decides).
   const linkedTracks = useMemo(() => trackState.mappings.map((mapping) => mapping.trackGuid.toLowerCase()), [trackState.mappings]);
 

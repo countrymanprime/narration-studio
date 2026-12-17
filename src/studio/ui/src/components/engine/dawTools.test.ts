@@ -60,6 +60,13 @@ describe('dawToolGate', () => {
     for (const tool of off) expect(dawToolGate(tool, facts).message).toBe('No chapter is linked to a REAPER track yet. Link one on Production.');
   });
 
+  it('says the links are being read, not that none is linked, while they have not answered (#4303)', () => {
+    const facts = { ...READY, linksPending: true, linkedChapterCount: 0 };
+    for (const tool of DAW_TOOLS.filter((t) => t.group === 'structure'))
+      expect(dawToolGate(tool, facts)).toEqual({ level: 'not_yet_available', available: false, message: 'Reading tracks…' });
+    for (const tool of DAW_TOOLS.filter((t) => t.group !== 'structure')) expect(dawToolGate(tool, facts).available).toBe(true);
+  });
+
   it('does not ask whether a chapter is linked when the caller does not know (the Engine panel, which has the links beside it)', () => {
     for (const tool of DAW_TOOLS) expect(dawToolGate(tool, READY).available).toBe(true);
   });

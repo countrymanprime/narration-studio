@@ -1215,14 +1215,22 @@ function withoutVoiceChildren(project: TracksProject): TracksProject {
 }
 
 /** The REAPER project a mock seed's host reads: the voice-folder or folder variant, or the flat Alice tracks. */
-export function mockTracksProject(seed: { voiceFolders?: boolean; voiceFoldersEmpty?: boolean; trackFolders?: boolean; emptyTracks?: boolean }): TracksProject {
-  const project = seed.voiceFolders
-    ? seed.voiceFoldersEmpty
-      ? withoutVoiceChildren(WIRE_TRACKS_PROJECT_VOICES)
-      : WIRE_TRACKS_PROJECT_VOICES
-    : seed.trackFolders
-      ? WIRE_TRACKS_PROJECT_FOLDERS
-      : WIRE_TRACKS_PROJECT;
+export function mockTracksProject(seed: {
+  voiceFolders?: boolean;
+  voiceFoldersEmpty?: boolean;
+  trackFolders?: boolean;
+  emptyTracks?: boolean;
+  tracksProject?: TracksProject;
+}): TracksProject {
+  const project = seed.tracksProject
+    ? seed.tracksProject
+    : seed.voiceFolders
+      ? seed.voiceFoldersEmpty
+        ? withoutVoiceChildren(WIRE_TRACKS_PROJECT_VOICES)
+        : WIRE_TRACKS_PROJECT_VOICES
+      : seed.trackFolders
+        ? WIRE_TRACKS_PROJECT_FOLDERS
+        : WIRE_TRACKS_PROJECT;
   return seed.emptyTracks ? { ...project, tracks: project.tracks.map((track) => ({ ...track, items: [] })) } : project;
 }
 

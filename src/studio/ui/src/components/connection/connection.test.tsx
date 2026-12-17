@@ -15,6 +15,8 @@ import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { trackChoices } from '../mapping/trackChoices';
+import { seedTrackCopy } from '../chapterTracks/seedTrackCopy';
+import { mockDocumentId } from '../../api/mockHost/state';
 import { ConnectionResolveDialog } from './ConnectionResolveDialog';
 import { useReaperLaunch } from './useReaperLaunch';
 import type { DawClient } from '../../ports/daw';
@@ -667,7 +669,7 @@ describe('the not-linked dialog', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: dialogRead });
       await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
-      expect(screen.queryByText(/Reading the REAPER tracks/)).toBeNull();
+      expect(screen.queryByText(/Reading tracks/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true');
     });
 
@@ -689,7 +691,7 @@ describe('the not-linked dialog', () => {
       prefetchMatch('C:/Projects/Bob', 'c3', async () => match());
       await new Promise((resolve) => setTimeout(resolve, 0));
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
-      expect(await screen.findByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(await screen.findByText(/Reading tracks/)).toBeTruthy();
     });
 
     it('while it reads with nothing ahead, Link says what it waits for on its tooltip', async () => {
@@ -697,7 +699,7 @@ describe('the not-linked dialog', () => {
       const linkButton = await screen.findByRole('button', { name: 'Link track' });
       expect(linkButton.getAttribute('aria-disabled')).toBe('true');
       await userEvent.hover(linkButton);
-      expect((await screen.findByRole('tooltip')).textContent).toBe('Reading the REAPER tracks…');
+      expect((await screen.findByRole('tooltip')).textContent).toBe('Reading tracks…');
     });
 
     it('a press right after the read behind turns Link track into Create a new track does not add a track nobody asked for', async () => {
@@ -758,7 +760,7 @@ describe('the not-linked dialog', () => {
     it('an open dialog that is still reading takes the read ahead when it lands', async () => {
       let answer: (value: ChapterTrackMatch) => void = () => undefined;
       inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
-      expect(await screen.findByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(await screen.findByText(/Reading tracks/)).toBeTruthy();
       prefetchMatch('C:/Projects/Alice', 'c3', () => new Promise<ChapterTrackMatch>((resolve) => (answer = resolve)));
       answer(match());
       expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
@@ -893,7 +895,7 @@ describe('the not-linked dialog', () => {
     vi.useFakeTimers();
     try {
       view(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: () => new Promise(() => {}) });
-      expect(screen.getByText(/Reading the REAPER tracks/)).toBeTruthy();
+      expect(screen.getByText(/Reading tracks/)).toBeTruthy();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(8100);
       });
@@ -922,7 +924,7 @@ describe('the not-linked dialog', () => {
     await userEvent.click(again);
     expect(chapterTrackMatch).toHaveBeenCalledTimes(2);
     expect(onCheckedAgain).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Reading the REAPER tracks/)).toBeTruthy();
+    expect(screen.getByText(/Reading tracks/)).toBeTruthy();
     await act(async () => release(match()));
     expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
   });
@@ -1019,6 +1021,12 @@ describe('the not-linked dialog on the shared chapter-track state', () => {
     );
     return props;
   }
+
+  // #4303: the picker is not held by a links read the host is busy with (the shared state's own, unlimited read): the match answers it, and the links fill in when they land.
+  it('offers the tracks when the match answers although the links read has not', async () => {
+    open({ chapterTrackMatch: async () => match(), chapterTrackMapList: () => new Promise(() => {}) });
+    expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
+  });
 
   it('a link made in the dialog shows in another screen at once', async () => {
     const chapterTrackSet = vi.fn(async (chapterId: string, trackGuid: string) => {
@@ -1154,5 +1162,82 @@ describe('the not-linked dialog on the shared chapter-track state', () => {
     await waitFor(() => expect(chapterTrackMapList.mock.calls.length).toBeGreaterThan(before));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('the link dialog on a relaunch whose host is slow', () => {
+  it('paints the tracks from the copy of the last run while its own match and links reads are held', async () => {
+    window.localStorage.clear();
+    forgetMatches();
+    await seedTrackCopy('C:/Projects/Alice', { voiceFolders: true });
+    const never = () => new Promise<never>(() => {});
+    render(
+      <ApiProvider api={createMockApi({ chapterTrackMatch: never, chapterTrackMapList: never, tracksLive: never, chapterTrackLinks: never })}>
+        <TooltipProvider>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={mockDocumentId}>
+            <ConnectionResolveDialog
+              variant="chapter-unlinked"
+              chapterId="c3"
+              chapterName="Chapter 3"
+              sentence="s"
+              dawName="REAPER"
+              onLinked={vi.fn()}
+              onClose={vi.fn()}
+            />
+          </ChapterTrackStateProvider>
+        </TooltipProvider>
+      </ApiProvider>,
+    );
+    // The picker (a folder-aware list in a Voice folders project) is drawn from the copy's outline, with nothing chosen.
+    await screen.findByText('Choose a track');
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
+    expect(document.body.textContent).toContain('Not checked yet.');
+  });
+
+  it('keeps Link and Create off against the copy while its match is out, and when it fails, and never links', async () => {
+    window.localStorage.clear();
+    forgetMatches();
+    await seedTrackCopy('C:/Projects/Alice', { voiceFolders: true });
+    const never = () => new Promise<never>(() => {});
+    let fail: (reason: Error) => void = () => {};
+    const chapterTrackSet = vi.fn();
+    const chapterTrackCreate = vi.fn();
+    render(
+      <ApiProvider
+        api={createMockApi({
+          chapterTrackMatch: () => new Promise<never>((_resolve, reject) => (fail = reject)),
+          chapterTrackMapList: never,
+          tracksLive: never,
+          chapterTrackLinks: never,
+          chapterTrackSet,
+          chapterTrackCreate,
+        })}
+      >
+        <TooltipProvider>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={mockDocumentId}>
+            <ConnectionResolveDialog
+              variant="chapter-unlinked"
+              chapterId="c3"
+              chapterName="Chapter 3"
+              sentence="s"
+              dawName="REAPER"
+              onLinked={vi.fn()}
+              onClose={vi.fn()}
+            />
+          </ChapterTrackStateProvider>
+        </TooltipProvider>
+      </ApiProvider>,
+    );
+    await screen.findByText('Choose a track');
+    const buttons = () => [screen.getByRole('button', { name: 'Link track' }), screen.getByRole('button', { name: 'Create a new track' })];
+    for (const button of buttons()) expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fail(new Error('REAPER did not answer')));
+    await screen.findByText(/could not be read again/);
+    for (const button of buttons()) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      await userEvent.click(button);
+    }
+    expect(chapterTrackSet).not.toHaveBeenCalled();
+    expect(chapterTrackCreate).not.toHaveBeenCalled();
   });
 });

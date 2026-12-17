@@ -305,7 +305,11 @@ function EditingChapter({
   useDawPullBack(chapterId);
   const { source, setCuts, setEffects, reloadAccepted, reread, retry } = useChapterSource(chapterId, name);
   const stripFits = width >= STRIP_MIN_WIDTH;
-  if (source.status !== 'ready') {
+  // A page that opens where a link asked (a passage, a finding, a time) opens on the words and the playhead as they will stay, which the chapter's audio and its items decide:
+  // it waits for them as before. A page opened on its own paints the text at once and learns the audio after.
+  const opensAt = link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined;
+  const holding = opensAt && source.status === 'ready' && (source.read.audio.kind === 'reading' || source.read.itemsRead.kind === 'reading');
+  if (source.status !== 'ready' || holding) {
     return (
       <div className="min-h-0 flex-1 pb-3">
         <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">

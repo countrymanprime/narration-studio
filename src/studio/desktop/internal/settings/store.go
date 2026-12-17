@@ -375,3 +375,6 @@ func writeDocument(path string, document map[string]any) error {
 	}
 	return nil
 }
+
+// ProjectFile is the settings document of the project in folder ("" for no folder), for a caller that only stats it.
+func ProjectFile(folder string) string { return projectPath(folder) }

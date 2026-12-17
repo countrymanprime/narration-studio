@@ -25,6 +25,7 @@ export function readFrom(paragraphs: Array<{ id: string; text: string }>, words:
     effects: [],
     accepted: [],
     items: [],
+    itemsRead: { kind: 'known' },
     place: 'track',
     audio: { kind: 'ready' },
   };

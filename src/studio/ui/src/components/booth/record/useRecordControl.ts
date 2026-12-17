@@ -279,7 +279,7 @@ export function useRecordControl({
   const system = usePort('system');
   const teleprompter = usePort('teleprompter');
   const tracks = usePort('tracks');
-  const following = useChapterTrackState().live.following;
+  const following = useChapterTrackState({ items: false }).live.following;
   const recorder = usePort('recording');
   const [capabilities, setCapabilities] = useState<DawCapabilities | null>(null);
   const [project, setProject] = useState<DawProjectState | null>(null);

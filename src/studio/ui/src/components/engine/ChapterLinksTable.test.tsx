@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,7 +29,7 @@ const notify = vi.fn();
 
 // The table as the engine panel mounts it: drawn from the one chapter-links reader.
 function Table({ onChanged = () => {} }: { onChanged?: () => void }) {
-  const links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, onChanged);
+  const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, onChanged);
   return <ChapterLinksTable links={links} notify={notify} />;
 }
 
@@ -113,7 +114,7 @@ describe('ChapterLinksTable', () => {
     const first = WIRE_CHAPTERS[0].id;
     const second = WIRE_CHAPTERS[1].id;
     function Harness() {
-      const links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
       const [open, setOpen] = useState(true);
       return (
         <>
@@ -153,7 +154,7 @@ describe('ChapterLinksTable', () => {
     const toast = vi.spyOn(overlay, 'toast');
     const track = WIRE_TRACKS_PROJECT.tracks[0].guid;
     function Harness() {
-      const links = useChapterLinks(WIRE_TRACKS_PROJECT.tracks, 0, () => {});
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
       return (
         <>
           <ChapterLinksTable links={links} notify={notify} />

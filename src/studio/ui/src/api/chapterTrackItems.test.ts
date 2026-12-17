@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track, TrackItem } from './contracts/tracks';
-import { chapterItemsByNearestLink, chapterTrackOf } from './chapterTrackItems';
+import { chapterItemsByNearestLink, chapterTrackCountOf, chapterTrackOf } from './chapterTrackItems';
+import { summarizeTracks } from './chapterTrackSummary';
 
 const item = (guid: string, position: number): TrackItem => ({
   guid,
@@ -150,5 +151,27 @@ describe('chapterItemsByNearestLink: an item belongs to the chapter linked to th
 
   it('a plain track answers its own items only', () => {
     expect(byChapter([['n', 'Next']])).toEqual({ n: ['x1'] });
+  });
+});
+
+// #4303: the outline says as much as the items do about where a chapter's audio is, so a page can paint before the items are read.
+describe('chapterTrackCountOf: the same answer from the outline', () => {
+  const tracks = [
+    track('F', 0, true),
+    track('A', 1, false, [item('a1', 0), item('a2', 5)]),
+    track('G', 1, true),
+    track('B', 2, false, [item('b1', 0)]),
+    track('Z', 0, false, [item('z', 0)]),
+  ];
+  it('counts a folder’s items over every voice inside it, nested folders included, as chapterTrackOf lists them', () => {
+    const outline = summarizeTracks(tracks);
+    for (const guid of ['F', 'A', 'G', 'B', 'Z']) {
+      expect(chapterTrackCountOf(outline, guid)?.itemCount).toBe(chapterTrackOf(tracks, guid)?.items.length);
+    }
+    expect(chapterTrackCountOf(outline, 'F')?.itemCount).toBe(3);
+  });
+  it('is undefined with no link or a track the project does not hold', () => {
+    expect(chapterTrackCountOf(summarizeTracks(tracks), undefined)).toBeUndefined();
+    expect(chapterTrackCountOf(summarizeTracks(tracks), '{GONE}')).toBeUndefined();
   });
 });

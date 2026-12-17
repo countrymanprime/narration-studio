@@ -1,5 +1,5 @@
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
-import { destinationFor } from '../../engine/destination';
+import { destinationFor, READING_TRACKS } from '../../engine/destination';
 import type { ChapterAudio } from './chapterSource';
 
 /** The words of the notice over a chapter that has no audio to edit: what is wrong, and what to do about it. */
@@ -18,6 +18,8 @@ export function noAudioText(
   daw: string | null,
   layout: VoiceTracksLayout = 'flat',
 ): NoAudioText {
+  // Nothing is known yet, so nothing is claimed: the tracks are being read, not missing.
+  if (audio.kind === 'reading') return { headline: READING_TRACKS, next: '' };
   if (daw === null) {
     return {
       headline: `Nothing is recorded for ${chapter} yet, so there is no audio to edit.`,
@@ -68,5 +70,6 @@ export function noAudioText(
 /** Why Check recordings is off in the Editing header while the chapter has no audio: the page's own cause when the tracks could not be read, else that there is nothing to check. */
 export function checkRecordingsReason(audio: ChapterAudio): string | undefined {
   if (audio.kind === 'ready') return undefined;
+  if (audio.kind === 'reading') return READING_TRACKS;
   return audio.kind === 'unreadable' ? audio.reason : 'This chapter has no audio to check yet.';
 }

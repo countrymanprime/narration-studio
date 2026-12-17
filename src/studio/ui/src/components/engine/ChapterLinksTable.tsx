@@ -18,12 +18,13 @@ import type { Notify } from '../primitives/Toast';
 import type { ChapterLinkState, ChapterTrackRow } from './chapterTrackRows';
 import { useQuietWindow } from '../../quietWindow';
 import type { ChapterLinks } from './useChapterLinks';
-import type { ManuscriptChapter, Track, TrackMapping } from '../../types';
+import type { ManuscriptChapter, TrackHead, TrackMapping } from '../../types';
+import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { addressPath } from '../../navigation/address';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
-import { childNames, destinationFor } from './destination';
+import { childNames, destinationFor, tracksNotReadWhy } from './destination';
 import { linkStateLabel } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
@@ -76,6 +77,10 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
     [],
   );
   const nameOf = chapterNameLookup(chapters);
+  // The tracks shown are the copy of the last run and nothing has proved it current: a track created against it may not be what REAPER has (the dialog's same policy).
+  const provisional = !!live && live.readAt === null && !!live.copy && live.copy.confirmedAt === null;
+  // The same words the Link chapters dialog gives for tracks that are not read yet: why the read failed when it did, else that it is running.
+  const provisionalWhy = tracksNotReadWhy(live);
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
   const folders = useVoiceLayout() === 'folders';
   const { setup } = useVoiceSetup();
@@ -145,7 +150,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows.map((row) => (
+            {/* Links never read: no row says "Not linked" for a chapter whose link is only unknown; the alert above says why. */}
+            {(links.unreadable ? [] : rows).map((row) => (
               <ChapterLinkRow
                 key={row.chapter.id}
                 row={row}
@@ -155,6 +161,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 busy={busyChapterId === row.chapter.id}
                 creating={creatingChapterId === row.chapter.id}
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
+                provisional={provisional}
+                provisionalWhy={provisionalWhy}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
                   links.set(row.chapter.id, trackGuid);
@@ -164,7 +172,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 onEditingCheck={() => setEditingChecking(row.chapter)}
               />
             ))}
-            {rows.length === 0 && (
+            {rows.length === 0 && !links.unreadable && (
               <TableRow>
                 <TableCell colSpan={4} style={{ color: 'var(--text-muted)' }}>
                   No chapters to link yet.
@@ -189,7 +197,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   );
 }
 
-const kindInWords = (track: Track, tracks: Track[], voiceFolders: boolean, notVoiceGuids: readonly string[]): string =>
+const kindInWords = (track: TrackHead, tracks: readonly TrackHead[], voiceFolders: boolean, notVoiceGuids: readonly string[]): string =>
   kindWords(track.isFolder, track.isFolder ? wordsCount(folderChildren(tracks, track.guid), notVoiceGuids, voiceFolders) : 0, voiceFolders);
 
 /** How a track is named in a message: quoted, cut at a sensible length, and named as every page names a track with no name (`trackName`). */
@@ -204,7 +212,7 @@ function quoted(name: string, index?: number): string {
 export function recheckSentence(
   short: string,
   was: string | undefined,
-  tracks: Track[],
+  tracks: readonly TrackHead[],
   guid: string | undefined,
   voiceFolders = false,
   how: 'live' | 'saved' | 'held' = 'live',
@@ -262,6 +270,8 @@ function ChapterLinkRow({
   busy,
   creating,
   createLocked,
+  provisional,
+  provisionalWhy,
   onCreate,
   onConfirm,
   onRecheck,
@@ -269,7 +279,7 @@ function ChapterLinkRow({
   onEditingCheck,
 }: {
   row: ChapterTrackRow;
-  tracks: Track[];
+  tracks: ChapterTrackSummary[];
   mappings: TrackMapping[];
   /** Names a chapter by the manuscript's current heading, for "(linked to X)". */
   nameOf: (chapterId: string) => string | undefined;
@@ -277,6 +287,9 @@ function ChapterLinkRow({
   creating: boolean;
   /** Another chapter's create is in flight: this row's button is off until it ends (walkthrough F1). */
   createLocked: boolean;
+  /** The tracks are an unconfirmed copy: Create waits for a read, as the Link dialog's does. */
+  provisional: boolean;
+  provisionalWhy: string;
   onCreate: () => void;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
@@ -360,7 +373,7 @@ function ChapterLinkRow({
 
   // The linked track, and the voices inside it when the link is a folder, each with items the app cannot play.
   const unplayable = linkedTrack
-    ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.items.some((item) => !item.supported || !item.sourceAvailable))
+    ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.missingSourceCount + track.unsupportedCount > 0)
     : false;
   const destination = destinationFor(folders ? 'folders' : 'flat');
   const badge = { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
@@ -389,7 +402,13 @@ function ChapterLinkRow({
       label={`Create a ${folders ? 'folder' : 'track'} for ${short}`}
       pending={creating}
       disabledReason={
-        createLocked ? `Wait for the ${folders ? 'folder' : 'track'} being added` : busy && !creating ? 'Wait for the change in progress' : undefined
+        provisional
+          ? provisionalWhy
+          : createLocked
+            ? `Wait for the ${folders ? 'folder' : 'track'} being added`
+            : busy && !creating
+              ? 'Wait for the change in progress'
+              : undefined
       }
       onClick={() => {
         // A double click on Clear lands its second press here, where Create now is: ignore it, Create adds a track in REAPER.

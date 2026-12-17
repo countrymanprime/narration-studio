@@ -5,12 +5,13 @@ import { usePort } from '../../ports/usePort';
 import { useDawState } from '../../daw/useDawSession';
 import { recorderName, wrongProjectReason } from '../../studio/dawNames';
 import { useDawStatus } from '../connection/useDawStatus';
-import type { Track } from '../../types';
+import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
+import { READING_TRACKS } from './destination';
 
-const NO_TRACKS: Track[] = [];
+const NO_TRACKS: ChapterTrackSummary[] = [];
 const noop = () => {};
 
 export type DawToolsSource = {
@@ -39,9 +40,10 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const reachable = useDawState((state) => state.caps?.reachable);
   const [wrongProject, setWrongProject] = useState<string | null>(null);
   // The tracks are the shared state's (the Engine list and the Booth read the same ones), read while the menu has been opened and the project is not Audacity's.
-  const trackState = useChapterTrackState({ enabled: enabled && !forAudacity });
-  const tracks = trackState.project?.tracks ?? NO_TRACKS;
-  const readError = trackState.project ? '' : trackState.live.error;
+  // The menu needs the tracks' names and counts, which the copy of the last run holds: it is drawn at once and reads REAPER's items only for a dialog that wants them.
+  const trackState = useChapterTrackState({ enabled: enabled && !forAudacity, items: false });
+  const tracks = trackState.outline?.tracks ?? NO_TRACKS;
+  const readError = trackState.outline ? '' : trackState.live.error;
   // Each opening of the menu, and the DAW starting to answer, reads once more, so a read that failed is tried again.
   const { reread } = trackState;
   useEffect(() => {
@@ -69,21 +71,25 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const links = useChapterLinks(tracks, opened, noop, null, enabled);
   const linked = links.rows.filter((row) => row.state === 'linked' || row.state === 'several').length;
   const dawOff =
-    !trackState.project && trackState.reading && !readError
-      ? 'Reading the REAPER project…'
+    !trackState.outline && trackState.reading && !readError
+      ? READING_TRACKS
       : readError
         ? `The REAPER project could not be read: ${readError.slice(0, 200)}`
         : trackState.live.stale
           ? // A read that fails after a good one keeps the last tracks on screen; the tools say they are old rather than acting on them silently (#3415).
             `The REAPER tracks could not be read again${trackState.live.error ? `: ${trackState.live.error.slice(0, 200).replace(/[.\s]+$/, '')}` : ''}. The last ones read are shown.`
           : links.error
-            ? `The chapter links could not be read: ${links.error.slice(0, 200)}`
+            ? // Already a whole sentence when the host refused the read (LINKS_UNREADABLE): not prefixed with itself.
+              links.unreadable
+              ? links.error
+              : `The chapter links could not be read: ${links.error.slice(0, 200)}`
             : status.off;
   return {
     links,
     forAudacity,
     dawOff: forAudacity ? null : dawOff,
     wrongProject: forAudacity ? null : wrongProject,
-    linkedChapterCount: links.chapters.length > 0 ? linked : undefined,
+    // Not known while the links have not answered: an empty list read before they did is not "none linked" (#4303).
+    linkedChapterCount: links.chapters.length > 0 && !links.pending ? linked : undefined,
   };
 }

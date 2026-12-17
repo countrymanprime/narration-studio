@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
-import { WIRE_TICKED_CHAPTER_LINKS } from '../../api/mockFixtures';
+import { WIRE_CHAPTERS, WIRE_TICKED_CHAPTER_LINKS, WIRE_TRACKS_PROJECT, wireLink } from '../../api/mockFixtures';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
 import type { NarrationApi } from '../../types';
 import { DawToolsButton } from './DawToolsButton';
 
@@ -43,17 +44,37 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
           .every((item) => item.getAttribute('aria-disabled') === null),
       ).toBe(true),
     );
-    console.log(
-      'ITEMS',
-      JSON.stringify(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((i) => i.textContent),
-      ),
-    );
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual(['Prepare chapter render…', 'Create chapter regions…']);
     for (const item of items) expect(item.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  // #4303: the tools are live from the copy of the last run; "Reading tracks…" is only for a menu with no outline at all.
+  it('opens live from the copy of the last run while the tracks read has not answered', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const seed = { chapterTrackMappings: [wireLink(WIRE_TRACKS_PROJECT.tracks[0].guid, WIRE_CHAPTERS[0].id)] };
+    await seedTrackCopy('C:/Projects/Alice', seed);
+    const api = createMockApi({}, { ...seed, heldTracksMs: Infinity });
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+            <DawToolsButton groups={['structure']} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const menu = await open(user);
+    await waitFor(() =>
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .every((item) => item.getAttribute('aria-disabled') === null),
+      ).toBe(true),
+    );
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
+    window.localStorage.clear();
   });
 
   it('says no chapter is linked yet, on both entries, when the book has chapters and none is linked', async () => {
@@ -61,6 +82,14 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
     renderButton({ chapterTrackMapList: async () => ({ mappings: [] }) as never });
     await open(user);
     await waitFor(() => expect(screen.getAllByText('No chapter is linked to a REAPER track yet. Link one on Production.')).toHaveLength(2));
+  });
+
+  it('says the tracks are being read, never that no chapter is linked, while the links have not answered (#4303)', async () => {
+    const user = userEvent.setup();
+    renderButton({ chapterTrackMapList: () => new Promise(() => {}) });
+    await open(user);
+    await waitFor(() => expect(screen.getAllByText('Reading tracks…').length).toBeGreaterThan(0));
+    expect(screen.queryByText('No chapter is linked to a REAPER track yet. Link one on Production.')).toBeNull();
   });
 
   it('says the project has no tracks when it has none', async () => {

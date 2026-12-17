@@ -1,5 +1,5 @@
 import type { ChapterTrackMatch, TrackMapping } from '../../api/contracts/chapterTrackMap';
-import type { Track } from '../../types';
+import type { TrackHead } from '../../types';
 import { trackName } from '../tracks/trackName';
 import { keptTitle } from '../chapterTracks/useChapterLinkActions';
 
@@ -38,13 +38,14 @@ export type TrackChoice = {
   color?: string;
 };
 
-type Placed = { index: number; depth: number; isFolder: boolean; items?: readonly unknown[]; hasAudio?: boolean; color?: string };
+/** A track as a picker places it: the outline's `itemCount`, or the items themselves, say whether it holds audio of its own. */
+type Placed = { index: number; depth: number; isFolder: boolean; items?: readonly unknown[]; itemCount?: number; hasAudio?: boolean; color?: string };
 const placement = (t: Placed): Pick<TrackChoice, 'index' | 'depth' | 'isFolder' | 'hasAudio' | 'color'> => ({
   index: t.index,
   depth: t.depth,
   isFolder: t.isFolder,
   color: t.color ?? '',
-  hasAudio: t.hasAudio ?? (t.items?.length ?? 0) > 0,
+  hasAudio: t.hasAudio ?? (t.itemCount ?? t.items?.length ?? 0) > 0,
 });
 
 /**
@@ -92,7 +93,12 @@ type TrackHolder = Pick<TrackMapping, 'trackGuid' | 'chapterId' | 'chapterTitle'
  * The same choices for a list of tracks with no match behind it (the engine panel's Chapter links, the recording check): project order, nothing
  * preselected. `links` and `chapterId` name the tracks another chapter holds, as `trackChoices` does.
  */
-export const plainTrackChoices = (tracks: readonly Track[], links: readonly TrackHolder[] = [], chapterId?: string, nameOf?: ChapterNameOf): TrackChoice[] =>
+export const plainTrackChoices = (
+  tracks: readonly (TrackHead & Pick<Placed, 'items' | 'itemCount'>)[],
+  links: readonly TrackHolder[] = [],
+  chapterId?: string,
+  nameOf?: ChapterNameOf,
+): TrackChoice[] =>
   tracks.map((t) => {
     const holder = holderOf(links, t.guid, chapterId);
     return {

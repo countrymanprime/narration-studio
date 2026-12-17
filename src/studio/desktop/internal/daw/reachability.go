@@ -52,6 +52,10 @@ type Reachability struct {
 	// +checklocks:mu
 	epoch uint64
 	now   func() time.Time
+	// created is when this tracker was built: a project switch makes a new tracker, so it is also when this project's wait for a first
+	// heartbeat began (Standing.Age).
+	// +checklocks:mu
+	created time.Time
 }
 
 // Transport is REAPER's transport as of the last heartbeat: GetPlayState's play and record bits and GetPlayPosition.
@@ -72,7 +76,7 @@ func NewReachability(client *bridge.Client) *Reachability {
 // NewReachabilityWithClock is NewReachability reading time from now, so a test decides how old a heartbeat is instead
 // of racing heartbeatTimeout against a slow machine.
 func NewReachabilityWithClock(client *bridge.Client, now func() time.Time) *Reachability {
-	reach := &Reachability{now: now}
+	reach := &Reachability{now: now, created: now()}
 	if client != nil {
 		client.Subscribe(bridge.Subscription{
 			Tags:   []string{"PROJECT_STATUS"},
@@ -248,4 +252,32 @@ func (r *Reachability) MatchReason(linkedPath string) string {
 	default:
 		return "ok"
 	}
+}
+
+// Standing is everything a caller needs of the last heartbeat, read under one lock so its parts agree with each other.
+type Standing struct {
+	// Reachable is the heartbeat being fresh (Reachable).
+	Reachable bool
+	// Heard is whether any heartbeat has ever arrived at this tracker.
+	Heard bool
+	// RPP and Unsaved are CurrentProject's.
+	RPP     string
+	Unsaved bool
+	// Revision is the track list's revision when the heartbeat is fresh and carried one, else "".
+	Revision string
+	// Age is how long this tracker has existed: the project's wait for a first heartbeat is judged by it, and it starts again with the
+	// project (a project switch makes a new tracker).
+	Age time.Duration
+}
+
+// Standing is one snapshot of the heartbeat under one lock.
+func (r *Reachability) Standing() Standing {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	reachable := r.reachableLocked()
+	standing := Standing{Reachable: reachable, Heard: !r.lastSeen.IsZero(), RPP: r.rpp, Unsaved: r.unsaved, Age: r.now().Sub(r.created)}
+	if reachable {
+		standing.Revision = r.tracksRevision
+	}
+	return standing
 }

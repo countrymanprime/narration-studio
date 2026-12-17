@@ -65,7 +65,16 @@ export function DawToolsMenu({
     setOpen(undefined);
     if (from) setTimeout(() => host.current?.querySelector<HTMLElement>(from)?.focus(), 0);
   };
-  const facts: DawToolFacts = { forAudacity, trackCount: links.tracks.length, chapterCount: links.chapters.length, dawOff, wrongProject, linkedChapterCount };
+  const facts: DawToolFacts = {
+    forAudacity,
+    trackCount: links.tracks.length,
+    chapterCount: links.chapters.length,
+    dawOff,
+    wrongProject,
+    linkedChapterCount,
+    linksPending: links.pending,
+    linksUnreadable: links.unreadable ? links.error : null,
+  };
   const shown = DAW_TOOLS.filter((tool) => groups.includes(tool.group)).filter(
     (tool) => whenUnsupported === 'show' || dawToolGate(tool, facts).level !== 'unsupported',
   );

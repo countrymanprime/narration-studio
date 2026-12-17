@@ -494,10 +494,47 @@ describe('EditingPage', () => {
     window.localStorage.clear();
   });
 
+  // #4303: the script is on the page as soon as it is read; whether the chapter has audio waits for the tracks, and until they answer the page says it is reading them,
+  // never that there is no audio.
+  it('paints the script while the tracks have not been read, without claiming there is no audio', async () => {
+    const never = () => new Promise<never>(() => {});
+    mount({ api: { heard: false, tracksLive: never, chapterTrackMapList: never } });
+    const box = await script();
+    expect(within(box).getAllByText(/Garden/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Reading tracks…').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No audio to edit')).toBeNull();
+    expect(screen.queryByText('Not transcribed yet')).toBeNull();
+    expect(document.querySelector('#noaudio')).toBeNull();
+  });
+
+  // The same wait, from the keyboard and the pointer: the held-off Play says why, the page's own way (a toast), and the word tools say the tracks are being read.
+  it('answers Space and a press of the held-off Play with the reading reason, and describes it', async () => {
+    const never = () => new Promise<never>(() => {});
+    mount({ api: { heard: false, tracksLive: never, chapterTrackMapList: never } });
+    await script();
+    const play = await screen.findByRole('button', { name: 'Play from here' });
+    expect(play.getAttribute('aria-disabled')).toBe('true');
+    expect(play.getAttribute('aria-description')).toBe('Reading tracks…');
+    fireEvent.click(play);
+    expect((await screen.findAllByText('Reading tracks…')).length).toBeGreaterThan(1);
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
+    expect(screen.queryByText('Nothing has been transcribed yet.')).toBeNull();
+  });
+
+  // A fresh launch whose tracks could not be read at all: the dock gives the shared sentence, not that the chapter is not transcribed (it is).
+  it('says the tracks could not be read in the waveform dock, not that the chapter is not transcribed', async () => {
+    mount({ api: { heard: false, tracksLive: () => Promise.reject(new Error('REAPER went away')) } });
+    await script();
+    const dock = await screen.findByRole('region', { name: 'Waveform of the chapter' });
+    await waitFor(() => expect(dock.textContent).toContain('The tracks could not be read'));
+    expect(dock.textContent).not.toMatch(/not transcribed yet/);
+  });
+
   it('not-transcribed-state', async () => {
     mount({ api: { heard: false } });
     await script();
-    expect(screen.getAllByText('Not transcribed yet').length).toBeGreaterThan(0);
+    // The text is on the page before the tracks say whether the chapter has audio; it is then not transcribed.
+    expect((await screen.findAllByText('Not transcribed yet')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('group', { name: /What is marked/ })).toBeNull();
     expect(document.querySelectorAll('[data-st="mis"], [data-st="extra"]')).toHaveLength(0);
   });
@@ -583,6 +620,59 @@ describe('EditingPage', () => {
       expect(await dialog()).toBeTruthy();
     });
 
+    it('does not take the keyboard from a control the narrator is already on when the links arrive late: the mark is there to open it', async () => {
+      // #4303: the page paints from the copy of the last run before the links are read, so the dialog can come while the narrator works.
+      let arrive: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (arrive = resolve));
+      mount({
+        api: {
+          ...unlinked,
+          chapterTrackMapList: async () => {
+            await gate;
+            return { documentId: 'd', mappings: [] };
+          },
+          chapterTrackMatch: async () => match(),
+        },
+      });
+      await script();
+      const button = await screen.findByRole('button', { name: 'Clean up and effects' });
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      arrive();
+      const mark = await shown();
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(button);
+      fireEvent.click(within(mark).getByRole('button', { name: /Not linked to a track/ }));
+      expect(await dialog()).toBeTruthy();
+    });
+
+    it('does not take the keyboard from an open DAW tools menu when the links arrive late', async () => {
+      let arrive: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (arrive = resolve));
+      const user = userEvent.setup();
+      mount({
+        api: {
+          ...unlinked,
+          chapterTrackMapList: async () => {
+            await gate;
+            return { documentId: 'd', mappings: [] };
+          },
+          chapterTrackMatch: async () => match(),
+        },
+      });
+      await script();
+      await user.click(await screen.findByRole('button', { name: 'DAW tools' }));
+      const menu = await screen.findByRole('menu');
+      // The menu library moves focus into the popup a frame after it mounts; the narrator is on the menu only once it has, and the links must arrive after that.
+      await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+      arrive();
+      await shown();
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(menu.contains(document.activeElement)).toBe(true);
+    });
+
     it('preselects the best match, lists every track the host found, and links the chosen one in place, then reads the chapter again', async () => {
       const whole = pageApi();
       let linked = false;
@@ -659,6 +749,8 @@ describe('EditingPage', () => {
           chapterTrackMapList: async () => (linked ? await whole.chapterTrackMapList() : { documentId: 'd', mappings: [] }),
           workspaceAlignment: async (chapterId: string) => (linked ? await whole.workspaceAlignment(chapterId) : await unlinked.workspaceAlignment!(chapterId)),
           chapterTrackMatch: async () => match(),
+          // A link made elsewhere writes the project's link file, which is what the stamp a returning window checks is made of.
+          tracksStamp: async () => ({ saved: linked ? '0000000000000001' : '0000000000000000', live: 'absent' as const, revision: '' }),
         },
       });
       await script();

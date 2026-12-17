@@ -415,7 +415,7 @@ create a folder** opens the window of the Record notice. The reason is the sente
 character of the chapter has no track, the voice list has a **Create a track for Alice** (**Create tracks for Alice, Hatter and White Rabbit**) row after the
 tracks. Making tracks never changes the voice the take records on, and a toast says what was made. Neither is offered during a take or a cold read.
 
-While the project's tracks are still being read (just after the app opens, or while the app is busy) nothing is missing yet, so the control reads **Reading tracks…** with a spinner, with no warning and no list, and becomes the voice when the read lands.
+While the project's tracks are still being read (just after the app opens, or while the app is busy) nothing is missing yet, so the control reads **Reading tracks…** with a spinner, with no warning and no list, and becomes the voice when the read lands. On a later launch of the project the voices of the last read are listed at once, and the read behind them confirms or changes them.
 
 ![Booth - the voice control reading No voice tracks, with the reason and Create tracks for the chapter's characters](../../images/ui/booth-voices-none-yet.webp)
 

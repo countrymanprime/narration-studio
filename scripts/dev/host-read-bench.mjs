@@ -5,7 +5,7 @@
 //
 //   node scripts/dev/host-read-bench.mjs seed  <new-folder> [--size 1h|17h|40h|300] [--chapters N] [--paragraphs N] [--items N]
 //                                                           [--tracks N] [--checked N] [--checks N] [--audio MINUTES]
-//   node scripts/dev/host-read-bench.mjs reads <seeded-folder> [--runs N]
+//   node scripts/dev/host-read-bench.mjs reads <seeded-folder> [--runs N] [--only TracksLive,TracksStamp]
 //   node scripts/dev/host-read-bench.mjs lane <seeded-folder>
 //   node scripts/dev/host-read-bench.mjs retention <seeded-folder> [--cache-entries N] [--files N]
 //
@@ -19,7 +19,8 @@
 // --files N adds N TTS previews and N Transcript Compare runs (three files each) and runs their two steps twice.
 // --cache-entries N also fills the copy's analysis cache with N entries of each kind and runs the cache pass twice over them.
 // `lane` makes the book's first chapter a folder of two voices in a copy and times a Booth voice switch on it (TestPrintTheBoothLaneSwitchCost, perflane_test.go, #4235): the time, the saved project's file reads, the REAPER track-list and arm requests.
-// `reads` prints one Markdown table a run (TestPrintTheHostReadTable, perfreads_test.go); each run is a new process, so its first calls
+// `reads` prints one Markdown table a run (TestPrintTheHostReadTable, perfreads_test.go; its rows are the `perfReads` list, `TracksStamp` the cheap stamp of the saved
+// project's files and the heartbeat that a launch paints from its copy of the tracks beside `TracksLive`, #4303); --only keeps the rows of those reads (and the heading and header); each run is a new process, so its first calls
 // meet nothing in memory. Needs Go and, on Linux, the Wails GTK libraries (.github/actions/setup-toolchain/action.yml).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -31,7 +32,7 @@ const [verb, folder, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.flatMap((arg, i) => (arg.startsWith('--') ? [[arg.slice(2), rest[i + 1]]] : [])));
 
 function usage(message) {
-  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] | lane <seeded-folder> | retention <seeded-folder> [--cache-entries N] [--files N]`);
+  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] [--only Name,Name] | lane <seeded-folder> | retention <seeded-folder> [--cache-entries N] [--files N]`);
   process.exit(2);
 }
 
@@ -85,6 +86,13 @@ if (verb === 'seed') {
       console.error(out, '\nno read table in the test output: is the folder a seeded book?');
       process.exit(1);
     }
-    console.log(out.slice(at).split('\n--- ')[0].trimEnd());
+    const table = out.slice(at).split('\n--- ')[0].trimEnd();
+    if (!args.only) console.log(table);
+    else {
+      const wanted = args.only.split(',');
+      // A row is `| `Name` | ...`; the heading, the header and its rule are kept.
+      const rows = table.split('\n').filter((line) => !line.startsWith('| `') || wanted.some((name) => line.startsWith(`| \`${name}\` |`)));
+      console.log(rows.join('\n'));
+    }
   }
 }

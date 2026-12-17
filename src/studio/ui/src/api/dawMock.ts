@@ -461,6 +461,8 @@ export interface DawMockControl {
   setWordTimes(table: WordTimes | null): void;
   /** The narrator added a track in the DAW: it is in the live track list at once and `daw_tracks_changed` is sent. Does nothing on a `createDawMock` used alone: mockApi.ts wires it to the tracks mock. */
   addTrackInDaw(name: string): void;
+  /** The saved project changes behind the app's back: a track is added to it with no stamp change (`tracksStamp().saved` stays), no event and no revision, so a page that trusts the stamp is lying until it reads in full. Does nothing on a `createDawMock` used alone. */
+  changeQuietly(): void;
   /** The narrator edited the project in the DAW: its change counter rises and `daw_project_edited` is sent. The table is the test's to replace (`setWordTimes`). */
   editInDaw(): void;
   /** `daw_project_edited` is sent with the counter as it is, not raised: it models the host's first poll after a start or a relink, a count the page already holds repeated. */
@@ -708,6 +710,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       sync.wordTimes = table === null ? null : wireClone(table);
     },
     addTrackInDaw: () => {},
+    changeQuietly: () => {},
     editInDaw: () => {
       sync.changeCount += 1;
       for (const on of editSubs) on({ changeCount: sync.changeCount });

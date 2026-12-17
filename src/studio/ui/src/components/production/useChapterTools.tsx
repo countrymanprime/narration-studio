@@ -112,10 +112,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const [chapters, setChapters] = useState<ManuscriptChapter[]>();
   // Each chapter's link state is the app's one chapter-track state, not a read of this board's own: a chapter linked or created in the Engine
   // panel shows here at once (#3355), and a change made here shows there.
-  const { details: savedLinks, refreshLinks, linksPending } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
+  const { details: savedLinks, refreshLinks, checkLinks, linksPending } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
   // The links are read from the saved project; the tracks the Engine list and the Booth show are REAPER's now. A chapter linked to a track deleted or
   // renamed in REAPER since the save reads Track missing / the new name here too, on the board, in the row menu and in the track panel (#3415).
-  const liveTracks = useChapterTrackState({ enabled: true, when: active }).project?.tracks;
+  // Only the outline (a name and a guid) is followed here, so the board never asks for the tracks' items: with the copy of the last run unchanged, nothing is read at launch.
+  const liveTracks = useChapterTrackState({ enabled: true, items: false, when: active }).outline?.tracks;
   const layout = useVoiceLayout();
   const trackLinks = useMemo(
     // Without the live list (loading, or it failed) the links still follow it as far as they can: several links are several, as in the panel.
@@ -161,11 +162,12 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
     },
     [notify, refreshLinks],
   );
+  // The page coming back, a sync, a check that ended: the chapters are read again, the links only when the stamp says the project changed.
   const reload = useCallback(() => {
     if (!active) return;
     void loadChapters();
-    void loadTrackLinks();
-  }, [active, loadChapters, loadTrackLinks]);
+    checkLinks();
+  }, [active, loadChapters, checkLinks]);
 
   useEffect(() => reload(), [reload, refreshKey]);
   // A check that completes changes the chapter's measured length, so the overview is read again, once per run.

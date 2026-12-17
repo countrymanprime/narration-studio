@@ -2,7 +2,7 @@
 // characters, those with lines first, each with the key of the voice that records it; the rest of the book; and the key and name a
 // new track gets. The voice list and the dialog read this one list.
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
-import type { Track } from '../../../api/contracts/tracks';
+import type { TrackHead } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
 import { nameList, plural } from '../../../plural';
 import { hasVisibleText } from '../../../visibleText';
@@ -128,22 +128,22 @@ export function defaultTrackName(ticked: readonly Named[], voices: readonly Pick
  * `tracks` with the voices the Booth added to the folder `folderGuid` this session that the saved project does not hold yet (BoothVoiceGet's
  * `added`), each a direct child after the folder's last descendant, as REAPER put it. A voice already in `tracks` is not added again.
  */
-export function withAddedVoices(tracks: readonly Track[], folderGuid: string, added: readonly BoothVoiceTrack[]): readonly Track[] {
+export function withAddedVoices<T extends TrackHead>(tracks: readonly T[], folderGuid: string, added: readonly BoothVoiceTrack[]): readonly (T | TrackHead)[] {
   const at = tracks.findIndex((track) => track.guid === folderGuid);
   const missing = added.filter((voice) => !tracks.some((track) => track.guid.toLowerCase() === voice.guid.toLowerCase()));
   if (missing.length === 0) return tracks;
   // A folder the app made this session (the "Create a new folder" of a Voice folders chapter) is not in the saved project either: it is
   // listed after the saved tracks with its voices, so the Booth shows the Narrator it will record on before the narrator saves (#3271).
   const folder = tracks[at] ?? { ...blank(folderGuid, ''), depth: 0, isFolder: true };
-  const children = missing.map<Track>((voice) => ({ ...blank(voice.guid, voice.name), depth: folder.depth + 1 }));
+  const children = missing.map<TrackHead>((voice) => ({ ...blank(voice.guid, voice.name), depth: folder.depth + 1 }));
   if (at < 0) return [...tracks, folder, ...children];
   let end = at + 1;
   while (end < tracks.length && tracks[end].depth > folder.depth) end += 1;
   return [...tracks.slice(0, end), ...children, ...tracks.slice(end)];
 }
 
-/** A track the saved project does not hold: no items, no colour, an index of -1, as REAPER has not written it yet. */
-const blank = (guid: string, name: string): Track => ({ guid, name, index: -1, color: '', muted: false, soloed: false, items: [], depth: 0, isFolder: false });
+/** A track the saved project does not hold: no colour, an index of -1, as REAPER has not written it yet. */
+const blank = (guid: string, name: string): TrackHead => ({ guid, name, index: -1, color: '', muted: false, soloed: false, depth: 0, isFolder: false });
 
 /** What creating the missing tracks makes, said once for the prompt ("Adds …") and the toast ("Added …"): "a Narrator track and 3 tracks for Alice, Hatter and Mara"; empty when nothing is made. */
 export function madeTracks(people: readonly string[], narrator: boolean): string {

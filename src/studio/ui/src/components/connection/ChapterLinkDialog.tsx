@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
-import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult } from '../../api/contracts/chapterTrackMap';
+import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { Button } from '../primitives/Button';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
@@ -14,7 +14,7 @@ import { useSecondsSince } from '../layout/CheckLine';
 import { bestChoice, trackChoices } from '../mapping/trackChoices';
 import { TrackSelect } from '../mapping/TrackSelect';
 import { ResolveShell } from './ResolveShell';
-import { destinationFor } from '../engine/destination';
+import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
 
 /** How long the track match may take: a host that never answers ends in the failed state, where adding a track is offered, not in reading for good. */
@@ -38,7 +38,22 @@ function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<
 /** The creates still out, by chapter: a dialog closed while one runs and opened again shows it busy and sends no second one (the Engine panel holds the same guard for its button). */
 const pendingCreates = new Map<string, Promise<unknown>>();
 
-type Read = { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; match: ChapterTrackMatch; at: number };
+/** `provisional`: the tracks are the outline the shared state holds (the copy of the last run, or a read of another screen's), shown while this dialog's own match is out. */
+type Read = { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; match: ChapterTrackMatch; at: number; provisional?: true };
+
+/** The picker's tracks from the shared state's outline, with no match behind them: nothing is preselected, and the narrator can already choose. */
+const matchFromOutline = (chapterId: string, chapterTitle: string, outline: { path: string; tracks: ChapterTrackSummary[] }): ChapterTrackMatch => ({
+  chapterId,
+  chapterTitle,
+  projectFile: outline.path,
+  savedAt: '',
+  status: 'none',
+  track: null,
+  candidates: [],
+  warnings: [],
+  tracks: outline.tracks.map((t) => ({ guid: t.guid, name: t.name, index: t.index, depth: t.depth, isFolder: t.isFolder, hasAudio: t.itemCount > 0 })),
+  recordedEnd: null,
+});
 
 export type ChapterLinkDialogProps = {
   chapterId: string;
@@ -87,18 +102,33 @@ export function ChapterLinkDialog({
   const overlay = useOverlay();
   // The links are the app's one chapter-track state, not a snapshot of the dialog's own: a link made here shows on the Engine panel, the Booth
   // and Settings at once, and one made there shows here (#3350). Only the links are watched; the match is this chapter's own question.
-  const { mappings: links, applyMappings, refreshLinks } = useChapterTrackState({ enabled: true, tracks: false });
+  const { mappings: links, applyMappings, refreshLinks, outline } = useChapterTrackState({ enabled: true, tracks: false });
   // The Booth read the tracks ahead (#3669): the dialog opens with them to choose from and reads again behind them.
   const projectNow = useChapterTrackProject();
   const [read, setRead] = useState<Read>(() => {
     const ahead = cachedMatch(projectNow, chapterId);
-    return ahead ? { status: 'ready', match: ahead.match, at: ahead.at } : { status: 'loading' };
+    if (ahead) return { status: 'ready', match: ahead.match, at: ahead.at };
+    // The tracks the page already knows (the copy of the last run) are what to choose from while the match is out: it never waits on a held read.
+    return outline ? { status: 'ready', match: matchFromOutline(chapterId, rawChapterName, outline), at: 0, provisional: true } : { status: 'loading' };
   });
   const [asked, setAsked] = useState(0);
+  // The tracks shown ahead of this dialog's own read are the copy of an earlier run: they can be looked at and chosen from, but nothing is linked or created against them
+  // until the read of the project has answered (a failed one says so, and Check again tries again).
+  const provisional = read.status === 'ready' && !!read.provisional;
   // A read ahead that lands while this dialog is still reading is taken at once, not waited for twice.
   const landed = useCachedMatch(projectNow, chapterId);
   useEffect(() => {
-    if (landed) setRead((now) => (now.status === 'loading' ? { status: 'ready', match: landed.match, at: landed.at } : now));
+    // Only before the first check: a Check again waits for its own read, as it always did.
+    if (outline && asked === 0)
+      setRead((now) =>
+        now.status === 'loading' ? { status: 'ready', match: matchFromOutline(chapterId, rawChapterName, outline), at: 0, provisional: true } : now,
+      );
+  }, [outline, chapterId, rawChapterName, asked]);
+  useEffect(() => {
+    if (landed)
+      setRead((now) =>
+        now.status === 'loading' || (now.status === 'ready' && now.provisional) ? { status: 'ready', match: landed.match, at: landed.at } : now,
+      );
   }, [landed]);
   // Check again reads the manuscript too, so a chapter renamed since the dialog opened is named as it is now (label and toast alike).
   const nameOf = useChapterNameOf(true, asked);
@@ -137,27 +167,18 @@ export function ChapterLinkDialog({
     let live = true;
     const askedAt = Date.now();
     // The links are read through the shared state (every screen sees the answer), together with the match, so the two are one moment.
-    // A links read that fails is this dialog's read failing: it says so, as a failed match does, and Check again tries both again.
-    // A links read that fails after the match answered leaves the picker as it was, with the failure said under it, not the whole dialog failed.
-    let linksFailure = '';
-    Promise.all([
-      withTimeout(trackMap.chapterTrackMatch(chapterId), MATCH_LIMIT_MS, `${dawName} did not answer in ${MATCH_LIMIT_MS / 1000} s`),
-      refreshLinks().catch((error: unknown) => {
-        linksFailure = apiErrorMessage(error);
-        return undefined;
-      }),
-    ]).then(
-      ([match, fresh]) => {
+    // A links read that fails leaves the picker as it was, with the failure said under it. It is not waited for: the links are the shared state's, they show where they are
+    // used when they answer, and a read that is held (a busy host) must not hold the picker too.
+    void refreshLinks().catch((error: unknown) => {
+      if (live) setRefused(`The links could not be read again: ${apiErrorMessage(error)}. The last ones are shown.`);
+    });
+    withTimeout(trackMap.chapterTrackMatch(chapterId), MATCH_LIMIT_MS, `${dawName} did not answer in ${MATCH_LIMIT_MS / 1000} s`).then(
+      (match) => {
         if (!live) return;
         rememberMatch(projectNow, chapterId, match, askedAt);
         setRead({ status: 'ready', match, at: Date.now() });
-        if (linksFailure) setRefused(`The links could not be read again: ${linksFailure}. The last ones are shown.`);
-        // Keeps the narrator's own pick across a check; otherwise starts on the best match.
-        setChosen((current) =>
-          current && match.tracks.some((t) => t.guid === current)
-            ? current
-            : bestChoice(trackChoices(match, fresh ?? linksRef.current, undefined, nameOfRef.current)),
-        );
+        // Keeps the narrator's own pick across a check; otherwise the best match is worked out when drawn, from the links as they are then (not the copy's).
+        setChosen((current) => (current && match.tracks.some((t) => t.guid === current) ? current : null));
       },
       // A failed read behind tracks already on screen keeps them: they are what the narrator can act on, and Check again tries again.
       (error: unknown) => {
@@ -198,7 +219,7 @@ export function ChapterLinkDialog({
     reloadList();
     onCheckedAgain?.();
   }, [onCheckedAgain, reloadList]);
-  const readSeconds = useSecondsSince(read.status === 'ready' ? read.at : null);
+  const readSeconds = useSecondsSince(read.status === 'ready' && !read.provisional ? read.at : null);
 
   const choices = useMemo(() => (read.status === 'ready' ? trackChoices(read.match, links, chapterId, nameOf) : []), [read, links, chapterId, nameOf]);
   // Tracks shown ahead of the first read are already preselected: the best match until the narrator picks another.
@@ -206,13 +227,13 @@ export function ChapterLinkDialog({
   const held = choices.find((c) => c.guid === picked && c.heldBy);
 
   const link = () => {
-    if (!picked || linking) return;
+    if (!picked || linking || provisional) return;
     setLinking(true);
     setRefused(null);
     actions.set(chapterId, picked, nameOf).then(
       ({ result, displacedNotice, linkedNotice }) => {
         setLinking(false);
-        applyMappings(result.mappings);
+        applyMappings(result.mappings, result.documentId);
         // The chapter that lost the track is named, as every other place that links says (#3365).
         if (displacedNotice) overlay.toast(linkedNotice);
         onLinked(result);
@@ -226,7 +247,7 @@ export function ChapterLinkDialog({
 
   // One press adds one track: a second press while the first is out is ignored, so a double click never makes two.
   const createTrack = () => {
-    if (creating || linking || create?.available === false || waitingForList) return;
+    if (creating || linking || create?.available === false || waitingForList || provisional) return;
     setCreating(true);
     setRefused(null);
     const request = actions.create(chapterId, newTracks.choice);
@@ -239,7 +260,7 @@ export function ChapterLinkDialog({
       (result) => {
         setCreating(false);
         if (result.outcome === 'created') {
-          applyMappings(result.mappings);
+          applyMappings(result.mappings, result.documentId);
           onLinked(result, result);
         } else overlay.toast(result.message, { tone: 'error' });
       },
@@ -281,13 +302,14 @@ export function ChapterLinkDialog({
     const timer = setTimeout(() => setSettling(false), 700);
     return () => clearTimeout(timer);
   }, [intent, read]);
+  const provisionalWhy = refused ? `The ${dawName} tracks have not been read yet. Check again.` : READING_TRACKS;
   const createAction = {
     label: createLabel,
     onPress: createTrack,
     pending: creating || settling,
     // A Voice folders create waits for the list of what the folder is made with: a press before it is there would make tracks the dialog never showed.
-    disabled: createOff || linking || waitingForList,
-    disabledReason: createOff ? createOffWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
+    disabled: createOff || linking || waitingForList || provisional,
+    disabledReason: createOff ? createOffWhy : provisional ? provisionalWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
   };
   const title = missing ? dest.missingTitle(chapterName) : several ? dest.severalTitle(chapterName) : dest.notLinkedTitle(chapterName);
   return (
@@ -303,19 +325,21 @@ export function ChapterLinkDialog({
               label: dest.linkButton,
               onPress: link,
               pending: linking || settling,
-              disabled: !picked || read.status !== 'ready' || creating,
+              disabled: !picked || read.status !== 'ready' || provisional || creating,
               // Never a button that only looks dead: the tooltip says what it waits for.
               disabledReason:
                 read.status !== 'ready'
-                  ? `Reading the ${dawName} tracks…`
-                  : creating
-                    ? `Adding the ${dest.noun}…`
-                    : `Choose a ${dest.noun} to link ${chapterName} to.`,
+                  ? READING_TRACKS
+                  : provisional
+                    ? provisionalWhy
+                    : creating
+                      ? `Adding the ${dest.noun}…`
+                      : `Choose a ${dest.noun} to link ${chapterName} to.`,
             }
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}
     >
-      {read.status === 'loading' && <p role="status">Reading the {dawName} tracks…</p>}
+      {read.status === 'loading' && <p role="status">{READING_TRACKS}</p>}
       {read.status === 'failed' && (
         <p role="alert" className="text-[var(--danger-text)]">
           The {dawName} tracks could not be read: {read.message}

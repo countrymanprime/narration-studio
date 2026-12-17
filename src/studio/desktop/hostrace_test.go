@@ -118,6 +118,7 @@ var stressReaders = []stressReader{
 	{"ReadAloudReaperState", func(h *Host) { _, _ = h.ReadAloudReaperState("c-0001") }},
 	{"TeleprompterReaperInput", func(h *Host) { _, _ = h.TeleprompterReaperInput("") }},
 	{"ChapterTrackMatch", func(h *Host) { _, _ = h.ChapterTrackMatch("c-0001") }},
+	{"TracksStamp", func(h *Host) { _, _ = h.TracksStamp() }},
 	{"ChapterTrackLinks", func(h *Host) { _, _ = h.ChapterTrackLinks() }},
 	{"ChapterTrackSet (unknown chapter)", func(h *Host) { _, _ = h.ChapterTrackSet("missing", "track-guid") }},
 	{"ChapterTrackUnlink (unknown chapter)", func(h *Host) { _, _ = h.ChapterTrackUnlink("missing") }},

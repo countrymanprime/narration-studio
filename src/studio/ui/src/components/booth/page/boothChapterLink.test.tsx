@@ -120,7 +120,7 @@ describe('an unlinked chapter in the Booth', () => {
     renderUnlinked({ readAloudReaperState: () => slowLinkCheck, chapterTrackMatch });
     const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' });
     // No waiting for the dialog's own read: the choices are there on the first look.
-    expect(within(dialog).queryByText(/Reading the REAPER tracks/)).toBeNull();
+    expect(within(dialog).queryByText(/Reading tracks/)).toBeNull();
     expect(within(dialog).getByRole('combobox')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true');
     expect(chapterTrackMatch.mock.calls.length).toBeGreaterThanOrEqual(1);
@@ -136,18 +136,26 @@ describe('an unlinked chapter in the Booth', () => {
     };
     renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>((resolve) => setTimeout(() => resolve(withTracks), 500)) });
     // While the tracks are being read the chip says so, and no dialog is up.
-    expect(await screen.findByRole('button', { name: /Reading the REAPER tracks…/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Reading tracks…/ })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' }, { timeout: 4000 });
-    expect(within(dialog).queryByText(/Reading the REAPER tracks/)).toBeNull();
+    expect(within(dialog).queryByText(/Reading tracks/)).toBeNull();
     expect(within(dialog).getByRole('combobox')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true');
   });
 
   it('opens the dialog anyway, reading for itself, when the host never answers the tracks', async () => {
+    renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined), tracksLive: () => new Promise(() => undefined) });
+    const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' }, { timeout: 5000 });
+    expect(within(dialog).getByText(/Reading tracks/)).toBeTruthy();
+  }, 15000);
+
+  // #4303: tracks the page already has (the shared state's outline) are what the dialog offers while its own match is out.
+  it('offers the tracks the page already read while the dialog’s own match is out', async () => {
     renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
     const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' }, { timeout: 5000 });
-    expect(within(dialog).getByText(/Reading the REAPER tracks/)).toBeTruthy();
+    await waitFor(() => expect(within(dialog).queryByText(/Reading tracks/)).toBeNull());
+    expect(within(dialog).getByRole('combobox', { name: /Track for/ })).toBeTruthy();
   }, 15000);
 
   it('the top-bar setup chip warns while the chapter has no track, and is plain again once a track is linked', async () => {

@@ -66,4 +66,43 @@ describe('LiveTracksLine', () => {
     );
     expect(screen.getByRole('status').textContent).toMatch(/Can’t tell whether these are REAPER’s tracks now/);
   });
+
+  // #4303: the tracks of the last run stand in until a read answers; the line says how old they are and that they are being checked.
+  it('draws a copy of the last run as "Last read <age> · refreshing" until it is proved current', () => {
+    const { rerender } = render(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, copy: { at: Date.now() - 125_000, confirmedAt: null } })} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('Last read 2 min ago · refreshing')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).not.toMatch(/not been read/);
+    rerender(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, copy: { at: Date.now() - 125_000, confirmedAt: Date.now() - 3_000 } })} />
+      </TooltipProvider>,
+    );
+    // A stamp check that proved the copy current made it no newer: the age is still the last real read's, not the check's.
+    expect(screen.getByText('Unchanged since the last read 2 min ago')).toBeTruthy();
+    expect(screen.queryByText(/REAPER now/)).toBeNull();
+  });
+
+  it('says a copy whose refresh failed was last read then and could not be refreshed, in one line, not "not read yet"', () => {
+    render(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, error: 'REAPER went away', copy: { at: Date.now() - 125_000, confirmedAt: null } })} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('Last read 2 min ago · not refreshed')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/could not be refreshed: REAPER went away/);
+    expect(screen.queryByText('Tracks not read yet')).toBeNull();
+  });
+
+  it('a copy read in the future (the clock was set back) reads as just read, not as a negative age', () => {
+    render(
+      <TooltipProvider>
+        <LiveTracksLine live={live({ readAt: null, copy: { at: Date.now() + 3_600_000, confirmedAt: null } })} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText(/^Last read \d+ s ago · refreshing$/)).toBeTruthy();
+  });
 });

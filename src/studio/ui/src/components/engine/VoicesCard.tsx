@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
-import type { Track } from '../../api/contracts/tracks';
+import type { TrackHead } from '../../api/contracts/tracks';
 import type { TrackMapping } from '../../api/contracts/chapterTrackMap';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
@@ -91,7 +91,7 @@ export function VoicesCard({
   layoutInCard,
   bare = false,
 }: {
-  tracks: readonly Track[];
+  tracks: readonly TrackHead[];
   chapters: readonly ManuscriptChapter[];
   mappings: readonly TrackMapping[];
   setup: VoiceTracksState;

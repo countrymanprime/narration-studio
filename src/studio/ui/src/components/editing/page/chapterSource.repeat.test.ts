@@ -28,7 +28,7 @@ const workspace: WorkspaceAlignmentResult = {
 };
 const readOf = (words: HeardWord[]): ChapterRead => {
   const answer: HeardAnswer = { heard: { engine: { id: 'whisper:small', name: 'Whisper small' }, words } };
-  return { workspace, answer, cuts: [], effects: [], accepted: [], items: [], place: 'track', audio: { kind: 'ready' } };
+  return { workspace, answer, cuts: [], effects: [], accepted: [], items: [], itemsRead: { kind: 'known' }, place: 'track', audio: { kind: 'ready' } };
 };
 
 describe('a line said twice, from the check', () => {

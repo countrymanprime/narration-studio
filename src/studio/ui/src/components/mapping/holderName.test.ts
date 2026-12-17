@@ -57,3 +57,16 @@ describe('rankedChoices', () => {
     expect(rankedChoices([choice('a')], [], null)[0].best).toBe(false);
   });
 });
+
+// #4303: a picker over the outline (no items) knows whether a track holds audio from its count; a track whose items are not read is never taken for one with none.
+describe('plainTrackChoices over an outline', () => {
+  const head = { index: 0, color: '', muted: false, soloed: false, depth: 0, isFolder: true };
+  it('says a folder has audio from its itemCount, and none for a count of zero', () => {
+    const [withAudio, empty] = plainTrackChoices([
+      { ...head, guid: 'A', name: 'A', itemCount: 3 },
+      { ...head, guid: 'B', name: 'B', itemCount: 0 },
+    ]);
+    expect(withAudio.hasAudio).toBe(true);
+    expect(empty.hasAudio).toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
 /** The selection model and what a selection comes to: a run of whole words in the order of the text, with a time range to cut or treat. */
 import { origTime, type CutSpan } from './cuts';
+import { READING_TRACKS } from '../../engine/destination';
 import { flagged, isLow, r3, type ChapterDoc, type DocItem, type ScriptParagraph } from './doc';
 import { clamp } from '../../../clamp';
 
@@ -94,7 +95,12 @@ export interface SelSummary {
   hasCut: boolean;
   hasFx: boolean;
   words: string;
+  /** The chapter's tracks are still being read (`ChapterDoc.reading`). */
+  reading?: boolean;
 }
+
+/** Why words with no audio cannot be played, cut or given an effect: the tracks are still being read, or there is none. */
+export const noAudioFor = (summary: Pick<SelSummary, 'reading'>): string => (summary.reading ? READING_TRACKS : 'There is no audio for these words.');
 
 /** The words as they sound: what was heard where the script was misread. */
 const spoken = (i: DocItem): string => (i.st === 'mis' && i.heard ? i.heard : i.text);
@@ -145,6 +151,7 @@ export function summarize(doc: ChapterDoc, keys: string[], cuts: readonly CutSpa
     hasCut: items.some((i) => i.cut),
     hasFx: items.some((i) => i.fx.length > 0),
     words: joinWords(audible.length ? audible : items),
+    ...(doc.reading ? { reading: true } : {}),
   };
 }
 

@@ -37,8 +37,8 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': 'the lane shows only when the arm answers',
     'stall then recover': 'the lane shows when the stall ends',
   },
-  // #4303 stage A removed the page's own 10 s error for these, but the tools still wait for the first live read: they show at once only once the page paints from what it
-  // already holds (stage B), so these three stay expected failures until then.
+  // #4303: the first launch of a project has no copy of the last run to paint from, so the tools still wait for the first read of the tracks (a relaunch does not: its cells
+  // below pass). They stay expected failures on a slow first launch.
   'the engine panel lists the tracks': {
     '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
     'stall then recover': '"Reading the tracks…" for 7 s',
@@ -166,14 +166,16 @@ for (const { name, text, ms } of PROFILES) {
       await collectErrorToasts(page);
       await page.goto(`/?mockDawLatency=${text}`);
       await settlePage(page);
-      await page
-        .locator('header')
-        .getByRole('button', { name: /^REAPER: / })
-        .click();
+      const reaper = page.locator('header').getByRole('button', { name: /^REAPER: / });
+      await reaper.waitFor();
+      const launched = Date.now();
+      await reaper.click();
       const panel = page.getByRole('dialog', { name: 'Audio engine' });
       await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
-      // The tools only show for a project with tracks: the last known tracks are on screen while the live list is on its way.
-      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
+      // A first launch has no copy: the tools show when the first live read lands, which starts as the header button appears, so the wait is anchored there (link latency up to the host's 3 s wait, plus margin), not to the click.
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({
+        timeout: Math.max(AT_ONCE_MS + 1_000, launched + Math.min(ms, 3_000) + AT_ONCE_MS + 1_000 - Date.now()),
+      });
       const fallback = panel.getByText('REAPER is not answering, so these are the tracks as of the last save.');
       const live = panel.getByText('REAPER’s tracks now, saved or not.');
       // A DAW that is only slow is never reported as not answering: the live list arrives, late at worst.
@@ -181,6 +183,31 @@ for (const { name, text, ms } of PROFILES) {
       await expect(fallback).toHaveCount(0);
       expect(await errorToasts(page)).toEqual([]);
       // The panel is never blocked by the read.
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
+    });
+
+    // #4303 stage B: the second launch of a project paints from the copy of the first (browser storage), so the tools need not wait for REAPER. The first visit is
+    // on a fast link, the link is made slow, and the page is loaded again.
+    test('the engine panel lists the tracks on a relaunch', async ({ page }) => {
+      await collectErrorToasts(page);
+      await page.goto('/?mockDawLatency=0ms');
+      await settlePage(page);
+      await expect(page.getByRole('table', { name: 'Chapter pipeline' })).toBeVisible({ timeout: 20_000 });
+      // The copy is written when the browser is idle after the answers; wait for it before the reload.
+      await expect
+        .poll(() => page.evaluate(() => Object.keys(window.localStorage).some((key) => key.startsWith('narration.chapterTracks.copy.'))), { timeout: 10_000 })
+        .toBe(true);
+      await page.goto(`/?mockDawLatency=${text}`);
+      await settlePage(page);
+      await page
+        .locator('header')
+        .getByRole('button', { name: /^REAPER: / })
+        .click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
+      expect(await errorToasts(page)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
     });

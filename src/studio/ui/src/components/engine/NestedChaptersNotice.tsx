@@ -52,11 +52,12 @@ export function NestedChaptersNotice({
     if (!nested) setOpened(null);
   }, [nested]);
 
+  // Check again is not the read-again icon: the Refresh beside it (the tracks) is that one, and two of the same icon side by side read as one control drawn twice.
   if (check?.outcome === 'refused') {
     return (
       <span className="flex items-center justify-end gap-2" title={check.message}>
         <StatusBadge tone="neutral" label="Folders not checked" />
-        <IconButton action="retry" label="Check the folders again" onClick={onCheckAgain} />
+        <IconButton action="recheckFiles" label="Check the folders again" onClick={onCheckAgain} />
         <span className="sr-only">{check.message}</span>
       </span>
     );

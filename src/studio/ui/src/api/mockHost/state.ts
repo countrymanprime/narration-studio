@@ -13,6 +13,7 @@ import type {
   TeleprompterDevice,
   TrackMapping,
   TracksDiscovery,
+  TracksProject,
 } from '../../types';
 import type { JobEnded } from '../contracts/system';
 import {
@@ -67,6 +68,8 @@ export type MockApiSeed = {
   voiceFoldersEmpty?: boolean;
   /** Every track of the saved project holds no item, as when the chapter was never recorded (`?mockEmptyTracks=1`): Editing's note says the track is empty. */
   emptyTracks?: boolean;
+  /** The saved project the host reads, in place of the Alice fixtures (`?mockBookHours=N&mockBookTracks=1`, fixtures/bookSize.ts), so a sized book has the tracks and takes of a sized book. */
+  tracksProject?: TracksProject;
   /** Chapters 2 and 3's linked tracks sit inside Chapter 1's folder in REAPER, as the append bug left the owner's project (#2838,
    * `?mockNestedChapters=1`): the Chapter links panel offers to move them out. */
   nestedChapters?: boolean;
@@ -311,12 +314,16 @@ export type MockState = {
   nextId: number;
   tracksDiscovery: TracksDiscovery;
   chapterTrackMappings: TrackMapping[];
+  /** The manuscript document the links belong to: the host makes a new one (a new id) each time a manuscript is imported or replaced. */
+  documentId: string;
   /** Tracks ChapterTrackCreate has added this session, for the next one's GUID and index. */
   createdTracks: number;
   /** A repair moved the `?mockNestedChapters=1` chapters out of the first chapter's folder. */
   chaptersUnnested: boolean;
   /** How many times TracksLive was read, so `liveTracks: 'failing'` answers the first read only. */
   liveTrackReads: number;
+  /** The mock's TracksStamp `saved` token: a counter every mock change to the tracks, the links or the manuscript raises, as a changed file changes the host's stamp. */
+  savedStamp: number;
   jobEndListeners: Set<(event: JobEnded) => void>;
   endJob: (event: JobEnded) => void;
   /** The Story Bible's dialogue cues. */
@@ -341,10 +348,12 @@ export function createMockState(initial: MockApiSeed): MockState {
     nextId: 1,
     tracksDiscovery: { candidates: tracksCandidates, selected: tracksCandidates.length === 1 ? tracksCandidates[0] : '' },
     // A seed built before links had an origin reads as the narrator's own link, as the host reads a v1 file.
+    documentId: mockDocumentId,
     chapterTrackMappings: wireClone(initial.chapterTrackMappings ?? []).map((link) => ({ origin: 'manual', match: null, ...link })),
     createdTracks: 0,
     chaptersUnnested: false,
     liveTrackReads: 0,
+    savedStamp: 0,
     jobEndListeners,
     endJob: (event) => void setTimeout(() => jobEndListeners.forEach((listener) => listener(event)), 0),
     dialogueCues: wireClone(WIRE_DIALOGUE_CUES),

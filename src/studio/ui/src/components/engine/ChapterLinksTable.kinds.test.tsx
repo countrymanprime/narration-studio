@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -19,7 +20,7 @@ const track = (guid: string, name: string, extra: Partial<Track> = {}): Track =>
 const notify = vi.fn();
 
 function Table({ tracks }: { tracks: Track[] }) {
-  const links = useChapterLinks(tracks, 0, () => {});
+  const links = useChapterLinks(summarizeTracks(tracks), 0, () => {});
   return <ChapterLinksTable links={links} notify={notify} />;
 }
 

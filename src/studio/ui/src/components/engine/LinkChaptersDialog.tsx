@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { creditsKindOfId } from '../credits/creditsEntries';
 import { chapterName } from '../../chapterName';
 import { useApi } from '../../api/ApiContext';
-import { chapterItemsByNearestLink, chapterTrackOf } from '../../api/chapterTrackItems';
+import { chapterItemsByNearestLink } from '../../api/chapterTrackItems';
+import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { Checkbox } from '../primitives/Checkbox';
@@ -19,7 +20,8 @@ import type { LiveTracks } from './useLiveTracks';
 import type { ChapterTrackRow } from './chapterTrackRows';
 import type { ChapterLinks } from './useChapterLinks';
 import { folderChildren, folderLinkLabel, wordsCount } from './voices';
-import { destinationFor } from './destination';
+import { destinationFor, LINKS_UNREAD, READING_TRACKS, tracksNotReadWhy } from './destination';
+import { TooltipTarget } from '../primitives/Tooltip';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import type { LineIdentityLine, LineIdentityRowStatus, LineIdentityState, LineIdentityStampRow, Track, TrackItem } from '../../types';
 import { plural } from '../../plural';
@@ -53,11 +55,13 @@ const STAMPED_COLUMNS = ['15rem', '5.5rem', '13rem', 'auto'] as const;
 
 /** The picker value of the row for a chapter with several links: no track's, so every track (the first included) is a pick that replaces them. */
 const SEVERAL_VALUE = '\u0000several';
+/** The picker value while the links have not answered: no option has it, so the picker shows its placeholder (reading) rather than "Not linked". */
+const PENDING_VALUE = '\u0000pending';
 
 /** The items each linked chapter owns (chapterItemsByNearestLink), so an item under two linked tracks is counted and stamped for the nearer one. The
  * opening and closing credits are linked here but own nothing: they are not in the manuscript, so a stamp with their id would read back as a
  * chapter that is no longer in it. */
-function itemsOwnedByChapter(rows: ChapterTrackRow[], tracks: Track[]): Map<string, TrackItem[]> {
+function itemsOwnedByChapter(rows: ChapterTrackRow[], tracks: readonly Track[]): Map<string, TrackItem[]> {
   const links = new Map<string, string>();
   for (const { chapter, mapping, state } of rows) {
     if (mapping && (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id)) links.set(chapter.id, mapping.trackGuid);
@@ -165,6 +169,9 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const joinOnOpen = useRef(live?.join);
   useEffect(() => joinOnOpen.current?.(), []);
   const { tracks, rows } = links;
+  // The pickers list the outline (`links.tracks`) and paint with the dialog. What a chapter would stamp is the items of its track, which only a full read of
+  // the tracks has: until it answers there is nothing to stamp yet, which is not the same as no audio (the count is a dash and Stamp waits).
+  const full = useChapterTrackState({ enabled: true }).project?.tracks;
   const [overwrite, setOverwrite] = useState(false);
   const [state, setState] = useState<LineIdentityState>({
     phase: 'idle',
@@ -192,12 +199,15 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const stampError = lastAction === 'stamp' ? failure : '';
   const readError = lastAction === 'read' ? failure : '';
 
-  const owned = useMemo(() => itemsOwnedByChapter(rows, tracks), [rows, tracks]);
-  const preview = useMemo(() => stampRows(rows, owned), [rows, owned]);
+  // Until the links have answered every row would read "Not linked" and the stamp "0 items": neither is known, so nothing is counted yet (#4303).
+  const owned = useMemo(() => (full && !links.pending ? itemsOwnedByChapter(rows, full) : undefined), [rows, full, links.pending]);
+  const preview = useMemo(() => (owned ? stampRows(rows, owned) : []), [rows, owned]);
   const running = state.phase === 'stamping';
   // A stamp that ended says so even when every item was already stamped (applied 0, unchanged N); a Read ends in success with these all zero.
   const stamped = state.phase === 'success' && state.stamp.applied + state.stamp.unchanged + state.stamp.missingCount + state.stamp.conflictsCount > 0;
   const reading = state.phase === 'reading';
+  // Why there is nothing to stamp or count yet: the items are being read, or the read failed and nothing is reading them.
+  const itemsWhy = tracksNotReadWhy(live);
   // A Read ends in success with no stamp counts; a Stamp's success has some, so the empty-read line follows the state, not the last button pressed
   // (a Read refused after a Stamp, or a dialog reopened while a Read ran, keep the state's own meaning).
   const readFoundNothing = state.phase === 'success' && state.lines.length === 0 && state.linesRead === 0 && !stamped && !failure;
@@ -258,8 +268,22 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
           <Button variant="secondary" onClick={onClose}>
             {running || stamped ? 'Close' : 'Cancel'}
           </Button>
-          <Button onClick={approve} disabled={preview.length === 0 || reading} pending={running}>
-            {`Stamp ${plural(preview.length, 'item')}`}
+          {/* Until the items are read there is nothing to stamp: the button stays focusable and says why (a native `disabled` would say nothing). */}
+          <Button
+            onClick={approve}
+            disabled={owned ? preview.length === 0 || reading : false}
+            disabledReason={
+              owned
+                ? reading
+                  ? 'Reading the stamps on the items…'
+                  : preview.length === 0
+                    ? 'No chapter is linked to a track with items to stamp.'
+                    : undefined
+                : itemsWhy
+            }
+            pending={running}
+          >
+            {owned ? `Stamp ${plural(preview.length, 'item')}` : 'Stamp items'}
           </Button>
         </>
       }
@@ -303,7 +327,7 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
         <TableBody>
           {rows.map(({ chapter, mapping, state }) => {
             const count =
-              (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id) && chapterTrackOf(tracks, mapping?.trackGuid)
+              owned && (state === 'linked' || state === 'several') && !creditsKindOfId(chapter.id) && tracks.some((track) => track.guid === mapping?.trackGuid)
                 ? (owned.get(chapter.id)?.length ?? 0)
                 : undefined;
             // A link whose track is gone is shown as the section shows it, not as "Not linked".
@@ -325,20 +349,38 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                 <TableCell>
                   <Select
                     label={pickerLabel(chapterName(chapter, 'short'))}
-                    value={severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
+                    value={links.pending || links.unreadable ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
+                    // While the links are really pending the picker says it is reading; refused, nothing is being read, so it says why it cannot be used.
+                    placeholder={links.unreadable ? LINKS_UNREAD : READING_TRACKS}
                     onChange={(value) => (value === SEVERAL_VALUE ? undefined : value ? links.set(chapter.id, value) : links.unlink(chapter.id))}
                     options={options}
-                    disabled={links.busyChapterId === chapter.id || running}
+                    disabled={links.pending || links.unreadable || links.busyChapterId === chapter.id || running}
                     fullWidth
                   />
                 </TableCell>
-                <TableCell numeric>{count ?? '–'}</TableCell>
+                <TableCell numeric>
+                  {count ??
+                    (owned ? (
+                      '–'
+                    ) : (
+                      // The items are still being read: the dash is "not yet", and says so.
+                      <TooltipTarget text={itemsWhy}>
+                        <span aria-hidden="true">–</span>
+                      </TooltipTarget>
+                    ))}
+                </TableCell>
               </TableRow>
             );
           })}
         </TableBody>
       </Table>
 
+      {/* Said once, not by each dash in the column. */}
+      {!owned && (
+        <span role="status" className="sr-only">
+          {itemsWhy}
+        </span>
+      )}
       {sharing.length > 0 && (
         <div className="mt-3">
           <ToolResult

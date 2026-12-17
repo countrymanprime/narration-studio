@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -20,11 +21,12 @@ const chapter = { id: 'c1', title: 'One' } as ManuscriptChapter;
 
 function links(overrides: Partial<ChapterLinks> = {}): ChapterLinks {
   return {
-    tracks: WIRE_TRACKS_PROJECT.tracks,
+    tracks: summarizeTracks(WIRE_TRACKS_PROJECT.tracks),
     chapters: [chapter],
     mappings: [],
     rows: [],
     pending: false,
+    unreadable: false,
     error: '',
     busyChapterId: '',
     creatingChapterId: '',

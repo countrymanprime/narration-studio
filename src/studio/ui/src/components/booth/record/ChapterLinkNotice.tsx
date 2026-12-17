@@ -4,7 +4,7 @@ import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { useMatchAhead } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { useOpenOnce, useReopenOnAsk } from '../../connection/useOpenOnce';
-import { destinationFor } from '../../engine/destination';
+import { destinationFor, READING_TRACKS } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { NoticeChip } from './RecordSetup';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
@@ -54,7 +54,7 @@ export function ChapterLinkNotice({
       <NoticeChip
         id="brec-link"
         // While the dialog waits for the tracks the chip says so, so the narrator sees what is happening instead of a notice and a pause.
-        label={!ahead ? `Reading the ${dawName} tracks…` : several ? dest.severalChip : state === 'missing' ? dest.missingChip : dest.notLinkedChip}
+        label={!ahead ? READING_TRACKS : several ? dest.severalChip : state === 'missing' ? dest.missingChip : dest.notLinkedChip}
         onOpen={reopen}
       />
       {dialog.open && (

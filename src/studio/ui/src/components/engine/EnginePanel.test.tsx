@@ -11,7 +11,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EnginePanel, type EngineLinkState } from './EnginePanel';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
-import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT } from '../../api/mockFixtures';
+import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, wireLink } from '../../api/mockFixtures';
+import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../chapterTracks/seedTrackCopy';
+import { UNPLAYABLE } from './ChapterLinksTable';
 import type { NarrationApi } from '../../types';
 import type { Track, TracksLive } from '../../api/contracts/tracks';
 import { chaptersOf } from '../../api/chaptersOf';
@@ -307,6 +309,38 @@ describe('EnginePanel', () => {
       </ApiProvider>,
     );
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+// #4303: a relaunch on a link where the host's tracks read has not answered paints the panel from the copy of the last run: the tools, the list with its links, the
+// warning of a link to a track that cannot play (from its counts) and the voices, and the read of the items that the page does not need is not asked for.
+describe('EnginePanel on a relaunch whose tracks read has not answered', () => {
+  it('lists the tracks and links from the copy, with the tools and the unplayable warning', async () => {
+    window.localStorage.clear();
+    const chapter = WIRE_CHAPTERS[0];
+    const seed = { chapterTrackMappings: [wireLink(WIRE_TRACKS_PROJECT.tracks[2].guid, chapter.id)] };
+    await seedTrackCopy('C:/Projects/Alice', seed);
+    const api = createMockApi({}, { ...seed, heldTracksMs: Infinity });
+    const read = vi.spyOn(api, 'tracksLive');
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <StudioProvider>
+            <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={SEEDED_DOCUMENT_ID}>
+              <EnginePanel open onClose={() => {}} notify={() => {}} link={LINKED} onOpenRecordingSettings={() => {}} />
+            </ChapterTrackStateProvider>
+          </StudioProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Audio engine' });
+    expect(await within(panel).findByRole('toolbar', { name: 'REAPER tools' })).toBeTruthy();
+    const table = await within(panel).findByRole('table', { name: 'Chapter links' });
+    expect(within(table).getByRole('img', { name: UNPLAYABLE })).toBeTruthy();
+    expect(within(table).getAllByRole('img', { name: 'Linked' }).length).toBeGreaterThan(0);
+    // The items of the tracks are not what this page paints from, so the stamp that says nothing changed is enough.
+    expect(read).not.toHaveBeenCalled();
+    window.localStorage.clear();
   });
 });
 

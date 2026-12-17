@@ -219,6 +219,7 @@ describe('the chapter in the address is not carried into another project (#4059)
   it('Back onto an entry written under the other project drops its chapter too: Editing', async () => {
     const { api } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
+    await dismissNotLinked();
     fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Script' });
     window.localStorage.setItem(`narration.proof.lastChapter.${OTHER}`, 'chapter-4');
@@ -294,6 +295,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     window.localStorage.setItem(projectStorageKey('proof.lastChapter', OTHER), 'chapter-4');
     const { api } = await openAt('/editing/chapter-7');
     await onChapter(/^Chapter: Chapter 7:/);
+    await dismissNotLinked();
     saveSharedChapter(alice, 'chapter-7'); // the narrator's own earlier pick: opening on an address writes nothing
     typeAddress('/booth');
     await onChapter(/^Chapter: Chapter 7:/);
@@ -750,6 +752,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     it('is kept, not cut back to the page it left: Editing', async () => {
       const { api } = await openAt('/editing/chapter-7');
       await onChapter(/^Chapter: Chapter 7:/);
+      await dismissNotLinked();
       seedOther('editing', 'chapter-4');
       const script = screen.getAllByRole('button', { name: 'Script' })[0]!;
       await sameTask(async () => {

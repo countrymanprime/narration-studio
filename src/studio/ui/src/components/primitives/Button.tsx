@@ -84,6 +84,8 @@ export function Button({
       type={type}
       aria-busy={pending || undefined}
       aria-disabled={gated || undefined}
+      // The reason a button is off is its description for assistive technology, as the tooltip is for the pointer.
+      aria-description={disabledReason || undefined}
       // A press does nothing while pending, and it does not submit a form either (`preventDefault` stops the native submit).
       onClick={gated ? (event) => event.preventDefault() : (event) => !echo(event) && onClick?.(event)}
       // Inside its tooltip's wrapper the button grows to the wrapper, so a button the layout stretches (a grid cell, a column) still fills its cell.

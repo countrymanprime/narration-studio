@@ -180,6 +180,14 @@ Files under `%LOCALAPPDATA%\<data>` (Go's `os.UserCacheDir`). Each can be rebuil
 
 `update/` falls back to the system temp folder when there is no cache folder.
 
+### Browser storage
+
+What the page keeps in the webview's `localStorage`, one value per project, for a convenience that the host does not hold. Nothing here is read by the host or by a sidecar, and none of it crosses a trust boundary (the host never opens a path from it): the page decodes each value with its schema and ignores one that does not match.
+
+| Key | Location | Written by | Read by | Schema or golden | Retention | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| The copy of a project's tracks and chapter links, `narration.chapterTracks.copy.<folderKey>`, and its index `narration.chapterTracks.index` | The webview's `localStorage`, under the normalised project folder (`projectFolder.ts`) | [`trackCopy.ts`](../../src/studio/ui/src/components/chapterTracks/trackCopy.ts): in an idle callback after a read of the tracks or the links answered, and only when that part changed; never for an Audacity project or one with no DAW file linked | The same module at launch, so a relaunch paints the track outline and the links before the host answers ([UI state](../architecture/ui-state-and-journal.md#the-store-host-reads-cached)) | The Zod `copySchema` in `trackCopy.ts`; schema `1` | At most 4 projects (the index lists them, oldest written removed first), replaced whole by every real answer. The links' detail is left out past 1.5 million characters, and a full storage removes the oldest other copy and tries once more, then gives up. Safe to delete: the next launch reads from the host | `{schema, folder, documentId, writtenAt, links?: {stamp, readAt, mappings, details?}, tracks?: {stamp, readAt, path, source, reason, message, revision, outline}}`. The `outline` is the tracks' names, colours and counts, never their items. Ignored (and removed when it does not parse) when another schema, another folder or another manuscript document, so a replaced manuscript never shows its old links |
+
 ### In REAPER's resource folder
 
 Files the app writes under REAPER's own resource path (`%APPDATA%\REAPER` on Windows, `~/Library/Application Support/REAPER` on macOS, `~/.config/REAPER` on Linux, or the folder of a portable `reaper.exe`), so REAPER starts the bridge when it opens ([threat model row 5s](../architecture/threat-model.md)). Nothing is written while `DAW.auto_start_launcher` is off, or before REAPER has made that folder.

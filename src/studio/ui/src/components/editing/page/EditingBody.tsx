@@ -87,6 +87,7 @@ import { NoAudioBanner } from './NoAudioBanner';
 import { useRereadFeedback } from './useRereadFeedback';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
+import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
 import { useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
@@ -453,6 +454,18 @@ export function EditingBody(props: EditingBodyProps) {
     [doc, dispatch],
   );
 
+  const layout = useVoiceLayout();
+  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
+  // The audio is known to exist from the tracks' outline before its items are read: playing waits for them and says why, as it says why when there is none.
+  const playUnavailable =
+    read.audio.kind !== 'ready'
+      ? `${noAudioText(read.audio, chapterName, dawName, layout).headline}`
+      : read.itemsRead.kind === 'reading'
+        ? READING_TRACKS
+        : read.itemsRead.kind === 'unreadable'
+          ? read.itemsRead.reason
+          : undefined;
+
   // Keys.
   const toggleStrip = panels.strip.toggle;
   // Below 1360 the timeline is a drawer tab, and S shows and hides it as it does the strip (the mock's `toggleStrip`).
@@ -471,7 +484,8 @@ export function EditingBody(props: EditingBodyProps) {
   useEditingKeys({
     keymap,
     handlers: {
-      play: playback.toggle,
+      // Space with Play held off says why, as a press of its button does (the reason is a toast, as a cut's refusal is).
+      play: playUnavailable && !playback.playing ? () => overlay.toast(playUnavailable) : playback.toggle,
       remove: cut.remove,
       mute: cut.mute,
       fx: fx.fx,
@@ -564,13 +578,10 @@ export function EditingBody(props: EditingBodyProps) {
     onReread: props.onReread,
   });
 
-  const layout = useVoiceLayout();
   // Nothing can play on a chapter with no audio (no linked track, a track that is gone or empty, or nothing recorded yet): Play says why.
   const { rereading, reread } = useRereadFeedback(read, chapterName, props.onReread);
   // The read after a save is the same read as **Read again**: it shows pending and says when the saved project still has no audio.
   const save = useSaveInDaw(reread);
-  const dawName = caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null;
-  const playUnavailable = read.audio.kind === 'ready' ? undefined : `${noAudioText(read.audio, chapterName, dawName, layout).headline}`;
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -580,7 +591,7 @@ export function EditingBody(props: EditingBodyProps) {
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}
-              legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} />}
+              legend={<Legend doc={doc} noAudio={read.audio.kind !== 'ready'} reading={read.audio.kind === 'reading'} />}
               status={
                 <>
                   <SavedProjectChip />
@@ -634,6 +645,10 @@ export function EditingBody(props: EditingBodyProps) {
                 take={dockTake}
                 playFrom={playlist.length ? (start, end) => playback.playFrom(start, end) : undefined}
                 reason={reason ?? undefined}
+                itemsReading={read.itemsRead.kind === 'reading'}
+                itemsUnreadable={
+                  read.itemsRead.kind === 'unreadable' ? read.itemsRead.reason : read.audio.kind === 'unreadable' ? read.audio.reason : undefined
+                }
               />
             ) : null}
             <SelectionBar
@@ -648,7 +663,7 @@ export function EditingBody(props: EditingBodyProps) {
         </DrawerLayout>
       </div>
       <InHost root={root} selector="[data-script]" name="toolbar" watch={doc}>
-        <SelToolbar host={scriptBox} playback={playback} />
+        <SelToolbar host={scriptBox} playback={playback} {...(playUnavailable ? { unavailable: playUnavailable } : {})} />
       </InHost>
       {[...underLines].map((pid) => {
         const line = lines.byId.get(pid);

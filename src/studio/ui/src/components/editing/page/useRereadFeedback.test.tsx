@@ -7,7 +7,7 @@ import { REREAD_GIVES_UP_MS, useRereadFeedback } from './useRereadFeedback';
 
 // Owner rule: a button never does nothing or looks like it does nothing. Read again is pending until the read comes back, and says so when it found nothing.
 
-const read = (kind: 'ready' | 'empty' | 'unreadable'): ChapterRead =>
+const read = (kind: 'ready' | 'empty' | 'unreadable' | 'reading'): ChapterRead =>
   ({ audio: kind === 'unreadable' ? { kind, reason: 'The tracks could not be read: REAPER did not answer.' } : { kind } }) as ChapterRead;
 
 describe('useRereadFeedback', () => {
@@ -34,6 +34,15 @@ describe('useRereadFeedback', () => {
     expect(result.current.rereading).toBe(false);
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith('The tracks could not be read: REAPER did not answer.');
+    toast.mockRestore();
+  });
+
+  it('says nothing while the tracks are being read: that is no answer about the audio', () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
+    const { result, rerender } = renderHook(({ r }) => useRereadFeedback(r, 'Chapter One', vi.fn()), { initialProps: { r: read('empty') } });
+    act(() => result.current.reread());
+    rerender({ r: read('reading') });
+    expect(toast).not.toHaveBeenCalled();
     toast.mockRestore();
   });
 
