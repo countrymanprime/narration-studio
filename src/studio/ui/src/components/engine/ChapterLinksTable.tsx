@@ -24,8 +24,8 @@ import { addressPath } from '../../navigation/address';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
-import { childNames, destinationFor, READING_TRACKS } from './destination';
-import { linkStateLabel, tracksUnreadable } from '../chapterTracks/chapterLink';
+import { childNames, destinationFor, tracksNotReadWhy } from './destination';
+import { linkStateLabel } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -80,7 +80,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   // The tracks shown are the copy of the last run and nothing has proved it current: a track created against it may not be what REAPER has (the dialog's same policy).
   const provisional = !!live && live.readAt === null && !!live.copy && live.copy.confirmedAt === null;
   // The same words the Link chapters dialog gives for tracks that are not read yet: why the read failed when it did, else that it is running.
-  const provisionalWhy = (live && tracksUnreadable({ live })) || READING_TRACKS;
+  const provisionalWhy = tracksNotReadWhy(live);
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
   const folders = useVoiceLayout() === 'folders';
   const { setup } = useVoiceSetup();

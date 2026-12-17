@@ -81,3 +81,46 @@ test('no blank place is held for the mark while REAPER answers', async ({ page }
   await expect(page.locator('[data-saved-project-slot]')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Saved project' })).toHaveCount(0);
 });
+
+// ux-reviewer B6: the marks sit in the legend's cell, and that cell shrinks to its minimum width; where the minimum was narrower than the marks they spilled out of the cell and lay on
+// the Check recordings button. A mark's box overlaps no header button's box, at every width the row wraps differently, with both marks and with one.
+const OVERLAP_WIDTHS = [700, 720, 800, 960, 965, 980, 1000, 1050, 1100, 1200, 1366, 1440];
+const OVERLAP_CASES = [
+  { path: 'editing/chapter-4', query: 'mockLiveTracks=saved&mockHold=tracks:4s', marks: 2 },
+  { path: 'editing/credits-opening', query: 'mockLiveTracks=saved&mockHold=tracks:4s', marks: 2 },
+  { path: 'editing', query: 'mockLiveTracks=saved&mockHold=tracks:4s', marks: 1 },
+] as const;
+for (const width of OVERLAP_WIDTHS) {
+  for (const { path, query, marks } of OVERLAP_CASES) {
+    test(`the marks overlap no header button on /${path} (${marks} mark${marks > 1 ? 's' : ''}) at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/${path}?${query}`);
+      // By label, not role: a not-linked dialog that opens with the mark makes the page behind it inert for the role query.
+      await expect(page.locator('[aria-label="Saved project"]')).toBeVisible({ timeout: 10_000 });
+      if (marks === 2) await expect(page.locator('[aria-label^="Not linked to a track"]')).toBeVisible();
+      const overlaps = await page.evaluate(() => {
+        const markBoxes = [...document.querySelectorAll('header [aria-label^="Saved project"], header [aria-label^="Not linked to a track"]')].map(
+          (element) => ({
+            name: element.getAttribute('aria-label') ?? '',
+            box: element.getBoundingClientRect(),
+          }),
+        );
+        const buttons = [...document.querySelectorAll('header button')]
+          .filter(
+            (element) => (element as HTMLElement).offsetParent && !element.closest('[aria-label^="Saved project"], [aria-label^="Not linked to a track"]'),
+          )
+          .map((element) => ({ name: element.getAttribute('aria-label') ?? (element as HTMLElement).innerText, box: element.getBoundingClientRect() }));
+        const hits: string[] = [];
+        for (const mark of markBoxes)
+          for (const button of buttons) {
+            const wide = Math.min(mark.box.right, button.box.right) - Math.max(mark.box.left, button.box.left);
+            const high = Math.min(mark.box.bottom, button.box.bottom) - Math.max(mark.box.top, button.box.top);
+            if (wide > 0.5 && high > 0.5) hits.push(`${mark.name} over ${button.name} by ${Math.round(wide)} px`);
+          }
+        return { hits, found: markBoxes.length };
+      });
+      expect(overlaps.found).toBeGreaterThanOrEqual(1);
+      expect(overlaps.hits).toEqual([]);
+    });
+  }
+}

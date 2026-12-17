@@ -1,4 +1,4 @@
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable } from '../chapterTracks/chapterLink';
 import { trackName as readable } from '../tracks/trackName';
 import { nameList } from '../../plural';
 import { isolatedIfRtl } from '../../visibleText';
@@ -21,6 +21,9 @@ export const READING_TRACKS = 'Reading tracks…';
 export const TRACKS_UNREAD = 'The tracks are still being read, so there is no voice to choose yet. Try again in a moment.';
 
 /** What the busy "Reading tracks…" voice control says when hovered or focused: why it is not a voice yet, and that it becomes one by itself. */
+/** Why there are no tracks to count yet: the read failed (the shared sentence) or it is still running (READING_TRACKS). The Link chapters dialog and the chapter links table both say it. */
+export const tracksNotReadWhy = (live: { error: string } | undefined): string => (live && tracksUnreadable({ live })) || READING_TRACKS;
+
 export const READING_TRACKS_WHY = 'The tracks are being read from REAPER. The voices appear here once they are.';
 
 export type ChapterLinkKind = 'none' | 'track' | 'empty' | 'marked' | 'unknown' | 'unread';
