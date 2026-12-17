@@ -349,11 +349,11 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                 <TableCell>
                   <Select
                     label={pickerLabel(chapterName(chapter, 'short'))}
-                    value={links.pending ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
+                    value={links.pending || links.unreadable ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
                     placeholder={READING_TRACKS}
                     onChange={(value) => (value === SEVERAL_VALUE ? undefined : value ? links.set(chapter.id, value) : links.unlink(chapter.id))}
                     options={options}
-                    disabled={links.pending || links.busyChapterId === chapter.id || running}
+                    disabled={links.pending || links.unreadable || links.busyChapterId === chapter.id || running}
                     fullWidth
                   />
                 </TableCell>

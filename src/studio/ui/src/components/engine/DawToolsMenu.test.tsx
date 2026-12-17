@@ -26,6 +26,7 @@ function links(overrides: Partial<ChapterLinks> = {}): ChapterLinks {
     mappings: [],
     rows: [],
     pending: false,
+    unreadable: false,
     error: '',
     busyChapterId: '',
     creatingChapterId: '',

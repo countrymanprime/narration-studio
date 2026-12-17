@@ -150,7 +150,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows.map((row) => (
+            {/* Links never read: no row says "Not linked" for a chapter whose link is only unknown; the alert above says why. */}
+            {(links.unreadable ? [] : rows).map((row) => (
               <ChapterLinkRow
                 key={row.chapter.id}
                 row={row}
@@ -171,7 +172,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 onEditingCheck={() => setEditingChecking(row.chapter)}
               />
             ))}
-            {rows.length === 0 && (
+            {rows.length === 0 && !links.unreadable && (
               <TableRow>
                 <TableCell colSpan={4} style={{ color: 'var(--text-muted)' }}>
                   No chapters to link yet.

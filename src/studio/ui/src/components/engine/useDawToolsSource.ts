@@ -79,7 +79,10 @@ export function useDawToolsSource(opened: number): DawToolsSource {
           ? // A read that fails after a good one keeps the last tracks on screen; the tools say they are old rather than acting on them silently (#3415).
             `The REAPER tracks could not be read again${trackState.live.error ? `: ${trackState.live.error.slice(0, 200).replace(/[.\s]+$/, '')}` : ''}. The last ones read are shown.`
           : links.error
-            ? `The chapter links could not be read: ${links.error.slice(0, 200)}`
+            ? // Already a whole sentence when the host refused the read (LINKS_UNREADABLE): not prefixed with itself.
+              links.unreadable
+              ? links.error
+              : `The chapter links could not be read: ${links.error.slice(0, 200)}`
             : status.off;
   return {
     links,

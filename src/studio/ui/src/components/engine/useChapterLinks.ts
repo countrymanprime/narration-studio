@@ -5,7 +5,7 @@ import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useChapters } from '../../studio/useChapters';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { chapterTrackRows, type ChapterTrackRow } from './chapterTrackRows';
-import { chapterLink } from '../chapterTracks/chapterLink';
+import { chapterLink, LINKS_UNREADABLE } from '../chapterTracks/chapterLink';
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ManuscriptChapter, TrackMapping } from '../../types';
@@ -23,6 +23,8 @@ export type ChapterLinks = {
   rows: ChapterTrackRow[];
   /** The links have not answered yet and no read of them has failed: a row then would say "Not linked" for a chapter whose link is only not read, so a screen draws no rows. */
   pending: boolean;
+  /** The host refused to answer the links read (it kept naming another document) and no answer has ever come: the links are unknown, so a screen draws no row as "Not linked" and offers no link or create. `error` then holds LINKS_UNREADABLE. An answer clears it. */
+  unreadable: boolean;
   /** Why the last read or change failed; empty when it did not. */
   error: string;
   /** The chapter whose link is being changed, or empty. */
@@ -255,13 +257,16 @@ export function useChapterLinks(
   // The chapter list holds the credits, so they are rows like any chapter.
   const rows = useMemo(() => chapterTrackRows(chapters, shown, mappings), [chapters, shown, mappings]);
 
+  // Refused with no answer ever held: the links are not known, which is not "none linked" (#4303). The same test as the chapter list's (useChapterSource).
+  const unreadable = trackState.linksRefused && linksReadAt === null;
   return {
     tracks: shown,
     chapters,
     mappings,
     rows,
     pending: trackState.linksPending,
-    error: error || (chaptersError ? apiErrorMessage(chaptersError) : ''),
+    unreadable,
+    error: error || (unreadable ? LINKS_UNREADABLE : '') || (chaptersError ? apiErrorMessage(chaptersError) : ''),
     busyChapterId,
     creatingChapterId,
     set,
