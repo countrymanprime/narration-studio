@@ -350,7 +350,8 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                   <Select
                     label={pickerLabel(chapterName(chapter, 'short'))}
                     value={links.pending || links.unreadable ? PENDING_VALUE : severalRow ? SEVERAL_VALUE : (mapping?.trackGuid ?? '')}
-                    placeholder={READING_TRACKS}
+                    // While the links are really pending the picker says it is reading; refused, nothing is being read, so it says why it cannot be used.
+                    placeholder={links.unreadable ? links.error : READING_TRACKS}
                     onChange={(value) => (value === SEVERAL_VALUE ? undefined : value ? links.set(chapter.id, value) : links.unlink(chapter.id))}
                     options={options}
                     disabled={links.pending || links.unreadable || links.busyChapterId === chapter.id || running}

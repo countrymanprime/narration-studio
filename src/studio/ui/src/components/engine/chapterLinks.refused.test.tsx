@@ -12,6 +12,9 @@ import type { createMockApi as MockApiFactory } from '../../api/mockApi';
 import { LINKS_UNREADABLE } from '../chapterTracks/chapterLink';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
 import { ChapterLinksTable } from './ChapterLinksTable';
+import { DawToolsMenu } from './DawToolsMenu';
+import { LinkChaptersDialog } from './LinkChaptersDialog';
+import { READING_TRACKS } from './destination';
 import { dawToolGate, DAW_TOOLS } from './dawTools';
 import { useChapterLinks, type ChapterLinks } from './useChapterLinks';
 import { useDawToolsSource, type DawToolsSource } from './useDawToolsSource';
@@ -100,5 +103,37 @@ describe('links the host refused to answer', () => {
     expect(screen.queryByRole('button', { name: /^Create a (track|folder) for/ })).toBeNull();
     expect(screen.queryByText('No chapters to link yet.')).toBeNull();
     await waitFor(() => expect(screen.queryAllByRole('row')).toHaveLength(1));
+  });
+
+  it('the grid layout gates every link-dependent tool with the unreadable sentence, as the menu does', async () => {
+    const { api } = refusingApi();
+    function Grid() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      return <DawToolsMenu label="REAPER tools" groups={['map', 'structure']} links={links} forAudacity={false} layout="grid" />;
+    }
+    mount(api, <Grid />);
+    await refuse();
+    for (const id of ['link-chapters', 'render-config', 'create-regions']) {
+      const button = document.querySelector<HTMLButtonElement>(`[data-daw-tool="${id}"]`)!;
+      expect(button, id).toBeTruthy();
+      expect(button.getAttribute('aria-disabled') === 'true' || button.disabled, id).toBe(true);
+      expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent, id).toBe(LINKS_UNREADABLE);
+    }
+  });
+
+  it('the Link chapters pickers give the unreadable reason, not the waiting placeholder', async () => {
+    const { api } = refusingApi();
+    function Dialog() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      return <LinkChaptersDialog links={links} onClose={() => {}} />;
+    }
+    mount(api, <Dialog />);
+    await refuse();
+    const pickers = screen.getAllByRole('combobox');
+    expect(pickers.length).toBeGreaterThan(0);
+    for (const picker of pickers) {
+      expect(picker.getAttribute('title')).toBe(LINKS_UNREADABLE);
+      expect(picker.getAttribute('title')).not.toBe(READING_TRACKS);
+    }
   });
 });

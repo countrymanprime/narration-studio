@@ -92,6 +92,8 @@ export type DawToolFacts = {
   linkedChapterCount?: number;
   /** The links have not answered yet: the tools that need a link say they are reading rather than that none is linked (#4303). */
   linksPending?: boolean;
+  /** The host kept answering the links for another document (`ChapterLinks.unreadable`), with the sentence to say: the tools that read or write by the links are off, so none plans from a document that is not this one's. */
+  linksUnreadable?: string | null;
 };
 
 /**
@@ -104,6 +106,7 @@ export function dawToolGate(tool: DawTool, facts: DawToolFacts): CapabilityEntry
   if (facts.dawOff) return { level: 'not_yet_available', available: false, message: facts.dawOff };
   if (facts.wrongProject) return { level: 'not_yet_available', available: false, message: facts.wrongProject };
   if (facts.trackCount === 0) return { level: 'not_yet_available', available: false, message: 'This REAPER project has no tracks yet.' };
+  if (facts.linksUnreadable && tool.group !== 'repair') return { level: 'not_yet_available', available: false, message: facts.linksUnreadable };
   if (facts.linksPending && tool.group === 'structure') return { level: 'not_yet_available', available: false, message: READING_TRACKS };
   if (facts.linkedChapterCount === 0 && tool.group === 'structure')
     return { level: 'not_yet_available', available: false, message: 'No chapter is linked to a REAPER track yet. Link one on Production.' };

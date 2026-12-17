@@ -73,6 +73,7 @@ export function DawToolsMenu({
     wrongProject,
     linkedChapterCount,
     linksPending: links.pending,
+    linksUnreadable: links.unreadable ? links.error : null,
   };
   const shown = DAW_TOOLS.filter((tool) => groups.includes(tool.group)).filter(
     (tool) => whenUnsupported === 'show' || dawToolGate(tool, facts).level !== 'unsupported',
