@@ -1609,6 +1609,7 @@
         "Press Reports Click",
         "Disabled Does Nothing",
         "Disabled With Reason",
+        "Disabled With Reason Answered On Press",
         "Holds Its Size In A Tight Row"
       ],
       "consumers": [
@@ -4433,6 +4434,7 @@
         "src/components/engine/AudacityLinkCard.tsx",
         "src/components/engine/ChapterLinksTable.tsx",
         "src/components/engine/EngineChipButton.tsx",
+        "src/components/engine/LinkChaptersDialog.tsx",
         "src/components/engine/LiveTracksStatus.tsx",
         "src/components/engine/VoicesCard.tsx",
         "src/components/layout/AppShell.tsx",

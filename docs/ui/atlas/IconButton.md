@@ -20,6 +20,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - Press Reports Click
 - Disabled Does Nothing
 - Disabled With Reason
+- Disabled With Reason Answered On Press
 - Holds Its Size In A Tight Row
 
 ## Used by
