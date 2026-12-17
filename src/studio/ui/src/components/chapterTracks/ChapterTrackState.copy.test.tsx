@@ -259,6 +259,26 @@ describe('the freshness triggers on a relaunch', () => {
     expect(run.seen.current?.readAt).toBeNull();
   });
 
+  it('a read that follows a stamp check that said changed reuses that stamp: at most two stamp calls before its data call, and no settle wait', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    await firstRun(api);
+    const real = api.tracksStamp.bind(api);
+    let stampCalls = 0;
+    api.tracksStamp = async () => {
+      stampCalls += 1;
+      return { ...(await real()), saved: 'moved-on' };
+    };
+    const realLive = api.tracksLive.bind(api);
+    const stampCallsAtData: number[] = [];
+    api.tracksLive = (...args) => {
+      stampCallsAtData.push(stampCalls);
+      return realLive(...args);
+    };
+    launch(api);
+    await waitFor(() => expect(stampCallsAtData.length).toBeGreaterThan(0));
+    expect(stampCallsAtData[0]).toBeLessThanOrEqual(2);
+  });
+
   it('a stamp that fails or hangs is never a message: the copy stays provisional and the next tick asks again', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     await firstRun(api);

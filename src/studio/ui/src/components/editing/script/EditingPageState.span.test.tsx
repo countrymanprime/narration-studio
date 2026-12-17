@@ -49,7 +49,7 @@ describe('EditingPageProvider keeps a drawn range across the document that only 
     act(() => page!.dispatch({ type: 'selectSpan', span: { t0: 1, t1: 2 } as never, anchor: a!, head: b! }));
     view.rerender(tree({ ...doc, reading: false }));
     expect(page!.state.span).not.toBeNull();
-    const moved = doc.items.map((item, i) => (i === 0 ? { ...item, t0: item.t0 + 0.5 } : item));
+    const moved = doc.items.map((item, i) => (i === 0 ? { ...item, t0: (item.t0 ?? 0) + 0.5 } : item));
     view.rerender(tree({ ...doc, reading: false, items: moved }));
     expect(page!.state.span).toBeNull();
     expect(stringify).not.toHaveBeenCalled();
