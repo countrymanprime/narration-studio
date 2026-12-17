@@ -5,7 +5,7 @@ import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { mockDocumentId } from '../../api/mockHost/state';
 import { projectStorageKey } from '../../projectFolder';
-import { LIVE_TRACKS_SAVED_POLL_MS } from '../engine/useLiveTracks';
+import { LIVE_TRACKS_SAVED_POLL_MS, liveTracksBackoffMs } from '../engine/useLiveTracks';
 import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
 import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS, STAMP_SETTLE_MS } from './useTrackFreshness';
@@ -619,6 +619,19 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     });
     expect(seen.current!.mappings.map((m) => m.trackGuid)).not.toContain('guid-x');
     expect(readTrackCopy(FOLDER, 'doc-B')?.links?.mappings.map((m) => m.trackGuid) ?? []).not.toContain('guid-x');
+  });
+
+  it('a links read answered for another document than the page’s is read again on the backoff instead of staying pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    mountWith(api, 'doc-NEW');
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    const before = links.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(liveTracksBackoffMs(2) + 500));
+    expect(links.mock.calls.length).toBeGreaterThan(before);
   });
 
   it('a links read answered for another document than the page’s is not stored', async () => {

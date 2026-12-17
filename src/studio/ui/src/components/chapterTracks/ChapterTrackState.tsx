@@ -255,6 +255,15 @@ export function ChapterTrackStateProvider({
   const readLinksRef = useRef<(force: boolean, mode?: 'toast' | 'throw') => Promise<TrackMapping[]>>(() => Promise.resolve([]));
   const readingLinksRef = useRef(false);
 
+  // The next unforced read, after the backoff of the reads in a row that gave nothing (given up, or answered for another document).
+  const retryLater = useCallback(() => {
+    abandons.current += 1;
+    window.clearTimeout(retryTimer.current);
+    retryTimer.current = window.setTimeout(() => {
+      if (readingLinksRef.current) void readLinksRef.current(false);
+    }, liveTracksBackoffMs(abandons.current));
+  }, []);
+
   const readLinks = useCallback(
     (force: boolean, mode: 'toast' | 'throw' = 'toast') => {
       if (linksBusy.current && !force) return newestLinks.current;
@@ -287,7 +296,11 @@ export function ChapterTrackStateProvider({
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         // An answer for another document than the page's is the old manuscript's: nothing of it is shown, held or written.
-        if (documentNow.current && answer.documentId !== documentNow.current) return mappingsRef.current;
+        if (documentNow.current && answer.documentId !== documentNow.current) {
+          // Nothing of it is applied, so the links stay unread: read again on the backoff, as a given-up read is, rather than stay pending for good.
+          retryLater();
+          return mappingsRef.current;
+        }
         appliedRun.current = run;
         // A read that asked for no detail (a plain read) leaves the detail of the one before it only when the links are the same and no tracks answer has come since that detail
         // was read (it names tracks, which may have changed): the copy keeps it and is not rewritten for it. Otherwise the detail is dropped until a screen that wants it reads it.
@@ -339,12 +352,7 @@ export function ChapterTrackStateProvider({
               },
               () => {},
             );
-            abandons.current += 1;
-            const wait = liveTracksBackoffMs(abandons.current);
-            window.clearTimeout(retryTimer.current);
-            retryTimer.current = window.setTimeout(() => {
-              if (readingLinksRef.current) void readLinksRef.current(false);
-            }, wait);
+            retryLater();
             return mappingsRef.current;
           }
           setLinksStale(true);
@@ -363,7 +371,7 @@ export function ChapterTrackStateProvider({
       newestLinks.current = read;
       return read;
     },
-    [trackMap, notify, freshness],
+    [trackMap, notify, freshness, retryLater],
   );
   readLinksRef.current = readLinks;
 
