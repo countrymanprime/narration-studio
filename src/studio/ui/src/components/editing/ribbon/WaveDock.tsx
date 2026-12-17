@@ -142,8 +142,8 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
   );
 
   const entry = pickEntries(peaks, clocks, 0, end);
-  // No waveform while the tracks are still read says so, not that the host has no audio.
-  const waiting = itemsReading && !('peaks' in entry);
+  // While the tracks are still read the strip says so, whether or not the host has peaks yet: a chapter held at the first read announces it as the others do.
+  const waiting = itemsReading;
   const unreadable = !waiting && !!itemsUnreadable && !('peaks' in entry);
   // Messages rise above the dock and the bar under it, not over the waveform's buttons.
   const dock = useRef<HTMLElement>(null);
@@ -166,7 +166,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
         describe={describe}
         menu={menu}
         loading={(peaks.status === 'loading' || waiting || ('reading' in entry && entry.reading === true)) && (doc.aligned || waiting)}
-        {...('peaks' in entry
+        {...('peaks' in entry && !waiting
           ? { peaks: entry.peaks }
           : {
               reason: waiting
@@ -174,7 +174,9 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
                 : unreadable
                   ? itemsUnreadable
                   : doc.aligned
-                    ? entry.reason
+                    ? 'reason' in entry
+                      ? entry.reason
+                      : ''
                     : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
             })}
       />

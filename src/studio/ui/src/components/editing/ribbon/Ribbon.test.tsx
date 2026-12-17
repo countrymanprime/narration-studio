@@ -167,6 +167,12 @@ describe('the waveform while the tracks are still read', () => {
     expect(document.body.textContent).not.toMatch(/No audio to draw|The host has no audio/);
   });
 
+  it('says the tracks are being read even when the host has peaks, so a held chapter announces it as the others do', async () => {
+    page(marksDoc(), withPeaks(peaks(0, 20)), undefined, true);
+    await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
+    expect(screen.queryByRole('img', { name: 'Audio on screen' })).toBeNull();
+  });
+
   it('says the tracks are being read over a chapter that has no words with times yet, not that nothing was transcribed', async () => {
     page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
     await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));

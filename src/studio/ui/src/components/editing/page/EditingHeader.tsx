@@ -51,9 +51,10 @@ export function EditingHeader({
       <Heading title="Editing" />
       <div className="contents @max-[36rem]/hd:order-2 @max-[36rem]/hd:flex @max-[36rem]/hd:max-w-full @max-[36rem]/hd:min-w-0">{stepper}</div>
       <div className="min-w-44 flex-1 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">{legend}</div>
-      {/* A mark that arrives in `status` (Saved project) takes the legend's flexible space beside the buttons, and where the header is narrow a line of its own after it,
-          so none of the buttons moves for it; nothing is held while it is not there. */}
-      <div className="ml-auto flex items-center gap-2 empty:hidden @max-[36rem]/hd:order-4 @max-[36rem]/hd:ml-0 @max-[36rem]/hd:basis-full">{status}</div>
+      {/* A mark that arrives in `status` (Saved project, Not linked to a track) moves none of the buttons: where the header has the room to hold it beside them it takes the legend's
+          flexible space; below that width (what a row cannot hold beside the buttons and the legend) it is a line of its own after them, so a row that wraps differently for it
+          cannot take the buttons with it. Nothing is held while it is not there. */}
+      <div className="ml-auto flex items-center gap-2 empty:hidden @max-[60rem]/hd:order-4 @max-[60rem]/hd:ml-0 @max-[60rem]/hd:basis-full">{status}</div>
       <div className="flex items-center gap-2 @max-[36rem]/hd:order-1 @max-[36rem]/hd:ml-auto">
         {checkRecording ? (
           <CheckRecordingsButton variant="icon" chapterIds={checkRecording.chapterIds} onClosed={checkRecording.onClosed} reason={checkReason} />

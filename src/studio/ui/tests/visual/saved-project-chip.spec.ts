@@ -5,32 +5,48 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60_000);
 
-const PAGES = ['editing', 'proof/chapter-1', 'pickups'] as const;
+// The pages and the mark each is checked for: the Saved project mark (REAPER not answering) on three pages, and the Not linked to a track mark on the two Editing chapters that
+// have no track, which the persona walk saw move the toolbar from the left to the right of its row at 960 px (#4303).
+const CASES = [
+  { path: 'editing', query: 'mockLiveTracks=saved', mark: 'Saved project' },
+  { path: 'proof/chapter-1', query: 'mockLiveTracks=saved', mark: 'Saved project' },
+  { path: 'pickups', query: 'mockLiveTracks=saved', mark: 'Saved project' },
+  { path: 'editing/credits-opening', query: '', mark: 'Not linked to a track' },
+  { path: 'editing/chapter-4', query: '', mark: 'Not linked to a track' },
+] as const;
 
-for (const width of [1440, 960, 640]) {
-  for (const path of PAGES) {
-    test(`the Saved project mark moves no button on /${path} at ${width} px`, async ({ page }) => {
+// 1440 and 960 are the persona walks' widths; 800 and 700 put the Editing header between 36 and 60 rem wide, where its rows wrap in the way that moved the buttons.
+for (const width of [1440, 960, 800, 700, 640]) {
+  for (const { path, query, mark } of CASES) {
+    test(`the ${mark} mark moves no button on /${path} at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      await page.goto(`/${path}?mockLiveTracks=saved&mockHold=tracks:3s`);
+      await page.goto(`/${path}?${query}${query ? '&' : ''}mockHold=tracks:3s`);
+      const markName = new RegExp(`^${mark}`);
       const buttons = () =>
-        page.evaluate(() =>
-          [...document.querySelectorAll('main button, header button, [role=main] button')]
-            .filter((element) => (element as HTMLElement).offsetParent && !/Saved project/.test((element as HTMLElement).innerText))
-            .map((element) => {
-              const box = element.getBoundingClientRect();
-              return {
-                name: (element.getAttribute('aria-label') || (element as HTMLElement).innerText || '').trim().slice(0, 30),
-                x: Math.round(box.x),
-                y: Math.round(box.y),
-              };
-            })
-            .filter((button) => button.y < 200),
+        page.evaluate(
+          (markText) =>
+            [...document.querySelectorAll('main button, header button, [role=main] button')]
+              .filter(
+                (element) =>
+                  (element as HTMLElement).offsetParent && !(element.getAttribute('aria-label') ?? (element as HTMLElement).innerText).startsWith(markText),
+              )
+              .map((element) => {
+                const box = element.getBoundingClientRect();
+                return {
+                  name: (element.getAttribute('aria-label') || (element as HTMLElement).innerText || '').trim().slice(0, 30),
+                  x: Math.round(box.x),
+                  y: Math.round(box.y),
+                };
+              })
+              .filter((button) => button.y < 200),
+          mark,
         );
-      await expect(page.getByRole('group', { name: 'Saved project' })).toHaveCount(0);
+      const markNow = mark === 'Saved project' ? page.getByRole('group', { name: markName }) : page.locator(`[aria-label^="${mark}"]`);
+      await expect(markNow).toHaveCount(0);
       await page.waitForTimeout(1_000);
       const before = await buttons();
       expect(before.length).toBeGreaterThan(2);
-      await expect(page.getByRole('group', { name: 'Saved project' })).toBeVisible({ timeout: 10_000 });
+      await expect(markNow).toBeVisible({ timeout: 10_000 });
       const after = await buttons();
       // The same buttons are in the same band: one that wrapped below it (or went missing) is not in `after`, and a name-matched move check alone would not see it.
       expect(after.map((button) => button.name)).toEqual(before.map((button) => button.name));
