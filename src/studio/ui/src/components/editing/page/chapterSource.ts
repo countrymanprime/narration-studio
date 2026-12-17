@@ -53,7 +53,7 @@ export type ChapterAudio =
   | { kind: 'unlinked' | 'missing' }
   | { kind: 'empty'; folder?: boolean; unsaved?: boolean | 'unknown'; missing?: boolean }
   // The tracks could not be read, so nothing says whether there is audio: `reason` is the shared sentence (`tracksUnreadable`).
-  | { kind: 'unreadable'; reason: string };
+  | { kind: 'unreadable'; reason: string; told?: boolean };
 
 /**
  * Whether `items` are the chapter's real items. The page paints the chapter's audio from the outline of the tracks (their counts) while the items are not read, so an
@@ -91,9 +91,11 @@ export function audioOf(
   folder = false,
   unsaved: boolean | 'unknown' = false,
   unreadable: string | null = null,
+  told = false,
 ): ChapterAudio {
   // A project that could not be read says nothing about the link, but a page with nothing that proves audio exists must say why it plays nothing.
-  if (link === 'unknown' && unreadable !== null && trackItems === 0 && liveItems === 0) return { kind: 'unreadable', reason: unreadable };
+  if (link === 'unknown' && unreadable !== null && trackItems === 0 && liveItems === 0)
+    return told ? { kind: 'unreadable', reason: unreadable, told } : { kind: 'unreadable', reason: unreadable };
   if (link === 'reading' && trackItems === 0 && liveItems === 0) return { kind: 'reading' };
   if (link === 'unknown' || link === 'reading' || trackItems > 0 || liveItems > 0) return { kind: 'ready' };
   // A linked track the saved project lacks may be one added since the last save: with unsaved changes that is a save to make, not a link to fix.

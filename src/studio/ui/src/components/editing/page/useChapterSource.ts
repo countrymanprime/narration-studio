@@ -125,7 +125,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   const { outline: tracksOutline, project: tracksProject, mappings: tracksMappings, reread: tracksReread } = tracks;
   // A first read that failed is not waited on either: the text shows and nothing plays, as it did when the page read the tracks itself.
   // The links read failed and nothing was read before it (no copy): the page stops waiting and says so, it does not stay on "reading" for good.
-  const linksFailed = tracks.reading && tracks.linksReadAt === null && !tracks.linksPending && tracks.stale;
+  const linksFailed = tracks.reading && tracks.linksReadAt === null && !tracks.linksPending && (tracks.stale || tracks.linksRefused);
   const waiting = tracks.reading && (tracksOutline === undefined || tracks.linksReadAt === null) && !tracks.live.error && !linksFailed;
   const unreadable = tracksUnreadable({ project: tracksOutline, live: tracks.live }) ?? (linksFailed ? LINKS_UNREADABLE : null);
   // The items are not what the page paints from, so a read of them that has not answered is a reason to wait to play, or the shared sentence when it failed.
@@ -181,6 +181,8 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
         outlined?.track.isFolder ?? false,
         unsaved ?? false,
         outlined ? null : unreadable,
+        // A refusal was said by its toast: the page paints the reason where the audio would be, with no banner above the script.
+        tracks.linksRefused,
       ),
     };
   }, [
@@ -198,6 +200,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
     itemsUnreadable,
     tracks.reading,
     tracks.linksReadAt,
+    tracks.linksRefused,
   ]);
 
   const patch = useCallback((change: Partial<Base>) => setState((s) => (s.base ? { ...s, base: { ...s.base, ...change } } : s)), []);

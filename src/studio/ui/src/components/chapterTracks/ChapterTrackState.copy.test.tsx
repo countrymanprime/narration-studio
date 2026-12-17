@@ -753,7 +753,37 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     await act(async () => vi.advanceTimersByTimeAsync(120_000));
     expect(links.mock.calls.length).toBeGreaterThanOrEqual(3);
     expect(seen.current?.linksPending).toBe(false);
-    expect(seen.current?.stale).toBe(true);
+    // Said by the toast, not by the in-flow banner a stale state raises over the script.
+    expect(seen.current?.linksRefused).toBe(true);
+    expect(seen.current?.stale).toBe(false);
     expect(notify.mock.calls.filter(([text]) => text === 'The chapter links could not be read.')).toHaveLength(1);
+  });
+
+  it('a Retry pressed on that toast that the host refuses again says so with a toast again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
+    const { notify } = mountWith(api, 'doc-NEW');
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    const said = () => notify.mock.calls.filter(([text]) => text === 'The chapter links could not be read.');
+    expect(said()).toHaveLength(1);
+    await act(async () => said()[0][2].onAction());
+    await waitFor(() => expect(said()).toHaveLength(2));
+  });
+
+  it('an accepted answer after the refusals clears the refused state', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    let refusing = true;
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: refusing ? 'doc-OLD' : 'doc-NEW' });
+    const { seen } = mountWith(api, 'doc-NEW');
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(seen.current?.linksRefused).toBe(true);
+    refusing = false;
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(seen.current?.linksRefused).toBe(false);
+    expect(seen.current?.linksReadAt).not.toBeNull();
   });
 });

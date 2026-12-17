@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { mockDocumentId } from '../../../api/mockHost/state';
@@ -38,6 +38,7 @@ function open(api: ReturnType<typeof createMockApi>, chapterId: string, renders?
 
 describe('the Editing page with links it never read', () => {
   beforeEach(() => window.localStorage.clear());
+  afterEach(() => vi.useRealTimers());
 
   it('does not call a chapter unlinked when the copy holds only the tracks and the tracks read fails', async () => {
     await seedTrackCopy(FOLDER);
@@ -71,6 +72,18 @@ describe('the Editing page with links it never read', () => {
       const source = result.current.source;
       expect(source.status === 'ready' && source.read.audio).toEqual({ kind: 'unreadable', reason: LINKS_UNREADABLE });
     });
+  });
+
+  it('says the links are unreadable after three answers for another document, marked as told so no banner repeats the toast', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const chapterId = (await createMockApi().manuscriptChapters()).chapters[0].id;
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
+    const { result } = open(api, chapterId);
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    const source = result.current.source;
+    expect(source.status === 'ready' && source.read.audio).toEqual({ kind: 'unreadable', reason: LINKS_UNREADABLE, told: true });
   });
 
   it('never renders the links-unreadable sentence before an answer or a real failure', async () => {

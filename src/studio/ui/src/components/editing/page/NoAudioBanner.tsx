@@ -32,6 +32,8 @@ export function NoAudioBanner({
 }) {
   const layout = useVoiceLayout();
   // A chapter whose tracks are still being read has said nothing about its audio: no note until they have.
+  // A reason a toast already said is not said again above the script, which would push the title down.
+  if (audio.kind === 'unreadable' && audio.told) return null;
   if (audio.kind === 'ready' || audio.kind === 'reading' || isLinkProblem(audio, daw)) return null;
   const text = noAudioText(audio, chapterName, daw, layout);
   // For an unsaved recording the button is the next step, so the note's sentence telling the narrator to save steps aside for it. Any other empty

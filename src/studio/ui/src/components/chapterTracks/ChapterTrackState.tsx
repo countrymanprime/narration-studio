@@ -67,6 +67,8 @@ export type ChapterTrackState = {
   detailPending: boolean;
   /** The last read failed after a good one: what is shown is from `readAt`. */
   stale: boolean;
+  /** The host keeps answering for another document, so the links cannot be read; the toast said so, and the page shows no banner for it. */
+  linksRefused: boolean;
   /** Reads the tracks and the links now as a press does (a button, a toast's Retry): a failure toasts and the status line spins. */
   refresh: () => void;
   /** Reads them now quietly, as the timer does: a changed read key (the linked file, Check again, a relink). */
@@ -101,6 +103,7 @@ const EMPTY: ChapterTrackState = {
   linksPending: false,
   detailPending: false,
   stale: false,
+  linksRefused: false,
   refresh: () => {},
   reread: () => {},
   applyMappings: () => {},
@@ -248,6 +251,8 @@ export function ChapterTrackStateProvider({
   const linksFailing = useRef(false);
   const retryPressed = useRef(false);
   const [linksStale, setLinksStale] = useState(false);
+  // The host keeps answering for another document: the links are unreadable and the toast said so. Not `linksStale`, which shows in the page as a banner above the script.
+  const [linksRefused, setLinksRefused] = useState(false);
   // The newest links read's number and whether one is in flight: the tracks answering again never restarts a read that has not answered, so
   // a read that never returns is given up after LIVE_TRACKS_ABANDON_MS on its own, however often the tracks answer, and is no failure.
   const linksRun = useRef(0);
@@ -332,13 +337,14 @@ export function ChapterTrackStateProvider({
           // Answers for another document that never stop settle: the page says the links could not be read, once, instead of waiting for good.
           refused.current += 1;
           if (refused.current >= REFUSED_ANSWERS_SETTLE) {
-            setLinksStale(true);
-            if (!linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+            setLinksRefused(true);
+            if (pressed || !linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
             linksFailing.current = true;
           }
           return mappingsRef.current;
         }
         refused.current = 0;
+        setLinksRefused(false);
         appliedRun.current = run;
         // A read that asked for no detail (a plain read) leaves the detail of the one before it only when the links are the same and no tracks answer has come since that detail
         // was read (it names tracks, which may have changed): the copy keeps it and is not rewritten for it. Otherwise the detail is dropped until a screen that wants it reads it.
@@ -439,6 +445,7 @@ export function ChapterTrackStateProvider({
     setDetails(undefined);
     setLinksRead(false);
     refused.current = 0;
+    setLinksRefused(false);
     if (readingLinksRef.current) void readLinksRef.current(true);
   }, [documentId, freshness]);
   // A page coming back or told something may have changed: the links are read only when the stamp says they did.
@@ -661,9 +668,10 @@ export function ChapterTrackStateProvider({
             // Not ready until both the tracks and the links have answered for this project.
             readAt: live.readAt !== null && mappingsAt !== null ? live.readAt : null,
             reading,
-            linksPending: readingLinks && !linksStale && mappingsAt === null,
-            detailPending: readingLinks && !linksStale && wantDetail && details === undefined,
+            linksPending: readingLinks && !linksStale && !linksRefused && mappingsAt === null,
+            detailPending: readingLinks && !linksStale && !linksRefused && wantDetail && details === undefined,
             stale: live.stale || linksStale,
+            linksRefused,
             refresh,
             reread,
             applyMappings,
@@ -684,6 +692,7 @@ export function ChapterTrackStateProvider({
       fromCopy,
       checkLinks,
       linksStale,
+      linksRefused,
       mappings,
       details,
       mappingsAt,
