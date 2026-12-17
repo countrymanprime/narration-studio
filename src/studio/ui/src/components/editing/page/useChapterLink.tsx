@@ -10,19 +10,20 @@ import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 
-/** The narrator's own place on the page: a control (or the script) inside the page's main region holds the keyboard. A page the narrator has only arrived on holds none. */
+/** The narrator's own place: a control, a menu item or the script anywhere on the page (a menu is drawn outside `main`) holds the keyboard. Nothing focused, or the navigation they arrived by, holds none. */
 function narratorIsOnAControl(): boolean {
   const on = document.activeElement;
   return (
     on instanceof HTMLElement &&
-    on.closest('main, [role="main"]') !== null &&
-    on.matches('button, a[href], input, select, textarea, [role="textbox"], [contenteditable="true"]')
+    on !== document.body &&
+    on.closest('nav, aside, [data-nav-rail]') === null &&
+    on.matches('button, a[href], input, select, textarea, [role="textbox"], [role^="menuitem"], [role="menu"], [contenteditable="true"]')
   );
 }
 
 /**
  * The chapter-not-linked mark and dialog for the Editing page. The indicator replaces the banner; the dialog opens by itself once for the chapter
- * (`useOpenOnce`, held while the DAW dialog is up so two never stack, and not at all when the narrator is already on a control by the time the problem is known: the page
+ * (`useOpenOnce`, held while the DAW dialog is up so two never stack, and not at all when the narrator is already on a control (in the page or in a menu over it) by the time the problem is known: the page
  * paints from the copy of the last run before the links are read (#4303), and a modal that came then would take the keyboard from them; the mark opens it) and links the chosen track in place, after which the page reads the chapter again.
  */
 export function useChapterLink({

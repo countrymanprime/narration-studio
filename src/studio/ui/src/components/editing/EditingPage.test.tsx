@@ -647,6 +647,31 @@ describe('EditingPage', () => {
       expect(await dialog()).toBeTruthy();
     });
 
+    it('does not take the keyboard from an open DAW tools menu when the links arrive late', async () => {
+      let arrive: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (arrive = resolve));
+      const user = userEvent.setup();
+      mount({
+        api: {
+          ...unlinked,
+          chapterTrackMapList: async () => {
+            await gate;
+            return { documentId: 'd', mappings: [] };
+          },
+          chapterTrackMatch: async () => match(),
+        },
+      });
+      await script();
+      await user.click(await screen.findByRole('button', { name: 'DAW tools' }));
+      const menu = await screen.findByRole('menu');
+      expect(menu.contains(document.activeElement)).toBe(true);
+      arrive();
+      await shown();
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(menu.contains(document.activeElement)).toBe(true);
+    });
+
     it('preselects the best match, lists every track the host found, and links the chosen one in place, then reads the chapter again', async () => {
       const whole = pageApi();
       let linked = false;
