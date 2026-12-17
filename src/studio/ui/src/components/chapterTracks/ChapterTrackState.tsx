@@ -60,6 +60,8 @@ export type ChapterTrackState = {
   reading: boolean;
   /** The links (with each chapter's link state, when a screen asks for it) have not answered yet and no read of them has failed: what is not there is being read, not missing. */
   linksPending: boolean;
+  /** The links are known but the detail a screen asked for has not answered: only a screen that wants the detail counts it in `linksPending` (the hook does). */
+  detailPending: boolean;
   /** The last read failed after a good one: what is shown is from `readAt`. */
   stale: boolean;
   /** Reads the tracks and the links now as a press does (a button, a toast's Retry): a failure toasts and the status line spins. */
@@ -94,6 +96,7 @@ const EMPTY: ChapterTrackState = {
   readAt: null,
   reading: false,
   linksPending: false,
+  detailPending: false,
   stale: false,
   refresh: () => {},
   reread: () => {},
@@ -643,7 +646,8 @@ export function ChapterTrackStateProvider({
             // Not ready until both the tracks and the links have answered for this project.
             readAt: live.readAt !== null && mappingsAt !== null ? live.readAt : null,
             reading,
-            linksPending: readingLinks && !linksStale && (wantDetail ? details === undefined : mappingsAt === null),
+            linksPending: readingLinks && !linksStale && mappingsAt === null,
+            detailPending: readingLinks && !linksStale && wantDetail && details === undefined,
             stale: live.stale || linksStale,
             refresh,
             reread,
@@ -709,7 +713,11 @@ export function useChapterTrackState({
   // Reading from the first render that wants it: the provider counts this screen's watch one commit later, and a screen that took that commit for "nothing to read" would
   // paint an empty answer first (the Editing page's audio, which is not "none" but not read yet).
   const reading = wants && !!projectFolder && !state.reading;
-  const early = useMemo(() => (reading ? { ...state, reading: true } : state), [reading, state]);
+  // The detail is one screen's want: another screen's links are pending only while the links themselves are.
+  const early = useMemo(() => {
+    const own = detail && state.detailPending ? { ...state, linksPending: true } : state;
+    return reading ? { ...own, reading: true } : own;
+  }, [reading, state, detail]);
   return wants ? early : EMPTY;
 }
 

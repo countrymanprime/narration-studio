@@ -542,6 +542,20 @@ describe('a copy proved current stops being so when REAPER says the tracks chang
   });
 });
 
+describe('a forced detail read that hangs', () => {
+  it('does not make the links pending for a screen that wants no detail, once the links are known', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    api.chapterTrackLinks = () => new Promise(() => {});
+    const run = launch(api, { watches: [{ items: false }] });
+    await waitFor(() => expect(run.seen.current?.linksReadAt).not.toBeNull());
+    // A screen that wants the detail arrives: the detail is read now, and never answers.
+    run.rerender([{ items: false }, { detail: true }]);
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    expect(run.seen.current?.details).toBeUndefined();
+    expect(run.seen.current?.linksPending).toBe(false);
+  });
+});
+
 describe('the manuscript is replaced while the screens stay mounted (#4303)', () => {
   function mountWith(api: Api, documentId: string) {
     const seen: { current?: ChapterTrackState } = {};

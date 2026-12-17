@@ -207,7 +207,7 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const stamped = state.phase === 'success' && state.stamp.applied + state.stamp.unchanged + state.stamp.missingCount + state.stamp.conflictsCount > 0;
   const reading = state.phase === 'reading';
   // Why there is nothing to stamp or count yet: the items are being read, or the read failed and nothing is reading them.
-  const itemsWhy = (!links.pending && live && tracksUnreadable({ live })) || READING_TRACKS;
+  const itemsWhy = (live && tracksUnreadable({ live })) || READING_TRACKS;
   // A Read ends in success with no stamp counts; a Stamp's success has some, so the empty-read line follows the state, not the last button pressed
   // (a Read refused after a Stamp, or a dialog reopened while a Read ran, keep the state's own meaning).
   const readFoundNothing = state.phase === 'success' && state.lines.length === 0 && state.linesRead === 0 && !stamped && !failure;

@@ -131,6 +131,31 @@ describe('LinkChaptersDialog', () => {
     expect(screen.queryByText('Reading tracks…')).toBeNull();
   });
 
+  it('still says the tracks could not be read while the chapter links are pending', async () => {
+    const api = createMockApi({
+      tracksLive: async () => {
+        throw new Error('REAPER went away');
+      },
+      chapterTrackMapList: () => new Promise(() => {}),
+    });
+    function Failed() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      const { live } = useChapterTrackState({ enabled: true });
+      return <LinkChaptersDialog links={links} live={live} onClose={() => {}} />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <OverlayProvider service={createOverlayService()}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+            <Failed />
+          </ChapterTrackStateProvider>
+        </OverlayProvider>
+      </ApiProvider>,
+    );
+    const stamp = await screen.findByRole('button', { name: 'Stamp items' });
+    await waitFor(() => expect(stamp.getAttribute('aria-description')).toMatch(/The tracks could not be read/));
+  });
+
   // #3043: a chapter linked to a folder of voices has its audio on the folder's children.
   it('counts and stamps the items of every voice inside a folder linked to a chapter', async () => {
     const user = userEvent.setup();
