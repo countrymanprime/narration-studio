@@ -145,9 +145,17 @@ describe('an unlinked chapter in the Booth', () => {
   });
 
   it('opens the dialog anyway, reading for itself, when the host never answers the tracks', async () => {
-    renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
+    renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined), tracksLive: () => new Promise(() => undefined) });
     const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' }, { timeout: 5000 });
     expect(within(dialog).getByText(/Reading tracks/)).toBeTruthy();
+  }, 15000);
+
+  // #4303: tracks the page already has (the shared state's outline) are what the dialog offers while its own match is out.
+  it('offers the tracks the page already read while the dialog’s own match is out', async () => {
+    renderUnlinked({ chapterTrackMatch: () => new Promise<ChapterTrackMatch>(() => undefined) });
+    const dialog = await screen.findByRole('dialog', { name: 'Chapter One is not linked to a track' }, { timeout: 5000 });
+    await waitFor(() => expect(within(dialog).queryByText(/Reading tracks/)).toBeNull());
+    expect(within(dialog).getByRole('combobox', { name: /Track for/ })).toBeTruthy();
   }, 15000);
 
   it('the top-bar setup chip warns while the chapter has no track, and is plain again once a track is linked', async () => {
