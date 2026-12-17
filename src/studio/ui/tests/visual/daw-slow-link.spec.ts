@@ -166,14 +166,16 @@ for (const { name, text, ms } of PROFILES) {
       await collectErrorToasts(page);
       await page.goto(`/?mockDawLatency=${text}`);
       await settlePage(page);
-      await page
-        .locator('header')
-        .getByRole('button', { name: /^REAPER: / })
-        .click();
+      const reaper = page.locator('header').getByRole('button', { name: /^REAPER: / });
+      await reaper.waitFor();
+      const launched = Date.now();
+      await reaper.click();
       const panel = page.getByRole('dialog', { name: 'Audio engine' });
       await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
-      // The tools only show for a project with tracks: the last known tracks are on screen while the live list is on its way.
-      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
+      // A first launch has no copy: the tools show when the first live read lands, which starts as the header button appears, so the wait is anchored there (link latency up to the host's 3 s wait, plus margin), not to the click.
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({
+        timeout: Math.max(AT_ONCE_MS + 1_000, launched + Math.min(ms, 3_000) + AT_ONCE_MS + 1_000 - Date.now()),
+      });
       const fallback = panel.getByText('REAPER is not answering, so these are the tracks as of the last save.');
       const live = panel.getByText('REAPER’s tracks now, saved or not.');
       // A DAW that is only slow is never reported as not answering: the live list arrives, late at worst.
