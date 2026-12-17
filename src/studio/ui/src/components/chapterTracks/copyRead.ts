@@ -16,9 +16,14 @@ export function copyRead(copy: CopyAge, seconds: number | null): { unconfirmed: 
 
 /**
  * The one builder of every sentence that says when tracks were read: `Read 5 s ago`, `Last read 5 s ago` (the last read after it failed, or the copy's while it is being checked),
- * with an optional `lead` before it (`REAPER now · read 5 s ago`, the verb then in lower case) and `tail` after it (`Last read 5 s ago · refreshing`). `age` is `secondsAgoText`'s.
+ * with `unchanged` (`Unchanged since the last read 5 s ago`, a copy proved current by a stamp, which is no new read) or an optional `lead` before it (`REAPER now · read 5 s ago`, the verb then in lower case) and `tail` after it (`Last read 5 s ago · refreshing`). `age` is `secondsAgoText`'s.
  */
-export function readAge(age: string, { last = false, lead, tail }: { last?: boolean; lead?: string; tail?: string } = {}): string {
+export function readAge(
+  age: string,
+  { last = false, lead, tail, unchanged = false }: { last?: boolean; lead?: string; tail?: string; unchanged?: boolean } = {},
+): string {
+  // A copy a stamp proved unchanged: it is not REAPER's answer now, so it says what is known, the copy as last read, whatever its age (#4303).
+  if (unchanged) return `Unchanged since the last read ${age}`;
   const said = `${last ? 'Last read' : 'Read'} ${age}`;
   return [lead, lead ? said.charAt(0).toLowerCase() + said.slice(1) : said, tail].filter(Boolean).join(' · ');
 }

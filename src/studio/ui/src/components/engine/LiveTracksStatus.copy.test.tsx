@@ -47,12 +47,13 @@ describe('the status line on a relaunch from the copy', () => {
     expect(screen.queryByText(/^REAPER now/)).toBeNull();
   });
 
-  it('says REAPER now (or the saved project) with the age of the last real read once the stamp proved both parts unchanged', async () => {
+  it('says "Unchanged since the last read <age>" (or the saved project) once the stamp proved both parts unchanged, never REAPER now', async () => {
     await seedTrackCopy(FOLDER);
     const api = createMockApi({}, { heldTracksMs: Infinity });
     relaunch(api);
-    await waitFor(() => expect(screen.getByText(/^(REAPER now|Saved project) · read /)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^(Unchanged since the last read|Saved project · read) /)).toBeTruthy());
     // The copy was read a moment ago in this test, so the age is small, and it is the read's, whatever the check's own time is.
-    expect(screen.getByText(/^(REAPER now|Saved project) · read \d+ s ago$/)).toBeTruthy();
+    expect(screen.getByText(/^(Unchanged since the last read|Saved project · read) \d+ s ago$/)).toBeTruthy();
+    expect(screen.queryByText(/^REAPER now/)).toBeNull();
   });
 });

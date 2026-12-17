@@ -82,7 +82,8 @@ describe('LiveTracksLine', () => {
       </TooltipProvider>,
     );
     // A stamp check that proved the copy current made it no newer: the age is still the last real read's, not the check's.
-    expect(screen.getByText('REAPER now · read 2 min ago')).toBeTruthy();
+    expect(screen.getByText('Unchanged since the last read 2 min ago')).toBeTruthy();
+    expect(screen.queryByText(/REAPER now/)).toBeNull();
   });
 
   it('says a copy whose refresh failed was last read then and could not be refreshed, in one line, not "not read yet"', () => {

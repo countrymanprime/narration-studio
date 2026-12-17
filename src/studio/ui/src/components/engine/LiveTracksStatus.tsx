@@ -31,7 +31,7 @@ function liveTracksLine(live: LiveTracks, seconds: number | null): Line {
       return line(`The tracks as last read ${copyAge}, which could not be refreshed: ${live.error}`, readAge(copyAge, { last: true, tail: 'not refreshed' }));
     if (unconfirmed) return line('The tracks as last read, being checked.', sentence);
     return live.source === 'live'
-      ? line('REAPER’s tracks, as last read.', readAge(copyAge, { lead: 'REAPER now' }))
+      ? line('REAPER’s tracks, as last read.', readAge(copyAge, { unchanged: true }))
       : line(live.message || 'The tracks in the saved project.', readAge(copyAge, { lead: 'Saved project' }));
   }
   if (live.readAt === null) {
