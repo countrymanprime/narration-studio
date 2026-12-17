@@ -69,6 +69,16 @@ describe('the copy of a project’s tracks in browser storage', () => {
     expect(window.localStorage.getItem(keyOf('C:/Projects/Alice'))).toBeNull();
   });
 
+  it('drops a copy read after the clock now, and keeps one within a minute of it', () => {
+    const folder = 'C:/Projects/Alice';
+    const base = copyOf('c:/projects/alice');
+    const future = (readAt: number): TrackCopy => ({ ...base, links: { ...base.links!, readAt } });
+    writeTrackCopy(folder, future(Date.now() + 24 * 3600_000));
+    expect(readTrackCopy(folder, 'doc')).toBeUndefined();
+    writeTrackCopy(folder, future(Date.now() + 5_000));
+    expect(readTrackCopy(folder, 'doc')?.links).toBeTruthy();
+  });
+
   it('reads nothing with no project or no document', () => {
     writeTrackCopy('C:/Projects/Alice', copyOf('c:/projects/alice'));
     expect(readTrackCopy('', 'doc')).toBeUndefined();

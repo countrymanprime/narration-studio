@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { cutHostWords } from './chapterLink';
+import { cutHostWords, LINKS_UNREADABLE } from './chapterLink';
 import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -23,6 +23,9 @@ import { describeApiError } from '../../api/errorMessage';
 import { useChaptersAnswered } from '../../studio/useChaptersAnswered';
 import { createCopyWriter, readTrackCopy } from './trackCopy';
 import { useTrackFreshness, type Stamper } from './useTrackFreshness';
+
+/** How many answers in a row for another document than the page's it takes to say the links could not be read. */
+const REFUSED_ANSWERS_SETTLE = 3;
 
 /**
  * The project's tracks and the chapter-to-track links, read once for every screen that watches them (#3269: "those should all be a
@@ -261,6 +264,8 @@ export function ChapterTrackStateProvider({
   // A links read given up after LIVE_TRACKS_ABANDON_MS is retried on the same backoff as the tracks' (5 s, 10 s, ... LIVE_TRACKS_BACKOFF_MAX_MS), however the
   // tracks fare: with them hung too, and for a screen that wants only the links, nothing else would read again. A good read ends it.
   const abandons = useRef(0);
+  // Answers in a row that were for another document than the page's.
+  const refused = useRef(0);
   const retryTimer = useRef(0);
   // The newest read whose answer is shown: a given-up read that answers late is applied only while no newer read has answered (#4303).
   const appliedRun = useRef(0);
@@ -320,11 +325,20 @@ export function ChapterTrackStateProvider({
       });
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         // An answer for another document than the page's is the old manuscript's: nothing of it is shown, held or written.
-        if (documentNow.current && answer.documentId !== documentNow.current) {
+        // An answer with no document id (an older host) names none, so it is taken for the page's own.
+        if (documentNow.current && answer.documentId !== '' && answer.documentId !== documentNow.current) {
           // Nothing of it is applied, so the links stay unread: read again on the backoff, as a given-up read is, rather than stay pending for good.
           retryLater();
+          // Answers for another document that never stop settle: the page says the links could not be read, once, instead of waiting for good.
+          refused.current += 1;
+          if (refused.current >= REFUSED_ANSWERS_SETTLE) {
+            setLinksStale(true);
+            if (!linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+            linksFailing.current = true;
+          }
           return mappingsRef.current;
         }
+        refused.current = 0;
         appliedRun.current = run;
         // A read that asked for no detail (a plain read) leaves the detail of the one before it only when the links are the same and no tracks answer has come since that detail
         // was read (it names tracks, which may have changed): the copy keeps it and is not rewritten for it. Otherwise the detail is dropped until a screen that wants it reads it.
@@ -347,7 +361,7 @@ export function ChapterTrackStateProvider({
           mappingsRef.current = answer.mappings;
           setMappings(answer.mappings);
         }
-        documentIdRef.current = answer.documentId;
+        documentIdRef.current = answer.documentId || documentNow.current || '';
         if (detail) setDetails(detail);
         else if (detail === undefined && !keepDetail) setDetails(undefined);
         setMappingsAt(Date.now());
@@ -424,6 +438,7 @@ export function ChapterTrackStateProvider({
     setMappingsAt(null);
     setDetails(undefined);
     setLinksRead(false);
+    refused.current = 0;
     if (readingLinksRef.current) void readLinksRef.current(true);
   }, [documentId, freshness]);
   // A page coming back or told something may have changed: the links are read only when the stamp says they did.
@@ -557,7 +572,7 @@ export function ChapterTrackStateProvider({
       revision: tracksAnswer.current.revision,
       outline: outline.tracks,
     });
-  }, [writer, live.readAt, live.source, live.reason, live.message, outline, documentId]);
+  }, [writer, live.readAt, live.source, live.reason, live.message, outline, documentId, linksRead, mappingsAt]);
   useEffect(() => {
     const stamp = linksAnswer.current.stamp;
     // Only the answer of this document's own read: after an import the old answer is still held for one commit.

@@ -559,19 +559,20 @@ describe('a forced detail read that hangs', () => {
 describe('the manuscript is replaced while the screens stay mounted (#4303)', () => {
   function mountWith(api: Api, documentId: string) {
     const seen: { current?: ChapterTrackState } = {};
+    const notify = vi.fn();
     function Screen() {
       seen.current = useChapterTrackState({ items: false });
       return null;
     }
     const tree = (id: string) => (
       <ApiProvider api={api}>
-        <ProjectTrackProviders projectFolder={FOLDER} enabled notify={vi.fn()} documentId={id}>
+        <ProjectTrackProviders projectFolder={FOLDER} enabled notify={notify} documentId={id}>
           <Screen />
         </ProjectTrackProviders>
       </ApiProvider>
     );
     const view = render(tree(documentId));
-    return { seen, rerender: (id: string) => view.rerender(tree(id)) };
+    return { seen, notify, rerender: (id: string) => view.rerender(tree(id)) };
   }
 
   it('drops the old document id and links, reads the new document, and writes nothing under it until that read answers', async () => {
@@ -714,5 +715,45 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     expect(seen.current?.linksReadAt).toBeNull();
     expect(readTrackCopy(FOLDER, 'doc-NEW')?.links).toBeUndefined();
     expect(readTrackCopy(FOLDER, 'doc-NEW')?.tracks).toBeUndefined();
+  });
+
+  it('after a document change the tracks part is stored under the new id once its links answered, even with the same mappings', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let host = 'doc-A';
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: host, mappings: [] });
+    const { seen, rerender } = mountWith(api, 'doc-A');
+    await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-A')?.tracks).toBeTruthy());
+    host = 'doc-B';
+    rerender('doc-B');
+    await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-B')?.links).toBeTruthy());
+    expect(seen.current?.mappings).toEqual([]);
+    await waitFor(() => expect(readTrackCopy(FOLDER, 'doc-B')?.tracks).toBeTruthy());
+  });
+
+  it('an answer with no document id is accepted when the page has one', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: '' });
+    const { seen } = mountWith(api, 'doc-NEW');
+    await waitFor(() => expect(seen.current?.linksReadAt).not.toBeNull());
+    expect(seen.current?.mappings.length).toBeGreaterThan(0);
+    await expect(seen.current!.readDocumentId()).resolves.toBe('doc-NEW');
+  });
+
+  it('after the links answered for another document three times in a row the page says they could not be read, once, instead of staying pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.chapterTrackMapList.bind(api);
+    api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
+    const links = vi.spyOn(api, 'chapterTrackMapList');
+    const { seen, notify } = mountWith(api, 'doc-NEW');
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(links.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(seen.current?.linksPending).toBe(false);
+    expect(seen.current?.stale).toBe(true);
+    expect(notify.mock.calls.filter(([text]) => text === 'The chapter links could not be read.')).toHaveLength(1);
   });
 });

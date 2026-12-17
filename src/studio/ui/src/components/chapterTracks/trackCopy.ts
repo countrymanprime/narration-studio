@@ -58,6 +58,9 @@ function readItem(key: string): string | null {
   }
 }
 
+/** How far past now a copy's read time may be before it counts as from the future (clocks differ a little). */
+const TRACK_COPY_CLOCK_SLACK_MS = 60_000;
+
 /**
  * This project's copy, or undefined when there is none or it cannot be trusted: another schema (a newer or older build's), another folder, another manuscript
  * document (its links belong to the one the app has now), or not what the schema says (removed, so it is not read again). Never throws.
@@ -72,6 +75,9 @@ export function readTrackCopy(projectFolder: string, documentId: string): TrackC
     const parsed = trackCopySchema.safeParse(value);
     if (!parsed.success) throw new Error('not a copy');
     const copy: TrackCopy = parsed.data;
+    // A copy read after the clock now (the clock was set back since it was written) cannot say how old it is: it is not shown.
+    const latest = Date.now() + TRACK_COPY_CLOCK_SLACK_MS;
+    if ([copy.writtenAt, copy.links?.readAt, copy.tracks?.readAt].some((at) => at !== undefined && at > latest)) return undefined;
     return copy.folder === folderKey(projectFolder) && copy.documentId === documentId ? copy : undefined;
   } catch {
     removeKey(projectStorageKey(PROJECT_KEY_COPY, projectFolder));
