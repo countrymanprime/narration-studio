@@ -620,6 +620,33 @@ describe('EditingPage', () => {
       expect(await dialog()).toBeTruthy();
     });
 
+    it('does not take the keyboard from a control the narrator is already on when the links arrive late: the mark is there to open it', async () => {
+      // #4303: the page paints from the copy of the last run before the links are read, so the dialog can come while the narrator works.
+      let arrive: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (arrive = resolve));
+      mount({
+        api: {
+          ...unlinked,
+          chapterTrackMapList: async () => {
+            await gate;
+            return { documentId: 'd', mappings: [] };
+          },
+          chapterTrackMatch: async () => match(),
+        },
+      });
+      await script();
+      const button = await screen.findByRole('button', { name: 'Clean up and effects' });
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      arrive();
+      const mark = await shown();
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(button);
+      fireEvent.click(within(mark).getByRole('button', { name: /Not linked to a track/ }));
+      expect(await dialog()).toBeTruthy();
+    });
+
     it('preselects the best match, lists every track the host found, and links the chosen one in place, then reads the chapter again', async () => {
       const whole = pageApi();
       let linked = false;

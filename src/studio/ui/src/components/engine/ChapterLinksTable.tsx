@@ -25,7 +25,7 @@ import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackM
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import { childNames, destinationFor, READING_TRACKS } from './destination';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -79,6 +79,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   const nameOf = chapterNameLookup(chapters);
   // The tracks shown are the copy of the last run and nothing has proved it current: a track created against it may not be what REAPER has (the dialog's same policy).
   const provisional = !!live && live.readAt === null && !!live.copy && live.copy.confirmedAt === null;
+  // The same words the Link chapters dialog gives for tracks that are not read yet: why the read failed when it did, else that it is running.
+  const provisionalWhy = (live && tracksUnreadable({ live })) || READING_TRACKS;
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
   const folders = useVoiceLayout() === 'folders';
   const { setup } = useVoiceSetup();
@@ -159,6 +161,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 creating={creatingChapterId === row.chapter.id}
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
                 provisional={provisional}
+                provisionalWhy={provisionalWhy}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
                   links.set(row.chapter.id, trackGuid);
@@ -267,6 +270,7 @@ function ChapterLinkRow({
   creating,
   createLocked,
   provisional,
+  provisionalWhy,
   onCreate,
   onConfirm,
   onRecheck,
@@ -284,6 +288,7 @@ function ChapterLinkRow({
   createLocked: boolean;
   /** The tracks are an unconfirmed copy: Create waits for a read, as the Link dialog's does. */
   provisional: boolean;
+  provisionalWhy: string;
   onCreate: () => void;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
@@ -397,7 +402,7 @@ function ChapterLinkRow({
       pending={creating}
       disabledReason={
         provisional
-          ? READING_TRACKS
+          ? provisionalWhy
           : createLocked
             ? `Wait for the ${folders ? 'folder' : 'track'} being added`
             : busy && !creating

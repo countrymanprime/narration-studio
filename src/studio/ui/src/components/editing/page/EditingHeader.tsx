@@ -50,11 +50,13 @@ export function EditingHeader({
     <header className="@container/hd flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2">
       <Heading title="Editing" />
       <div className="contents @max-[36rem]/hd:order-2 @max-[36rem]/hd:flex @max-[36rem]/hd:max-w-full @max-[36rem]/hd:min-w-0">{stepper}</div>
-      <div className="min-w-44 flex-1 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">{legend}</div>
-      {/* A mark that arrives in `status` (Saved project, Not linked to a track) moves none of the buttons: where the header has the room to hold it beside them it takes the legend's
-          flexible space; below that width (what a row cannot hold beside the buttons and the legend) it is a line of its own after them, so a row that wraps differently for it
-          cannot take the buttons with it. Nothing is held while it is not there. */}
-      <div className="ml-auto flex items-center gap-2 empty:hidden @max-[60rem]/hd:order-4 @max-[60rem]/hd:ml-0 @max-[60rem]/hd:basis-full">{status}</div>
+      {/* A mark that arrives in `status` (Saved project, Not linked to a track) is part of the legend's cell, after the legend: that cell is the header's flexible space, so what the
+          row wraps on is the cell's own minimum width, which the mark does not change, and neither the buttons nor the script move whatever arrives. The cell never wraps: the legend
+          gives the mark its room (it already wraps whole entries onto a hidden line where it is crowded). Nothing is held while the mark is not there. */}
+      <div className="flex min-w-44 flex-1 items-center gap-x-3 @max-[36rem]/hd:order-3 @max-[36rem]/hd:basis-full">
+        <div className="min-w-0 flex-1">{legend}</div>
+        <div className="flex flex-none items-center gap-2 empty:hidden">{status}</div>
+      </div>
       <div className="flex items-center gap-2 @max-[36rem]/hd:order-1 @max-[36rem]/hd:ml-auto">
         {checkRecording ? (
           <CheckRecordingsButton variant="icon" chapterIds={checkRecording.chapterIds} onClosed={checkRecording.onClosed} reason={checkReason} />

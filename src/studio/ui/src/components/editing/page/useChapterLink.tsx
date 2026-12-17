@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { linkStateLabel } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
@@ -10,9 +10,20 @@ import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 
+/** The narrator's own place on the page: a control (or the script) inside the page's main region holds the keyboard. A page the narrator has only arrived on holds none. */
+function narratorIsOnAControl(): boolean {
+  const on = document.activeElement;
+  return (
+    on instanceof HTMLElement &&
+    on.closest('main, [role="main"]') !== null &&
+    on.matches('button, a[href], input, select, textarea, [role="textbox"], [contenteditable="true"]')
+  );
+}
+
 /**
  * The chapter-not-linked mark and dialog for the Editing page. The indicator replaces the banner; the dialog opens by itself once for the chapter
- * (`useOpenOnce`, held while the DAW dialog is up so two never stack) and links the chosen track in place, after which the page reads the chapter again.
+ * (`useOpenOnce`, held while the DAW dialog is up so two never stack, and not at all when the narrator is already on a control by the time the problem is known: the page
+ * paints from the copy of the last run before the links are read (#4303), and a modal that came then would take the keyboard from them; the mark opens it) and links the chosen track in place, after which the page reads the chapter again.
  */
 export function useChapterLink({
   audio,
@@ -31,7 +42,15 @@ export function useChapterLink({
 }): { indicator: ReactNode; dialog: ReactNode } {
   const layout = useVoiceLayout();
   const problem = isLinkProblem(audio, daw);
-  const state = useOpenOnce(problem ? `chapter-unlinked:${chapterId}:${audio.kind}` : null, hold);
+  const key = problem ? `chapter-unlinked:${chapterId}:${audio.kind}` : null;
+  // Decided once, the render the problem first stands: a narrator who is on a control then keeps it, and the dialog is left to the mark for this problem.
+  const [seen, setSeen] = useState<string | null>(null);
+  const [yielded, setYielded] = useState<string | null>(null);
+  if (key !== seen) {
+    setSeen(key);
+    if (key !== null && narratorIsOnAControl()) setYielded(key);
+  }
+  const state = useOpenOnce(key, hold || (key !== null && yielded === key));
   if (!problem || daw === null || audio.kind === 'ready' || audio.kind === 'empty') return { indicator: null, dialog: null };
   const text = noAudioText(audio, dialogChapterName(chapterName), daw, layout);
   return {
