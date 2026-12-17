@@ -89,6 +89,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/chapterTracks/ChapterTrackState.tsx#2': yes(
     'The links read of the check on a link the chapter already has changes nothing; Retry reads the tracks and the links again.',
   ),
+  'src/components/chapterTracks/ChapterTrackState.tsx#3': yes(
+    'The links read that kept being answered for another document changes nothing; Retry reads the tracks and the links again (one toast for the run).',
+  ),
   'src/components/storybible/source/NamePronunciation.tsx#1': yes(
     'The pronunciation sources list read changes nothing; Retry reads it again (added by the pronunciation rework).',
   ),
