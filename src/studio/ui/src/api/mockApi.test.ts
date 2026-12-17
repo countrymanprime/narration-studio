@@ -271,6 +271,24 @@ describe('?mockNoManuscript=1 import (#2656)', () => {
   });
 });
 
+describe('a replaced manuscript is a new document in the mock, as in the host', () => {
+  it('changes the id the bootstrap and the links answer name together, and drops the old document\u2019s links', async () => {
+    const api = createMockApi({}, { chapterTrackMappings: [{ trackGuid: '{T}', chapterId: 'chapter-1', chapterTitle: 'One', confirmedAt: '' }] as never });
+    const before = (await api.bootstrap()).manuscript!.id;
+    expect((await api.chapterTrackMapList()).documentId).toBe(before);
+    const selected = await api.selectManuscript();
+    await api.manuscriptImportPreview(selected.jobId!, { markdownHeadingLevel: 1 });
+    expect((await api.manuscriptImportCommit(selected.jobId!, { confirmedReset: false })).requiresReset).toBe(true);
+    expect((await api.bootstrap()).manuscript!.id).toBe(before);
+    await api.manuscriptImportCommit(selected.jobId!, { confirmedReset: true });
+    const after = (await api.bootstrap()).manuscript!.id;
+    expect(after).not.toBe(before);
+    const links = await api.chapterTrackMapList();
+    expect(links.documentId).toBe(after);
+    expect(links.mappings).toEqual([]);
+  });
+});
+
 describe('the mock Check recordings defaults follow Settings (#3231)', () => {
   it('starts from the chunk length the narrator saved, not the shipped one', async () => {
     const api = createMockApi();

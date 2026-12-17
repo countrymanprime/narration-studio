@@ -175,6 +175,11 @@ export function createManuscriptMock(
         };
         return wireClone(importJob);
       }
+      // A replace is a new document: a new id, and the links of the old one belong to it no more (the host's newID(), and the reset of what the old text derived).
+      if (confirmedReset) {
+        s.documentId = `mock-document-${Number(s.documentId.replace(/\D+/g, '')) + 1}`;
+        s.chapterTrackMappings = [];
+      }
       imported = true;
       s.savedStamp += 1;
       const sourceName = importJob.preview?.sourceName ?? 'Alice.docx';
@@ -190,7 +195,7 @@ export function createManuscriptMock(
           'Writing manuscript.json',
           'Manuscript imported',
         ],
-        result: { id: 'alice', format, sourceName, importedAt: '2026-01-01T00:00:00Z' },
+        result: { id: s.documentId, format, sourceName, importedAt: '2026-01-01T00:00:00Z' },
       };
       return wireClone(importJob);
     },

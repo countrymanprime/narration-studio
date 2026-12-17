@@ -297,9 +297,12 @@ export function ChapterTrackStateProvider({
         window.clearTimeout(retryTimer.current);
         linksFailing.current = false;
         setLinksStale(detail === null);
-        mappingsRef.current = answer.mappings;
+        // The same links again are not new ones: what depends on the array (the outline, a screen's effects) is not run for them.
+        if (!sameLinks) {
+          mappingsRef.current = answer.mappings;
+          setMappings(answer.mappings);
+        }
         documentIdRef.current = answer.documentId;
-        setMappings(answer.mappings);
         if (detail) setDetails(detail);
         else if (detail === undefined && !keepDetail) setDetails(undefined);
         setMappingsAt(Date.now());

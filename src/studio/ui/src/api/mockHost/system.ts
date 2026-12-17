@@ -9,7 +9,7 @@ import { DESKTOP_HOST_API_VERSION } from '../../hostApi';
 import { wireClone } from '../mockFixtures';
 import type { AssetInstallState } from '../contracts/assets';
 import { mockDictionaryLookup } from '../dictionaryMock';
-import { type MockApiSeed, type MockState, mockDocumentId, wireContext } from './state';
+import { type MockApiSeed, type MockState, wireContext } from './state';
 import type { ProjectMock } from './project';
 import { clamp } from '../../clamp';
 
@@ -118,7 +118,7 @@ export function createSystemMock(
             ? null
             : {
                 // The id the host's links answer names (the real host's is the manuscript's documentId too), so a copy of the links is kept for it.
-                id: mockDocumentId,
+                id: s.documentId,
                 format: 'docx',
                 sourceName: 'Alice.docx',
                 importedAt: '2026-01-01T00:00:00Z',

@@ -314,6 +314,8 @@ export type MockState = {
   nextId: number;
   tracksDiscovery: TracksDiscovery;
   chapterTrackMappings: TrackMapping[];
+  /** The manuscript document the links belong to: the host makes a new one (a new id) each time a manuscript is imported or replaced. */
+  documentId: string;
   /** Tracks ChapterTrackCreate has added this session, for the next one's GUID and index. */
   createdTracks: number;
   /** A repair moved the `?mockNestedChapters=1` chapters out of the first chapter's folder. */
@@ -346,6 +348,7 @@ export function createMockState(initial: MockApiSeed): MockState {
     nextId: 1,
     tracksDiscovery: { candidates: tracksCandidates, selected: tracksCandidates.length === 1 ? tracksCandidates[0] : '' },
     // A seed built before links had an origin reads as the narrator's own link, as the host reads a v1 file.
+    documentId: mockDocumentId,
     chapterTrackMappings: wireClone(initial.chapterTrackMappings ?? []).map((link) => ({ origin: 'manual', match: null, ...link })),
     createdTracks: 0,
     chaptersUnnested: false,

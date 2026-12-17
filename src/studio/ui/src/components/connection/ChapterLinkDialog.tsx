@@ -112,6 +112,9 @@ export function ChapterLinkDialog({
     return outline ? { status: 'ready', match: matchFromOutline(chapterId, rawChapterName, outline), at: 0, provisional: true } : { status: 'loading' };
   });
   const [asked, setAsked] = useState(0);
+  // The tracks shown ahead of this dialog's own read are the copy of an earlier run: they can be looked at and chosen from, but nothing is linked or created against them
+  // until the read of the project has answered (a failed one says so, and Check again tries again).
+  const provisional = read.status === 'ready' && !!read.provisional;
   // A read ahead that lands while this dialog is still reading is taken at once, not waited for twice.
   const landed = useCachedMatch(projectNow, chapterId);
   useEffect(() => {
@@ -122,7 +125,10 @@ export function ChapterLinkDialog({
       );
   }, [outline, chapterId, rawChapterName, asked]);
   useEffect(() => {
-    if (landed) setRead((now) => (now.status === 'loading' ? { status: 'ready', match: landed.match, at: landed.at } : now));
+    if (landed)
+      setRead((now) =>
+        now.status === 'loading' || (now.status === 'ready' && now.provisional) ? { status: 'ready', match: landed.match, at: landed.at } : now,
+      );
   }, [landed]);
   // Check again reads the manuscript too, so a chapter renamed since the dialog opened is named as it is now (label and toast alike).
   const nameOf = useChapterNameOf(true, asked);
@@ -171,10 +177,8 @@ export function ChapterLinkDialog({
         if (!live) return;
         rememberMatch(projectNow, chapterId, match, askedAt);
         setRead({ status: 'ready', match, at: Date.now() });
-        // Keeps the narrator's own pick across a check; otherwise starts on the best match.
-        setChosen((current) =>
-          current && match.tracks.some((t) => t.guid === current) ? current : bestChoice(trackChoices(match, linksRef.current, undefined, nameOfRef.current)),
-        );
+        // Keeps the narrator's own pick across a check; otherwise the best match is worked out when drawn, from the links as they are then (not the copy's).
+        setChosen((current) => (current && match.tracks.some((t) => t.guid === current) ? current : null));
       },
       // A failed read behind tracks already on screen keeps them: they are what the narrator can act on, and Check again tries again.
       (error: unknown) => {
@@ -223,7 +227,7 @@ export function ChapterLinkDialog({
   const held = choices.find((c) => c.guid === picked && c.heldBy);
 
   const link = () => {
-    if (!picked || linking) return;
+    if (!picked || linking || provisional) return;
     setLinking(true);
     setRefused(null);
     actions.set(chapterId, picked, nameOf).then(
@@ -243,7 +247,7 @@ export function ChapterLinkDialog({
 
   // One press adds one track: a second press while the first is out is ignored, so a double click never makes two.
   const createTrack = () => {
-    if (creating || linking || create?.available === false || waitingForList) return;
+    if (creating || linking || create?.available === false || waitingForList || provisional) return;
     setCreating(true);
     setRefused(null);
     const request = actions.create(chapterId, newTracks.choice);
@@ -298,13 +302,14 @@ export function ChapterLinkDialog({
     const timer = setTimeout(() => setSettling(false), 700);
     return () => clearTimeout(timer);
   }, [intent, read]);
+  const provisionalWhy = refused ? `The ${dawName} tracks have not been read yet. Check again.` : READING_TRACKS;
   const createAction = {
     label: createLabel,
     onPress: createTrack,
     pending: creating || settling,
     // A Voice folders create waits for the list of what the folder is made with: a press before it is there would make tracks the dialog never showed.
-    disabled: createOff || linking || waitingForList,
-    disabledReason: createOff ? createOffWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
+    disabled: createOff || linking || waitingForList || provisional,
+    disabledReason: createOff ? createOffWhy : provisional ? provisionalWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
   };
   const title = missing ? dest.missingTitle(chapterName) : several ? dest.severalTitle(chapterName) : dest.notLinkedTitle(chapterName);
   return (
@@ -320,10 +325,16 @@ export function ChapterLinkDialog({
               label: dest.linkButton,
               onPress: link,
               pending: linking || settling,
-              disabled: !picked || read.status !== 'ready' || creating,
+              disabled: !picked || read.status !== 'ready' || provisional || creating,
               // Never a button that only looks dead: the tooltip says what it waits for.
               disabledReason:
-                read.status !== 'ready' ? READING_TRACKS : creating ? `Adding the ${dest.noun}…` : `Choose a ${dest.noun} to link ${chapterName} to.`,
+                read.status !== 'ready'
+                  ? READING_TRACKS
+                  : provisional
+                    ? provisionalWhy
+                    : creating
+                      ? `Adding the ${dest.noun}…`
+                      : `Choose a ${dest.noun} to link ${chapterName} to.`,
             }
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}

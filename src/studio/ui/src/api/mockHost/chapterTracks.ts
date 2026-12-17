@@ -16,7 +16,7 @@ import type {
 import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, WIRE_VOICE_FOLDER_GUID, mockTracksProject, wireClone } from '../mockFixtures';
 import { mockChapterRegionPlan, mockChapterSyncPreview, mockChapterTrackLinks, mockChapterTrackMatch } from '../chapterTrackMatchMock';
 import type { CoverageResult } from '../contracts/coverage';
-import { type MockApiSeed, mockDocumentId, type MockState } from './state';
+import { type MockApiSeed, type MockState } from './state';
 
 // The two credits ids docs/architecture/manuscript-teleprompter.md, src/studio/desktop/internal/coverage/credits.go give a real title outside the manuscript's own chapter list.
 const CREDITS_CHECK_TITLE: Record<string, string | undefined> = { 'credits-opening': 'Opening credits', 'credits-closing': 'Closing credits' };
@@ -365,7 +365,7 @@ export function createChapterTracksMock(
       tracksChangedSubs.add(onUpdate);
       return () => tracksChangedSubs.delete(onUpdate);
     },
-    chapterTrackMapList: async () => ({ documentId: mockDocumentId, mappings: wireClone(s.chapterTrackMappings) }),
+    chapterTrackMapList: async () => ({ documentId: s.documentId, mappings: wireClone(s.chapterTrackMappings) }),
     chapterTrackSet: async (chapterId, trackGuid) => {
       await manuscriptReady;
       const chapter = s.chapters.find((candidate) => candidate.id === chapterId);
@@ -378,7 +378,7 @@ export function createChapterTracksMock(
       s.chapterTrackMappings = [...s.chapterTrackMappings.filter((existing) => existing.trackGuid !== trackGuid && existing.chapterId !== chapterId), link];
       s.savedStamp += 1;
       publishLinksChanged();
-      return wireClone({ documentId: mockDocumentId, link, displaced, mappings: s.chapterTrackMappings });
+      return wireClone({ documentId: s.documentId, link, displaced, mappings: s.chapterTrackMappings });
     },
     // ChapterTrackCreate (src/studio/desktop/chaptertrackcreate.go): `?mockReaperState=` decides what the DAW answers, as it does for Select in
     // REAPER. The new track (a folder with a Narrator child in a Voice folders project) joins REAPER's live list (TracksLive) at once; the saved
@@ -472,7 +472,7 @@ export function createChapterTracksMock(
       publishLinksChanged();
       return wireClone({
         outcome: 'created' as const,
-        documentId: mockDocumentId,
+        documentId: s.documentId,
         link,
         displaced: null,
         mappings: s.chapterTrackMappings,
@@ -512,7 +512,7 @@ export function createChapterTracksMock(
       s.chapterTrackMappings = s.chapterTrackMappings.filter((existing) => existing.chapterId !== chapterId);
       s.savedStamp += 1;
       publishLinksChanged();
-      return { documentId: mockDocumentId, mappings: wireClone(s.chapterTrackMappings) };
+      return { documentId: s.documentId, mappings: wireClone(s.chapterTrackMappings) };
     },
     chapterTrackLinks: async () => {
       await manuscriptReady;

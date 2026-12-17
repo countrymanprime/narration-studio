@@ -1193,4 +1193,51 @@ describe('the link dialog on a relaunch whose host is slow', () => {
     expect(screen.queryByText('Reading tracks…')).toBeNull();
     expect(document.body.textContent).toContain('Not checked yet.');
   });
+
+  it('keeps Link and Create off against the copy while its match is out, and when it fails, and never links', async () => {
+    window.localStorage.clear();
+    forgetMatches();
+    await seedTrackCopy('C:/Projects/Alice', { voiceFolders: true });
+    const never = () => new Promise<never>(() => {});
+    let fail: (reason: Error) => void = () => {};
+    const chapterTrackSet = vi.fn();
+    const chapterTrackCreate = vi.fn();
+    render(
+      <ApiProvider
+        api={createMockApi({
+          chapterTrackMatch: () => new Promise<never>((_resolve, reject) => (fail = reject)),
+          chapterTrackMapList: never,
+          tracksLive: never,
+          chapterTrackLinks: never,
+          chapterTrackSet,
+          chapterTrackCreate,
+        })}
+      >
+        <TooltipProvider>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={mockDocumentId}>
+            <ConnectionResolveDialog
+              variant="chapter-unlinked"
+              chapterId="c3"
+              chapterName="Chapter 3"
+              sentence="s"
+              dawName="REAPER"
+              onLinked={vi.fn()}
+              onClose={vi.fn()}
+            />
+          </ChapterTrackStateProvider>
+        </TooltipProvider>
+      </ApiProvider>,
+    );
+    await screen.findByText('Choose a track');
+    const buttons = () => [screen.getByRole('button', { name: 'Link track' }), screen.getByRole('button', { name: 'Create a new track' })];
+    for (const button of buttons()) expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fail(new Error('REAPER did not answer')));
+    await screen.findByText(/could not be read again/);
+    for (const button of buttons()) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      await userEvent.click(button);
+    }
+    expect(chapterTrackSet).not.toHaveBeenCalled();
+    expect(chapterTrackCreate).not.toHaveBeenCalled();
+  });
 });
