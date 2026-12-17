@@ -910,6 +910,9 @@ describe('the board on a relaunch from the copy of the last run', () => {
       );
     const first = launch();
     await pipeline();
+    // The first read had no stamp the host had answered before its data call, so it holds none and the copy is not written from it: the next check (the 5 s timer, or a
+    // window coming back, as here) reads again against the stamp that read asked for, and the copy is written from that one.
+    act(() => void window.dispatchEvent(new Event('focus')));
     await waitFor(() => expect(readTrackCopy('C:/Projects/Alice', documentId)?.links?.details).toBeDefined());
     await waitFor(() => expect(readTrackCopy('C:/Projects/Alice', documentId)?.tracks).toBeDefined());
     first.unmount();
