@@ -124,6 +124,17 @@ export const DisabledWithReason: Story = {
   },
 };
 
+// onGatedPress answers a press of the gated button with the reason (a toast, as the button's key does); onClick stays unfired.
+export const DisabledWithReasonAnsweredOnPress: Story = {
+  args: { disabledReason: 'Reading tracks…', label: 'Play preview', onGatedPress: fn() },
+  play: async ({ args, canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', { name: 'Play preview' });
+    await userEvent.click(button);
+    await expect(args.onGatedPress).toHaveBeenCalledOnce();
+    await expect(args.onClick).not.toHaveBeenCalled();
+  },
+};
+
 // In a row too narrow for its text, the button keeps its 36 px square and the text gives way (alignment audit cause H: the
 // slide-over's Close and the top bar's menu button were squeezed to their icon's width).
 export const HoldsItsSizeInATightRow: Story = {

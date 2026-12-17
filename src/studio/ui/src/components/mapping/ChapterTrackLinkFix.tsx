@@ -9,7 +9,6 @@ import { useChapterTrackState, useChapterTrackProject } from '../chapterTracks/C
 import { useChapterLinkActions } from '../chapterTracks/useChapterLinkActions';
 import { useChapterNameOf } from '../chapterTracks/useChapterNameOf';
 import { isSameProject } from '../../projectFolder';
-import { ToolResult } from '../engine/ToolResult';
 import { MappingConfirm } from './MappingConfirm';
 
 /**
@@ -44,9 +43,9 @@ export function ChapterTrackLinkFix({
   const listError = state.outline ? '' : state.live.error;
   if (listError)
     return (
-      <ToolResult tone="danger" message={`The REAPER tracks could not be listed: ${listError}`}>
-        <EnginePanelLink onOpen={onNavigate} />
-      </ToolResult>
+      <p style={{ color: 'var(--danger-text)' }}>
+        The REAPER tracks could not be listed: {listError} <EnginePanelLink onOpen={onNavigate} />
+      </p>
     );
   // Both the tracks and the links have answered (a read of this run or the copy of an earlier one) before the prompt shows, so the "linked to" notes are there
   // from the first draw. A links read that failed (the state is stale) leaves the notes off rather than leaving the prompt reading for good. The links are what this

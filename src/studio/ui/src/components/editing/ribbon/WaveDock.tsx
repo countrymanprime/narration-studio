@@ -38,6 +38,8 @@ export interface WaveDockProps {
   reason?: string;
   /** The tracks' items are still being read: a chapter whose waveform the host has none for yet is not known to be silent. */
   itemsReading?: boolean;
+  /** The sentence for tracks that could not be read (the shared one `Play` gives): the strip says it, not that the host has no audio. */
+  itemsUnreadable?: string;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface WaveDockProps {
  * end arrows and the arrow keys scroll it, and while it is scrolled by hand the script marks and shows the lines on screen. A right click
  * without a move opens its menu.
  */
-export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReading = false }: WaveDockProps) {
+export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReading = false, itemsUnreadable }: WaveDockProps) {
   const { doc, state, dispatch } = useEditingPage();
   const peaks = useRibbonPeaks(chapterId);
   const end = useMemo(() => docEnd(doc), [doc]);
@@ -142,6 +144,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
   const entry = pickEntries(peaks, clocks, 0, end);
   // No waveform while the tracks are still read says so, not that the host has no audio.
   const waiting = itemsReading && !('peaks' in entry);
+  const unreadable = !waiting && !!itemsUnreadable && !('peaks' in entry);
   // Messages rise above the dock and the bar under it, not over the waveform's buttons.
   const dock = useRef<HTMLElement>(null);
   useToastClearance(dock, true, true);
@@ -166,7 +169,13 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
         {...('peaks' in entry
           ? { peaks: entry.peaks }
           : {
-              reason: waiting ? READING_TRACKS : doc.aligned ? entry.reason : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
+              reason: waiting
+                ? READING_TRACKS
+                : unreadable
+                  ? itemsUnreadable
+                  : doc.aligned
+                    ? entry.reason
+                    : (reason ?? 'The chapter is not transcribed yet, so its words have no times.'),
             })}
       />
     </section>

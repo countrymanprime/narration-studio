@@ -5,7 +5,6 @@ import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksLine } from '../engine/LiveTracksStatus';
 import { linkStateLabel } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
-import { ToolResult } from '../engine/ToolResult';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { ShowInDawButton } from '../engine/ShowInDaw';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
@@ -289,9 +288,9 @@ export function ChapterTrackPanel({
                 Link
               </SectionLabel>
               {tracksError ? (
-                <ToolResult tone="danger" message={`The REAPER tracks could not be listed: ${tracksError}`}>
-                  <EnginePanelLink onOpen={onClose} />
-                </ToolResult>
+                <p style={{ color: 'var(--danger-text)' }}>
+                  The REAPER tracks could not be listed: {tracksError} <EnginePanelLink onOpen={onClose} />
+                </p>
               ) : !tracks ? (
                 <p role="status">
                   {trackState.reading ? (

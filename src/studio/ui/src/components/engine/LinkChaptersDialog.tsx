@@ -26,7 +26,7 @@ import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import type { LineIdentityLine, LineIdentityRowStatus, LineIdentityState, LineIdentityStampRow, Track, TrackItem } from '../../types';
 import { plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable } from '../chapterTracks/chapterLink';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { heldLabel, holderName, holderOf } from '../mapping/trackChoices';
 
@@ -203,6 +203,8 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   // A stamp that ended says so even when every item was already stamped (applied 0, unchanged N); a Read ends in success with these all zero.
   const stamped = state.phase === 'success' && state.stamp.applied + state.stamp.unchanged + state.stamp.missingCount + state.stamp.conflictsCount > 0;
   const reading = state.phase === 'reading';
+  // Why there is nothing to stamp or count yet: the items are being read, or the read failed and nothing is reading them.
+  const itemsWhy = (live && tracksUnreadable({ live })) ?? READING_TRACKS;
   // A Read ends in success with no stamp counts; a Stamp's success has some, so the empty-read line follows the state, not the last button pressed
   // (a Read refused after a Stamp, or a dialog reopened while a Read ran, keep the state's own meaning).
   const readFoundNothing = state.phase === 'success' && state.lines.length === 0 && state.linesRead === 0 && !stamped && !failure;
@@ -267,7 +269,15 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
           <Button
             onClick={approve}
             disabled={owned ? preview.length === 0 || reading : false}
-            disabledReason={owned ? undefined : READING_TRACKS}
+            disabledReason={
+              owned
+                ? reading
+                  ? 'Reading the stamps on the items…'
+                  : preview.length === 0
+                    ? 'No chapter is linked to a track with items to stamp.'
+                    : undefined
+                : itemsWhy
+            }
             pending={running}
           >
             {owned ? `Stamp ${plural(preview.length, 'item')}` : 'Stamp items'}
@@ -349,9 +359,8 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                       '–'
                     ) : (
                       // The items are still being read: the dash is "not yet", and says so.
-                      <TooltipTarget text={READING_TRACKS}>
+                      <TooltipTarget text={itemsWhy}>
                         <span aria-hidden="true">–</span>
-                        <span className="sr-only">{READING_TRACKS}</span>
                       </TooltipTarget>
                     ))}
                 </TableCell>
@@ -361,6 +370,12 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
         </TableBody>
       </Table>
 
+      {/* Said once, not by each dash in the column. */}
+      {!owned && (
+        <span role="status" className="sr-only">
+          {itemsWhy}
+        </span>
+      )}
       {sharing.length > 0 && (
         <div className="mt-3">
           <ToolResult

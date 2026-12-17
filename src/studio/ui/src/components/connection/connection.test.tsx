@@ -15,6 +15,8 @@ import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { trackChoices } from '../mapping/trackChoices';
+import { seedTrackCopy } from '../chapterTracks/seedTrackCopy';
+import { mockDocumentId } from '../../api/mockHost/state';
 import { ConnectionResolveDialog } from './ConnectionResolveDialog';
 import { useReaperLaunch } from './useReaperLaunch';
 import type { DawClient } from '../../ports/daw';
@@ -1020,6 +1022,12 @@ describe('the not-linked dialog on the shared chapter-track state', () => {
     return props;
   }
 
+  // #4303: the picker is not held by a links read the host is busy with (the shared state's own, unlimited read): the match answers it, and the links fill in when they land.
+  it('offers the tracks when the match answers although the links read has not', async () => {
+    open({ chapterTrackMatch: async () => match(), chapterTrackMapList: () => new Promise(() => {}) });
+    expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
+  });
+
   it('a link made in the dialog shows in another screen at once', async () => {
     const chapterTrackSet = vi.fn(async (chapterId: string, trackGuid: string) => {
       const link = { trackGuid, chapterId, chapterTitle: 'Chapter 3', confirmedAt: '', origin: 'manual' as const, match: null };
@@ -1154,5 +1162,35 @@ describe('the not-linked dialog on the shared chapter-track state', () => {
     await waitFor(() => expect(chapterTrackMapList.mock.calls.length).toBeGreaterThan(before));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('the link dialog on a relaunch whose host is slow', () => {
+  it('paints the tracks from the copy of the last run while its own match and links reads are held', async () => {
+    window.localStorage.clear();
+    forgetMatches();
+    await seedTrackCopy('C:/Projects/Alice', { voiceFolders: true });
+    const never = () => new Promise<never>(() => {});
+    render(
+      <ApiProvider api={createMockApi({ chapterTrackMatch: never, chapterTrackMapList: never, tracksLive: never, chapterTrackLinks: never })}>
+        <TooltipProvider>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={mockDocumentId}>
+            <ConnectionResolveDialog
+              variant="chapter-unlinked"
+              chapterId="c3"
+              chapterName="Chapter 3"
+              sentence="s"
+              dawName="REAPER"
+              onLinked={vi.fn()}
+              onClose={vi.fn()}
+            />
+          </ChapterTrackStateProvider>
+        </TooltipProvider>
+      </ApiProvider>,
+    );
+    // The picker (a folder-aware list in a Voice folders project) is drawn from the copy's outline, with nothing chosen.
+    await screen.findByText('Choose a track');
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
+    expect(document.body.textContent).toContain('Not checked yet.');
   });
 });

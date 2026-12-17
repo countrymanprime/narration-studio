@@ -77,11 +77,17 @@ function Driver({ run }: { run: (d: ReturnType<typeof useEditingPage>['dispatch'
     </button>
   );
 }
-function page(doc: ChapterDoc, api = createMockApi(), run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void, itemsReading = false) {
+function page(
+  doc: ChapterDoc,
+  api = createMockApi(),
+  run?: (d: ReturnType<typeof useEditingPage>['dispatch']) => void,
+  itemsReading = false,
+  itemsUnreadable?: string,
+) {
   return render(
     <ApiProvider api={api}>
       <EditingPageProvider doc={doc}>
-        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} />
+        <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} itemsReading={itemsReading} itemsUnreadable={itemsUnreadable} />
         {run ? <Driver run={run} /> : null}
       </EditingPageProvider>
     </ApiProvider>,
@@ -165,6 +171,12 @@ describe('the waveform while the tracks are still read', () => {
     page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
     await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
     expect(document.body.textContent).not.toMatch(/No audio to draw|transcribed/);
+  });
+
+  it('says the tracks could not be read, as Play does, not that the host has no audio, when their read failed', async () => {
+    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false, 'The tracks could not be read: REAPER went away');
+    await waitFor(() => expect(screen.getByText(/No audio to draw\./).textContent).toContain('The tracks could not be read: REAPER went away'));
+    expect(document.body.textContent).not.toContain('The host has no audio');
   });
 
   it('still says there is no audio once the tracks were read', async () => {

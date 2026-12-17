@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { summarizeTracks } from '../../api/chapterTrackSummary';
-import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
+import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -54,7 +54,9 @@ describe('LinkChaptersDialog', () => {
     for (const chapter of WIRE_CHAPTERS) {
       expect(await screen.findByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
     }
-    expect(await screen.findByRole('button', { name: 'Stamp 0 items' })).toBeTruthy();
+    const stamp = await screen.findByRole('button', { name: 'Stamp 0 items' });
+    // Off with its reason, never a dead button that says nothing.
+    expect(stamp.getAttribute('aria-description')).toBe('No chapter is linked to a track with items to stamp.');
   });
 
   // #4303: the dialog paints with the outline; the items to stamp come with the full read of the tracks, and until it answers nothing is counted as zero.
@@ -81,8 +83,35 @@ describe('LinkChaptersDialog', () => {
     expect(stamp.getAttribute('aria-description')).toBe('Reading tracks…');
     expect((stamp as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Stamp 0 items' })).toBeNull();
-    const mapping = screen.getByRole('table', { name: /mapping/ });
-    expect(within(mapping).getAllByText('Reading tracks…').length).toBeGreaterThan(0);
+    // Said once for a screen reader, not by every dash in the column.
+    expect(screen.getAllByText('Reading tracks…')).toHaveLength(1);
+  });
+
+  // A read that failed is not "reading": nothing is reading, and the reason says what is true.
+  it('says the tracks could not be read, not that they are being read, when their read failed', async () => {
+    const api = createMockApi({
+      tracksLive: async () => {
+        throw new Error('REAPER went away');
+      },
+    });
+    const service = createOverlayService();
+    function Failed() {
+      const links = useChapterLinks(summarizeTracks(WIRE_TRACKS_PROJECT.tracks), 0, () => {});
+      const { live } = useChapterTrackState({ enabled: true });
+      return <LinkChaptersDialog links={links} live={live} onClose={() => {}} />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <OverlayProvider service={service}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
+            <Failed />
+          </ChapterTrackStateProvider>
+        </OverlayProvider>
+      </ApiProvider>,
+    );
+    const stamp = await screen.findByRole('button', { name: 'Stamp items' });
+    await waitFor(() => expect(stamp.getAttribute('aria-description')).toMatch(/The tracks could not be read/));
+    expect(screen.queryByText('Reading tracks…')).toBeNull();
   });
 
   // #3043: a chapter linked to a folder of voices has its audio on the folder's children.

@@ -646,6 +646,7 @@ export function EditingBody(props: EditingBodyProps) {
                 playFrom={playlist.length ? (start, end) => playback.playFrom(start, end) : undefined}
                 reason={reason ?? undefined}
                 itemsReading={read.itemsRead.kind === 'reading'}
+                itemsUnreadable={read.itemsRead.kind === 'unreadable' ? read.itemsRead.reason : undefined}
               />
             ) : null}
             <SelectionBar
