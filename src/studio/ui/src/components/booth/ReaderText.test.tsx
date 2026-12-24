@@ -261,3 +261,23 @@ describe('ReaderText dense size (mock 07)', () => {
     expect(region.className).toContain('leading-[1.6875rem]');
   });
 });
+
+describe('ReaderText tints under three names (#139)', () => {
+  const name = (id: string): ReaderMark => ({
+    id,
+    from: 0,
+    to: 1,
+    value: {
+      kind: 'entity',
+      entity: { id, canonical_name: 'Alice' } as GuideEntity,
+      colour: { hue: 'character', line: '--character', text: '--character-text' },
+    },
+  });
+
+  it('fills two of them and draws the words in the body text colour', () => {
+    const { container } = render(<ReaderText rows={[row()]} cursor={4} skipped={[]} follow={false} marks={new Map([['p1', ['a', 'b', 'c'].map(name)]])} />);
+    const marks = [...container.querySelectorAll<HTMLElement>('mark[data-kind="entity"]')];
+    expect(marks.map((mark) => mark.style.backgroundColor === 'transparent')).toEqual([false, false, true]);
+    expect(marks.map((mark) => mark.style.color)).toEqual(Array(3).fill('var(--text)'));
+  });
+});
