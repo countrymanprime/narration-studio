@@ -1,3 +1,4 @@
+import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -191,7 +192,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
       // the app's records are forgotten once the DAW has put the audio back, so the words never read as restored over audio that is still cut.
       if (plan.kind !== 'recorder') {
         const res = await deps.daw.undoLast(CUT_KIND, undoSteps).catch(failed);
-        if (!res.ok) return refusal('daw_refused', res.refused ?? res.message);
+        if (!res.ok) return dawUndoRefusal(res);
       }
       for (const id of [...ids].reverse()) {
         try {

@@ -1,3 +1,4 @@
+import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { ReplaceAudioApi, Replacement } from '../../../../api/contracts/replace';
 import type { DawClient } from '../../../../ports/daw';
@@ -83,7 +84,7 @@ export function replaceCommand(deps: ReplaceDeps, ask: ReplaceAsk): Command<Repl
     },
     async undo({ id }) {
       const res = await deps.daw.undoLast(REPLACE_KIND, 1).catch(failed);
-      if (!res.ok) return refusal('daw_refused', res.refused ?? res.message);
+      if (!res.ok) return dawUndoRefusal(res);
       if (!id) return { ok: true, value: id };
       try {
         deps.onReplacements((await deps.api.editingReplacementRemove(ask.chapterId, id)).replacements);

@@ -1,3 +1,4 @@
+import { dawUndoRefusal } from '../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../api/contracts/daw';
 import type { DawClient } from '../../../ports/daw';
 import type { Command, Result } from '../../../studio/journal/createJournal';
@@ -33,7 +34,7 @@ export function recordedTakeCommand({ daw, result, title }: { daw: Pick<DawClien
             const answer = await daw
               .undoLast(TAKE_KIND, steps)
               .catch((e: unknown): DawResult => ({ ok: false, changed: false, message: why(e), undoSteps: 0, refused: why(e) }));
-            return answer.ok ? { ok: true, value: answer } : { ok: false, refusal: { code: 'daw_refused', reason: answer.refused ?? answer.message } };
+            return answer.ok ? { ok: true, value: answer } : dawUndoRefusal(answer);
           },
         }
       : { notUndoableReason: TAKE_SCRIPT_OUTDATED }),

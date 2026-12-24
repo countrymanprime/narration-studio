@@ -87,6 +87,13 @@ func dawUndoLastIn(ctx context.Context, name string, support dawport.Support, un
 	return result, nil
 }
 
+// unconfirmed is a refusal for an undo that may still land (#4417).
+func unconfirmed(sentence string) dawport.Result {
+	r := dawport.Refused(sentence)
+	r.Code = dawport.CodeUnconfirmed
+	return r
+}
+
 // undoLastRefusal words an error the role returned rather than answered: a capability refusal, the bridge not answering, or no
 // answer in time.
 func undoLastRefusal(name string, err error) dawport.Result {
@@ -95,13 +102,13 @@ func undoLastRefusal(name string, err error) dawport.Result {
 	}
 	switch {
 	case errors.Is(err, bridge.ErrAnswerLate):
-		return dawport.Refused(fmt.Sprintf(undoLastLateSentence, name))
+		return unconfirmed(fmt.Sprintf(undoLastLateSentence, name))
 	case errors.Is(err, bridge.ErrNoAnswer):
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message)
 	case errors.Is(err, context.DeadlineExceeded):
-		return dawport.Refused(fmt.Sprintf(undoLastNoAnswerSentence, name, int(undoLastTimeout.Seconds())))
+		return unconfirmed(fmt.Sprintf(undoLastNoAnswerSentence, name, int(undoLastTimeout.Seconds())))
 	}
 	return dawport.Refused(fmt.Sprintf(undoLastNotDoneSentence, name, err.Error()))
 }
