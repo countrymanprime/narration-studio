@@ -11,7 +11,7 @@ import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
-import { NO_TAKE_UNCONFIRMED_VOICE } from '../toastSentences';
+import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
 import { START_GUARD_MS } from '../record/useRecordControl';
 
 afterEach(cleanup);
@@ -25,6 +25,7 @@ type Extra = {
   onNoTrack?: (key: number) => void;
   asking?: boolean;
   heldInDaw?: string;
+  startOut?: () => boolean;
 };
 
 async function mount(seed: Parameters<typeof createMockApi>[1], recording = false, given?: ReturnType<typeof createMockApi>, extra: Extra = {}) {
@@ -501,6 +502,22 @@ describe("the Booth's voices", () => {
       await answer();
       expect(startTake).not.toHaveBeenCalled();
     });
+  });
+
+  // #4355: while a take is starting, a voice key calls nothing off and starts nothing, and says it was not taken up.
+  it('a voice key and Num + while a take is starting choose nothing, and say so', async () => {
+    const startTake = vi.fn(() => Promise.resolve());
+    const api = createMockApi({}, { voiceFolders: true });
+    const set = vi.spyOn(api, 'boothVoiceSet');
+    const { notify, hook } = await mount({ voiceFolders: true }, false, api, { startTake, startOut: () => true });
+    await act(async () => hook.current.byKey(1));
+    await act(async () => hook.current.step(1));
+    await act(async () => hook.current.byKey(7));
+    expect(set).not.toHaveBeenCalled();
+    expect(startTake).not.toHaveBeenCalled();
+    expect(hook.current.takeQueued).toBe(false);
+    expect(hook.current.dropOwedTake()).toBe('none');
+    expect(notify.mock.calls.filter(([text]) => text === VOICE_KEY_START_OUT)).toHaveLength(3);
   });
 
   it('a refused choice is a toast and keeps the voice', async () => {

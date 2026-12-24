@@ -47,7 +47,7 @@ import {
 } from '../record/useRecordControl';
 import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
-import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
+import { retryAction } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
@@ -59,6 +59,7 @@ import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
 import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
+import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { clock } from '../../../clock';
 import { pageNameFor } from '../../layout/railPages';
 import {
@@ -79,8 +80,6 @@ const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
-/** How long a start is out before the Booth says it is waiting for the DAW. */
-export const START_WAITING_AFTER_MS = 3_000;
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -314,30 +313,13 @@ export function useBoothPage(options: BoothPageOptions) {
   // Whether the take key has called off the start now out, and when the last press that changed it was: a double tap or a key repeat changes nothing.
   const calledOff = useRef(false);
   const startPressedAt = useRef(0);
-  // A start that takes long says so once, in one message that goes when it is answered. It covers no control and reserves no space.
-  const startNoted = useRef(false);
+  // A start that takes long says so in one message, held until it is answered. It covers no control and reserves no space.
+  const held = useHeldToast(overlay);
   const dawKind = control.capabilities?.daw;
   const latestKind = useRef(dawKind);
   latestKind.current = dawKind;
   const isCalledOff = useCallback(() => calledOff.current, []);
-  const sayStartNote = useCallback(
-    (sentence: string) => {
-      startNoted.current = true;
-      overlay.toast(sentence, { topic: PRESS_NOTE_TOPIC, durationMs: TOAST_MAX_MS });
-    },
-    [overlay],
-  );
-  useEffect(() => {
-    if (!control.starting) return;
-    const slow = setTimeout(() => {
-      if (!calledOff.current) sayStartNote(startWaitingSentence(dawKind));
-    }, START_WAITING_AFTER_MS);
-    return () => {
-      clearTimeout(slow);
-      if (startNoted.current) overlay.dismissTopic(PRESS_NOTE_TOPIC);
-      startNoted.current = false;
-    };
-  }, [control.starting, dawKind, sayStartNote, overlay]);
+  useWaitingNote(held, control.starting, () => (calledOff.current ? null : startWaitingSentence(dawKind)));
   // The press of Record, for a message's Retry that is said before the press itself is defined.
   const retryTake = useRef<() => Promise<void>>(async () => {});
   const { recording, toggle: recordToggle } = control;
@@ -1271,6 +1253,12 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [daw, tellStopped, later, markStopped, noteStop, keepTake, appStop, overlay],
   );
+  // Leaving while the start is out and the wait for it ran out: called off, and the narrator told on the page they land on (no topic:
+  // the Booth's own go with it). The start's answer stops the take, wherever the Booth is then.
+  const callOffForLeave = useCallback(() => {
+    calledOff.current = true;
+    overlay.toast(START_CALLED_OFF_SENT(latestKind.current));
+  }, [overlay]);
   const askedByShell = useRef(false);
   const shellGuard = useMemo<Pick<LeaveGuardStore, 'setLeaveGuard'>>(
     () => ({
@@ -1326,6 +1314,7 @@ export function useBoothPage(options: BoothPageOptions) {
       takeKeys: takeKeyChords(keymap),
       stopRecording,
       settle: control.settle,
+      callOffStart: callOffForLeave,
       endConfirmed: control.endConfirmed,
       endUnconfirmed: control.endUnconfirmed,
       dawRecordingNow: () => daw.projectState().then((state) => state.playState === 'recording'),
@@ -1537,13 +1526,17 @@ export function useBoothPage(options: BoothPageOptions) {
       return;
     }
     calledOff.current = !calledOff.current;
-    sayStartNote(calledOff.current ? START_CALLED_OFF_SENT(latestKind.current) : startWaitingSentence(latestKind.current));
-  }, [startSent, dropStart, overlay, sayStartNote]);
+    held.toast(calledOff.current ? START_CALLED_OFF_SENT(latestKind.current) : startWaitingSentence(latestKind.current), { topic: PRESS_NOTE_TOPIC });
+  }, [startSent, dropStart, overlay, held]);
   const owedTakeTaken = useCallback((): boolean => {
     const owed = extras.current.dropOwedTake?.() ?? 'none';
     if (owed === 'dropped') overlay.toast(START_CALLED_OFF, { topic: PRESS_TOPIC });
     return owed !== 'none';
   }, [overlay]);
+  const lookingUp = useRef(false);
+  lookingUp.current = roll.lookingUp;
+  /** Whether a take is being started and has not been answered: a voice key then changes nothing. */
+  const takeStarting = useCallback(() => !latest.current.recording && (starting.current !== null || lookingUp.current), []);
   const toggleTake = useCallback(async () => {
     if (latest.current.recording) {
       // Stop at once, even while the take's listening is still starting: the narrator asked to stop, so the DAW is not left recording until the
@@ -1740,6 +1733,7 @@ export function useBoothPage(options: BoothPageOptions) {
     /** A press is starting a take and nothing has answered yet: Record shows it. */
     startPending,
     stopTake,
+    takeStarting,
     /** R: roll again from the chosen phrase, or the current one; says why when no take runs. */
     punchAndRoll,
     /** Moves the reading one phrase on or back, as the Down and Up keys do. */

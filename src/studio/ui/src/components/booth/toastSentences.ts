@@ -88,7 +88,9 @@ export const soloLeftSentence = (dawName: string): string =>
   `${dawName} could not unsolo the chapter's track, so others may stay silent. Unsolo it in ${dawName}.`;
 
 /** A record start that is taking long (a slow DAW link), said once, a few seconds in (#4355). */
-export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiting for ${recorderName(daw)} to start the take.`;
+export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiting for ${recorderName(daw)} to start the take. Press again to call it off.`;
+/** A voice key pressed while a start is out: it calls nothing off and starts nothing (#4355). */
+export const VOICE_KEY_START_OUT = 'A take is already starting, so the voice stays as it is.';
 /** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
 export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
 /** The take key called off a start the DAW did not have yet: nothing will be recorded. */

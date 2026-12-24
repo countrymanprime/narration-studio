@@ -28,6 +28,8 @@ export type BoothLeaveSession = {
   dawRecordingNow?: () => Promise<boolean>;
   /** Resolves when a start that is still out lands or fails, with whether a take is running then. The narrator's yes waits for it, so what it stops is a take. */
   settle?: () => Promise<boolean>;
+  /** Calls off the start that is out, for a leave that cannot wait for it: the take is stopped if the DAW starts it, after the page is gone too. */
+  callOffStart?: () => void;
   /** Writes what the take left behind (the passage map's run); called once the stop is confirmed and before `go`. Must not reject. */
   flush?: () => Promise<void>;
   /** Called when an attempt to stop and leave ends (the stop confirmed and the run written, just before `go`; or the DAW's end, a refusal, no answer): raises what `stopRecording({ deferTell })` held back and lets a later answer raise at once. */
@@ -220,6 +222,13 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             const settleWait = startOut ? LEAVE_WAIT_MS : LEAVE_STOP_WAIT_MS;
             const landed = sessionRef.current.settle ? await within(sessionRef.current.settle(), settleWait) : { value: true };
             if (gone.current) return false;
+            // A start still out past the wait is called off and left to stop itself (#4355): nothing failed, and no stop can be sent yet.
+            if (!landed && startOut && sessionRef.current.startPending) {
+              sessionRef.current.callOffStart?.();
+              answeredFor.current = mine;
+              answered.current = true;
+              return true;
+            }
             if (!landed) sentence = noAnswerSentence(now.daw.name);
             // `landed.value` false is "no take is running now": for a start that was pending that is nothing to stop. For a take that was running when the
             // narrator was asked it is not enough, because a DAW that went quiet reads the same: that case goes on to the stop, which checks the end (below).

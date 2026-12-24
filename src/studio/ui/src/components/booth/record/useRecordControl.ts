@@ -6,11 +6,12 @@ import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../..
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
 import type { DawClient, DawRecordStart } from '../../../ports/daw';
-import { noAnswerSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
+import { noAnswerSentence, unreachedSentence, recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
 import { backInDaw, heldInDawSentence, lostInDaw, START_GUARD_SENTENCE, stoppedInDaw, unseenTakeNotStopped } from '../toastSentences';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
+import { useHeldToast } from '../useHeldToast';
 import { takeEndedIn } from './takeWords';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
@@ -207,17 +208,16 @@ const watchClaim = (daw: DawClient): void => {
   });
   claimWatch = { daw, off: off ?? (() => undefined) };
 };
-// A start whose outcome is not known (#4355): the DAW took it and never confirmed, or the host never answered. A take of this chapter seen
-// recording soon after is this app's, so Stop reaches it; one the narrator had called off is stopped. Forgotten by the next press, by a Check
-// again that finds no take, and after `UNCONFIRMED_MS`, so a take started much later in the DAW is not claimed.
-let unconfirmed: { chapterId: string; calledOff: boolean; at: number } | null = null;
-const UNCONFIRMED_MS = 60_000;
 const CHECK_AGAIN_LABEL = 'Check again';
 export const NOT_RECORDING_AFTER_ALL = (daw: DawKind | undefined) => `${recorderNameCapital(daw)} is not recording, so no take is running.`;
 export const CALLED_OFF_NOT_STARTED = 'The take you called off did not start.';
 export const CALLED_OFF_STOPPED = (daw: DawKind | undefined) =>
   `${recorderNameCapital(daw)} had started the take you called off, so the Booth stopped it. What was recorded is kept.`;
 const now = (): number => Date.now();
+/** How long after a start of unknown outcome a Stop press on a followed take still asks the host to stop it. */
+const UNCONFIRMED_MS = 60_000;
+/** The topic of "Recording just started": gone once the take it is about has stopped. */
+const START_GUARD_TOPIC = 'daw-start-guard';
 /** Whether `since` (a time on `now()`'s clock) is less than `ms` ago. A clock set back makes the span negative: the window is over, not open for as long as it was set back. */
 const within = (since: number, ms: number): boolean => {
   const span = now() - since;
@@ -260,7 +260,6 @@ export const forgetAppTake = (): void => {
   appTakeRunWritten = false;
   lastStartAt = 0;
   lastStopAt = 0;
-  unconfirmed = null;
   setResting(false);
   forgetEchoClicks();
 };
@@ -313,13 +312,19 @@ export function useRecordControl({
   const readSeq = useRef(0);
   const [matchSeq, setMatchSeq] = useState(0);
   const [linkSeq, setLinkSeq] = useState(0);
-  const [refused, setRefused] = useState<{ chapterId: string; sentence: string } | null>(null);
+  // `unknown`: a start whose outcome is not known, which the footer keeps after its message is gone (#4355).
+  const [refused, setRefused] = useState<{ chapterId: string; sentence: string; unknown?: boolean } | null>(null);
   const busy = useRef(false);
+  // The press now out and its `current`: one the narrator left behind before the DAW had its start gives way to a new press.
+  const pressNumber = useRef(0);
+  const pressCurrent = useRef<(() => boolean) | undefined>(undefined);
   const overlay = useOverlay();
+  const held = useHeldToast(overlay);
+  // A start whose outcome is not known (#4355). A take followed soon after may be it, so a Stop press then asks the host, which refuses to stop
+  // one the app did not start; only an accepted stop makes it the app's.
+  const unanswered = useRef<{ chapterId: string; at: number } | null>(null);
   const [starting, setStarting] = useState(false);
   const sent = useRef(false);
-  // A take seen after its start was not confirmed, which the narrator had called off: stopped once the page holds it.
-  const [stopOwed, setStopOwed] = useState(false);
   // The press now out, so a leave can wait for it; and whether this control is still on a page (a start that lands after it is gone is stopped).
   const inflight = useRef<Promise<boolean> | null>(null);
   const alive = useRef(true);
@@ -562,16 +567,9 @@ export function useRecordControl({
     endCheck.current = null;
     endOpen.current = false;
     adoptedSeq.current = readSeq.current;
-    const late = unconfirmed?.chapterId === chapterId && within(unconfirmed.at, UNCONFIRMED_MS) ? unconfirmed : null;
-    unconfirmed = null;
-    if (late) {
-      appTakeRunning = true;
-      appTakeChapterId = chapterId;
-      setStopOwed(late.calledOff);
-      setRefused(null);
-      const position = seenStart.current ?? projectRef.current?.playPosition;
-      startedRef.current?.({ ok: true, changed: false, undoSteps: 0, message: '', ...(position === undefined ? {} : { position }) });
-    }
+    // A take is running: what an earlier press said about its start (that it could not tell, say) is over. A start the DAW never
+    // confirmed is not claimed here: the host's stop went behind it, so a take seen now is not one the app can stop (#4355).
+    setRefused(null);
     // The app's own claim on a take that is on this chapter's lane in the linked project (a Booth left and opened again, a DAW that went quiet and came back): it is
     // still the app's. Any other take, claim or not, is the DAW's.
     if (appTakeRunning) {
@@ -605,7 +603,9 @@ export function useRecordControl({
     );
   }, [recording, startedInDaw, match, matchSeq, link, linkSeq, chapterId]);
   useEffect(() => {
-    if (!recording) overlay.dismissTopic(HELD_TOPIC);
+    if (recording) return;
+    overlay.dismissTopic(HELD_TOPIC);
+    overlay.dismissTopic(START_GUARD_TOPIC);
   }, [recording, overlay]);
   // The sentence that the Booth stopped listening stays up while it has stopped, and goes when the take is followed again or the DAW stops recording.
   useEffect(() => {
@@ -911,9 +911,11 @@ export function useRecordControl({
    * a take running, or a press still asking, is left alone and its own answer decides. Otherwise this one is stopped.
    */
   const stopLateStart = useCallback(
-    async (late: DawRecordStart, seq: number) => {
+    async (late: DawRecordStart, seq: number, calledOff: boolean) => {
       if (!late.ok) return;
       if (runningStart > seq) return;
+      // One the narrator called off is stopped, however it is shown meanwhile.
+      if (calledOff) return stopUnseenTake('late');
       // The newer press's own answer (`done(running)`), not a render's `recording`, which can lag behind it.
       if ((await inflight.current) || recordingRef.current) {
         // A take the DAW seemed to start by itself, running now, is this very start: the app sent it, so it is the app's (the next Stop reaches the DAW).
@@ -956,7 +958,6 @@ export function useRecordControl({
             if (!picture.reachable) return sayUnconfirmed(sentence);
             // A take that runs is read and followed (`heldHere`), which claims it for this app.
             if (state.playState !== 'recording') {
-              unconfirmed = null;
               setRefused(null);
               overlay.toast(NOT_RECORDING_AFTER_ALL(picture.daw), { topic: PRESS_TOPIC });
             }
@@ -966,13 +967,13 @@ export function useRecordControl({
           () => sayUnconfirmed(sentence),
         );
       };
-      overlay.toast(sentence, { tone: 'error', topic: PRESS_TOPIC, action: { label: CHECK_AGAIN_LABEL, onAction: check } });
+      held.toast(sentence, { tone: 'error', topic: PRESS_TOPIC, action: { label: CHECK_AGAIN_LABEL, onAction: check } });
     },
-    [daw, overlay],
+    [daw, overlay, held],
   );
   const toggle = useCallback(
     async (at?: number, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }): Promise<boolean> => {
-      if (busy.current) return false;
+      if (busy.current && (sent.current || !pressCurrent.current || pressCurrent.current())) return false;
       // The DAW records and the lane has not been read yet: whether that take is this chapter's is not known, and a start would fight it.
       if (!recordingRef.current && undecidedRef.current) {
         const name = recorderNameCapital(capabilitiesRef.current?.daw);
@@ -986,18 +987,22 @@ export function useRecordControl({
         block(gateRef.current);
         return false;
       }
-      if (recordingRef.current && startedInDawRef.current) {
+      const asked = unanswered.current;
+      const mayBeOurs = !how?.automatic && asked?.chapterId === chapterId && within(asked.at, UNCONFIRMED_MS);
+      if (recordingRef.current && startedInDawRef.current && !mayBeOurs) {
         // A take the DAW started is stopped there, never from here; the end of the chapter ends only the listening (#3666).
         if (!how?.automatic) notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
         return false;
       }
       if (recordingRef.current && !how?.automatic && within(lastStartAt, START_GUARD_MS)) {
-        notify(START_GUARD_SENTENCE);
+        notify(START_GUARD_SENTENCE, START_GUARD_TOPIC);
         return false;
       }
       // The mirror of the guard above (#3633): Stop and Record are one button, so the second click of a double click on Stop lands on Record and would start a new take.
       if (!how?.automatic && echoesStop()) return false;
       busy.current = true;
+      pressCurrent.current = how?.current;
+      const press = ++pressNumber.current;
       const starting = !recordingRef.current;
       // A take the DAW began since the press was made (followed, not yet read, or on another lane): a start would fight it. Asked after each wait.
       const overtaken = () => recordingRef.current || undecidedRef.current || !!gateRef.current;
@@ -1040,31 +1045,31 @@ export function useRecordControl({
         if (starting && how?.calledOff?.()) return false;
         if (starting) {
           sent.current = true;
-          unconfirmed = null;
+          unanswered.current = null;
         }
         // From here the host has the start: a leave can no longer cancel it, so it asks (`starting`) and waits for the answer (`settle`).
         if (starting) setStarting(true);
         let result: DawRecordStart;
         const seq = starting ? ++startsSent : 0;
         if (starting) {
+          let calledOffWhenGivenUp = false;
           const answered = await limited(
             recordStartLimit(recordsInApp(capabilitiesRef.current?.daw)),
             daw.recordStart(chapterId, at),
-            (late) => void stopLateStart(late, seq),
+            (late) => void stopLateStart(late, seq, calledOffWhenGivenUp),
           );
           if (answered.timedOut) {
             // The host never answered: it may still be starting. Record is free, and an answer that comes later is stopped (`stopLateStart`),
             // so the DAW is never left recording behind a take nobody sees.
             const name = recorderName(capabilitiesRef.current?.daw);
-            const sentence = `The Booth gave up waiting for ${name} to start recording.`;
+            const sentence = `The Booth gave up waiting for ${name}, so it cannot tell whether the take started.`;
+            calledOffWhenGivenUp = how?.calledOff?.() === true;
             if (how?.current && !how.current()) return false;
-            setRefused({ chapterId, sentence });
-            if (recordsInApp(capabilitiesRef.current?.daw)) block({ cause: 'failed', reason: sentence });
-            else {
-              // A late answer is dealt with by `stopLateStart`; only a called-off start is stopped on sight of its take.
-              if (how?.calledOff?.()) unconfirmed = { chapterId, calledOff: true, at: now() };
-              sayUnconfirmed(sentence);
-            }
+            const inApp = recordsInApp(capabilitiesRef.current?.daw);
+            setRefused({ chapterId, sentence, unknown: !inApp });
+            if (!inApp) unanswered.current = { chapterId, at: now() };
+            if (inApp) block({ cause: 'failed', reason: sentence });
+            else sayUnconfirmed(sentence);
             return false;
           }
           result = answered.value;
@@ -1087,9 +1092,20 @@ export function useRecordControl({
           stopUnseenTake('leaving');
           return false;
         }
+        // Why a take the narrator called off could not be stopped; it is held like any take.
+        let stillRecording = '';
         if (result.ok && starting && how?.calledOff?.()) {
           // The narrator called this take off while its start was out: it is stopped now, and what it recorded is kept.
-          const stopAsked = await limited('recordStop', daw.recordStop());
+          // A stop call that fails is a stop that did not go through: the take runs, and is never said to have not started.
+          const stopAsked = await limited(
+            'recordStop',
+            daw.recordStop().catch((): DawResult => ({
+              ok: false,
+              changed: false,
+              undoSteps: 0,
+              message: unreachedSentence(recorderName(capabilitiesRef.current?.daw)),
+            })),
+          );
           if (!stopAsked.timedOut && stopAsked.value.ok) {
             if (!recordsInApp(capabilitiesRef.current?.daw)) await stoppedRef.current?.(stopAsked.value);
             markStopped();
@@ -1098,13 +1114,16 @@ export function useRecordControl({
             return false;
           }
           // It is still recording: the Booth holds it like any take, so Stop can be pressed again.
-          const why = stopAsked.timedOut ? noAnswerSentence(recorderName(capabilitiesRef.current?.daw)) : (stopAsked.value.refused ?? stopAsked.value.message);
-          overlay.toast(`The take you called off is still recording: ${why}`, { tone: 'error', topic: PRESS_TOPIC });
+          stillRecording = stopAsked.timedOut
+            ? noAnswerSentence(recorderName(capabilitiesRef.current?.daw))
+            : (stopAsked.value.refused ?? stopAsked.value.message);
         }
         if (result.ok) {
           running = starting;
           runningStart = starting ? Math.max(runningStart, seq) : 0;
           if (starting) startedRef.current?.(result);
+          // Said after the start's own tidying, which takes the press's messages away.
+          if (stillRecording) overlay.toast(`The take you called off is still recording: ${stillRecording}`, { tone: 'error', topic: PRESS_TOPIC });
           if (!starting && !recordsInApp(capabilitiesRef.current?.daw)) await stoppedRef.current?.(result);
           setRefused(null);
           if (!starting) {
@@ -1143,7 +1162,14 @@ export function useRecordControl({
             overlay.toast(CALLED_OFF_NOT_STARTED, { topic: PRESS_TOPIC });
             return false;
           }
-          setRefused({ chapterId, sentence });
+          if (!starting && startedInDawRef.current) {
+            // The host would not stop it: it is not the take the app asked for.
+            unanswered.current = null;
+            notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
+            return false;
+          }
+          if (unknown) unanswered.current = { chapterId, at: now() };
+          setRefused({ chapterId, sentence, unknown });
           // The app's own recorder refuses a stop only when no take is recording: the take is over, so the Booth stops holding it.
           if (!starting && recordsInApp(capabilitiesRef.current?.daw)) {
             setRecording(false);
@@ -1151,10 +1177,8 @@ export function useRecordControl({
           }
           // The host knew something the last read did not (a track gone, a link removed elsewhere): read again, so the notice that fixes it shows.
           setReads((n) => n + 1);
-          if (unknown) {
-            unconfirmed = { chapterId, calledOff: !!how?.calledOff?.(), at: now() };
-            sayUnconfirmed(sentence);
-          } else block({ cause: result.code === 'stale' ? 'no_track' : 'host_refused', reason: sentence });
+          if (unknown) sayUnconfirmed(sentence);
+          else block({ cause: result.code === 'stale' ? 'no_track' : 'host_refused', reason: sentence });
         }
       } catch (error) {
         if (starting && how?.current && !how.current()) return false;
@@ -1166,23 +1190,19 @@ export function useRecordControl({
         setRefused({ chapterId, sentence });
         block({ cause: 'failed', reason: sentence });
       } finally {
-        busy.current = false;
-        sent.current = false;
-        inflight.current = null;
-        if (starting && alive.current) setStarting(false);
+        // A press that gave way to a newer one leaves that one's state alone.
+        if (press === pressNumber.current) {
+          busy.current = false;
+          sent.current = false;
+          inflight.current = null;
+          if (starting && alive.current) setStarting(false);
+        }
         done(running);
       }
       return false;
     },
     [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped, overlay, sayUnconfirmed],
   );
-  useEffect(() => {
-    if (!stopOwed || !recording) return;
-    setStopOwed(false);
-    void toggle(undefined, { automatic: true }).then(() => {
-      if (!recordingRef.current) overlay.toast(CALLED_OFF_STOPPED(capabilitiesRef.current?.daw), { topic: PRESS_TOPIC });
-    });
-  }, [stopOwed, recording, toggle, overlay]);
   const startSent = useCallback(() => sent.current, []);
 
   // A take that ended in the DAW (the transport stopped, a quiet DAW) is no longer the running one: a start of an abandoned press that answers
@@ -1268,7 +1288,7 @@ export function useRecordControl({
     stop,
     startedByApp: !startedInDaw,
     reason,
-    told: !check && shown !== '',
+    told: !check && shown !== '' && !refused?.unknown,
     gate,
     disabled: !recording && (!!check || blind),
     toggle,

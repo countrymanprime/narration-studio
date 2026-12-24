@@ -421,6 +421,12 @@ type Recorder interface {
 	OnRecordEnded(handler func(RecordEnded))
 }
 
+// StopQueuer is a Recorder whose stop can be left for an engine that is too busy to take it now: it is sent, not waited for and never
+// taken back, so a start the engine has not confirmed cannot run with no stop behind it (#4355).
+type StopQueuer interface {
+	QueueRecordStop() error
+}
+
 // VoiceSwitcher is a Recorder that can move the recording the app started to another voice track while the engine keeps
 // recording (a chapter folder of voices, docs/prds/booth-voice-tracks.prd.md). Only an engine with folder tracks (REAPER) has it. A
 // recording the app did not start is an error the caller tells apart (the take is over); a track that is gone is a stale error, the

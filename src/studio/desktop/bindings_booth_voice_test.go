@@ -201,7 +201,7 @@ func TestAVoiceChosenWhileTheLinkedDAWIsNotAnsweringIsChosenAndSaysSo(t *testing
 func TestAVoiceChosenWhileATakeIsStartingIsRefusedAndNeverArmed(t *testing.T) {
 	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
 	fake := &fakeLaneRecorder{}
-	defer host.startingRecording()()
+	defer host.startingRecording(nil, nil)()
 	got := boothVoiceSet(t, host, fake, ids[0], voiceQueenTrack)
 	if got.Outcome != "refused" || got.Reason != "starting" || len(fake.laneArmed) != 0 {
 		t.Fatalf("got %+v, armed %v; want refused, nothing armed", got, fake.laneArmed)

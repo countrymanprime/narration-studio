@@ -49,6 +49,9 @@ export function RecordControl({
       tone={coldMode ? 'cold' : 'primary'}
       hint={coldMode ? (stop ? `Stop the cold read${keysText}` : `Start a cold read${keysText}. Nothing is recorded.`) : keyTip}
       pending={pending}
+      // Busy but pressable (#4355): a click does what the take key does while a take is starting, and the name says so.
+      pressableWhilePending
+      {...(pending ? { 'aria-label': 'Record, starting. Press to call it off' } : {})}
       {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
       aria-keyshortcuts={keyShortcuts}

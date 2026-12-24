@@ -61,7 +61,6 @@ import { recordSetupFor } from '../record/recordSetupModel';
 import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { heldInDawSentence, startWaitingSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
-import { TOAST_MAX_MS } from '../../primitives/Toast';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
@@ -88,7 +87,8 @@ import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
-import { START_WAITING_AFTER_MS, useBoothPage } from './useBoothPage';
+import { useBoothPage } from './useBoothPage';
+import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
@@ -651,23 +651,12 @@ function BoothSession({
     startTake: () => (coldMode ? Promise.resolve() : page.pressMain()),
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,
+    startOut: page.takeStarting,
   });
   dropOwedTake.current = voices.dropOwedTake;
   // A voice key's take that waits long says so, as a start the DAW has does (#4355).
-  const takeQueued = voices.takeQueued;
-  const queuedOn = control.capabilities?.daw;
-  useEffect(() => {
-    if (!takeQueued) return;
-    let said = false;
-    const slow = setTimeout(() => {
-      said = true;
-      overlay.toast(startWaitingSentence(queuedOn), { topic: PRESS_NOTE_TOPIC, durationMs: TOAST_MAX_MS });
-    }, START_WAITING_AFTER_MS);
-    return () => {
-      clearTimeout(slow);
-      if (said) overlay.dismissTopic(PRESS_NOTE_TOPIC);
-    };
-  }, [takeQueued, queuedOn, overlay]);
+  const held = useHeldToast(overlay);
+  useWaitingNote(held, voices.takeQueued, () => startWaitingSentence(control.capabilities?.daw));
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
   const armNow = useArmBoothOnOpen({
     enabled: !coldMode && source.kind === 'chapter',

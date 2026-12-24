@@ -13,6 +13,8 @@ import { PortOverrides } from '../../../ports/usePort';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService } from '../../../overlay/overlayService';
 import { dawClientFor } from './fixtures';
+import { heldInDawSentence, START_GUARD_SENTENCE } from '../toastSentences';
+import { PRESS_LIMITS_MS } from './pressLimits';
 import { CALLED_OFF_NOT_STARTED, CALLED_OFF_STOPPED, forgetAppTake, NOT_RECORDING_AFTER_ALL, useRecordControl } from './useRecordControl';
 
 vi.mock('../../../api/uiLog', () => ({ logUi: vi.fn() }));
@@ -83,6 +85,7 @@ async function mount() {
     start,
     stops,
     overlay,
+    notify,
     onBlocked,
     onStopped,
     calledOff,
@@ -161,6 +164,44 @@ describe('a slow start', () => {
     expect(view.toasts()).toEqual(['The take you called off is still recording: REAPER is not answering.']);
   });
 
+  it('called off and the stop call fails: the take is shown as running, never said to have not started', async () => {
+    const view = await mount();
+    view.stops.mockRejectedValueOnce(new Error('host gone'));
+    await view.press();
+    view.calledOff.current = true;
+    await view.answer(OK);
+    expect(view.result.current.recording).toBe(true);
+    expect(view.onBlocked).not.toHaveBeenCalled();
+    expect(view.toasts()).toEqual([expect.stringMatching(/^The take you called off is still recording: /)]);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.stops).toHaveBeenCalledTimes(2);
+    expect(view.result.current.recording).toBe(false);
+  });
+
+  it('a start given up on after it was called off, answering with a take, is stopped', async () => {
+    const view = await mount();
+    await view.press();
+    view.calledOff.current = true;
+    await act(() => vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.recordStart));
+    view.calledOff.current = false; // the page resets it once the press has ended
+    await view.answer(OK);
+    expect(view.stops).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Recording just started" does not come back once the take has stopped', async () => {
+    const view = await mount();
+    view.notify.mockImplementation((text: string, topic?: string) => view.overlay.toast(text, { topic }));
+    await view.press();
+    await view.answer(OK);
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.toasts()).toContain(START_GUARD_SENTENCE);
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.stops).toHaveBeenCalledTimes(1);
+    expect(view.toasts()).not.toContain(START_GUARD_SENTENCE);
+  });
+
   it('called off and the DAW did not start it: said, with no failure dialog', async () => {
     const view = await mount();
     await view.press();
@@ -203,21 +244,44 @@ describe('a start whose outcome is not known', () => {
     expect(view.result.current.recording).toBe(false);
   });
 
-  it("a take seen running afterwards is the app's: Stop reaches the DAW", async () => {
+  // The app claims only what it can tell it asked for: a take seen now may be the narrator's own, started in the DAW, and the host's stop is
+  // already behind the start it asked for. So it is shown with Stop, and only a stop the DAW accepts makes it the app's.
+  it('a take seen running afterwards is followed, not claimed: Stop asks the host, and an accepted stop ends it', async () => {
     const { view } = await unknown();
     await view.dawRecords();
     await waitFor(() => expect(view.result.current.recording).toBe(true));
-    expect(view.result.current.startedByApp).toBe(true);
+    expect(view.result.current.startedByApp).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.stops).toHaveBeenCalledTimes(1);
+    expect(view.result.current.recording).toBe(false);
+    expect(view.onStopped).toHaveBeenCalled();
+  });
+
+  it('a take the narrator started by hand after a called-off unknown start is sent no stop by itself, and a refused Stop says where to stop it', async () => {
+    const { view } = await unknown(true);
+    const no = 'REAPER is not recording anything this app started, so nothing was stopped.';
+    view.stops.mockResolvedValue({ ok: false, changed: false, message: no, refused: no, undoSteps: 0 });
+    await view.dawRecords();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(view.stops).not.toHaveBeenCalled();
+    expect(view.result.current.recording).toBe(true);
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.stops).toHaveBeenCalledTimes(1);
+    expect(view.notify).toHaveBeenCalledWith(heldInDawSentence('REAPER'), expect.any(String));
+    expect(view.onBlocked).not.toHaveBeenCalled();
+    expect(view.result.current.recording).toBe(true);
+    // Refused once, it is the DAW's take: no second ask.
     await act(async () => void (await view.result.current.toggle()));
     expect(view.stops).toHaveBeenCalledTimes(1);
   });
 
-  it('a take seen running after it was called off is stopped', async () => {
-    const { view } = await unknown(true);
-    await view.dawRecords();
-    await waitFor(() => expect(view.stops).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(view.result.current.recording).toBe(false));
-    expect(view.onStopped).toHaveBeenCalled();
+  it('the footer keeps the unknown sentence, and the message and its Check again stay until answered', async () => {
+    const { view, checkAgain } = await unknown();
+    await act(() => vi.advanceTimersByTimeAsync(200_000));
+    expect(view.result.current.reason).toBe(UNKNOWN);
+    expect(view.result.current.told).toBe(false);
+    await checkAgain();
+    expect(view.result.current.reason).toBe('');
   });
 });

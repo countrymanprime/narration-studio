@@ -6,9 +6,15 @@ import (
 	"go/parser"
 	"go/token"
 	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
@@ -624,6 +630,8 @@ func TestContractReadAloudRecordings(t *testing.T) {
 	record("track_missing", &fakeRecorder{armErr: &bridge.TrackStaleError{GUID: readAloudTrack}, startErr: &bridge.TrackStaleError{GUID: readAloudTrack}}, ids[0])
 	record("unsupported", nil, ids[0])
 	record("no_link", &fakeRecorder{}, ids[1])
+	// A start the DAW took and never confirmed (#4355): the reason the page reads to say it cannot tell.
+	record("unconfirmed", &fakeRecorder{startErr: bridge.ErrAnswerLate}, ids[0])
 	contractfile.Check(t, "read-aloud-recordings", answers)
 }
 
@@ -660,5 +668,162 @@ func TestReadAloudRecordStartThatNeverSentRecordIsKnownNotToHaveStarted(t *testi
 	result = recordStartAt(t, host, punch, &fakeStartPuncher{recorder: punch, err: bridge.ErrAnswerLate}, nil, ids[0], 30)
 	if result.Reason != "timeout" || !strings.Contains(result.Message, "no take was started") || strings.Join(punch.calls, ",") != "ArmOnly,PunchTo,RecordStop" {
 		t.Fatalf("late punch: result = %+v, calls = %v", result, punch.calls)
+	}
+}
+
+// bridgeReaper is REAPER's end of a real bridge folder: it reads (deletes) command files and, when reading is true, answers arm_only.
+// It never answers record_start or record_stop.
+type bridgeReaper struct {
+	dir  string
+	mu   sync.Mutex
+	read []string
+}
+
+func newBridgeRecorder(t *testing.T) (*bridge.Actions, *bridgeReaper) {
+	t.Helper()
+	dir := t.TempDir()
+	client, err := bridge.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := bridge.NewActions(client, func(string) error { return nil })
+	actions.SetTimeout(100 * time.Millisecond)
+	actions.SetLateWait(100 * time.Millisecond)
+	reaper := &bridgeReaper{dir: dir}
+	done := make(chan struct{})
+	var stopped sync.WaitGroup
+	stopped.Add(1)
+	go func() {
+		defer stopped.Done()
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(5 * time.Millisecond):
+				_ = client.Dispatch()
+			}
+		}
+	}()
+	t.Cleanup(func() { close(done); stopped.Wait() })
+	return actions, reaper
+}
+
+// take reads the commands now waiting, in name order as REAPER does, and answers each arm_only.
+func (r *bridgeReaper) take(t *testing.T) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(r.dir, "commands", "*.cmd"))
+	sort.Strings(files)
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil || os.Remove(file) != nil {
+			continue
+		}
+		fields, err := bridge.DecodeFields(string(content))
+		if err != nil || len(fields) < 3 {
+			continue
+		}
+		r.mu.Lock()
+		r.read = append(r.read, fields[1])
+		r.mu.Unlock()
+		if fields[1] == "arm_only" {
+			log, err := os.OpenFile(filepath.Join(r.dir, "events.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = log.WriteString(bridge.EncodeFields([]string{"ARMED", fields[2], fields[3], "0", "0", "0"}) + "\n")
+			_ = log.Close()
+		}
+	}
+}
+
+// readsUpTo reads commands until it has read command, then no more.
+func (r *bridgeReaper) readsUpTo(t *testing.T, command string) chan struct{} {
+	t.Helper()
+	got := make(chan struct{})
+	go func() {
+		defer close(got)
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
+			r.take(t)
+			r.mu.Lock()
+			seen := slices.Contains(r.read, command)
+			r.mu.Unlock()
+			if seen {
+				return
+			}
+		}
+		t.Errorf("REAPER never saw %s", command)
+	}()
+	return got
+}
+
+// REAPER reads record_start and then nothing for longer than any wait: the record_stop behind it must still be in the folder, and a
+// later client of the same folder must not overwrite it (#4355).
+func TestRecordStopBehindAnUnconfirmedStartStaysUntilReaperReadsIt(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	actions, reaper := newBridgeRecorder(t)
+	read := reaper.readsUpTo(t, "record_start")
+
+	result, err := readAloudRecordStartIn(context.Background(), host.services(), actions, nil, ids[0])
+	<-read
+	if err != nil || result.Reason != readAloudUnconfirmed {
+		t.Fatalf("start = %+v, %v", result, err)
+	}
+	time.Sleep(400 * time.Millisecond) // past every wait the bridge has
+
+	client, err := bridge.New(reaper.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Send("ping", []string{"later"}); err != nil {
+		t.Fatal(err)
+	}
+	reaper.take(t)
+	if got := strings.Join(reaper.read, ","); got != "arm_only,record_start,record_stop,ping" {
+		t.Fatalf("REAPER read %s, want the record_stop to have waited for it", got)
+	}
+}
+
+// The app closing while a start is out leaves record_stop behind it (#4355).
+func TestShutdownWithAStartOutLeavesAStopBehindIt(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	actions, reaper := newBridgeRecorder(t)
+	actions.SetTimeout(20 * time.Second)
+	read := reaper.readsUpTo(t, "record_start")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	finished := make(chan struct{})
+	done := host.startingRecording(cancel, actions)
+	go func() {
+		defer close(finished)
+		defer done()
+		_, _ = readAloudRecordStartIn(ctx, host.services(), actions, nil, ids[0])
+	}()
+	<-read
+
+	host.stopReadAloudRecordingOnShutdown()
+	<-finished
+	reaper.take(t)
+
+	if !slices.Contains(reaper.read, "record_stop") {
+		t.Fatalf("REAPER read %v, want a record_stop behind the start", reaper.read)
+	}
+}
+
+// The narrator's (or a called-off take's) stop while REAPER is frozen waits in the folder for it (#4355), also when REAPER no longer
+// resolves as a recorder.
+func TestRecordStopWhileReaperIsFrozenIsNotWithdrawn(t *testing.T) {
+	host, _ := newReadAloudReaperHost(t)
+	actions, reaper := newBridgeRecorder(t)
+	host.setReadAloudRecording("c1", actions)
+
+	if _, err := host.ReadAloudRecordStop(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	reaper.take(t)
+
+	if got := strings.Join(reaper.read, ","); got != "record_stop" {
+		t.Fatalf("REAPER read %q, want the record_stop to have waited for it", got)
 	}
 }

@@ -1,6 +1,7 @@
 import { isolatedIfRtl } from '../../../visibleText';
 import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
-import { NO_TAKE_UNCONFIRMED_VOICE } from '../toastSentences';
+import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
+import { PRESS_TOPIC } from '../record/pressLimits';
 import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
@@ -85,6 +86,7 @@ export function useBoothVoices({
   onNoTrack,
   asking = false,
   heldInDaw,
+  startOut,
 }: {
   chapterId: string;
   recording: boolean;
@@ -101,6 +103,8 @@ export function useBoothVoices({
   onNoTrack?: (key: number) => void;
   /** The page's "Who is in Num N?" is open: a voice key does nothing until it closes. */
   asking?: boolean;
+  /** Whether a take is being started and not yet answered: a voice key then changes nothing and says so (#4355). Read at the press. */
+  startOut?: () => boolean;
 }): BoothVoices {
   const teleprompter = usePort('teleprompter');
   const storyBible = usePort('storyBible');
@@ -313,6 +317,13 @@ export function useBoothVoices({
   coldNow.current = coldRead;
   const heldNow = useRef(heldInDaw);
   heldNow.current = heldInDaw;
+  const startOutNow = useRef(startOut);
+  startOutNow.current = startOut;
+  const refusedForStart = useCallback(() => {
+    if (!startOutNow.current?.()) return false;
+    notify(VOICE_KEY_START_OUT, 'info', undefined, PRESS_TOPIC);
+    return true;
+  }, [notify]);
   const haveVoices = useRef(false);
   haveVoices.current = voices.length > 0;
   // What `createMissing` puts back, read when it runs and not when its caller rendered.
@@ -379,7 +390,7 @@ export function useBoothVoices({
           recordOnChoice.current = false;
           setTakeQueued(false);
           // Nor once the page is left or another chapter is drawn: nobody there asked for this take.
-          if (!start || !accepted || chapterNow.current !== chapterId || recordingNow.current) return;
+          if (!start || !accepted || chapterNow.current !== chapterId || recordingNow.current || startOutNow.current?.()) return;
           if (unconfirmed) notify(NO_TAKE_UNCONFIRMED_VOICE, 'error');
           else void startTake?.();
         });
@@ -419,6 +430,7 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      if (refusedForStart()) return;
       // Past the refusals the key acts: a popup still leaving (Escape on Record options a moment ago) must not give focus back to its trigger after it.
       claimFocusForPage();
       // "Who is in Num N?" is open: it is answered first, and a key behind it neither asks again nor switches a voice.
@@ -452,7 +464,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart],
   );
 
   const addOne = useCallback(
@@ -584,6 +596,7 @@ export function useBoothVoices({
       }
       // A take the DAW runs refuses the choice with a notice (`choose`): a key the Booth refuses is not one that acts, so it takes no focus (`byKey` asks the same first).
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
+      if (refusedForStart()) return;
       claimFocusForPage();
       // From the voice last pressed, so Num + twice while the host answers steps twice.
       const from = queued.current ?? sending.current ?? current;
@@ -593,7 +606,7 @@ export function useBoothVoices({
       );
       choose(voices[(at + by + voices.length) % voices.length], true);
     },
-    [voices, current, choose, notify, linkKind, setup.layout],
+    [voices, current, choose, notify, linkKind, setup.layout, refusedForStart],
   );
 
   const dropOwedTake = useCallback(() => {

@@ -357,7 +357,7 @@ for (const { text, ms } of START_PROFILES) {
     // The arm and the start are each held once.
     if (ms >= 3_000) {
       await expect(main(page)).toHaveAttribute('aria-busy', 'true');
-      await expect(said(page, /^Waiting for REAPER to start the take\.$/)).toBeVisible({ timeout: 6_000 });
+      await expect(said(page, /^Waiting for REAPER to start the take\. Press again to call it off\.$/)).toBeVisible({ timeout: 6_000 });
       expect(await readingAt(page)).toBe(began);
     }
     await expect(stop(page)).toBeVisible({ timeout: 3 * ms + 10_000 });
@@ -398,4 +398,39 @@ test('a start the DAW never confirms is said to be unknown with Check again, and
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(said(page, /is not recording, so no take is running\./)).toBeVisible();
   await expect.poll(() => dawRecording(page), { timeout: 30_000 }).toBe(false);
+});
+
+test('a voice key while a start is out changes nothing and says so; the take still starts', async ({ page }) => {
+  await collectErrorToasts(page);
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(voiceButton(page)).toContainText('Narrator');
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('5s'));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(1_500);
+  await page.keyboard.press('Numpad2');
+  await expect(said(page, /^A take is already starting, so the voice stays as it is\.$/)).toBeVisible();
+  await expect(stop(page)).toBeVisible({ timeout: 25_000 });
+  expect(await dawRecording(page)).toBe(true);
+  await expect(voiceButton(page)).toContainText('Narrator');
+});
+
+test('a click on the busy Record button calls off a take a voice key asked for, and nothing records', async ({ page }) => {
+  await collectErrorToasts(page);
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(voiceButton(page)).toContainText('Narrator');
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('5s'));
+  await page.keyboard.press('Numpad2');
+  await page.waitForTimeout(1_500);
+  await page.getByRole('button', { name: 'Record, starting. Press to call it off' }).click();
+  await expect(said(page, /^Take called off\./)).toBeVisible();
+  await page.waitForTimeout(12_000);
+  expect(await dawRecording(page)).toBe(false);
+  await expect(record(page)).toBeVisible();
+  expect(await errorToasts(page)).toEqual([]);
 });

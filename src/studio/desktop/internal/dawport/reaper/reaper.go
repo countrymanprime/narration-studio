@@ -449,6 +449,7 @@ type puncher struct {
 var _ dawport.LaneArmer = (*bridge.Actions)(nil)
 var _ dawport.MonitorReleaser = (*bridge.Actions)(nil)
 var _ dawport.VoiceSwitcher = (*bridge.Actions)(nil)
+var _ dawport.StopQueuer = (*bridge.Actions)(nil)
 
 var _ dawport.Puncher = puncher{}
 

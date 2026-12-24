@@ -61,6 +61,24 @@ describe('SplitButton', () => {
     expect(screen.getByRole('button', { name: 'Record' }).getAttribute('aria-busy')).toBeNull();
   });
 
+  it('pressableWhilePending looks busy and still takes a press', async () => {
+    const onMain = vi.fn();
+    render(
+      <SplitButton label="Recording">
+        <SplitMain pending pressableWhilePending aria-label="Record, starting. Press to call it off" onClick={onMain}>
+          Record
+        </SplitMain>
+        <SplitSide label="Record options" />
+      </SplitButton>,
+    );
+    const main = screen.getByRole('button', { name: 'Record, starting. Press to call it off' });
+    expect(main.getAttribute('aria-busy')).toBe('true');
+    expect(main.hasAttribute('aria-disabled')).toBe(false);
+    expect(main.querySelector('svg')).toBeTruthy();
+    await userEvent.click(main);
+    expect(onMain).toHaveBeenCalledTimes(1);
+  });
+
   it('forwards its ref and attributes so a Popover can use the side as its trigger', () => {
     render(
       <SplitButton label="Recording">
