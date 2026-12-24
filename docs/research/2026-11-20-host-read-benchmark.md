@@ -823,9 +823,9 @@ The answers at about 10 s are the delayed reads described above, at every size. 
 
 Switching chapters on a book with its own recordings (`--chapters 20 --audio 20`), where answers are accepted. Once the old build had read the whole book, a step or a jump needed no read. With the change, a step to the next chapter needs none for the chapter shown and makes one background read of the new neighbour (0.6 to 1.0 s). A second step made before that read ends can show **Reading the waveform.** A jump through the chapter list to a chapter not yet read draws its waveform about 0.7 s after the pick, while the rest of that chapter's reads take 3.6 s. On recordings not yet decoded, a first jump also waits for the decode ([the waveform table](#the-editing-waveform-time-to-the-first-peaks-4042)).
 
-The two neighbour reads run one at a time, but the host has no priority for its reads (#4093), so one can run beside the open chapter's other reads. That wait was not measured. The other half of ranking row 2, a peaks read whose cost does not grow with the book, is still open.
+The two neighbour reads run one at a time, but the host has no priority for its reads (#4093), so one can run beside the open chapter's other reads. That wait was not measured. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767). Row 8's 120 s was the time the whole read took after the page opened; the 49.6 s above is the calls' summed wait.
 
-`host-read-bench.mjs reads --runs 3 --only 'WorkspacePeaks(c-0001)'`, first call and warm median in ms (the middle of three runs). The change touches no host code, so these rows stand for both before and after. They are about half the 2026-12-24 row above (`77213b0`); the difference was not traced.
+`host-read-bench.mjs reads --runs 3 --only 'WorkspacePeaks(c-0001)'`, first call and warm median in ms (the middle of three runs). The change touches no host code, so these rows stand for both before and after. They are lower than the 2026-12-24 row above (`77213b0`): first calls 70 to 80 % of it, warm medians 45 to 65 %. The difference was not traced.
 
 | Binding | 1 h | 17 h | 40 h | 300 chapters |
 | - | - | - | - | - |
