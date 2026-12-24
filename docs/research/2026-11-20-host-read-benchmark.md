@@ -911,3 +911,16 @@ Host calls and answer KB per page on the mock (`page-bench.mjs --hours 17,40 --r
 | Proof | warm, first visit | 19 / 69 → 20 / 114 | 19 / 69 → 20 / 175 |
 
 Production, Schedule, Booth, Editing, Pickups, Master & QC and Settings warm visits do not change. A page that names lines makes one more call, and its first visit reads the ids the held chapter list used to carry; later visits read neither. Not measured: Windows, WebView2, the owner's machine.
+
+## Production counts notes from the summary (#3812)
+
+The Production pipeline's Proof cell read `FindingsList({})` to count each chapter's notes. `FindingsSummary`'s chapter entries now carry `total` and `cleared`, and Production reads those. Host reads on the same seeded books, `reads --runs 1` (bytes, and warm median ms over 9 calls), linux/amd64, 4 CPUs:
+
+| Book | `FindingsList({})`, no longer read by Production | `FindingsSummary` bytes, before → after | warm ms, before → after |
+| - | - | - | - |
+| 1 h | 218,473 | 349 → 424 | 0.3 → 0.3 |
+| 17 h | 3,208,815 | 1,867 → 2,967 | 4.5 → 4.7 |
+| 40 h | 7,513,762 | 4,059 → 6,634 | 10.2 → 10.9 |
+| 300 chapters | 3,277,854 | 11,540 → 18,440 | 5.7 → 7.0 |
+
+Proof still reads the list. Not measured: the page's time on the mock, whose book has a handful of findings, Windows and WebView2.
