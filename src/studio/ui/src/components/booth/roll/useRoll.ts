@@ -50,8 +50,8 @@ export type RollActions = TakeControls & {
   /** Null when no voice choice is out. Otherwise whether the press may go on once it is answered: false when it was refused or never answered (said
    * already), or the Booth was left. A press waits for it before anything is looked up, so a take is never on a voice the narrator was leaving. */
   settleVoice?: () => Promise<boolean> | null;
-  /** Whether the main button reads Cold read now: chosen after a press, it ends the press. */
-  coldMode?: () => boolean;
+  /** The press that had `chooseVoice` set the passage's voice has ended, started or not: the narrator may choose a voice again. */
+  releaseVoice?: () => void;
   /** Lets go of the phrase the narrator chose. */
   clearStart?: () => void;
   /** Moves the reading position to the phrase a roll started from. */
@@ -256,8 +256,6 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       const s = sessionRef.current;
       if (!s.recording && actionsRef.current.echoesStop?.()) return;
       const at = from ?? (s.chosen ? s.chosen() : s.punchAt);
-      const coldAtPress = actionsRef.current.coldMode?.() ?? false;
-      const coldSince = () => !coldAtPress && actionsRef.current.coldMode?.() === true;
       const waiting = s.recording ? null : actionsRef.current.settleVoice?.();
       if (waiting) {
         // Another press while one waits is that press.
@@ -271,7 +269,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         } finally {
           endWait(wait);
         }
-        if (!go || outdated(wait) || coldSince()) return;
+        if (!go || outdated(wait)) return;
       }
       if (at == null || at >= s.phraseCount) {
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.
@@ -302,8 +300,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       setLookingUp(true);
       try {
         const target = await lookUp(at);
-        // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record), the Booth was left or Cold read was chosen: this answer is out of date.
-        if (outdated(mine) || coldSince()) return;
+        // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record) or the Booth was left: this answer is out of date.
+        if (outdated(mine)) return;
         if (target.outcome === 'never_recorded') {
           // Not a punch: said, so a narrator never thinks earlier work is being recorded over.
           actionsRef.current.notify(
@@ -326,9 +324,9 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           return await actionsRef.current.beginTake();
         }
         if (plan.kind === 'confirm' && !(await ask(`Punch in at ¶ ${s.paragraphOf(at) + 1}?`, 'Punch in', plan.dawName))) return;
-        if (outdated(mine) || coldSince()) return;
+        if (outdated(mine)) return;
         if (target.trackGuid && actionsRef.current.chooseVoice && !(await actionsRef.current.chooseVoice(target.trackGuid))) return;
-        if (outdated(mine) || coldSince()) return;
+        if (outdated(mine)) return;
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
           `Recording over ¶ ${s.paragraphOf(at) + 1}${target.trackName ? ` on ${isolatedIfRtl(readable(target.trackName))}` : ''}.`,
@@ -337,6 +335,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         return await actionsRef.current.beginTake(target.start);
       } finally {
         endWait(mine);
+        actionsRef.current.releaseVoice?.();
       }
     },
     [ask, lookUp, endWait, joinsOrRefuses, punchable],

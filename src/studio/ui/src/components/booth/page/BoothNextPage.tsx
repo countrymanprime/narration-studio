@@ -643,6 +643,7 @@ function BoothSession({
     chapterId: recordId,
     recording: control.recording,
     heldInDaw: control.recording && !control.startedByApp ? heldInDawSentence(control.capabilities?.daw, 'change the voice') : undefined,
+    punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,
     notify: voiceToast,
     stopTake: page.stopTake,
@@ -1141,7 +1142,7 @@ function BoothSession({
               roomToneHint={roomTone.hint}
               keymap={keymap}
               pickupSession={pickups.active}
-              coldRead={page.coldRead}
+              coldRead={{ ...page.coldRead, starting: page.coldRead.starting || voices.takeQueued }}
               voiceFolders={voices.voices.length > 0}
               takeInDaw={control.recording && !control.startedByApp}
               dawName={recorderName(control.capabilities?.daw)}

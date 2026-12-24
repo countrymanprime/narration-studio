@@ -226,6 +226,15 @@ describe('useRoll', () => {
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it.each([true, false])('gives the voice back when the punch press ends (the voice chosen: %s)', async (chosen) => {
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
+    const releaseVoice = vi.fn();
+    Object.assign(actions, { releaseVoice });
+    actions.chooseVoice.mockResolvedValue(chosen);
+    await act(() => hook.result.current.startTake());
+    expect(releaseVoice).toHaveBeenCalled();
+  });
+
   it('a voice that cannot be chosen starts no take', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
     actions.chooseVoice.mockResolvedValue(false);

@@ -87,6 +87,7 @@ export function useBoothVoices({
   onNoTrack,
   asking = false,
   heldInDaw,
+  punchStarting,
 }: {
   chapterId: string;
   recording: boolean;
@@ -97,6 +98,8 @@ export function useBoothVoices({
   stopTake?: () => Promise<boolean>;
   /** A take the DAW started runs (adopted): the bridge switches the voice of a take it started only, so no voice is chosen meanwhile and this sentence says where to do it. */
   heldInDaw?: string;
+  /** True while a punch is starting on the passage's own voice: no voice is chosen until it has started. */
+  punchStarting?: () => boolean;
   /** Starts a take on the voice a key chose, once the host has accepted it: a voice key pressed with no take running records at once. */
   startTake?: () => Promise<unknown>;
   /** A key with no track behind it, pressed or answered once no take runs: the page asks who is in it. */
@@ -396,6 +399,7 @@ export function useBoothVoices({
     (voice: Voice, fromKey = false) => {
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
+      if (punchStarting?.()) return notify('A take is starting. Choose the voice once it has started.', 'info');
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
       // A Record press already waiting is the one that records, and it may give up: a key meanwhile only chooses.
       if (fromKey && !recordingNow.current && waiting.current.length === 0) {
@@ -408,7 +412,7 @@ export function useBoothVoices({
       if (sending.current) queued.current = voice;
       else send(voice);
     },
-    [send, notify, chapterId],
+    [send, notify, chapterId, punchStarting],
   );
 
   // The key a stop is being answered for, and the voices as they are now (the stop's answer comes after a render).
