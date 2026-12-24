@@ -695,7 +695,7 @@ func TestExtractionScanSaysWhatItIsAddingAndCancelStopsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := waitScan(t, host)
-	if want := "Adding to the Story Bible: 0 of 3"; said != want {
+	if want := "Adding entries: 0 of 3"; said != want {
 		t.Fatalf("said %q, want %q", said, want)
 	}
 	if job.Phase != "cancelled" || job.Added != 3 || len(fake.Entities) != 4 {

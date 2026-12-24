@@ -73,7 +73,7 @@ func (s *Service) build(ctx context.Context, run *buildRun, model string, refres
 		return "", nil, err
 	}
 	sum := sha256.Sum256(raw)
-	run.say("Loaded " + thousands(len(paragraphs)) + " paragraphs")
+	run.say("Loaded " + Thousands(len(paragraphs)) + " paragraphs")
 	run.stage("EXTRACT", 30, "Finding people, places, and organizations...")
 	seenRaw, seen, err := readPrevious(guidePath)
 	if err != nil {
@@ -262,8 +262,8 @@ func isoformat(at time.Time) string {
 	return text + "+00:00"
 }
 
-// thousands is Python's f"{n:,}".
-func thousands(n int) string {
+// Thousands is Python's f"{n:,}".
+func Thousands(n int) string {
 	text := strconv.Itoa(n)
 	for at := len(text) - 3; at > 0 && text[at-1] != '-'; at -= 3 {
 		text = text[:at] + "," + text[at:]

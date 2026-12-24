@@ -432,10 +432,10 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 	}
 	added, skipped, err := ingestExtraction(ctx, run, store.Source(name), read.raws, &job.resumed, apply.Watch{
 		Names: func(done, total int) {
-			job.note(fmt.Sprintf("Finding pronunciations: %d of %d", done, total))
+			job.note(fmt.Sprintf("Pronunciations: %s of %s", guide.Thousands(done), guide.Thousands(total)))
 		},
 		Applied: func(done, total int) {
-			job.note(fmt.Sprintf("Adding to the Story Bible: %d of %d", done, total))
+			job.note(fmt.Sprintf("Adding entries: %s of %s", guide.Thousands(done), guide.Thousands(total)))
 		},
 	})
 	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
