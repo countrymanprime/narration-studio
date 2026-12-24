@@ -13,6 +13,7 @@ import (
 // to), so store.Effective's own fallback ("") is exactly PolicyFromSettings's
 // own "not checked" convention.
 func editingPolicy(store *settings.Store) editingpkg.Policy {
+	store = store.Snapshot()
 	effective := func(key string) string {
 		value, _ := store.Effective("Editing", key, "")
 		return value

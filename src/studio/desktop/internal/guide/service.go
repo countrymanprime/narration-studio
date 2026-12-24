@@ -76,10 +76,10 @@ type Service struct {
 	resolvePath func(path string) string
 	// undoIDs makes the id a merge is stored under; nil in the app (a random one), set by the tests that need a known one.
 	undoIDs func() string
-	// readMu guards read: the file's top-level values as the last read binding found them (sections).
+	// readMu guards read, the file as the last read binding found it (sections), and what has been decoded from it.
 	readMu sync.Mutex
 	// +checklocks:readMu
-	read readSections
+	read persist.Held[*readSections]
 	// splits counts how often a read had to split the file, for the tests of sections.
 	splits atomic.Int64 // +checklocksignore: an atomic; it is only ever counted while readMu is held
 	// parses counts how often an edit had to parse the file, for the tests of heldDocument.
@@ -222,49 +222,47 @@ func (s *Service) document() (map[string]any, error) {
 	return document, nil
 }
 
-// readSections is the file's top-level values, each still JSON, with the bytes they were split from.
+// readSections is what the read bindings have made of one content of the file: its top-level values, each still JSON, and the lists
+// decoded from them so far. Its values never change once split, and its decoded lists are only ever copied from.
 type readSections struct {
-	bytes  []byte
 	values map[string]json.RawMessage
+	// entities is the normalized entry list and cues the dialogue cues, each nil until first asked for. Both are read and set with
+	// Service.readMu held.
+	entities []map[string]any
+	cues     []DialogueCue
 }
 
-// sections reads the Story Bible file for a read binding (Entities, Types, DialogueCues) and answers its top-level values undecoded, so
-// a reader decodes only the list it returns: the page asks for the entries, the types and the cues in separate calls, and each used to
-// parse the whole file (#3768). The file is read every time and the split is reused only while its bytes are the ones last split, so
-// another writer's change is never missed. Nothing changes a value once split; every reader decodes its own copy. What a file that is
-// missing, unreadable, corrupt or from a newer version reads as is document's.
-func (s *Service) sections() (map[string]json.RawMessage, error) {
-	var values map[string]json.RawMessage
-	var versionErr error
-	outcome := s.persist.Load().ReadJSON(s.guidePath(), "Story Bible", persist.NarratorData, func(content []byte) error {
-		s.readMu.Lock()
-		defer s.readMu.Unlock()
-		if s.read.values == nil || !bytes.Equal(content, s.read.bytes) {
-			var split map[string]json.RawMessage
-			if err := json.Unmarshal(content, &split); err != nil {
-				return err
-			}
-			if split == nil {
-				return fmt.Errorf("not a JSON object")
-			}
-			s.splits.Add(1)
-			s.read = readSections{bytes: content, values: split}
+// sections reads the Story Bible file for a read binding (Entities, Types, DialogueCues) and answers it split into its top-level
+// values, so a reader decodes only the list it returns: the page asks for the entries, the types and the cues in separate calls, and
+// each used to parse the whole file (#3768). The file is read and hashed every time and split again only when its bytes changed
+// (persist.ReadHeld), so another writer's change is never missed. What a file that is missing, unreadable, corrupt or from a newer
+// version reads as is document's; a missing one is a readSections with no values.
+func (s *Service) sections() (*readSections, error) {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	read, outcome := persist.ReadHeld(s.persist.Load(), s.guidePath(), "Story Bible", persist.NarratorData, &s.read, func(content []byte) (*readSections, error) {
+		var split map[string]json.RawMessage
+		if err := json.Unmarshal(content, &split); err != nil {
+			return nil, err
 		}
-		var version float64
-		_ = json.Unmarshal(s.read.values["schema_version"], &version) // not a number reads as 0, as document reads it
-		if versionErr = persist.CheckVersion(int(version), schemaVersion, "Story Bible"); versionErr != nil {
-			return nil
+		if split == nil {
+			return nil, fmt.Errorf("not a JSON object")
 		}
-		values = s.read.values
-		return nil
+		s.splits.Add(1)
+		return &readSections{values: split}, nil
 	})
-	if versionErr != nil {
-		return nil, versionErr
-	}
 	if outcome == persist.Unreadable {
 		return nil, fmt.Errorf("the Story Bible file could not be read")
 	}
-	return values, nil
+	if outcome != persist.Loaded {
+		return &readSections{}, nil
+	}
+	var version float64
+	_ = json.Unmarshal(read.values["schema_version"], &version) // not a number reads as 0, as document reads it
+	if err := persist.CheckVersion(int(version), schemaVersion, "Story Bible"); err != nil {
+		return nil, err
+	}
+	return read, nil
 }
 
 // section decodes one top-level value into target and reports whether the file has it; a missing value and a JSON null are both absent.
@@ -276,12 +274,29 @@ func section(values map[string]json.RawMessage, key string, target any) (bool, e
 	return true, json.Unmarshal(raw, target)
 }
 
-// Entities is the Story Bible as the UI reads it: a stored pronunciation status is not returned.
+// Entities is the Story Bible as the UI reads it: a stored pronunciation status is not returned. The list is decoded once for a
+// content of the file, and each call answers its own copy.
 func (s *Service) Entities() ([]map[string]any, error) {
-	values, err := s.sections()
+	read, err := s.sections()
 	if err != nil {
 		return nil, err
 	}
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if read.entities == nil {
+		if read.entities, err = decodeEntities(read.values); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]map[string]any, len(read.entities))
+	for i, entity := range read.entities {
+		out[i], _ = deepCopy(entity).(map[string]any)
+	}
+	return out, nil
+}
+
+// decodeEntities is the file's entry list, normalized; empty, never nil, for a file without one.
+func decodeEntities(values map[string]json.RawMessage) ([]map[string]any, error) {
 	var raw any
 	present, err := section(values, "entities", &raw)
 	if err != nil { // the syntax was checked when the file was split: this is a number no float64 holds
@@ -446,10 +461,22 @@ func (r *CueReason) UnmarshalJSON(raw []byte) error {
 // written before dialogue cues existed has none, which reads as an empty list, the same
 // way a missing "entities" list does.
 func (s *Service) DialogueCues() ([]DialogueCue, error) {
-	values, err := s.sections()
+	read, err := s.sections()
 	if err != nil {
 		return nil, err
 	}
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if read.cues == nil {
+		if read.cues, err = decodeCues(read.values); err != nil {
+			return nil, err
+		}
+	}
+	return append([]DialogueCue{}, read.cues...), nil
+}
+
+// decodeCues is the file's dialogue cues; empty, never nil, for a file without any.
+func decodeCues(values map[string]json.RawMessage) ([]DialogueCue, error) {
 	var cues []DialogueCue
 	if _, err := section(values, "dialogue_cues", &cues); err != nil {
 		// A file another program wrote may hold a whole number as 1.0 or 2e1, which only reads through a float64, as every read did
