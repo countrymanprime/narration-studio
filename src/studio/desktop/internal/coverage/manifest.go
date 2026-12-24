@@ -190,26 +190,6 @@ func confirmedTrack(mapping evidence.MappingReader, documentID, chapterID string
 	}
 }
 
-// memoIdentify identifies each source file once per run, relative to the
-// project folder, so the fingerprint, the cache keys and the manifest agree on
-// the same identity. read is the fresh read of one file; the service passes the
-// identity cache's Refresh, so what a run stores is what the next lookup is
-// answered with.
-func memoIdentify(projectFolder string, read func(path, projectFolder string) (evidence.SourceIdentity, error)) evidence.SourceIdentifier {
-	seen := map[string]evidence.SourceIdentity{}
-	return func(path string) (evidence.SourceIdentity, error) {
-		if identity, ok := seen[path]; ok {
-			return identity, nil
-		}
-		identity, err := read(path, projectFolder)
-		if err != nil {
-			return evidence.SourceIdentity{}, err
-		}
-		seen[path] = identity
-		return identity, nil
-	}
-}
-
 // projectFileFact is the saved project file a run read: its path and the
 // modified time the basis label names (D6).
 func projectFileFact(path string, modTime time.Time) evidence.LedgerProjectFile {
