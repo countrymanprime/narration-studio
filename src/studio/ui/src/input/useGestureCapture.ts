@@ -26,12 +26,17 @@ export const GESTURE_RECORDER_ATTRIBUTE = 'data-gesture-recorder';
 /** Marks the button that opened the recorder, which still has the focus when it opens: Enter and Space pressed on it are recorded. */
 export const GESTURE_OPENER_ATTRIBUTE = 'data-gesture-opener';
 
-// The recorder records only while the focus is in its box, on the button that opened it, or on nothing (the page body, where
-// a click on empty page leaves it, so a pedal still records). On any other control every key and pedal does what it
-// normally does (#4232): the narrator has Tabbed away, and the open recorder waits for the focus to come back.
+// What a narrator can Tab to or type in. A container that only takes focus from a script (`tabindex="-1"`, such as a
+// Settings row) is not one: a click on its blank space leaves the narrator on nothing.
+const CONTROLS = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]:not([tabindex^="-"])';
+
+// The recorder records unless the focus is on a real control outside it: in its box, on the button that opened it or on
+// nothing, keys and pedals are recorded. On any other control they do what they normally do (#4232): the narrator has
+// Tabbed away, and the open recorder waits for them to come back.
 function isRecorderFocus(at: EventTarget | null): boolean {
-  if (!(at instanceof Element) || at === document.body || at === document.documentElement) return true;
-  return at.closest(`[${GESTURE_RECORDER_ATTRIBUTE}], [${GESTURE_OPENER_ATTRIBUTE}]`) !== null;
+  if (!(at instanceof Element)) return true;
+  if (at.closest(`[${GESTURE_RECORDER_ATTRIBUTE}], [${GESTURE_OPENER_ATTRIBUTE}]`) !== null) return true;
+  return at.closest(CONTROLS) === null;
 }
 
 // Inside the recorder, the keys that reach and press its buttons: Tab and Shift+Tab are never recorded, and a bare Enter or

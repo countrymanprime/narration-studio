@@ -34,3 +34,14 @@ test('Reset all to defaults keeps the focus while it saves and after it goes off
   await expect(resetAll).toHaveAttribute('aria-disabled', 'true');
   await expect(resetAll).toBeFocused();
 });
+
+// A blank spot in the card focuses the settings row (tabindex -1), which is no control: a pedal still records.
+test('a click on blank space in the card leaves the recorder recording', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await openSettings(page, 'Appearance & keys');
+  await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
+  await page.getByText('These apply to every project.').click();
+  await page.keyboard.press('F7');
+  await expect(page.locator('[data-gesture-recorder]').getByRole('status')).toContainText('F7 captured');
+});

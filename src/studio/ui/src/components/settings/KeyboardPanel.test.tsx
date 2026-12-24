@@ -358,6 +358,16 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toContain('K captured');
   });
 
+  it('still records with the focus on a container that only a script can focus', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    const row = document.body.appendChild(document.createElement('div'));
+    row.tabIndex = -1;
+    fireEvent.keyDown(row, { code: 'F7' });
+    expect(group.getByRole('status').textContent).toContain('F7 captured');
+    row.remove();
+  });
+
   it('keeps the focus on Reset all to defaults as it goes off', async () => {
     renderPanel();
     await openRecorderFor('Record or stop');
