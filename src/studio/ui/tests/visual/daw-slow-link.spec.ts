@@ -129,6 +129,8 @@ for (const { name, text, ms } of PROFILES) {
       await forgetErrorToasts(page);
       await page.keyboard.press('Numpad2');
       await expect(voiceButton(page)).toContainText('Extras', { timeout: AT_ONCE_MS });
+      // On a link slow enough to see, Record says at once that the key's take is coming.
+      if (ms >= 3_000) await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: AT_ONCE_MS });
       // The take starts once the DAW has armed and started (the track list, the arm, the start: each held once), with no error on the way.
       await expect(stop(page)).toBeVisible({ timeout: Math.min(4 * ms + 5_000, 40_000) });
       expect(await dawRecording(page)).toBe(true);

@@ -659,7 +659,8 @@ function BoothSession({
     chapterId,
     canArm: !!control.capabilities?.capabilities.record?.available && !dawHoldsOthersTake,
     recording: control.recording,
-    voice: voices.current?.guid ?? '',
+    // The host's voice, not the one just pressed: a refused choice must not owe the DAW an arm after the take.
+    voice: voices.confirmed?.guid ?? '',
     say: (sentence) => sayDawArming(overlay, sentence),
   });
   const askWho = useCallback(
@@ -1094,7 +1095,7 @@ function BoothSession({
             <BoothFooter
               record={
                 <RecordControl
-                  control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
+                  control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending || voices.takeQueued }}
                   cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
                   keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                   takeKeys={takeKeyChords(keymap)}

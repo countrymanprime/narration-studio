@@ -571,8 +571,11 @@ export function useBoothPage(options: BoothPageOptions) {
         pressRefusal('The voice could not be set in time, so no take was started.');
         return false;
       }
-      // A refused choice has said why; the take the narrator asked for is not started on the voice they were leaving.
-      if (!chosen.value) return false;
+      // A refused choice has said why; the take the narrator asked for is not started on the voice they were leaving, so no note says it is.
+      if (!chosen.value) {
+        overlay.dismissTopic(PRESS_NOTE_TOPIC);
+        return false;
+      }
     }
     // The live speech model is checked before anything records: a missing one opens its install question here, and no take begins
     // behind it (the DAW would otherwise record while the narrator is still being asked, and while it downloads).
@@ -861,6 +864,10 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;
+        // A voice pressed and not yet answered goes first, so the host never gets it after the passage's own voice.
+        const out = extras.current.voiceChoiceOut?.();
+        if (out) await limited('voiceChoice', out);
+        if (token !== pressToken.current) return false;
         const chosen = await limited(
           'voiceChoice',
           voiceTracks.boothVoiceSet(recordId, trackGuid).catch(() => null),

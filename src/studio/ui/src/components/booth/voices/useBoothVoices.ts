@@ -60,6 +60,10 @@ export type BoothVoices = {
   /** What REAPER reports of the arms: `armed` when the current voice is the one track armed (or the voice this app's take records
    * on), `several` the number armed when that is more than one, `unknown` before the first read or after a failed one. */
   arm: { state: 'armed' | 'not_armed' | 'several' | 'unknown'; count?: number };
+  /** The voice the host records on: `current` without a choice still out. What acts on the DAW reads this, so a refused choice is never a change of voice. */
+  confirmed?: Voice;
+  /** A voice key is to start a take once the host answers: Record reads busy meanwhile, so the take is not a surprise. */
+  takeQueued: boolean;
   /** Reads the tracks, links and characters again (the voice list opening, a take stopping). */
   reload: () => void;
   /** Null when no choice is out. Otherwise it resolves once the host has answered every choice, true when the voice shown is the one it took: what a
@@ -325,6 +329,7 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
+  const [takeQueued, setTakeQueued] = useState(false);
   const sending = useRef<Voice | undefined>(undefined);
   const queued = useRef<Voice | undefined>(undefined);
   const waiting = useRef<Array<(accepted: boolean) => void>>([]);
@@ -370,6 +375,7 @@ export function useBoothVoices({
           // A key pressed with no take running: the take starts on the voice the host now records on, unless a take began meanwhile.
           const start = recordOnChoice.current;
           recordOnChoice.current = false;
+          setTakeQueued(false);
           if (start && accepted && !recordingNow.current) void startTake?.();
         });
     },
@@ -381,7 +387,10 @@ export function useBoothVoices({
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
-      if (fromKey && !recordingNow.current) recordOnChoice.current = true;
+      if (fromKey && !recordingNow.current) {
+        recordOnChoice.current = true;
+        setTakeQueued(true);
+      }
       // A voice chosen is the voice recorded: the stand-in for a character with no track ends.
       setStandIn(null);
       setPressed({ chapterId, guid: voice.guid });
@@ -586,6 +595,7 @@ export function useBoothVoices({
   const whenChosen = useCallback(() => {
     if (!sending.current) return null;
     recordOnChoice.current = false;
+    setTakeQueued(false);
     return new Promise<boolean>((resolve) => waiting.current.push(resolve));
   }, []);
   const reload = refreshAll;
@@ -653,6 +663,8 @@ export function useBoothVoices({
     voices,
     linkKind,
     current,
+    confirmed,
+    takeQueued,
     whenChosen,
     choosing,
     choose,

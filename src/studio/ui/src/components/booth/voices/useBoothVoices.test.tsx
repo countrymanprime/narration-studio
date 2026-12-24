@@ -480,9 +480,23 @@ describe("the Booth's voices", () => {
       await act(async () => hook.current.byKey(1));
       expect(hook.current.current?.name).toBe('White Rabbit');
       expect(hook.current.arm.state).toBe('unknown');
+      // What arms the DAW still reads the host's voice, so a refused choice is never a change of voice to it.
+      expect(hook.current.confirmed?.name).toBe('Narrator');
       await release();
+      expect(hook.current.confirmed?.name).toBe('White Rabbit');
       expect(hook.current.current?.name).toBe('White Rabbit');
       expect(hook.current.arm.state).toBe('armed');
+    });
+
+    it('says from the key press that a take is coming, and not for a pick from the list', async () => {
+      const { hook, release } = await held({ startTake: () => Promise.resolve() });
+      await act(async () => hook.current.choose(hook.current.voices[1]));
+      expect(hook.current.takeQueued).toBe(false);
+      await release();
+      await act(async () => hook.current.byKey(2));
+      expect(hook.current.takeQueued).toBe(true);
+      await release();
+      expect(hook.current.takeQueued).toBe(false);
     });
 
     it('goes back to the voice the host records on when the choice is refused', async () => {
