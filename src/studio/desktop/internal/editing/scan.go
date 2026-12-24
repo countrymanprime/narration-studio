@@ -40,6 +40,9 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 	}
 
 	scopeKeys := newScopeKeys()
+	// One listing of the ledger answers every item of the run (issue 3361): asking the store reads every record file again for each. A record
+	// this run writes is for an item already answered, since each item has a scope key of its own, so no later item misses one.
+	ledger := s.ledger.SnapshotWhenAsked()
 	for _, res := range resolutions {
 		scopeKey := scopeKeys.key(res.Item.GUID) // for every item, skipped or not, so a twin keeps its name
 		if ctx.Err() != nil {
@@ -62,7 +65,7 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 		key := evidence.ComputeAnalysisKey(identity, evidence.PlayedRange{Start: source.PlayedRange.Start, End: source.PlayedRange.End}, 1)
 		scopeIn := ItemScopeInput{DocumentID: request.DocumentID, ChapterID: request.ChapterID, TrackGUID: track.GUID, Item: item, Key: key, ScopeKey: scopeKey}
 
-		scan, hit, err := s.scanItem(ctx, scopeIn, source, identity, scanOpts, paramHash)
+		scan, hit, err := s.scanItem(ctx, ledger, scopeIn, source, identity, scanOpts, paramHash)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.finish(request, projectFile, PhaseCancelled, done, total, cacheHits, decoded, failed, "Cancelled.")
@@ -101,8 +104,8 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 // scanItem answers one item's ItemScan: from cache when the ledger says the
 // item's own record is current (0 decodes), from a fresh Decode otherwise.
 // hit reports which path was taken, for the run's own counters.
-func (s *Service) scanItem(ctx context.Context, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (ItemScan, bool, error) {
-	staleness, err := CurrentItemRecord(s.ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
+func (s *Service) scanItem(ctx context.Context, ledger evidence.LedgerReader, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (ItemScan, bool, error) {
+	staleness, err := CurrentItemRecord(ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
 	if err != nil {
 		return ItemScan{}, false, err
 	}
