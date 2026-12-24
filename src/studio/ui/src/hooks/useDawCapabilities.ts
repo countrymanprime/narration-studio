@@ -3,7 +3,7 @@ import type { DawCapabilities } from '../api/contracts/daw';
 import type { DawClient } from '../ports/daw';
 import { usePort } from '../ports/usePort';
 
-/** `caps` is null until the DAW has been asked; `failed` is true when the last ask was refused, and clears when a later report arrives. */
+/** `caps` is null until the DAW has been asked; `failed` is true when an ask was refused with no report held (a held report stands), and clears when a report arrives. */
 export type DawCapabilitiesState = { caps: DawCapabilities | null; failed: boolean; error?: unknown; retry: () => void };
 type Report = Omit<DawCapabilitiesState, 'retry'>;
 
