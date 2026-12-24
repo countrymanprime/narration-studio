@@ -11,15 +11,25 @@ export function withLines(chapters: readonly ManuscriptChapter[], ids: Paragraph
   return chapters.map((chapter) => ({ ...chapter, paragraphIds: ids ? (ids[chapter.id] ?? []) : undefined }));
 }
 
+type HeldIds = {
+  /** What is held, which may be older than the manuscript while it is read again: for showing. */
+  ids: ParagraphIds | undefined;
+  /** `ids` only while nothing has changed since they were read: for deciding where a link goes or whether a line exists. */
+  upToDate: ParagraphIds | undefined;
+  error: Error | undefined;
+  retry: () => void;
+};
+
 /**
  * The paragraph ids of every chapter, which the chapter list does not carry (#3811). Read once for the pages that name a line, held with the chapter
  * text and stale with it. `enabled` false reads nothing.
  */
-export function useParagraphIds(enabled = true): { ids: ParagraphIds | undefined; error: Error | undefined; retry: () => void } {
+export function useParagraphIds(enabled = true): HeldIds {
   const store = useOptionalStoreHandle();
   const manuscript = usePort('manuscript');
   const read = useCallback(() => manuscript.manuscriptParagraphIds(), [manuscript]);
   const { value, error } = useKeyed<ParagraphIds>('paragraphIds', enabled ? PARAGRAPH_IDS_KEY : undefined, read);
+  const stale = store?.keyed('paragraphIds').isStale(PARAGRAPH_IDS_KEY) ?? false;
   const retry = useCallback(
     () =>
       void store
@@ -28,13 +38,7 @@ export function useParagraphIds(enabled = true): { ids: ParagraphIds | undefined
         .catch(() => undefined),
     [store],
   );
-  return useMemo(() => ({ ids: value, error, retry }), [value, error, retry]);
-}
-
-/** `chapters` joined with their lines as far as they are read, for a page that draws the list at once and names lines when it can. */
-export function useChaptersWithLines(chapters: readonly ManuscriptChapter[]): ChapterWithLines[] {
-  const { ids } = useParagraphIds(chapters.length > 0);
-  return useMemo(() => withLines(chapters, ids), [chapters, ids]);
+  return useMemo(() => ({ ids: value, upToDate: stale ? undefined : value, error, retry }), [value, stale, error, retry]);
 }
 
 /** Reads the ids now: what the store holds unless it is stale or `fresh`, else the host. Rejects when the read fails. */
@@ -64,8 +68,9 @@ export function useReadChaptersWithLines(project?: string, settled = true): (fre
   return useCallback(
     async (fresh = false) => {
       // The ids change only with the text, which makes the held copy stale, so a re-read of the list does not ask for them again.
-      const [chapters, ids] = await Promise.all([readChapters(fresh), readIds()]);
-      return withLines(chapters, ids);
+      const [chapters] = await Promise.all([readChapters(fresh), readIds()]);
+      // Asked again after the list: an import that ended between the two reads left the first answer stale. Nothing is read when it did not.
+      return withLines(chapters, await readIds());
     },
     [readChapters, readIds],
   );

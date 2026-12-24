@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -301,6 +302,32 @@ describe('AddressGate', () => {
   it('does not judge a line when the lines cannot be read', async () => {
     mount({ at: '/booth?chapter=c1&para=whatever', page: 'booth', lines: 'fails' });
     expect(await screen.findByText('the page')).toBeTruthy();
+  });
+
+  it('does not take away a page that is showing when an address gains a line before the lines are read', async () => {
+    let mounts = 0;
+    const Page = () => {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/booth?chapter=c2&para=p1&at=0')}>go to the bookmark</button>;
+    };
+    render(
+      <ApiProvider api={createMockApi({ manuscriptParagraphIds: () => new Promise(() => {}) })}>
+        <MemoryRouter initialEntries={['/booth?chapter=c1']}>
+          <CommandRouter>
+            <AddressGate page="booth" chapters={[{ id: 'c1' }, { id: 'c2' }]} reloadChapters={async () => {}}>
+              <Page />
+            </AddressGate>
+          </CommandRouter>
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'go to the bookmark' }));
+    expect(screen.getByRole('button', { name: 'go to the bookmark' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(mounts).toBe(1);
   });
 
   it('checks the Proof chapter too', async () => {

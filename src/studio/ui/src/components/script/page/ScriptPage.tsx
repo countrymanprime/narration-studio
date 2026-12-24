@@ -225,7 +225,8 @@ function ScriptWorkspace({
   const [pendingJump] = useScriptView((state) => state.pendingJump);
   const [pendingPid] = useScriptView((state) => state.pendingPid);
 
-  const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.ids), [allChapters, lines.ids]);
+  // Only the line link decides from these, so it takes no ids older than the manuscript.
+  const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);
   const order = useMemo(() => chapters.map((chapter) => chapter.id), [chapters]);
   const paragraphs = useLoadedParagraphs(order);
   const inView = spyAt ?? chapters[0]!.id;
