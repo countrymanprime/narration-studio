@@ -40,6 +40,7 @@ type Store struct {
 // (persist.ReadHeld), so a lookup of an unchanged file reads and hashes it and decodes nothing. A held document is only ever read.
 type heldFiles struct{ byPath *sync.Map }
 
+// New is a store over the defaults in repo and the settings of the project in folder project ("" for none).
 func New(repo, project string) *Store {
 	return &Store{repo: repo, project: project, held: heldFiles{byPath: &sync.Map{}}}
 }
