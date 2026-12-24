@@ -867,6 +867,7 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;
+        const coldAtPress = latest.current.coldMode;
         // A voice pressed and not yet answered goes first, so the host never gets it after the passage's own voice.
         const out = extras.current.voiceChoiceOut?.();
         if (out) await limited('voiceChoice', out);
@@ -885,6 +886,11 @@ export function useBoothPage(options: BoothPageOptions) {
         const answer = chosen.value;
         // The narrator has left (or changed chapter) since: the press is over, and a refusal is not said on whatever page they are on now.
         if (token !== pressToken.current) return false;
+        // Cold read chosen while the voices were being set: the punch asked for before it is not wanted any more.
+        if (latest.current.coldMode && !coldAtPress) {
+          overlay.dismissTopic(PRESS_NOTE_TOPIC);
+          return false;
+        }
         // A flat chapter has one track and nothing to choose; anything else the host refused is said, and no take starts over the wrong voice.
         if (!answer || (answer.outcome === 'refused' && answer.reason !== 'flat')) {
           pressRefusal(answer?.message ?? 'The voice this passage was recorded on could not be chosen, so no take was started.');
