@@ -83,7 +83,11 @@ const CHOOSERS: Picker[] = [
   {
     name: 'the chapter list',
     open: (page) => chapterButton(page).click(),
-    highlight: (page) => page.keyboard.press('ArrowDown'),
+    highlight: async (page) => {
+      // The list opens on the current chapter: the arrow moves from there once it has it.
+      await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+    },
     chosen: async (page) => expect(chapterButton(page)).toHaveAccessibleName(/Chapter 2/),
   },
   {
@@ -295,6 +299,8 @@ const FOCUS_PATHS: { name: string; run: (page: Page) => Promise<void> }[] = [
       await page.keyboard.type('Pool of Tears');
       await page.keyboard.press('Enter');
       await expect(chapterButton(page)).toHaveAccessibleName(/Chapter 2/);
+      // Past the double-press hold the pick arms.
+      await page.waitForTimeout(600);
     },
   },
   {

@@ -158,6 +158,13 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     vi.useRealTimers();
   });
 
+  it('does not hold the answer to "Stop recording?": the take key stops the take at once (#4175)', () => {
+    mount('<div role="dialog"><input id="x" type="search" /></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<div role="alertdialog" data-take-key="act"><div id="y" tabindex="-1">Stop recording?</div></div>');
+    expect(claim(at('#y'), 'Enter')).toBe('take');
+  });
+
   it('a tooltip is no picker', () => {
     mount('<button id="x">Record</button><div role="tooltip">Records the chapter</div>');
     expect(claim(at('#x'))).toBe('take');

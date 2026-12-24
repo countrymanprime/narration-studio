@@ -58,7 +58,8 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
   const plainEnter = enter && !event.modified;
   // The rest of a double press whose first Enter chose something (#4262): it reaches nothing, neither the take nor a dialog the choice just opened, and each press of a burst holds again.
-  if (plainEnter && pickHeld() && !pickerOpen()) {
+  // "Stop recording?" is not held: the take key is its answer at once, a double Enter on a jump menu row included (owner's decision, #4175).
+  if (plainEnter && pickHeld() && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
     if (!event.repeat) notePick();
     return 'swallow';
   }
