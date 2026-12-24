@@ -3078,7 +3078,8 @@ describe('what an older read does once a newer one superseded it', () => {
   });
 });
 
-// Each guard of the give-up record in `readUntilKept` (#4270): dropping any one of them used to leave this file green.
+// What the give-up record in `readUntilKept` must and must not do (#4270). The record's epoch check has no test: a reset releases the read and clears its
+// timer in the same turn, so the timer cannot fire after the epoch has moved.
 describe('the give-up of a hung read records a failure only for the read after a write that nothing else answered', () => {
   const hang = () => new Promise<never>(() => undefined);
   const HUNG = 'The host did not answer.';

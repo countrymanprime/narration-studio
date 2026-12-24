@@ -38,7 +38,8 @@ const stopOf = (list: readonly Bookmark[], chapterId: string): Bookmark | undefi
 const reload = (env: BookmarkEnv, afterWrite = true): Promise<void> =>
   env.store.load('bookmarks', { afterWrite }).catch(() => {
     // The list on screen is from before the change: ask once more, without holding up the caller, so one failed read does not leave the ribbons stale.
-    if (afterWrite) void env.store.load('bookmarks', { afterWrite }).catch(() => undefined);
+    // A plain load: the failed read already superseded every read from before the change, and superseding again would throw away a good answer that is still out.
+    if (afterWrite) void env.store.load('bookmarks').catch(() => undefined);
   });
 
 /** Runs a host call and answers its result, or the host's sentence when it refuses. */
