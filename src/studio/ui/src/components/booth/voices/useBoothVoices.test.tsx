@@ -29,22 +29,24 @@ async function mount(seed: Parameters<typeof createMockApi>[1], recording = fals
   const api = given ?? createMockApi({}, seed);
   const notify = vi.fn();
   const hook: { current?: BoothVoices } = {};
-  const props = { recording, ...extra };
+  const props: Extra & { recording: boolean } = { recording, ...extra };
   function Probe() {
     hook.current = useBoothVoices({ chapterId, notify, ...props });
     return null;
   }
-  render(
+  const tree = () => (
     <ApiProvider api={api}>
       <VoiceSetupProvider projectFolder="C:/Projects/Alice">
         <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
           <Probe />
         </ChapterTrackStateProvider>
       </VoiceSetupProvider>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const view = render(tree());
+  const rerender = (next: Extra) => act(async () => view.rerender((Object.assign(props, next), tree())));
   for (let i = 0; i < 10 && (hook.current?.voices.length ?? 0) === 0; i++) await act(async () => new Promise((r) => setTimeout(r, 5)));
-  return { api, notify, hook: hook as { current: BoothVoices } };
+  return { api, notify, rerender, hook: hook as { current: BoothVoices } };
 }
 
 describe("the Booth's voices", () => {
@@ -486,6 +488,28 @@ describe("the Booth's voices", () => {
       expect(hook.current.confirmed?.name).toBe('White Rabbit');
       expect(hook.current.current?.name).toBe('White Rabbit');
       expect(hook.current.arm.state).toBe('armed');
+    });
+
+    it('starts and sends nothing more once the page is left', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { api, hook, release } = await held({ startTake });
+      const sent = vi.spyOn(api, 'boothVoiceSet');
+      await act(async () => hook.current.byKey(1));
+      await act(async () => hook.current.byKey(2));
+      cleanup();
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no take once Cold read was chosen after the key', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const extra: Extra = { startTake };
+      const { hook, release, rerender } = await held(extra);
+      await act(async () => hook.current.byKey(1));
+      await rerender({ coldRead: true });
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
     });
 
     it('says from the key press that a take is coming, and not for a pick from the list', async () => {

@@ -67,7 +67,7 @@ export type BoothVoices = {
   /** Reads the tracks, links and characters again (the voice list opening, a take stopping). */
   reload: () => void;
   /** Null when no choice is out. Otherwise it resolves once the host has answered every choice, true when the voice shown is the one it took: what a
-   * take waits for, so it never records on another voice than the one shown. The waiting press is then the one that records, not the key's. */
+   * take waits for, so a Record press records on the voice shown. The waiting press is then the one that records, not the key's. */
   whenChosen: () => Promise<boolean> | null;
 };
 
@@ -329,6 +329,14 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
+  // The chapter the voices are of now, '' once the page is left: a choice answered after that sends nothing more and starts nothing.
+  const chapterNow = useRef(chapterId);
+  useEffect(() => {
+    chapterNow.current = chapterId;
+    return () => {
+      chapterNow.current = '';
+    };
+  }, [chapterId]);
   const [takeQueued, setTakeQueued] = useState(false);
   const sending = useRef<Voice | undefined>(undefined);
   const queued = useRef<Voice | undefined>(undefined);
@@ -365,7 +373,8 @@ export function useBoothVoices({
         .catch((reason: unknown) => notify(describeApiError(reason), 'error'))
         .finally(() => {
           sending.current = undefined;
-          const next = queued.current;
+          const here = chapterNow.current === chapterId;
+          const next = here ? queued.current : undefined;
           queued.current = undefined;
           if (next && next.guid !== voice.guid) return send(next);
           setChoosing(false);
@@ -376,7 +385,8 @@ export function useBoothVoices({
           const start = recordOnChoice.current;
           recordOnChoice.current = false;
           setTakeQueued(false);
-          if (start && accepted && !recordingNow.current) void startTake?.();
+          // Nor in Cold read mode, chosen since the key: a start pressed then would stop the cold read.
+          if (start && accepted && here && !coldNow.current && !recordingNow.current) void startTake?.();
         });
     },
     [voiceTracks, chapterId, notify, refreshAll, startTake],
