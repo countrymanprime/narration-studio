@@ -175,10 +175,10 @@ describe('KeyboardPanel', () => {
     // ArrowRight is Next word's default (page scope, same as Next paragraph): a real, findConflicts-reported clash.
     keydown({ code: 'ArrowRight' });
 
-    expect(group.getByRole('status').textContent).toBe('→ already runs "Next word".');
+    expect(group.getByRole('status').textContent).toMatch(/^→ already runs "Next word"\./);
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
-    expect(group.getByRole('alert').textContent).toBe('Replace takes it from "Next word" and 2 other commands, which are then left with no key.');
+    expect(group.getByRole('status').textContent).toContain('Replace takes it from "Next word" and 2 other commands, which are then left with no key.');
     expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
@@ -298,7 +298,7 @@ describe('KeyboardPanel', () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
     keydown({ code: 'KeyQ', shiftKey: true });
-    expect(group.getByRole('alert').textContent).toMatch(/"Needs pickup" and 1 other command|"Roll again" and 1 other command/);
+    expect(group.getByRole('status').textContent).toMatch(/"Needs pickup" and 1 other command|"Roll again" and 1 other command/);
     fireEvent.click(group.getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
@@ -320,6 +320,40 @@ describe('KeyboardPanel', () => {
     const saved = JSON.parse(values.overrides);
     expect(saved.bindings['workspace.paragraph.next']).toEqual(['ArrowRight']);
     expect(saved.bindings['workspace.word.next']).toEqual([]);
+  });
+
+  // #4232: a keyboard-only narrator could not reach Replace, Try another key or Cancel.
+  it('leaves Tab, and Enter or Space on a recorder button, to the buttons, and records them anywhere else', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    const status = () => group.getByRole('status').textContent;
+    const recorded = status();
+    for (const init of [{ code: 'Tab' }, { code: 'Tab', shiftKey: true }]) expect(fireEvent.keyDown(document.body, init)).toBe(true);
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(fireEvent.keyDown(group.getByRole('button', { name: 'Cancel' }), { code })).toBe(true);
+    expect(status()).toBe(recorded);
+    keydown({ code: 'NumpadEnter' });
+    expect(status()).not.toBe(recorded);
+  });
+
+  it.each(['Replace', 'Cancel'])('gives focus back to the Change button after %s, not to the page body', async (name) => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    const button = group.getByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change the shortcut for Record or stop' }));
+  });
+
+  it('says a command keeps its other keys when Replace takes only one of them', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Roll again');
+    // Space is one of "Record or stop"'s three keys.
+    keydown({ code: 'Space' });
+    expect(group.getByRole('status').textContent).toContain('Its other keys stay.');
+    expect(group.getByRole('status').textContent).not.toContain('left with no key');
   });
 
   it('Try another key clears the capture and returns to the idle prompt without saving', async () => {
