@@ -121,6 +121,13 @@ export default {
       to: { path: '^src/', pathNot: '^src/(overlay|components/primitives)/|^src/(visibleText|test/fakeClock)\\.ts$' },
     },
     {
+      name: 'overlay-test-helpers-in-tests-only',
+      comment: 'The exception above for src/test/fakeClock.ts is for test files: the overlay itself imports no test helper (#4187).',
+      severity: 'error',
+      from: { path: '^src/overlay/', pathNot: '\\.test\\.tsx?$' },
+      to: { path: '^src/test/' },
+    },
+    {
       // docs/architecture/studio-shell-and-registries.md#command-providers-and-go-to. A registry is a table features add to (search sources, later contexts), so it sits below them: it takes
       // the primitives' types, the input layer and other registries, and no feature folder, or a feature's import would loop back.
       name: 'registries-import-no-feature',
