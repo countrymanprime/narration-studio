@@ -455,8 +455,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   // binding (nothing is flagged or sent to Pickups from the Booth) and no Ctrl or Meta default, so a modified press is never theirs.
   // Space stays the one record action: a pedal's only default is Space. "+" is Shift+Equal, which would also fire while typing, so
   // the larger-text keys are Equal and the numpad plus.
-  // Enter and numpad Enter do what Space does, for a narrator working from the numpad (#3039). They start or stop the take whatever has focus or is open: a button, a chip, a list, a popup, the
-  // engine panel (`beatsFocus`, `takeKeys.ts`). Only a question the narrator has to answer keeps them, and a text field keeps Space (it types); Shift+Enter or Shift+Space presses the focused control.
+  // Enter and numpad Enter do what Space does, for a narrator working from the numpad (#3039). They start or stop the take whatever has focus or is open: a button, a chip, the engine panel
+  // (`beatsFocus`, `takeKeys.ts`). An open picker keeps Enter (#4339), a question the narrator has to answer keeps both, and a text field keeps Space (it types); Shift+Enter or Shift+Space presses the focused control.
   {
     id: 'reading.toggle',
     label: 'Record or stop',

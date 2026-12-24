@@ -337,9 +337,8 @@ describe('what keeps the key', () => {
     expect(recordStart).not.toHaveBeenCalled();
   });
 
-  // #4200: with the chapter list open and no take running, a held Enter: the first press is the take key (it closes the list and starts the take), and its repeats neither reopen the list through the
-  // trigger nor pick a row. (Outside the Booth the list's own Enter still picks, and #4200 stays open for that.)
-  it('a held Enter with the chapter list open starts the take once and picks no chapter: its repeats reopen nothing', async () => {
+  // #4200, #4339: with the chapter list open, a held Enter is the list's: it starts no take, and its repeats do not either.
+  it('a held Enter with the chapter list open starts no take, its repeats neither', async () => {
     const { recordStart, recordStop } = renderPage();
     await ready();
     const trigger = document.querySelector<HTMLElement>('[aria-label^="Chapter:"]')!;
@@ -351,8 +350,8 @@ describe('what keeps the key', () => {
     await pressOn(item, KEYS[0]);
     await pressOn(document.body, KEYS[0], { repeat: true });
     await pressOn(document.body, KEYS[0], { repeat: true });
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(openPopups()).toHaveLength(0));
+    await settle();
+    expect(recordStart).not.toHaveBeenCalled();
     expect(recordStop).not.toHaveBeenCalled();
     expect(document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label')).toBe(before);
   });

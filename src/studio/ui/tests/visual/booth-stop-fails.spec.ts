@@ -119,13 +119,13 @@ test('leaving with "Stop and leave" when the stop is taken says nothing', async 
   await expect(page.locator('[data-toast-region]').getByText(STILL_OPEN)).toHaveCount(0);
 });
 
-test('Retry says it is trying and then that listening stopped, and Record has focus again', async ({ page }) => {
+test('Retry says it is trying and then that listening stopped, and focus is on the page, not on Record (#4339)', async ({ page }) => {
   await openBooth(page, 2);
   await recordThenStop(page);
   await expect(page.locator('[data-toast-stack]').getByText(SENTENCE)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.locator('[data-toast-stack]').getByText('Listening stopped.')).toBeVisible({ timeout: 8000 });
-  await expect(record(page)).toBeFocused({ timeout: 3000 });
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName), { timeout: 3000 }).toBe('MAIN');
 });
 
 /** A take is running; Escape asks "Stop recording?"; "Stop and leave" ends the take and leaves. */

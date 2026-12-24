@@ -21,10 +21,10 @@ test('Link or create a folder opens a dialog that has the focus, titled for the 
   // The prompt hands focus back to its button as it leaves, a moment after the dialog opens: focus is judged once that is over.
   await page.waitForTimeout(1_000);
   expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  // Escape closes the dialog and the voice control has the focus again, not the button the reading had it on.
+  // Escape closes the dialog and the page has the focus: the narrator never clicked or tabbed to the voice control (#4339).
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(trigger).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
 });
 
 test('Escape pressed right after Link or create a folder cancels it: the dialog does not open', async ({ page }) => {

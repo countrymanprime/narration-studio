@@ -202,7 +202,9 @@ for (const surface of SURFACES) {
 // the menu and left the panel open over half the script. The take key closes every layer it found, a frame at a time.
 for (const how of ['an icon button with its note open', 'a row menu open'] as const) {
   for (const key of KEYS) {
-    test(`${key} on the engine panel with ${how} starts the take and closes the panel`, async ({ page }) => {
+    // A row menu is a picker: Enter there chooses its item and starts no take (#4339). A note is not one.
+    const picks = how === 'a row menu open' && key !== 'Space';
+    test(`${key} on the engine panel with ${how} ${picks ? 'is the menu’s and starts no take' : 'starts the take and closes the panel'}`, async ({ page }) => {
       await openBooth(page);
       await engineChip(page).click();
       await expect(page.locator('[data-slide-over]')).toBeVisible();
@@ -222,6 +224,12 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
         await expect(page.getByRole('menu')).toBeVisible();
       }
       await press(page, key);
+      if (picks) {
+        await endExits(page);
+        await quiet(page);
+        expect(await dawRecording(page)).toBeFalsy();
+        return;
+      }
       await expect(stop(page)).toBeVisible();
       await endExits(page);
       await expect(panel).toHaveCount(0);
@@ -648,8 +656,6 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     const search = popup.getByRole('combobox').first();
     await search.fill('Alice');
     await expect(popup.getByRole('option', { name: /Alice/ }).first()).toBeVisible();
-    // The popup names its pick key under the list.
-    await expect(popup.getByText('picks the highlighted one')).toBeVisible();
     await page.keyboard.press('Enter');
     // The exits are held open in this spec: let the popup leave, then it must not come back (a page command that pressed the focused trigger would reopen it).
     await endExits(page);
@@ -787,8 +793,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await recordOptions(page).click();
     const box = page.getByRole('textbox', { name: /Punch pre-roll/ }).or(page.getByRole('spinbutton', { name: /Punch pre-roll/ }));
     await box.fill('3');
-    // Whether or not Audacity can record here, the take key took the key and closed the popup, so the box was blurred and committed.
-    await page.keyboard.press('Enter');
+    // Whether or not Audacity can record here, the take key took the key and closed the popup, so the box was blurred and committed. Ctrl+Alt+Space, since Space types in the box and Enter is the popover's.
+    await page.keyboard.press('Control+Alt+Space');
     await endExits(page);
     await expect(page.getByRole('dialog', { name: 'Record options' })).toHaveCount(0);
     await quiet(page);
@@ -806,7 +812,7 @@ test('at 800 px with the drawer open, a take key closes the popover on top and s
   await page.getByRole('button', { name: 'Text settings' }).click();
   const popup = page.getByRole('dialog', { name: /text settings/i });
   await expect(popup).toBeVisible();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible();
   await endExits(page);
   await expect(popup).toHaveCount(0);
