@@ -16,12 +16,19 @@ describe('isExemptAxeNode', () => {
     expect(isExemptAxeNode('region', draw(`<div data-base-ui-portal="">${guard}<div><div role="tooltip">Switch project</div></div></div>`))).toBe(true);
   });
 
+  test("counts neither the popup's own tabindex nor the focus guards as a control", () => {
+    expect(isExemptAxeNode('region', draw(`<div data-base-ui-portal="">${guard}<div><div role="tooltip" tabindex="-1">About</div></div></div>`))).toBe(true);
+  });
+
   test('still reports any other popup, and a portal that holds more than a hint', () => {
     for (const html of [
       '<div role="menu"><div role="menuitem">Delete</div></div>',
       '<div data-base-ui-portal=""><div role="menu">Delete</div></div>',
       '<div data-base-ui-portal=""><div role="tooltip">Hint</div><p>Stray text</p></div>',
       '<div data-base-ui-portal=""><div role="tooltip"><button>Undo</button></div></div>',
+      '<div role="tooltip">Hint <button>Undo</button></div>',
+      '<div data-base-ui-portal=""><div role="tooltip">Hint <span role="button" tabindex="0">Undo</span></div></div>',
+      '<div data-base-ui-portal=""><div role="tooltip">Hint</div><img alt="Waveform"></div>',
       '<p>Stray text</p>',
     ])
       expect(isExemptAxeNode('region', draw(html)), html).toBe(false);
