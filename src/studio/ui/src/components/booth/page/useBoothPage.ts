@@ -1549,6 +1549,8 @@ export function useBoothPage(options: BoothPageOptions) {
     claimFocusForPage();
     const cold = !now.coldMode;
     setColdMode(cold);
+    // The press below reads the mode before the next render: a press that waits must see the mode it was made in, or a later Cold read is missed.
+    latest.current.coldMode = cold;
     if (cold) await toggleColdRead();
     else await toggleTake();
   }, [toggleColdRead, toggleTake, echoesStop, startRefused]);

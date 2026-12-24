@@ -627,4 +627,20 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await settle();
     expect(page.recordStart).not.toHaveBeenCalled();
   });
+
+  it('starts no take when Cold read was chosen after the mode switch made the waiting press', async () => {
+    let answer: (accepted: boolean) => void = () => {};
+    held.out = new Promise<boolean>((resolve) => (answer = resolve));
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    await settle();
+    expect(mainName()).toBe('Record');
+    await chooseCold();
+    held.out = null;
+    await act(async () => answer(true));
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
 });
