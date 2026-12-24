@@ -202,6 +202,9 @@ export type FindingsPage = {
 export type FindingChapterFacet = {
   id: string;
   title?: string;
+  /** The chapter's findings of the latest run, and those of them closed (dismissed); both 0 when only an older run names it. */
+  total: number;
+  cleared: number;
 };
 
 /** The queue at a glance: the latest run's findings by status (the navigation badge is `unreviewed`) and the facets present. */

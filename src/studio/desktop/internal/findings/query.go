@@ -74,10 +74,14 @@ type Summary struct {
 }
 
 // ChapterFacet is one chapter findings refer to, with a title one of them
-// carried (empty when none did).
+// carried (empty when none did). Total and Cleared count the chapter's findings
+// of the latest run as the Summary's own do, so a page that shows progress per
+// chapter reads no list (#3812); both are 0 for a chapter only an older run names.
 type ChapterFacet struct {
-	ID    string `json:"id"`
-	Title string `json:"title,omitempty"`
+	ID      string `json:"id"`
+	Title   string `json:"title,omitempty"`
+	Total   int    `json:"total"`
+	Cleared int    `json:"cleared"`
 }
 
 // Validate reports the first field the store cannot answer, so a bad filter
@@ -181,7 +185,7 @@ func pageOf(sorted []Finding, offset, limit int) []Finding {
 
 func summarize(groups [][]Finding) Summary {
 	summary := Summary{Analyzers: []string{}, Categories: []Category{}, Chapters: []ChapterFacet{}}
-	chapterTitles := map[string]string{}
+	chapters := map[string]*ChapterFacet{}
 	for _, group := range groups {
 		for _, f := range group {
 			if !slices.Contains(summary.Analyzers, f.Analyzer) {
@@ -191,15 +195,26 @@ func summarize(groups [][]Finding) Summary {
 				summary.Categories = append(summary.Categories, f.Category)
 			}
 			if id := chapterOf(f); id != "" {
-				if title := f.Manuscript.ChapterTitle; title != "" || chapterTitles[id] == "" {
-					chapterTitles[id] = title
+				facet := chapters[id]
+				if facet == nil {
+					facet = &ChapterFacet{ID: id}
+					chapters[id] = facet
+				}
+				if title := f.Manuscript.ChapterTitle; title != "" {
+					facet.Title = title
+				}
+				if !f.NotInLatestRun {
+					facet.Total++
+					if f.Review.Status == StatusDismissed {
+						facet.Cleared++
+					}
 				}
 			}
 			countStatus(&summary, f)
 		}
 	}
-	for id, title := range chapterTitles {
-		summary.Chapters = append(summary.Chapters, ChapterFacet{ID: id, Title: title})
+	for _, facet := range chapters {
+		summary.Chapters = append(summary.Chapters, *facet)
 	}
 	slices.Sort(summary.Analyzers)
 	slices.Sort(summary.Categories)

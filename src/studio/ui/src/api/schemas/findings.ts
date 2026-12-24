@@ -103,6 +103,8 @@ export const findingsPageSchema = z.object({
 const findingChapterFacetSchema = z.object({
   id: z.string(),
   title: z.string().optional(),
+  total: z.number().int().nonnegative(),
+  cleared: z.number().int().nonnegative(),
 }) satisfies z.ZodType<FindingChapterFacet>;
 
 const count = z.number().int().nonnegative();

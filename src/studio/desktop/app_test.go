@@ -45,8 +45,8 @@ func TestResourceKeyChangesWithEmbeddedContent(t *testing.T) {
 }
 
 func TestHostAPIVersionMatchesTheCurrentDesktopContract(t *testing.T) {
-	if hostAPIVersion != 174 {
-		t.Fatalf("host API version = %d, want 174; update it with src/studio/ui/src/hostApi.ts", hostAPIVersion)
+	if hostAPIVersion != 175 {
+		t.Fatalf("host API version = %d, want 175; update it with src/studio/ui/src/hostApi.ts", hostAPIVersion)
 	}
 }
 

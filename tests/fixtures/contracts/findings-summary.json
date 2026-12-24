@@ -11,8 +11,10 @@
   ],
   "chapters": [
     {
+      "cleared": 1,
       "id": "chapter-1",
-      "title": "Chapter One"
+      "title": "Chapter One",
+      "total": 4
     }
   ],
   "cleared": 1,
