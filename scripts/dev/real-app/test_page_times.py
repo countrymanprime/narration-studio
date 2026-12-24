@@ -53,3 +53,9 @@ def test_the_pages_own_reads_leave_timers_and_delayed_reads_out(monkeypatch: pyt
     page_times = load(monkeypatch, [], [])
     seen = [(0.4, "PickupsList", 400.0), (6.0, "TracksStamp", 5500.0), (12.0, "FindingsList", 100.0)]
     assert page_times.page_reads_end(seen) == 0.4
+
+
+def test_the_polls_bootstrap_is_left_out_and_the_opening_one_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    page_times = load(monkeypatch, [], [])
+    seen = [(0.5, "Bootstrap", 400.0), (0.6, "DawProjectState", 100.0), (4.2, "DawProjectState", 100.0), (4.2, "Bootstrap", 100.0)]
+    assert page_times.page_reads_end(seen) == 0.5

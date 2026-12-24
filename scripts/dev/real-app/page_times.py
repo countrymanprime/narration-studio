@@ -39,6 +39,8 @@ POLLS = {"TracksStamp", "DawProjectState"}
 # A page's own reads are those asked this soon after the press, or while or just after (FOLLOWS) an earlier one of them; later
 # ones are the delayed reads a page makes on its own.
 OPENING, FOLLOWS = 4.5, 1.5
+# The Booth's record control asks Bootstrap with DawProjectState every 4 s; a page also asks Bootstrap as it opens, which counts.
+POLL_EVERY = 4.0
 # The host and WebKit's page process, as /proc names them (the kernel keeps 15 characters).
 PROCESSES = {"ns-host", "WebKitWebProces"}
 
@@ -68,7 +70,14 @@ def calls(log: Path, since: float) -> list[Call]:
 def page_reads_end(seen: list[Call]) -> float:
     """Seconds after the press at which the last of the page's own reads (not a timer's) was answered."""
     end = 0.0
-    for asked, answered in sorted((at - waited / 1000, at) for at, binding, waited in seen if binding not in POLLS):
+    ticks = [at - waited / 1000 for at, binding, waited in seen if binding == "DawProjectState"]
+    ticks = [tick for tick in ticks if tick > POLL_EVERY - 0.5]
+    own = (
+        (at - waited / 1000, at)
+        for at, binding, waited in seen
+        if binding not in POLLS and not (binding == "Bootstrap" and any(abs(at - waited / 1000 - tick) < 0.1 for tick in ticks))
+    )
+    for asked, answered in sorted(own):
         if asked > max(OPENING, end + FOLLOWS):
             break
         end = max(end, answered)
