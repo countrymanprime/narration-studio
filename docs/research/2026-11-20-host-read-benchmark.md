@@ -829,7 +829,7 @@ Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser
 | Every call's summed wait, s | 12.9 → 15.2 | 35.4 → 31.0 | 63.9 → 60.2 | 55.9 → 52.2 |
 | Last answer after the press, s | 10.2 → 10.1 | 11.1 → 15.3 | 25.9 → 35.5 | 95.6 → 122.7 |
 
-So the whole book takes longer to read, and the narrator waits no longer for anything else. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
+So the whole book takes longer to read. In the 40-chapter load above, the narrator's other reads waited no longer. In the `page_times.py` visits, the calls other than peaks (every call less peaks) went from 11.9 to 14.4 s at 1 hour, 31.3 to 28.2 s at 17 hours, 53.8 to 53.0 s at 40 hours and 6.3 to 6.4 s at 300 chapters; these are single visits, so the 1 hour rise was not told apart from noise. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
 
 With the 20-chapter book read through, a step or a jump to any chapter needs no read, as before.
 

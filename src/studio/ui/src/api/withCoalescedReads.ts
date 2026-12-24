@@ -242,7 +242,9 @@ export function withCoalescedReads(api: NarrationApi): NarrationApi {
               held.revalidating = false; // the next reader asks again
             };
             try {
-              Promise.resolve(fresh()).then(undefined, retry);
+              const reread = fresh();
+              trackHostCall(reread);
+              Promise.resolve(reread).then(undefined, retry);
             } catch {
               retry();
             }

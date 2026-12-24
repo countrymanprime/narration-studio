@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { withCoalescedReads } from '../../../api/withCoalescedReads';
 import { usePort } from '../../../ports/usePort';
 import { forgetPeaks, PEAKS_BUDGET_BYTES, UNANSWERED_RETRY_MS, usePrefetchPeaks, useRibbonPeaks } from './useRibbonPeaks';
 
@@ -274,6 +275,20 @@ describe('usePrefetchPeaks', () => {
     view.rerender({ at: 'p-1' });
     await settle();
     expect(workspacePeaks).toHaveBeenCalledTimes(9);
+  });
+
+  it('reads no other chapter while the app has a call out to the host (#4350)', async () => {
+    const workspacePeaks = vi.fn(async (chapterId: string) => result(chapterId));
+    let answer = (): void => undefined;
+    const held = new Promise<never[]>((resolve) => (answer = () => resolve([])));
+    const api = withCoalescedReads({ ...createMockApi(), workspacePeaks, manuscriptChapters: () => held });
+    void api.manuscriptChapters();
+    renderHook(() => usePrefetchPeaks(book, 'p-5'), { wrapper: withApi(api) });
+    await settle();
+    await settle();
+    expect(workspacePeaks.mock.calls.map(([id]) => id)).toEqual(['p-5']);
+    answer();
+    await waitFor(() => expect(workspacePeaks).toHaveBeenCalledTimes(9), { timeout: 4000 });
   });
 
   it("shares the open chapter's read with its ribbon", async () => {
