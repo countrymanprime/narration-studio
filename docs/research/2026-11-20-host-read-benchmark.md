@@ -180,6 +180,47 @@ The second pass takes 0 to 5 ms for the previews and 0 to 1 ms for the runs at e
 
 The helper costs about 5 to 12 µs more per run start at the cap, and about twice the old loop for the one-time prune of a folder far over it (it removes through an `os.Root`, with a look at each file before it goes). The benchmark is committed: `go -C src/studio/desktop test ./internal/runlog -run xxx -bench BenchmarkBegin -benchtime=200x -count=5` (`-benchtime=1x` for the first `Begin`). After that prune the folder is held at 20 files (a file written in the last hour is never removed, so a burst of more than 20 runs within an hour keeps them until the hour has passed), so the one-time cost is paid on the first run after the upgrade.
 
+### The Editing checks (#3273, #3361)
+
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347). One later commit changes what is measured: `727982f` (#4346) makes a check read a recording shared by its items once, which takes the repeat check with one recording per chapter from 26 to 13 ms at 3 chapters and from 129 to 112 ms at 44; the other rows were not re-run for it.
+
+The 3 and 44 chapter books, with every checked chapter in the editing stage:
+
+| What | Chapters checked (ledger records) | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 3 (900) | 568 → 29 | 558 → 26 |
+| | 10 of 44 (3,000) | 1,894 → 53 | 1,822 → 48 |
+| | 44 (13,200) | 9,129 → 135 | 9,214 → 129 |
+| First checks of all of them | 3 | 2,474 → 2,038 | 3,432 → 3,232 |
+| | 10 of 44 | 14,700 → 6,563 | 18,095 → 9,800 |
+| | 44 | 228,715 → 28,111 | 247,324 → 40,432 |
+| `StageRecommendations`, warm | 3 | 155 → 87 | 142 → 44 |
+| | 10 of 44 | 817 → 579 | 778 → 425 |
+| | 44 | 3,491 → 2,441 | 3,236 → 1,857 |
+
+The 40 hour (103 chapter) and 300 chapter books, with 10 chapters in the editing stage (3,000 records). Checking every chapter of these was not run: before the change its time grows with the chapters times the records.
+
+| What | Book | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 103 chapters | 1,814 → 60 | 1,909 → 59 |
+| | 300 chapters | 1,939 → 97 | 1,877 → 89 |
+| First checks of the 10 | 103 chapters | 14,727 → 6,534 | 19,024 → 9,797 |
+| | 300 chapters | 15,595 → 6,928 | 19,672 → 9,743 |
+| `StageRecommendations`, warm | 103 chapters | 1,230 → 949 | 1,178 → 835 |
+| | 300 chapters | 908 → 652 | 834 → 509 |
+
+`reads` on checked 3 and 44 chapter books, warm median, `main` → the change:
+
+| Binding | 3 chapters | 44 chapters |
+| --- | --- | --- |
+| `ManuscriptChapters` | 4.5 → 4.5 | 49.9 → 51.6 |
+| `ChapterSyncState` | 3.5 → 3.5 | 35.5 → 36.2 |
+| `WorkspacePeaks(c-0001)` | 3.9 → 3.8 | 25.9 → 26.7 |
+| `StageRecommendations` | 0.8 → 0.8 | 9.7 → 10.0 |
+
+- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check rows), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
+- Not measured: Windows, where opening thousands of small files costs more.
+
 ## The real app
 
 Seconds after the launch command, per launch.

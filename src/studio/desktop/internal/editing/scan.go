@@ -40,6 +40,13 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 	}
 
 	scopeKeys := newScopeKeys()
+	// One listing of the ledger answers every item of the run (issue 3361): asking the store reads every record file again for each. A record
+	// this run writes is for an item already answered, since each item has a scope key of its own, so no later item misses one. A ledger
+	// that cannot be listed now is asked again by each item, so one failed listing does not fail the whole run.
+	var ledger evidence.LedgerReader = s.ledger
+	if snapshot, err := s.ledger.Snapshot(); err == nil {
+		ledger = snapshot
+	}
 	// A chapter's items are often cuts of one recording: the run reads each file once. A file replaced during the run is seen by the read
 	// after a decode (below) and by the next pass.
 	identify := evidence.OncePerPass(s.config.Project, s.identify)
@@ -64,7 +71,7 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 		key := evidence.ComputeAnalysisKey(identity, evidence.PlayedRange{Start: source.PlayedRange.Start, End: source.PlayedRange.End}, 1)
 		scopeIn := ItemScopeInput{DocumentID: request.DocumentID, ChapterID: request.ChapterID, TrackGUID: track.GUID, Item: item, Key: key, ScopeKey: scopeKey}
 
-		scan, hit, unchanged, err := s.scanItem(ctx, scopeIn, source, identity, scanOpts, paramHash)
+		scan, hit, unchanged, err := s.scanItem(ctx, ledger, scopeIn, source, identity, scanOpts, paramHash)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.finish(request, projectFile, PhaseCancelled, done, total, cacheHits, decoded, failed, "Cancelled.")
@@ -107,8 +114,8 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 // hit reports which path was taken, for the run's own counters. unchanged reports, for a decoded item, that the take read as identity both
 // just before and just after the decode. A take that did not gets no cache entry or ledger record: an entry under identity's bytes would
 // answer for them when they came back (an editor's undo), with another file's scan.
-func (s *Service) scanItem(ctx context.Context, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (scan ItemScan, hit, unchanged bool, err error) {
-	staleness, err := CurrentItemRecord(s.ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
+func (s *Service) scanItem(ctx context.Context, ledger evidence.LedgerReader, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (scan ItemScan, hit, unchanged bool, err error) {
+	staleness, err := CurrentItemRecord(ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
 	if err != nil {
 		return ItemScan{}, false, false, err
 	}
