@@ -51,19 +51,12 @@ describe('ringOrder', () => {
     expect(ringOrder(book, 'c-9')).toEqual([...book].reverse());
     expect(ringOrder(book, 'gone')).toEqual([]);
   });
-
-  it('stops at its reach on each side, and at the ends of the list', () => {
-    expect(ringOrder(book, 'c-5', 1)).toEqual(['c-5', 'c-6', 'c-4']);
-    expect(ringOrder(book, 'c-1', 2)).toEqual(['c-1', 'c-2', 'c-3']);
-    expect(ringOrder(book, 'c-9', 1)).toEqual(['c-9', 'c-8']);
-    expect(ringOrder(book, 'c-5', 0)).toEqual(['c-5']);
-  });
 });
 
 describe('useRingPrefetch', () => {
   it('reads every id once, ring by ring, never two at once', async () => {
     const { seen, read, kept } = reader();
-    renderHook(() => useRingPrefetch(book, 'c-5', { read, kept, reach: 8, gapMs: 1 }));
+    renderHook(() => useRingPrefetch(book, 'c-5', { read, kept, gapMs: 1 }));
     await waitFor(() => expect(seen.order).toHaveLength(9));
     expect(seen.order).toEqual(['c-5', 'c-6', 'c-4', 'c-7', 'c-3', 'c-8', 'c-2', 'c-9', 'c-1']);
     expect(seen.most).toBe(1);
@@ -73,7 +66,7 @@ describe('useRingPrefetch', () => {
 
   it('starts again from the new place on a navigation, without reading again what is kept or two at once', async () => {
     const { seen, read, kept, release } = held();
-    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, reach: 8, gapMs: 1 }), { initialProps: { at: 'c-1' } });
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, gapMs: 1 }), { initialProps: { at: 'c-1' } });
     await waitFor(() => expect(seen.order).toEqual(['c-1']));
     release('c-1');
     await waitFor(() => expect(seen.order).toEqual(['c-1', 'c-2']));
@@ -93,30 +86,45 @@ describe('useRingPrefetch', () => {
 
   it('reads nothing on a navigation when every id is kept', async () => {
     const { seen, read, kept } = reader();
-    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, reach: 8, gapMs: 1 }), { initialProps: { at: 'c-5' } });
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, gapMs: 1 }), { initialProps: { at: 'c-5' } });
     await waitFor(() => expect(seen.order).toHaveLength(9));
     view.rerender({ at: 'c-2' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(seen.order).toHaveLength(9);
   });
 
-  it('reads no further than its reach, and the new neighbours on a navigation', async () => {
+  it('stops when the caller has no room left, and reads the current one even then', async () => {
     const { seen, read, kept } = reader();
-    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, reach: 1, gapMs: 1 }), { initialProps: { at: 'c-5' } });
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, room: () => seen.kept.size < 3, gapMs: 1 }), { initialProps: { at: 'c-5' } });
     await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-4']));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(seen.order).toHaveLength(3);
-    view.rerender({ at: 'c-6' }); // a step: only the chapter that came into reach is read
-    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-4', 'c-7']));
-    view.rerender({ at: 'c-1' }); // a jump: the place and its one neighbour
-    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-4', 'c-7', 'c-1', 'c-2']));
+    view.rerender({ at: 'c-1' });
+    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-4', 'c-1']));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(seen.order).toHaveLength(6);
+    expect(seen.order).toHaveLength(4);
+  });
+
+  it('starts no read but the current one until the caller is free, and none for a run that was left while it waited', async () => {
+    const { seen, read, kept } = reader();
+    const gates: (() => void)[] = [];
+    const whenFree = () => new Promise<void>((resolve) => gates.push(resolve));
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, whenFree, gapMs: 1 }), { initialProps: { at: 'c-5' } });
+    await waitFor(() => expect(gates).toHaveLength(1));
+    expect(seen.order).toEqual(['c-5']);
+    gates[0]!();
+    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6']));
+    await waitFor(() => expect(gates).toHaveLength(2)); // the old run waits before c-4
+    view.rerender({ at: 'c-1' });
+    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-1']));
+    gates[1]!();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(seen.order).toEqual(['c-5', 'c-6', 'c-1']);
   });
 
   it('goes on past a read that fails, and stops when the page closes', async () => {
     const { seen, read, release } = held();
-    const view = renderHook(() => useRingPrefetch(book, 'c-5', { read, reach: 8, gapMs: 1 }));
+    const view = renderHook(() => useRingPrefetch(book, 'c-5', { read, gapMs: 1 }));
     await waitFor(() => expect(seen.order).toEqual(['c-5']));
     release('c-5', new Error('Host busy.'));
     await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6']));
@@ -128,7 +136,7 @@ describe('useRingPrefetch', () => {
 
   it('a read that never ends does not stop the next run for good', async () => {
     const { seen, read, kept, release } = held();
-    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, reach: 8, gapMs: 1, stallMs: 40 }), { initialProps: { at: 'c-1' } });
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, gapMs: 1, stallMs: 40 }), { initialProps: { at: 'c-1' } });
     await waitFor(() => expect(seen.order).toEqual(['c-1']));
     view.rerender({ at: 'c-8' }); // c-1's read is never released
     await waitFor(() => expect(seen.order).toEqual(['c-1', 'c-8']));
@@ -138,7 +146,7 @@ describe('useRingPrefetch', () => {
 
   it('reads an id the list repeats once a run, even with no `kept`', async () => {
     const { seen, read } = reader(1);
-    renderHook(() => useRingPrefetch(['a', 'b', 'a', 'c', 'b'], 'a', { read, reach: 8, gapMs: 1 }));
+    renderHook(() => useRingPrefetch(['a', 'b', 'a', 'c', 'b'], 'a', { read, gapMs: 1 }));
     await waitFor(() => expect(seen.order).toHaveLength(3));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(seen.order).toEqual(['a', 'b', 'c']);
@@ -146,9 +154,9 @@ describe('useRingPrefetch', () => {
 
   it('reads nothing for a list of one, a current the list does not have, or none', async () => {
     const { seen, read } = reader();
-    renderHook(() => useRingPrefetch(['only'], 'only', { read, reach: 8, gapMs: 1 }));
-    renderHook(() => useRingPrefetch(book, 'gone', { read, reach: 8, gapMs: 1 }));
-    renderHook(() => useRingPrefetch(book, undefined, { read, reach: 8, gapMs: 1 }));
+    renderHook(() => useRingPrefetch(['only'], 'only', { read, gapMs: 1 }));
+    renderHook(() => useRingPrefetch(book, 'gone', { read, gapMs: 1 }));
+    renderHook(() => useRingPrefetch(book, undefined, { read, gapMs: 1 }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(seen.order).toEqual([]);
   });

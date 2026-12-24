@@ -166,7 +166,7 @@ function EditingLoaded({
   const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder]);
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
-  // The next and previous chapters' waveforms are read in the background, so a step is drawn at once.
+  // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
   usePrefetchPeaks(
     list.map((c) => c.id),
     chapter?.id,
