@@ -156,7 +156,7 @@ The helper costs about 5 to 12 µs more per run start at the cap, and about twic
 
 ### The Editing checks (#3273, #3361)
 
-`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347; the commits after it change comments, a test name and docs).
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347). One later commit changes what is measured: `727982f` (#4346) makes a check read a recording shared by its items once, which takes the repeat check with one recording per chapter from 26 to 13 ms at 3 chapters and from 129 to 112 ms at 44; the other rows were not re-run for it.
 
 The 3 and 44 chapter books, with every checked chapter in the editing stage:
 
