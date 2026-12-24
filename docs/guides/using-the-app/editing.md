@@ -309,7 +309,7 @@ An effect chosen in REAPER works like any other in the Effects tab: Compare, byp
 effect** act on the plug-ins you chose, not on any the item already had. Undo in the app takes it off and joins the words
 back. Removing it can only be undone in REAPER (Edit > Undo), because only REAPER knows the plug-in and its settings.
 
-On a slow connection, Undo of a change made in REAPER waits for REAPER to answer and says it is waiting. If it cannot check, nothing is undone and you can try again.
+On a slow connection, Undo of a change made in REAPER waits for REAPER to answer and says it is waiting. If it cannot check, nothing is undone and you can try again. If REAPER took the undo and did not confirm it, the app does not send it again: look in REAPER, and use Edit > Undo there if it is still needed.
 
 ![Editing - Choose in REAPER: REAPER's FX window is open for the selected words, and the panel names what is chosen there, with Keep it, Cancel and Check again](../../images/ui/editing-drawer-effects-choose.webp)
 

@@ -33,7 +33,7 @@ export function recordedTakeCommand({ daw, result, title }: { daw: Pick<DawClien
           async undo(): Promise<Result<unknown>> {
             const answer = await daw
               .undoLast(TAKE_KIND, steps)
-              .catch((e: unknown): DawResult => ({ ok: false, changed: false, message: why(e), undoSteps: 0, refused: why(e) }));
+              .catch((e: unknown): DawResult => ({ ok: false, changed: false, message: why(e), undoSteps: 0, refused: why(e), code: 'unconfirmed' }));
             return answer.ok ? { ok: true, value: answer } : dawUndoRefusal(answer);
           },
         }

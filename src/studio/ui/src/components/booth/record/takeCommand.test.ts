@@ -62,7 +62,9 @@ describe('recordedTakeCommand', () => {
         title: 'Chapter 1',
       }),
     );
-    expect(await journal.undoLast()).toEqual({ ok: false, refusal: { code: 'daw_refused', reason: 'the bridge did not answer' } });
+    // It may have run in the DAW all the same, so it is not sent again (#4417).
+    expect(await journal.undoLast()).toEqual({ ok: false, refusal: { code: 'daw-unconfirmed', reason: 'the bridge did not answer' } });
+    expect(await journal.undoLast()).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
     expect(await journal.entries()).toHaveLength(1);
   });
 

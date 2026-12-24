@@ -200,7 +200,7 @@ func TestDawUndoLastContractGoldenIsCurrent(t *testing.T) {
 func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
 	got := undoLastRefusal("REAPER", bridge.ErrAnswerLate)
 
-	want := dawport.Refused("REAPER took the undo but did not confirm it. Look in REAPER before you undo again.")
+	want := dawport.Refused("REAPER took the undo but did not confirm it. Look in REAPER, and use Edit > Undo there if it is still needed.")
 	want.Code = dawport.CodeUnconfirmed
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("refusal = %+v; want %+v", got, want)
