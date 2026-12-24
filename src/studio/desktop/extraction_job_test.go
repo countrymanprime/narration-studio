@@ -792,3 +792,21 @@ func TestExtractionScanCancelStopsTheFindingOfQuotedLines(t *testing.T) {
 		t.Fatalf("job %+v", job)
 	}
 }
+
+// The activity log says where a scan has been: a long stage's start once, a short one not at all (#3660).
+func TestExtractionScanLogsTheStartOfALongStage(t *testing.T) {
+	job := &extractionScanJob{phase: "running"}
+	job.counted(0, loggedStage, "Adding entries: 0 of 10")
+	job.counted(5, loggedStage, "Adding entries: 5 of 10")
+	job.counted(0, loggedStage-1, "Pronunciations: 0 of 9")
+	if want := []string{"Adding entries: 0 of 10"}; !slices.Equal(job.logs, want) || job.message != "Pronunciations: 0 of 9" {
+		t.Fatalf("logs %q, message %q", job.logs, job.message)
+	}
+
+	host, _, _ := scanHost(t, scanSource{name: extractionport.Rules, runs: true, extract: offers(&scanLog{}, "rules")})
+	cueSeam(host, guide.CueCounts{}, nil)
+	decodeScanJob(t)(host.ExtractionScan(nil))
+	if logs := waitScan(t, host).Logs; !slices.Contains(logs, "Finding the quoted lines") {
+		t.Fatalf("logs %q", logs)
+	}
+}

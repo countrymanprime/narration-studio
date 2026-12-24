@@ -17,8 +17,8 @@ export type ExtractionScan = {
   running: boolean;
   /** Starts a scan with the sources that can run now; while one runs this joins it. */
   start: () => Promise<void>;
-  /** When the app last answered about the scan (ms since the epoch). */
-  answeredAt: number;
+  /** When the oldest question about the scan that has had no answer was asked (ms since the epoch); `null` once answered. */
+  unansweredSince: number | null;
   /** Stops the running scan; what the sources that finished added stays. */
   cancel: () => Promise<void>;
 };
@@ -50,7 +50,7 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<ExtractionScanJob | null>(null);
   const [starting, setStarting] = useState(false);
-  const [answeredAt, setAnsweredAt] = useState(() => Date.now());
+  const [unansweredSince, setUnansweredSince] = useState<number | null>(null);
   const alive = useRef(true);
   const everLoaded = useRef(false);
   const busy = useRef({ starting: false, cancelling: false });
@@ -89,10 +89,12 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     );
   }, [port, fail]);
   const readScan = useCallback((): void => {
+    // Counted from the question, not from the last answer: after the computer has slept, nothing has been left unanswered.
+    setUnansweredSince((since) => since ?? Date.now());
     port.extractionScanState().then(
       (state) => {
         if (!alive.current) return;
-        setAnsweredAt(Date.now());
+        setUnansweredSince(null);
         setJob(state);
       },
       (cause) => fail(cause, readScan),
@@ -133,10 +135,7 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     try {
       const ids = availableSourceIds(await port.extractionSources());
       const started = await port.extractionScan(ids);
-      if (alive.current) {
-        setAnsweredAt(Date.now());
-        setJob(started);
-      }
+      if (alive.current) setJob(started);
     } catch (cause) {
       fail(cause);
     } finally {
@@ -163,5 +162,5 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     setSuggestions((list) => list.map((s) => now.get(s.id) ?? s));
   }, []);
 
-  return { suggestions, sources, loaded, error, reload, changed, scan: { job, starting, running, answeredAt, start, cancel } };
+  return { suggestions, sources, loaded, error, reload, changed, scan: { job, starting, running, unansweredSince, start, cancel } };
 }

@@ -77,7 +77,7 @@ const scanOf = (j: ExtractionScanJob | null, over: Partial<ExtractionScan> = {})
   job: j,
   starting: false,
   running: j?.phase === 'running',
-  answeredAt: Date.now(),
+  unansweredSince: null,
   start: fn(async () => {}),
   cancel: fn(async () => {}),
   ...over,
@@ -121,7 +121,7 @@ export const ScanQuiet: Story = {
   },
 };
 export const ScanNotAnswering: Story = scanStory(
-  scanOf(job({ phase: 'running', percent: 40, message: 'Pronunciations: 50 of 120', elapsed: 95 }), { answeredAt: 0 }),
+  scanOf(job({ phase: 'running', percent: 40, message: 'Pronunciations: 50 of 120', elapsed: 95 }), { unansweredSince: 0 }),
 );
 // Running, quiet for too long and not answering are the same height, so the table under the line never moves while a scan runs.
 const LONG_STAGE = 'Waiting for BookNLP to finish';
@@ -131,7 +131,7 @@ export const ScanStatesKeepTheirHeight: Story = {
       <div className="flex w-72 flex-col gap-4">
         {[
           scanOf(job({ id: 'scan-a', phase: 'running', percent: 66, message: LONG_STAGE, elapsed: 95 })),
-          scanOf(job({ id: 'scan-b', phase: 'running', percent: 66, message: LONG_STAGE, elapsed: 3725 }), { answeredAt: 0 }),
+          scanOf(job({ id: 'scan-b', phase: 'running', percent: 66, message: LONG_STAGE, elapsed: 3725 }), { unansweredSince: 0 }),
         ].map((scan) => (
           <ScanStatus key={scan.job?.id} scan={scan} />
         ))}
@@ -150,7 +150,7 @@ function ShowsWhole() {
   const lines = [
     scanOf(job({ id: 'whole-parts', phase: 'running', percent: 31, message: 'GLiNER: 1,150 of 1,200 parts', elapsed: 5585 })),
     scanOf(job({ id: 'whole-silent', phase: 'running', percent: 66, message: 'Adding entries: 1,150 of 1,200', elapsed: 5585 }), {
-      answeredAt: 0,
+      unansweredSince: 0,
     }),
     scanOf(job({ id: 'whole-quiet', phase: 'running', percent: 66, message: 'Finding the quoted lines', elapsed })),
   ];

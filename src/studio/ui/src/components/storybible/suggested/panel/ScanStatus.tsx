@@ -22,7 +22,7 @@ import type { ExtractionScan } from './useSuggestions';
 export function ScanStatus({ scan }: { scan: ExtractionScan }) {
   const { job, running } = scan;
   const [showActivity, setShowActivity] = useState(false);
-  const quiet = useScanQuiet(job, scan.answeredAt);
+  const quiet = useScanQuiet(job, scan.unansweredSince);
   const failures = running ? [] : scanFailures(job);
   const told = failures.join(' ');
   useErrorToast(told);

@@ -307,7 +307,7 @@ describe('the-actions-menu-offers-scan-import-and-voice-data', () => {
   it('has one icon button that opens the three, and each item calls its own handler and closes the menu', async () => {
     const onImport = vi.fn();
     const onVoiceData = vi.fn();
-    const scan = { job: null, starting: false, running: false, answeredAt: 0, start: vi.fn(async () => {}), cancel: vi.fn(async () => {}) };
+    const scan = { job: null, starting: false, running: false, unansweredSince: null, start: vi.fn(async () => {}), cancel: vi.fn(async () => {}) };
     render(wrap(<ActionsMenu scan={scan} onImport={onImport} onVoiceData={onVoiceData} />));
     const u = userEvent.setup();
     const trigger = screen.getByRole('button', { name: 'More actions' });
@@ -361,11 +361,11 @@ describe('a long scan', () => {
     skipped: 0,
     ...over,
   });
-  const scan = (job: ExtractionScanJob, answeredAt = Date.now()) => ({
+  const scan = (job: ExtractionScanJob, unansweredSince: number | null = null) => ({
     job,
     starting: false,
     running: job.phase === 'running',
-    answeredAt,
+    unansweredSince,
     start: vi.fn(async () => {}),
     cancel: vi.fn(async () => {}),
   });
@@ -406,6 +406,17 @@ describe('a long scan', () => {
     expect(screen.getByText('No change for 31 min').getAttribute('title')).toBe(
       'No change for 31 min: Waiting for BookNLP to finish. You can keep waiting or cancel.',
     );
+  });
+
+  it('does not call a scan unanswered because time passed: only a question left without an answer counts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<ScanStatus scan={scan(running({ id: 'scan-slept' }))} />);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2 * 3600_000)));
+      expect(screen.queryByText(/Not answering/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so on the line when the app gives no answer, and in full in the activity window', async () => {
