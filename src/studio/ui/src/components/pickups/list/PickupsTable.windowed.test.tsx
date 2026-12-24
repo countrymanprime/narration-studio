@@ -83,7 +83,7 @@ describe('PickupsTable with a long list', () => {
   });
 
   it('moves with Down past the rows that were drawn', async () => {
-    const { user } = setup(5000);
+    const { user } = setup(400);
     rowOf(0)!.focus();
     const beyond = drawn().length + 5;
     for (let i = 0; i < beyond; i++) await user.keyboard('{ArrowDown}');
@@ -111,6 +111,19 @@ describe('PickupsTable with a long list', () => {
     fireEvent.scroll(window);
     await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
     expect(focusedId()).toBe('you:c1-1');
+  });
+
+  it('keeps a focused Show where button drawn when the view scrolls far from it', async () => {
+    const { user } = setup(5000);
+    await user.click(within(rowOf(1)!).getAllByRole('cell')[1]!);
+    const button = within(document.querySelector<HTMLElement>('tr[data-show-where]')!).getByRole('button', { name: 'Go to the note in Proof' });
+    button.focus();
+    const body = rowOf(1)!.closest('tbody')!;
+    body.getBoundingClientRect = () => ({ top: -100_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -100_000, toJSON: () => ({}) });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    expect(document.activeElement).toBe(button);
+    expect(button.isConnected).toBe(true);
   });
 
   // With both spacers replaced the table is empty for a moment, and WebKit puts the scroll back at the top.

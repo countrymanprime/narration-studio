@@ -122,22 +122,31 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   const ref = useRef<HTMLTableSectionElement>(null);
   const scroller = useRef<HTMLElement | Window | null>(null);
   const windowed = count > WINDOW_AFTER;
+  // Rows that differ are measured and followed from half that length, while the list is still drawn whole, so a list that grows past it (a click that
+  // opens Show where is one row more) is windowed from the real heights and the place the narrator is at, not from estimates and the top.
+  const tracking = sizes ? count > WINDOW_AFTER / 2 : windowed;
   // The heights of the rows drawn so far, by key. A new map when one changes.
   const [measured, setMeasured] = useState<ReadonlyMap<string, number>>(() => new Map());
   const offsets = useMemo(() => {
-    if (!sizes || !windowed) return undefined;
+    if (!sizes || !tracking) return undefined;
     const starts = [0];
     for (let index = 0; index < count; index++) starts.push(starts[index]! + (measured.get(sizes.keyOf(index)) ?? sizes.estimate(index)));
     return starts;
-  }, [sizes, windowed, count, measured]);
+  }, [sizes, tracking, count, measured]);
   const [view, setView] = useState({ top: 0, height: GUESS_HEIGHT });
   const anchor = useRef<Anchor | null>(null);
+  // End was pressed and nothing has scrolled or been pressed since: the list is kept at its end while it grows to its measured height.
+  const toEnd = useRef(false);
   // Puts the noted row back where it was if the list has moved it, then notes the row now in view. A place in the list does not change with scrolling,
   // so only a change of what is drawn, or of its height, moves it.
   const holdStill = useCallback(() => {
     const body = ref.current;
     const scrolling = scroller.current;
     if (!body || !scrolling) return;
+    // The box keeps its height until the next call, so a commit that takes rows out before it puts others in cannot leave the list briefly short:
+    // WebKit then moves the scroll back to fit.
+    const box = body.closest('table')?.parentElement;
+    if (box) box.style.minHeight = '';
     const held = anchor.current;
     const row = held && body.querySelector(`tr[data-window-key="${CSS.escape(held.key)}"]`);
     const moved = row ? placeIn(body, row) - held.at : 0;
@@ -145,7 +154,11 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       if (isWindow(scrolling)) scrolling.scrollBy({ top: moved });
       else scrolling.scrollTop += moved;
     }
+    if (toEnd.current && !isWindow(scrolling) && scrolling.scrollTop + scrolling.clientHeight < scrolling.scrollHeight - 1) {
+      scrolling.scrollTop = scrolling.scrollHeight;
+    }
     anchor.current = anchorIn(body, scrolling);
+    if (box) box.style.minHeight = `${box.offsetHeight}px`;
   }, []);
 
   const measure = useCallback(() => {
@@ -163,7 +176,7 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   }, [offsets, count, holdStill]);
 
   useLayoutEffect(() => {
-    if (!windowed) return;
+    if (!tracking) return;
     scroller.current = null;
     measure();
     let frame = 0;
@@ -187,7 +200,7 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       window.removeEventListener('resize', onResize);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [windowed, measure]);
+  }, [tracking, measure]);
 
   const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets) : [{ start: 0, end: count }];
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
@@ -196,10 +209,10 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   // the lines being read. After every commit, before it is painted, the row noted in view is put back. The browser's own scroll anchoring is off for a
   // list of measured rows, so the move is corrected once (WebKit has none).
   useLayoutEffect(() => {
-    if (sizes && windowed) holdStill();
+    if (sizes && tracking) holdStill();
   });
   useLayoutEffect(() => {
-    if (!sizes || !windowed || !ref.current) return;
+    if (!sizes || !tracking || !ref.current) return;
     const scrolling = scrollerOf(ref.current);
     const { style } = isWindow(scrolling) ? document.documentElement : scrolling;
     const before = style.overflowAnchor;
@@ -207,11 +220,41 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     return () => {
       style.overflowAnchor = before;
     };
-  }, [sizes, windowed]);
+  }, [sizes, tracking]);
+
+  useLayoutEffect(() => {
+    if (!sizes || !tracking) return;
+    // Home and End jump at once. The browser animates them, and putting a row back where it was stops that animation part of the way.
+    const onKey = (event: KeyboardEvent) => {
+      const body = ref.current;
+      const target = event.target;
+      // From the list or from no control at all: a picker, a menu or a text box keeps its own Home and End.
+      const ours = body && (target === document.body || (target instanceof Element && body.contains(target) && !target.closest('input, textarea, select')));
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+      toEnd.current = false;
+      if (!ours || !plain || (event.key !== 'Home' && event.key !== 'End')) return;
+      const scrolling = scrollerOf(body);
+      if (isWindow(scrolling)) return;
+      event.preventDefault();
+      toEnd.current = event.key === 'End';
+      scrolling.scrollTop = event.key === 'End' ? scrolling.scrollHeight : 0;
+    };
+    const away = () => {
+      toEnd.current = false;
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('wheel', away, { capture: true, passive: true });
+    window.addEventListener('pointerdown', away, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('wheel', away, { capture: true });
+      window.removeEventListener('pointerdown', away, true);
+    };
+  }, [sizes, tracking]);
 
   // What the drawn rows stand at. A row that measures nothing (not laid out, as in a unit test) keeps its estimate.
   useLayoutEffect(() => {
-    if (!sizes || !windowed || !ref.current) return;
+    if (!sizes || !tracking || !ref.current) return;
     const changed: Array<[string, number]> = [];
     for (const row of ref.current.querySelectorAll<HTMLElement>('tr[data-window-key]')) {
       const height = row.getBoundingClientRect().height;
@@ -219,6 +262,6 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       if (height > 0 && Math.abs((measured.get(key) ?? 0) - height) > 0.5) changed.push([key, height]);
     }
     if (changed.length > 0) setMeasured(new Map([...measured, ...changed]));
-  }, [sizes, windowed, drawn, measured]);
-  return { ref, windowed, ranges, offsetOf: (index: number) => offsetOf(offsets, index) };
+  }, [sizes, tracking, drawn, measured]);
+  return { ref, windowed, tracking, ranges, offsetOf: (index: number) => offsetOf(offsets, index) };
 }

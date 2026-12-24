@@ -8,7 +8,7 @@ const LINES = 1700;
 const STEP = 100;
 
 /** Makes the mock list `LINES` pickups of one, three and many lines of text, so no one estimate of a row's height fits them. */
-async function longList(page: Page): Promise<void> {
+async function longList(page: Page, lines = LINES): Promise<void> {
   await page.addInitScript((count) => {
     const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
     w.__NARRATION_MOCK_OVERRIDES__ = {
@@ -26,7 +26,7 @@ async function longList(page: Page): Promise<void> {
         };
       },
     };
-  }, LINES);
+  }, lines);
 }
 
 /** The first pickup row wholly below the top bar: its id and where it stands in the window. */
@@ -112,3 +112,76 @@ for (const size of [
     await inView(page, 'you:long-1201');
   });
 }
+
+// 149 lines and a chapter's band are 150 rows, drawn whole; opening Show where under one makes 151 and the list is windowed. Nothing may move.
+test('Pickups / opening a line that makes the list long enough to window moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page, 149);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk="you:long-148"]').waitFor();
+  await page.locator('tr[data-pk="you:long-105"]').evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(200);
+  const before = (await topOf(page, 'you:long-105'))!;
+  await page.locator('tr[data-pk="you:long-105"] td').nth(1).click();
+  await page.locator('tr[data-show-where]').waitFor();
+  await page.waitForTimeout(500);
+  await settleFrames(page);
+  expect(Math.abs((await topOf(page, 'you:long-105'))! - before)).toBeLessThanOrEqual(2);
+  await expect(page.locator('table[aria-rowcount]')).toHaveCount(1);
+});
+
+// What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line.
+test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast wheel and a click far from the open line', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await longList(page);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').first().waitFor();
+  const settle = async () => {
+    await page.waitForTimeout(600);
+    await settleFrames(page);
+  };
+  const open = page.locator('tr[data-pk="you:long-0"]');
+  await open.locator('td').nth(1).click();
+  await page.keyboard.press('End');
+  await settle();
+  await expect(page.locator(`tr[data-pk="you:long-${LINES - 1}"]`)).toBeInViewport();
+  await page.keyboard.press('Home');
+  await settle();
+  await expect(open).toBeInViewport();
+  const reached: number[] = [];
+  for (let press = 0; press < 6; press++) {
+    await page.keyboard.press('PageDown');
+    await settle();
+    reached.push(Number((await firstRowInView(page)).id.split('-')[1]));
+  }
+  expect(reached, 'every Page Down goes further').toEqual([...new Set(reached)].sort((a, b) => a - b));
+
+  await open.evaluate((row) => (row as HTMLElement).focus());
+  await settle();
+  for (let press = 0; press < 60; press++) await page.keyboard.press('ArrowDown', { delay: 5 });
+  await settle();
+  await expect(page.locator('tr[data-pk="you:long-60"]')).toBeFocused();
+  await expect(page.locator('tr[data-pk="you:long-60"]')).toBeInViewport();
+
+  // A fast spin only ever moves forward.
+  await page.mouse.move(480, 400);
+  const seen: number[] = [];
+  for (let burst = 0; burst < 10; burst++) {
+    for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 400);
+    await settle();
+    seen.push(Number((await firstRowInView(page)).id.split('-')[1]));
+  }
+  expect(seen, 'a fast wheel never throws the list back').toEqual([...seen].sort((a, b) => a - b));
+  expect(seen.at(-1)! - seen[0]!).toBeGreaterThan(200);
+
+  // Far from the open line, a click opens the line where it is.
+  const far = await firstRowInView(page);
+  await page.locator(`tr[data-pk="${far.id}"] td`).nth(1).click();
+  await page.locator(`tr[data-pk="${far.id}"] + tr[data-show-where]`).waitFor();
+  await settle();
+  expect(Math.abs((await topOf(page, far.id))! - far.top)).toBeLessThanOrEqual(2);
+});

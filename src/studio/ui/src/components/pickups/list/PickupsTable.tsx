@@ -93,7 +93,7 @@ type Line =
   | { kind: 'where'; key: string; pickup: PickupItem };
 
 /** A row's height until it has been drawn and measured: the band, the one-line pickup, and Show where with its three paragraphs. */
-const ESTIMATE: Record<Line['kind'], number> = { band: 41, pickup: 57, where: 180 };
+const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 57, where: 180 };
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -204,9 +204,13 @@ export function PickupsTable({
   const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
   const latestOrder = useRef(order);
   latestOrder.current = order;
-  // Kept drawn wherever the view is: the row being moved to, else the one with focus, else the list's tab stop.
-  const kept = [target, focused, tabbable].find((id) => id !== null && order.includes(id));
-  const { ref: rows, windowed, ranges, offsetOf } = useRowWindow(lines.length, kept ? lines.findIndex((line) => line.key === `pickup:${kept}`) : -1, sizes);
+  // Kept drawn wherever the view is: the row being moved to, else the row with focus or with the focused control (a pickup's, or its Show where),
+  // else the list's tab stop.
+  const kept = [target && `pickup:${target}`, focused, tabbable && `pickup:${tabbable}`].reduce<number>(
+    (found, key) => (found >= 0 || !key ? found : lines.findIndex((line) => line.key === key)),
+    -1,
+  );
+  const { ref: rows, windowed, tracking, ranges, offsetOf } = useRowWindow(lines.length, kept, sizes);
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
   const rowOf = (id: string) => body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(id)}"]`);
   useLayoutEffect(() => {
@@ -452,7 +456,7 @@ export function PickupsTable({
             </TableHead>
             <TableBody
               bodyRef={rows}
-              onFocus={(event) => windowed && setFocused((event.target as Element).closest(`tr[${PICKUP_ROW}]`)?.getAttribute(PICKUP_ROW) ?? null)}
+              onFocus={(event) => tracking && setFocused((event.target as Element).closest<HTMLElement>('tr[data-window-key]')?.dataset.windowKey ?? null)}
               onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(null)}
             >
               {drawnRows(lines.length, ranges).map((item) => {
