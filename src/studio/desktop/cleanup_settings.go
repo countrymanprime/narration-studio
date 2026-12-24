@@ -31,6 +31,7 @@ const (
 // DefaultCleanupOptions), the same conservative-degradation rule coverage.ResolveSettings follows, so one bad
 // field never breaks every other threshold or fails the whole diagnostics check.
 func cleanupSettings(store *settings.Store) measure.CleanupOptions {
+	store = store.Snapshot()
 	defaults := measure.DefaultCleanupOptions()
 	minBreath := cleanupPositiveSetting(store, settingCleanupMinBreathSeconds, defaults.MinBreathSeconds)
 	return measure.CleanupOptions{

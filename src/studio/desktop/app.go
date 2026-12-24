@@ -2111,7 +2111,8 @@ func (h *Host) settingsForScope(scope string) (map[string]any, error) {
 	if scope != "global" && scope != "project" {
 		return nil, fmt.Errorf("unsupported settings scope")
 	}
-	store := h.services().settings
+	// One read of each settings file for the whole answer, not one for each of its keys.
+	store := h.services().settings.Snapshot()
 	result := map[string]any{}
 	for tool, schemas := range h.settingsSchemas() {
 		values := []map[string]any{}
