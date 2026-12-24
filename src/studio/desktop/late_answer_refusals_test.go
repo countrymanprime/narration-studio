@@ -40,8 +40,13 @@ func TestEveryWriteBindingSaysTheDawTookACommandItHasNotConfirmed(t *testing.T) 
 			"late, caller gave up":  fmt.Errorf("%w: %w", bridge.ErrAnswerLate, context.Canceled),
 			"late, through a layer": fmt.Errorf("could not do it: %w", bridge.ErrAnswerLate),
 		} {
-			if got := words(err); got != want {
-				t.Errorf("%s, %s: %q; want %q", name, kind, got, want)
+			expected := want
+			// An undo says to look first: pressing it again could take back the change before (#4417).
+			if name == "undo" {
+				expected = fmt.Sprintf(undoLastLateSentence, "REAPER")
+			}
+			if got := words(err); got != expected {
+				t.Errorf("%s, %s: %q; want %q", name, kind, got, expected)
 			}
 		}
 		// A DAW that never read the command is still the DAW not answering.
