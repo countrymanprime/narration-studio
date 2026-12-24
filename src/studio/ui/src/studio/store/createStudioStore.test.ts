@@ -3077,3 +3077,104 @@ describe('what an older read does once a newer one superseded it', () => {
     }
   });
 });
+
+// What the give-up record in `readUntilKept` must and must not do (#4270). The record's epoch check has no test: a reset releases the read and clears its
+// timer in the same turn, so the timer cannot fire after the epoch has moved.
+describe('the give-up of a hung read records a failure only for the read after a write that nothing else answered', () => {
+  const hang = () => new Promise<never>(() => undefined);
+  const HUNG = 'The host did not answer.';
+  // A good first read, then a host that stops answering.
+  const answersOnce = () => vi.fn().mockResolvedValueOnce({ count: 1 }).mockImplementation(hang);
+  const caught = (read: Promise<void>) => read.then(() => 'resolved').catch((e: Error) => e.message);
+
+  async function withFakeTimers(body: () => Promise<void>) {
+    vi.useFakeTimers();
+    try {
+      await body();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each(['load', 'ensure'] as const)('a plain %s that hangs fails its caller and records and reports nothing', (read) =>
+    withFakeTimers(async () => {
+      const { store, onError } = make({ a: { schema: isCount, load: hang } });
+      const asked = caught(store[read]('a'));
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      expect(await asked).toBe(HUNG);
+      expect(store.getState().errors.a).toBeUndefined();
+      expect(onError).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.each([
+    ['reset', (store: Loose) => store.reset()],
+    ['setProject', (store: Loose) => store.setProject('B')],
+  ])('a %s during the hang leaves no error from the earlier project at its give-up time', (_name, end) =>
+    withFakeTimers(async () => {
+      const { store, onError } = make({ a: { schema: isCount, load: answersOnce() } });
+      store.setProject('A');
+      await store.ensure('a');
+      void caught(store.load('a', { afterWrite: true }));
+      await vi.advanceTimersByTimeAsync(1_000);
+      end(store);
+      // Up to the hung read's own give-up time: the reader is read again for the project it is on now, and that read has a give-up time of its own.
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 1_000);
+      expect(store.getState().errors.a).toBeUndefined();
+      expect(onError).not.toHaveBeenCalled();
+    }),
+  );
+
+  it('a read that fills the slot after the write and before the give-up leaves no error', () =>
+    withFakeTimers(async () => {
+      // Only the second read answers, so the first caller is still waiting at its give-up time although the slot is filled.
+      const load = vi.fn().mockImplementationOnce(hang).mockResolvedValueOnce({ count: 2 }).mockImplementation(hang);
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      void caught(store.load('a', { afterWrite: true }));
+      await vi.advanceTimersByTimeAsync(1_000);
+      await store.load('a', { afterWrite: true });
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      expect(store.getState().slots.a).toEqual({ count: 2 });
+      expect(store.getState().errors.a).toBeUndefined();
+      expect(onError).not.toHaveBeenCalled();
+    }));
+
+  it('a slot that already holds an error is not reported a second time at the give-up', () =>
+    withFakeTimers(async () => {
+      const load = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockImplementation(hang);
+      const { store, onError } = make({ a: { schema: isCount, load } });
+      await caught(store.load('a'));
+      expect(onError).toHaveBeenCalledTimes(1);
+      const asked = caught(store.load('a', { afterWrite: true }));
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      expect(await asked).toBe(HUNG);
+      expect(store.getState().errors.a?.message).toBe('disk full');
+      expect(onError).toHaveBeenCalledTimes(1);
+    }));
+
+  it('a reporter and a listener that throw at the give-up still leave the caller with the host failure', () =>
+    withFakeTimers(async () => {
+      const console_ = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        const { store, onError } = make({ a: { schema: isCount, load: hang } });
+        onError.mockImplementation(() => {
+          throw new Error('reporter broke');
+        });
+        store.subscribe(() => {
+          throw new Error('listener broke');
+        });
+        const after = vi.fn();
+        store.subscribe(after);
+        const asked = caught(store.load('a', { afterWrite: true }));
+        await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 1);
+        after.mockClear();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await asked).toBe(HUNG);
+        expect(store.getState().errors.a?.message).toBe(HUNG);
+        expect(after).toHaveBeenCalled(); // the listener behind the one that threw still hears it
+        expect(console_).toHaveBeenCalled();
+      } finally {
+        console_.mockRestore();
+      }
+    }));
+});
