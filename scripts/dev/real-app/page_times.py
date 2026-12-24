@@ -28,6 +28,8 @@ import real_app
 # The app's folder under AppData (config/brand.json), where the run log is.
 DATA = json.loads((Path(__file__).resolve().parents[3] / "config/brand.json").read_text(encoding="utf-8"))["identity"]["dataFolder"]
 PAGES = ["Schedule", "Script", "Story Bible", "Editing", "Proof", "Pickups", "Master & QC", "Delivery", "Settings", "Production"]
+# The buttons that answer the dialogs a page may open over itself without changing anything, the one that says no first.
+DISMISSALS = ("Not now", "Close")
 # Calls the shell repeats on a timer whatever page is open; they are no page's own.
 TIMER_CALLS = {"SystemTraceBatch", "DawCapabilities", "DawChoice"}
 # The host and WebKit's page process, as /proc names them (the kernel keeps 15 characters).
@@ -96,18 +98,28 @@ def row(name: str, settled: tuple[list[Call], float]) -> str:
     return f"| {name} | {len(seen)} | {seen[0][0]:.2f} | {seen[-1][0]:.2f} | {busy:.2f} | {waited:.2f} | `{slowest[1]}` {slowest[2] / 1000:.2f} |"
 
 
-def press(name: str, tries: int = 30) -> float:
-    """Presses the button called `name` (a navigation button's name may carry a count: "Proof, 357") and returns when."""
+def button_named(name: str):
+    """The first button called `name` (a navigation button's name may carry a count: "Proof, 357"), or None."""
+    # The first match, without reading the rest of the tree: the navigation comes before the page, and a page of
+    # 15,000 findings takes the accessibility bus longer to read than it waits for an answer.
+    is_it = lambda n: n.getRoleName() == "push button" and n.name.lower().split(",")[0] == name.lower()
+    return next((n for _, n in real_app.walk(real_app.app()) if is_it(n)), None)
+
+
+def press(name: str, tries: int = 30, over_dialogs: bool = False) -> float:
+    """Presses the button called `name` and returns when. With over_dialogs, a dialog that hides it is answered first."""
     for _ in range(tries):
         try:
-            # The first match, without reading the rest of the tree: the navigation comes before the page, and a page of
-            # 15,000 findings takes the accessibility bus longer to read than it waits for an answer.
-            is_it = lambda n: n.getRoleName() == "push button" and n.name.lower().split(",")[0] == name.lower()
-            button = next((n for _, n in real_app.walk(real_app.app()) if is_it(n)), None)
+            button = button_named(name)
             if button:
                 at = time.time()
                 real_app.click(button)
                 return at
+            if over_dialogs:
+                # A dialog a page opens (the offer to check recordings in the background) hides the navigation under it.
+                answer = next(filter(None, map(button_named, DISMISSALS)), None)
+                if answer:
+                    real_app.click(answer)
         except Exception as error:  # noqa: BLE001 the accessibility bus times out while the page is busy; ask again
             print(f"<!-- {name}: {str(error)[:80]} -->", flush=True)
         time.sleep(1.0)
@@ -133,7 +145,7 @@ def main() -> None:
     if args.launch_only:
         return
     # The dialogs a project with no DAW and no credits opens over the page; the navigation is not reachable under them.
-    for dismiss in ("Close", "Not now"):
+    for dismiss in reversed(DISMISSALS):
         try:
             press(dismiss, tries=3)
             time.sleep(1.0)
@@ -141,9 +153,9 @@ def main() -> None:
             pass  # the dialog did not open
     for visit in ("first", "second"):
         for page in PAGES:
-            at = press(page)
+            at = press(page, over_dialogs=True)
             print(row(f"{page}, {visit}", settle(log, at, args.quiet, args.limit)), flush=True)
-    print(row("Booth, first", settle(log, press("Booth"), args.quiet, args.limit)), flush=True)
+    print(row("Booth, first", settle(log, press("Booth", over_dialogs=True), args.quiet, args.limit)), flush=True)
 
 
 if __name__ == "__main__":
