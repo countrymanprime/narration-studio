@@ -575,7 +575,17 @@ describe("the Booth's voices", () => {
     expect(sent).not.toHaveBeenCalled();
     expect(hook.current.current?.name).toBe('Narrator');
     expect(notify).toHaveBeenCalledWith('A take is starting. Choose the voice once it has started.', 'info');
+    const add = vi.spyOn(api, 'boothVoiceAdd');
+    await act(async () => void (await hook.current.add('Alice', [])));
+    expect(add).not.toHaveBeenCalled();
     starting = false;
+    await act(async () => hook.current.byKey(1));
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches the recording voice once the punch records, although its press has not ended', async () => {
+    const { api, hook } = await mount({ voiceFolders: true }, true, undefined, { punchStarting: () => true });
+    const sent = vi.spyOn(api, 'boothVoiceSet');
     await act(async () => hook.current.byKey(1));
     expect(sent).toHaveBeenCalledTimes(1);
   });

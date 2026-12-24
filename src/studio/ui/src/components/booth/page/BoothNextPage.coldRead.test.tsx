@@ -636,4 +636,20 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await act(async () => found());
     await settle();
   });
+
+  it('starts no cold read from the main button while an R take is starting in Cold read mode', async () => {
+    let answer: (accepted: boolean) => void = () => {};
+    held.out = new Promise<boolean>((resolve) => (answer = resolve));
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await settle();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.teleprompterStart).not.toHaveBeenCalled();
+    held.out = null;
+    await act(async () => answer(true));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
 });
