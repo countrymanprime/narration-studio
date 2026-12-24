@@ -40,7 +40,7 @@ const ROW_HEIGHT = '[&>td]:h-[57px]';
  * Fixed columns, so a Recorded line, a left-out line or a chapter switch never moves them (alignment audit XPK-3): include, Time, Type,
  * the line (the rest), Status (the pill and "Not in the DAW yet" under it) and the four actions with Remove set apart.
  */
-const COLUMNS = ['2.5625rem', '4.5625rem', '6.875rem', 'auto', '7.25rem', '12rem'] as const;
+const COLUMNS = ['2.25rem', '4.75rem', '7rem', 'auto', '7.25rem', '12rem'] as const;
 /**
  * Every cell starts at the row's top, 10 px in, and each one-line cell is a 36 px box (the icon buttons' height) centring what it holds,
  * so the checkbox, time, chip, source, status and buttons sit on the line's first text line in a tall row as in a short one (XPK-1).
@@ -540,7 +540,7 @@ export function PickupsTable({
                       {pickupTime(pickup.time)}
                     </TableCell>
                     {/* Its right padding is the chip's: "Extra words" needs the room. A long type wraps inside its chip, never past the cell. */}
-                    <TableCell valign="top" className={`${CELL_TOP} pr-1!`}>
+                    <TableCell valign="top" className={`${CELL_TOP} pr-0.5!`}>
                       <span className={`${LINE_BOX} min-w-0 wrap-anywhere hyphens-auto`}>
                         <PickupType pickup={pickup} />
                       </span>

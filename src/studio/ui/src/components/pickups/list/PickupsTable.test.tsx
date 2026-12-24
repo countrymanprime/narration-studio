@@ -124,7 +124,7 @@ describe('the-pickups-table-scrolls-instead-of-clipping', () => {
     expect(region.className).toContain('overflow-x-auto');
     // Fixed columns (XPK-3): one width per column, the line's the rest, so no state moves a heading.
     const cols = [...within(region).getByRole('table', { name: 'Pickups' }).querySelectorAll('col')].map((col) => col.style.width || 'auto');
-    expect(cols).toEqual(['2.5625rem', '4.5625rem', '6.875rem', 'auto', '7.25rem', '12rem']);
+    expect(cols).toEqual(['2.25rem', '4.75rem', '7rem', 'auto', '7.25rem', '12rem']);
   });
 });
 
