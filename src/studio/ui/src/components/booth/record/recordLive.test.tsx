@@ -631,3 +631,58 @@ describe('another project opened in the DAW while Record is ready or a take runs
     expect(started).toHaveBeenCalledTimes(1);
   });
 });
+
+// #3647: on a slow DAW link the chapter's lane read answers after the timer (or a focus) has asked again.
+describe('the lane read on a slow DAW link', () => {
+  type Answer = Awaited<ReturnType<NarrationApi['readAloudReaperState']>>;
+  const state = (status: 'ready' | 'several_armed' | 'unavailable', message: string): Answer => ({ status, message, playing: false, recording: false });
+  const NOT_HERE = state('several_armed', 'Two tracks are armed.');
+  const READY = state('ready', 'Ready.');
+
+  async function slowReads() {
+    const pending: Array<{ resolve: (answer: Answer) => void; reject: (reason: Error) => void }> = [];
+    const api = createMockApi({
+      readAloudReaperState: () => new Promise<Answer>((resolve, reject) => pending.push({ resolve, reject })),
+    } as Partial<NarrationApi>);
+    const daw = mount(CONNECTED, api);
+    await waitFor(() => expect(pending.length).toBe(1));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(pending.length).toBe(2));
+    const answer = (index: number, value: Answer | Error) =>
+      act(async () => (value instanceof Error ? pending[index]?.reject(value) : pending[index]?.resolve(value)));
+    return { daw, answer, shownStatus: () => daw.result.current.dawStatus };
+  }
+
+  it('shows an answer although a newer read is already out', async () => {
+    const { answer, shownStatus } = await slowReads();
+    await answer(0, NOT_HERE);
+    expect(shownStatus()).toBe('several_armed');
+  });
+
+  it('never lets an older answer, or an older failure, replace a newer one', async () => {
+    const { answer, shownStatus } = await slowReads();
+    await answer(1, READY);
+    expect(shownStatus()).toBe('ready');
+    await answer(0, NOT_HERE);
+    expect(shownStatus()).toBe('ready');
+  });
+
+  it.each([
+    ['fails', new Error('the host did not answer')],
+    ['is given up on', state('unavailable', 'REAPER is not answering.')],
+  ])('keeps what is shown when an older read %s after the DAW has answered another since it was asked', async (_, end) => {
+    const { daw, answer, shownStatus } = await slowReads();
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await answer(0, READY);
+    await answer(1, end);
+    expect(shownStatus()).toBe('ready');
+    expect(daw.notify).not.toHaveBeenCalled();
+  });
+
+  // The timer asks again long before the host gives up, so a give-up is never the newest read's.
+  it('says the DAW is quiet when a read is given up on and nothing has answered since it was asked, although a newer read is out', async () => {
+    const { answer, shownStatus } = await slowReads();
+    await answer(0, state('unavailable', 'REAPER is not answering.'));
+    expect(shownStatus()).toBe('unavailable');
+  });
+});
