@@ -20,6 +20,7 @@ import { useRowWindow, type RowSizes } from '../../../hooks/rowWindow';
 import { AddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
@@ -209,11 +210,13 @@ export function PickupsTable({
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
   const rowOf = (id: string) => body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(id)}"]`);
   useLayoutEffect(() => {
+    // A line this view does not list is not waited for: a later change of chapter must not pull focus back to it.
+    if (target && !order.includes(target)) setTarget(null);
     const row = target ? rowOf(target) : null;
     if (!row) return;
     row.focus();
     setTarget(null);
-  }, [target, drawn, lines]);
+  }, [target, drawn, lines, order]);
   const goTo = (id: string) => {
     setSelected(id);
     setTarget(id);
@@ -455,7 +458,16 @@ export function PickupsTable({
               {drawnRows(lines.length, ranges).map((item) => {
                 if ('gap' in item) {
                   const [from, to] = item.gap;
-                  return <TableSpacer key={`gap:${from}`} height={offsetOf(to) - offsetOf(from)} columns={COLUMNS.length} className={NARROW_SPAN_ROW} />;
+                  // The spacers keep their elements while the rows between them are swapped: keyed by place from the end, not by row. With both replaced,
+                  // the table is empty for a moment and WebKit puts the scroll back at the top.
+                  return (
+                    <TableSpacer
+                      key={to === lines.length ? 'gap:end' : `gap:${item.ordinal}`}
+                      height={offsetOf(to) - offsetOf(from)}
+                      columns={COLUMNS.length}
+                      className={NARROW_SPAN_ROW}
+                    />
+                  );
                 }
                 const line = lines[item.index]!;
                 const rowIndex = windowed ? item.index + 2 : undefined;
@@ -655,21 +667,23 @@ function BandRow({ windowKey, rowIndex, name, open }: { windowKey: string; rowIn
       <TableCell colSpan={7} className="bg-[var(--surface-2)]">
         {/* In a narrow table the count takes its own line in every band, so a short name and a long one give bands of one height (alignment rule
         A5). */}
-        <b>{name}</b> <span className="whitespace-nowrap text-[var(--text-muted)] @max-[46rem]:block">· {open} open</span>
+        <b>{name}</b> <span className="whitespace-nowrap text-[var(--text-muted)] @max-[46rem]:block">· {formatCount(open)} open</span>
       </TableCell>
     </TableRow>
   );
 }
 
-/** The rows to draw, in order, with each run that is not drawn as one gap from its first row to the next drawn one. */
-function drawnRows(count: number, ranges: readonly { start: number; end: number }[]): Array<{ index: number } | { gap: [number, number] }> {
-  const drawn: Array<{ index: number } | { gap: [number, number] }> = [];
+/** The rows to draw, in order, with each run that is not drawn as one gap (from its first row to the next drawn one), numbered from the list's start. */
+type Drawn = { index: number } | { gap: [number, number]; ordinal: number };
+function drawnRows(count: number, ranges: readonly { start: number; end: number }[]): Drawn[] {
+  const drawn: Drawn[] = [];
   let next = 0;
+  let ordinal = 0;
   for (const { start, end } of ranges) {
-    if (start > next) drawn.push({ gap: [next, start] });
+    if (start > next) drawn.push({ gap: [next, start], ordinal: ordinal++ });
     for (let index = start; index < end; index++) drawn.push({ index });
     next = end;
   }
-  if (next < count) drawn.push({ gap: [next, count] });
+  if (next < count) drawn.push({ gap: [next, count], ordinal });
   return drawn;
 }

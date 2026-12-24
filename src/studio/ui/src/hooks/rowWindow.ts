@@ -80,6 +80,21 @@ function scrollerOf(element: Element): HTMLElement | Window {
 
 const isWindow = (scroller: HTMLElement | Window): scroller is Window => scroller === window;
 
+/** A row in view and where it stands in the list, noted before the drawn rows or their heights change. */
+type Anchor = { key: string; at: number };
+
+const placeIn = (body: Element, row: Element): number => row.getBoundingClientRect().top - body.getBoundingClientRect().top;
+
+function anchorIn(body: Element, scroller: HTMLElement | Window): Anchor | null {
+  const edge = isWindow(scroller) ? 0 : scroller.getBoundingClientRect().top;
+  const end = edge + (isWindow(scroller) ? window.innerHeight : scroller.clientHeight);
+  for (const row of body.querySelectorAll<HTMLElement>('tr[data-window-key]')) {
+    const { top, bottom } = row.getBoundingClientRect();
+    if (bottom > edge && top < end) return { key: row.dataset.windowKey!, at: placeIn(body, row) };
+  }
+  return null;
+}
+
 const viewOf = (body: Element, scroller: HTMLElement | Window): { top: number; height: number } => {
   const edge = isWindow(scroller) ? 0 : scroller.getBoundingClientRect().top;
   const height = isWindow(scroller) ? window.innerHeight : scroller.clientHeight;
@@ -116,6 +131,22 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     return starts;
   }, [sizes, windowed, count, measured]);
   const [view, setView] = useState({ top: 0, height: GUESS_HEIGHT });
+  const anchor = useRef<Anchor | null>(null);
+  // Puts the noted row back where it was if the list has moved it, then notes the row now in view. A place in the list does not change with scrolling,
+  // so only a change of what is drawn, or of its height, moves it.
+  const holdStill = useCallback(() => {
+    const body = ref.current;
+    const scrolling = scroller.current;
+    if (!body || !scrolling) return;
+    const held = anchor.current;
+    const row = held && body.querySelector(`tr[data-window-key="${CSS.escape(held.key)}"]`);
+    const moved = row ? placeIn(body, row) - held.at : 0;
+    if (Math.abs(moved) >= 0.5) {
+      if (isWindow(scrolling)) scrolling.scrollBy({ top: moved });
+      else scrolling.scrollTop += moved;
+    }
+    anchor.current = anchorIn(body, scrolling);
+  }, []);
 
   const measure = useCallback(() => {
     const body = ref.current;
@@ -127,8 +158,9 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     const last = rowAt(offsets, count, Math.max(0, top + height));
     const from = offsetOf(offsets, first);
     const next = { top: from, height: offsetOf(offsets, last) + 1 - from };
+    holdStill();
     setView((was) => (was.top === next.top && was.height === next.height ? was : next));
-  }, [offsets, count]);
+  }, [offsets, count, holdStill]);
 
   useLayoutEffect(() => {
     if (!windowed) return;
@@ -159,6 +191,23 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
 
   const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets) : [{ start: 0, end: count }];
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
+
+  // The view holds still (#4351): a row's height is an estimate until it is drawn, so drawing rows above the view, or learning their height, would move
+  // the lines being read. After every commit, before it is painted, the row noted in view is put back. The browser's own scroll anchoring is off for a
+  // list of measured rows, so the move is corrected once (WebKit has none).
+  useLayoutEffect(() => {
+    if (sizes && windowed) holdStill();
+  });
+  useLayoutEffect(() => {
+    if (!sizes || !windowed || !ref.current) return;
+    const scrolling = scrollerOf(ref.current);
+    const { style } = isWindow(scrolling) ? document.documentElement : scrolling;
+    const before = style.overflowAnchor;
+    style.overflowAnchor = 'none';
+    return () => {
+      style.overflowAnchor = before;
+    };
+  }, [sizes, windowed]);
 
   // What the drawn rows stand at. A row that measures nothing (not laid out, as in a unit test) keeps its estimate.
   useLayoutEffect(() => {

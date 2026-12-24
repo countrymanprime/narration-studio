@@ -77,6 +77,7 @@ describe('PickupsTable with a long list', () => {
     expect(drawn().length).toBeLessThan(60);
     expect(document.querySelectorAll('*').length).toBeLessThan(3000);
     expect(screen.getByRole('table', { name: 'Pickups' }).getAttribute('aria-rowcount')).toBe('5002');
+    expect(document.querySelector('tbody')!.textContent).toContain('5,000 open');
     // Header row 1, the chapter's band 2, the first line 3.
     expect(rowOf(0)!.getAttribute('aria-rowindex')).toBe('3');
   });
@@ -110,6 +111,26 @@ describe('PickupsTable with a long list', () => {
     fireEvent.scroll(window);
     await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
     expect(focusedId()).toBe('you:c1-1');
+  });
+
+  // With both spacers replaced the table is empty for a moment, and WebKit puts the scroll back at the top.
+  it('keeps the spacer elements while the rows between them are swapped', async () => {
+    setup(5000);
+    const body = rowOf(0)!.closest('tbody')!;
+    const scrollTo = (px: number) => {
+      body.getBoundingClientRect = () => ({ top: -px, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -px, toJSON: () => ({}) });
+      fireEvent.scroll(window);
+    };
+    const spacers = () => [...body.querySelectorAll('tr[aria-hidden="true"]')];
+    scrollTo(100_000);
+    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    const before = spacers();
+    // Above the kept first line (the band), between it and the view, and below the view.
+    expect(before).toHaveLength(3);
+    scrollTo(200_000);
+    await waitFor(() => expect(drawn()).toContain('you:c1-3500'));
+    expect(spacers()).toHaveLength(3);
+    spacers().forEach((spacer, i) => expect(spacer).toBe(before[i]));
   });
 
   it('puts focus on the next line after a removal at the edge of what is drawn', async () => {
