@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ManuscriptChapter } from '../../../../api/contracts/manuscript';
 import { deepLinkTarget, isDeepLinkShaped } from './useDeepLink';
+import type { ChapterWithLines } from '../../../../api/contracts/manuscript';
 
-const chapter = (id: string, title: string, paragraphs: Array<[string, number]>, contentKind?: ManuscriptChapter['contentKind']): ManuscriptChapter =>
-  ({ id, title, contentKind, paragraphIds: paragraphs.map(([pid, index]) => ({ id: pid, index })) }) as ManuscriptChapter;
+const chapter = (id: string, title: string, paragraphs: Array<[string, number]>, contentKind?: ManuscriptChapter['contentKind']): ChapterWithLines =>
+  ({ id, title, contentKind, paragraphIds: paragraphs.map(([pid, index]) => ({ id: pid, index })) }) as ChapterWithLines;
 
 const CHAPTERS = [
   chapter('c1', 'Down the Rabbit-Hole', [

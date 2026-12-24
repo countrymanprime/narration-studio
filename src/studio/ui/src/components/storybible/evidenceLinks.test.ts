@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import { evidenceLinks } from './evidenceLinks';
 
 const CHAPTERS = [
@@ -19,7 +19,7 @@ const CHAPTERS = [
       { id: 'p-d', index: 3 },
     ],
   },
-] as ManuscriptChapter[];
+] as ChapterWithLines[];
 
 describe('a quote goes to its Script line', () => {
   it('labels the quote with its chapter and line and goes to the paragraph by its book-wide index', () => {

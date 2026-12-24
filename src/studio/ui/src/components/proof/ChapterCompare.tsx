@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { chapterName } from '../../chapterName';
-import type { ManuscriptChapter, TranscriptState } from '../../types';
+import type { TranscriptState } from '../../types';
 import type { Notify } from '../primitives/Toast';
 import { ToggleGroup } from '../primitives/ToggleGroup';
 import { CompareRun } from './CompareRun';
 import { NativeTakesPanel } from './NativeTakesPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { useChapterCompare } from './useChapterCompare';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 type CompareTab = 'differences' | 'preview' | 'native';
 
@@ -17,7 +18,7 @@ const TABS: { value: CompareTab; label: string }[] = [
 ];
 
 export interface ChapterCompareProps {
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   /** The app-wide Transcript Compare state (one run at a time, from the host's transcript event). */
   transcript: TranscriptState;
   notify: Notify;

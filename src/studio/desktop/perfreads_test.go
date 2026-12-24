@@ -23,6 +23,7 @@ type perfRead struct {
 var perfReads = []perfRead{
 	{"PickupsList", (*Host).PickupsList},
 	{"ManuscriptChapters", (*Host).ManuscriptChapters},
+	{"ManuscriptParagraphIDs", (*Host).ManuscriptParagraphIDs},
 	{"ProductionOverview", (*Host).ProductionOverview},
 	{"ChapterSyncState", (*Host).ChapterSyncState},
 	{"FindingsList({})", func(h *Host) (string, error) { return h.FindingsList(FindingsQuery{}) }},

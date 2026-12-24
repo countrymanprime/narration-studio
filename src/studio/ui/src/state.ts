@@ -118,22 +118,6 @@ export const readTimeLabel = (words: number): string => {
   return `~${Math.round(words / 200)} min read`;
 };
 
-// The line number a search hit or bookmark should show for a global paragraph index, in a chapter
-// that may not be loaded (collapsed, never expanded). `chapter.paragraphIds` already carries each
-// paragraph's position within its own chapter as imported, so this needs no paragraph body to be
-// fetched. Manuscripts imported before `paragraphIds` existed fall back to `loadedLineNumbers`
-// (the line numbers of whatever chapters happen to be loaded), and finally to the raw global
-// paragraph index if neither source has it - never undefined, so a row always shows something.
-export const chapterLineNumber = (
-  chapter: Pick<ManuscriptChapter, 'paragraphIds'> | undefined,
-  paragraphIndex: number,
-  loadedLineNumbers: Map<number, number>,
-): number => {
-  const position = chapter?.paragraphIds?.findIndex((row) => row.index === paragraphIndex) ?? -1;
-  if (position >= 0) return position + 1;
-  return loadedLineNumbers.get(paragraphIndex) ?? paragraphIndex;
-};
-
 // The chapter-title/subtitle subset: filtered client-side from the already-loaded `chapters`
 // list, so it costs no request and updates on every keystroke - unlike the debounced line search,
 // which waits (SEARCH_DEBOUNCE_MS) and hits Go. Returns the matching chapter ids; a blank query

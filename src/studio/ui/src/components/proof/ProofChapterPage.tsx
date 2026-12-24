@@ -13,7 +13,7 @@ import { Panel } from '../primitives/Panel';
 import { LoadingRegion, Skeleton } from '../primitives/Skeleton';
 import { SectionLabel } from '../primitives/SectionLabel';
 import type { Notify } from '../primitives/Toast';
-import type { ManuscriptChapter, TranscriptState } from '../../types';
+import type { TranscriptState } from '../../types';
 import { CheckRecordingsButton } from '../recordingcheck/CheckRecordingsButton';
 import type { WorkspaceAlignmentResult } from '../../api/contracts/workspace';
 import { CommandScope } from '../../input/router';
@@ -28,7 +28,8 @@ import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor } from '../engine/destination';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { SavedProjectChip } from '../chapterTracks/SavedProjectChip';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 const CHECK_STATE_LABEL: Record<WorkspaceAlignmentResult['state'], string> = {
   current: 'Check current',
@@ -81,9 +82,9 @@ export function ProofChapterPage(props: ChapterViewProps) {
 
 function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscript, goToEditing, refreshKey }: ChapterViewProps & { chapterId: string }) {
   const api = useApi();
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
   const navigate = useGuardedNavigate();
-  const [chapter, setChapter] = useState<ManuscriptChapter>();
+  const [chapter, setChapter] = useState<ChapterWithLines>();
   const [alignment, setAlignment] = useState<WorkspaceAlignmentResult>();
   const [loadError, setLoadError] = useState('');
   // False until the chapters and track links have been read, so "no such chapter" is told apart from "still reading".

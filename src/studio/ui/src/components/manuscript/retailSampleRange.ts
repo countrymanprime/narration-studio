@@ -1,5 +1,6 @@
-import type { ManuscriptChapter, RetailSample } from '../../types';
+import type { RetailSample } from '../../types';
 import { formatMinutesSeconds } from '../../state';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /** The retail sample as the reader marks it: the global paragraph indexes it spans (the rows'
  * `data-paragraph`), the chapters it touches, and its length for the label. */
@@ -7,7 +8,7 @@ export type RetailSampleRange = { start: number; end: number; chapterIds: Set<st
 
 /** Maps a sample's paragraph ids onto the chapter list's own `paragraphIds`, so the marker needs no paragraph body. A
  * sample whose ids the chapters do not have (an older manuscript) marks nothing. */
-export function retailSampleRange(chapters: ManuscriptChapter[], sample: RetailSample | null): RetailSampleRange | undefined {
+export function retailSampleRange(chapters: ChapterWithLines[], sample: RetailSample | null): RetailSampleRange | undefined {
   if (!sample) return undefined;
   const indexOf = new Map<string, number>();
   for (const chapter of chapters) for (const row of chapter.paragraphIds ?? []) indexOf.set(row.id, row.index);

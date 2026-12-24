@@ -1,11 +1,11 @@
 // Where a suggestion's quote goes: the Script line it was found on. A quote names its paragraph by id; the Script's deep link takes the
 // book-wide index (App.tsx `goToScript`), so both come from the chapter list's paragraph ids.
 
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import { chapterName } from '../../chapterName';
 import { LINE_NOT_FOUND, type EvidenceLinks } from './suggested/row/Quotes';
 
-type Chapter = Pick<ManuscriptChapter, 'id' | 'title' | 'subtitle' | 'contentKind' | 'paragraphIds'>;
+type Chapter = Pick<ChapterWithLines, 'id' | 'title' | 'subtitle' | 'contentKind' | 'paragraphIds'>;
 
 /** The quote's tip ("Chapter 8 · line 13") and its go-to, from the chapters the host listed; a paragraph no chapter names has no line. */
 export function evidenceLinks(chapters: readonly Chapter[], goTo: (chapter: string, paragraph: number) => void): EvidenceLinks {

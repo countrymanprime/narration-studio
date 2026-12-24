@@ -18,7 +18,7 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { usePort } from '../../ports/usePort';
 import { useJournal } from '../../studio/StudioProvider';
-import type { ManuscriptChapter, TranscriptState } from '../../types';
+import type { TranscriptState } from '../../types';
 import type { Notify } from '../primitives/Toast';
 import { ALL_CHAPTERS, ChapterStepper } from '../primitives/ChapterStepper';
 import { KeyHints } from '../primitives/KeyHints';
@@ -61,7 +61,8 @@ import { hasRecording } from './checkcard/cardSelectors';
 import { announcePickupListChanged } from '../pickups/pickupListChanged';
 import { DawConnectionChip } from '../connection/DawConnectionChip';
 import { DawToolsButton } from '../engine/DawToolsButton';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /** A pin's ink is its note type's kind colour (kinds/kindMap.ts); a take comparison has no hue, so it is muted. */
 const pinColour = (type: FindingNoteType): string => {
@@ -69,7 +70,7 @@ const pinColour = (type: FindingNoteType): string => {
   return kind ? `var(${kindColour(kind).line})` : 'var(--text-muted)';
 };
 
-const isNarration = (chapter: ManuscriptChapter) => isCreditsChapter(chapter) || isNarrationChapter(chapter);
+const isNarration = (chapter: ChapterWithLines) => isCreditsChapter(chapter) || isNarrationChapter(chapter);
 const chapterOf = (finding: Finding) => finding.manuscript?.chapter_id ?? '';
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
@@ -108,14 +109,14 @@ export function ProofPage({
   const findingsApi = usePort('findings');
   const pickupsApi = usePort('pickups');
   const manuscriptApi = usePort('manuscript');
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
   const transcriptApi = usePort('transcript');
   const overlay = useOverlay();
   const journal = useJournal();
   const keymap = useUserKeymap();
   const checkGate = useCheckRecordingsGate();
   const [params, setParams] = useSearchParams();
-  const [chapters, setChapters] = useState<ManuscriptChapter[]>([]);
+  const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   const [listed, setFindings] = useState<Finding[]>([]);
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');

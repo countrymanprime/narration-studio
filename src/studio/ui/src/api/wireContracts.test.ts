@@ -105,6 +105,7 @@ import {
   chaptersSchema,
   fileSelectionSchema,
   notesSchema,
+  paragraphIdsSchema,
   paragraphsSchema,
   readerStateSchema,
   manuscriptSearchResultSchema,
@@ -582,11 +583,10 @@ describe('golden payloads written by the Go host and the Python sidecars', () =>
     expect(list.project).toBe((await api.bootstrap()).projectFolder);
   });
 
-  it('the credits are chapters of the list: opening first, closing last, marked isCredits, with no paragraphs', () => {
+  it('the credits are chapters of the list: opening first, closing last, marked isCredits', () => {
     const chapters = parseWire(chaptersSchema, readGolden('manuscript-chapters-with-credits.json'), ctx('chapters'));
     expect(chapters.map((chapter) => chapter.id)).toEqual(['credits-opening', ...chapters.slice(1, -1).map((chapter) => chapter.id), 'credits-closing']);
     expect(chapters.filter((chapter) => chapter.isCredits).map((chapter) => chapter.id)).toEqual(['credits-opening', 'credits-closing']);
-    expect(chapters[0]?.paragraphIds).toEqual([]);
   });
 
   it('recordedSeconds is only on a chapter with a linked track, and the others say why', () => {
@@ -987,6 +987,7 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     expectMatches(chaptersSchema, chapters, 'mock chapters');
     expectMatches(readerStateSchema, await api.readerState(), 'mock reader state');
     expectMatches(paragraphsSchema, await api.manuscriptParagraphs(chapters[0]?.id ?? ''), 'mock paragraphs');
+    expectMatches(paragraphIdsSchema, await api.manuscriptParagraphIds(), 'mock paragraph ids');
     expectMatches(manuscriptSearchResultSchema, await api.manuscriptSearch('alice'), 'mock search');
     expectMatches(notesSchema, await api.noteList(), 'mock notes');
     expectMatches(chapterSchema, await api.manuscriptSetChapterStatus(chapters[0]?.id ?? '', 'recording'), 'mock chapter status');
@@ -1468,7 +1469,7 @@ describe('answers of the mock client for the manuscript, Story Bible and project
 
     expectMatches(retailSampleAnswerSchema, await api.creditsRetailSample(), 'mock retail sample, none');
     const chapter = (await ownChapters(api))[1];
-    const [first, , third] = chapter.paragraphIds ?? [];
+    const [first, , third] = (await api.manuscriptParagraphIds())[chapter.id] ?? [];
     const saved = await api.saveCreditsRetailSample(first.id, third.id);
     expectMatches(retailSampleAnswerSchema, saved, 'mock saved retail sample');
     expect(saved.sample).toMatchObject({ startChapterId: chapter.id, startLine: 1, endLine: 3 });
@@ -4801,6 +4802,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'manuscriptImportPreview',
       'manuscriptImportCommit',
       'manuscriptChapters',
+      'manuscriptParagraphIds',
       'manuscriptParagraphs',
       'manuscriptSearch',
       'manuscriptSetChapterStatus',

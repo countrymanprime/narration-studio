@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines } from '../contracts/manuscript';
 // The mock host (mockApi.ts): its seeds and shared state.
 import type { AudacityLinkMockSeed } from '../audacityLinkMock';
 import type { DawChoiceMockSeed } from '../dawChoiceMock';
@@ -8,7 +9,6 @@ import type {
   GuideDialogueCue,
   GuideEntity,
   CharacterRegion,
-  ManuscriptChapter,
   ManuscriptParagraph,
   TeleprompterDevice,
   TrackMapping,
@@ -79,7 +79,7 @@ export type MockApiSeed = {
   /** The sample open pickups are spread over every chapter, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */
   pickupChapters?: 'many';
   /** Replaces the Alice chapters at boot (fixtures/scenario.ts); the bundled manuscript then does not load over them. */
-  chapters?: ManuscriptChapter[];
+  chapters?: ChapterWithOptionalLines[];
   /** Replaces the Alice paragraphs at boot; seed it with `chapters`. */
   paragraphs?: ManuscriptParagraph[];
   manuscriptCandidate?: { path: string; name: string };
@@ -308,7 +308,7 @@ export const mockDocumentId = 'mock-document-1';
 /** The host state more than one domain reads or writes, kept in one place so every domain sees the same values. */
 export type MockState = {
   entities: GuideEntity[];
-  chapters: ManuscriptChapter[];
+  chapters: ChapterWithOptionalLines[];
   paragraphs: ManuscriptParagraph[];
   /** One counter for every id the mock hands out (Story Bible entities, reader bookmarks, notes). */
   nextId: number;
