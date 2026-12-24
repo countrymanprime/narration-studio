@@ -1,5 +1,6 @@
 import { isolatedIfRtl } from '../../../visibleText';
-import { HELD_TOPIC } from '../record/useRecordControl';
+import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
+import { NO_TAKE_UNCONFIRMED_VOICE } from '../toastSentences';
 import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
@@ -60,6 +61,10 @@ export type BoothVoices = {
   /** What REAPER reports of the arms: `armed` when the current voice is the one track armed (or the voice this app's take records
    * on), `several` the number armed when that is more than one, `unknown` before the first read or after a failed one. */
   arm: { state: 'armed' | 'not_armed' | 'several' | 'unknown'; count?: number };
+  /** A voice key is to start a take once the host answers: Record reads busy meanwhile. */
+  takeQueued: boolean;
+  /** The take key while a key's take is owed (#4355): it is called off (`dropped`), or left alone for a double tap (`ignored`). `none` when none is owed. */
+  dropOwedTake: () => 'none' | 'ignored' | 'dropped';
   /** Reads the tracks, links and characters again (the voice list opening, a take stopping). */
   reload: () => void;
 };
@@ -317,6 +322,16 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
+  const owedAt = useRef(0);
+  const [takeQueued, setTakeQueued] = useState(false);
+  // The chapter the voices are of now, '' once the page is left: a choice answered after that starts nothing (a queued voice is still sent).
+  const chapterNow = useRef(chapterId);
+  useEffect(() => {
+    chapterNow.current = chapterId;
+    return () => {
+      chapterNow.current = '';
+    };
+  }, [chapterId]);
   const sending = useRef<Voice | undefined>(undefined);
   const queued = useRef<Voice | undefined>(undefined);
 
@@ -325,12 +340,15 @@ export function useBoothVoices({
       sending.current = voice;
       localChanges.current += 1;
       let accepted = false;
+      // The DAW never confirmed the choice (#4355): the take the key asked for is not started however late the answer is.
+      let unconfirmed = false;
       setChoosing(true);
       setEpoch((n) => n + 1);
       voiceTracks
         .boothVoiceSet(chapterId, voice.guid)
         .then((answer) => {
           accepted = answer.outcome !== 'refused';
+          unconfirmed = answer.reason === 'timeout';
           armUnconfirmed.current = answer.outcome === 'selected' && !answer.armed;
           if (answer.outcome === 'refused') {
             notify(answer.message ?? 'The voice was not changed.', 'error');
@@ -359,7 +377,11 @@ export function useBoothVoices({
           // A key pressed with no take running: the take starts on the voice the host now records on, unless a take began meanwhile.
           const start = recordOnChoice.current;
           recordOnChoice.current = false;
-          if (start && accepted && !recordingNow.current) void startTake?.();
+          setTakeQueued(false);
+          // Nor once the page is left or another chapter is drawn: nobody there asked for this take.
+          if (!start || !accepted || chapterNow.current !== chapterId || recordingNow.current) return;
+          if (unconfirmed) notify(NO_TAKE_UNCONFIRMED_VOICE, 'error');
+          else void startTake?.();
         });
     },
     [voiceTracks, chapterId, notify, refreshAll, startTake],
@@ -370,7 +392,11 @@ export function useBoothVoices({
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
-      if (fromKey && !recordingNow.current) recordOnChoice.current = true;
+      if (fromKey && !recordingNow.current) {
+        recordOnChoice.current = true;
+        owedAt.current = Date.now();
+        setTakeQueued(true);
+      }
       // A voice chosen is the voice recorded: the stand-in for a character with no track ends.
       setStandIn(null);
       if (sending.current) queued.current = voice;
@@ -570,6 +596,13 @@ export function useBoothVoices({
     [voices, current, choose, notify, linkKind, setup.layout],
   );
 
+  const dropOwedTake = useCallback(() => {
+    if (!recordOnChoice.current) return 'none' as const;
+    if (Date.now() - owedAt.current < START_GUARD_MS) return 'ignored' as const;
+    recordOnChoice.current = false;
+    setTakeQueued(false);
+    return 'dropped' as const;
+  }, []);
   const reload = refreshAll;
   const read = reaper?.chapterId === chapterId ? reaper : null;
   // A lane armed in the DAW by hand is the Booth's voice too (#3429). The read names the armed tracks: leave out the Booth's own voice and, when
@@ -633,6 +666,8 @@ export function useBoothVoices({
     voices,
     linkKind,
     current,
+    takeQueued,
+    dropOwedTake,
     choosing,
     choose,
     byKey,

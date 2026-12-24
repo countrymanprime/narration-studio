@@ -111,8 +111,12 @@ const seconds = (file: string, name: string): number => {
 
 describe('each limit is above the host call it waits for', () => {
   const MARGIN_MS = 2_000;
-  it('the DAW start of a DAW engine: readAloudRecordStartTimeout plus the live track list wait', () => {
-    const host = seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout') + seconds('tracks_live.go', 'tracksLiveTimeout');
+  it('the DAW start of a DAW engine: readAloudVoiceStartTimeout, then the stop behind a start the DAW never confirmed', () => {
+    expect(readFileSync(join(GO, 'bindings_readaloud_record.go'), 'utf8')).toContain(
+      'const readAloudVoiceStartTimeout = tracksLiveTimeout + 3*(bridge.DefaultAnswerTimeout+bridge.LateAnswerWait)',
+    );
+    const command = seconds('internal/bridge/navigation.go', 'DefaultAnswerTimeout') + seconds('internal/bridge/actions.go', 'LateAnswerWait');
+    const host = seconds('tracks_live.go', 'tracksLiveTimeout') + 3 * command + seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout');
     expect(PRESS_LIMITS_MS.recordStart).toBeGreaterThanOrEqual(host + MARGIN_MS);
   });
   it("the app's own recorder start: recorderDevicesTimeout", () => {

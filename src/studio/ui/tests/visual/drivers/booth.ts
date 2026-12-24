@@ -46,6 +46,17 @@ async function readyToRecord(page: Page, query = ''): Promise<void> {
   await record(page).and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();
 }
 
+// Record pressed with the mock DAW's link turned slow under a Booth that is up, the page clock paused and run `ms` on.
+async function slowStart(page: Page, profile: string, ms: number): Promise<void> {
+  await readyToRecord(page);
+  await page.clock.install({ time: REC_START });
+  await page.clock.pauseAt(REC_START + 1_000);
+  await page.evaluate((text) => window.__NARRATION_MOCK_DAW_LATENCY__?.(text), profile);
+  await record(page).click();
+  await page.clock.runFor(ms);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 // The Booth on the mixed manuscript at the chapter named, chosen in the chapter picker (the Booth reopens on the chapter it was left
 // on, so a step from the first is not the same chapter at every viewport), ready to record, the reading on the title's first word.
 async function openHeadings(page: Page, chapter: string | RegExp): Promise<void> {
@@ -397,6 +408,28 @@ export const boothDrivers: Record<string, Driver> = {
     await page.getByText('Take saved', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Undo' }).waitFor();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  },
+  'start-waiting': async (page) => {
+    await slowStart(page, '10s', 4_000);
+    await page.getByText('Waiting for REAPER to start the take.').first().waitFor();
+  },
+  'start-called-off': async (page) => {
+    await slowStart(page, '10s', 4_000);
+    await page.keyboard.press('Space');
+    await page
+      .getByText(/^Take called off\./)
+      .first()
+      .waitFor();
+  },
+  'start-unconfirmed': async (page) => {
+    // The arm goes through on a 5 s link; the start command meets a link slower than the host waits.
+    await slowStart(page, '5s', 3_000);
+    await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('30s'));
+    await page.clock.runFor(27_000);
+    await page
+      .getByText(/cannot tell whether REAPER started the take/)
+      .first()
+      .waitFor();
   },
   'leave-dialog': async (page) => {
     await startTake(page);

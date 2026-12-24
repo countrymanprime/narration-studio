@@ -86,3 +86,12 @@ export const listeningFailedSentence = (reason: string, kept: boolean): string =
 /** Said once when a restore never got to the host; the host's own sentence for the other case (`soloLeftSentence` in bindings_daw_solo.go, the golden `daw-solo-restore-refused.json`) reads the same. */
 export const soloLeftSentence = (dawName: string): string =>
   `${dawName} could not unsolo the chapter's track, so others may stay silent. Unsolo it in ${dawName}.`;
+
+/** A record start that is taking long (a slow DAW link), said once, a few seconds in (#4355). */
+export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiting for ${recorderName(daw)} to start the take.`;
+/** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
+export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
+/** The take key called off a start the DAW did not have yet: nothing will be recorded. */
+export const START_CALLED_OFF = 'Take called off.';
+/** The take key called off a start the DAW already has. */
+export const START_CALLED_OFF_SENT = (daw: DawKind | undefined): string => `Take called off. If ${recorderName(daw)} starts it, the Booth stops it.`;

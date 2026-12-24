@@ -320,3 +320,82 @@ test.describe('the Engine panel Refresh with a failure toast up', () => {
     await expect(toast).toHaveCount(1);
   });
 });
+
+// #4355: a record start on a slow link is waited for and said to be waiting, never reported as failed; the take key calls it off; a start the DAW
+// never confirms is not claimed either way. 4 and 5 s are where Record failed and the DAW recorded anyway.
+const START_PROFILES = [
+  { text: '0ms', ms: 0 },
+  { text: '3s', ms: 3_000 },
+  { text: '4s', ms: 4_000 },
+  { text: '5s', ms: 5_000 },
+  { text: '10s', ms: 10_000 },
+  { text: 'stall-recover', ms: 8_000 },
+] as const;
+
+/** The Booth, up on a prompt link, then put on `profile` (a stall starts now). */
+async function boothOnLink(page: Page, profile: string) {
+  await collectErrorToasts(page);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(record(page)).toBeEnabled();
+  await page.evaluate((text) => window.__NARRATION_MOCK_DAW_LATENCY__?.(text), profile);
+  await forgetErrorToasts(page);
+}
+const main = (page: Page) => page.locator('#brec');
+/** The word the reading is on: it may not move while a take has not started. */
+const readingAt = (page: Page) =>
+  page.evaluate(() => document.querySelector('[data-highlight="Cursor"]')?.closest('[data-word]')?.getAttribute('data-word') ?? 'the top');
+const said = (page: Page, text: RegExp) => page.locator('[data-toast-stack]').getByText(text);
+
+for (const { text, ms } of START_PROFILES) {
+  test(`Record on a ${text} link: one take, waited for, and nothing says it failed`, async ({ page }) => {
+    await boothOnLink(page, text);
+    const began = await readingAt(page);
+    await page.keyboard.press('Space');
+    // The arm and the start are each held once.
+    if (ms >= 3_000) {
+      await expect(main(page)).toHaveAttribute('aria-busy', 'true');
+      await expect(said(page, /^Waiting for REAPER to start the take\.$/)).toBeVisible({ timeout: 6_000 });
+      expect(await readingAt(page)).toBe(began);
+    }
+    await expect(stop(page)).toBeVisible({ timeout: 3 * ms + 10_000 });
+    expect(await dawRecording(page)).toBe(true);
+    await expect(said(page, /Waiting for REAPER/)).toHaveCount(0);
+    expect(await errorToasts(page)).toEqual([]);
+  });
+}
+
+test('the take key calls off a start on a 5 s link: the DAW is stopped when it starts, and the take is kept', async ({ page }) => {
+  await boothOnLink(page, '5s');
+  await page.keyboard.press('Space');
+  await expect(main(page)).toHaveAttribute('aria-busy', 'true');
+  // Past the second in which a second press is a double tap.
+  await page.waitForTimeout(1_500);
+  await page.keyboard.press('Space');
+  await expect(said(page, /^Take called off\./)).toBeVisible();
+  await expect(said(page, /had started the take you called off, so the Booth stopped it\. What was recorded is kept\./)).toBeVisible({
+    timeout: 40_000,
+  });
+  expect(await dawRecording(page)).toBe(false);
+  await expect(record(page)).toBeVisible();
+  expect(await errorToasts(page)).toEqual([]);
+});
+
+test('a start the DAW never confirms is said to be unknown with Check again, and the DAW is left stopped', async ({ page }) => {
+  await boothOnLink(page, '5s');
+  const began = await readingAt(page);
+  await page.keyboard.press('Space');
+  // The arm is on its way; the start command meets a link slower than the host waits.
+  await page.waitForTimeout(3_000);
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('30s'));
+  const unknown = said(page, /cannot tell whether REAPER started the take/);
+  await expect(unknown).toBeVisible({ timeout: 40_000 });
+  expect(await readingAt(page)).toBe(began);
+  await expect(page.getByText(/did not confirm|not answering/)).toHaveCount(0);
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('0ms'));
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(said(page, /is not recording, so no take is running\./)).toBeVisible();
+  await expect.poll(() => dawRecording(page), { timeout: 30_000 }).toBe(false);
+});

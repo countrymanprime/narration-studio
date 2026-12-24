@@ -176,6 +176,23 @@ fixes the problem, or, when there is nothing to fix from the Booth, a message th
 records, and the app does not start listening or play the start tone first. A refusal the DAW gives at the press (a full disk,
 REAPER not confirming in time) is a message with **Check again** too.
 
+### A slow connection to REAPER
+
+On a slow connection to REAPER a take can take a while to start. **Record** shows it is busy from the press, and after a
+few seconds a message reads **Waiting for REAPER to start the take.** The message goes when the take starts, the take timer
+counts from then, and the highlight stays where the take begins until then. One press starts one take.
+
+![Booth - a take on a slow connection to REAPER: Record is busy and a message says the Booth is waiting for REAPER to start the take](../../images/ui/booth-start-waiting.webp)
+
+- **Calling a start off.** A take key (Space, Enter, the numpad's Enter or a foot pedal) pressed more than a second after
+  the start calls it off, and a message says so. Pressed again, the start stands. If REAPER starts a take you called off,
+  the Booth stops it and keeps what it recorded. A click on the busy **Record** button does nothing.
+- **When the Booth cannot tell.** If REAPER takes the start and never confirms it, the message says the app cannot tell
+  whether the take started. The app has asked REAPER to stop it, and **Check again** reads what REAPER is doing. If REAPER
+  turns out to be recording that take, **Stop** stops it.
+- **A voice key.** A take that a voice key asked for waits for the voice. A take key calls it off, and no take starts if
+  REAPER did not confirm the voice in time.
+
 Words you have read are dimmed one at a time, not by line or sentence: as the caret moves, every word before it turns grey, in the
 sentence you are reading as well as in the ones behind it. The word you are on and everything after it stay in full colour, so the
 text reads as a bright stretch ahead of a grey one that grows with you. A click or an arrow key that moves the

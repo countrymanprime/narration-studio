@@ -1,0 +1,223 @@
+// @vitest-environment jsdom
+// #4355: a record start on a slow DAW link. It is waited for, never claimed to have failed while it is unknown, never sent twice, and a start the
+// narrator called off is stopped when the DAW reports it running, with what it recorded kept.
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../../api/ApiContext';
+import { createMockApi } from '../../../api/mockApi';
+import type { DawProjectState, DawResult, DawTransport } from '../../../api/contracts/daw';
+import type { NarrationApi } from '../../../types';
+import type { DawClient, DawRecordStart } from '../../../ports/daw';
+import { PortOverrides } from '../../../ports/usePort';
+import { OverlayProvider } from '../../../overlay/OverlayProvider';
+import { createOverlayService } from '../../../overlay/overlayService';
+import { dawClientFor } from './fixtures';
+import { CALLED_OFF_NOT_STARTED, CALLED_OFF_STOPPED, forgetAppTake, NOT_RECORDING_AFTER_ALL, useRecordControl } from './useRecordControl';
+
+vi.mock('../../../api/uiLog', () => ({ logUi: vi.fn() }));
+
+beforeEach(() => {
+  forgetAppTake();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const OK = { ok: true, changed: true, message: '', undoSteps: 0, position: 3 } as DawRecordStart;
+const STOPPED: DawResult = { ok: true, changed: true, message: '', undoSteps: 2 };
+const UNKNOWN = 'The app cannot tell whether REAPER started the take, so it asked REAPER to stop it.';
+const unconfirmed = { ok: false, changed: false, message: UNKNOWN, refused: UNKNOWN, undoSteps: 0, unconfirmed: true } as DawRecordStart;
+
+async function mount() {
+  let answer: (result: DawRecordStart) => void = () => {};
+  const start = vi.fn(() => new Promise<DawRecordStart>((resolve) => (answer = resolve)));
+  let recording = false;
+  const stops = vi.fn(async (): Promise<DawResult> => {
+    recording = false;
+    return STOPPED;
+  });
+  const listeners = new Set<(next: DawTransport) => void>();
+  const client: DawClient = {
+    ...dawClientFor('reaper'),
+    recordStart: start,
+    recordStop: stops,
+    subscribeTransport: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
+    projectState: async (): Promise<DawProjectState> => ({
+      savedAt: null,
+      unsavedChanges: false,
+      playState: recording ? 'recording' : 'stopped',
+      playPosition: 3,
+    }),
+  };
+  const api = createMockApi({
+    readAloudReaperState: async () => ({
+      status: recording ? 'recording_here' : 'ready',
+      message: '',
+      trackGuid: '{T}',
+      armedCount: 1,
+      playing: recording,
+      recording,
+    }),
+    bootstrap: async () => ({ ...(await createMockApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+  } as Partial<NarrationApi>);
+  const overlay = createOverlayService();
+  const notify = vi.fn();
+  const onBlocked = vi.fn();
+  const onStopped = vi.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ApiProvider api={api}>
+      <PortOverrides clients={{ daw: client }}>
+        <OverlayProvider service={overlay}>{children}</OverlayProvider>
+      </PortOverrides>
+    </ApiProvider>
+  );
+  const view = renderHook(() => useRecordControl({ chapterId: 'c1', notify, onBlocked, onStopped }), { wrapper });
+  await waitFor(() => expect(view.result.current.capabilities).not.toBeNull());
+  const calledOff = { current: false };
+  let pressed: Promise<boolean> = Promise.resolve(false);
+  return {
+    ...view,
+    start,
+    stops,
+    overlay,
+    onBlocked,
+    onStopped,
+    calledOff,
+    toasts: () => overlay.getSnapshot().toasts.map((toast) => toast.text),
+    press: async () => {
+      act(() => void (pressed = view.result.current.toggle(undefined, { calledOff: () => calledOff.current })));
+      await act(() => vi.advanceTimersByTimeAsync(50));
+    },
+    answer: async (result: DawRecordStart) => {
+      await act(async () => {
+        answer(result);
+        await pressed;
+      });
+    },
+    /** The DAW starts recording by itself, as a start it was slow to run does. */
+    dawRecords: async () => {
+      recording = true;
+      await act(async () => {
+        listeners.forEach((listener) => listener({ playing: true, recording: true, position: 3 }));
+        await vi.advanceTimersByTimeAsync(200);
+      });
+    },
+  };
+}
+
+describe('a slow start', () => {
+  it('is waited for: a late answer is a take, sent once, and no failure is said meanwhile', async () => {
+    const view = await mount();
+    await view.press();
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    expect(view.result.current.starting).toBe(true);
+    expect(view.onBlocked).not.toHaveBeenCalled();
+    expect(view.toasts()).toEqual([]);
+    // A second press meanwhile sends nothing.
+    await act(async () => void (await view.result.current.toggle()));
+    await view.answer(OK);
+    expect(view.result.current.recording).toBe(true);
+    expect(view.start).toHaveBeenCalledTimes(1);
+    expect(view.stops).not.toHaveBeenCalled();
+  });
+
+  it('says it has sent the start only once the DAW has it', async () => {
+    const view = await mount();
+    expect(view.result.current.startSent()).toBe(false);
+    await view.press();
+    expect(view.result.current.startSent()).toBe(true);
+    await view.answer(OK);
+    expect(view.result.current.startSent()).toBe(false);
+  });
+
+  it('called off before the DAW has it: nothing is sent', async () => {
+    const view = await mount();
+    view.calledOff.current = true;
+    await view.press();
+    expect(view.start).not.toHaveBeenCalled();
+  });
+
+  it('called off, then the DAW reports it running: stopped once, what it recorded kept, and said', async () => {
+    const view = await mount();
+    await view.press();
+    view.calledOff.current = true;
+    await view.answer(OK);
+    expect(view.stops).toHaveBeenCalledTimes(1);
+    expect(view.onStopped).toHaveBeenCalledWith(STOPPED);
+    expect(view.result.current.recording).toBe(false);
+    expect(view.toasts()).toEqual([CALLED_OFF_STOPPED('REAPER')]);
+  });
+
+  it('called off and the stop fails: the take is shown as running, so it can be stopped', async () => {
+    const view = await mount();
+    view.stops.mockResolvedValueOnce({ ok: false, changed: false, message: 'REAPER is not answering.', undoSteps: 0 });
+    await view.press();
+    view.calledOff.current = true;
+    await view.answer(OK);
+    expect(view.result.current.recording).toBe(true);
+    expect(view.toasts()).toEqual(['The take you called off is still recording: REAPER is not answering.']);
+  });
+
+  it('called off and the DAW did not start it: said, with no failure dialog', async () => {
+    const view = await mount();
+    await view.press();
+    view.calledOff.current = true;
+    await view.answer({ ok: false, changed: false, message: 'No track is armed in REAPER.', undoSteps: 0 });
+    expect(view.onBlocked).not.toHaveBeenCalled();
+    expect(view.stops).not.toHaveBeenCalled();
+    expect(view.toasts()).toEqual([CALLED_OFF_NOT_STARTED]);
+  });
+});
+
+describe('a start whose outcome is not known', () => {
+  const unknown = async (calledOff = false) => {
+    const view = await mount();
+    await view.press();
+    view.calledOff.current = calledOff;
+    await view.answer(unconfirmed);
+    const checkAgain = () => {
+      const action = view.overlay.getSnapshot().toasts.find((toast) => toast.text === UNKNOWN)?.action;
+      expect(action?.label).toBe('Check again');
+      return act(async () => {
+        action!.onAction();
+        await vi.advanceTimersByTimeAsync(200);
+      });
+    };
+    return { view, checkAgain };
+  };
+
+  it('is said once with Check again, never as the block that claims a failure', async () => {
+    const { view } = await unknown();
+    expect(view.toasts()).toEqual([UNKNOWN]);
+    expect(view.onBlocked).not.toHaveBeenCalled();
+    expect(view.result.current.recording).toBe(false);
+  });
+
+  it('Check again with no take running says so', async () => {
+    const { view, checkAgain } = await unknown();
+    await checkAgain();
+    await waitFor(() => expect(view.toasts()).toContain(NOT_RECORDING_AFTER_ALL('REAPER')));
+    expect(view.result.current.recording).toBe(false);
+  });
+
+  it("a take seen running afterwards is the app's: Stop reaches the DAW", async () => {
+    const { view } = await unknown();
+    await view.dawRecords();
+    await waitFor(() => expect(view.result.current.recording).toBe(true));
+    expect(view.result.current.startedByApp).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => void (await view.result.current.toggle()));
+    expect(view.stops).toHaveBeenCalledTimes(1);
+  });
+
+  it('a take seen running after it was called off is stopped', async () => {
+    const { view } = await unknown(true);
+    await view.dawRecords();
+    await waitFor(() => expect(view.stops).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(view.result.current.recording).toBe(false));
+    expect(view.onStopped).toHaveBeenCalled();
+  });
+});

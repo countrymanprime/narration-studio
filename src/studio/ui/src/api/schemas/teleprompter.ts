@@ -331,6 +331,8 @@ export const readAloudRecordingSchema = z.object({
       'other_armed',
       'playing',
       'already_recording',
+      // A start REAPER took and never confirmed: the app cannot know whether a take runs (#4355).
+      'unconfirmed',
       'did_not_start',
       'not_our_recording',
       'timeout',

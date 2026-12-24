@@ -16,6 +16,7 @@ import { dawClientFor } from './fixtures';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { useBoothLeaveGuard } from '../leave/useBoothLeaveGuard';
 import { forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
+import { PRESS_LIMITS_MS } from './pressLimits';
 
 // #3666: "If the right project is open and the right chapter is armed, the app must treat it properly and start listening, even when the take was
 // started in the DAW." The take is the DAW's own (the narrator pressed Record there); the Booth adopts it as its running take when the linked project
@@ -550,7 +551,7 @@ describe('who started the take (QA B4, B5)', () => {
     view.recordStart.mockImplementation(() => new Promise<DawRecordStart>((resolve) => (answer = resolve)));
     let press: Promise<boolean> = Promise.resolve(false);
     act(() => void (press = view.hook.result.current.toggle()));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.recordStart + 100)));
     await act(async () => void (await press));
     expect(view.hook.result.current.recording).toBe(false);
 

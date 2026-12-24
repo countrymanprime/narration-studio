@@ -393,6 +393,13 @@
   },
   {
     "page": "booth",
+    "state": "start-waiting",
+    "viewport": "desktop",
+    "docName": "booth-start-waiting",
+    "caption": "Booth - a take on a slow connection to REAPER: Record is busy and a message says the Booth is waiting for REAPER to start the take"
+  },
+  {
+    "page": "booth",
     "state": "take-saved",
     "viewport": "desktop",
     "docName": "booth-take-saved",

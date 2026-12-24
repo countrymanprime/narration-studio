@@ -626,3 +626,39 @@ func TestContractReadAloudRecordings(t *testing.T) {
 	record("no_link", &fakeRecorder{}, ids[1])
 	contractfile.Check(t, "read-aloud-recordings", answers)
 }
+
+// A record start REAPER has read and never confirmed is not known to have failed (#4355): the answer says so, and record_stop goes behind it
+// whether or not the arms changed, so a late start is never left running.
+func TestReadAloudRecordStartNeverConfirmedIsUnknownAndCalledOffInTheDAW(t *testing.T) {
+	for name, changed := range map[string]bool{"arms changed": true, "lane already armed": false} {
+		t.Run(name, func(t *testing.T) {
+			host, ids := newReadAloudReaperHost(t)
+			fake := &fakeRecorder{armed: bridge.Armed{Changed: changed}, startErr: bridge.ErrAnswerLate}
+
+			result := recordStart(t, host, fake, nil, ids[0])
+
+			if result.Outcome != "refused" || result.Reason != readAloudUnconfirmed || strings.Contains(result.Message, "did not") {
+				t.Fatalf("result = %+v, want an unconfirmed start that claims no failure", result)
+			}
+			if got := strings.Join(fake.calls, ","); got != "ArmOnly,RecordStart,RecordStop" {
+				t.Fatalf("calls = %s, want record_stop behind the start", got)
+			}
+		})
+	}
+}
+
+// An arm or cursor move REAPER never confirmed means the record command was never sent: the take is known not to have started.
+func TestReadAloudRecordStartThatNeverSentRecordIsKnownNotToHaveStarted(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	arm := &fakeRecorder{armErr: bridge.ErrAnswerLate}
+	result := recordStart(t, host, arm, nil, ids[0])
+	if result.Reason != "timeout" || !strings.Contains(result.Message, "no take was started") || strings.Join(arm.calls, ",") != "ArmOnly,RecordStop" {
+		t.Fatalf("late arm: result = %+v, calls = %v", result, arm.calls)
+	}
+
+	punch := &fakeRecorder{armed: bridge.Armed{Changed: true}}
+	result = recordStartAt(t, host, punch, &fakeStartPuncher{recorder: punch, err: bridge.ErrAnswerLate}, nil, ids[0], 30)
+	if result.Reason != "timeout" || !strings.Contains(result.Message, "no take was started") || strings.Join(punch.calls, ",") != "ArmOnly,PunchTo,RecordStop" {
+		t.Fatalf("late punch: result = %+v, calls = %v", result, punch.calls)
+	}
+}

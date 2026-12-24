@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
@@ -40,13 +40,14 @@ import {
   clearAppTakeRunWritten,
   markAppTakeRunWritten,
   notWhileRecording,
+  START_GUARD_MS,
   TAKE_TOPIC,
   useRecordControl,
   type RecordBlock,
 } from '../record/useRecordControl';
 import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
-import { retryAction } from '../../primitives/Toast';
+import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
@@ -63,6 +64,9 @@ import { pageNameFor } from '../../layout/railPages';
 import {
   CHAPTER_OPENING_SENTENCE,
   CHECK_OFFER,
+  START_CALLED_OFF,
+  START_CALLED_OFF_SENT,
+  startWaitingSentence,
   KEEP_HOLD_SENTENCE,
   LISTENING_NOT_READ_SENTENCE,
   listeningFailedSentence,
@@ -75,6 +79,8 @@ const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
+/** How long a start is out before the Booth says it is waiting for the DAW. */
+export const START_WAITING_AFTER_MS = 3_000;
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -139,6 +145,8 @@ export type BoothPageOptions = {
   onRecordBlocked?: (block: RecordBlock) => void;
   /** With the app's own recorder: the sentence for why no microphone can be used right now (none chosen among several, none listed, the chosen one gone), or null. A take does not begin while it is set. */
   micProblem?: () => string | null;
+  /** A voice key's take, owed until the host answers the choice (`BoothVoices.dropOwedTake`): the take key calls it off. */
+  dropOwedTake?: () => 'none' | 'ignored' | 'dropped';
 };
 
 // A press outlives the page that began it: a chapter change mounts the next chapter's page, which adopts a take still recording. The press acts on nothing
@@ -178,12 +186,14 @@ export function useBoothPage(options: BoothPageOptions) {
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
+    dropOwedTake: options.dropOwedTake,
   });
   extras.current = {
     onTakeStopped: options.onTakeStopped,
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
+    dropOwedTake: options.dropOwedTake,
   };
   // The Booth changes chapter without changing its address: an Undo toast about the last one's take or pickups is no longer true.
   useEffect(() => overlay.dismissUndo(), [overlay, recordId]);
@@ -222,7 +232,10 @@ export function useBoothPage(options: BoothPageOptions) {
   const listening = session.active && !!script;
   // A cold read (#2251 item 13) listens with no take: what it hears is the ghost, never the reading position.
   const coldRead = session.active && session.coldRead;
-  const following = listening && !coldRead;
+  // While a start is with the DAW the reading stays where the take will begin, whatever the listening already hears (#4355), and after a start that
+  // made no take until that listening has gone.
+  const [startOut, setStartOut] = useState(false);
+  const following = listening && !coldRead && !startOut;
   const spans = useMemo(() => (script ? script.spans : estimatedSpans(paragraphs)), [script, paragraphs]);
 
   // Where the narrator is (the real cursor): the voice while a session for a take listens, the keys and clicks otherwise.
@@ -294,6 +307,37 @@ export function useBoothPage(options: BoothPageOptions) {
     [overlay],
   );
   const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: keepTake, onStarted: startedAt });
+  useLayoutEffect(() => {
+    if (control.starting) setStartOut(true);
+    else if (control.recording || !session.active) setStartOut(false);
+  }, [control.starting, control.recording, session.active]);
+  // Whether the take key has called off the start now out, and when the last press that changed it was: a double tap or a key repeat changes nothing.
+  const calledOff = useRef(false);
+  const startPressedAt = useRef(0);
+  // A start that takes long says so once, in one message that goes when it is answered. It covers no control and reserves no space.
+  const startNoted = useRef(false);
+  const dawKind = control.capabilities?.daw;
+  const latestKind = useRef(dawKind);
+  latestKind.current = dawKind;
+  const isCalledOff = useCallback(() => calledOff.current, []);
+  const sayStartNote = useCallback(
+    (sentence: string) => {
+      startNoted.current = true;
+      overlay.toast(sentence, { topic: PRESS_NOTE_TOPIC, durationMs: TOAST_MAX_MS });
+    },
+    [overlay],
+  );
+  useEffect(() => {
+    if (!control.starting) return;
+    const slow = setTimeout(() => {
+      if (!calledOff.current) sayStartNote(startWaitingSentence(dawKind));
+    }, START_WAITING_AFTER_MS);
+    return () => {
+      clearTimeout(slow);
+      if (startNoted.current) overlay.dismissTopic(PRESS_NOTE_TOPIC);
+      startNoted.current = false;
+    };
+  }, [control.starting, dawKind, sayStartNote, overlay]);
   // The press of Record, for a message's Retry that is said before the press itself is defined.
   const retryTake = useRef<() => Promise<void>>(async () => {});
   const { recording, toggle: recordToggle } = control;
@@ -658,9 +702,12 @@ export function useBoothPage(options: BoothPageOptions) {
         : Promise.resolve({ ok: true, reason: '' });
     const [heard, started] = await (
       together
-        ? Promise.all([hearing, control.toggle(punch, { current })])
-        : hearing.then(async (answer) => [answer, answer.ok && (await control.toggle(punch, { current }))] as const)
-    ).finally(() => (listenStarting.current = false));
+        ? Promise.all([hearing, control.toggle(punch, { current, calledOff: isCalledOff })])
+        : hearing.then(async (answer) => [answer, answer.ok && (await control.toggle(punch, { current, calledOff: isCalledOff }))] as const)
+    ).finally(() => {
+      // A press that was called off and replaced leaves the newer press's own flag alone.
+      if (newestPress.current === press) listenStarting.current = false;
+    });
     // A start the host refused or failed owns nothing: the session still running, if any, stays with whoever began it. (One that has not answered
     // by its limit keeps the claim: its late answer is let go by the owner.)
     const heardTimedOut = 'timedOut' in heard && heard.timedOut === true;
@@ -677,6 +724,11 @@ export function useBoothPage(options: BoothPageOptions) {
       // The listening ended without following the take and this press no longer owns the take: it acts on nothing, and the page on screen decides.
       if (started) tellPageUnfollowed(press);
       return started;
+    }
+    // Called off, and no take runs: the listening goes, and what there is to say has been said.
+    if (calledOff.current && !started) {
+      letGo();
+      return false;
     }
     if (stoppedWhileStarting.current) {
       // The narrator pressed Stop while the listening was starting and the DAW stopped at once: the listening, if it came up, is let go and nothing is said.
@@ -732,6 +784,21 @@ export function useBoothPage(options: BoothPageOptions) {
   const pressToken = useRef(0);
   // Which take is running: a roll's answer is for the take it was asked in.
   const takeSeq = useRef(0);
+  // The script word the reading was on when the DAW was given the start, to put the listening back there if it moved on meanwhile.
+  const heldWord = useRef<number | null>(null);
+  useEffect(() => {
+    if (control.starting) heldWord.current = realWord();
+  }, [control.starting, realWord]);
+  useEffect(() => {
+    if (!recording) return;
+    const word = heldWord.current;
+    heldWord.current = null;
+    const now = latest.current;
+    if (word === null || !now.session.active || !now.session.session.script) return;
+    const heardNow = positionInScript(now.spans, now.paragraphs, now.session.cursor);
+    const unit = heardNow && unitAtPosition(now.paragraphs, now.units, heardNow);
+    if (unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur)) now.session.seek(word);
+  }, [recording, realWord]);
   useEffect(() => {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
@@ -833,14 +900,20 @@ export function useBoothPage(options: BoothPageOptions) {
         if (starting.current) return;
         const token = pressToken.current;
         let kept = (_value: boolean) => {};
-        starting.current = new Promise<boolean>((resolve) => (kept = resolve));
+        const mine = new Promise<boolean>((resolve) => (kept = resolve));
+        starting.current = mine;
+        calledOff.current = false;
         setBeginning(true);
         try {
           kept(await beginOnce(punch, () => token === pressToken.current));
         } finally {
-          starting.current = null;
           kept(false);
-          setBeginning(false);
+          // A press called off before the DAW had it gave its place up: a newer one may hold it now.
+          if (starting.current === mine) {
+            starting.current = null;
+            calledOff.current = false;
+            setBeginning(false);
+          }
         }
       },
       chooseVoice: async (trackGuid) => {
@@ -1448,6 +1521,29 @@ export function useBoothPage(options: BoothPageOptions) {
 
   // The keys: every one is a catalogue command; the router keeps a field's own keys and any modified press away from them.
   // A press that cannot start a take says so before anything else runs: no model question, no listening session, no start tone.
+  // The take key while a start is out (#4355): it calls that start off, and pressed again takes it back. It never sends a second start. Before the
+  // DAW has the start the press simply ends here; after, the take is stopped if the DAW reports it running.
+  const { cancelStart: dropStart } = roll;
+  const { startSent } = control;
+  const callOffStart = useCallback(() => {
+    startPressedAt.current = Date.now();
+    if (!startSent()) {
+      pressToken.current += 1;
+      starting.current = null;
+      setBeginning(false);
+      dropStart();
+      overlay.dismissTopic(PRESS_NOTE_TOPIC);
+      overlay.toast(START_CALLED_OFF, { topic: PRESS_TOPIC });
+      return;
+    }
+    calledOff.current = !calledOff.current;
+    sayStartNote(calledOff.current ? START_CALLED_OFF_SENT(latestKind.current) : startWaitingSentence(latestKind.current));
+  }, [startSent, dropStart, overlay, sayStartNote]);
+  const owedTakeTaken = useCallback((): boolean => {
+    const owed = extras.current.dropOwedTake?.() ?? 'none';
+    if (owed === 'dropped') overlay.toast(START_CALLED_OFF, { topic: PRESS_TOPIC });
+    return owed !== 'none';
+  }, [overlay]);
   const toggleTake = useCallback(async () => {
     if (latest.current.recording) {
       // Stop at once, even while the take's listening is still starting: the narrator asked to stop, so the DAW is not left recording until the
@@ -1461,11 +1557,17 @@ export function useBoothPage(options: BoothPageOptions) {
         if (!(await control.stop())) stoppedWhileStarting.current = false;
         else endWait?.();
       } else await control.toggle();
-    } else if (startRefused()) return;
+    } else if ((starting.current || roll.lookingUp) && Date.now() - startPressedAt.current >= START_GUARD_MS) callOffStart();
+    else if (owedTakeTaken()) return;
+    else if (startRefused()) return;
     else if (control.gate) blocked(control.gate);
     else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE, PRESS_TOPIC);
-    else await roll.startTake();
-  }, [control, roll, blocked, listeningReady, startRefused, notify]);
+    else {
+      // A press that only joins the start already out (a double tap) leaves that start's time alone.
+      if (!starting.current && !roll.lookingUp) startPressedAt.current = Date.now();
+      await roll.startTake();
+    }
+  }, [control, roll, blocked, listeningReady, startRefused, notify, callOffStart, owedTakeTaken]);
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
@@ -1497,6 +1599,7 @@ export function useBoothPage(options: BoothPageOptions) {
     // R before a take is Record (#3858) and during one it rolls again: either way a popup still leaving hands focus to the page, as for Space (#4181), not to its trigger (a ring and a tooltip over the text). R always
     // starts a take, never a cold read; a start under way is refused, so it takes nothing.
     if (latest.current.recording || !starting.current) claimFocusForPage();
+    if (!latest.current.recording && !starting.current && !roll.lookingUp) startPressedAt.current = Date.now();
     void roll.punchAndRoll();
   }, [control.gate, roll, blocked]);
   // Ctrl+Alt+Space (#3445, #3744): the main button's other mode, started at once by the same press Record and Cold read use (toggleTake, toggleColdRead):

@@ -38,10 +38,13 @@ const laneCommandTimeout = bridge.DefaultAnswerTimeout + bridge.LateAnswerWait +
 // command the DAW never read still fails at the usual wait.
 const writeCommandTimeout = 2*bridge.DefaultAnswerTimeout + bridge.LateAnswerWait
 
-// readAloudVoiceStartTimeout is readAloudRecordStartTimeout plus the wait for REAPER's live track list (tracksLiveTimeout) that a call
-// resolving the chapter's voice makes first, so a slow list read does not eat the arm's own budget (a list answering in 2.5 s must
-// still leave the arm its 3 s).
-const readAloudVoiceStartTimeout = readAloudRecordStartTimeout + tracksLiveTimeout
+// readAloudVoiceStartTimeout bounds a whole record start: the live track list read that resolves the chapter's voice (tracksLiveTimeout),
+// then the arm, the punch's cursor move and the start, each with the bridge's usual wait and its late wait for a command REAPER has read
+// (bridge.LateAnswerWait, #3752). A shorter bound gave up on a slow link while REAPER went on to record (#4355).
+const readAloudVoiceStartTimeout = tracksLiveTimeout + 3*(bridge.DefaultAnswerTimeout+bridge.LateAnswerWait)
+
+// readAloudUnconfirmed is the reason of a start REAPER took and never confirmed: the app cannot know whether a take runs.
+const readAloudUnconfirmed = "unconfirmed"
 
 // ReadAloudRecording is what a record start or a record stop did, in the shape the control bar reads. Outcome
 // is "started", "stopped" or "refused" (Reason and Message say why; nothing in REAPER changed for a refusal).
@@ -148,7 +151,7 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 		// REAPER took the command and had not confirmed it when the wait ended (#3645): it may have done it, so this is neither "not answering" nor "nothing started".
 		return readAloudRefused("timeout", lateAnswerSentence(name))
 	case errors.Is(err, context.DeadlineExceeded):
-		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm within 3 seconds. Nothing started.", name))
+		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so nothing started.", name))
 	case errors.Is(err, bridge.ErrNoTrackArmed):
 		return readAloudRefused("not_armed", fmt.Sprintf("No track is armed in %s.", name))
 	case errors.Is(err, bridge.ErrSeveralTracksArmed):
@@ -254,6 +257,11 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	}
 	armed, err := recorder.ArmOnly(ctx, guid)
 	timeline.Mark("armed")
+	if errors.Is(err, bridge.ErrAnswerLate) {
+		// No record command was sent, so no take started; the arms may still have moved.
+		putArmsBack(recorder)
+		return readAloudNotStarted(name), nil
+	}
 	if err != nil {
 		return readAloudRecordRefusal(name, err), nil
 	}
@@ -270,6 +278,9 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 			if armed.Changed {
 				putArmsBack(recorder)
 			}
+			if errors.Is(err, bridge.ErrAnswerLate) {
+				return readAloudNotStarted(name), nil
+			}
 			return readAloudRecordRefusal(name, err), nil
 		}
 		opts, message = dawport.RecordOptions{Start: bridge.StartHere}, readAloudRecordingFrom(*at)
@@ -277,6 +288,12 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	started, err := recorder.RecordStart(ctx, guid, opts)
 	// RecordStart answers once REAPER reports recording, which with its pre-roll on record is when the pre-roll begins.
 	timeline.Mark("recording")
+	if errors.Is(err, bridge.ErrAnswerLate) {
+		// REAPER has the command and may start the take at any moment. record_stop goes behind it, whether or not the arms changed, so a
+		// late start is stopped and keeps what it recorded rather than running with nothing showing it (#4355).
+		putArmsBack(recorder)
+		return readAloudRefused(readAloudUnconfirmed, fmt.Sprintf("The app cannot tell whether %s started the take, so it asked %s to stop it.", name, name)), nil
+	}
 	if err != nil {
 		if armed.Changed {
 			putArmsBack(recorder)
@@ -285,6 +302,11 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	}
 	position := started.Position
 	return ReadAloudRecording{Outcome: "started", Message: message, TrackGUID: started.TrackGUID, Position: &position}, nil
+}
+
+// readAloudNotStarted is the refusal of a start whose arm or cursor move REAPER did not confirm: the record command was never sent.
+func readAloudNotStarted(name string) ReadAloudRecording {
+	return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so no take was started.", name))
 }
 
 // readAloudRecordingFrom is the sentence a start at a punch answers with, so the narrator sees where the take begins.

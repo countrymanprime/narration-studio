@@ -11,6 +11,8 @@ import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
+import { NO_TAKE_UNCONFIRMED_VOICE } from '../toastSentences';
+import { START_GUARD_MS } from '../record/useRecordControl';
 
 afterEach(cleanup);
 
@@ -455,6 +457,49 @@ describe("the Booth's voices", () => {
       await act(async () => hook.current.byKey(1));
       await waitFor(() => expect(startTake).toHaveBeenCalledTimes(1));
       expect(set).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a take a voice key asked for, on a slow DAW link (#4355)', () => {
+    /** A host that answers the choice only when the test says, with `more` on top of its own answer. */
+    const held = async (more: object = {}, options: { startTake: () => Promise<unknown> }) => {
+      const api = createMockApi({}, { voiceFolders: true });
+      const set = api.boothVoiceSet.bind(api);
+      let release: () => void = () => {};
+      api.boothVoiceSet = async (chapter, guid) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return { ...(await set(chapter, guid)), ...more };
+      };
+      const view = await mount({ voiceFolders: true }, false, api, options);
+      await act(async () => view.hook.current.byKey(1));
+      const answer = () =>
+        act(async () => {
+          release();
+          await new Promise((r) => setTimeout(r, 20));
+        });
+      return { ...view, answer };
+    };
+
+    it('is not started when the DAW never confirmed the voice, however late the answer is', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, notify, answer } = await held({ armed: undefined, reason: 'timeout', message: 'REAPER did not confirm in time.' }, { startTake });
+      expect(hook.current.takeQueued).toBe(true);
+      await answer();
+      expect(startTake).not.toHaveBeenCalled();
+      expect(hook.current.takeQueued).toBe(false);
+      expect(notify).toHaveBeenCalledWith(NO_TAKE_UNCONFIRMED_VOICE, 'error');
+    });
+
+    it('is called off by the take key, a double tap aside', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, answer } = await held({}, { startTake });
+      expect(hook.current.dropOwedTake()).toBe('ignored');
+      await act(async () => new Promise((r) => setTimeout(r, START_GUARD_MS + 20)));
+      let dropped = '';
+      await act(async () => void (dropped = hook.current.dropOwedTake()));
+      expect(dropped).toBe('dropped');
+      await answer();
+      expect(startTake).not.toHaveBeenCalled();
     });
   });
 

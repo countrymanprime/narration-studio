@@ -152,7 +152,11 @@ export type BackupRequest = { chapterId: string; firstToken: number; lastToken: 
 export const NOTHING_TO_CHANGE = 'Nothing to change.';
 
 /** A record start's answer: a DawResult and, when the DAW says, where the take began in project seconds. */
-export type DawRecordStart = DawResult & { position?: number };
+export type DawRecordStart = DawResult & {
+  position?: number;
+  /** A refused start the DAW took and never confirmed: whether a take runs is not known, so it is not said to have failed (#4355). */
+  unconfirmed?: boolean;
+};
 
 export interface DawClient {
   /** What the launch's DAW can do now, as the host or the mock setup reports it. */
@@ -453,7 +457,10 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     projectState: () => api.dawProjectState(),
     async recordStart(chapterId, at) {
       const result = await (at === undefined ? api.readAloudRecordStart(chapterId) : api.readAloudRecordStartAt(chapterId, at));
-      if (result.outcome === 'refused') return refused(result.message, 'recordStart', result.reason === 'track_missing');
+      if (result.outcome === 'refused') {
+        const answer = refused(result.message, 'recordStart', result.reason === 'track_missing');
+        return result.reason === 'unconfirmed' ? { ...answer, unconfirmed: true } : answer;
+      }
       return { ...done(true, 0, result.message), ...(result.position === undefined ? {} : { position: result.position }) };
     },
     async recordStop() {

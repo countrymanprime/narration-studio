@@ -59,8 +59,9 @@ import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { heldInDawSentence } from '../toastSentences';
+import { heldInDawSentence, startWaitingSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
+import { TOAST_MAX_MS } from '../../primitives/Toast';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
@@ -87,7 +88,7 @@ import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
-import { useBoothPage } from './useBoothPage';
+import { START_WAITING_AFTER_MS, useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
@@ -435,7 +436,10 @@ function BoothSession({
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
+  // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed.
+  const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
   const page = useBoothPage({
+    dropOwedTake: () => dropOwedTake.current(),
     chapterOpening,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
@@ -648,6 +652,22 @@ function BoothSession({
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,
   });
+  dropOwedTake.current = voices.dropOwedTake;
+  // A voice key's take that waits long says so, as a start the DAW has does (#4355).
+  const takeQueued = voices.takeQueued;
+  const queuedOn = control.capabilities?.daw;
+  useEffect(() => {
+    if (!takeQueued) return;
+    let said = false;
+    const slow = setTimeout(() => {
+      said = true;
+      overlay.toast(startWaitingSentence(queuedOn), { topic: PRESS_NOTE_TOPIC, durationMs: TOAST_MAX_MS });
+    }, START_WAITING_AFTER_MS);
+    return () => {
+      clearTimeout(slow);
+      if (said) overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    };
+  }, [takeQueued, queuedOn, overlay]);
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
   const armNow = useArmBoothOnOpen({
     enabled: !coldMode && source.kind === 'chapter',
@@ -1090,7 +1110,7 @@ function BoothSession({
             <BoothFooter
               record={
                 <RecordControl
-                  control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
+                  control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending || voices.takeQueued }}
                   cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
                   keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                   takeKeys={takeKeyChords(keymap)}

@@ -84,6 +84,7 @@ describe('withDawLatency', () => {
       tracksLive: call('tracksLive', { source: 'live' }),
       tracksList: call('tracksList', { tracks: ['saved'] }),
       readAloudRecordStop: call('readAloudRecordStop', { outcome: 'stopped' }),
+      readAloudRecordStart: call('readAloudRecordStart', { outcome: 'started' }),
       dawFxRangeParams: call('dawFxRangeParams', { ok: true }),
       dawRoll: call('dawRoll', { ok: true }),
       dawTransportSync: call('dawTransportSync', { ok: true }),
@@ -170,6 +171,29 @@ describe('withDawLatency', () => {
     expect(stop.answer).toMatchObject({ outcome: 'refused', reason: 'timeout', message: expect.stringContaining('took the command') });
     await vi.advanceTimersByTimeAsync(7_000);
     expect(reached).toEqual(['readAloudRecordStop']);
+  });
+
+  it('waits a record start out on a link of 4, 5 or 10 s: it is the take, never a failure (#4355)', async () => {
+    for (const delay of ['4s', '5s', '10s']) {
+      const { api, reached } = host();
+      const start = watch(slowed(api, delay).readAloudRecordStart('c1'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(start.answer, delay).toEqual({ outcome: 'started' });
+      expect(reached).toEqual(['readAloudRecordStart']);
+    }
+  });
+
+  it('says a start it never confirmed is not known, and sends the stop behind it (#4355)', async () => {
+    const { api, reached } = host();
+    const slow = slowed(api, '5s');
+    const start = watch(slow.readAloudRecordStart('c1'));
+    // The arm is on its way at 5 s; the start command, sent at 10 s, meets a link slower than the host waits.
+    await vi.advanceTimersByTimeAsync(7_000);
+    window.__NARRATION_MOCK_DAW_LATENCY__?.('30s');
+    await vi.advanceTimersByTimeAsync(3_000 + 23_000);
+    expect(start.answer).toMatchObject({ outcome: 'refused', reason: 'unconfirmed' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reached).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
   });
 
   it('waits for a play and a stop of the transport, and keeps the 3 s for the watch it renews', async () => {
