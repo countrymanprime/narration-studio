@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { EntityColour } from '../../../kinds/entityColour';
 import { kindChipColors, kindDef, type KindId } from '../../../kinds/kindMap';
 import { Popover } from '../../primitives/Popover';
-import { useBoothPickKeys } from '../frame/BoothPickKeys';
 import { badgeStyle } from '../../primitives/StatusBadge';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
 import { UNKNOWN_SPEAKER } from './boothUnits';
@@ -26,7 +25,6 @@ const listId = (phraseKey: string) => `speakers-${phraseKey.replace(/[^\w-]/g, '
 // The mock's `.bchip`: the speaker of a quoted phrase, shown uppercase by CSS, dashed while it is only a suggestion. A press opens
 // the picker (search, confirm the suggestion, or choose another speaker); the narrator is not a choice, narration has no chip.
 export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, onSetSpeaker }: Props) {
-  const pickKeys = useBoothPickKeys();
   const [open, setOpen] = useState(false);
   const samples = useBoothSamplesContext();
   const unknown = speaker === UNKNOWN_SPEAKER;
@@ -60,8 +58,6 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
         unknown={unknown}
         inChapter={samples?.inChapter}
         aliases={samples?.aliases}
-        // Where Enter is the take key the pick is Shift+Enter, and the list says so (`pickKeysOf`).
-        pickKeys={pickKeys}
         onPick={(name) => {
           onSetSpeaker(phraseKey, name);
           setOpen(false);

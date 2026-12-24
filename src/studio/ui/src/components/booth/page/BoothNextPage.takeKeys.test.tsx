@@ -90,7 +90,9 @@ describe('a take key beats an open popup and the control it left focused (#4175)
   for (const name of TRIGGERS) {
     for (const where of ['inside the popup', 'on its trigger'] as const) {
       for (const key of KEYS) {
-        it(`${key.code} ${where}: ${name} closes and the take starts once, and the next press stops it`, async () => {
+        const isSpace = key.code === 'Space';
+        const outcome = isSpace ? 'closes and the take starts once, and the next press stops it' : 'keeps the key: no take starts until it is closed (#4339)';
+        it(`${key.code} ${where}: ${name} ${outcome}`, async () => {
           const { recordStart, recordStop } = renderPage();
           await ready();
           const trigger = triggerOf(name);
@@ -102,10 +104,16 @@ describe('a take key beats an open popup and the control it left focused (#4175)
           const target = where === 'inside the popup' ? inside : trigger;
           target.focus();
           await pressOn(target, key);
+          if (!isSpace) {
+            expect(recordStart).not.toHaveBeenCalled();
+            await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+            await waitFor(() => expect(openPopups()).toHaveLength(0));
+            await pressOn(document.activeElement ?? document.body, key);
+          }
           await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
           await waitFor(() => expect(openPopups()).toHaveLength(0));
-          // The popup hands the page its focus, not its trigger (a focus ring and a tooltip over the text for the whole take), and not <body> (the next Tab would start at the skip link).
-          await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+          // A popup the take key closed hands the page its focus, not its trigger, and not <body> (the next Tab would start at the skip link).
+          if (isSpace) await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
           await pressOn(document.body, key);
           await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
           expect(recordStart).toHaveBeenCalledTimes(1);

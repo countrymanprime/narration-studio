@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
-import { closableLayerOpen, insideQuestionLayer, OWNS_KEYS, questionLayerOpen, takesTypedText } from './targets';
+import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, pickerOpen, questionLayerOpen, takesTypedText } from './targets';
 
 /**
- * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) always start or stop a take, whatever has focus or is open
- * (the owner's rule, #4175). The router asks `takeKeyClaim` for each such gesture in the document's capture phase, before the control that has focus has acted on it, so a trigger does not open,
- * a list does not pick a row and a button does not press on the key that was meant for the take. Shift+Enter or Shift+Space is not the bound gesture: it presses the focused control.
+ * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) start or stop a take, whatever has focus or is open
+ * (the owner's rule, #4175), with one rule of its own for Enter (#4339). The router asks `takeKeyClaim` for each such gesture in the document's capture phase, before the control that has focus has
+ * acted on it, so a trigger does not open and a button does not press on the key that was meant for the take. Shift+Enter or Shift+Space is not the bound gesture: it presses the focused control.
  *
  * What keeps the key, the only exceptions:
+ * - A picker that is open (a menu, a list, a popover) keeps Enter and the numpad's Enter: they choose the highlighted item and never start or stop a take (#4339). Space still is the take.
  * - A question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over): it is answered with Enter, and with Space on its buttons.
- * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. Enter, the numpad's Enter and a key that types
- *   nothing (F8, PageDown: a footswitch's key) are the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
+ * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. A key that types
+ *   nothing (F8, PageDown: a footswitch's key) is the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
  * A toast's button is no exception: the take key does not press it, so a take key right after a press on one is a take key like any other.
  * There is one more, inside "Stop recording?" only: a button the narrator moved to there does what it says (`focusedAnswerButton`). There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
  */
@@ -47,8 +48,11 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   // A question keeps the key, and it is modal in effect: a take key that would press a control outside it (Next chapter behind "REAPER is not connected") is taken and does nothing, so
   // the key never reaches what the question covers. Inside the question the key is the question's own.
   if (questionLayerOpen()) return event.target instanceof Element && !insideQuestionLayer(event.target) ? 'swallow' : null;
-  // Enter and the numpad's Enter are the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
-  const typed = event.types === true && event.code !== 'Enter' && event.code !== 'NumpadEnter';
+  const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
+  // An open picker keeps Enter: it chooses, and with focus outside the picker the key does nothing, so it never presses the control behind (#4339).
+  if (enter && !event.modified && pickerOpen()) return insidePicker(event.target) ? null : 'swallow';
+  // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
+  const typed = event.types === true && !enter;
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;
   // A scrolling message's text (`data-owns-keys`, focused while it scrolls) keeps Space, the key that scrolls it (#4063): the keyboard must reach all of a long message, and Space there is not a button press.
@@ -93,10 +97,10 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
 
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
 export function useTakeKey(
-  act: () => unknown,
+  act: (code: string) => unknown,
   closing: () => void | (() => void) = () => {},
   /** What the command does instead while "Stop recording?" is open: the mode switch has nothing to do mid-take, but the narrator's gesture in that question is a take key, so it stops the take. */
-  inQuestion?: () => unknown,
+  inQuestion?: (code: string) => unknown,
   /** Called when the press is ignored because it came inside the second after Keep recording or Close answered the question: the page says so, so the press is not met with silence. */
   onHeld?: () => void,
 ): { run: () => void; claims: CommandClaims } {
@@ -137,7 +141,7 @@ export function useTakeKey(
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).
     const failed = (error: unknown) => logUi('ui.take.fail', `A take key's action failed: ${error instanceof Error ? error.name : 'unknown'}.`);
     try {
-      void Promise.resolve((inQuestion && document.querySelector('[data-take-key="act"]') ? inQuestion : act)()).catch(failed);
+      void Promise.resolve((inQuestion && document.querySelector('[data-take-key="act"]') ? inQuestion : act)(code)).catch(failed);
     } catch (error) {
       failed(error);
     }

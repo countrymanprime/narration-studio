@@ -85,15 +85,6 @@ export function takeKeyChords(keymap: Keymap): string[][] {
   return (keymap['reading.toggle'] ?? []).map(gestureKeys).filter((chord) => !seen.has(chord.join('+')) && seen.add(chord.join('+')) !== undefined);
 }
 
-/**
- * The keys that pick in a Booth list that a take key beats: Shift+Enter where plain Enter is a take key (it is bound to `reading.toggle`), plain Enter where it is not (a keymap with only F8, or
- * with only the numpad's Enter: Enter then picks, as in any list). The pick lines of the speaker and voice pickers and of the chapter menu say this, so none names a key that is not the narrator's.
- */
-export function pickKeysOf(keymap: Keymap): string[] {
-  const enterIsTheTake = (keymap['reading.toggle'] ?? []).some((each) => each.source === 'keyboard' && each.code === 'Enter' && each.modifiers.length === 0);
-  return enterIsTheTake ? ['Shift', 'Enter'] : ['Enter'];
-}
-
 /** A fact about the screen that decides whether a conditional hint shows. */
 type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take';
 

@@ -78,7 +78,6 @@ export function ChapterLinkNotice({
             onLinked(created);
           }}
           onCheckedAgain={onCheckAgain}
-          returnFocus={() => document.querySelector<HTMLElement>('#brec-link button')}
           onClose={dialog.close}
         />
       )}

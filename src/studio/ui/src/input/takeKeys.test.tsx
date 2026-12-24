@@ -41,9 +41,6 @@ describe('takeKeyClaim: the take keys beat what has focus', () => {
     ['a select', '<select id="x"><option>A</option></select>'],
     ['a checkbox', '<input id="x" type="checkbox" />'],
     ['a link', '<a id="x" href="#top">Skip</a>'],
-    ['a menu item', '<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>'],
-    ['an option of a list', '<div role="listbox"><div id="x" role="option">Alice</div></div>'],
-    ['a button in an open popover', '<div role="dialog" data-popover-popup=""><button id="x">Pick</button></div>'],
     ['a button of the engine panel (the slide-over)', '<div role="dialog" data-slide-over=""><button id="x">Chapter sync</button></div>'],
     ['a toast button', '<div data-toast-region=""><button id="x">Retry</button></div>'],
   ])('takes Enter, NumpadEnter and Space on %s', (_name, html) => {
@@ -74,6 +71,41 @@ describe('takeKeyClaim: the take keys beat what has focus', () => {
     mount('<input id="x" type="number" /><input id="y" type="range" />');
     expect(claim(at('#x'), 'Space')).toBe('take');
     expect(claim(at('#y'), 'Space')).toBe('take');
+  });
+});
+
+describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
+  const PICKERS = [
+    ['a menu item', '<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>'],
+    ['an option of a list', '<div role="listbox"><div id="x" role="option">Alice</div></div>'],
+    ['a button in an open popover', '<div role="dialog" data-popover-popup=""><button id="x">Pick</button></div>'],
+    ["a popover's search box", '<div role="dialog" data-popover-popup=""><input id="x" type="search" /></div>'],
+    ['a list opened inside the engine panel', '<div role="dialog" data-slide-over=""><div role="listbox"><div id="x" role="option">A</div></div></div>'],
+  ] as const;
+
+  it.each(PICKERS)('leaves Enter and NumpadEnter to %s, so they choose', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter']) expect(claim(at('#x'), code), code).toBeNull();
+  });
+
+  it.each(PICKERS)('swallows Enter from outside %s: it neither takes nor presses the control behind', (_name, html) => {
+    mount(`<button id="behind">Next chapter</button>${html}`);
+    for (const code of ['Enter', 'NumpadEnter']) expect(claim(at('#behind'), code), code).toBe('swallow');
+  });
+
+  it('keeps Space the take with a picker open', () => {
+    mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>');
+    expect(claim(at('#x'), 'Space')).toBe('take');
+  });
+
+  it.each(['Enter', 'NumpadEnter'])('gives %s back to the take once the picker has begun to close', (code) => {
+    mount('<div role="dialog" data-popover-popup="" data-ending-style=""><button id="x">Pick</button></div>');
+    expect(claim(at('#x'), code)).toBe('take');
+  });
+
+  it('a tooltip is no picker', () => {
+    mount('<button id="x">Record</button><div role="tooltip">Records the chapter</div>');
+    expect(claim(at('#x'))).toBe('take');
   });
 });
 

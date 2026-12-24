@@ -4,6 +4,7 @@ import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import type { TeleprompterState } from '../../../types';
 import { ACTIVE_PHASES } from '../useTeleprompterSession';
 import { LISTENING_STILL_OPEN, LISTENING_STOP_FAILED } from '../toastSentences';
+import { focusPageMain } from '../../primitives/focusReturn';
 
 const STOP_FAILED_TOPIC = 'booth-listening-stop-failed';
 // One topic for both sentences (stopped-failed on this page, still-open after leaving): the later replaces the earlier, never two at once.
@@ -89,11 +90,14 @@ export function useStopFailedSentence(overlay: Overlay, session: Session): void 
         durationMs: TOAST_MAX_MS,
         action: retryAction(() => {
           again.current();
-          // The toast hands focus to another toast's button: the narrator's place is Record.
+          // The toast hands focus to another toast's button: the Booth takes it back to the page, the Companion to Stop reading (#4339).
           window.setTimeout(() => {
             const active = document.activeElement;
-            if (!active || active === document.body || active.closest('[data-toast-region]'))
-              (document.getElementById('brec') ?? document.querySelector<HTMLElement>('button[aria-label="Stop reading"]'))?.focus();
+            if (!active || active === document.body || active.closest('[data-toast-region]')) {
+              const stopReading = document.querySelector<HTMLElement>('button[aria-label="Stop reading"]');
+              if (stopReading) stopReading.focus();
+              else focusPageMain();
+            }
           }, 400);
         }),
       });

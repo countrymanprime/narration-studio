@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ariaKeyShortcuts, pickKeysOf, takeKeyChords } from '../../../input/hints';
-import { BoothPickKeysProvider } from '../frame/BoothPickKeys';
+import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -87,6 +86,8 @@ import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
+import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
+import { focusPageMain } from '../../primitives/focusReturn';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
@@ -419,7 +420,7 @@ function BoothSession({
     takeStopped?: (take: StoppedTake) => Promise<number>;
     menuItems?: (target: Element) => ContextMenuItem[];
     escapeStoppedSample?: () => boolean;
-    recordBlocked?: (block: RecordBlock) => void;
+    recordBlocked?: (block: RecordBlock, byEnter: boolean) => void;
   }>({});
   // Whether the address asks for a chapter other than the one this session draws: a chapter is opening. Read from the address the browser holds right now, at every press: it is ahead of this render while
   // the page draws a big chapter at low priority (the router's own state is not, and a press then saw the old address), and it clears itself the moment the two agree, so no timer can release it early.
@@ -458,7 +459,7 @@ function BoothSession({
     onTakeStopped: (take) => parts.current.takeStopped?.(take),
     menuItems: (target) => parts.current.menuItems?.(target) ?? [],
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
-    onRecordBlocked: (block) => parts.current.recordBlocked?.(block),
+    onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
@@ -663,6 +664,8 @@ function BoothSession({
     [coldMode, voiceToast, voices.voices.length],
   );
   const [voiceListOpen, setVoiceListOpen] = useState(false);
+  // The list was opened by its key while focus was not on the voice control, so nothing it opens hands focus to that control (#4339).
+  const voiceListByKey = useRef(false);
   const cast = useMemo(() => chapterCast(people, voices.voices), [people, voices.voices]);
   // The side panel lists the chapter's characters in the one order the voice list and the speaker picker use.
   const sideVoices = useMemo(() => inCastOrder(inThisChapter, cast), [inThisChapter, cast]);
@@ -713,9 +716,7 @@ function BoothSession({
     // A folders project with no voice opens the control's own prompt, where the way on is (#4228); the other layouts say why with a toast.
     if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
     voices.reload();
-    // The prompt (or the list) gives focus back to where it was opened from as it closes: with the reading or another button focused that is not the voice
-    // control, and the link dialog the prompt opens would send Escape there too. The key puts focus on the voice control first.
-    document.getElementById(VOICE_CONTROL_ID)?.focus();
+    voiceListByKey.current = document.activeElement?.id !== VOICE_CONTROL_ID;
     setVoiceListOpen(true);
   });
 
@@ -816,13 +817,21 @@ function BoothSession({
                 ? 'not_armed'
                 : undefined;
   const noticeShown = (linkProblem && !!capabilities) || !!setupPlan;
-  parts.current.recordBlocked = (block) => {
+  parts.current.recordBlocked = (block, byEnter) => {
     const noticeUp =
       ((block.cause === 'no_track' || block.cause === 'several_tracks' || block.cause === 'track_missing') && linkProblem) ||
       ((block.cause === 'capability' || block.cause === 'wrong_project') && !!setupPlan);
-    if (noticeUp) return setRecordAsks((n) => n + 1);
+    // Enter opens no picker (#4339): it says why, in the dialog's own words, and offers the fix on a button the narrator has to press.
+    if (noticeUp && !byEnter) return setRecordAsks((n) => n + 1);
+    const link = noticeUp && linkProblem;
     overlay.dismissTopic(PRESS_NOTE_TOPIC);
-    overlay.toast(block.reason, { tone: 'error', topic: PRESS_TOPIC, action: { label: 'Check again', onAction: control.checkAgain } });
+    // The same sentence the dialog says for this kind of broken link.
+    const waits = block.cause === 'several_tracks' ? dest.recordWaitsSeveral : block.cause === 'track_missing' ? dest.recordWaitsMissing : dest.recordWaits;
+    overlay.toast(link ? waits(dialogChapterName(recordName)) : block.reason, {
+      tone: 'error',
+      topic: PRESS_TOPIC,
+      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: control.checkAgain },
+    });
   };
   // The message about the link is for before the take: once one starts it would only cover the text.
   useEffect(() => {
@@ -880,8 +889,8 @@ function BoothSession({
       }
     } finally {
       setCreating(false);
-      // The prompt this was pressed on is gone once a voice is listed: the voice control that replaces it takes the focus.
-      requestAnimationFrame(() => document.getElementById(VOICE_CONTROL_ID)?.focus());
+      // The prompt this was pressed on is gone once a voice is listed: the page takes the focus, not the voice control that replaces it (#4339).
+      requestAnimationFrame(focusPageMain);
     }
   }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
@@ -918,7 +927,7 @@ function BoothSession({
 
   return (
     <CommandScope kind="booth">
-      <BoothPickKeysProvider value={pickKeysOf(keymap)}>
+      <>
         {/* The shell gives the Booth the whole window and none of its chrome, its context menu included: the page hosts its own. */}
         <ContextMenuHost className="size-full" focusPageOnClose>
           <div ref={page.root} className="flex size-full flex-col bg-[var(--bg)] text-[var(--text)]">
@@ -936,7 +945,6 @@ function BoothSession({
                       chapters={pickerChapters}
                       value={pickerValue}
                       disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
-                      pickKeys={pickKeysOf(keymap)}
                       onChange={(id) => changeChapter({ chapter: id })}
                       onStep={step}
                     />
@@ -1148,10 +1156,12 @@ function BoothSession({
                   arm={voices.arm}
                   onChoose={voices.choose}
                   open={voiceListOpen}
+                  openedByKey={() => voiceListByKey.current}
                   onOpenChange={(next) => {
                     // A cold read needs no voice: the list would only refuse every pick, so the click says so, as Num . does.
                     if (next && coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
                     if (next) voices.reload();
+                    if (next) voiceListByKey.current = false;
                     setVoiceListOpen(next);
                   }}
                   cast={cast}
@@ -1184,7 +1194,7 @@ function BoothSession({
                   linked(created);
                 }}
                 onCheckedAgain={control.checkAgain}
-                returnFocus={() => document.getElementById(VOICE_CONTROL_ID)}
+                returnFocus={() => (voiceListByKey.current ? null : document.getElementById(VOICE_CONTROL_ID))}
                 onClose={() => setLinkOpen(false)}
               />
             ) : null}
@@ -1205,7 +1215,7 @@ function BoothSession({
           </div>
           <ListeningModelPrompt session={session} />
         </ContextMenuHost>
-      </BoothPickKeysProvider>
+      </>
     </CommandScope>
   );
 }
