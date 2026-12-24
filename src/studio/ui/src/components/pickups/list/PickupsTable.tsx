@@ -539,8 +539,9 @@ export function PickupsTable({
                     <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
                       {pickupTime(pickup.time)}
                     </TableCell>
-                    <TableCell valign="top" className={CELL_TOP}>
-                      <span className={`${LINE_BOX} whitespace-nowrap`}>
+                    {/* Its right padding is the chip's: "Extra words" needs the room. A long type wraps inside its chip, never past the cell. */}
+                    <TableCell valign="top" className={`${CELL_TOP} pr-1!`}>
+                      <span className={`${LINE_BOX} min-w-0 wrap-anywhere hyphens-auto`}>
                         <PickupType pickup={pickup} />
                       </span>
                       <PickupSource pickup={pickup} />

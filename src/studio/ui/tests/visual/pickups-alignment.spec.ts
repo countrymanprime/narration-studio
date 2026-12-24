@@ -248,14 +248,28 @@ for (const width of [960, 1180, 1280, 1440]) {
   });
 }
 
-test('Pickups / a long type chip holds its words / desktop', async ({ page }) => {
-  await open(page, 'list', 1440, 900);
-  const over = await card(page)
-    .locator('tr[data-pk] > :nth-child(3) > span:first-child > *')
-    .first()
-    .evaluate((chip) => {
-      chip.textContent = 'Extra words';
-      return chip.scrollWidth - chip.clientWidth;
-    });
-  expect(over).toBeLessThanOrEqual(0);
-});
+// A speech check's "Extra words" was squeezed, and a long note type, the host's own words, printed over the line.
+for (const width of [960, 1180, 1280, 1440]) {
+  test(`Pickups / a type chip holds its words inside its cell / ${width}x900`, async ({ page }) => {
+    await open(page, 'list', width, 900);
+    const chip = card(page).locator('tr[data-pk] > :nth-child(3) > span:first-child > *').first();
+    for (const label of ['Extra words', 'Mouth click', 'Pronunciation of a very long name']) {
+      const over = await chip.evaluate((element, words) => {
+        element.textContent = words;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const left = box.left + parseFloat(style.paddingLeft);
+        const right = box.right - parseFloat(style.paddingRight);
+        const text = [...range.getClientRects()];
+        return {
+          pastPadding: Math.max(...text.map((line) => Math.max(left - line.left, line.right - right))),
+          pastCell: box.right - element.closest('td')!.getBoundingClientRect().right,
+        };
+      }, label);
+      expect(over.pastPadding, label).toBeLessThanOrEqual(0.5);
+      expect(over.pastCell, label).toBeLessThanOrEqual(0);
+    }
+  });
+}
