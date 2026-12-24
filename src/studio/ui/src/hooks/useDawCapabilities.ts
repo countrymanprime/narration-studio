@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { DawCapabilities } from '../api/contracts/daw';
+import { DAW_CHOICE_READ_MS } from '../daw/dawSession';
 import type { DawClient } from '../ports/daw';
 import { usePort } from '../ports/usePort';
 
@@ -52,6 +53,10 @@ function createSharedReport(daw: DawClient): SharedReport {
   const read = () => {
     reading = true;
     const mine = ++latest;
+    // A read that never answers holds later callers back only this long, as the session bounds its own read; a late answer is still taken.
+    setTimeout(() => {
+      if (mine === latest) reading = false;
+    }, DAW_CHOICE_READ_MS);
     daw.capabilities().then(
       (caps) => {
         if (mine !== latest) return;

@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../api/ApiContext';
 import type { DawCapabilities } from '../api/contracts/daw';
+import { DAW_CHOICE_READ_MS } from '../daw/dawSession';
 import { createMockApi } from '../api/mockApi';
 import { DAW_SETUPS } from '../fixtures/daw';
 import { createMockDawClient, type DawClient } from '../ports/daw';
@@ -109,6 +110,21 @@ describe('useDawCapabilities over a long list', () => {
     act(() => retry());
     await screen.findByText('heard');
     expect(daw.capabilities).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again for a later caller once a read has gone unanswered for too long', async () => {
+    vi.useFakeTimers();
+    try {
+      const daw = countingDaw();
+      daw.capabilities.mockReturnValueOnce(new Promise<DawCapabilities>(() => {}));
+      const view = render(tree(daw.client, 1));
+      await act(async () => vi.advanceTimersByTimeAsync(DAW_CHOICE_READ_MS));
+      await act(async () => view.rerender(tree(daw.client, 2)));
+      expect(daw.capabilities).toHaveBeenCalledTimes(2);
+      expect(screen.queryAllByText('true')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops an answer that was asked for before every caller left', async () => {
