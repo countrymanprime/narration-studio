@@ -639,7 +639,7 @@ test('Enter on a highlighted item of the right-click menu picks it and starts no
   await endExits(page);
   await quiet(page);
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.getByText('Bookmark added.')).toBeVisible();
+  await expect(page.getByText('Bookmark added.').first()).toBeVisible();
   await expect(stop(page)).toHaveCount(0);
   expect(await dawRecording(page)).toBeFalsy();
 });
