@@ -77,14 +77,49 @@ func TestStoppedSettleHoldsWhatItHadNotAddedAndTheNextOneAddsIt(t *testing.T) {
 		if added != (s.Applied != nil) {
 			t.Fatalf("%s applied %+v", s.Payload.Name, s.Applied)
 		}
-		if !added && (s.Status != extraction.StatusNeedsVerification || s.Reason != sentenceStopped) {
+		if !added && (s.Status != extraction.StatusNeedsVerification || s.Reason != store.ReasonStopped) {
 			t.Fatalf("%s is listed as %s %q", s.Payload.Name, s.Status, s.Reason)
 		}
+	}
+	if err := h.store.Resume(storeBible(h.bible.Entities)); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := h.app.Settle(); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.bible.Entities) != 3 {
-		t.Fatalf("the next settle adds the rest: %+v", h.bible.Entities)
+		t.Fatalf("after Resume the rest is added: %+v", h.bible.Entities)
+	}
+}
+
+// Going through the waiting suggestions after a stop must not add the others: the first click would undo the Cancel, and
+// do the whole slow adding with nothing on screen (#3660).
+func TestADecisionAfterAStopAddsOnlyWhatWasDecided(t *testing.T) {
+	for name, decide := range map[string]struct {
+		do      func(a *Applier, id string) (Result, error)
+		entries int
+	}{
+		"reject": {func(a *Applier, id string) (Result, error) { return a.Reject(id) }, 0},
+		"accept": {func(a *Applier, id string) (Result, error) { return a.Accept(id, nil) }, 1},
+	} {
+		h := newHarness(t)
+		offered(t, h, entryNamed("Brook"), entryNamed("Cole"), entryNamed("Dara"))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := h.app.Watched(ctx, Watch{}).Settle(); !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		all, _ := h.store.List()
+		if _, err := decide.do(h.app, all[1].ID); err != nil {
+			t.Fatal(err)
+		}
+		if len(h.bible.Entities) != decide.entries {
+			t.Fatalf("%s added %+v", name, h.bible.Entities)
+		}
+		for _, s := range []store.Suggestion{h.get(all[0].ID), h.get(all[2].ID)} {
+			if s.Applied != nil || s.Reason != store.ReasonStopped {
+				t.Fatalf("%s: %s is %s %q", name, s.Payload.Name, s.Status, s.Reason)
+			}
+		}
 	}
 }

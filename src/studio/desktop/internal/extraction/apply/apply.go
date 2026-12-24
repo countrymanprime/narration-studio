@@ -65,9 +65,6 @@ type Watch struct {
 	Applied func(done, total int)
 }
 
-// sentenceStopped is why a suggestion waits after the narrator stopped the step that would have added it.
-const sentenceStopped = "Stopped before this was added."
-
 // Applier applies suggestions to a Bible and records what it did in a Store.
 type Applier struct {
 	store Store
@@ -76,8 +73,8 @@ type Applier struct {
 	watch Watch
 }
 
-// Watched is a that stops when ctx ends: the suggestions Settle had not added yet wait with a sentence that says so (a later
-// Settle adds them), and Settle answers ctx's error with what it did.
+// Watched is a that stops when ctx ends: the suggestions Settle had not added yet wait with store.ReasonStopped (no later
+// Settle adds them until the store's Resume), and Settle answers ctx's error with what it did.
 func (a *Applier) Watched(ctx context.Context, watch Watch) *Applier {
 	return &Applier{store: a.store, bible: a.bible, ctx: ctx, watch: watch}
 }
@@ -864,7 +861,7 @@ func (r *run) stop(rest []store.Suggestion) (Result, error) {
 			continue
 		}
 		s = clone(s)
-		hold(&s, sentenceStopped)
+		hold(&s, store.ReasonStopped)
 		if err := r.save(s); err != nil {
 			return r.res, err
 		}
