@@ -29,22 +29,24 @@ async function mount(seed: Parameters<typeof createMockApi>[1], recording = fals
   const api = given ?? createMockApi({}, seed);
   const notify = vi.fn();
   const hook: { current?: BoothVoices } = {};
-  const props = { recording, ...extra };
+  const props: Extra & { recording: boolean } = { recording, ...extra };
   function Probe() {
     hook.current = useBoothVoices({ chapterId, notify, ...props });
     return null;
   }
-  render(
+  const tree = () => (
     <ApiProvider api={api}>
       <VoiceSetupProvider projectFolder="C:/Projects/Alice">
         <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={notify}>
           <Probe />
         </ChapterTrackStateProvider>
       </VoiceSetupProvider>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const view = render(tree());
+  const rerender = (next: Extra) => act(async () => view.rerender((Object.assign(props, next), tree())));
   for (let i = 0; i < 10 && (hook.current?.voices.length ?? 0) === 0; i++) await act(async () => new Promise((r) => setTimeout(r, 5)));
-  return { api, notify, hook: hook as { current: BoothVoices } };
+  return { api, notify, rerender, hook: hook as { current: BoothVoices } };
 }
 
 describe("the Booth's voices", () => {
@@ -455,6 +457,110 @@ describe("the Booth's voices", () => {
       await act(async () => hook.current.byKey(1));
       await waitFor(() => expect(startTake).toHaveBeenCalledTimes(1));
       expect(set).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // #3657: on a slow DAW link a choice waits the whole delay before the host answers.
+  describe('a voice chosen on a slow link', () => {
+    /** The mount of a voice folder whose choices answer only when released, in the order sent. */
+    async function held(extra: Extra = {}) {
+      const api = createMockApi({}, { voiceFolders: true });
+      const set = api.boothVoiceSet.bind(api);
+      const waiting: Array<() => void> = [];
+      api.boothVoiceSet = async (chapter, guid) => {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return set(chapter, guid);
+      };
+      const mounted = await mount({ voiceFolders: true }, false, api, extra);
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      const release = () => act(async () => new Promise<void>((r) => (waiting.shift()?.(), setTimeout(r, 20))));
+      return { ...mounted, release };
+    }
+
+    it('is shown at once, with no arm state claimed until the host answers', async () => {
+      const { hook, release } = await held();
+      await act(async () => hook.current.byKey(1));
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      expect(hook.current.arm.state).toBe('unknown');
+      // What arms the DAW still reads the host's voice, so a refused choice is never a change of voice to it.
+      expect(hook.current.confirmed?.name).toBe('Narrator');
+      await release();
+      expect(hook.current.confirmed?.name).toBe('White Rabbit');
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      expect(hook.current.arm.state).toBe('armed');
+    });
+
+    it('starts no take once the page is left, and still sends the last voice pressed', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { api, hook, release } = await held({ startTake });
+      const sent = vi.spyOn(api, 'boothVoiceSet');
+      await act(async () => hook.current.byKey(1));
+      await act(async () => hook.current.byKey(2));
+      cleanup();
+      await release();
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
+      expect(sent).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts no take once Cold read was chosen after the key', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const extra: Extra = { startTake };
+      const { hook, release, rerender } = await held(extra);
+      await act(async () => hook.current.byKey(1));
+      await rerender({ coldRead: true });
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
+    });
+
+    it('leaves the take to a Record press already waiting when a key follows it', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, release } = await held({ startTake });
+      await act(async () => hook.current.choose(hook.current.voices[1]));
+      void hook.current.whenChosen();
+      await act(async () => hook.current.byKey(2));
+      expect(hook.current.takeQueued).toBe(false);
+      await release();
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
+    });
+
+    it('says from the key press that a take is coming, and not for a pick from the list', async () => {
+      const { hook, release } = await held({ startTake: () => Promise.resolve() });
+      await act(async () => hook.current.choose(hook.current.voices[1]));
+      expect(hook.current.takeQueued).toBe(false);
+      await release();
+      await act(async () => hook.current.byKey(2));
+      expect(hook.current.takeQueued).toBe(true);
+      await release();
+      expect(hook.current.takeQueued).toBe(false);
+    });
+
+    it('goes back to the voice the host records on when the choice is refused', async () => {
+      const { api, hook } = await mount({ voiceFolders: true });
+      let answer: () => void = () => undefined;
+      api.boothVoiceSet = () => new Promise((resolve) => (answer = () => resolve({ outcome: 'refused', reason: 'not_a_voice', message: 'No.' })));
+      await act(async () => hook.current.byKey(1));
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      await act(async () => answer());
+      expect(hook.current.current?.name).toBe('Narrator');
+    });
+
+    it("makes a take wait for the last choice pressed, which then records instead of the key's own start", async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, release } = await held({ startTake });
+      expect(hook.current.whenChosen()).toBeNull();
+      await act(async () => hook.current.byKey(1));
+      await act(async () => hook.current.byKey(2));
+      const taken: boolean[] = [];
+      void hook.current.whenChosen()?.then((accepted) => taken.push(accepted));
+      await release();
+      expect(taken).toEqual([]);
+      await release();
+      expect(taken).toEqual([true]);
+      expect(hook.current.current?.name).toBe('Extras');
+      expect(startTake).not.toHaveBeenCalled();
+      expect(hook.current.whenChosen()).toBeNull();
     });
   });
 
