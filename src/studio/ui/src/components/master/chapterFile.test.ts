@@ -69,3 +69,26 @@ describe('chapterForFile: one chapter per file, by whole-word title or number, t
     expect(idOf('Chapter 1 and Chapter 2.wav')).toBeUndefined();
   });
 });
+
+describe('pairing grows with the book, not with its square (#3928)', () => {
+  it('reads each of 5,000 chapter titles a fixed number of times, however many files there are', () => {
+    let reads = 0;
+    const chapters = Array.from({ length: 5000 }, (_, index) => ({
+      index,
+      get title() {
+        reads += 1;
+        return `The part called ${index}`;
+      },
+    }));
+    const files = chapters.map((_, index) => file(`Chapter ${index + 1}.wav`));
+    for (const [at, one] of chapters.entries()) expect(fileOf(one, files, chapters)).toBe(files[at]);
+    expect(reads).toBeLessThanOrEqual(chapters.length);
+  });
+
+  it("keeps a tie nobody's: two chapters with one title, two titles of one length, and a title twice in a name", () => {
+    const twins = [chapter(0, 'Interlude'), chapter(1, 'Interlude'), chapter(2, 'Alpha'), chapter(3, 'Bravo'), chapter(4, 'Echo')];
+    expect(chapterForFile(file('Interlude.wav'), twins)).toBeUndefined();
+    expect(chapterForFile(file('Alpha and Bravo.wav'), twins)).toBeUndefined();
+    expect(chapterForFile(file('Echo, echo.wav'), twins)).toBe(twins[4]);
+  });
+});
