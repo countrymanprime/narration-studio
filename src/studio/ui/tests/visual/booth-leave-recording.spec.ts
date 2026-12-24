@@ -217,21 +217,30 @@ for (const exit of EXITS) {
 }
 
 // A take the narrator starts after the stop landed and before the page goes (the passage map's run is still being written) is a new take: the page's
-// own stop must still end it. The run is made slow through the mock's overrides; the second take starts inside that wait.
+// own stop must still end it. The mock's overrides hold the run until the test releases it, so the second take starts inside that wait on any machine.
 for (const exit of EXITS.filter((item) => ['Escape', 'Back', 'Ctrl+Alt+C (the Companion)', 'the jump menu'].includes(item.name))) {
   test(`${exit.name}: a take started while the stop's run is still being written is stopped as the page goes`, async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
-        passageMapRecordRun: () => new Promise((resolve) => setTimeout(() => resolve([]), 3000)),
+        passageMapRecordRun: () =>
+          new Promise((resolve) => {
+            const held = window as unknown as { __releaseRun?: () => void; __runReleased?: boolean };
+            if (held.__runReleased) return resolve([]);
+            held.__releaseRun = () => {
+              held.__runReleased = true;
+              resolve([]);
+            };
+          }),
       };
     });
     await recording(page);
     await exit.go(page);
     await question(page).getByRole('button', { name: /^Stop/ }).click();
     await expect(record(page)).toBeVisible();
-    await page.waitForTimeout(600);
+    await pastStartGuard(page);
     await record(page).click();
     await expect.poll(() => dawRecording(page)).toBe(true);
+    await page.evaluate(() => (window as unknown as { __releaseRun: () => void }).__releaseRun());
     await expect(page.locator('[data-booth-text]')).toHaveCount(0, { timeout: 8000 });
     await expect.poll(() => dawRecording(page), { timeout: 5000 }).toBe(false);
     expect(await stops(page)).toBe(2);

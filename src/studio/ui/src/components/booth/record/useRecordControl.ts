@@ -808,6 +808,18 @@ export function useRecordControl({
     };
   }, [daw, recording, reads, projectAsk]);
 
+  // An answer is shown unless a newer read's already was: on a slow DAW link the timer asks again before the read out has answered, and dropping it
+  // then would leave the control with no answer for as long as the link stays slow (#3647). Another chapter or setup drops the reads out.
+  const shownRead = useRef(0);
+  const readScope = useRef(0);
+  // How many reads the DAW has answered, to tell a slow read the DAW has answered others since from a DAW that has gone quiet.
+  const heardReads = useRef(0);
+  useEffect(
+    () => () => {
+      readScope.current += 1;
+    },
+    [teleprompter, chapterId, readsTracks],
+  );
   useEffect(() => {
     if (!readsTracks) {
       // What the DAW last said about this chapter is not kept once the setup stops reading tracks (the DAW stopped answering, or this setup
@@ -815,23 +827,34 @@ export function useRecordControl({
       setMatch(null);
       return;
     }
-    let current = true;
+    let newest = true;
+    const scope = readScope.current;
     const mine = ++readSeq.current;
+    const heard = heardReads.current;
+    const wanted = () => scope === readScope.current && mine > shownRead.current;
+    // A read given up on (or failed) with a newer one out says nothing if the DAW has answered since it was asked. If it has not, the DAW is
+    // quiet and it is said: with the timer shorter than the host's wait, no give-up is ever the newest read.
+    const stale = () => !newest && heardReads.current !== heard;
     teleprompter
       .readAloudReaperState(chapterId)
       .then(({ status, reason, message, armedCount }) => {
-        if (!current) return;
+        // The host answers a DAW it gave up on as `unavailable`, not as a failed call.
+        const quiet = status === 'unavailable';
+        if (!quiet) heardReads.current += 1;
+        if (!wanted() || (quiet && stale())) return;
+        shownRead.current = mine;
         setMatchSeq(mine);
         setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, ...(armedCount === undefined ? {} : { armedCount }) });
       })
       // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
       .catch(() => {
-        if (!current) return;
+        if (!wanted() || stale()) return;
+        shownRead.current = mine;
         setMatchSeq(mine);
         setMatch(null);
       });
     return () => {
-      current = false;
+      newest = false;
     };
   }, [teleprompter, chapterId, readsTracks, reads, recording]);
 
