@@ -3302,6 +3302,35 @@ describe('App shell mounts', () => {
     await screen.findByRole('dialog', { name: 'Undo history' });
   });
 
+  it('ctrl-z-names-its-change-at-the-press: a change made while the DAW is asked is not the one undone (#3752)', async () => {
+    let answer: (a: 'this') => void = () => undefined;
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: () => new Promise((resolve) => (answer = resolve)) });
+    const undoTake = vi.fn(async () => ({ ok: true as const, value: 1 }));
+    const undoMark = vi.fn(async () => ({ ok: true as const, value: 1 }));
+    const run = async () => ({ ok: true as const, value: 1 });
+    renderApp({}, {}, journal);
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await act(
+      async () =>
+        void (await journal.act({
+          label: 'Recorded a take',
+          touches: ['takes/1'],
+          daw: true,
+          dawAction: () => ({ kind: 'record_take', steps: 1 }),
+          run,
+          undo: undoTake,
+        })),
+    );
+
+    fireEvent.keyDown(document.body, { code: 'KeyZ', key: 'z', ctrlKey: true });
+    await act(async () => void (await journal.act({ label: 'Added a bookmark', touches: ['bookmarks/1'], run, undo: undoMark })));
+    await act(async () => answer('this'));
+
+    expect(undoMark).not.toHaveBeenCalled();
+    expect(undoTake).not.toHaveBeenCalled();
+    expect(await screen.findByText("Undo 'Added a bookmark' first. It came after this.")).toBeTruthy();
+  });
+
   it('zoom-chip: no chip at 100%; Ctrl+= draws it, clicking it opens the jump menu at the Zoom commands, Ctrl+0 takes it away', async () => {
     renderApp();
     await screen.findByRole('heading', { level: 1, name: 'Production' });

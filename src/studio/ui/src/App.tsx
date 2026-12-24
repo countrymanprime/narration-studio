@@ -994,8 +994,9 @@ function AppRoutes() {
   const dawName = () => (dawKind ? dawShortName(dawKind) : 'the DAW');
   const openHistory = () => void openHistoryPanel(overlay, journal, dawName);
   const undoLast = async () => {
-    const [newest] = await journal.entries();
-    const result = await journal.undoLast();
+    // Named at the press: a change made while the DAW answers must not become the one undone (#3752).
+    const newest = journal.newest();
+    const result = newest ? await journal.undo(newest.id) : await journal.undoLast();
     // Said, as every undo is (`sayUndone`, #4246: one wording for the toast's Undo, the keys and History); a refusal says why in a toast.
     if (result.ok) overlay.sayUndone(newest?.label ?? 'the last change', newest?.id);
     else overlay.sayUndoRefused(result.refusal.reason);

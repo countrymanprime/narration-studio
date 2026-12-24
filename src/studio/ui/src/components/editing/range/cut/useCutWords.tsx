@@ -150,11 +150,13 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
           overlay.toast('Restored the words and their audio.');
           continue;
         }
-        if (undone && !undone.ok && !['daw-last-action', 'not-undoable', 'already-undone'].includes(undone.refusal.code)) {
+        if (undone && !undone.ok && !['daw-last-action', 'daw-unchecked', 'not-undoable', 'already-undone'].includes(undone.refusal.code)) {
           overlay.toast(undone.refusal.reason, { tone: 'error' });
           continue;
         }
-        overlay.toast(undoThere(dawName), {
+        // No answer about the DAW's last action is said as that. The record can still be forgotten after an undo made in the DAW.
+        const why = undone && !undone.ok && undone.refusal.code === 'daw-unchecked' ? undone.refusal.reason : undoThere(dawName);
+        overlay.toast(why, {
           action: {
             label: 'Forget the cut',
             onAction: () =>

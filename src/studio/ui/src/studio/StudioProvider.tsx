@@ -55,7 +55,7 @@ export function StudioProvider({
       },
       // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
       onDawWait: (label) => {
-        overlay.toast(`Still checking with ${nameRef.current} before undoing “${label}”.`, { topic: 'undo-waiting', durationMs: 30_000 });
+        overlay.toast(`Still waiting for ${nameRef.current} to undo “${label}”.`, { topic: 'undo-waiting', durationMs: 30_000 });
         return () => overlay.dismissTopic('undo-waiting');
       },
     }),

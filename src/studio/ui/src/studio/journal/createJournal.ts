@@ -42,7 +42,7 @@ export type JournalOptions = {
   /** The DAW's name as the narrator knows it, read when a sentence is built. */
   dawName: () => string;
   dawLastAction: DawLastAction;
-  /** Called when an Undo has asked the DAW for longer than `DAW_SLOW_MS`; returns what takes the message down once it answers. */
+  /** Called when an Undo of a DAW change has run for longer than `DAW_SLOW_MS`; returns what takes the message down once it has finished. */
   onDawWait?: (label: string) => () => void;
 };
 
@@ -63,6 +63,8 @@ export type Journal = LeaveGuardStore & {
   act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>>;
   undo(id: number): Promise<Result<unknown>>;
   undoLast(): Promise<Result<unknown>>;
+  /** The change `undoLast` would take back now. Read without asking the DAW, so a key press can name it at once. */
+  newest(): { id: number; label: string } | null;
   /** Newest first. Async because a DAW entry's refusal depends on what the DAW reports. */
   entries(): Promise<HistoryRow[]>;
   /** Whether the entry is still in the journal: false once it is undone (by any route), cleared or pushed out by newer ones. */
@@ -110,8 +112,8 @@ export function createJournal(options: JournalOptions): Journal {
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
-  // Entries whose inverse is running, so a double click cannot run it twice.
-  const undoing = new Set<number>();
+  // The Undos that are running: a second press joins the first, so it neither runs twice nor moves on to an older change.
+  const undoing = new Map<number, Promise<Result<unknown>>>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
 
@@ -146,7 +148,7 @@ export function createJournal(options: JournalOptions): Journal {
       answer === 'unknown' && entry.dawAction
         ? `The app could not check ${name}'s last action, so nothing was undone. Try again, or use Edit > Undo in ${name}.`
         : `${name}'s last action is not this one, so it was left alone. Use Edit > Undo in ${name}.`;
-    return { code: 'daw-last-action', reason: why };
+    return { code: answer === 'unknown' && entry.dawAction ? 'daw-unchecked' : 'daw-last-action', reason: why };
   }
 
   // A row's refusal for the list: a DAW still answering leaves the row's Undo offered, and the press asks again and waits.
@@ -160,20 +162,13 @@ export function createJournal(options: JournalOptions): Journal {
     }
   }
 
-  // For an Undo: the whole answer is waited for, and what the journal holds is read again after it.
+  // For an Undo: the whole answer is waited for, and what the journal holds is read again after it (#3752).
   async function refusalFor(entry: Entry): Promise<Refusal | null> {
     const before = staticRefusal(entry);
     if (before) return before;
-    let settle: (() => void) | undefined;
-    const timer = entry.daw && onDawWait ? setTimeout(() => (settle = onDawWait(entry.label)), DAW_SLOW_MS) : undefined;
-    let daw: Refusal | null;
-    try {
-      daw = await dawRefusal(entry);
-    } finally {
-      clearTimeout(timer);
-      settle?.();
-    }
+    const daw = await dawRefusal(entry);
     // A project switch empties the journal, and a change made while the DAW was asked is now the newer one.
+    // Its own codes, apart from `daw-last-action`: the Restore offer to forget a cut must not follow an answer that never came.
     if (!entries.includes(entry)) return { code: 'gone', reason: 'That change is no longer in the history, so nothing was undone.' };
     return daw ?? staticRefusal(entry) ?? sameThing(entry);
   }
@@ -197,12 +192,19 @@ export function createJournal(options: JournalOptions): Journal {
     return { ok: true, value: { id: entry.id, value: result.value } };
   }
 
-  async function undo(id: number): Promise<Result<unknown>> {
+  function undo(id: number): Promise<Result<unknown>> {
+    const running = undoing.get(id);
+    if (running) return running;
     const entry = entries.find((e) => e.id === id);
-    // An entry whose inverse is still running is as good as gone.
-    if (!entry) return refusal('already-undone', 'Already undone.');
-    if (undoing.has(id)) return refusal('already-undone', 'Already being undone.');
-    undoing.add(id);
+    if (!entry) return Promise.resolve(refusal('already-undone', 'Already undone.'));
+    const run = runUndo(entry).finally(() => undoing.delete(id));
+    undoing.set(id, run);
+    return run;
+  }
+
+  async function runUndo(entry: Entry): Promise<Result<unknown>> {
+    let settle: (() => void) | undefined;
+    const timer = entry.daw && onDawWait ? setTimeout(() => (settle = onDawWait(entry.label)), DAW_SLOW_MS) : undefined;
     try {
       const blocked = await refusalFor(entry);
       if (blocked) return { ok: false, refusal: blocked };
@@ -214,12 +216,13 @@ export function createJournal(options: JournalOptions): Journal {
       }
       if (!isResult(answer)) return refusal('undo-failed', 'That change could not be undone.');
       if (answer.ok) {
-        entries = entries.filter((e) => e.id !== id);
+        entries = entries.filter((e) => e.id !== entry.id);
         emit();
       }
       return answer;
     } finally {
-      undoing.delete(id);
+      clearTimeout(timer);
+      settle?.();
     }
   }
 
@@ -230,6 +233,10 @@ export function createJournal(options: JournalOptions): Journal {
     undoLast: async () => {
       const last = entries[entries.length - 1];
       return last ? undo(last.id) : refusal('nothing-to-undo', 'Nothing to undo');
+    },
+    newest: () => {
+      const last = entries[entries.length - 1];
+      return last ? { id: last.id, label: last.label } : null;
     },
     entries: async () => {
       const snapshot = [...entries];

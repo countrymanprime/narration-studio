@@ -452,7 +452,10 @@ describe('Delete words and audio', () => {
 
     // REAPER cannot say its last action is this cut: undo it there, then forget the record.
     await act(async () => cut.restore(['p-1:0']));
-    expect(toast).toHaveBeenLastCalledWith('Undo it in REAPER (Edit > Undo). The app can only undo what it did this session.', expect.anything());
+    expect(toast).toHaveBeenLastCalledWith(
+      "The app could not check REAPER's last action, so nothing was undone. Try again, or use Edit > Undo in REAPER.",
+      expect.anything(),
+    );
     expect(log.cuts).toHaveLength(1);
     const forget = toast.mock.lastCall![1] as { action: { label: string; onAction: () => void } };
     expect(forget.action.label).toBe('Forget the cut');

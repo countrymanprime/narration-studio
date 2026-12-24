@@ -62,7 +62,7 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
       async onDelete(id) {
         if (!(await commands.removeMark(id))) return;
         // The data layer's removeMark does not offer Undo itself; the entry it just journalled is the newest.
-        const [entry] = await journal.entries();
+        const entry = journal.newest();
         if (!entry) return;
         overlay.toastUndo(
           'Note deleted.',
