@@ -15,6 +15,8 @@ const undoLastTimeout = splitTakeTimeout
 const (
 	undoLastNoAnswerSentence = "%s did not answer the undo within %d seconds. Check the project before trying again."
 	undoLastNotDoneSentence  = "%s could not undo the app's last action: %s."
+	// Not an invitation to press again: the undo may still land, and a second one would take back the change before it (#4417).
+	undoLastLateSentence = "%[1]s took the undo but did not confirm it. Look in %[1]s before you undo again."
 )
 
 // DawLastAction answers whether the DAW's next undo point is the app's own action of kind (#1711, docs/architecture/ui-state-and-journal.md#the-journal-and-undo): "this", "other"
@@ -93,7 +95,7 @@ func undoLastRefusal(name string, err error) dawport.Result {
 	}
 	switch {
 	case errors.Is(err, bridge.ErrAnswerLate):
-		return dawport.Refused(lateAnswerSentence(name))
+		return dawport.Refused(fmt.Sprintf(undoLastLateSentence, name))
 	case errors.Is(err, bridge.ErrNoAnswer):
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperNotRunning).Message)
 	case errors.Is(err, bridge.ErrUnavailable):

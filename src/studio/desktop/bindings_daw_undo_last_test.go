@@ -195,3 +195,12 @@ func TestDawUndoLastContractGoldenIsCurrent(t *testing.T) {
 		})
 	}
 }
+
+// #4417: the undo may still land, so the sentence sends the narrator to look before pressing again.
+func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
+	got := undoLastRefusal("REAPER", bridge.ErrAnswerLate)
+
+	if want := dawport.Refused("REAPER took the undo but did not confirm it. Look in REAPER before you undo again."); !reflect.DeepEqual(got, want) {
+		t.Fatalf("refusal = %+v; want %+v", got, want)
+	}
+}
