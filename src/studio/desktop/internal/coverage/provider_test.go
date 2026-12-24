@@ -287,8 +287,8 @@ func TestEvidenceViewParsesTheSavedProjectOnce(t *testing.T) {
 	if len(view.Project.Tracks) != 1 || view.Project.Tracks[0].GUID != testTrack || len(view.Project.Tracks[0].Items) != 2 {
 		t.Fatalf("project = %+v", view.Project)
 	}
-	if view.Ledger == nil || view.Mapping == nil {
-		t.Fatal("the view must carry the project's ledger and mapping stores")
+	if view.Ledger == nil || view.Mapping == nil || view.Identify == nil {
+		t.Fatal("the view must carry the project's ledger and mapping stores, and the identity memo the editing signals share (issue 3273)")
 	}
 	links, err := view.Mapping.List(testDocument)
 	if err != nil || len(links) != 1 || links[0].TrackGUID != testTrack {

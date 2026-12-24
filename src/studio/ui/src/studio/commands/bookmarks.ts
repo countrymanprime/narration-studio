@@ -1,7 +1,7 @@
 // The journalled bookmark commands: add, set the stopping place, edit and remove, each with the host command that takes it back.
 // They take the port and the store as arguments, so a page calls them with `usePort('bookmarks')`, `useJournal()` and
 // `useStoreHandle()` and writes no journalling of its own. They send ids, offsets and plain text only. A host refusal comes back
-// as the host's own sentence and journals nothing. After each command and each undo the `bookmarks` slot is loaded once.
+// as the host's own sentence and journals nothing. After each command and each undo the `bookmarks` slot is loaded, and once more if that read fails.
 
 import type { Bookmark, BookmarksApi } from '../../api/contracts/bookmarks';
 import type { Command, Journal, Result } from '../journal/createJournal';
@@ -31,11 +31,16 @@ const stopOf = (list: readonly Bookmark[], chapterId: string): Bookmark | undefi
   list.find((bookmark) => bookmark.kind === 'stop' && bookmark.chapterId === chapterId);
 
 /**
- * Loads the slot once; a failed load is recorded by the store (once no older read can still answer), and the change that was made stands. After a command or an undo
+ * Loads the slot, and once more in the background when the read after a change fails; a failed load is recorded by the store (once no older read can still answer), and the change that was made stands. After a command or an undo
  * (`afterWrite`) the read starts after the write and supersedes the reads before it: no event announces the write, so a read that began before it (a focus
  * refresh, the mount's) must not be taken for the answer, whether the new read answers or fails.
  */
-const reload = (env: BookmarkEnv, afterWrite = true): Promise<void> => env.store.load('bookmarks', { afterWrite }).catch(() => undefined);
+const reload = (env: BookmarkEnv, afterWrite = true): Promise<void> =>
+  env.store.load('bookmarks', { afterWrite }).catch(() => {
+    // The list on screen is from before the change: ask once more, without holding up the caller, so one failed read does not leave the ribbons stale.
+    // A plain load: the failed read already superseded every read from before the change, and superseding again would throw away a good answer that is still out.
+    if (afterWrite) void env.store.load('bookmarks').catch(() => undefined);
+  });
 
 /** Runs a host call and answers its result, or the host's sentence when it refuses. */
 async function attempt<T>(call: () => Promise<T>): Promise<Result<T>> {

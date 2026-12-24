@@ -204,7 +204,7 @@ func (a *Actions) QueueRecordStop() error {
 	if err := a.allowed("record_stop"); err != nil {
 		return err
 	}
-	runID, _, _ := a.open(nil)
+	runID, _, _ := a.open(nil, false)
 	a.close(runID)
 	if _, err := a.client.Send("record_stop", []string{runID}); err != nil {
 		a.logFailure("record_stop", runID, "could not send")

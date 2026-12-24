@@ -226,7 +226,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'start-waiting',
     description:
-      'Booth a few seconds after Record on a 10 s DAW link (the page clock paused): Record is busy, the message "Waiting for REAPER to start the take." is up, and the reading has not moved (#4355)',
+      'Booth a few seconds after Record on a 10 s DAW link (the page clock paused): Record is busy, the message "Waiting for REAPER to start the take. Press again to call it off." is up, and the reading has not moved (#4355)',
     ...FREEZES_THE_CLOCK,
     ...REFLOW,
   },

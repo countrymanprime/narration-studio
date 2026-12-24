@@ -436,10 +436,13 @@ function BoothSession({
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
-  // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed.
+  // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
   const dropOwedTake = useRef<() => 'none' | 'ignored' | 'dropped'>(() => 'none');
+  const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
+  const dropVoiceWait = useRef<() => void>(() => undefined);
   const page = useBoothPage({
     dropOwedTake: () => dropOwedTake.current(),
+    dropVoiceWait: () => dropVoiceWait.current(),
     chapterOpening,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
@@ -463,6 +466,7 @@ function BoothSession({
     menuItems: (target) => parts.current.menuItems?.(target) ?? [],
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block) => parts.current.recordBlocked?.(block),
+    voiceChoiceOut: () => voiceChoiceOut.current(),
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
@@ -654,6 +658,8 @@ function BoothSession({
     startOut: page.takeStarting,
   });
   dropOwedTake.current = voices.dropOwedTake;
+  voiceChoiceOut.current = voices.whenChosen;
+  dropVoiceWait.current = voices.dropWaiting;
   // A voice key's take that waits long says so, as a start the DAW has does (#4355).
   const held = useHeldToast(overlay);
   useWaitingNote(held, voices.takeQueued, () => startWaitingSentence(control.capabilities?.daw));
@@ -664,7 +670,8 @@ function BoothSession({
     chapterId,
     canArm: !!control.capabilities?.capabilities.record?.available && !dawHoldsOthersTake,
     recording: control.recording,
-    voice: voices.current?.guid ?? '',
+    // The host's voice, not the one just pressed: a refused choice must not owe the DAW an arm after the take.
+    voice: voices.confirmed?.guid ?? '',
     say: (sentence) => sayDawArming(overlay, sentence),
   });
   const askWho = useCallback(
