@@ -148,7 +148,8 @@ func pressFailure(call, answer string, err error) string {
 	}
 	// The other calls answer lists and maps that carry none of these fields.
 	_ = json.Unmarshal([]byte(answer), &got)
-	ok := true
+	// A refusal or a give-up is a failure whatever the call; the two that reach REAPER must also say they got there.
+	ok := got.Outcome != "refused" && got.Status != "unavailable"
 	switch call {
 	case "BoothVoiceSet":
 		ok = got.Outcome == "selected" && got.Armed
@@ -172,6 +173,8 @@ func TestAPressThatDidNotArmIsCountedAsFailed(t *testing.T) {
 		{"ReadAloudReaperState", `{"status":"ready"}`, false},
 		{"ReadAloudReaperState", `{"status":"not_armed"}`, true},
 		{"ReadAloudReaperState", `{"status":"unavailable","reason":"not_running"}`, true},
+		{"BoothVoiceGet", `{"outcome":"refused","reason":"flat"}`, true},
+		{"BoothVoiceGet", `{"outcome":"selected"}`, false},
 		{"ChapterTrackUnlink", `{"documentId":"d","mappings":[]}`, false},
 	} {
 		if got := pressFailure(c.call, c.answer, nil); (got != "") != c.failed {
@@ -188,9 +191,12 @@ func TestPrintTheDAWPressCost(t *testing.T) {
 	if book == "" || os.Getenv(perfLinkEnv) == "" {
 		t.Skipf("set %s to a seeded book and %s=1 to time the presses that cross the DAW link", perfBookDirEnv, perfLinkEnv)
 	}
-	profiles := os.Getenv(perfLinkProfilesEnv)
-	if profiles == "" {
+	profiles, set := os.LookupEnv(perfLinkProfilesEnv)
+	if !set {
 		profiles = "0ms;300ms;1s;3s;10s"
+	}
+	if strings.Trim(profiles, "; ") == "" {
+		t.Fatalf("%s names no profile", perfLinkProfilesEnv)
 	}
 	var table strings.Builder
 	table.WriteString("| Link | Press | Host call | ms, median | ms, worst | Presses | Commands REAPER read (first press) | Refused or failed |\n")

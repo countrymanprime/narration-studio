@@ -77,7 +77,7 @@ if (verb === 'seed') {
   }
   console.log(out.slice(at).split('\n--- ')[0].trimEnd());
 } else if (verb === 'link') {
-  const out = goTest('TestPrintTheDAWPressCost', { NARRATION_PERF_LINK: '1', ...(args.profiles ? { NARRATION_PERF_LINK_PROFILES: args.profiles } : {}) });
+  const out = goTest('TestPrintTheDAWPressCost', { NARRATION_PERF_LINK: '1', ...(args.profiles !== undefined ? { NARRATION_PERF_LINK_PROFILES: args.profiles } : {}) });
   const at = out.indexOf('\nPresses that cross the DAW link on ');
   if (at < 0) {
     console.error(out, '\nno press table in the test output: is the folder a seeded book?');
