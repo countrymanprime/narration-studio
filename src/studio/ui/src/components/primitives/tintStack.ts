@@ -13,6 +13,8 @@ export type TintPlan = {
   paints: boolean[];
   /** Three or more filled layers: a kind's text colour can be under 4.5:1 on the other two's tints, so the words take `--text` (a Find match keeps its own). */
   plainText: boolean;
+  /** Two or more filled layers: too many for the muted text of a name whose type nobody defines. */
+  shared: boolean;
 };
 
 /**
@@ -27,5 +29,5 @@ export function planTints(layers: readonly (TintRank | null)[], lit = false): Ti
       .slice(0, lit ? MAX_TINTS - 1 : MAX_TINTS)
       .map(({ index }) => index),
   );
-  return { paints: layers.map((_, index) => kept.has(index)), plainText: filled.length > MAX_TINTS };
+  return { paints: layers.map((_, index) => kept.has(index)), plainText: filled.length > MAX_TINTS, shared: filled.length > 1 };
 }

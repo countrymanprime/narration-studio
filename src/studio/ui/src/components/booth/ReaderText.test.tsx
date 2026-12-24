@@ -281,3 +281,20 @@ describe('ReaderText tints under three names (#139)', () => {
     expect(marks.map((mark) => mark.style.color)).toEqual(Array(3).fill('var(--text)'));
   });
 });
+
+describe('ReaderText skipped words under two marks (#139)', () => {
+  const name = (id: string): ReaderMark => ({
+    id,
+    from: 0,
+    to: 2,
+    value: { kind: 'entity', entity: { id, canonical_name: 'Alice' } as GuideEntity, colour: { hue: 'faint', line: '--non-text', text: '--text-muted' } },
+  });
+
+  it('draws neither the skipped words nor the muted name in the muted colour', () => {
+    const { container } = render(<ReaderText rows={[row()]} cursor={4} skipped={[[0, 2]]} follow={false} marks={new Map([['p1', ['a', 'b'].map(name)]])} />);
+    const words = [...container.querySelectorAll<HTMLElement>('[data-skipped]')];
+    expect(words.map((word) => word.style.color)).toEqual(['var(--text)', 'var(--text)']);
+    const marks = [...container.querySelectorAll<HTMLElement>('mark[data-kind="entity"]')];
+    expect(marks.map((mark) => mark.style.color)).toEqual(['var(--text)', 'var(--text)']);
+  });
+});

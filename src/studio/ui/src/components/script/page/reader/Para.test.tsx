@@ -278,6 +278,24 @@ describe('tints that would add up to under 4.5:1 (#139)', () => {
     expect([markOf('b').style.textUnderlineOffset, markOf('c').style.textUnderlineOffset]).toEqual(['6px', '3px']);
   });
 
+  it('starts a highlight drawn as a line under an underline mark, and stops before the next line of text', () => {
+    const marks = [...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => mark(id, 'p1', span, 'hi')), mark('line', 'p1', span, 'note')];
+    const layers = layersOf({ ...base, markTypes: [...highlight, TYPES[0]], marks });
+    const { container } = render(<Para paragraph={para} layers={layers} findCurrent={-1} />);
+    const offsets = ['c', 'd', 'e', 'f'].map((id) => container.querySelector<HTMLElement>(`[data-a="${id}"]`)!.style.textUnderlineOffset);
+    expect(offsets).toEqual(['9px', '9px', '9px', '6px']);
+  });
+
+  it.each([
+    ['under a highlight', 1, false],
+    ['on the row just gone to', 0, true],
+  ])('draws the name of an undefined type in the body text colour %s', (_where, depth, flash) => {
+    const marks = ['a'].slice(0, depth).map((id) => mark(id, 'p1', span, 'hi'));
+    const layers = layersOf({ ...base, markTypes: highlight, marks, entries: [entry('e1', 'Mina', 'Nobody Defines This')], types: [] });
+    const { container } = render(<Para paragraph={para} layers={layers} findCurrent={-1} flash={flash} />);
+    expect(container.querySelector<HTMLElement>('[data-ent]')!.style.color).toBe('var(--text)');
+  });
+
   it('keeps one fill on the row just gone to', () => {
     const { name, markOf } = draw(1, { flash: true });
     expect(name.style.backgroundColor).toBe('transparent');

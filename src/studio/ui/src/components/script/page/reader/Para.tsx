@@ -74,13 +74,16 @@ const tintRank = (layer: Layer): TintRank | null => {
   return layer.kind === 'mark' && layer.style !== 'highlight' ? null : layer.kind;
 };
 
-function wrap(
-  layer: Layer,
-  node: ReactNode,
-  activeMarkId: string | null | undefined,
-  stack: { paints: boolean; plainText: boolean; below: number },
-): ReactNode {
-  const { paints, plainText, below } = stack;
+/** How far under the text a highlight's stand-in line goes: a step under each line already there, and never into the next line of text. */
+const fallbackOffset = (linesTaken: number): number => Math.min(3 + 3 * linesTaken, 9);
+
+/** A mark drawn as a line under the words, at the offset a fallback line starts from. */
+const isUnderline = (layer: Layer): boolean => layer.kind === 'mark' && layer.style !== 'highlight' && layer.style !== 'box';
+
+type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; linesTaken: number };
+
+function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, stack: Stack): ReactNode {
+  const { paints, plainText, faintPlain, linesTaken } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -94,7 +97,8 @@ function wrap(
           data-ent={layer.entryId}
           data-k={layer.entryKind}
           className="rounded-sm"
-          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText })}
+          // A type nobody defines draws muted text, which fails on a second fill or a lit row.
+          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText: plainText || (layer.colour.hue === 'faint' && faintPlain) })}
         >
           {node}
         </span>
@@ -106,11 +110,10 @@ function wrap(
           data-st={layer.style}
           title={layer.name}
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
-          // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish: each such one a
-          // step lower than the one inside it, so two of them do not draw one line over the other.
+          // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish.
           style={
             layer.style === 'highlight' && !paints
-              ? { ...markStyle(layer.colour, 'underline'), textUnderlineOffset: 3 + 3 * below }
+              ? { ...markStyle(layer.colour, 'underline'), textUnderlineOffset: fallbackOffset(linesTaken) }
               : markStyle(layer.colour, layer.style)
           }
         >
@@ -162,12 +165,13 @@ export const Para = memo(function Para({
       <p data-pid={paragraph.id} className="m-0 whitespace-pre-wrap">
         {pieces.map((piece) => {
           let node: ReactNode = piece.text;
-          const { paints, plainText } = planTints(piece.layers.map(tintRank), flash);
-          let below = 0; // Highlights inside this one that gave up their tint for a line.
+          const { paints, plainText, shared } = planTints(piece.layers.map(tintRank), flash);
+          // The underline marks on these words hold one offset; each highlight drawn as a line takes the next.
+          let linesTaken = piece.layers.some(isUnderline) ? 1 : 0;
           for (let i = piece.layers.length - 1; i >= 0; i--) {
             const layer = piece.layers[i];
-            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, below });
-            if (layer.kind === 'mark' && layer.style === 'highlight' && !paints[i]) below++;
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, linesTaken });
+            if (layer.kind === 'mark' && layer.style === 'highlight' && !paints[i]) linesTaken++;
           }
           return (
             <Fragment key={piece.start}>
