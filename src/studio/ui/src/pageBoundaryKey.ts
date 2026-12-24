@@ -17,6 +17,9 @@ export function isOtherProject(owner: string | undefined, current: string | unde
   return current !== undefined && owner !== undefined && !isSameProject(owner, current);
 }
 
+/** Sent when the popstate guard has put history back where the page is (the router heard neither the pop it stopped nor its restore). */
+export const HISTORY_RESTORED = 'narration:history-restored';
+
 /** The part of `history.state` the router writes that these checks read. */
 export type HistoryEntryState = { key?: string; idx?: unknown } | null;
 

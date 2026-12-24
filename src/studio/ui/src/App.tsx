@@ -1,7 +1,7 @@
 import { EDITABLE } from './input/targets';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
 import { useWindowClose } from './hooks/useWindowClose';
 import { focusPageMain } from './components/primitives/focusReturn';
 import {
@@ -11,6 +11,7 @@ import {
   Route,
   Routes,
   UNSAFE_LocationContext,
+  UNSAFE_NavigationContext,
   useLocation,
   useNavigate,
   useNavigationType,
@@ -105,7 +106,7 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
-import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState } from './pageBoundaryKey';
+import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
 import { isWireError } from './api/wire/WireError';
@@ -139,9 +140,6 @@ const hashRouting = (): boolean => appExtension().hashRouting === true;
 const routeKey = (): string => (hashRouting() || window.location.pathname !== '/settings' ? routePath() : `${routePath()}${window.location.hash}`);
 const routePath = (): string => (hashRouting() ? window.location.hash.replace(/^#/, '').split(/[?#]/)[0] : window.location.pathname);
 
-/** Sent when the popstate guard has put history back where the page is (the router heard neither the pop it stopped nor its restore). */
-const HISTORY_RESTORED = 'narration:history-restored';
-
 // A `popstate` the app did not start (the keyboard's or the system's Back, history.back()) that would leave a page holding something is stopped before
 // the router sees it: once the route changed, the page would unmount and its edits be gone (dirty Settings), or its take left recording with no Stop
 // (the Booth's leave guard, #3325), before any prompt. History is put back where it was and the same prompt the nav asks is shown. Two things hold a
@@ -169,8 +167,8 @@ const popGuard = {
   leaveHeld: (): boolean => false,
   /** Asks the leave guard's question for a move of `direction`, and goes on only on Yes; does nothing while another question is already open. */
   askLeave: null as ((direction: 1 | -1, settled?: boolean) => void) | null,
-  /** What the page wrote while history was away (`swallow`), for its own entry once history is back. */
-  awayWrite: null as { state: object; url: string } | null,
+  /** Moves the app made while history was away (`swallow`), waiting for it to be back. */
+  held: [] as (() => void)[],
 };
 /**
  * A field that saves when it loses focus (a Settings row, a due date, a limit) keeps what was typed as a draft until then, and a page that goes away under the
@@ -250,9 +248,6 @@ if (typeof window !== 'undefined') {
     true,
   );
   window.addEventListener('popstate', (event) => {
-    // An entry a page wrote over while history was away is put back as it was as history arrives on it again, before the router reads it (#4317).
-    const written = window.history.state as { overwritten?: { state: unknown; url: string } } | null;
-    if (written?.overwritten) window.history.replaceState(written.overwritten.state, '', written.overwritten.url);
     if (popGuard.swallow) {
       popGuard.swallow = false;
       event.stopImmediatePropagation();
@@ -264,12 +259,8 @@ if (typeof window !== 'undefined') {
         window.history.go(popGuard.want - historyIdx());
         return;
       }
-      // What the page wrote meanwhile (the Booth's chapter) goes on its own entry, whose number it keeps (#4317).
-      if (popGuard.awayWrite) {
-        const { state, url } = popGuard.awayWrite;
-        popGuard.awayWrite = null;
-        window.history.replaceState({ ...state, idx: popGuard.want }, '', url);
-      }
+      // What the app tried to write meanwhile (the Booth's chapter) is written now, on the page's own entry (#4317).
+      for (const write of popGuard.held.splice(0)) write();
       // History is back where the page is, and the router never heard either pop: anything held while history was away looks again (#4059).
       window.dispatchEvent(new Event(HISTORY_RESTORED));
       return;
@@ -827,26 +818,31 @@ function AppRoutes() {
         const marked = router !== null && typeof router === 'object' && 'key' in router && open !== undefined && typeof router.usr?.project !== 'string';
         return write.call(this, marked ? { ...router, usr: { ...router.usr, project: open } } : state, unused, url);
       };
-    // A page can write its address between a held Back and the restore, while history is on the entry behind it. The write goes through, so the router and the page
-    // read one address until the restore; the page's own entry is given it once history returns, and the entry behind keeps what to put back (#4317).
-    const whileAway = (write: typeof window.history.replaceState) =>
-      function (this: History, state: unknown, unused: string, url?: string | URL | null) {
-        // A write with no address (a stamp on the entry's state) is not the page moving.
-        if (!popGuard.swallow || url === undefined || url === null) return write.call(this, state, unused, url);
-        const before = window.history.state as { overwritten?: unknown } | null;
-        const overwritten = before?.overwritten ?? { state: before, url: window.location.href };
-        write.call(this, { ...(state as object), overwritten }, unused, url);
-        const page = { ...(window.history.state as { overwritten?: unknown }) };
-        delete page.overwritten;
-        popGuard.awayWrite = { state: page, url: window.location.href };
-      };
     window.history.pushState = stamped(own.push);
-    window.history.replaceState = whileAway(stamped(own.replace));
+    window.history.replaceState = stamped(own.replace);
     return () => {
       window.history.pushState = own.push;
       window.history.replaceState = own.replace;
     };
   }, []);
+  // A page can move (the Booth writing its chapter) between a held Back and its restore, while history is still on the entry behind: written then, it replaces that
+  // entry and the page's own never gets it. The move waits for the restore (#4317).
+  const { navigator } = useContext(UNSAFE_NavigationContext);
+  useEffect(() => {
+    const own = { push: navigator.push, replace: navigator.replace };
+    const whenBack =
+      <Args extends unknown[]>(move: (...args: Args) => void) =>
+      (...args: Args) => {
+        if (popGuard.swallow) popGuard.held.push(() => move(...args));
+        else move(...args);
+      };
+    navigator.push = whenBack(own.push);
+    navigator.replace = whenBack(own.replace);
+    return () => {
+      navigator.push = own.push;
+      navigator.replace = own.replace;
+    };
+  }, [navigator]);
   // History put back by the popstate guard commits nothing in the router, so a cut skipped while it was away asks to run again.
   const [historyRestores, setHistoryRestores] = useState(0);
   useEffect(() => {

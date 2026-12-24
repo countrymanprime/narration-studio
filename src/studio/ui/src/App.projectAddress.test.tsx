@@ -856,19 +856,25 @@ describe('the chapter in the address is not carried into another project (#4059)
         restore = () => go(delta);
         arrived();
       });
+      let release = () => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const reads: Promise<unknown>[] = [];
       const chapters = api.manuscriptChapters.bind(api);
-      api.manuscriptChapters = async (...args: Parameters<typeof chapters>) => {
-        const answer = await chapters(...args);
-        await backArrived;
-        return answer;
+      api.manuscriptChapters = (...args: Parameters<typeof chapters>) => {
+        const read = released.then(() => chapters(...args));
+        reads.push(read);
+        return read;
       };
       try {
         await act(() => api.switchProject(OTHER, 'Voltage and the Undercroft'));
         await waitFor(() => expect(address()).toBe('/booth'));
         window.history.back();
-        await onChapter(/^Chapter: Chapter 3:/);
-        // Still away: the page reads the address it wrote, not the one of the entry behind.
-        await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-3'));
+        await backArrived;
+        // The Booth now reads the chapters and moves to its remembered one, all inside this `act`.
+        await act(async () => {
+          release();
+          await Promise.all(reads);
+        });
         await act(
           () =>
             new Promise<void>((resolve) => {
@@ -877,7 +883,8 @@ describe('the chapter in the address is not carried into another project (#4059)
               restore();
             }),
         );
-        expect(address()).toBe('/booth?chapter=chapter-3');
+        await onChapter(/^Chapter: Chapter 3:/);
+        await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-3'));
       } finally {
         held.mockRestore();
       }
