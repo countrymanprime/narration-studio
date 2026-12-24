@@ -235,6 +235,25 @@ test('a double Enter on the voice list during a take does not stop it', async ({
   expect(await recording(page)).toBe(true);
 });
 
+// The jump menu is a dialog that picks too: the second Enter of a double press neither starts a take nor stops the one running.
+for (const running of [false, true]) {
+  test(`a double Enter on a jump menu row leaves the take ${running ? 'running' : 'stopped'}`, async ({ page }) => {
+    await openBooth(page);
+    if (running) {
+      await page.keyboard.press('Enter');
+      await expect(rec(page)).toBeVisible();
+      await pastStartGuard(page);
+    }
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type(running ? 'Bookmark here' : 'Pool of Tears');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Enter');
+    await quiet(page);
+    expect(Boolean(await recording(page))).toBe(running);
+  });
+}
+
 // The dialog that opens by itself when the DAW is not connected gives no focus to Record as it closes (the narrator never went there).
 test('closing the not-connected dialog leaves focus on the page, and Enter opens no dialog', async ({ page }) => {
   await openBooth(page, '?mockDaw=busy');

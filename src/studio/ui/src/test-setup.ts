@@ -3,7 +3,7 @@ import { cleanup, configure } from '@testing-library/react';
 import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
-import { resetPickHold } from './input/takeKeys';
+import { resetPickHold } from './input/pickHold';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
 import { forgetAppMoved } from './hooks/useAppHistory';

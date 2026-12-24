@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PICK_HOLD_MS } from './pickHold';
 import type { ClaimEvent } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
 import { createKeyboardSource } from './KeyboardSource';
@@ -10,10 +11,13 @@ vi.mock('../api/uiLog', () => ({ logUi: vi.fn() }));
 // Each test gets its own copy of the module.
 type TakeKeys = typeof import('./takeKeys');
 let takeKeys: TakeKeys;
+// The copy `takeKeys` loaded, not this file's: each test gets its own.
+let resetPickHold: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
   takeKeys = await import('./takeKeys');
+  ({ resetPickHold } = await import('./pickHold'));
 });
 
 afterEach(() => {
@@ -108,11 +112,12 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
     expect(claim(at('#x'), 'Enter')).toBeNull();
     mount('<main id="page" tabindex="-1"></main>');
-    vi.advanceTimersByTime(takeKeys.PICK_HOLD_MS - 1);
+    vi.advanceTimersByTime(PICK_HOLD_MS - 1);
     expect(claim(at('#page'), 'Enter')).toBe('swallow');
     expect(claim(at('#page'), 'NumpadEnter')).toBe('swallow');
     expect(claim(at('#page'), 'Space')).toBe('take');
-    vi.advanceTimersByTime(1);
+    // Each swallowed press holds again: a burst is one.
+    vi.advanceTimersByTime(PICK_HOLD_MS);
     expect(claim(at('#page'), 'Enter')).toBe('take');
     vi.useRealTimers();
   });
@@ -124,6 +129,32 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     vi.advanceTimersByTime(0);
     mount('<main id="page" tabindex="-1"></main>');
     expect(claim(at('#page'), 'Enter')).toBe('take');
+    vi.useRealTimers();
+  });
+
+  it('holds through a burst, inside a dialog the pick opened too, and follows the monotonic clock', () => {
+    vi.useFakeTimers();
+    mount('<div role="listbox"><div id="x" role="option">Alice</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<div role="dialog"><button id="add">Add track</button></div>');
+    for (let press = 0; press < 3; press++) {
+      vi.advanceTimersByTime(PICK_HOLD_MS - 100);
+      expect(claim(at('#add'), 'Enter'), String(press)).toBe('swallow');
+    }
+    vi.setSystemTime(Date.now() - 3_600_000);
+    vi.advanceTimersByTime(PICK_HOLD_MS);
+    expect(claim(at('#add'), 'Enter')).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('holds after an Enter that answered a dialog and closed it (the jump menu), and not after one that left it open', () => {
+    vi.useFakeTimers();
+    mount('<div role="dialog"><input id="x" type="search" /></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    vi.advanceTimersByTime(0);
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    expect(claim(at('#page'), 'Enter')).toBe('swallow');
     vi.useRealTimers();
   });
 
@@ -162,7 +193,11 @@ describe('takeKeyClaim: what keeps the key', () => {
     ['a question opened over the engine panel', '<div role="dialog" data-slide-over=""></div><div role="dialog"><button id="x">Yes</button></div>'],
   ])('a question is answered with its keys: %s', (_name, html) => {
     mount(html);
-    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) {
+      expect(claim(at('#x'), code), code).toBeNull();
+      // Apart from a double press: the dialog stayed, which lets the hold go on the next tick.
+      resetPickHold();
+    }
   });
 
   it.each([
@@ -175,7 +210,11 @@ describe('takeKeyClaim: what keeps the key', () => {
 
   it('a question opened over the shortcut sheet keeps its keys', () => {
     mount('<div role="dialog" data-take-key="close"></div><div role="alertdialog"><button id="x">Keep recording</button></div>');
-    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) {
+      expect(claim(at('#x'), code), code).toBeNull();
+      // Apart from a double press: the dialog stayed, which lets the hold go on the next tick.
+      resetPickHold();
+    }
   });
 
   it('a question that has begun to close keeps nothing: the take key is the take again', () => {

@@ -87,7 +87,7 @@ import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
-import { focusPageMain } from '../../primitives/focusReturn';
+import { handFocusToPage } from '../../primitives/focusReturn';
 import { useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
@@ -911,7 +911,8 @@ function BoothSession({
     } finally {
       setCreating(false);
       // The prompt this was pressed on is gone once a voice is listed: the page takes the focus, not the voice control that replaces it (#4339).
-      requestAnimationFrame(focusPageMain);
+      // Only if nothing has it: the tracks can take seconds, and the narrator may have moved on.
+      requestAnimationFrame(() => void handFocusToPage());
     }
   }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.

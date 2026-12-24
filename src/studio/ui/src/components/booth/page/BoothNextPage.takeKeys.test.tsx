@@ -12,7 +12,7 @@ import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
 import type { NarrationApi, TeleprompterState } from '../../../types';
-import { resetPickHold } from '../../../input/takeKeys';
+import { resetPickHold } from '../../../input/pickHold';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';

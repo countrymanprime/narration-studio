@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
+import { notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
 import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, pickerOpen, questionLayerOpen, takesTypedText } from './targets';
 
@@ -29,19 +30,12 @@ export const KEEP_HOLD_MS = STOP_GUARD_MS;
 let keptAt = -Infinity;
 let mounted = 0;
 
-/** After an Enter chose in a picker and closed it, the second Enter of a double press does nothing for this long (#4262, #4339): it must not start a take in what the pick opened, or stop one. */
-export const PICK_HOLD_MS = 500;
-// When an Enter's pick last closed a picker. Module-wide: a chapter pick remounts the Booth's session, and the hold is for the press after that.
-let pickedAt = -Infinity;
-export const resetPickHold = (): void => {
-  pickedAt = -Infinity;
-};
-/** Arms the hold if the picker this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose) arms nothing. */
+/** Arms the hold if the picker or the dialog this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose, a refused form) arms nothing. */
 function armPickHold(target: Element): void {
-  // Armed at once, for a second press with no gap (it matters only once no picker is open), and let go if this one stayed.
-  pickedAt = Date.now();
+  // Armed at once, for a second press with no gap, and let go if this one stayed.
+  notePick();
   setTimeout(() => {
-    if (target.isConnected && insidePicker(target)) pickedAt = -Infinity;
+    if (target.isConnected && (insidePicker(target) || insideQuestionLayer(target))) resetPickHold();
   }, 0);
 }
 
@@ -61,18 +55,25 @@ function focusedAnswerButton(code: string): HTMLButtonElement | null {
 
 /** The answer for one take gesture: `take`, or `null` where a question or a text field keeps the key. */
 export function takeKeyClaim(event: ClaimEvent): CommandClaim {
+  const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
+  const plainEnter = enter && !event.modified;
+  // The rest of a double press whose first Enter chose something (#4262): it reaches nothing, neither the take nor a dialog the choice just opened, and each press of a burst holds again.
+  if (plainEnter && pickHeld() && !pickerOpen()) {
+    if (!event.repeat) notePick();
+    return 'swallow';
+  }
   // A question keeps the key, and it is modal in effect: a take key that would press a control outside it (Next chapter behind "REAPER is not connected") is taken and does nothing, so
   // the key never reaches what the question covers. Inside the question the key is the question's own.
-  if (questionLayerOpen()) return event.target instanceof Element && !insideQuestionLayer(event.target) ? 'swallow' : null;
-  const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
+  if (questionLayerOpen()) {
+    if (event.target instanceof Element && !insideQuestionLayer(event.target)) return 'swallow';
+    if (plainEnter && !event.repeat && event.target instanceof Element) armPickHold(event.target);
+    return null;
+  }
   // An open picker keeps Enter: it chooses, and with focus outside the picker the key does nothing, so it never presses the control behind (#4339).
-  if (enter && !event.modified) {
-    if (pickerOpen()) {
-      if (!insidePicker(event.target)) return 'swallow';
-      if (!event.repeat) armPickHold(event.target as Element);
-      return null;
-    }
-    if (Date.now() - pickedAt < PICK_HOLD_MS) return 'swallow';
+  if (plainEnter && pickerOpen()) {
+    if (!insidePicker(event.target)) return 'swallow';
+    if (!event.repeat) armPickHold(event.target as Element);
+    return null;
   }
   // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
   const typed = event.types === true && !enter;
