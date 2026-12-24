@@ -36,12 +36,12 @@ const maxTypeName = 40
 // Types is the Story Bible's types, in order. A missing file or one without a list reads as DefaultTypes; a list that is not one of
 // rows with a name, a known colour and a speaks flag is refused.
 func (s *Service) Types() ([]Type, error) {
-	values, err := s.sections()
+	read, err := s.sections()
 	if err != nil {
 		return nil, err
 	}
 	var types []Type
-	present, err := section(values, "types", &types)
+	present, err := section(read.values, "types", &types)
 	if !present && err == nil {
 		return DefaultTypes(), nil
 	}

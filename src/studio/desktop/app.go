@@ -1708,6 +1708,23 @@ func (h *Host) Ready() map[string]any {
 	return map[string]any{"apiVersion": hostAPIVersion, "diagnosticId": h.diagnostic}
 }
 
+// bootstrapManuscript is the project's decoded manuscript.json, nil for none or one that does not decode. It is read through the
+// manuscript service's held book (every settings save answers with Bootstrap), which refuses a schema version it does not know: such
+// a file is still an imported manuscript, never a folder to import into, so it is decoded here. The caller only reads the map.
+func bootstrapManuscript(service *manuscript.Service, folder string) map[string]any {
+	if service != nil {
+		if book, err := service.Book(); err == nil {
+			return book.Data()
+		}
+	}
+	var data map[string]any
+	raw, err := os.ReadFile(filepath.Join(folder, brand.ProjectFolder, "manuscript", "manuscript.json"))
+	if err != nil || json.Unmarshal(raw, &data) != nil {
+		return nil
+	}
+	return data
+}
+
 func (h *Host) Bootstrap() map[string]any {
 	// The Booth's press asks for this just before its start tone (useRecordControl.toggle), so "bootstrapped" is when the tone starts.
 	h.timeline.Note("bootstrap_call")
@@ -1718,14 +1735,11 @@ func (h *Host) Bootstrap() map[string]any {
 	config := svc.config
 	var imported any
 	if config.projectFolder != "" {
-		if bytes, err := os.ReadFile(filepath.Join(config.projectFolder, brand.ProjectFolder, "manuscript", "manuscript.json")); err == nil {
-			var data map[string]any
-			if json.Unmarshal(bytes, &data) == nil {
-				importer, _ := data["importer"].(map[string]any)
-				source, _ := data["source"].(map[string]any)
-				words, chapters := narratableManuscriptStats(data)
-				imported = map[string]any{"id": data["documentId"], "format": importer["format"], "sourceName": source["fileName"], "importedAt": data["importedAt"], "narratableWordCount": words, "narratableChapterCount": chapters}
-			}
+		if data := bootstrapManuscript(svc.manuscript, config.projectFolder); data != nil {
+			importer, _ := data["importer"].(map[string]any)
+			source, _ := data["source"].(map[string]any)
+			words, chapters := narratableManuscriptStats(data)
+			imported = map[string]any{"id": data["documentId"], "format": importer["format"], "sourceName": source["fileName"], "importedAt": data["importedAt"], "narratableWordCount": words, "narratableChapterCount": chapters}
 		}
 	}
 	// A manuscript file sitting in the project folder is offered, never
