@@ -23,6 +23,7 @@ import (
 	"desktop/internal/extraction/apply"
 	"desktop/internal/extraction/store"
 	"desktop/internal/extractionport"
+	"desktop/internal/guide"
 	"desktop/internal/port"
 	"desktop/internal/process"
 )
@@ -711,5 +712,42 @@ func TestExtractionScanSaysWhatItIsAddingAndCancelStopsIt(t *testing.T) {
 	}
 	if job := waitScan(t, host); job.Phase != "success" || len(fake.Entities) != 6 {
 		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+}
+
+// Stopping a scan used to throw away what was already read: BookNLP's finished read waiting behind GLiNER, and the lines of
+// every entry the scan had added, which only the end of a full scan matched (#3742).
+func TestExtractionScanCancelKeepsWhatWasReadAndStillFindsTheQuotedLines(t *testing.T) {
+	gliner := newGate()
+	booknlpRead := make(chan struct{})
+	ran := &scanLog{}
+	host, _, events := scanHost(t,
+		scanSource{name: extractionport.Gliner, runs: true, extract: gliner.extract()},
+		scanSource{name: extractionport.BookNLP, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			defer close(booknlpRead)
+			return offers(ran, "booknlp", glinerHatter)(ctx, in)
+		}},
+		scanSource{name: extractionport.Rules, runs: true, extract: offers(ran, "rules", rulesDodo)})
+	refreshed := 0
+	host.refreshCues = func(ctx context.Context, _ ...string) (guide.CueCounts, error) {
+		refreshed++
+		return guide.CueCounts{Cues: 4, Attributed: 3}, ctx.Err()
+	}
+	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner, extractionport.BookNLP}))
+	waitGate(t, gliner.started, "GLiNER starting")
+	waitGate(t, booknlpRead, "BookNLP finishing")
+	time.Sleep(20 * time.Millisecond) // its result reaches the scan's channel just after the extract returns
+	decodeScanJob(t)(host.ExtractionScanCancel())
+	nextJobEnd(t, events)
+
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || job.Added != 2 || refreshed != 1 {
+		t.Fatalf("job = %+v, cues refreshed %d times", job, refreshed)
+	}
+	if hatter := storedAbout(t, host, "The Hatter"); hatter.Source != store.SourceBookNLP {
+		t.Fatalf("kept %+v", hatter)
+	}
+	if !slices.Contains(job.Logs, "Found 4 quoted lines; 3 with a speaker.") {
+		t.Fatalf("logs %q", job.Logs)
 	}
 }

@@ -25,8 +25,10 @@ import (
 
 // The Story Bible's scan as a job (the mock's scanManuscript): the rules, then each source the narrator asked
 // for, in the registry's order. Each source's suggestions are ingested as soon as it finishes, dropped by fingerprint
-// when they were offered or rejected before, and the ones the 75% rule accepts are applied through the apply step, so a
-// cancel keeps what the finished sources added. Progress is the sources done over the sources asked for.
+// when they were offered or rejected before, and the ones the 75% rule accepts are applied through the apply step. A
+// cancel stops the reading; what a source had finished reading by then is still added, and the quoted lines are still
+// matched to the new entries (#3742). A cancel while adding stops that too. Progress is the sources done over the
+// sources asked for.
 
 // The sentences the scan says.
 const (
@@ -75,9 +77,37 @@ type extractionScanJob struct {
 	// +checklocks:mu
 	skipped int
 	// +checklocks:mu
-	chunks  map[int]chunkProgress
-	sources []string
-	cancel  context.CancelFunc
+	chunks map[int]chunkProgress
+	// stopAdding stops the adding in progress; nil when nothing is being added.
+	// +checklocks:mu
+	stopAdding context.CancelFunc
+	sources    []string
+	cancel     context.CancelFunc
+}
+
+// adding starts a stage that adds to the Story Bible. It has its own context: a Cancel pressed while the sources were
+// reading does not undo the adding of what they read, and a Cancel pressed during the stage stops it.
+func (j *extractionScanJob) adding() (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.stopAdding = cancel
+	return ctx, func() {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		j.stopAdding = nil
+		cancel()
+	}
+}
+
+// stop is the narrator's Cancel: the reading stops, and so does the adding when that is the stage running.
+func (j *extractionScanJob) stop() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.stopAdding != nil {
+		j.stopAdding()
+	}
+	j.cancel()
 }
 
 func (j *extractionScanJob) running() bool {
@@ -139,6 +169,13 @@ func (j *extractionScanJob) chunkRead(i int, label string, done, total int, unre
 	if percent := min(99, (i*100+done*100/total)/len(j.sources)); percent > j.percent {
 		j.percent = percent
 	}
+}
+
+// addedSome is whether any source's suggestions were stored.
+func (j *extractionScanJob) addedSome() bool {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return j.added > 0
 }
 
 // unreadOf is how many parts source i could not read.
@@ -365,11 +402,11 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 	}
 	taken := false
 	for i, name := range job.sources {
-		if failed != nil || ctx.Err() != nil {
+		if failed != nil {
 			break
 		}
-		if _, ok := waiting[i]; !ok {
-			continue
+		if _, ok := waiting[i]; !ok || ctx.Err() != nil && len(waiting[i]) == 0 {
+			continue // after a cancel, only what a source had finished reading is taken
 		}
 		entry, _ := run.registry.Lookup(name)
 		// Once an earlier source has been added, say what the scan still waits for, not what that source offered.
@@ -377,13 +414,14 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 			job.note(fmt.Sprintf("Waiting for %s to finish reading the book.", entry.Descriptor.Label))
 		}
 		taken = true
-		if !h.takeRead(ctx, job, run, i, name, entry.Descriptor.Label, waiting, &failed) {
-			break
-		}
+		h.takeRead(ctx, job, run, i, name, entry.Descriptor.Label, waiting, &failed)
 	}
-	if failed == nil && ctx.Err() == nil && run.cues != nil {
+	// Also after a cancel or a failure that had added something: those entries would otherwise have none of their lines.
+	if run.cues != nil && (failed == nil && ctx.Err() == nil || job.addedSome()) {
 		job.note("Finding the quoted lines.")
-		job.say(cuesSentence(run.cues(ctx)))
+		cueCtx, done := context.WithTimeout(context.Background(), cueRefreshTimeout)
+		job.say(cuesSentence(run.cues(cueCtx)))
+		done()
 	}
 	job.finish(failed, failed == nil && ctx.Err() != nil)
 	job.mu.RLock()
@@ -401,23 +439,29 @@ type extractionRead struct {
 }
 
 // takeRead waits for source i's extraction, ingests its offers and counts the source done. It reports false when the scan
-// must stop (cancelled, or failed: *failed then holds the error).
+// must stop (cancelled, or failed: *failed then holds the error). A read that finished before a cancel is still ingested.
 func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extractionScanRun, i int, name, label string, waiting map[int]<-chan extractionRead, failed *error) bool {
 	var read extractionRead
 	select {
 	case read = <-waiting[i]:
-	case <-ctx.Done():
-		return false
+	default:
+		select {
+		case read = <-waiting[i]:
+		case <-ctx.Done():
+			return false
+		}
 	}
 	delete(waiting, i)
-	if ctx.Err() != nil {
-		return false
+	if read.err != nil && ctx.Err() != nil && errors.Is(read.err, ctx.Err()) {
+		return false // the cancel stopped this source before it finished
 	}
 	if read.err != nil {
 		*failed = read.err
 		return false
 	}
-	added, skipped, err := ingestExtraction(ctx, run, store.Source(name), read.raws, apply.Watch{
+	addCtx, done := job.adding()
+	defer done()
+	added, skipped, err := ingestExtraction(addCtx, run, store.Source(name), read.raws, apply.Watch{
 		Names: func(done, total int) {
 			job.note(fmt.Sprintf("Looking up how to say the new names %s found: %d of %d.", label, done, total))
 		},
@@ -425,7 +469,7 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 			job.note(fmt.Sprintf("Adding what %s found to the Story Bible: %d of %d.", label, done, total))
 		},
 	})
-	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+	if addCtx.Err() != nil && errors.Is(err, addCtx.Err()) {
 		job.sourceDone(i+1, added, skipped) // stopped while adding: the suggestions are kept, the rest of them wait
 		return false
 	}
@@ -514,7 +558,7 @@ func (h *Host) cancelExtractionScan() ExtractionScanJob {
 	// The answer is the state the cancel was asked in: once cancel() runs, the scan can end (and say so) before a
 	// snapshot taken after it.
 	state := job.snapshot()
-	job.cancel()
+	job.stop()
 	return state
 }
 
