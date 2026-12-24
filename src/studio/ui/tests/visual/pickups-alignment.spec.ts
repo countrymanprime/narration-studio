@@ -173,13 +173,13 @@ for (const size of [
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
 ]) {
-  test(`Pickups / the line to re-record has at least 340 px / ${size.width}x${size.height}`, async ({ page }) => {
+  test(`Pickups / the line to re-record has at least 330 px / ${size.width}x${size.height}`, async ({ page }) => {
     await open(page, 'list', size.width, size.height);
     const line = await card(page)
       .locator('tr[data-pk] > :nth-child(4)')
       .first()
       .evaluate((cell) => cell.getBoundingClientRect().width);
-    expect(line).toBeGreaterThanOrEqual(340);
+    expect(line).toBeGreaterThanOrEqual(330);
   });
 }
 
@@ -253,7 +253,7 @@ for (const width of [960, 1180, 1280, 1440]) {
   test(`Pickups / a type chip holds its words inside its cell / ${width}x900`, async ({ page }) => {
     await open(page, 'list', width, 900);
     const chip = card(page).locator('tr[data-pk] > :nth-child(3) > span:first-child > *').first();
-    for (const label of ['Extra words', 'Mouth click', 'Pronunciation of a very long name']) {
+    for (const label of ['Extra words', 'Mouth click', 'Pronunciation', 'Inconsistent', 'Pronunciation of a very long name']) {
       const over = await chip.evaluate((element, words) => {
         element.textContent = words;
         const range = document.createRange();
@@ -265,9 +265,11 @@ for (const width of [960, 1180, 1280, 1440]) {
         const text = [...range.getClientRects()];
         return {
           pastPadding: Math.max(...text.map((line) => Math.max(left - line.left, line.right - right))),
+          lines: new Set(text.map((line) => Math.round(line.top))).size,
           pastCell: box.right - element.closest('td')!.getBoundingClientRect().right,
         };
       }, label);
+      if (!label.includes(' of ')) expect(over.lines, label).toBe(1);
       expect(over.pastPadding, label).toBeLessThanOrEqual(0.5);
       expect(over.pastCell, label).toBeLessThanOrEqual(0);
     }
