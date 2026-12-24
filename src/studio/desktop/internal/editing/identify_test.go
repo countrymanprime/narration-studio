@@ -89,9 +89,9 @@ func withIdentify(svc *testService) stages.EvidenceView {
 	return view
 }
 
-// A take replaced while it is decoded has nothing stored for it, so the old bytes coming back are decoded, not answered from
+// A take replaced while it is decoded gets no cache entry or ledger record, so the old bytes coming back are decoded, not answered from
 // an entry another file's audio was written under.
-func TestATakeReplacedDuringItsDecodeStoresNothing(t *testing.T) {
+func TestATakeReplacedDuringItsDecodeIsNotCachedOrRecorded(t *testing.T) {
 	svc := newTestService(t)
 	path := filepath.Join(svc.dir, "media", "a.wav")
 	original, err := os.ReadFile(path)

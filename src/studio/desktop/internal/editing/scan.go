@@ -78,8 +78,9 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			cacheHits++
 		} else {
 			decoded++
-			// A decode takes long enough for the take to be replaced under it. Nothing is stored for a take that changed: an entry
-			// under the old bytes would answer for them if they came back (an editor's undo), with another file's scan.
+			// A decode takes long enough for the take to be replaced under it. No cache entry or ledger record is written for a take
+			// that changed: an entry under the old bytes would answer for them if they came back (an editor's undo), with another
+			// file's scan. This run's findings still include what it decoded.
 			if after, err := s.identify(source.File, s.config.Project); err == nil && after.PartialHash == identity.PartialHash && after.Size == identity.Size {
 				s.writeSuccess(scopeIn, identity, projectFile, paramHash, scan)
 			}
