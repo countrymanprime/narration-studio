@@ -114,8 +114,9 @@ type Fail = (args: readonly unknown[], api: NarrationApi) => unknown;
 type HostCall = { steps: Step[]; deadline?: number; overrun?: Fail };
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
-// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s. A held command reads as one REAPER has read, as on
-// the host's own slow link.
+// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the two the Booth shows (its state read and its
+// microphone read, `bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the
+// host's own slow link.
 const ANSWER_MS = 3_000;
 const LONG_MS = ANSWER_MS + 20_000;
 const TRACKS_LIVE_MS = 7_000;
@@ -193,7 +194,10 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   chapterTrackLinks: { steps: [TRACKS] },
   chapterTrackMatch: { steps: [TRACKS] },
   boothVoiceGet: { steps: [TRACKS] },
-  readAloudReaperState: afterTracks(answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, playing: false, recording: false })),
+  readAloudReaperState: afterTracks(
+    answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, playing: false, recording: false }),
+    LONG_MS,
+  ),
   readAloudRecordStart: RECORD_START,
   readAloudRecordStartAt: RECORD_START,
   readAloudRecordStop: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
@@ -258,7 +262,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   findingsAddMarker: LATE_FAILED,
   workspaceGoTo: LATE_FAILED,
   workspaceUseTake: LATE_FAILED,
-  teleprompterReaperInput: one(answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, candidates: [] })),
+  teleprompterReaperInput: one(answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, candidates: [] }), LONG_MS),
   boothPunchTarget: afterTracks(
     outcome('no_daw', 'The audio engine is not answering, so where this passage was recorded cannot be read. Check that it is open, then try again.'),
     5_000,

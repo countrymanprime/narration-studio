@@ -56,7 +56,7 @@ func (h *Host) TeleprompterReaperInput(chapterID string) (string, error) {
 	if svc.teleprompter != nil {
 		lister = svc.teleprompter
 	}
-	return encodeBinding(teleprompterReaperInputIn(context.Background(), svc, trackStateReaderFrom(svc), lister, chapterID), nil)
+	return encodeBinding(teleprompterReaperInputIn(bridge.PatientRead(context.Background()), svc, trackStateReaderFrom(svc), lister, chapterID), nil)
 }
 
 // inputTrackFor is the one track chapterID is linked to, or "" when it names no chapter, an unknown one, or one with no

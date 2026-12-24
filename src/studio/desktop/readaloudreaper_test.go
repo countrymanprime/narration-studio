@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
@@ -279,4 +283,67 @@ func TestTrackStateReaderFromIsNilWithoutAResolver(t *testing.T) {
 	if reader := trackStateReaderFrom(hostServices{}); reader != nil {
 		t.Fatalf("reader = %v, want nil with no resolver", reader)
 	}
+}
+
+// #3647: the Booth's state read waits for a REAPER on a slow link, so it is not reported as not answering.
+func TestTheBoothsStateReadIsWaitedForOnASlowLink(t *testing.T) {
+	session := t.TempDir()
+	host, ids := newReadAloudReaperHost(t)
+	client, err := bridge.New(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := bridge.NewActions(client, func(string) error { return nil })
+	actions.SetTimeout(50 * time.Millisecond)
+	actions.SetLateWait(10 * time.Second)
+	client.SetSlowLink(bridge.SlowLink{Delay: 300 * time.Millisecond})
+	host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: p5aAdapter{navigator: bridge.NewNavigator(client), actions: actions},
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	answerTrackStates(t, client, session)
+
+	raw, err := host.ReadAloudReaperState(ids[0])
+
+	if err != nil || !strings.Contains(raw, `"status":"ready"`) {
+		t.Fatalf("state %s, err %v; want REAPER's late answer", raw, err)
+	}
+}
+
+// answerTrackStates stands in for REAPER until the test ends: each chapter_track_state is answered as the one armed track.
+func answerTrackStates(t *testing.T, client *bridge.Client, session string) {
+	t.Helper()
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+			names, _ := filepath.Glob(filepath.Join(session, "commands", "*.cmd"))
+			for _, name := range names {
+				content, err := os.ReadFile(name)
+				if err != nil {
+					continue
+				}
+				_ = os.Remove(name)
+				command, err := bridge.DecodeFields(strings.TrimRight(string(content), "\r\n"))
+				if err != nil || len(command) < 4 || command[1] != "chapter_track_state" {
+					continue
+				}
+				lines := bridge.EncodeFields([]string{"TRACK_STATE", command[2], command[3], "0", "0.000000", "0.000000", "C:/Projects/Alice/Alice.rpp", "0", "1", "1", "1"}) + "\n" +
+					bridge.EncodeFields([]string{"TRACK_STATE_END", command[2], "0", "0"}) + "\n"
+				_ = os.WriteFile(filepath.Join(session, "events.log"), []byte(lines), 0o600)
+				_ = client.Dispatch()
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		close(done)
+		wg.Wait()
+	})
 }
