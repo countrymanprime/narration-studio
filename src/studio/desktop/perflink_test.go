@@ -136,6 +136,50 @@ type pressStep struct {
 	run         func(i int) (string, error)
 }
 
+// pressFailure says why a call did not do what the press asked, or "" when it did. The host answers a DAW it gave up on in the
+// payload, not as an error, so a voice choice counts only when REAPER armed the lane and a state read only when it says ready.
+func pressFailure(call, answer string, err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	var got struct {
+		Outcome, Status, Reason, Message string
+		Armed                            bool
+	}
+	// The other calls answer lists and maps that carry none of these fields.
+	_ = json.Unmarshal([]byte(answer), &got)
+	ok := true
+	switch call {
+	case "BoothVoiceSet":
+		ok = got.Outcome == "selected" && got.Armed
+	case "ReadAloudReaperState":
+		ok = got.Status == readAloudReady
+	}
+	if ok {
+		return ""
+	}
+	return strings.TrimSpace(got.Outcome + got.Status + " " + got.Reason + ": " + got.Message)
+}
+
+func TestAPressThatDidNotArmIsCountedAsFailed(t *testing.T) {
+	for _, c := range []struct {
+		call, answer string
+		failed       bool
+	}{
+		{"BoothVoiceSet", `{"outcome":"selected","armed":true}`, false},
+		{"BoothVoiceSet", `{"outcome":"selected","reason":"timeout","message":"REAPER did not confirm in time"}`, true},
+		{"BoothVoiceSet", `{"outcome":"refused","reason":"flat"}`, true},
+		{"ReadAloudReaperState", `{"status":"ready"}`, false},
+		{"ReadAloudReaperState", `{"status":"not_armed"}`, true},
+		{"ReadAloudReaperState", `{"status":"unavailable","reason":"not_running"}`, true},
+		{"ChapterTrackUnlink", `{"documentId":"d","mappings":[]}`, false},
+	} {
+		if got := pressFailure(c.call, c.answer, nil); (got != "") != c.failed {
+			t.Errorf("%s %s: %q, want failed=%v", c.call, c.answer, got, c.failed)
+		}
+	}
+}
+
 // TestPrintTheDAWPressCost times the host half of the presses that cross the DAW link (#3657, #3272, #3647) on a seeded book, with a
 // REAPER bridge that answers at once and then on each slow link profile (#3752): choosing a Booth voice (the lane switch) and the two
 // reads the page makes after it, and Link and Unlink with the reads that reconcile them. scripts/dev/host-read-bench.mjs runs it.
@@ -152,6 +196,9 @@ func TestPrintTheDAWPressCost(t *testing.T) {
 	table.WriteString("| Link | Press | Host call | ms, median | ms, worst | Presses | Commands REAPER read (first press) | Refused or failed |\n")
 	table.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, profile := range strings.Split(profiles, ";") {
+		if strings.TrimSpace(profile) == "" {
+			continue
+		}
 		t.Run(profile, func(t *testing.T) { timePresses(t, book, profile, &table) })
 	}
 	fmt.Printf("\nPresses that cross the DAW link on %s\n\n%s", book, table.String())
@@ -163,6 +210,8 @@ func timePresses(t *testing.T, book, profile string, table *strings.Builder) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A profile left in the environment would slow the host before the run's own is set.
+	t.Setenv(bridge.SlowLinkEnv, "")
 	dir, voices := laneBook(t, book)
 	rpp := filepath.Join(dir, "Book.rpp")
 	session := t.TempDir()
@@ -221,8 +270,13 @@ func timePresses(t *testing.T, book, profile string, table *strings.Builder) {
 	took := make([][]float64, len(steps))
 	commands := make([]string, len(steps))
 	failed := make([]string, len(steps))
+	failures := make([]int, len(steps))
 	_, read := fake.since(0)
 	for i := range presses {
+		// A stall is timed from when it is set: each press meets one, not only the first.
+		if link.StallFor > 0 {
+			client.SetSlowLink(link)
+		}
 		for s, step := range steps {
 			began := time.Now()
 			answer, err := step.run(i)
@@ -234,25 +288,18 @@ func timePresses(t *testing.T, book, profile string, table *strings.Builder) {
 			if i == 0 {
 				commands[s] = sent
 			}
-			switch {
-			case err != nil:
-				failed[s] = err.Error()
-			case strings.Contains(answer, `"outcome":"refused"`), strings.Contains(answer, `"status":"unavailable"`):
-				// The host answers a DAW it gave up on as a status, not an error: its reason is what the page shows.
-				var refused struct{ Status, Reason, Message string }
-				if err := json.Unmarshal([]byte(answer), &refused); err != nil {
-					t.Fatal(err)
-				}
-				failed[s] = strings.TrimSpace(refused.Status + " " + refused.Reason + ": " + refused.Message)
+			if why := pressFailure(step.call, answer, err); why != "" {
+				failures[s]++
+				failed[s] = why
 			}
 		}
 		host.chapterSyncEmits.Wait()
 	}
 	for s, step := range steps {
 		slices.Sort(took[s])
-		reason := failed[s]
-		if reason == "" {
-			reason = "-"
+		reason := "-"
+		if failures[s] > 0 {
+			reason = fmt.Sprintf("%d of %d: %s", failures[s], presses, failed[s])
 		}
 		fmt.Fprintf(table, "| %s | %s | `%s` | %.1f | %.1f | %d | %s | %s |\n",
 			profile, step.press, step.call, took[s][len(took[s])/2], took[s][len(took[s])-1], presses, commands[s], reason)

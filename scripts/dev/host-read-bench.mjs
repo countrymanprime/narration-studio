@@ -22,7 +22,7 @@
 // `lane` makes the book's first chapter a folder of two voices in a copy and times a Booth voice switch on it (TestPrintTheBoothLaneSwitchCost, perflane_test.go, #4235): the time, the saved project's file reads, the REAPER track-list and arm requests.
 // `link` times the host calls of a Booth voice choice, an Unlink and a Link, with the bridge commands each sends, against a stand-in REAPER on the
 // real bridge, once for each slow link profile (TestPrintTheDAWPressCost, perflink_test.go; the profiles are NARRATION_DAW_LATENCY's grammar, #3752,
-// separated by semicolons).
+// separated by semicolons). It needs a book of at least two chapters.
 // `reads` prints one Markdown table a run (TestPrintTheHostReadTable, perfreads_test.go; its rows are the `perfReads` list, `TracksStamp` the cheap stamp of the saved
 // project's files and the heartbeat that a launch paints from its copy of the tracks beside `TracksLive`, #4303); --only keeps the rows of those reads (and the heading and header); each run is a new process, so its first calls
 // meet nothing in memory. Needs Go and, on Linux, the Wails GTK libraries (.github/actions/setup-toolchain/action.yml).
@@ -55,6 +55,11 @@ function goTest(test, env) {
 }
 
 if (!folder || !['seed', 'reads', 'retention', 'lane', 'link'].includes(verb)) usage('name a verb and a folder');
+// A mistyped option would otherwise run the default in silence.
+const KNOWN = [...OPTIONS, 'size', 'runs', 'only', 'profiles', 'cache-entries', 'files'];
+for (let i = 0; i < rest.length; i += 2) {
+  if (!KNOWN.includes(rest[i].slice(2)) || !rest[i].startsWith('--') || rest[i + 1] === undefined) usage(`not an option with its value: ${rest[i]}`);
+}
 if (verb === 'seed') {
   if (args.size && !SIZES[args.size]) usage(`--size is one of ${Object.keys(SIZES).join(', ')}`);
   const spec = [SIZES[args.size] ?? '', ...OPTIONS.filter((name) => args[name] !== undefined).map((name) => `${name}=${args[name]}`)].join(' ').trim();
