@@ -137,7 +137,7 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     mount('<div role="listbox"><div id="x" role="option">Alice</div></div>');
     expect(claim(at('#x'), 'Enter')).toBeNull();
     mount('<div role="dialog"><button id="add">Add track</button></div>');
-    for (let press = 0; press < 3; press++) {
+    for (let press = 0; press < 2; press++) {
       vi.advanceTimersByTime(PICK_HOLD_MS - 100);
       expect(claim(at('#add'), 'Enter'), String(press)).toBe('swallow');
     }
@@ -163,6 +163,16 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     expect(claim(at('#x'), 'Enter')).toBeNull();
     mount('<div role="alertdialog" data-take-key="act"><div id="y" tabindex="-1">Stop recording?</div></div>');
     expect(claim(at('#y'), 'Enter')).toBe('take');
+  });
+
+  it('a burst of Enter is heard again after at most PICK_HOLD_MAX_MS, so a running take can be stopped', () => {
+    vi.useFakeTimers();
+    mount('<div role="listbox"><div id="x" role="option">Alice</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    const answers = [300, 300, 300, 300].map((gap) => (vi.advanceTimersByTime(gap), claim(at('#page'), 'Enter')));
+    expect(answers).toEqual(['swallow', 'swallow', 'swallow', 'take']);
+    vi.useRealTimers();
   });
 
   it('a tooltip is no picker', () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
-import { notePick, pickHeld, resetPickHold } from './pickHold';
+import { holdAgain, notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
 import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, pickerOpen, questionLayerOpen, takesTypedText } from './targets';
 
@@ -60,7 +60,7 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   // The rest of a double press whose first Enter chose something (#4262): it reaches nothing, neither the take nor a dialog the choice just opened, and each press of a burst holds again.
   // "Stop recording?" is not held: the take key is its answer at once, a double Enter on a jump menu row included (owner's decision, #4175).
   if (plainEnter && pickHeld() && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
-    if (!event.repeat) notePick();
+    if (!event.repeat) holdAgain();
     return 'swallow';
   }
   // A question keeps the key, and it is modal in effect: a take key that would press a control outside it (Next chapter behind "REAPER is not connected") is taken and does nothing, so
