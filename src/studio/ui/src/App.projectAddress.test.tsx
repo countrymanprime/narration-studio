@@ -846,24 +846,40 @@ describe('the chapter in the address is not carried into another project (#4059)
       seedOther('booth', 'chapter-3');
       fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
       await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-      // The host's answer takes a task, and the restore of the held Back comes well after it.
-      const bootstrap = api.bootstrap.bind(api);
-      api.bootstrap = async () => {
-        const answer = await bootstrap();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+      // The order is held by hand, so no timer decides it: the address is cut for the new project, the Back arrives before the Booth has read that project's
+      // chapters (so before it writes its own), and the restore of the held Back runs only once it has written.
+      let restore = () => {};
+      let arrived = () => {};
+      const backArrived = new Promise<void>((resolve) => (arrived = resolve));
+      const go = window.history.go.bind(window.history);
+      const held = vi.spyOn(window.history, 'go').mockImplementation((delta) => {
+        restore = () => go(delta);
+        arrived();
+      });
+      const chapters = api.manuscriptChapters.bind(api);
+      api.manuscriptChapters = async (...args: Parameters<typeof chapters>) => {
+        const answer = await chapters(...args);
+        await backArrived;
         return answer;
       };
-      const go = window.history.go.bind(window.history);
-      const restore = vi.spyOn(window.history, 'go').mockImplementation((delta) => void setTimeout(() => go(delta), 40));
       try {
-        await sameTask(async () => {
-          window.history.back();
-          await api.switchProject(OTHER, 'Voltage and the Undercroft');
-        });
+        await act(() => api.switchProject(OTHER, 'Voltage and the Undercroft'));
+        await waitFor(() => expect(address()).toBe('/booth'));
+        window.history.back();
         await onChapter(/^Chapter: Chapter 3:/);
+        // Still away: the page reads the address it wrote, not the one of the entry behind.
         await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-3'));
+        await act(
+          () =>
+            new Promise<void>((resolve) => {
+              // Capture: the guard swallows the restore's `popstate` before a later listener hears it.
+              window.addEventListener('popstate', () => resolve(), { capture: true, once: true });
+              restore();
+            }),
+        );
+        expect(address()).toBe('/booth?chapter=chapter-3');
       } finally {
-        restore.mockRestore();
+        held.mockRestore();
       }
       fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull());
