@@ -696,7 +696,7 @@ func TestExtractionScanSaysWhatItIsAddingAndCancelStopsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := waitScan(t, host)
-	if want := "Adding what GLiNER found to the Story Bible: 0 of 3."; said != want {
+	if want := "Adding to the Story Bible: 0 of 3"; said != want {
 		t.Fatalf("said %q, want %q", said, want)
 	}
 	if job.Phase != "cancelled" || job.Added != 3 || len(fake.Entities) != 4 {
@@ -749,5 +749,30 @@ func TestExtractionScanCancelKeepsWhatWasReadAndStillFindsTheQuotedLines(t *test
 	}
 	if !slices.Contains(job.Logs, "Found 4 quoted lines; 3 with a speaker.") {
 		t.Fatalf("logs %q", job.Logs)
+	}
+}
+
+// A Cancel during the adding stops everything that adds: a read that had finished behind it is kept, and waits.
+func TestExtractionScanCancelWhileAddingAddsNothingMore(t *testing.T) {
+	ran := &scanLog{}
+	booknlpRead := make(chan struct{})
+	host, fake, _ := scanHost(t,
+		scanSource{name: extractionport.Gliner, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			<-booknlpRead
+			time.Sleep(20 * time.Millisecond)
+			return offers(ran, "gliner", scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: "Brook", Type: "Character"}, 0.9, "", ""))(ctx, in)
+		}},
+		scanSource{name: extractionport.BookNLP, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			defer close(booknlpRead)
+			return offers(ran, "booknlp", scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: "Cole", Type: "Character"}, 0.9, "", ""))(ctx, in)
+		}})
+	host.extractionBible = &cancellingBible{FakeBible: fake, press: func() { decodeScanJob(t)(host.ExtractionScanCancel()) }}
+	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner, extractionport.BookNLP}))
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || job.Added != 2 || len(fake.Entities) != 4 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+	if cole := storedAbout(t, host, "Cole"); cole.Applied != nil || cole.Reason != store.ReasonStopped {
+		t.Fatalf("Cole is %+v", cole)
 	}
 }
