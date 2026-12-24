@@ -22,8 +22,9 @@ type perfRead struct {
 // bridge, which is not here. WorkspacePeaks reads the seeded book's 2 s file by default; seed with audio=N for recordings (#4042).
 var perfReads = []perfRead{
 	{"PickupsList", (*Host).PickupsList},
+	// The rail's Pickups badge, read on every page change.
+	{"PickupsOpenCount", (*Host).PickupsOpenCount},
 	{"ManuscriptChapters", (*Host).ManuscriptChapters},
-	{"ManuscriptParagraphIDs", (*Host).ManuscriptParagraphIDs},
 	{"ProductionOverview", (*Host).ProductionOverview},
 	{"ChapterSyncState", (*Host).ChapterSyncState},
 	{"FindingsList({})", func(h *Host) (string, error) { return h.FindingsList(FindingsQuery{}) }},
@@ -35,6 +36,8 @@ var perfReads = []perfRead{
 	{"TracksLive", (*Host).TracksLive},
 	{"TracksStamp", (*Host).TracksStamp},
 	{"VoiceTracksGet", (*Host).VoiceTracksGet},
+	// Editing asks for the takes of each passage it shows: the chapter's first words here.
+	{"WorkspaceTakes(c-0001)", func(h *Host) (string, error) { return h.WorkspaceTakes(perfChapterID(0), 0, 10) }},
 	{"GuideEntities", (*Host).GuideEntities},
 	{"GuideDialogueCues", (*Host).GuideDialogueCues},
 	{"MarksList", (*Host).MarksList},
@@ -54,6 +57,7 @@ var perfReads = []perfRead{
 		return out, nil
 	}},
 	{"ManuscriptParagraphs(c-0001)", func(h *Host) (string, error) { return h.ManuscriptParagraphs(perfChapterID(0)) }},
+	{"ManuscriptParagraphIDs", (*Host).ManuscriptParagraphIDs},
 	{"SystemSettingsForScope(project)", func(h *Host) (string, error) { return h.SystemSettingsForScope("project") }},
 }
 
