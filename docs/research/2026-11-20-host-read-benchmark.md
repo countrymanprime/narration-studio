@@ -100,6 +100,30 @@ At 17 h a warm chapter-list read went from 298 decodes and 178 listings to 152 a
 
 The rule adds about 1 to 3 ms at 3 and 44 chapters, 8 to 13 ms at 103 and up to 9 ms at 300 (8 MB of project); the 200 chapter book reads faster with it, which is the spread of three processes. The four chapter-list reads do not read the project file: `ManuscriptChapters` 346 → 322 ms, `ChapterSyncState` 319 → 313 ms and `PickupsList` 365 → 380 ms at 300 chapters, within the spread of the processes.
 
+### The saved project's cache at every size, and the two checks that no longer read it ([#3287](https://github.com/countrymanprime/narration-studio/issues/3287))
+
+`main` at `77213b0`, `reads` on the four seeded books, warm median in milliseconds: three processes a book for 1 h and 17 h (the median of the three), one for 40 h and 300 chapters. "Cache off" is the same commit with the cache lookup disabled by a local edit, so every ask reads, hashes and parses the `.rpp`.
+
+| Binding, cache off → on | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| `ChapterTrackLinks` | 1.6 → 0.7 | 27.3 → 11.1 | 65.6 → 33.0 | 259.9 → 159.0 |
+| `TracksLive` | 1.5 → 0.6 | 24.9 → 9.5 | 58.1 → 21.2 | 185.0 → 78.3 |
+| `PickupsList` | 8.4 → 6.3 | 114.2 → 76.1 | 259.6 → 177.9 | 475.3 → 277.8 |
+| `ManuscriptChapters` | 6.8 → 4.6 | 88.9 → 52.3 | 191.5 → 121.1 | 449.7 → 246.3 |
+| `ProductionOverview` | 8.9 → 5.4 | 111.3 → 63.5 | 250.8 → 143.5 | 646.4 → 312.2 |
+| `ChapterSyncState` | 4.5 → 3.5 | 53.9 → 37.0 | 116.7 → 84.1 | 349.5 → 230.8 |
+
+The four chapter-list reads use the parse at this commit (the #3897 section above found that they did not read the project file then).
+
+The edits' chapter-folder check and the record press's not-voice check then stopped reading the file while the DAW answers with its track list. No read binding calls either, and the same `reads` run on that change is within the spread of `main`. A throwaway test (not committed) timed the two calls alone on the same books, the first chapter made a folder of two voices, with a stand-in track list that answers at once, median of 9:
+
+| Call, `main` → the change | 1 h (84 KB `.rpp`) | 17 h (1.2 MB) | 40 h (2.9 MB) | 300 chapters (8.4 MB) |
+| --- | --- | --- | --- | --- |
+| Folder check (ripple, stack, unstack, replace) | 0.56 → 0.17 | 7.4 → 2.0 | 18.3 → 4.6 | 43.0 → 2.7 |
+| Not-voice check (record press, with a track marked) | 0.36 → 0.02 | 5.5 → 0.02 | 13.4 → 0.03 | 38.4 → 0.05 |
+
+Saved-project reads per call: 1 → 0 at every size. Not measured: a real REAPER's track-list round trip (both versions make one request) and Windows.
+
 ### The retention pass ([#3958](https://github.com/countrymanprime/narration-studio/pull/3958))
 
 `node scripts/dev/host-read-bench.mjs retention <book>` runs the ledger retention pass twice over a copy of a seeded book, on a host whose ledger store has decoded nothing, then times three reads on a host before the pass and a new one after it. A book checked once holds nothing to remove (the pass is then its cost to find that out). The `x3` books were seeded with `--checks 3`: each chapter holds three complete checks, so two are superseded. Two runs each; the pass in milliseconds, files and MB are the ledger, results and summaries together.

@@ -43,7 +43,8 @@ func notVoiceTracksUnder(svc hostServices, link string) []string {
 	if err != nil || len(setup.NotVoiceGUIDs) == 0 {
 		return nil
 	}
-	project, err := liveSelectedProject(svc)
+	// Only the folder's members are read, so the saved file is not read while the engine answers (#3287).
+	project, err := liveSelectedTracks(svc)
 	if err != nil {
 		return nil
 	}

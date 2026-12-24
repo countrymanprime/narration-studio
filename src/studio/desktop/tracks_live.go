@@ -198,9 +198,9 @@ func liveProject(ctx context.Context, name string, lister dawport.TrackLister, s
 
 // liveSelectedProject is the selected project as the engine has it now (liveProject), or the saved file when the engine is not
 // answering, has another project open or cannot list: a track renamed, added or deleted in the engine and not yet saved is seen. It waits
-// as long as the pages' own live read (tracksLiveTimeout), so the Booth page and the host decide from the same answer. The matcher, the
-// folder check and the record's edit use it; the Booth's voices and the record target use liveSelectedTracks. Chapter sync and chapterTrackLinksIn
-// still read the saved file.
+// as long as the pages' own live read (tracksLiveTimeout), so the Booth page and the host decide from the same answer. The matcher, the word times, the passage
+// stamp and the chapter create options use it; the Booth's voices, the record target, the record's not-voice check and the edits' folder check use liveSelectedTracks. Chapter sync and
+// chapterTrackLinksIn still read the saved file.
 // Items, regions and colours are the saved file's (mergeLiveTracks). The error is selectedProject's.
 func liveSelectedProject(svc hostServices) (tracks.Project, error) {
 	return liveSelectedProjectFrom(svc, func(lister dawport.TrackLister) dawport.TrackLister { return lister })
@@ -219,7 +219,7 @@ func liveSelectedProjectFrom(svc hostServices, through func(dawport.TrackLister)
 }
 
 // liveSelectedTracks is liveSelectedProject for a caller that reads only the tracks (a track's GUID, name, folder and depth): the Booth's
-// voices, its lane choice and the record target (#4235). While the engine answers for the selected project, the list it gives is the whole
+// voices, its lane choice, the record target (#4235), the record's not-voice check and the edits' folder check (#3287). While the engine answers for the selected project, the list it gives is the whole
 // answer and the saved file is not read, so a switch on a 17-hour project does not read and hash the whole .rpp (10 MB at 35,000 items) on
 // every call. Items, regions, colours, mute and solo are not set; a caller that reads one uses liveSelectedProject. When the engine does not
 // answer for the file, it is liveSelectedProject's saved file.
