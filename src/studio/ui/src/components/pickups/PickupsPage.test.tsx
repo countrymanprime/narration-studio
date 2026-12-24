@@ -381,12 +381,15 @@ describe('the-booth-hand-off-address', () => {
 });
 
 describe('a-huge-list', () => {
-  it('300 lines draw, with one row in the tab order and the session counting every open one', async () => {
+  // A long list draws the rows near the view (#4351: drawing every row took minutes at 1,700 lines); what counts the list still counts all of it.
+  it('draws the first of 300 lines, with one row in the tab order and the session counting every open one', async () => {
     const huge = Array.from({ length: 300 }, (_, index) => pickup({ id: `you:c1-${index}`, chapterId: 'c1', time: index, script: `Line ${index}` }));
     renderPage(createMockApi({ pickupsList: () => Promise.resolve({ pickups: huge, leftOut: [] }) }));
-    await screen.findByText('Line 299', undefined, { timeout: 15000 });
-    expect(document.querySelectorAll('tr[data-pk]')).toHaveLength(300);
+    await screen.findByText('Line 0', undefined, { timeout: 15000 });
+    expect(document.querySelectorAll('tr[data-pk]').length).toBeLessThan(60);
     expect(document.querySelectorAll('tr[data-pk][tabindex="0"]')).toHaveLength(1);
+    // The header row, the chapter's band and 300 lines.
+    expect(screen.getByRole('table', { name: 'Pickups' }).getAttribute('aria-rowcount')).toBe('302');
     expect(screen.getByRole('button', { name: 'Open 300 in Booth' })).toBeTruthy();
   }, 30000);
 });

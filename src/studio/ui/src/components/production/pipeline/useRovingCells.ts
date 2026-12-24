@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
-import { revealRow } from './rowWindow';
+import { revealRow } from '../../../hooks/rowWindow';
 
 // One tab stop for the pipeline's cells (#2883). Every row has up to eight buttons (a stage cell each and a readiness chip), so Tab crossed a
 // hundred of them before the page's next section. The table is a grid to the keyboard instead: Tab enters it once, on the control last

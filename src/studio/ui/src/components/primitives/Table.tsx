@@ -207,9 +207,9 @@ export function TableRow(props: PlainRowProps | TreeRowProps) {
 
 // Holds the place of rows a caller does not draw (the rows above and below a windowed list), `height` px tall and `columns` wide. It is
 // hidden from assistive technology: `Table rowCount` and `TableRow rowIndex` say where the drawn rows stand.
-export function TableSpacer({ height, columns }: { height: number; columns: number }) {
+export function TableSpacer({ height, columns, className }: { height: number; columns: number; className?: string }) {
   return (
-    <tr aria-hidden="true" style={{ height }}>
+    <tr aria-hidden="true" className={className} style={{ height }}>
       <td colSpan={columns} className="p-0" />
     </tr>
   );

@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+// A long list draws only the rows near the view (#4351). The keyboard, a jump, the way back from the Booth, a removal and a scroll must still reach
+// and keep the right line, whether or not its row was drawn.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../../api/ApiContext';
+import type { PickupItem } from '../../../api/contracts/pickups';
+import { createMockApi } from '../../../api/mockApi';
+import { OverlayProvider } from '../../../overlay/OverlayProvider';
+import { createOverlayService } from '../../../overlay/overlayService';
+import { TooltipProvider } from '../../primitives/Tooltip';
+import { WINDOW_AFTER } from '../../../hooks/rowWindow';
+import { CHAPTERS, MIXED } from './pickupFixtures';
+import { PickupsTable } from './PickupsTable';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+type Props = Parameters<typeof PickupsTable>[0];
+
+const lines = (count: number): PickupItem[] =>
+  Array.from({ length: count }, (_, i) => ({ ...MIXED[0]!, id: `you:c1-${i}`, chapterId: 'c1', time: i, script: `Line ${i}`, done: false, included: true }));
+
+function setup(count: number, over: Partial<Props> = {}) {
+  const fns = {
+    onScope: vi.fn(),
+    onStep: vi.fn(),
+    onAdd: vi.fn().mockResolvedValue(undefined),
+    onSetIncluded: vi.fn().mockResolvedValue(undefined),
+    onSetDone: vi.fn().mockResolvedValue(undefined),
+    onRemove: vi.fn().mockResolvedValue(undefined),
+    onOpenInBooth: vi.fn(),
+    onOpenInScript: vi.fn(),
+    onGoToProof: vi.fn(),
+    onReload: vi.fn(),
+  };
+  const service = createOverlayService();
+  const host = createMockApi();
+  const tree = (props: Partial<Props>) => (
+    <ApiProvider api={host}>
+      <TooltipProvider>
+        <OverlayProvider service={service}>
+          <PickupsTable
+            pickups={lines(count)}
+            read={{ kind: 'ready', readAt: 0 }}
+            chapters={CHAPTERS}
+            scope="all"
+            currentChapterId="c1"
+            chaptersToCheck={[]}
+            {...fns}
+            {...props}
+          />
+        </OverlayProvider>
+      </TooltipProvider>
+    </ApiProvider>
+  );
+  const view = render(tree(over));
+  return { ...fns, rerender: (props: Partial<Props>) => view.rerender(tree(props)), user: userEvent.setup() };
+}
+
+const drawn = () => [...document.querySelectorAll<HTMLElement>('tr[data-pk]')].map((row) => row.dataset.pk);
+const rowOf = (index: number) => document.querySelector<HTMLTableRowElement>(`tr[data-pk="you:c1-${index}"]`);
+const focusedId = () => (document.activeElement as HTMLElement | null)?.dataset.pk;
+
+describe('PickupsTable with a long list', () => {
+  it('draws a short list whole and says no row count', () => {
+    setup(WINDOW_AFTER - 1);
+    expect(drawn()).toHaveLength(WINDOW_AFTER - 1);
+    expect(screen.getByRole('table', { name: 'Pickups' }).hasAttribute('aria-rowcount')).toBe(false);
+  });
+
+  it('draws a bounded number of rows of 5,000 and says where each stands', () => {
+    setup(5000);
+    expect(drawn().length).toBeLessThan(60);
+    expect(document.querySelectorAll('*').length).toBeLessThan(3000);
+    expect(screen.getByRole('table', { name: 'Pickups' }).getAttribute('aria-rowcount')).toBe('5002');
+    // Header row 1, the chapter's band 2, the first line 3.
+    expect(rowOf(0)!.getAttribute('aria-rowindex')).toBe('3');
+  });
+
+  it('moves with Down past the rows that were drawn', async () => {
+    const { user } = setup(5000);
+    rowOf(0)!.focus();
+    const beyond = drawn().length + 5;
+    for (let i = 0; i < beyond; i++) await user.keyboard('{ArrowDown}');
+    expect(focusedId()).toBe(`you:c1-${beyond}`);
+  });
+
+  it('draws and focuses a line a jump picks, however far down', async () => {
+    const view = setup(5000);
+    expect(rowOf(4000)).toBeNull();
+    view.rerender({ reveal: { id: 'you:c1-4000', n: 1 } });
+    await waitFor(() => expect(focusedId()).toBe('you:c1-4000'));
+    expect(rowOf(4000)!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('goes back to the line left in the Booth, however far down', async () => {
+    setup(5000, { returnTo: 'you:c1-3000' });
+    await waitFor(() => expect(focusedId()).toBe('you:c1-3000'));
+  });
+
+  it('keeps the focused row drawn when the view scrolls far from it', async () => {
+    const { user } = setup(5000);
+    await user.click(within(rowOf(1)!).getAllByRole('cell')[1]!);
+    const body = rowOf(1)!.closest('tbody')!;
+    body.getBoundingClientRect = () => ({ top: -100_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -100_000, toJSON: () => ({}) });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    expect(focusedId()).toBe('you:c1-1');
+  });
+
+  it('puts focus on the next line after a removal at the edge of what is drawn', async () => {
+    const all = lines(400);
+    const view = setup(400, { pickups: all });
+    view.onRemove.mockImplementation(async (id: string) => {
+      view.rerender({ pickups: all.filter((pickup) => pickup.id !== id), onRemove: view.onRemove });
+      return undefined;
+    });
+    const last = drawn().length - 1;
+    await view.user.click(within(rowOf(last)!).getByRole('button', { name: 'Remove from pickups' }));
+    await waitFor(() => expect(focusedId()).toBe(`you:c1-${last + 1}`));
+  });
+});

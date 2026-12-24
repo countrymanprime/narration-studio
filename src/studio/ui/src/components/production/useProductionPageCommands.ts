@@ -2,7 +2,7 @@ import { headingName } from '../../chapterHeading';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import type { ProductionChapter } from './composeOverview';
 import { PIPELINE_AREA } from './useChapterTools';
-import { revealRow } from './pipeline/rowWindow';
+import { revealRow } from '../../hooks/rowWindow';
 
 /**
  * Scrolls the pipeline row of chapter `id` (at `index` in the list) into view and puts focus on its first control, so the chapter chosen in the

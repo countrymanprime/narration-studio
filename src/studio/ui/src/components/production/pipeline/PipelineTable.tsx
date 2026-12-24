@@ -25,7 +25,7 @@ import {
   type RecordedFigure,
 } from './pipelineRows';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../primitives/changeHighlight';
-import { ROW_PX, useRowWindow } from './rowWindow';
+import { ROW_PX, useRowWindow } from '../../../hooks/rowWindow';
 import { useRovingCells } from './useRovingCells';
 
 /** What a cell says, as a registry status: open pickups are a thing still to do (D10); the other open cell is a failed delivery check. */

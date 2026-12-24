@@ -1,8 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 // Which rows of a long list to draw. The pipeline has a row for every chapter, each with seven tooltips, and a 5000-chapter book mounted all
 // 35,000 of them in one commit (#1764: 29 s on a QA machine, 88 s in a slow sandbox). A windowed list draws the rows in view plus a margin
-// and holds the place of the rest with two spacer rows, so every drawn row is one height (`ROW_PX`) and a row's place is its index times it.
+// and holds the place of the rest with two spacer rows. By default every drawn row is one height (`ROW_PX`) and a row's place is its index times
+// it. A list whose rows differ (Pickups: a line that wraps, a chapter's band; #4351) says so with `RowSizes`: each row is estimated until it has
+// been drawn once, then held at the height it measured.
 
 /** The height of a drawn row once the list is windowed: two lines of chapter name and the stage cells. */
 export const ROW_PX = 52;
@@ -13,6 +15,30 @@ export const OVERSCAN = 8;
 /** The visible height used until it has been measured (and where nothing is laid out, as in a unit test). */
 const GUESS_HEIGHT = 800;
 
+/**
+ * A list whose rows differ in height. Each drawn row carries `data-window-key={keyOf(index)}`, which is how it is measured; `estimate` is its
+ * height until then. Both must answer from the same list for as long as the object is the same one (memoise it on the list).
+ */
+export type RowSizes = { keyOf: (index: number) => string; estimate: (index: number) => number };
+
+/** Where each row starts, and, last, where the list ends; `undefined` for rows of one height. */
+type Offsets = readonly number[] | undefined;
+
+const offsetOf = (offsets: Offsets, index: number): number => (offsets ? offsets[index]! : index * ROW_PX);
+
+/** The row that holds the point `y` px into the list. Past the end of a list of one row height this is past its last row, which `rowWindow` bounds. */
+function rowAt(offsets: Offsets, count: number, y: number): number {
+  if (!offsets) return Math.max(0, Math.floor(y / ROW_PX));
+  let low = 0;
+  let high = count - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (offsets[middle]! <= y) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
 /** Rows `start` to `end` (exclusive) of a list. */
 export type RowRange = { start: number; end: number };
 
@@ -21,10 +47,13 @@ export type RowRange = { start: number; end: number };
  * drawn wherever the view is, the one with focus, so scrolling away with the wheel never drops the keyboard to the page; -1 for none) lies
  * outside it. The kept row is drawn alone, not with every row between it and the view.
  */
-export function rowWindow(count: number, top: number, height: number, keep = -1): RowRange[] {
+export function rowWindow(count: number, top: number, height: number, keep = -1, offsets?: readonly number[]): RowRange[] {
   if (count <= 0) return [];
-  let start = Math.max(0, Math.floor(top / ROW_PX) - OVERSCAN);
-  let end = Math.min(count, Math.ceil((top + height) / ROW_PX) + OVERSCAN);
+  let start = Math.max(0, rowAt(offsets, count, top) - OVERSCAN);
+  const bottom = top + height;
+  // The row the view ends in is drawn; a view that ends on a row's edge does not reach into that row.
+  const last = rowAt(offsets, count, bottom);
+  let end = Math.min(count, last + (offsetOf(offsets, last) < bottom ? 1 : 0) + OVERSCAN);
   // A view scrolled past either end still draws the rows nearest it.
   start = Math.min(start, count - 1);
   end = Math.max(end, start + 1);
@@ -71,23 +100,35 @@ export function revealRow(body: Element, index: number): void {
 
 /**
  * The rows of a body to draw. `ref` goes on the `tbody`; `windowed` is false for a short list, which is drawn whole and listens to nothing.
- * The view is held as the first row in view and the count in view, so a scroll re-renders only when a row boundary is crossed.
+ * The view is held as the first and last row in view, so a scroll re-renders only when a row boundary is crossed. `offsetOf` is where a row
+ * starts, which is what the spacer rows are sized from.
  */
-export function useRowWindow(count: number, keep: number) {
+export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   const ref = useRef<HTMLTableSectionElement>(null);
   const scroller = useRef<HTMLElement | Window | null>(null);
-  const [view, setView] = useState({ first: 0, rows: Math.ceil(GUESS_HEIGHT / ROW_PX) });
   const windowed = count > WINDOW_AFTER;
+  // The heights of the rows drawn so far, by key. A new map when one changes.
+  const [measured, setMeasured] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const offsets = useMemo(() => {
+    if (!sizes || !windowed) return undefined;
+    const starts = [0];
+    for (let index = 0; index < count; index++) starts.push(starts[index]! + (measured.get(sizes.keyOf(index)) ?? sizes.estimate(index)));
+    return starts;
+  }, [sizes, windowed, count, measured]);
+  const [view, setView] = useState({ top: 0, height: GUESS_HEIGHT });
 
   const measure = useCallback(() => {
     const body = ref.current;
     if (!body) return;
     scroller.current ??= scrollerOf(body);
     const { top, height } = viewOf(body, scroller.current);
-    const first = Math.max(0, Math.floor(top / ROW_PX));
-    const rows = Math.ceil(height / ROW_PX) + 1;
-    setView((was) => (was.first === first && was.rows === rows ? was : { first, rows }));
-  }, []);
+    // Snapped to whole rows, so the same rows in view are the same state.
+    const first = rowAt(offsets, count, top);
+    const last = rowAt(offsets, count, Math.max(0, top + height));
+    const from = offsetOf(offsets, first);
+    const next = { top: from, height: offsetOf(offsets, last) + 1 - from };
+    setView((was) => (was.top === next.top && was.height === next.height ? was : next));
+  }, [offsets, count]);
 
   useLayoutEffect(() => {
     if (!windowed) return;
@@ -116,6 +157,19 @@ export function useRowWindow(count: number, keep: number) {
     };
   }, [windowed, measure]);
 
-  const ranges: RowRange[] = windowed ? rowWindow(count, view.first * ROW_PX, view.rows * ROW_PX, keep) : [{ start: 0, end: count }];
-  return { ref, windowed, ranges };
+  const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets) : [{ start: 0, end: count }];
+  const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
+
+  // What the drawn rows stand at. A row that measures nothing (not laid out, as in a unit test) keeps its estimate.
+  useLayoutEffect(() => {
+    if (!sizes || !windowed || !ref.current) return;
+    const changed: Array<[string, number]> = [];
+    for (const row of ref.current.querySelectorAll<HTMLElement>('tr[data-window-key]')) {
+      const height = row.getBoundingClientRect().height;
+      const key = row.dataset.windowKey!;
+      if (height > 0 && Math.abs((measured.get(key) ?? 0) - height) > 0.5) changed.push([key, height]);
+    }
+    if (changed.length > 0) setMeasured(new Map([...measured, ...changed]));
+  }, [sizes, windowed, drawn, measured]);
+  return { ref, windowed, ranges, offsetOf: (index: number) => offsetOf(offsets, index) };
 }
