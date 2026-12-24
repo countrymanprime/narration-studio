@@ -1070,7 +1070,8 @@ describe('the reader position across project switches (#4091)', () => {
     view.rerender(t.page(true, B));
     await firstHeading();
     expect(t.reader()).toBeTruthy();
-    act(() => void vi.advanceTimersByTime(READ_GIVES_UP_MS * 2));
+    // Async: the host's answer, on a timer of its own, is delivered before the next timer fires, as in the app.
+    await act(() => vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS * 2));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
