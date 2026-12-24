@@ -490,7 +490,7 @@ describe("the Booth's voices", () => {
       expect(hook.current.arm.state).toBe('armed');
     });
 
-    it('starts and sends nothing more once the page is left', async () => {
+    it('starts no take once the page is left, and still sends the last voice pressed', async () => {
       const startTake = vi.fn(() => Promise.resolve());
       const { api, hook, release } = await held({ startTake });
       const sent = vi.spyOn(api, 'boothVoiceSet');
@@ -498,8 +498,9 @@ describe("the Booth's voices", () => {
       await act(async () => hook.current.byKey(2));
       cleanup();
       await release();
+      await release();
       expect(startTake).not.toHaveBeenCalled();
-      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent).toHaveBeenCalledTimes(2);
     });
 
     it('starts no take once Cold read was chosen after the key', async () => {
@@ -508,6 +509,18 @@ describe("the Booth's voices", () => {
       const { hook, release, rerender } = await held(extra);
       await act(async () => hook.current.byKey(1));
       await rerender({ coldRead: true });
+      await release();
+      expect(startTake).not.toHaveBeenCalled();
+    });
+
+    it('leaves the take to a Record press already waiting when a key follows it', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, release } = await held({ startTake });
+      await act(async () => hook.current.choose(hook.current.voices[1]));
+      void hook.current.whenChosen();
+      await act(async () => hook.current.byKey(2));
+      expect(hook.current.takeQueued).toBe(false);
+      await release();
       await release();
       expect(startTake).not.toHaveBeenCalled();
     });

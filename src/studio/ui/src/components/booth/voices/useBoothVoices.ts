@@ -329,7 +329,7 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
-  // The chapter the voices are of now, '' once the page is left: a choice answered after that sends nothing more and starts nothing.
+  // The chapter the voices are of now, '' once the page is left: a choice answered after that starts nothing (a queued voice is still sent).
   const chapterNow = useRef(chapterId);
   useEffect(() => {
     chapterNow.current = chapterId;
@@ -374,7 +374,7 @@ export function useBoothVoices({
         .finally(() => {
           sending.current = undefined;
           const here = chapterNow.current === chapterId;
-          const next = here ? queued.current : undefined;
+          const next = queued.current;
           queued.current = undefined;
           if (next && next.guid !== voice.guid) return send(next);
           setChoosing(false);
@@ -397,7 +397,8 @@ export function useBoothVoices({
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
-      if (fromKey && !recordingNow.current) {
+      // A Record press already waiting is the one that records, and it may give up: a key meanwhile only chooses.
+      if (fromKey && !recordingNow.current && waiting.current.length === 0) {
         recordOnChoice.current = true;
         setTakeQueued(true);
       }

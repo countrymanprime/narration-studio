@@ -565,8 +565,11 @@ export function useBoothPage(options: BoothPageOptions) {
     // A voice just pressed is shown before the DAW has answered for it (#3657): the take waits for that answer.
     const choice = extras.current.voiceChoiceOut?.();
     if (choice) {
+      const coldAtPress = latest.current.coldMode;
       const chosen = await limited('voiceChoice', choice);
       if (!current()) return false;
+      // Cold read chosen during the wait: the take asked for before it is not wanted any more.
+      if (latest.current.coldMode && !coldAtPress) return false;
       if (chosen.timedOut) {
         pressRefusal('The voice could not be set in time, so no take was started.');
         return false;
