@@ -27,6 +27,14 @@ export const storybibleDrivers: Record<string, Driver> = {
     await clickNav(page, 'Story Bible');
     await page.getByRole('group', { name: 'Loading the Story Bible entries' }).waitFor();
   },
+  'filter-menu': async (page) => {
+    await goToPage(page, 'Story Bible');
+    await page.getByRole('button', { name: /^Filter/ }).click();
+    await page.getByRole('menu').waitFor();
+    // The pointer is left on the button, whose hint would cover the menu: take it off.
+    await page.mouse.move(0, 0);
+    await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+  },
   'review-filter': async (page) => {
     // The mock host flags nothing, so the entries it lists are sent with White Rabbit (the entry and its name "Rabbit") and Hatter flagged,
     // the way the host sends them; its suggestions leave two to verify on White Rabbit.

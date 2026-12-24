@@ -26,6 +26,11 @@ export const storybibleStates: StateEntry[] = [
   },
   {
     page: 'storybible',
+    state: 'filter-menu',
+    description: "Story Bible, the list's Filter menu open: a menu drawn inside the page's main, where axe's landmark rule passes it (#4374)",
+  },
+  {
+    page: 'storybible',
     state: 'review-filter',
     description:
       "Story Bible, the Show menu on Needs review: the entries the host flagged or that have a suggestion to verify, and the selected entry with its own and its name's flags and Mark reviewed off until its two suggestions are decided",
