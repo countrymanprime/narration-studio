@@ -56,6 +56,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const SpeakerGutter: Story = { decorators: [sized(26)] };
+export const SpeakerGutterSmallText: Story = { decorators: [sized(18)] };
+export const SpeakerGutterLargeText: Story = { decorators: [sized(40)] };
+export const SpeakerGutterHugeText: Story = { decorators: [sized(72)] };
+
 // Overlapping names on the same words (an entry whose aliases contain one another): two fills at most, and the words under a
 // third take the body text colour (#139).
 const rabbit = (id: string, from: number, to: number) => ({
@@ -72,8 +77,3 @@ export const OverlappingNames: Story = {
   decorators: [sized(26)],
   args: { marks: new Map([['p2', [rabbit('a', 8, 11), rabbit('b', 9, 11), rabbit('c', 10, 11)]]]) },
 };
-
-export const SpeakerGutter: Story = { decorators: [sized(26)] };
-export const SpeakerGutterSmallText: Story = { decorators: [sized(18)] };
-export const SpeakerGutterLargeText: Story = { decorators: [sized(40)] };
-export const SpeakerGutterHugeText: Story = { decorators: [sized(72)] };

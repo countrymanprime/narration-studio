@@ -8,6 +8,7 @@ Storybook title: `Booth/ReaderText`. Source: `src/components/booth/ReaderText.ts
 - Speaker Gutter Small Text
 - Speaker Gutter Large Text
 - Speaker Gutter Huge Text
+- Overlapping Names
 
 ## Used by
 
