@@ -108,6 +108,8 @@ for (const size of [
     await inView(page, 'you:long-1201');
     await page.locator('tr[data-pk="you:long-1201"]').getByRole('button', { name: 'Open in Booth at this line' }).click();
     await page.waitForURL(/booth/);
+    // Once the Booth is drawn, as a narrator would leave it: not between its address changing and its page arriving.
+    await settlePage(page);
     await page.goBack();
     await inView(page, 'you:long-1201');
   });

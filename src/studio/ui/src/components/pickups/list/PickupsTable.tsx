@@ -235,8 +235,13 @@ export function PickupsTable({
   }, [returnTo, pickups]);
 
   useEffect(() => {
-    // The pick can change the chapter showing: the row is focused by whichever render draws it.
-    if (reveal) goTo(reveal.id);
+    if (!reveal) return;
+    // Two frames later, as the Production board does: the jump menu hands focus back as it closes, and the row is focused after that. The pick can
+    // change the chapter showing, so the row is focused by whichever render draws it.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => goTo(reveal.id));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
   // A pickup is added to a chapter with text to re-read, so the credits are never the target.

@@ -125,6 +125,8 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   // Rows that differ are measured and followed from half that length, while the list is still drawn whole, so a list that grows past it (a click that
   // opens Show where is one row more) is windowed from the real heights and the place the narrator is at, not from estimates and the top.
   const tracking = sizes ? count > WINDOW_AFTER / 2 : windowed;
+  // Only rows that differ are held in place: rows of one height never move.
+  const measuredRows = Boolean(sizes);
   // The heights of the rows drawn so far, by key. A new map when one changes.
   const [measured, setMeasured] = useState<ReadonlyMap<string, number>>(() => new Map());
   const offsets = useMemo(() => {
@@ -171,9 +173,9 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     const last = rowAt(offsets, count, Math.max(0, top + height));
     const from = offsetOf(offsets, first);
     const next = { top: from, height: offsetOf(offsets, last) + 1 - from };
-    holdStill();
+    if (measuredRows) holdStill();
     setView((was) => (was.top === next.top && was.height === next.height ? was : next));
-  }, [offsets, count, holdStill]);
+  }, [offsets, count, measuredRows, holdStill]);
 
   useLayoutEffect(() => {
     if (!tracking) return;
@@ -221,6 +223,19 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       style.overflowAnchor = before;
     };
   }, [sizes, tracking]);
+
+  // A list that is no longer followed (a chapter's few lines after all of them) lets go of what was held for it: the table's height above all, which
+  // would otherwise stay under five lines as tall as under all of them.
+  useLayoutEffect(() => {
+    if (!measuredRows || !tracking) return;
+    const body = ref.current;
+    return () => {
+      const box = body?.closest('table')?.parentElement;
+      if (box) box.style.minHeight = '';
+      anchor.current = null;
+      toEnd.current = false;
+    };
+  }, [measuredRows, tracking]);
 
   useLayoutEffect(() => {
     if (!sizes || !tracking) return;

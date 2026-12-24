@@ -90,6 +90,15 @@ describe('PickupsTable with a long list', () => {
     expect(focusedId()).toBe(`you:c1-${beyond}`);
   });
 
+  // The height held while rows are swapped must not stay once the list is short again (all chapters, then one of them).
+  it('lets go of the held height when the list becomes short', async () => {
+    const view = setup(400);
+    const box = () => screen.getByRole('table', { name: 'Pickups' }).parentElement!;
+    view.rerender({ pickups: lines(20) });
+    await waitFor(() => expect(drawn()).toHaveLength(20));
+    expect(box().style.minHeight).toBe('');
+  });
+
   it('draws and focuses a line a jump picks, however far down', async () => {
     const view = setup(5000);
     expect(rowOf(4000)).toBeNull();
