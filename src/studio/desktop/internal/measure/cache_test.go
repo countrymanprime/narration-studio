@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,6 +184,39 @@ func TestSlicePeaksCutsARangeFromAWholeSourcesPeaksAsCachedPeaksFileDoes(t *test
 	got.MinMax[0] ^= 0x7f
 	if whole.MinMax[2*25] != kept {
 		t.Fatal("the cut shares its bytes with the whole source's peaks")
+	}
+}
+
+// A range with no audio in it has empty peaks, never nil ones: nil is JSON null, which the page refuses (#4364).
+func TestPeaksOfARangeWithNoAudioEncodeAsEmptyNotNull(t *testing.T) {
+	path := writeWAVFile(t, encodeWAV(t, 1, 8000, 16, false, sine(8000, 1, 220, -6, 0)))
+	past := Range{StartSeconds: 5, LengthSeconds: 1}
+	computed, err := PeaksFile(context.Background(), path, &past, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole, err := PeaksFile(context.Background(), path, nil, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sliced, err := SlicePeaks(whole, past)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A long file cut down to its header is read in segments, none of which holds anything.
+	long := encodeWAV(t, 1, 8000, 16, false, sine(8000, parallelPeaksMinSeconds+10, 220, -6, 0))
+	cut, err := PeaksFile(context.Background(), writeWAVFile(t, long[:44]), nil, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, peaks := range map[string]Peaks{"computed": computed, "sliced": sliced, "cut short": cut} {
+		encoded, err := json.Marshal(peaks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if peaks.Buckets != 0 || !strings.Contains(string(encoded), `"minMax":""`) {
+			t.Errorf("%s: %s", name, encoded)
+		}
 	}
 }
 

@@ -461,6 +461,8 @@ function BoothSession({
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
+  // The voices are made below, from the page; the page asks them, at a press, whether a choice is still out.
+  const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
   const page = useBoothPage({
     chapterOpening,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
@@ -485,6 +487,7 @@ function BoothSession({
     menuItems: (target) => parts.current.menuItems?.(target) ?? [],
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
+    voiceChoiceOut: () => voiceChoiceOut.current(),
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
@@ -674,6 +677,7 @@ function BoothSession({
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,
   });
+  voiceChoiceOut.current = voices.whenChosen;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
   const armNow = useArmBoothOnOpen({
     enabled: !coldMode && source.kind === 'chapter',
@@ -681,7 +685,8 @@ function BoothSession({
     chapterId,
     canArm: !!control.capabilities?.capabilities.record?.available && !dawHoldsOthersTake,
     recording: control.recording,
-    voice: voices.current?.guid ?? '',
+    // The host's voice, not the one just pressed: a refused choice must not owe the DAW an arm after the take.
+    voice: voices.confirmed?.guid ?? '',
     say: (sentence) => sayDawArming(overlay, sentence),
   });
   const askWho = useCallback(
@@ -1123,7 +1128,7 @@ function BoothSession({
           <BoothFooter
             record={
               <RecordControl
-                control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending }}
+                control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending || voices.takeQueued }}
                 cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                 takeKeys={takeKeyChords(keymap)}

@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useApi } from '../api/ApiContext';
-import { withDawSession } from '../daw/dawSession';
+import { withDawSession, type DawSession } from '../daw/dawSession';
 import { DawSessionContext } from '../daw/useDawSession';
 import type { NarrationApi } from '../types';
 import { createHostDawClient } from './daw';
@@ -17,6 +17,19 @@ const CLIENT_BUILDERS: { [N in keyof ClientPortMap]: (api: NarrationApi) => Clie
 };
 
 const isClientPort = (name: PortName): name is keyof ClientPortMap => Object.hasOwn(CLIENT_BUILDERS, name);
+
+// The daw client is built once per DAW session (per api without one), so every screen holds the same object and what is shared by client is
+// shared by all of them: the capability report (`useDawCapabilities`).
+const dawClients = new WeakMap<object, ClientPortMap['daw']>();
+
+function buildClient<N extends keyof ClientPortMap>(name: N, api: NarrationApi, session: DawSession | undefined): ClientPortMap[N] {
+  const build = () => CLIENT_BUILDERS[name](session ? withDawSession(api, session) : api);
+  if (name !== 'daw') return build();
+  const key = session ?? api;
+  let client = dawClients.get(key);
+  if (!client) dawClients.set(key, (client = build() as ClientPortMap['daw']));
+  return client as ClientPortMap[N];
+}
 
 const OverridesContext = createContext<Partial<ClientPortMap>>({});
 
@@ -40,10 +53,7 @@ export function usePort<N extends PortName>(name: N): PortOf<N> {
   const overrides = useContext(OverridesContext);
   const session = useContext(DawSessionContext);
   // A client port reads the DAW through the app's one session, never by a subscription of its own.
-  const client = useMemo(
-    () => (isClientPort(name) ? (overrides[name] ?? CLIENT_BUILDERS[name](session ? withDawSession(api, session) : api)) : undefined),
-    [api, name, overrides, session],
-  );
+  const client = useMemo(() => (isClientPort(name) ? (overrides[name] ?? buildClient(name, api, session)) : undefined), [api, name, overrides, session]);
   // The conditional return type cannot be narrowed from a generic `name`, so this is the one place the choice is asserted.
   return (client ?? api) as PortOf<N>;
 }

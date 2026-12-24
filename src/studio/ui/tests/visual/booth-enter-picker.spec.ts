@@ -332,3 +332,21 @@ test('Enter in the voice list chooses the row the pointer is on', async ({ page 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /^Voice:.*White Rabbit/ })).toBeVisible();
 });
+
+// With #3657: the pick shows at once on a slow link, and the next Enter, past the hold, is the take's and waits for the choice.
+test('a voice picked with Enter on a slow link, then Enter again, starts one take on that voice', async ({ page }) => {
+  await openBooth(page);
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('3s'));
+  await page.getByRole('button', { name: /^Voice:/ }).click();
+  await page
+    .getByRole('option', { name: /White Rabbit/ })
+    .first()
+    .hover();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  expect(await recording(page)).toBeFalsy();
+  await page.keyboard.press('Enter');
+  await expect(rec(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /^Voice:.*White Rabbit/ })).toBeVisible();
+});
