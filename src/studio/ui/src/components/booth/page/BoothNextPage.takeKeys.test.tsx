@@ -91,7 +91,8 @@ describe('a take key beats an open popup and the control it left focused (#4175)
   for (const name of TRIGGERS) {
     for (const where of ['inside the popup', 'on its trigger'] as const) {
       for (const key of KEYS) {
-        const isSpace = key.code === 'Space';
+        // The chapter list is a picker and keeps Enter; Record options and Text settings are not, so every take key is the take there.
+        const isSpace = key.code === 'Space' || name !== 'Chapter';
         const outcome = isSpace ? 'closes and the take starts once, and the next press stops it' : 'keeps the key: no take starts until it is closed (#4339)';
         it(`${key.code} ${where}: ${name} ${outcome}`, async () => {
           const { recordStart, recordStop } = renderPage();

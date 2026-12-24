@@ -1,6 +1,9 @@
 import { SPACE_ACTIVATES } from '../../input/targets';
 import { focusPageMain, pageTakesFocusFromClosingPopup, pageTakesFocusFromLeavingPopups } from '../primitives/focusReturn';
 
+/** The chapter picker, or a row of its open list: how the Booth tells that the narrator asked for a chapter from there. */
+export const CHAPTER_PICKER_OR_ROW = '[data-chapter-picker], [role="menuitemradio"]';
+
 /**
  * A Booth key whose next key is Record's (a voice key, Ctrl+Alt+Space) leaves Enter and Space to the page: a control left focused that a press activates
  * (the voice button after a pick or a Tab, Record options, a chapter arrow, the skip link) would be pressed, opened or followed instead of starting or

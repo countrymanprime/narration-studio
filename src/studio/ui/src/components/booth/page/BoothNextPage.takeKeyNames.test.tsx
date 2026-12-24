@@ -73,19 +73,6 @@ describe("the page draws the narrator's take keys (RC4, TK2-TK5)", () => {
     }
   });
 
-  it('default keys: Text settings and Record options name Space, not Enter, which is theirs (#4339)', async () => {
-    await renderPageWith({});
-    for (const name of ['Text settings', 'Record options']) {
-      await userEvent.click(screen.getByRole('button', { name }));
-      const popup = await screen.findByRole('dialog', { name });
-      const line = [...popup.querySelectorAll('*')].find((node) => node.textContent?.endsWith('Still starts or stops the take'));
-      expect(line?.querySelector('[aria-label*="Enter"]') ?? null).toBeNull();
-      expect(popup.textContent).toContain('Still starts or stops the take');
-      await userEvent.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByRole('dialog', { name })).toBeNull());
-    }
-  });
-
   it('default keys: Record names Space, Enter and Num Enter on its tooltip', async () => {
     await renderPageWith({});
     await userEvent.hover(screen.getByRole('button', { name: /^Record$/ }));

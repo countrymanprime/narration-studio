@@ -2964,15 +2964,14 @@ describe('enter-and-numpad-enter-record-and-stop-like-space', () => {
     expect(page.daw.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each(['Enter', 'NumpadEnter'] as const)('an open popover keeps %s: no take starts and the popover stays (#4339)', async (code) => {
+  it.each(['Enter', 'NumpadEnter'] as const)('an open popover does not keep %s: it closes, as Escape would, and the take starts', async (code) => {
     const page = renderPage();
     await ready();
     await userEvent.click(screen.getByRole('button', { name: 'Text settings' }));
     await screen.findByRole('dialog', { name: 'Text settings' });
     await enter(code);
-    await settle();
-    expect(page.daw.recordStart).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Text settings' })).toBeTruthy();
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Text settings' })).toBeNull());
   });
 
   it("a pedal's Space records", async () => {

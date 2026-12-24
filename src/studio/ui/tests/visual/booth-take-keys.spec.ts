@@ -41,13 +41,14 @@ type Surface = {
   open: (page: Page) => Promise<{ trigger: Locator | null; inside: Locator }>;
   /** Focus opens in a search box: Space types there (its own case below), so Space inside the popup is not a take key. */
   typesSpace?: true;
-  /** The engine panel is not a picker: Enter there is still the take. */
+  /** A panel of settings, not a picker: Enter there is still the take. */
   notAPicker?: true;
 };
 
 const SURFACES: Surface[] = [
   {
     name: 'Record options',
+    notAPicker: true,
     open: async (page) => {
       await recordOptions(page).click();
       const popup = page.getByRole('dialog', { name: 'Record options' });
@@ -57,6 +58,7 @@ const SURFACES: Surface[] = [
   },
   {
     name: 'Text settings',
+    notAPicker: true,
     open: async (page) => {
       const trigger = page.getByRole('button', { name: 'Text settings' });
       await trigger.click();
@@ -795,8 +797,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await recordOptions(page).click();
     const box = page.getByRole('textbox', { name: /Punch pre-roll/ }).or(page.getByRole('spinbutton', { name: /Punch pre-roll/ }));
     await box.fill('3');
-    // Whether or not Audacity can record here, the take key took the key and closed the popup, so the box was blurred and committed. Ctrl+Alt+Space, since Space types in the box and Enter is the popover's.
-    await page.keyboard.press('Control+Alt+Space');
+    // Whether or not Audacity can record here, the take key took the key and closed the popup, so the box was blurred and committed.
+    await page.keyboard.press('Enter');
     await endExits(page);
     await expect(page.getByRole('dialog', { name: 'Record options' })).toHaveCount(0);
     await quiet(page);

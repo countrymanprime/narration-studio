@@ -38,6 +38,7 @@ export function Listbox({
   activeIndex,
   selectedId,
   onPick,
+  onActive,
   empty,
   footer,
   flush = false,
@@ -48,6 +49,8 @@ export function Listbox({
   activeIndex?: number;
   selectedId?: string;
   onPick: (id: string) => void;
+  // The pointer moved over a row: the owner of `activeIndex` makes it the active one, so Enter picks the row under the mouse and not another drawn the same.
+  onActive?: (index: number) => void;
   // Shown instead of the list when there are no options.
   empty?: ReactNode;
   footer?: ReactNode;
@@ -86,6 +89,13 @@ export function Listbox({
                 // A press picks without taking focus from the text box that drives the list.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onPick(option.id)}
+                // Movement, not entering: a list that opens or scrolls under a still mouse does not change the choice.
+                onPointerMove={() => {
+                  if (!onActive || index === activeIndex) return;
+                  // The row is under the pointer already: nothing to scroll to.
+                  shown.current = option.id;
+                  onActive(index);
+                }}
               >
                 {selectedId !== undefined && (
                   <span className="w-3.5 flex-none text-[var(--accent)]" aria-hidden="true">

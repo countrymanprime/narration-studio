@@ -13,12 +13,13 @@ afterEach(cleanup);
 const control = { recording: false, disabled: false, reason: '', toggle: async () => true };
 
 describe('the take key a popup names (Text settings, Record options)', () => {
-  it('names Space and not Enter or Num Enter, which are the picker’s own (#4339)', () => {
+  it("draws the narrator's own take keys: Space, Enter and Num Enter by default", () => {
     const { container } = render(<TakeKeyHint />);
     expect(container.textContent).toContain('Still starts or stops the take');
     const names = [...container.querySelectorAll('[role="img"], kbd')].map((node) => node.getAttribute('aria-label') ?? node.textContent);
     expect(names.join(' ')).toMatch(/Space/);
-    expect(names.join(' ')).not.toMatch(/Enter/);
+    expect(names.join(' ')).toMatch(/Enter/);
+    expect(names.join(' ')).toMatch(/Num Enter/);
   });
 
   it('follows a rebound key: F8 shows and Space does not', () => {

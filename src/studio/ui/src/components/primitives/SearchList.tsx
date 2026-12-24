@@ -115,7 +115,20 @@ export function SearchList({
         </div>
       </div>
       <div ref={listBox} className={listClassName} data-search-list-list tabIndex={-1}>
-        <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={pick} empty={empty} />
+        <Listbox
+          id={id}
+          label={label}
+          options={options}
+          activeIndex={activeIndex}
+          selectedId={selectedId}
+          flush
+          onPick={pick}
+          onActive={(index) => {
+            picked.current = false;
+            setActive(index);
+          }}
+          empty={empty}
+        />
       </div>
     </div>
   );

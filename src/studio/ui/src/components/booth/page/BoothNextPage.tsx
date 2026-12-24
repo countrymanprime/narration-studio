@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
@@ -163,7 +164,7 @@ function BoothExit({ onExit, children }: { onExit: () => void; children: ReactNo
 /** The chapter bar control the narrator is on (a row of its list counts as the picker), as a selector that finds it again; empty when focus is elsewhere. */
 function chapterControlInUse(): string {
   const at = document.activeElement;
-  if (at?.closest('[data-chapter-picker], [role="menuitemradio"]')) return '[data-chapter-picker]';
+  if (at?.closest(CHAPTER_PICKER_OR_ROW)) return '[data-chapter-picker]';
   const arrow = at?.getAttribute('aria-label');
   return arrow === 'Previous chapter' || arrow === 'Next chapter' ? `[aria-label="${arrow}"]` : '';
 }
@@ -256,6 +257,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const measurements = usePort('measurements');
   // The chapter's session is built afresh for each chapter, so the arrow or the picker the narrator used is gone with the old one: the new one takes the focus back (#4339).
   const chapterControl = useRef('');
+  const drawnChapter = useRef('');
+  drawnChapter.current = shownChapter;
   useEffect(() => {
     const selector = chapterControl.current;
     if (!selector) return;
@@ -273,7 +276,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   );
   const choose = useCallback(
     (target: BoothChapterTarget) => {
-      chapterControl.current = chapterControlInUse();
+      // Back to the chapter already drawn changes nothing, so nothing is left to hand back later.
+      chapterControl.current = target.chapter === drawnChapter.current ? '' : chapterControlInUse();
       // The narrator's own pick or step is the one place the Booth makes a chapter the project's last (the DAW's, the kept one and a link's address are not written here).
       saveSharedChapter(projectFolder, target.chapter);
       restore(target);

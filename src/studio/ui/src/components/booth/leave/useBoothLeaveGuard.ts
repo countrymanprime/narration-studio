@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import type { DawResult } from '../../../api/contracts/daw';
 import type { LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import type { OverlayService } from '../../../overlay/overlayService';
@@ -181,7 +182,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         return asking.current.then(() => false);
       }
       // The chapter question hands focus back to the picker only when the narrator asked from it: from any other route they never went there (#4339).
-      const fromPicker = !!document.activeElement?.closest('[data-chapter-picker], [role="menuitemradio"]');
+      const fromPicker = !!document.activeElement?.closest(CHAPTER_PICKER_OR_ROW);
       const run = async (): Promise<boolean> => {
         const mine = take.current;
         let startedByApp = now.startedByApp ?? true;

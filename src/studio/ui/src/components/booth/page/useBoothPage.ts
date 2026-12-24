@@ -64,6 +64,8 @@ import {
   CHAPTER_OPENING_SENTENCE,
   CHECK_OFFER,
   KEEP_HOLD_SENTENCE,
+  PICK_HOLD_SENTENCE,
+  PICK_HOLD_IDLE_SENTENCE,
   LISTENING_NOT_READ_SENTENCE,
   listeningFailedSentence,
   rollLandedSentence,
@@ -1542,7 +1544,11 @@ export function useBoothPage(options: BoothPageOptions) {
     [pressMain],
   );
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
-  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake);
+  // One message per burst: the topic replaces its own.
+  const pressHeld = useCallback(() => {
+    notify(latest.current.recording || latest.current.coldRead ? PICK_HOLD_SENTENCE : PICK_HOLD_IDLE_SENTENCE, PRESS_TOPIC);
+  }, [notify]);
+  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake, pressHeld);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
   const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);

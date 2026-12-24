@@ -11,7 +11,7 @@ import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, picker
  * acted on it, so a trigger does not open and a button does not press on the key that was meant for the take. Shift+Enter or Shift+Space is not the bound gesture: it presses the focused control.
  *
  * What keeps the key, the only exceptions:
- * - A picker that is open (a menu, a list, a popover) keeps Enter and the numpad's Enter: they choose the highlighted item and never start or stop a take (#4339). Space still is the take.
+ * - A picker that is open (a menu, or a list: `targets.ts`) keeps Enter and the numpad's Enter: they choose the highlighted item and never start or stop a take (#4339). Space still is the take.
  * - A question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over): it is answered with Enter, and with Space on its buttons.
  * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. A key that types
  *   nothing (F8, PageDown: a footswitch's key) is the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
@@ -128,6 +128,8 @@ export function useTakeKey(
   inQuestion?: (code: string) => unknown,
   /** Called when the press is ignored because it came inside the second after Keep recording or Close answered the question: the page says so, so the press is not met with silence. */
   onHeld?: () => void,
+  /** An Enter was ignored as the second press of a double one, after a pick (`pickHold.ts`): the page says so where that matters. */
+  onPickHeld?: () => void,
 ): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
@@ -171,10 +173,15 @@ export function useTakeKey(
       failed(error);
     }
   }, [act, closing, inQuestion, onHeld]);
-  const claims = useCallback<CommandClaims>((event) => {
-    const claim = takeKeyClaim(event);
-    claimed.current = claim && !event.repeat ? gestureName(event) : '';
-    return claim;
-  }, []);
+  const claims = useCallback<CommandClaims>(
+    (event) => {
+      const claim = takeKeyClaim(event);
+      claimed.current = claim && !event.repeat ? gestureName(event) : '';
+      const enter = (event.code === 'Enter' || event.code === 'NumpadEnter') && !event.modified && !event.repeat;
+      if (claim === 'swallow' && enter && pickHeld() && !pickerOpen() && !questionLayerOpen()) onPickHeld?.();
+      return claim;
+    },
+    [onPickHeld],
+  );
   return { run, claims };
 }

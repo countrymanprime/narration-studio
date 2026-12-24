@@ -317,6 +317,7 @@ function JumpMenu({
           label="Jump menu results"
           options={options}
           activeIndex={activeIndex}
+          onActive={setActive}
           onPick={(id) => choose(entries.find((entry) => entry.id === id))}
           empty="Nothing matches"
           footer={

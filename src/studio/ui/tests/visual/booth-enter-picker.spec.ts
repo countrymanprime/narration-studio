@@ -107,16 +107,6 @@ const CHOOSERS: Picker[] = [
     chosen: async (page) => expect(page.getByRole('button', { name: /^Voice:.*Narrator/ })).toHaveCount(0),
   },
   {
-    name: 'the Font select in Text settings',
-    open: async (page) => {
-      await page.getByRole('button', { name: 'Text settings' }).click();
-      await page.getByRole('combobox', { name: 'Font' }).focus();
-    },
-    // A native select chooses with the arrows; Enter stays with it.
-    highlight: async () => {},
-    chosen: async (page) => expect(page.getByRole('combobox', { name: 'Font' })).toBeFocused(),
-  },
-  {
     name: 'the right-click menu',
     open: async (page) => {
       await showChapterTop(page);
@@ -127,18 +117,6 @@ const CHOOSERS: Picker[] = [
       for (let step = 0; step < 14 && !(await item.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('ArrowDown');
     },
     chosen: async (page) => expect(page.getByText('Bookmark added.').first()).toBeVisible(),
-  },
-  {
-    name: 'Record options',
-    open: async (page) => {
-      await page.getByRole('button', { name: 'Record options' }).click();
-    },
-    // The arrows move and choose in a radio group, so Enter has nothing left to do but stay in the popover.
-    highlight: async (page) => {
-      await page.getByRole('radio', { name: 'Record', exact: true }).focus();
-      await page.keyboard.press('ArrowRight');
-    },
-    chosen: async (page) => expect(page.getByRole('radio', { name: 'Cold read' })).toBeChecked(),
   },
 ];
 
@@ -163,17 +141,31 @@ test('during a take, Enter in an open picker stops nothing; with it closed, Ente
   await page.keyboard.press('Enter');
   await expect(rec(page)).toBeVisible();
   await pastStartGuard(page);
-  await page.getByRole('button', { name: 'Text settings' }).click();
-  await page.keyboard.press('Enter');
-  await quiet(page);
-  expect(await recording(page)).toBe(true);
-  // Focus opens on the Font select, so Enter may have opened its list: one Escape for each layer.
+  await chapterButton(page)
+    .or(page.getByRole('button', { name: /^Voice:/ }))
+    .last()
+    .click();
+  await expect(page.locator(PICKERS).first()).toBeVisible();
   await page.keyboard.press('Escape');
-  if ((await page.getByRole('dialog').count()) > 0) await page.keyboard.press('Escape');
   await expect(page.locator(PICKERS)).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(rec(page)).toHaveCount(0);
 });
+
+// A panel of settings is not a picker: Enter there is the take, idle and during one.
+for (const name of ['Text settings', 'Record options']) {
+  test(`Enter with ${name} open starts the take, and stops it with the panel open again`, async ({ page }) => {
+    await openBooth(page);
+    await page.getByRole('button', { name }).click();
+    await page.keyboard.press('Enter');
+    await expect(rec(page)).toBeVisible();
+    await expect(page.getByRole('dialog', { name })).toHaveCount(0);
+    await pastStartGuard(page);
+    await page.getByRole('button', { name }).click();
+    await page.keyboard.press('Enter');
+    await expect(rec(page)).toHaveCount(0);
+  });
+}
 
 // A chapter change builds the page again: the control the narrator used keeps the focus, and Enter there is the take.
 for (const [how, control, run] of [
@@ -235,6 +227,8 @@ test('a double Enter on the voice list during a take does not stop it', async ({
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   await page.keyboard.press('Enter');
+  // The press that stops nothing says so.
+  await expect(page.locator('[data-toast-stack]')).toContainText('so the take goes on');
   await quiet(page);
   expect(await recording(page)).toBe(true);
 });
@@ -326,3 +320,15 @@ for (const path of FOCUS_PATHS) {
     await expect(page.locator(PICKERS)).toHaveCount(0);
   });
 }
+
+// The row under the mouse is the highlighted one: Enter chooses it, not the row highlighted before the pointer moved.
+test('Enter in the voice list chooses the row the pointer is on', async ({ page }) => {
+  await openBooth(page);
+  await page.getByRole('button', { name: /^Voice:.*Narrator/ }).click();
+  await page
+    .getByRole('option', { name: /White Rabbit/ })
+    .first()
+    .hover();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Voice:.*White Rabbit/ })).toBeVisible();
+});

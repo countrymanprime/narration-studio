@@ -107,8 +107,9 @@ const QUESTION_LAYER = '[role="alertdialog"]:not([data-take-key]), [role="dialog
 // Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
 
-// A picker: a popup the narrator chooses in (a menu, a list, a popover). The slide-over, a question and the shortcut sheet are not pickers; a tooltip is not one either (it is no `KEY_LAYER`).
-const PICKER_LAYER = `${SOFT_LAYER}, [role="listbox"]`;
+// A picker: a popup the narrator chooses in (a menu, a list, or a popover built round a list: the chapter, voice and speaker lists). A popover of settings (Text settings, Record options) is not one,
+// since nothing in it is highlighted for Enter to choose; nor is the slide-over, a question, the shortcut sheet or a tooltip. A popover's list keeps counting while its search matches nothing.
+const PICKER_LAYER = '[role="menu"], [role="listbox"], [data-popover-popup]:has([role="combobox"], [role="listbox"], [role="tree"])';
 
 /** Whether a picker is on screen and not closing. */
 export function pickerOpen(root: ParentNode = document): boolean {

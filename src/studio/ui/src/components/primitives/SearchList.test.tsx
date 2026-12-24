@@ -184,3 +184,27 @@ describe('SearchList Enter does not travel on (SP1)', () => {
     expect(seen).toHaveBeenCalledWith('Enter');
   });
 });
+
+describe('SearchList under the mouse (#4339)', () => {
+  it('Enter picks the row the pointer moved to, not the one highlighted before', () => {
+    const onPick = vi.fn();
+    render(
+      <SearchList
+        id="t"
+        label="Voices"
+        searchLabel="Search voices"
+        query=""
+        onQueryChange={() => {}}
+        options={[
+          { id: 'a', label: 'Narrator' },
+          { id: 'b', label: 'White Rabbit' },
+        ]}
+        onPick={onPick}
+        empty="None"
+      />,
+    );
+    fireEvent.pointerMove(screen.getByRole('option', { name: 'White Rabbit' }));
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search voices' }), { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledWith('b');
+  });
+});
