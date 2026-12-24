@@ -1,0 +1,86 @@
+package editing
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"desktop/internal/evidence"
+	"desktop/internal/stages"
+)
+
+// countReads makes the service count the source files it identifies, by file name.
+func countReads(svc *testService) map[string]int {
+	reads := map[string]int{}
+	svc.identify = func(path, projectFolder string) (evidence.SourceIdentity, error) {
+		reads[filepath.Base(path)]++
+		return evidence.Identify(path, projectFolder)
+	}
+	return reads
+}
+
+func runScan(t *testing.T, svc *testService) State {
+	t.Helper()
+	if _, err := svc.Start(context.Background(), Request{DocumentID: "doc-1", ChapterID: "chapter-1", ChapterTitle: "Chapter One"}); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	svc.Wait()
+	return svc.State()
+}
+
+// Issue 3273: a run read every take up to three times, and one evaluation of the three editing signals read it three times.
+func TestAScanAndAnEvaluationReadEachTakeOnce(t *testing.T) {
+	svc := newTestService(t)
+	reads := countReads(svc)
+	for _, run := range []string{"first", "repeat"} {
+		clear(reads)
+		runScan(t, svc)
+		if reads["a.wav"] != 1 || reads["b.wav"] != 1 {
+			t.Fatalf("the %s run read %v, want each take once", run, reads)
+		}
+	}
+	clear(reads)
+	if _, err := NewSignalProvider(svc.Service).Signals(context.Background(), chapterContext(), evidenceView(svc)); err != nil {
+		t.Fatal(err)
+	}
+	if reads["a.wav"] != 1 || reads["b.wav"] != 1 {
+		t.Fatalf("one evaluation read %v, want each take once", reads)
+	}
+}
+
+// The content rule (issue 3863): a take rewritten keeping its size and modification time is checked again, and the signals see it.
+func TestATakeRewrittenAtTheSameSizeAndTimeIsCheckedAgain(t *testing.T) {
+	svc := newTestService(t)
+	runScan(t, svc)
+	path := filepath.Join(svc.dir, "media", "a.wav")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, encodeWAV16(t, 1, testRate, toneSamples(testRate, 2, 880, -6)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.Stat(path); err != nil || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+		t.Fatalf("the rewrite must keep size and time: %v %v", after, err)
+	}
+	coverage, _, _, err := svc.gatherCoverage(chapterContext(), withIdentify(svc), AnalyzerSilence, AnalyzerVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := coverage.Items[0].State; got != evidence.StateStale {
+		t.Fatalf("the rewritten take reads %q, want stale", got)
+	}
+	if state := runScan(t, svc); state.Decoded != 1 || state.CacheHits != 1 {
+		t.Fatalf("after the rewrite: decoded %d, cached %d, want 1 and 1", state.Decoded, state.CacheHits)
+	}
+}
+
+func withIdentify(svc *testService) stages.EvidenceView {
+	view := evidenceView(svc)
+	view.Identify = evidence.OncePerPass(svc.dir, evidence.Identify)
+	return view
+}
