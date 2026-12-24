@@ -50,6 +50,27 @@ export const OverlappingMarks: Story = {
   args: { layers: layers({ marks: [mark('long', 'p1', at('said, "Come along,"'), 'note'), mark('short', 'p1', at('Come'), 'stress')] }) },
 };
 
+// Every stack that would put a word under three tints (#139): three highlights, a name under two, and a Find match over two.
+// Each word keeps two fills at most; a name gives its fill up first, and a third highlight is drawn as its underline.
+const stacked = layers({
+  entries: people,
+  markTypes: TYPES.map((type) => ({ ...type, style: 'highlight' as const })),
+  marks: [
+    mark('a1', 'p1', at('along'), 'redo'),
+    mark('a2', 'p1', at('along'), 'ask'),
+    mark('a3', 'p1', at('along'), 'stress'),
+    mark('b1', 'p1', at('Mina'), 'redo'),
+    mark('b2', 'p1', at('Mina'), 'ask'),
+    mark('c1', 'p1', at('answered'), 'note'),
+    mark('c2', 'p1', at('answered'), 'pause'),
+  ],
+});
+
+export const ThreeDeep: Story = { args: { layers: stacked, find: [at('answered')], findCurrent: -1 } };
+
+// The same on the row just gone to, which is itself tinted: one fill per word.
+export const ThreeDeepLit: Story = { args: { layers: stacked, flash: true } };
+
 export const NameMentions: Story = { args: { layers: layers({ entries: people }) } };
 
 export const SpeakerChips: Story = {

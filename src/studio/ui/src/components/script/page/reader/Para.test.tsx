@@ -233,3 +233,49 @@ describe('Para', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('tints that would add up to under 4.5:1 (#139)', () => {
+  const highlight = [{ ...TYPES[0], key: 'hi', style: 'highlight' as const }];
+  const span = at('Mina');
+  const draw = (depth: number, props: { flash?: boolean; find?: { start: number; end: number }[] } = {}) => {
+    const layers = layersOf({
+      ...base,
+      markTypes: highlight,
+      marks: ['a', 'b', 'c'].slice(0, depth).map((id) => mark(id, 'p1', span, 'hi')),
+      entries: [entry('e1', 'Mina', 'Character')],
+    });
+    const { container } = render(<Para paragraph={para} layers={layers} findCurrent={-1} {...props} />);
+    return {
+      name: container.querySelector<HTMLElement>('[data-ent]')!,
+      markOf: (id: string) => container.querySelector<HTMLElement>(`[data-a="${id}"]`)!,
+    };
+  };
+
+  it('leaves a name under one mark both fills and its own text colour', () => {
+    const { name, markOf } = draw(1);
+    expect(name.style.backgroundColor).not.toBe('transparent');
+    expect(name.style.color).not.toBe('var(--text)');
+    expect(markOf('a').style.backgroundColor).not.toBe('');
+  });
+
+  it('takes the fill from the name, not the marks, when there are three', () => {
+    const { name, markOf } = draw(2);
+    expect(name.style.backgroundColor).toBe('transparent');
+    expect(name.style.color).toBe('var(--text)');
+    expect(name.style.textDecorationLine + name.style.boxShadow).not.toBe('');
+    expect(markOf('a').style.backgroundColor).not.toBe('');
+    expect(markOf('b').style.backgroundColor).not.toBe('');
+  });
+
+  it('draws a third highlight mark as its underline, so it does not vanish', () => {
+    const inner = draw(3).markOf('c');
+    expect(inner.style.backgroundColor).toBe('');
+    expect(inner.style.textDecorationLine).toBe('underline');
+  });
+
+  it('keeps one fill on the row just gone to', () => {
+    const { name, markOf } = draw(1, { flash: true });
+    expect(name.style.backgroundColor).toBe('transparent');
+    expect(markOf('a').style.backgroundColor).not.toBe('');
+  });
+});

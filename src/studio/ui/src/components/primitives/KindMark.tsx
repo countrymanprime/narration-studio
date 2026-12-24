@@ -18,11 +18,16 @@ type Props = {
   label?: string;
   /** More about the mark for a screen reader (what a flag heard). */
   description?: string;
+  /** False: draw the line without the fill, where the fills around these words are already at their limit (`planTints`). */
+  tint?: boolean;
+  /** Draw the words in `--text`: the kind's colour is not measured over other kinds' fills (`planTints`). */
+  plainText?: boolean;
 };
 
-export function KindMark({ kind, children, colour, onActivate, label, description }: Props) {
-  const style = kindMarkStyle(kind, colour);
-  if (!style) return <>{children}</>;
+export function KindMark({ kind, children, colour, onActivate, label, description, tint = true, plainText = false }: Props) {
+  const own = kindMarkStyle(kind, colour);
+  if (!own) return <>{children}</>;
+  const style = { ...own, ...(!tint && { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) };
   if (!onActivate)
     return (
       <mark className={BASE} style={style} data-kind={kind} data-family={kindDef(kind).family} aria-description={description}>

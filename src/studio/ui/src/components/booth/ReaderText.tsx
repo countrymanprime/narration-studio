@@ -2,9 +2,10 @@ import { TitleSubtitle } from '../primitives/TitleSubtitle';
 import { Fragment, memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { NOTE_COLOUR } from '../../kinds/narratorMark';
 import { kindMarkStyle } from '../../kinds/markStyle';
-import type { KindId } from '../../kinds/kindMap';
+import { kindDef, type KindId } from '../../kinds/kindMap';
 import type { EntityColour } from '../../kinds/entityColour';
 import { Highlight } from '../primitives/Highlight';
+import { planTints, type TintRank } from '../primitives/tintStack';
 import { KindMark } from '../primitives/KindMark';
 import { SpeakerTag } from '../primitives/SpeakerTag';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -26,6 +27,12 @@ function markKind(target: ReaderMarkTarget): { kind: KindId; colour?: EntityColo
   if (target.kind === 'flag') return { kind: FLAG_KIND_ID[target.flag.kind] };
   return { kind: 'entity', colour: target.kind === 'note' ? NOTE_COLOUR : target.colour };
 }
+
+/** The fill a mark draws, for `planTints`: a flag with only a line draws none, a Story Bible name yields to a note or a flag. */
+const tintRank = (target: ReaderMarkTarget): TintRank | null => {
+  if (!kindDef(markKind(target).kind).mark?.fill) return null;
+  return target.kind === 'entity' ? 'name' : 'mark';
+};
 
 // Whether the word at `index` sits ahead of or behind the highlight ("Start here" moves the tracker forward without
 // restarting; "Go back to here" is the one-word-back case `nextCursor`/the seek's `jump: 'restart'` exist for). `local`
@@ -111,12 +118,21 @@ function renderMarkedSegment(
   const firstEnding = next === undefined ? 0 : layers.findIndex((mark) => !next.marks.includes(mark));
   const carried = firstEnding === -1 ? layers.length : firstEnding;
   const innermost = layers.length - 1;
+  const { paints, plainText } = planTints(layers.map((mark) => tintRank(mark.value)));
   const wrap = (child: ReactNode, mark: ReaderMark, layer: number): ReactNode => {
     const control = Boolean(onOpenMark) && layer === innermost;
     const hint = mark.value.kind === 'flag' ? flagHint(mark.value.flag) : undefined;
     const { kind, colour } = markKind(mark.value);
     const highlight = (
-      <KindMark key={mark.id} kind={kind} colour={colour} description={hint} onActivate={control ? () => onOpenMark?.(mark) : undefined}>
+      <KindMark
+        key={mark.id}
+        kind={kind}
+        colour={colour}
+        description={hint}
+        onActivate={control ? () => onOpenMark?.(mark) : undefined}
+        tint={paints[layer]}
+        plainText={plainText}
+      >
         {child}
       </KindMark>
     );

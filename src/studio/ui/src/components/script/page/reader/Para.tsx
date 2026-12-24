@@ -5,6 +5,7 @@ import { kindChipColors, kindDef, type KindId } from '../../../../kinds/kindMap'
 import { kindMarkStyle } from '../../../../kinds/markStyle';
 import { composeLayers, type Layer, type PhraseLayer } from './layers';
 import { markStyle } from './markStyles';
+import { planTints, type TintRank } from '../../../primitives/tintStack';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { HIT_AREA } from '../../../primitives/hitArea';
 
@@ -67,7 +68,13 @@ function Chip({ phrase, onPick }: { phrase: PhraseLayer; onPick?: ParaProps['onP
   );
 }
 
-function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined): ReactNode {
+/** The fill a layer draws behind its words, for `planTints`: a phrase draws none, a mark only in the highlight style. */
+const tintRank = (layer: Layer): TintRank | null => {
+  if (layer.kind === 'phrase') return null;
+  return layer.kind === 'mark' && layer.style !== 'highlight' ? null : layer.kind;
+};
+
+function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, paints: boolean, plainText: boolean): ReactNode {
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -77,7 +84,12 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
       );
     case 'name':
       return (
-        <span data-ent={layer.entryId} data-k={layer.entryKind} className="rounded-sm" style={kindMarkStyle('entity', layer.colour)}>
+        <span
+          data-ent={layer.entryId}
+          data-k={layer.entryKind}
+          className="rounded-sm"
+          style={{ ...kindMarkStyle('entity', layer.colour), ...(paints ? {} : { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) }}
+        >
           {node}
         </span>
       );
@@ -88,7 +100,8 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           data-st={layer.style}
           title={layer.name}
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
-          style={markStyle(layer.colour, layer.style)}
+          // A highlight with no room for its tint is drawn as the underline, so the mark does not vanish.
+          style={markStyle(layer.colour, layer.style === 'highlight' && !paints ? 'underline' : layer.style)}
         >
           {node}
         </span>
@@ -138,7 +151,8 @@ export const Para = memo(function Para({
       <p data-pid={paragraph.id} className="m-0 whitespace-pre-wrap">
         {pieces.map((piece) => {
           let node: ReactNode = piece.text;
-          for (let i = piece.layers.length - 1; i >= 0; i--) node = wrap(piece.layers[i], node, activeMarkId);
+          const { paints, plainText } = planTints(piece.layers.map(tintRank), flash);
+          for (let i = piece.layers.length - 1; i >= 0; i--) node = wrap(piece.layers[i], node, activeMarkId, paints[i], plainText);
           return (
             <Fragment key={piece.start}>
               {piece.chipFor ? <Chip phrase={piece.chipFor} onPick={onPickSpeaker} /> : null}
