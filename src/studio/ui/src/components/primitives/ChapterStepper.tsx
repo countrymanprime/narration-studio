@@ -7,6 +7,7 @@ import { KeyHint } from './KeyHint';
 import { TooltipTarget } from './Tooltip';
 import { ignoreChordPress } from './chordKeys';
 import { forgetPageTookFocus, menuFinalFocus } from './focusReturn';
+import { useMenuContainer } from './menuContainer';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
 import { useLeaving } from './useLeaving';
 
@@ -64,9 +65,12 @@ export function ChapterStepper({
     );
   };
 
+  const { triggerRef, container, place } = useMenuContainer();
+
   // A natively disabled picker takes no hover and no focus: the hint's wrapper becomes the tab stop and carries the reason.
   const trigger = (
     <BaseMenu.Trigger
+      ref={triggerRef}
       disabled={disabled !== undefined}
       render={
         <Button
@@ -103,6 +107,7 @@ export function ChapterStepper({
         disabled={disabled !== undefined}
         onOpenChange={(open) => {
           track(open);
+          if (open) place();
           // A list opened again during its exit is the same popup element (Base UI keeps it): the mark of the exit before must not decide this one's.
           if (open) forgetPageTookFocus(popup.current);
         }}
@@ -115,7 +120,7 @@ export function ChapterStepper({
             {trigger}
           </TooltipTarget>
         )}
-        <BaseMenu.Portal>
+        <BaseMenu.Portal container={container}>
           <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
             <BaseMenu.Popup
               ref={popup}

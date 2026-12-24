@@ -1,6 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useId, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { ignoreChordPress } from './chordKeys';
+import { useMenuContainer } from './menuContainer';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
 import { useLeaving } from './useLeaving';
 
@@ -167,7 +168,7 @@ export function Menu({
   sections?: MenuSection[];
   disabled?: boolean;
   // A menu opened from a page's own header, not from inside a dialog or a slide-over: it is modal (the page behind is inert while it shows, a press outside closes
-  // it) and its popup sits in the page's `<main>`, so it is inside a landmark, as `ContextMenu`'s is. The default menu is not modal and is portalled to the body.
+  // it). The default menu is not modal. Either is drawn in the `<main>` its trigger is in (`useMenuContainer`).
   pageMenu?: boolean;
   // Told when the menu opens or closes, for a caller that reads what the menu shows only once it is wanted (the DAW tools menu).
   onOpenChange?: (open: boolean) => void;
@@ -181,7 +182,7 @@ export function Menu({
   render?: ReactElement;
   children: ReactNode;
 }) {
-  const [main, setMain] = useState<HTMLElement>();
+  const { triggerRef, container, place } = useMenuContainer();
   // Its items take no press while it leaves (`useLeaving`).
   const [leaving, track] = useLeaving();
   return (
@@ -189,16 +190,19 @@ export function Menu({
     <BaseMenu.Root
       modal={pageMenu}
       onOpenChange={(isOpen) => {
-        // Looked up as it opens: the page's `<main>` need not be in the document when the menu is first drawn.
-        if (isOpen && pageMenu) setMain(document.querySelector('main') ?? undefined);
+        if (isOpen) place();
         track(isOpen);
         onOpenChange?.(isOpen);
       }}
     >
-      <BaseMenu.Trigger disabled={disabled} {...(render ? { render } : { 'aria-label': label, className: triggerClassName, style: triggerStyle })}>
+      <BaseMenu.Trigger
+        ref={triggerRef}
+        disabled={disabled}
+        {...(render ? { render } : { 'aria-label': label, className: triggerClassName, style: triggerStyle })}
+      >
         {children}
       </BaseMenu.Trigger>
-      <BaseMenu.Portal container={pageMenu ? main : undefined}>
+      <BaseMenu.Portal container={container}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
           <BaseMenu.Popup
             className={`max-h-[var(--available-height)] ${sections ? 'w-60' : 'w-44'} overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
