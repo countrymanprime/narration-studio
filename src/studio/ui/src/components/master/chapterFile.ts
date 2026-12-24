@@ -21,7 +21,7 @@ function wordEdges(name: string): { starts: number[]; ends: number[] } {
 }
 
 /** A chapter list looked up by title and by number: a file's chapter is found from its name, without comparing the name to every title. */
-type ChapterIndex = { titled: Map<string, Titled[]>; numbered: Map<number, Titled[]> };
+type ChapterIndex = { titled: Map<string, Titled[]>; lengths: Set<number>; numbered: Map<number, Titled[]> };
 
 const indexes = new WeakMap<readonly Titled[], ChapterIndex>();
 
@@ -34,10 +34,13 @@ function add<K>(map: Map<K, Titled[]>, key: K, chapter: Titled): void {
 function indexOf(chapters: readonly Titled[]): ChapterIndex {
   let index = indexes.get(chapters);
   if (index) return index;
-  index = { titled: new Map(), numbered: new Map() };
+  index = { titled: new Map(), lengths: new Set(), numbered: new Map() };
   for (const chapter of chapters) {
     const title = chapter.title.trim().toLowerCase();
-    if (title) add(index.titled, title, chapter);
+    if (title) {
+      add(index.titled, title, chapter);
+      index.lengths.add(title.length);
+    }
     add(index.numbered, chapter.index + 1, chapter);
   }
   indexes.set(chapters, index);
@@ -49,7 +52,7 @@ const only = (found: readonly Titled[]): Titled | undefined => (found.length ===
 
 function pick(file: Pick<MeasureFileResult, 'name'>, chapters: readonly Titled[]): Titled | undefined {
   const name = stem(file.name);
-  const { titled, numbered } = indexOf(chapters);
+  const { titled, lengths, numbered } = indexOf(chapters);
   const { starts, ends } = wordEdges(name);
   // The longest titles the name carries, each once however often it appears.
   let longest = 0;
@@ -57,7 +60,8 @@ function pick(file: Pick<MeasureFileResult, 'name'>, chapters: readonly Titled[]
   for (const start of starts) {
     for (const end of ends) {
       const length = end - start;
-      if (length < Math.max(longest, 1)) continue;
+      // Only a span as long as some title is cut out of the name: a name full of punctuation has thousands of spans.
+      if (length < longest || !lengths.has(length)) continue;
       const title = name.slice(start, end);
       if (!titled.has(title)) continue;
       if (length > longest) {

@@ -71,7 +71,7 @@ describe('chapterForFile: one chapter per file, by whole-word title or number, t
 });
 
 describe('pairing grows with the book, not with its square (#3928)', () => {
-  it('reads each of 5,000 chapter titles a fixed number of times, however many files there are', () => {
+  it('reads each of 5,000 chapter titles and each of 5,000 files once, not once for each other', () => {
     let reads = 0;
     const chapters = Array.from({ length: 5000 }, (_, index) => ({
       index,
@@ -80,9 +80,18 @@ describe('pairing grows with the book, not with its square (#3928)', () => {
         return `The part called ${index}`;
       },
     }));
-    const files = chapters.map((_, index) => file(`Chapter ${index + 1}.wav`));
-    for (const [at, one] of chapters.entries()) expect(fileOf(one, files, chapters)).toBe(files[at]);
+    const measured = chapters.map((_, index) => file(`Chapter ${index + 1}.wav`));
+    // Every look at an entry of the list, so a scan of the files for each chapter is counted even when what it asks of each is cached.
+    let looks = 0;
+    const files = new Proxy(measured, {
+      get(list, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) looks += 1;
+        return Reflect.get(list, key, receiver) as unknown;
+      },
+    });
+    for (const [at, one] of chapters.entries()) expect(fileOf(one, files, chapters)).toBe(measured[at]);
     expect(reads).toBeLessThanOrEqual(chapters.length);
+    expect(looks).toBeLessThanOrEqual(measured.length);
   });
 
   it("keeps a tie nobody's: two chapters with one title, two titles of one length, and a title twice in a name", () => {
