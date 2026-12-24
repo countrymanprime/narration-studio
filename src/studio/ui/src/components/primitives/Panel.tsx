@@ -17,8 +17,8 @@ const BAND = {
   frame: 'min-[600px]:max-[1180px]:flex min-[600px]:max-[1180px]:flex-wrap min-[600px]:max-[1180px]:items-center',
   header: 'min-[600px]:max-[1180px]:contents',
   title: 'min-[600px]:max-[1180px]:flex-none min-[600px]:max-[1180px]:pl-4',
-  body: 'min-[600px]:max-[1180px]:order-1 min-[600px]:max-[1180px]:min-w-0 min-[600px]:max-[1180px]:flex-1',
-  actions: 'min-[600px]:max-[1180px]:order-2 min-[600px]:max-[1180px]:my-0 min-[600px]:max-[1180px]:pr-4',
+  body: 'min-[600px]:max-[1180px]:min-w-0 min-[600px]:max-[1180px]:flex-1',
+  actions: 'min-[600px]:max-[1180px]:my-0 min-[600px]:max-[1180px]:pl-2',
 };
 
 type PanelTitleStyle = 'card' | 'caps' | 'entry';

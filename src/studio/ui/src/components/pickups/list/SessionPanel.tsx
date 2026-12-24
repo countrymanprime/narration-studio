@@ -108,6 +108,7 @@ export function SessionPanel({
             data-pickup-session-open=""
             aria-disabled={count === 0 || undefined}
             aria-describedby={showEmptyReason ? emptyId : undefined}
+            disabledReason={showEmptyReason ? emptyReason : ''}
             onClick={() => count > 0 && onOpenInBooth(picked)}
           >
             {known ? `Open ${count} in Booth` : 'Open in Booth'}
@@ -115,16 +116,17 @@ export function SessionPanel({
           <AddMarkersButton
             target={{ kind: 'pickups', pickups: picked }}
             gate={markers}
-            reason={!known ? 'The list could not be read, so there is nothing to add yet.' : count === 0 ? 'No lines in the session.' : undefined}
+            reason={!known ? 'The list could not be read, so there is nothing to add yet.' : count === 0 ? emptyReason : undefined}
             dawName={dawName}
             countKnown={known}
             describedBy={showEmptyReason && markers.available ? emptyId : undefined}
             onDone={onMarkersAdded}
           />
         </div>
-        {/* `text-pretty`: a note never ends on one word alone (R3PK-6). */}
+        {/* In the band the reason is on the two buttons only: a row of its own would push the list down under the narrator's next click.
+            `text-pretty`: a note never ends on one word alone (R3PK-6). */}
         {showEmptyReason && (
-          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] min-[600px]:max-[1180px]:basis-full">
+          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] min-[600px]:max-[1180px]:hidden">
             {emptyReason}
           </p>
         )}
