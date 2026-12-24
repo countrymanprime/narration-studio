@@ -25,6 +25,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
+import { MODE_SETTLED } from './useBoothPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
 beforeEach(() => forgetAppTake());
@@ -648,6 +649,8 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await act(async () => void fireEvent.click(main()));
     await settle();
     expect(page.teleprompterStart).not.toHaveBeenCalled();
+    // The press is answered, never silent.
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(MODE_SETTLED);
     held.out = null;
     await act(async () => answer(true));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));

@@ -1538,10 +1538,10 @@ export function useBoothPage(options: BoothPageOptions) {
     const now = latest.current;
     if (now.coldMode && !now.recording) {
       // R starts a take in Cold read mode too: while it is starting, the main button starts no cold read over it.
-      if (modeSettled()) return;
+      if (modeSettled()) return notify(MODE_SETTLED);
       await toggleColdRead();
     } else await toggleTake();
-  }, [toggleColdRead, toggleTake, modeSettled]);
+  }, [toggleColdRead, toggleTake, modeSettled, notify]);
   // A voice key with no track behind it stops the take before it asks who is in it (#2839): the narrator's own Stop, so the take is kept as
   // a Stop press keeps it. Answers whether no take runs afterwards.
   const stopTake = useCallback(async (): Promise<boolean> => {
