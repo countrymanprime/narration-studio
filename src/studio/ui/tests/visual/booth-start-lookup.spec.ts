@@ -174,6 +174,7 @@ for (const [name, modelCheckMs, lookupMs] of [
     await pastStartGuard(page);
     await stop(page).click();
     await expect(record(page)).toBeEnabled();
+    await pastStartGuard(page); // and the same second after a stop, when a press is an echo of it
     await startFromHere(page, 160);
     await expect(stop(page)).toBeVisible({ timeout: LOOKUP_DELAY_MS + 2000 });
     expect(await lookups(page)).toBe(lookupsBefore + 1);
@@ -202,6 +203,7 @@ test('a move during a plain press with a slow model check is refused and changes
   await pastStartGuard(page);
   await stop(page).click();
   await expect(record(page)).toBeEnabled();
+  await pastStartGuard(page);
   await showChapterTop(page);
   await startFromHere(page, 40);
   await expect(stop(page)).toBeVisible({ timeout: LOOKUP_DELAY_MS + 2000 });
