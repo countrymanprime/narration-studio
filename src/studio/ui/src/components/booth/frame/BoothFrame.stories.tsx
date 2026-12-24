@@ -88,7 +88,7 @@ export const Refused: Story = {
 
 // At 1280 and below the side panel is a drawer; the toggle says so.
 export const Drawer: Story = {
-  parameters: { viewport: { defaultViewport: 'tablet' } },
+  globals: { viewport: { value: 'tablet' } },
   args: { panelOpen: false },
   render: (args) => <BoothTop {...args} />,
 };
