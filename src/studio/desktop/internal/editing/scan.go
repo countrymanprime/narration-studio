@@ -40,6 +40,9 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 	}
 
 	scopeKeys := newScopeKeys()
+	// A chapter's items are often cuts of one recording: the run reads each file once. A file replaced during the run is seen by the read
+	// after a decode (below) and by the next pass.
+	identify := evidence.OncePerPass(s.config.Project, s.identify)
 	for _, res := range resolutions {
 		scopeKey := scopeKeys.key(res.Item.GUID) // for every item, skipped or not, so a twin keeps its name
 		if ctx.Err() != nil {
@@ -50,9 +53,8 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			continue
 		}
 		item, source := res.Item, res.Source
-		// Read once for an item answered from the cache: the ledger record, the cache entry it names and the check against it all
-		// describe these bytes.
-		identity, err := s.identify(source.File, s.config.Project)
+		// The ledger record, the cache entry it names and the check against it all describe these bytes.
+		identity, err := identify(source.File)
 		if err != nil {
 			failed++
 			done++
