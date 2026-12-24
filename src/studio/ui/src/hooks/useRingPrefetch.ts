@@ -16,7 +16,7 @@ export function ringOrder<T>(ids: readonly T[], current: T, reach = Infinity): T
 export type RingPrefetch = {
   /** Reads one id's data and keeps it wherever the caller keeps it. A failure is the caller's to record; the ring goes on. */
   read: (id: string) => Promise<unknown>;
-  /** True for an id whose data is already kept: it is passed over without a read or a wait. Without it every run reads every id. */
+  /** True for an id whose data is already kept: it is passed over without a read or a wait. Without it every run reads every id within `reach`. */
   kept?: (id: string) => boolean;
   /** How many steps to each side of `current` are read. The rest of the list is read only when the narrator gets there. */
   reach: number;

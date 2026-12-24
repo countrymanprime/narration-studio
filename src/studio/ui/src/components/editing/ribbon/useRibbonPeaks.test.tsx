@@ -280,6 +280,26 @@ describe('usePrefetchPeaks', () => {
     expect(asked()).toEqual(['p-5', 'p-6', 'p-4', 'p-7']);
   });
 
+  it('a step either way is drawn on the first render', async () => {
+    const workspacePeaks = vi.fn(async (chapterId: string) => result(chapterId));
+    const api = { ...createMockApi(), workspacePeaks };
+    renderHook(() => usePrefetchPeaks(book, 'p-5'), { wrapper: withApi(api) });
+    await settle();
+    for (const id of ['p-4', 'p-6']) {
+      const first: string[] = [];
+      renderHook(
+        () => {
+          const state = useRibbonPeaks(id);
+          first.push(state.status);
+          return state;
+        },
+        { wrapper: withApi(api) },
+      );
+      expect(first[0]).toBe('ready');
+    }
+    expect(workspacePeaks).toHaveBeenCalledTimes(3);
+  });
+
   it('reads no more of a 300 chapter book than of a small one', async () => {
     const many = Array.from({ length: 300 }, (_, i) => `n-${i + 1}`);
     const workspacePeaks = vi.fn(async (chapterId: string) => result(chapterId));
