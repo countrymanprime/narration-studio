@@ -23,14 +23,20 @@ const isBareEscape = (event: KeyboardEvent) => event.code === 'Escape' && !event
 
 /** Marks the recorder's own box, so its buttons can be pressed with the keys it would otherwise record. */
 export const GESTURE_RECORDER_ATTRIBUTE = 'data-gesture-recorder';
+/** Marks the button that opened the recorder, which still has the focus when it opens: Enter and Space pressed on it are recorded. */
+export const GESTURE_OPENER_ATTRIBUTE = 'data-gesture-opener';
 
-// The keys a keyboard needs to reach and press the recorder's buttons (#4232): Tab and Shift+Tab move the focus and are never
-// recorded, and a bare Enter or Space on a focused button of the recorder presses it. Anywhere else they are recorded.
-function isForTheButtons(event: KeyboardEvent): boolean {
+// The keys a keyboard needs to use the page while a recorder is open (#4232): Tab and Shift+Tab move the focus and are never
+// recorded, a text box takes what is typed in it, and a bare Enter or Space on a focused control presses it, unless that
+// control is the one that opened the recorder.
+function isForThePage(event: KeyboardEvent): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (event.code !== 'Escape' && event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return true;
   if (event.code === 'Tab') return true;
   if (event.shiftKey || !['Enter', 'NumpadEnter', 'Space'].includes(event.code)) return false;
-  return event.target instanceof Element && event.target.closest(`[${GESTURE_RECORDER_ATTRIBUTE}] button`) !== null;
+  if (!(event.target instanceof Element)) return false;
+  const control = event.target.closest('button, a[href], input, select, textarea, summary, [role="button"]');
+  return control !== null && !control.hasAttribute(GESTURE_OPENER_ATTRIBUTE);
 }
 
 /**
@@ -62,7 +68,7 @@ export function useGestureCapture(
     if (!active) return undefined;
     const onKeyDown = (event: Event) => {
       const keyboardEvent = event as KeyboardEvent;
-      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code) || isForTheButtons(keyboardEvent)) return;
+      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code) || isForThePage(keyboardEvent)) return;
       keyboardEvent.preventDefault();
       keyboardEvent.stopPropagation();
       if (isBareEscape(keyboardEvent)) {

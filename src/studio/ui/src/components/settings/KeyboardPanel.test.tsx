@@ -336,6 +336,41 @@ describe('KeyboardPanel', () => {
     expect(status()).not.toBe(recorded);
   });
 
+  it('records Enter on the button that opened the recorder, and lets it press any other control', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    const other = screen.getAllByRole('button', { name: 'Change the shortcut for Next phrase' })[0];
+    expect(fireEvent.keyDown(other, { code: 'Enter' })).toBe(true);
+    expect(group.getByRole('status').textContent).toBe('Press a key or a pedal for "Record or stop"…');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Change the shortcut for Record or stop' }), { code: 'Enter' });
+    expect(group.getByRole('status').textContent).toContain('Enter already runs');
+  });
+
+  it('leaves what is typed in a text box to the box', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    const box = document.body.appendChild(document.createElement('input'));
+    expect(fireEvent.keyDown(box, { code: 'KeyJ' })).toBe(true);
+    expect(group.getByRole('status').textContent).toBe('Press a key or a pedal for "Record or stop"…');
+    box.remove();
+  });
+
+  // The button that had the focus goes with the new buttons: the recorder's box takes it, not <body>.
+  it.each([
+    ['Try another key', 'ArrowRight', undefined],
+    ['Reset to default', undefined, 'ArrowRight'],
+  ])('keeps the focus in the recorder when %s goes away', async (name, first, then) => {
+    renderPanel();
+    const group = await openRecorderFor('Next paragraph');
+    if (first) keydown({ code: first });
+    const button = group.getByRole('button', { name });
+    button.focus();
+    if (then) keydown({ code: then });
+    else fireEvent.click(button);
+    expect(button.isConnected).toBe(false);
+    expect(document.activeElement?.hasAttribute('data-gesture-recorder')).toBe(true);
+  });
+
   it.each(['Replace', 'Cancel'])('gives focus back to the Change button after %s, not to the page body', async (name) => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
@@ -422,16 +457,16 @@ describe('KeyboardPanel', () => {
     renderPanel();
     await screen.findByText('Record or stop');
     const resetAll = screen.getByRole('button', { name: 'Reset all to defaults' }) as HTMLButtonElement;
-    expect(resetAll.disabled).toBe(true);
+    expect(resetAll.getAttribute('aria-disabled')).toBe('true');
 
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Unbind' }));
     await screen.findByText('Unbound');
 
-    expect((screen.getByRole('button', { name: 'Reset all to defaults' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
     await waitFor(() => expect(screen.queryByText('Unbound')).toBeNull());
-    expect((screen.getByRole('button', { name: 'Reset all to defaults' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('shows an error toast and keeps the recorder open when the save fails', async () => {

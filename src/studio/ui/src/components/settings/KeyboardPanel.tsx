@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural, pluralWord } from '../../plural';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -18,7 +18,7 @@ import { gestureKeys } from '../../input/hints';
 import { bindingsFromKeymap, defaultKeymap, type Keymap } from '../../input/keymap';
 import { type Scope } from '../../input/scopes';
 import { allCommands, commandsFor } from '../../input/surfaces';
-import { GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
+import { GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
 
 // Grouping and copy mirror the "?" sheet (ShortcutSheet.tsx), which lists the same catalogue rows by the same scopes; the
@@ -130,10 +130,11 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
   // opens under its row, which can be below the window.
   const [announcing, setAnnouncing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setAnnouncing(true), []);
+  // After the prompt is in, and again as the box grows with what was captured.
   useEffect(() => {
-    setAnnouncing(true);
-    box.current?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+    if (announcing) box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [announcing, captured]);
 
   const conflicts = captured ? conflictsFor(catalog, keymap, command.id, captured) : [];
   const others = conflicts.flatMap((conflict) => catalog.find((entry) => entry.id === otherCommandId(conflict, command.id)) ?? []);
@@ -143,6 +144,16 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
   const fixed = fixedRow !== undefined;
   const conflictCommand = fixedRow ?? others[0];
   const conflict = conflictCommand !== undefined;
+
+  // A new capture swaps the buttons, and saving turns them off. Where that took the focused one, the box takes the focus, so
+  // Tab still goes on to its buttons and Enter and Space are recorded again.
+  const shown = useRef({ captured, conflict, busy });
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { captured, conflict, busy };
+    const swapped = before.captured !== captured || before.conflict !== conflict || (before.busy && !busy);
+    if (swapped && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+  }, [captured, conflict, busy]);
 
   // The key may be the row's own already (Space on "Record or stop"), and a command of another scope may use it too (Editing's Space): neither is a clash, and the line says both.
   const held = captured !== undefined && currentGestures.some((gesture) => serializeGesture(gesture) === serializeGesture(captured));
@@ -168,7 +179,12 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
         : `${gestureLabel(captured)} captured. No other command uses it ${SCOPE_ACTIVE[scope]}.`;
 
   return (
-    <div ref={box} {...{ [GESTURE_RECORDER_ATTRIBUTE]: '' }}>
+    <div
+      ref={box}
+      tabIndex={-1}
+      className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+      {...{ [GESTURE_RECORDER_ATTRIBUTE]: '' }}
+    >
       <InsetCard role="group" aria-label={`Change "${command.label}"`} tone="accent" fill className="mt-3">
         <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium">
           <span>Change "{command.label}"</span>
@@ -179,7 +195,7 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
           <SectionLabel as="div">Captured</SectionLabel>
           <div className="my-2 flex justify-center">{captured ? <Kbd keys={gestureKeys(captured)} /> : <span aria-hidden="true">—</span>}</div>
           <p className="text-[0.75rem]" style={{ color: 'var(--text-muted)' }}>
-            {captured ? 'Press another key or pedal to try again. ' : ''}Tab moves to the buttons. Esc cancels.
+            {captured ? 'Press another key or pedal to try again. Esc cancels.' : 'Esc cancels.'}
           </p>
         </InsetCard>
         <div role="status" aria-live="polite" aria-atomic="true" className="mt-2">
@@ -329,7 +345,12 @@ export function KeyboardPanel({
         <p className="m-0 max-w-[60ch] min-w-0 flex-[1_1_16rem] text-[0.8125rem]" style={{ color: 'var(--text-muted)' }}>
           These apply to every project.
         </p>
-        <Button variant="secondary" disabled={busy || !anyChanged} onClick={() => void persist(defaults)}>
+        {/* Off with its reason, and still focusable: a natively disabled button drops the focus it has to the page (#4232). */}
+        <Button
+          variant="secondary"
+          disabledReason={busy ? 'Saving the shortcut' : !anyChanged ? 'Every shortcut is at its default' : undefined}
+          onClick={() => void persist(defaults)}
+        >
           Reset all to defaults
         </Button>
       </div>
@@ -368,7 +389,15 @@ export function KeyboardPanel({
                     <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
                       <GestureChips gestures={gestures} />
                       {changed && (
-                        <Button variant="secondary" disabled={busy} onClick={() => void persist({ ...keymap, [command.id]: defaults[command.id] ?? [] })}>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            // The button goes once the key is the default again.
+                            changeButtons.current.get(command.id)?.focus();
+                            void persist({ ...keymap, [command.id]: defaults[command.id] ?? [] });
+                          }}
+                        >
                           Reset
                         </Button>
                       )}
@@ -376,6 +405,7 @@ export function KeyboardPanel({
                         ref={(button: HTMLButtonElement | null) => {
                           if (button) changeButtons.current.set(command.id, button);
                         }}
+                        {...{ [GESTURE_OPENER_ATTRIBUTE]: recordingId === command.id ? '' : undefined }}
                         action="changeShortcut"
                         label={`Change the shortcut for ${command.label}`}
                         disabledReason={busy ? 'Saving the shortcut' : undefined}
