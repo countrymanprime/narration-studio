@@ -139,6 +139,8 @@ export type BoothPageOptions = {
   onRecordBlocked?: (block: RecordBlock) => void;
   /** With the app's own recorder: the sentence for why no microphone can be used right now (none chosen among several, none listed, the chosen one gone), or null. A take does not begin while it is set. */
   micProblem?: () => string | null;
+  /** The voice choice not yet answered (`BoothVoices.whenChosen`), or null: a take waits for it. */
+  voiceChoiceOut?: () => Promise<boolean> | null;
 };
 
 // A press outlives the page that began it: a chapter change mounts the next chapter's page, which adopts a take still recording. The press acts on nothing
@@ -178,12 +180,14 @@ export function useBoothPage(options: BoothPageOptions) {
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
+    voiceChoiceOut: options.voiceChoiceOut,
   });
   extras.current = {
     onTakeStopped: options.onTakeStopped,
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
+    voiceChoiceOut: options.voiceChoiceOut,
   };
   // The Booth changes chapter without changing its address: an Undo toast about the last one's take or pickups is no longer true.
   useEffect(() => overlay.dismissUndo(), [overlay, recordId]);
@@ -558,6 +562,18 @@ export function useBoothPage(options: BoothPageOptions) {
     overlay.dismissTopic(PRESS_TOPIC);
     const press = ++pressIds;
     newestPress.current = press;
+    // A voice just pressed is shown before the DAW has answered for it (#3657): the take waits for that answer.
+    const choice = extras.current.voiceChoiceOut?.();
+    if (choice) {
+      const chosen = await limited('voiceChoice', choice);
+      if (!current()) return false;
+      if (chosen.timedOut) {
+        pressRefusal('The voice could not be set in time, so no take was started.');
+        return false;
+      }
+      // A refused choice has said why; the take the narrator asked for is not started on the voice they were leaving.
+      if (!chosen.value) return false;
+    }
     // The live speech model is checked before anything records: a missing one opens its install question here, and no take begins
     // behind it (the DAW would otherwise record while the narrator is still being asked, and while it downloads).
     // A check the press gave up on never opens the question (`over`): one press has one outcome.

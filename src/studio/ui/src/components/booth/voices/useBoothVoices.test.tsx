@@ -458,6 +458,61 @@ describe("the Booth's voices", () => {
     });
   });
 
+  // #3657: on a slow DAW link a choice waits the whole delay before the host answers.
+  describe('a voice chosen on a slow link', () => {
+    /** The mount of a voice folder whose choices answer only when released, in the order sent. */
+    async function held(extra: Extra = {}) {
+      const api = createMockApi({}, { voiceFolders: true });
+      const set = api.boothVoiceSet.bind(api);
+      const waiting: Array<() => void> = [];
+      api.boothVoiceSet = async (chapter, guid) => {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return set(chapter, guid);
+      };
+      const mounted = await mount({ voiceFolders: true }, false, api, extra);
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      const release = () => act(async () => new Promise<void>((r) => (waiting.shift()?.(), setTimeout(r, 20))));
+      return { ...mounted, release };
+    }
+
+    it('is shown at once, with no arm state claimed until the host answers', async () => {
+      const { hook, release } = await held();
+      await act(async () => hook.current.byKey(1));
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      expect(hook.current.arm.state).toBe('unknown');
+      await release();
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      expect(hook.current.arm.state).toBe('armed');
+    });
+
+    it('goes back to the voice the host records on when the choice is refused', async () => {
+      const { api, hook } = await mount({ voiceFolders: true });
+      let answer: () => void = () => undefined;
+      api.boothVoiceSet = () => new Promise((resolve) => (answer = () => resolve({ outcome: 'refused', reason: 'not_a_voice', message: 'No.' })));
+      await act(async () => hook.current.byKey(1));
+      expect(hook.current.current?.name).toBe('White Rabbit');
+      await act(async () => answer());
+      expect(hook.current.current?.name).toBe('Narrator');
+    });
+
+    it("makes a take wait for the last choice pressed, which then records instead of the key's own start", async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, release } = await held({ startTake });
+      expect(hook.current.whenChosen()).toBeNull();
+      await act(async () => hook.current.byKey(1));
+      await act(async () => hook.current.byKey(2));
+      const taken: boolean[] = [];
+      void hook.current.whenChosen()?.then((accepted) => taken.push(accepted));
+      await release();
+      expect(taken).toEqual([]);
+      await release();
+      expect(taken).toEqual([true]);
+      expect(hook.current.current?.name).toBe('Extras');
+      expect(startTake).not.toHaveBeenCalled();
+      expect(hook.current.whenChosen()).toBeNull();
+    });
+  });
+
   it('a refused choice is a toast and keeps the voice', async () => {
     const { api, notify, hook } = await mount({ voiceFolders: true });
     api.boothVoiceSet = async () => ({ outcome: 'refused', reason: 'not_a_voice', message: 'That track is not a voice of this chapter.' });
