@@ -280,9 +280,10 @@ describe('usePrefetchPeaks', () => {
   it('reads no other chapter while the app has a call out to the host (#4350)', async () => {
     const workspacePeaks = vi.fn(async (chapterId: string) => result(chapterId));
     let answer = (): void => undefined;
-    const held = new Promise<never[]>((resolve) => (answer = () => resolve([])));
-    const api = withCoalescedReads({ ...createMockApi(), workspacePeaks, manuscriptChapters: () => held });
-    void api.manuscriptChapters();
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    // Any call out holds the prefetch back; `saveSettings` is one whose answer carries nothing.
+    const api = withCoalescedReads({ ...createMockApi(), workspacePeaks, saveSettings: () => held as never });
+    void (api.saveSettings as () => Promise<unknown>)();
     renderHook(() => usePrefetchPeaks(book, 'p-5'), { wrapper: withApi(api) });
     await settle();
     await settle();
