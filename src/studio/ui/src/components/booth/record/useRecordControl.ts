@@ -832,7 +832,8 @@ export function useRecordControl({
     teleprompter
       .readAloudReaperState(chapterId)
       .then(({ status, reason, message, armedCount }) => {
-        if (!wanted()) return;
+        // The host answers a DAW it gave up on as `unavailable`, not as a failed call: from an older read it says nothing either.
+        if (!wanted() || (!newest && status === 'unavailable')) return;
         shownRead.current = mine;
         setMatchSeq(mine);
         setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, ...(armedCount === undefined ? {} : { armedCount }) });

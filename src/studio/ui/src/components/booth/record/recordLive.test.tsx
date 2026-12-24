@@ -635,7 +635,7 @@ describe('another project opened in the DAW while Record is ready or a take runs
 // #3647: on a slow DAW link the chapter's lane read answers after the timer (or a focus) has asked again.
 describe('the lane read on a slow DAW link', () => {
   type Answer = Awaited<ReturnType<NarrationApi['readAloudReaperState']>>;
-  const state = (status: 'ready' | 'several_armed', message: string): Answer => ({ status, message, playing: false, recording: false });
+  const state = (status: 'ready' | 'several_armed' | 'unavailable', message: string): Answer => ({ status, message, playing: false, recording: false });
   const NOT_HERE = state('several_armed', 'Two tracks are armed.');
   const READY = state('ready', 'Ready.');
 
@@ -673,8 +673,20 @@ describe('the lane read on a slow DAW link', () => {
     expect(shownStatus()).toBe('ready');
     act(() => void window.dispatchEvent(new Event('focus')));
     act(() => void window.dispatchEvent(new Event('focus')));
-    await answer(0, new Error('the host did not answer'));
+    // The third read, older than the fourth still out.
+    await answer(2, new Error('the host did not answer'));
     expect(shownStatus()).toBe('ready');
     expect(daw.notify).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is shown when an older read is given up on with a newer one out', async () => {
+    const { answer, shownStatus } = await slowReads();
+    await answer(1, READY);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await answer(2, state('unavailable', 'REAPER is not answering.'));
+    expect(shownStatus()).toBe('ready');
+    await answer(3, state('unavailable', 'REAPER is not answering.'));
+    expect(shownStatus()).toBe('unavailable');
   });
 });
