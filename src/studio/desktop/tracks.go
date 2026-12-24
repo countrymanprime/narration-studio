@@ -335,26 +335,13 @@ func (c *projectCache) forget(path string) {
 // take, region and marker lists, a track's PlayingLanes, an item's and a take's Ext and a take's Section, so the cached parse stays as it
 // was when a caller writes into any of them.
 func withCurrentSources(project tracks.Project) tracks.Project {
-	// Takes cut from one recording name one file: it is asked about once a call, not once a take.
-	asked := map[string]bool{}
-	available := func(file string, parsed bool) bool {
-		if file == "" {
-			return parsed
-		}
-		found, known := asked[file]
-		if !known {
-			found = sourceAvailable(file)
-			asked[file] = found
-		}
-		return found
-	}
 	list := make([]tracks.Track, len(project.Tracks))
 	for i, track := range project.Tracks {
 		track.PlayingLanes = slices.Clone(track.PlayingLanes)
 		track.Items = slices.Clone(track.Items)
 		for j := range track.Items {
 			item := &track.Items[j]
-			item.SourceAvailable = available(item.SourceFile, item.SourceAvailable)
+			item.SourceAvailable = sourceAvailable(item.SourceFile, item.SourceAvailable)
 			item.Ext = maps.Clone(item.Ext)
 			item.Takes = slices.Clone(item.Takes)
 			for k := range item.Takes {
@@ -364,7 +351,7 @@ func withCurrentSources(project tracks.Project) tracks.Project {
 					section := *take.Section
 					take.Section = &section
 				}
-				take.SourceAvailable = available(take.SourceFile, take.SourceAvailable)
+				take.SourceAvailable = sourceAvailable(take.SourceFile, take.SourceAvailable)
 			}
 		}
 		list[i] = track
@@ -375,9 +362,11 @@ func withCurrentSources(project tracks.Project) tracks.Project {
 	return project
 }
 
-// sourceAvailable is whether file is a readable file now. A source with no file (an Audacity clip) is not asked about: it keeps what
-// the reader said. A variable so a test can count the asks.
-var sourceAvailable = func(file string) bool {
+// sourceAvailable is whether file is a readable file now; a source with no file (an Audacity clip) keeps what the reader said.
+func sourceAvailable(file string, parsed bool) bool {
+	if file == "" {
+		return parsed
+	}
 	info, err := os.Stat(file)
 	return err == nil && !info.IsDir()
 }
