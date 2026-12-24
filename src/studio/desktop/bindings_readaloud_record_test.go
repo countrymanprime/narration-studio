@@ -827,3 +827,21 @@ func TestRecordStopWhileReaperIsFrozenIsNotWithdrawn(t *testing.T) {
 		t.Fatalf("REAPER read %q, want the record_stop to have waited for it", got)
 	}
 }
+
+// Closing the app during a take while REAPER is frozen, and no longer resolves as a recorder, still leaves the stop for it (#4355).
+func TestClosingTheAppWhileReaperIsFrozenLeavesTheStop(t *testing.T) {
+	host, _ := newReadAloudReaperHost(t)
+	actions, reaper := newBridgeRecorder(t)
+	host.setReadAloudRecording("c1", actions)
+	if recorderFrom(host.services()) != nil {
+		t.Fatal("this test needs a DAW that does not resolve as a recorder")
+	}
+
+	host.stopReadAloudRecordingOnShutdown()
+	time.Sleep(300 * time.Millisecond)
+	reaper.take(t)
+
+	if got := strings.Join(reaper.read, ","); got != "record_stop" {
+		t.Fatalf("REAPER read %q, want the record_stop to have waited for it", got)
+	}
+}

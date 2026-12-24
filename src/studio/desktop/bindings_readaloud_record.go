@@ -517,7 +517,12 @@ func (h *Host) stopReadAloudRecordingOnShutdown() {
 	if chapterID == "" {
 		return
 	}
-	if recorder := recorderFrom(h.services()); recorder != nil && len(out) == 0 {
+	recorder := recorderFrom(h.services())
+	if recorder == nil {
+		// As ReadAloudRecordStop: a frozen DAW can stop resolving as a recorder, and its stop must still be left for it (#4355).
+		recorder = h.recordingWith()
+	}
+	if recorder != nil && len(out) == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), readAloudRecordStartTimeout)
 		defer cancel()
 		_, err := recorder.RecordStop(ctx)
