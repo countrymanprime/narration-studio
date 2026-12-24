@@ -273,6 +273,11 @@ describe('tints that would add up to under 4.5:1 (#139)', () => {
     expect(inner.style.textDecorationLine).toBe('underline');
   });
 
+  it('draws two highlights without a tint on two different lines', () => {
+    const { markOf } = draw(3, { flash: true });
+    expect([markOf('b').style.textUnderlineOffset, markOf('c').style.textUnderlineOffset]).toEqual(['6px', '3px']);
+  });
+
   it('keeps one fill on the row just gone to', () => {
     const { name, markOf } = draw(1, { flash: true });
     expect(name.style.backgroundColor).toBe('transparent');

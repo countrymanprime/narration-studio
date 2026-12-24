@@ -11,7 +11,7 @@ const MAX_TINTS = 2;
 export type TintPlan = {
   /** Per layer: whether it paints its fill. */
   paints: boolean[];
-  /** Three or more filled layers: a kind's text colour can be under 4.5:1 on the other two's tints, so the words take `--text`. */
+  /** Three or more filled layers: a kind's text colour can be under 4.5:1 on the other two's tints, so the words take `--text` (a Find match keeps its own). */
   plainText: boolean;
 };
 

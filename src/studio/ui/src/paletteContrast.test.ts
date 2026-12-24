@@ -514,6 +514,19 @@ describe('the deepest highlight stacks the readers draw stay at AA', () => {
       expect(low(theme, '--text', TWO, READING_SURFACES)).toEqual([]);
     });
 
+    // Two layers leave the words their colour: an entry's name on its own tint under one of the Script's marks.
+    it(`a name's text on its own tint under one mark (${theme})`, () => {
+      const failures = KINDS.flatMap((kind) =>
+        low(
+          theme,
+          `--${kind}-text`,
+          MARKS.map((mark) => over([mark, 22], tint(kind, 20))),
+          ['surface'],
+        ),
+      );
+      expect(failures).toEqual([]);
+    });
+
     // A Find match is innermost and keeps its colour and its fill, over one mark's.
     it(`a Find match over two marks (${theme})`, () => {
       const stacks = MARKS.map((mark) => over(['search', 20], over([mark, 22], 'transparent')));

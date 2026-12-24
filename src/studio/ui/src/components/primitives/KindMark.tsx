@@ -25,9 +25,8 @@ type Props = {
 };
 
 export function KindMark({ kind, children, colour, onActivate, label, description, tint = true, plainText = false }: Props) {
-  const own = kindMarkStyle(kind, colour);
-  if (!own) return <>{children}</>;
-  const style = { ...own, ...(!tint && { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) };
+  const style = kindMarkStyle(kind, colour, { tint, plainText });
+  if (!style) return <>{children}</>;
   if (!onActivate)
     return (
       <mark className={BASE} style={style} data-kind={kind} data-family={kindDef(kind).family} aria-description={description}>

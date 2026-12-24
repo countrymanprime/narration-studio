@@ -74,7 +74,13 @@ const tintRank = (layer: Layer): TintRank | null => {
   return layer.kind === 'mark' && layer.style !== 'highlight' ? null : layer.kind;
 };
 
-function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, paints: boolean, plainText: boolean): ReactNode {
+function wrap(
+  layer: Layer,
+  node: ReactNode,
+  activeMarkId: string | null | undefined,
+  stack: { paints: boolean; plainText: boolean; below: number },
+): ReactNode {
+  const { paints, plainText, below } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -88,7 +94,7 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           data-ent={layer.entryId}
           data-k={layer.entryKind}
           className="rounded-sm"
-          style={{ ...kindMarkStyle('entity', layer.colour), ...(paints ? {} : { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) }}
+          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText })}
         >
           {node}
         </span>
@@ -100,8 +106,13 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           data-st={layer.style}
           title={layer.name}
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
-          // A highlight with no room for its tint is drawn as the underline, so the mark does not vanish.
-          style={markStyle(layer.colour, layer.style === 'highlight' && !paints ? 'underline' : layer.style)}
+          // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish: each such one a
+          // step lower than the one inside it, so two of them do not draw one line over the other.
+          style={
+            layer.style === 'highlight' && !paints
+              ? { ...markStyle(layer.colour, 'underline'), textUnderlineOffset: 3 + 3 * below }
+              : markStyle(layer.colour, layer.style)
+          }
         >
           {node}
         </span>
@@ -152,7 +163,12 @@ export const Para = memo(function Para({
         {pieces.map((piece) => {
           let node: ReactNode = piece.text;
           const { paints, plainText } = planTints(piece.layers.map(tintRank), flash);
-          for (let i = piece.layers.length - 1; i >= 0; i--) node = wrap(piece.layers[i], node, activeMarkId, paints[i], plainText);
+          let below = 0; // Highlights inside this one that gave up their tint for a line.
+          for (let i = piece.layers.length - 1; i >= 0; i--) {
+            const layer = piece.layers[i];
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, below });
+            if (layer.kind === 'mark' && layer.style === 'highlight' && !paints[i]) below++;
+          }
           return (
             <Fragment key={piece.start}>
               {piece.chipFor ? <Chip phrase={piece.chipFor} onPick={onPickSpeaker} /> : null}
