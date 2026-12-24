@@ -40,6 +40,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/primitives/Toast.tsx': {
     note: "installs the held-key listeners of HeldKeys (`attach`, src/input/heldKeys.ts) and, with them, the grace after a keyboard Dismiss: for a moment after a toast press, a fresh Enter or Space is consumed (`preventDefault`, `stopPropagation`, held, so its repeats are cancelled until its keyup), so it presses neither the control focus went back to nor the page's own command (#4063, #4125). It cannot be a useCommand row: a command row is a key bound to an action, and this is a rule on every Enter or Space for a short window after a press, in the capture phase, before any command or field sees it; it belongs to the toast region, which removes it when the keys come up or the region goes. Take key (#4175): the router's early listener claims the take key whichever listener was registered first, so the grace never keeps a take key from the Booth (`takeKeys.test.tsx` runs both orders)",
   },
+  'src/hooks/rowWindow.ts': {
+    note: "Home and End on a windowed list jump its own scroll box at once: the browser's animated scroll is stopped part of the way by the window putting rows back. Native scroll keys, not a command; a text box, a picker and a menu keep their own",
+  },
   'src/components/booth/useFollowCursor.ts': { note: 'isScrollKey detects a hand scroll, not a command' },
   'src/components/primitives/Menu.test.tsx': {
     note: "a test stands in for the router: it listens on the document to prove that a Ctrl+Alt+Space chord pressed on a menu item still reaches the page once (#4195); the router's own listener is in src/input/",
