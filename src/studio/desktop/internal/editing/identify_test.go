@@ -35,11 +35,11 @@ func runScan(t *testing.T, svc *testService) State {
 func TestAScanAndAnEvaluationReadEachTakeOnce(t *testing.T) {
 	svc := newTestService(t)
 	reads := countReads(svc)
-	// A decoded take is read again after the decode (below); one answered from the cache is read once.
+	// A decoded take is read again just before and after its decode; one answered from the cache is read once.
 	for _, run := range []struct {
 		name string
 		want int
-	}{{"first", 2}, {"repeat", 1}} {
+	}{{"first", 3}, {"repeat", 1}} {
 		clear(reads)
 		runScan(t, svc)
 		if reads["a.wav"] != run.want || reads["b.wav"] != run.want {
@@ -137,5 +137,45 @@ func TestACheckReadsARecordingSharedByItsItemsOnce(t *testing.T) {
 	clear(reads)
 	if state := runScan(t, svc); state.CacheHits != 6 || reads["a.wav"] != 1 {
 		t.Fatalf("a repeat check of 6 cuts: %d from the cache, %d reads, want 6 and 1", state.CacheHits, reads["a.wav"])
+	}
+}
+
+// The run's one read of a shared file can be long before an item's decode. A take swapped after it and put back before the decode ends
+// must not leave the other audio's scan under the take's own bytes.
+func TestATakeSwappedAndPutBackDuringARunIsNotCachedAsTheOtherAudio(t *testing.T) {
+	svc := newTestService(t)
+	path := filepath.Join(svc.dir, "media", "a.wav")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := evidence.Identify(path, svc.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(content []byte) {
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := 0
+	svc.identify = func(file, projectFolder string) (evidence.SourceIdentity, error) {
+		if file != path {
+			return evidence.Identify(file, projectFolder)
+		}
+		calls++
+		if calls == 2 { // the first read after the run's own: put the take back just before it
+			write(original)
+		}
+		got, err := evidence.Identify(file, projectFolder)
+		if calls == 1 { // swapped for silence right after the run's read
+			write(encodeWAV16(t, 1, testRate, toneSamples(testRate, 2, 440, -200)))
+		}
+		return got, err
+	}
+	runScan(t, svc)
+	key := CacheKey(identity, scanCacheVersion, scanParamHash(svc.scanOptions()), evidence.PlayedRange{Start: 0, End: 2})
+	if scan, ok := ReadScan(svc.cache, key); ok && len(scan.Silences) != 0 {
+		t.Fatalf("the tone's entry holds the silent file's scan: %+v", scan.Silences)
 	}
 }

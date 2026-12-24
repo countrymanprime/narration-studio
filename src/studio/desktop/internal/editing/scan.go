@@ -71,7 +71,7 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 		key := evidence.ComputeAnalysisKey(identity, evidence.PlayedRange{Start: source.PlayedRange.Start, End: source.PlayedRange.End}, 1)
 		scopeIn := ItemScopeInput{DocumentID: request.DocumentID, ChapterID: request.ChapterID, TrackGUID: track.GUID, Item: item, Key: key, ScopeKey: scopeKey}
 
-		scan, hit, err := s.scanItem(ctx, ledger, scopeIn, source, identity, scanOpts, paramHash)
+		scan, hit, unchanged, err := s.scanItem(ctx, ledger, scopeIn, source, identity, scanOpts, paramHash)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.finish(request, projectFile, PhaseCancelled, done, total, cacheHits, decoded, failed, "Cancelled.")
@@ -87,10 +87,7 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			cacheHits++
 		} else {
 			decoded++
-			// A decode takes long enough for the take to be replaced under it. No cache entry or ledger record is written for a take
-			// that changed: an entry under the old bytes would answer for them if they came back (an editor's undo), with another
-			// file's scan. This run's findings still include what it decoded.
-			if after, err := s.identify(source.File, s.config.Project); err == nil && after.PartialHash == identity.PartialHash && after.Size == identity.Size {
+			if unchanged {
 				s.writeSuccess(scopeIn, identity, projectFile, paramHash, scan)
 			}
 		}
@@ -114,22 +111,29 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 
 // scanItem answers one item's ItemScan: from cache when the ledger says the
 // item's own record is current (0 decodes), from a fresh Decode otherwise.
-// hit reports which path was taken, for the run's own counters.
-func (s *Service) scanItem(ctx context.Context, ledger evidence.LedgerReader, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (ItemScan, bool, error) {
+// hit reports which path was taken, for the run's own counters. unchanged reports, for a decoded item, that the take read as identity both
+// just before and just after the decode. A take that did not gets no cache entry or ledger record: an entry under identity's bytes would
+// answer for them when they came back (an editor's undo), with another file's scan.
+func (s *Service) scanItem(ctx context.Context, ledger evidence.LedgerReader, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (scan ItemScan, hit, unchanged bool, err error) {
 	staleness, err := CurrentItemRecord(ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
 	if err != nil {
-		return ItemScan{}, false, err
+		return ItemScan{}, false, false, err
 	}
 	if staleness.State == evidence.StateCurrent {
 		if scan, ok := ReadScan(s.cache, CacheKey(identity, scanCacheVersion, paramHash, source.PlayedRange)); ok {
-			return scan, true, nil
+			return scan, true, false, nil
 		}
 		// The ledger says current but the cache entry is gone (pruned, or
 		// never written): fall through to a real decode rather than trusting
 		// a record with nothing behind it.
 	}
-	scan, _, err := Decode(ctx, source, opts, nil)
-	return scan, false, err
+	same := func() bool {
+		now, err := s.identify(source.File, s.config.Project)
+		return err == nil && now.Size == identity.Size && now.PartialHash == identity.PartialHash
+	}
+	before := same()
+	scan, _, err = Decode(ctx, source, opts, nil)
+	return scan, false, before && same(), err
 }
 
 // scanCacheVersion is the version a cached decode is keyed on: one pass
