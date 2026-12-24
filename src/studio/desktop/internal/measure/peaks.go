@@ -56,7 +56,7 @@ func ComputePeaks(ctx context.Context, r io.Reader, rng *Range, perSecond int) (
 	}
 	format := reader.Format()
 	first, count := int64(0), int64(math.MaxInt64)
-	peaks := Peaks{BucketsPerSecond: perSecond, SampleRate: format.SampleRate, Channels: format.Channels}
+	peaks := Peaks{BucketsPerSecond: perSecond, MinMax: []byte{}, SampleRate: format.SampleRate, Channels: format.Channels}
 	if rng != nil {
 		first, count = rng.frames(format.SampleRate)
 		peaks.StartSeconds = rng.StartSeconds
