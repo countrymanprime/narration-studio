@@ -206,17 +206,20 @@ test('Pickups / the docked session card is level with the list / 1440x900', asyn
 });
 
 // Unticking the last line must not move the list: the next click on a checkbox would miss (#4403).
-test('Pickups / unticking every line leaves the first row where it was / 960x640', async ({ page }) => {
-  await open(page, 'list', 960, 640);
-  const row = card(page).locator('tr[data-pk]').first();
-  const top = async () => (await row.boundingBox())!.y;
-  const before = await top();
-  const ticked = card(page).locator('tr[data-pk] [role="checkbox"][aria-checked="true"]');
-  while ((await ticked.count()) > 0) await ticked.first().click();
-  await expect(page.getByText('no lines', { exact: true })).toBeVisible();
-  expect(await top()).toBe(before);
-  await expect(page.getByRole('button', { name: 'Open 0 in Booth' })).toHaveAccessibleDescription('No lines in the session: tick a line to include it.');
-});
+// 640 and 670 px are where the band is about to wrap.
+for (const width of [640, 670, 960]) {
+  test(`Pickups / unticking every line leaves the first row where it was / ${width}x640`, async ({ page }) => {
+    await open(page, 'list', width, 640);
+    const row = card(page).locator('tr[data-pk]').first();
+    const top = async () => (await row.boundingBox())!.y;
+    const before = await top();
+    const ticked = card(page).locator('tr[data-pk] [role="checkbox"][aria-checked="true"]');
+    while ((await ticked.count()) > 0) await ticked.first().click();
+    await expect(page.getByText('no lines', { exact: true })).toBeVisible();
+    expect(await top()).toBe(before);
+    await expect(page.getByRole('button', { name: 'Open 0 in Booth' })).toHaveAccessibleDescription('No lines in the session: tick a line to include it.');
+  });
+}
 
 // The "Recorded" pill, and the words under it, ran under the Play button: the actions reach back into the Status column.
 for (const width of [960, 1180, 1280, 1440]) {
@@ -244,3 +247,15 @@ for (const width of [960, 1180, 1280, 1440]) {
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
   });
 }
+
+test('Pickups / a long type chip holds its words / desktop', async ({ page }) => {
+  await open(page, 'list', 1440, 900);
+  const over = await card(page)
+    .locator('tr[data-pk] > :nth-child(3) > span:first-child > *')
+    .first()
+    .evaluate((chip) => {
+      chip.textContent = 'Extra words';
+      return chip.scrollWidth - chip.clientWidth;
+    });
+  expect(over).toBeLessThanOrEqual(0);
+});

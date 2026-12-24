@@ -12,7 +12,7 @@ import {
 
 const TITLE_CLASS: Record<PanelTitleStyle, string> = { card: PANEL_TITLE_CLASS, caps: PANEL_CAPS_TITLE_CLASS, entry: PANEL_ENTRY_TITLE_CLASS };
 
-// `band`'s classes. The header gives up its box so its title and actions are items of the card's row, either side of the body.
+// `band`'s classes. The header gives up its box so its title and actions are items of the card's row, before the body.
 const BAND = {
   frame: 'min-[600px]:max-[1180px]:flex min-[600px]:max-[1180px]:flex-wrap min-[600px]:max-[1180px]:items-center',
   header: 'min-[600px]:max-[1180px]:contents',
@@ -33,7 +33,7 @@ type PanelLook = {
   tone?: 'review';
   // The card takes the height its cell gives it (a grid row stretched to a taller neighbour) and the body takes what the header leaves, so a chart can fill it.
   fill?: boolean;
-  // From 600 to 1179 px wide the card is one row, title, body, then actions: for a short card that stands above a page's list there and docks beside
+  // From 600 to 1179 px wide the card is one row, title, actions, then body: for a short card that stands above a page's list there and docks beside
   // it when wider (Pickups' session, #4362), so it takes no more height than its buttons.
   band?: boolean;
   // Layout only (width, flex, margin): the look is the panel's own.

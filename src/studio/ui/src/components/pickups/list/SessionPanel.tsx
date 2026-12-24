@@ -89,7 +89,8 @@ export function SessionPanel({
         aria-busy={loading || undefined}
       >
         <SessionRow label="Lines">{loading ? <Skeleton className="w-10" /> : unreadable ? <Said>not known</Said> : <Figure>{count}</Figure>}</SessionRow>
-        <SessionRow label="Length">
+        {/* In the band the value keeps the longest reading's width, so the row wraps at the same window width with lines and without. */}
+        <SessionRow label="Length" valueClass="min-[600px]:max-[1180px]:min-w-[8.5rem]">
           {loading ? (
             <Skeleton className="w-14" />
           ) : !known || count === 0 ? (
@@ -136,11 +137,11 @@ export function SessionPanel({
 }
 
 /** A label and its value on one line, the value at the right. */
-function SessionRow({ label, children }: { label: string; children: ReactNode }) {
+function SessionRow({ label, valueClass, children }: { label: string; valueClass?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span>{label}</span>
-      {children}
+      {valueClass ? <span className={valueClass}>{children}</span> : children}
     </div>
   );
 }
