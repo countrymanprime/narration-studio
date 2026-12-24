@@ -169,6 +169,8 @@ const popGuard = {
   leaveHeld: (): boolean => false,
   /** Asks the leave guard's question for a move of `direction`, and goes on only on Yes; does nothing while another question is already open. */
   askLeave: null as ((direction: 1 | -1, settled?: boolean) => void) | null,
+  /** A write the page made while history was away (`swallow`): the entry it landed on by mistake, as it was, and what the page's own entry is to hold. */
+  awayWrite: null as { entry: [unknown, string]; page: [object, string] } | null,
 };
 /**
  * A field that saves when it loses focus (a Settings row, a due date, a limit) keeps what was typed as a draft until then, and a page that goes away under the
@@ -258,6 +260,12 @@ if (typeof window !== 'undefined') {
         popGuard.swallow = true;
         window.history.go(popGuard.want - historyIdx());
         return;
+      }
+      // What the page wrote meanwhile (the Booth's chapter) goes on its own entry, whose number it keeps (#4317).
+      if (popGuard.awayWrite) {
+        const [state, url] = popGuard.awayWrite.page;
+        popGuard.awayWrite = null;
+        window.history.replaceState({ ...state, idx: popGuard.want }, '', url);
       }
       // History is back where the page is, and the router never heard either pop: anything held while history was away looks again (#4059).
       window.dispatchEvent(new Event(HISTORY_RESTORED));
@@ -816,8 +824,19 @@ function AppRoutes() {
         const marked = router !== null && typeof router === 'object' && 'key' in router && open !== undefined && typeof router.usr?.project !== 'string';
         return write.call(this, marked ? { ...router, usr: { ...router.usr, project: open } } : state, unused, url);
       };
+    // A page can write its address between a held Back and the restore, while history is on the entry behind it. The router reads the address back as it
+    // writes, so the write goes through; the entry behind is then put back as it was, and the page's own entry is given the write once history returns (#4317).
+    const whileAway = (write: typeof window.history.replaceState) =>
+      function (this: History, state: unknown, unused: string, url?: string | URL | null) {
+        // A write with no address (a stamp on the entry's state) is not the page moving.
+        if (!popGuard.swallow || url === undefined || url === null) return write.call(this, state, unused, url);
+        const entry = popGuard.awayWrite?.entry ?? [window.history.state, window.location.href];
+        write.call(this, state, unused, url);
+        popGuard.awayWrite = { entry, page: [window.history.state as object, window.location.href] };
+        queueMicrotask(() => own.replace.call(window.history, entry[0], '', entry[1]));
+      };
     window.history.pushState = stamped(own.push);
-    window.history.replaceState = stamped(own.replace);
+    window.history.replaceState = whileAway(stamped(own.replace));
     return () => {
       window.history.pushState = own.push;
       window.history.replaceState = own.replace;

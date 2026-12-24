@@ -835,6 +835,43 @@ describe('the chapter in the address is not carried into another project (#4059)
       expect(replaces.lastIndexOf('/booth')).toBeLessThan(replaces.lastIndexOf('/booth?chapter=chapter-3'));
     });
 
+    // The order the test above meets on a loaded machine (#4317): the host answers for the new project before the Back arrives, so the Booth writes its chapter while
+    // history is on the entry behind it and the sheet's hold has not yet restored it.
+    it('a Booth chapter written while a held Back has history away lands on the Booth\u2019s entry, and the entry behind keeps its own', async () => {
+      const { api } = await openAt('/script');
+      await screen.findByRole('heading', { level: 1, name: 'Script' });
+      window.localStorage.setItem(`narration.proof.lastChapter.${await aliceFolder()}`, 'chapter-2');
+      await jumpTo('Booth');
+      await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-2'));
+      seedOther('booth', 'chapter-3');
+      fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
+      await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      // The host's answer takes a task, and the restore of the held Back comes well after it.
+      const bootstrap = api.bootstrap.bind(api);
+      api.bootstrap = async () => {
+        const answer = await bootstrap();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return answer;
+      };
+      const go = window.history.go.bind(window.history);
+      const restore = vi.spyOn(window.history, 'go').mockImplementation((delta) => void setTimeout(() => go(delta), 40));
+      try {
+        await sameTask(async () => {
+          window.history.back();
+          await api.switchProject(OTHER, 'Voltage and the Undercroft');
+        });
+        await onChapter(/^Chapter: Chapter 3:/);
+        await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-3'));
+      } finally {
+        restore.mockRestore();
+      }
+      fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull());
+      await back();
+      await screen.findByRole('heading', { level: 1, name: 'Script' });
+      expect(address()).toBe('/script');
+    });
+
     it('a Back the app\u2019s guard stops, with the switch landing before it restores history, leaves the page rendered', async () => {
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });
