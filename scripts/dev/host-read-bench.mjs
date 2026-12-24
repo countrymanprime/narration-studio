@@ -5,9 +5,11 @@
 //
 //   node scripts/dev/host-read-bench.mjs seed  <new-folder> [--size 1h|17h|40h|300] [--chapters N] [--paragraphs N] [--items N]
 //                                                           [--tracks N] [--checked N] [--checks N] [--audio MINUTES]
+//                                                           [--take-files 1]
 //   node scripts/dev/host-read-bench.mjs reads <seeded-folder> [--runs N] [--only TracksLive,TracksStamp]
 //   node scripts/dev/host-read-bench.mjs lane <seeded-folder>
 //   node scripts/dev/host-read-bench.mjs retention <seeded-folder> [--cache-entries N] [--files N]
+//   node scripts/dev/host-read-bench.mjs editing <seeded-folder> [--scan N]
 //
 // `seed` writes the book through the host's own code (TestSeedAPerfBook, src/studio/desktop/perfbook_test.go). --size picks a measured
 // size: 1h is 3 chapters, 17h is 44, 40h is 103 (40 paragraphs of about 88 words each), 300 is 300 chapters of 6 paragraphs; the other
@@ -18,6 +20,9 @@
 // of three ledger-walking reads before and after (TestPrintTheRetentionPass, retention_perf_test.go); seed with --checks 3 for superseded records.
 // --files N adds N TTS previews and N Transcript Compare runs (three files each) and runs their two steps twice.
 // --cache-entries N also fills the copy's analysis cache with N entries of each kind and runs the cache pass twice over them.
+// `editing` moves the first N chapters (all) of a copy to the editing stage and times their Editing checks, a repeat check and
+// StageRecommendations (TestPrintTheEditingCost, perfediting_test.go, #3273). Seed with --audio M (each chapter's takes share a
+// recording) or --take-files 1 (each take is a file of its own), so the checks have audio to read.
 // `lane` makes the book's first chapter a folder of two voices in a copy and times a Booth voice switch on it (TestPrintTheBoothLaneSwitchCost, perflane_test.go, #4235): the time, the saved project's file reads, the REAPER track-list and arm requests.
 // `reads` prints one Markdown table a run (TestPrintTheHostReadTable, perfreads_test.go; its rows are the `perfReads` list, `TracksStamp` the cheap stamp of the saved
 // project's files and the heartbeat that a launch paints from its copy of the tracks beside `TracksLive`, #4303); --only keeps the rows of those reads (and the heading and header); each run is a new process, so its first calls
@@ -27,12 +32,12 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const SIZES = { '1h': 'chapters=3', '17h': 'chapters=44', '40h': 'chapters=103', 300: 'chapters=300 paragraphs=6' };
-const OPTIONS = ['chapters', 'paragraphs', 'items', 'tracks', 'checked', 'checks', 'audio'];
+const OPTIONS = ['chapters', 'paragraphs', 'items', 'tracks', 'checked', 'checks', 'audio', 'take-files'];
 const [verb, folder, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.flatMap((arg, i) => (arg.startsWith('--') ? [[arg.slice(2), rest[i + 1]]] : [])));
 
 function usage(message) {
-  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] [--only Name,Name] | lane <seeded-folder> | retention <seeded-folder> [--cache-entries N] [--files N]`);
+  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] [--only Name,Name] | lane <seeded-folder> | retention <seeded-folder> [--cache-entries N] [--files N] | editing <seeded-folder> [--scan N]`);
   process.exit(2);
 }
 
@@ -50,7 +55,7 @@ function goTest(test, env) {
   return run.stdout;
 }
 
-if (!folder || !['seed', 'reads', 'retention', 'lane'].includes(verb)) usage('name a verb and a folder');
+if (!folder || !['seed', 'reads', 'retention', 'lane', 'editing'].includes(verb)) usage('name a verb and a folder');
 if (verb === 'seed') {
   if (args.size && !SIZES[args.size]) usage(`--size is one of ${Object.keys(SIZES).join(', ')}`);
   const spec = [SIZES[args.size] ?? '', ...OPTIONS.filter((name) => args[name] !== undefined).map((name) => `${name}=${args[name]}`)].join(' ').trim();
@@ -67,6 +72,14 @@ if (verb === 'seed') {
     process.exit(1);
   }
   console.log(out.slice(at).split('\n--- ')[0].trimEnd());
+} else if (verb === 'editing') {
+  const out = goTest('TestPrintTheEditingCost', { NARRATION_PERF_EDITING: '1', ...(args.scan ? { NARRATION_PERF_EDITING_SCAN: args.scan } : {}) });
+  const at = out.indexOf('\nEditing checks on ');
+  if (at < 0) {
+    console.error(out, '\nno editing table in the test output: is the folder a seeded book?');
+    process.exit(1);
+  }
+  console.log(out.slice(at).split('\n--- ')[0].split('\nPASS')[0].trimEnd());
 } else if (verb === 'retention') {
   const out = goTest('TestPrintTheRetentionPass', { NARRATION_PERF_RETENTION: '1', ...(args['cache-entries'] ? { NARRATION_PERF_CACHE_ENTRIES: args['cache-entries'] } : {}), ...(args.files ? { NARRATION_PERF_FILES: args.files } : {}) });
   const at = out.indexOf('\nRetention pass on ');
