@@ -307,7 +307,7 @@ describe('the-actions-menu-offers-scan-import-and-voice-data', () => {
   it('has one icon button that opens the three, and each item calls its own handler and closes the menu', async () => {
     const onImport = vi.fn();
     const onVoiceData = vi.fn();
-    const scan = { job: null, starting: false, running: false, start: vi.fn(async () => {}), cancel: vi.fn(async () => {}) };
+    const scan = { job: null, starting: false, running: false, answeredAt: 0, start: vi.fn(async () => {}), cancel: vi.fn(async () => {}) };
     render(wrap(<ActionsMenu scan={scan} onImport={onImport} onVoiceData={onVoiceData} />));
     const u = userEvent.setup();
     const trigger = screen.getByRole('button', { name: 'More actions' });
@@ -343,5 +343,69 @@ describe('no-polling-after-the-end', () => {
     const after = h.calls.state;
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(h.calls.state).toBe(after);
+  });
+});
+
+// A running scan always says where it is and for how long, keeps its log one press away, and says so when it has gone quiet (#3660).
+describe('a long scan', () => {
+  const running = (over: Partial<ExtractionScanJob> = {}): ExtractionScanJob => ({
+    id: 'scan-long',
+    kind: 'extraction_scan',
+    phase: 'running',
+    message: 'Finding pronunciations: 50 of 120',
+    percent: 66,
+    logs: ['Scanning the manuscript.', 'GLiNER offered 120 suggestions.'],
+    elapsed: 95,
+    sources: ['rules', 'gliner'],
+    added: 0,
+    skipped: 0,
+    ...over,
+  });
+  const scan = (job: ExtractionScanJob, answeredAt = Date.now()) => ({
+    job,
+    starting: false,
+    running: job.phase === 'running',
+    answeredAt,
+    start: vi.fn(async () => {}),
+    cancel: vi.fn(async () => {}),
+  });
+
+  it('shows the elapsed time, and opens the activity log with Cancel only when asked', async () => {
+    const u = userEvent.setup();
+    const state = scan(running());
+    render(<ScanStatus scan={state} />);
+    expect(screen.getByText('1:35')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Show scan activity' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Story Bible scan' }));
+    expect(dialog.getByText('GLiNER offered 120 suggestions.')).toBeTruthy();
+    await u.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(state.cancel).toHaveBeenCalledTimes(1);
+    await u.click(dialog.getByRole('button', { name: 'Continue in background' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('warns after three minutes with no change, and stops warning when the count moves', () => {
+    const view = render(<ScanStatus scan={scan(running({ elapsed: 10 }))} />);
+    view.rerender(<ScanStatus scan={scan(running({ elapsed: 189 }))} />);
+    expect(screen.queryByText(/No change/)).toBeNull();
+    view.rerender(<ScanStatus scan={scan(running({ elapsed: 260 }))} />);
+    expect(screen.getByText('No change for 4 min: Finding pronunciations: 50 of 120')).toBeTruthy();
+    view.rerender(<ScanStatus scan={scan(running({ elapsed: 261, message: 'Finding pronunciations: 100 of 120' }))} />);
+    expect(screen.queryByText(/No change/)).toBeNull();
+  });
+
+  it('gives a source that reads with no parts to count half an hour', () => {
+    const waiting = { id: 'scan-reading', message: 'Waiting for BookNLP to finish' };
+    const view = render(<ScanStatus scan={scan(running({ ...waiting, elapsed: 10 }))} />);
+    view.rerender(<ScanStatus scan={scan(running({ ...waiting, elapsed: 1500 }))} />);
+    expect(screen.queryByText(/No change/)).toBeNull();
+    view.rerender(<ScanStatus scan={scan(running({ ...waiting, elapsed: 1900 }))} />);
+    expect(screen.getByText(/^No change for 31 min: Waiting for BookNLP/)).toBeTruthy();
+  });
+
+  it('says the scan stopped answering when the app gives no answer', () => {
+    render(<ScanStatus scan={scan(running({ id: 'scan-silent' }), Date.now() - 65_000)} />);
+    expect(screen.getByText('The scan stopped answering 1 min ago. Cancel it and scan again.')).toBeTruthy();
   });
 });

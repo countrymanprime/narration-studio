@@ -105,7 +105,7 @@ describe('Models folder: breaks', () => {
     }));
     await renderModels({}, { assetsMoveState, assetsMoveStart: base.assetsMoveStart }, false);
     const dialog = await screen.findByRole('dialog', { name: /^Moving models/ });
-    expect(dialog.textContent).toMatch(/9[5-9] s elapsed|10\d s elapsed/);
+    expect(dialog.textContent).toMatch(/1:[3-4]\d elapsed/);
   });
 
   it('shows a move that failed while Settings was closed, once', async () => {

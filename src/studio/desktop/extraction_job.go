@@ -161,6 +161,22 @@ func (j *extractionScanJob) note(message string) {
 	}
 }
 
+// loggedStage is the fewest things a stage counts for its start to be worth a log line; a smaller one is over in a blink.
+const loggedStage = 10
+
+// counted shows a stage's count. A long stage's first count is also a log line, so the activity log says where the scan has been.
+func (j *extractionScanJob) counted(done, total int, message string) {
+	j.note(message)
+	if done > 0 || total < loggedStage {
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.phase == "running" && j.message == message {
+		j.logs = append(j.logs, message)
+	}
+}
+
 // askStop says the scan is being cancelled.
 func (j *extractionScanJob) askStop() {
 	j.say("Cancelling the scan.")
@@ -434,14 +450,14 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 		entry, _ := run.registry.Lookup(name)
 		// Once an earlier source has been added, say what the scan still waits for, not what that source offered.
 		if taken && len(waiting[i]) == 0 {
-			job.note(fmt.Sprintf("Waiting for %s to finish", entry.Descriptor.Label))
+			job.say(fmt.Sprintf("Waiting for %s to finish", entry.Descriptor.Label))
 		}
 		taken = true
 		h.takeRead(ctx, job, run, i, name, entry.Descriptor.Label, waiting, &failed)
 	}
 	// Also after a cancel or a failure that had added something: those entries would otherwise have none of their lines.
 	if run.cues != nil && (failed == nil && ctx.Err() == nil || job.addedSome()) {
-		job.note("Finding the quoted lines")
+		job.say("Finding the quoted lines")
 		cueCtx, done := context.WithTimeout(context.Background(), cueRefreshTimeout)
 		job.say(cuesSentence(run.cues(cueCtx)))
 		done()
@@ -486,10 +502,10 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 	defer done()
 	added, skipped, err := ingestExtraction(addCtx, run, store.Source(name), read.raws, &job.resumed, apply.Watch{
 		Names: func(done, total int) {
-			job.note(fmt.Sprintf("Finding pronunciations: %d of %d", done, total))
+			job.counted(done, total, fmt.Sprintf("Finding pronunciations: %d of %d", done, total))
 		},
 		Applied: func(done, total int) {
-			job.note(fmt.Sprintf("Adding to the Story Bible: %d of %d", done, total))
+			job.counted(done, total, fmt.Sprintf("Adding to the Story Bible: %d of %d", done, total))
 		},
 	})
 	if addCtx.Err() != nil && errors.Is(err, addCtx.Err()) {

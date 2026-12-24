@@ -77,6 +77,7 @@ const scanOf = (j: ExtractionScanJob | null, over: Partial<ExtractionScan> = {})
   job: j,
   starting: false,
   running: j?.phase === 'running',
+  answeredAt: Date.now(),
   start: fn(async () => {}),
   cancel: fn(async () => {}),
   ...over,
@@ -103,6 +104,45 @@ export const ScanIdle: Story = {
 };
 // The host's own percent and message, with Cancel.
 export const ScanRunning: Story = scanStory(scanOf(job({ phase: 'running', percent: 40, message: 'Scanning with Rules (1 of 2).' })));
+// Nothing has changed for over three minutes: the line says so, in place. The second render is five minutes of the scan later.
+function QuietScan() {
+  const [elapsed, setElapsed] = useState(10);
+  useEffect(() => setElapsed(310), []);
+  return <ScanStatus scan={scanOf(job({ id: 'scan-quiet', phase: 'running', percent: 66, message: 'Finding the quoted lines', elapsed }))} />;
+}
+export const ScanQuiet: Story = {
+  render: () => (
+    <Surface>
+      <QuietScan />
+    </Surface>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText('No change for 5 min: Finding the quoted lines')).toBeVisible();
+  },
+};
+export const ScanNotAnswering: Story = scanStory(
+  scanOf(job({ phase: 'running', percent: 40, message: 'Finding pronunciations: 50 of 120', elapsed: 95 }), { answeredAt: 0 }),
+);
+// Running, quiet for too long and not answering are the same height, so the table under the line never moves while a scan runs.
+const LONG_STAGE = 'Waiting for BookNLP to finish';
+export const ScanStatesKeepTheirHeight: Story = {
+  render: () => (
+    <Surface>
+      <div className="flex w-72 flex-col gap-4">
+        {[
+          scanOf(job({ id: 'scan-a', phase: 'running', percent: 66, message: LONG_STAGE, elapsed: 95 })),
+          scanOf(job({ id: 'scan-b', phase: 'running', percent: 66, message: LONG_STAGE, elapsed: 3725 }), { answeredAt: 0 }),
+        ].map((scan) => (
+          <ScanStatus key={scan.job?.id} scan={scan} />
+        ))}
+      </div>
+    </Surface>
+  ),
+  play: async ({ canvasElement }) => {
+    const [running, silent] = [...canvasElement.querySelectorAll<HTMLElement>('[data-scan="running"]')];
+    await expect(silent.offsetHeight).toBe(running.offsetHeight);
+  },
+};
 export const ScanCancelling: Story = scanStory(scanOf(job({ phase: 'running', percent: 40, message: 'Stopping the scan.' })));
 export const ScanFailedSource: Story = scanStory(
   scanOf(job({ phase: 'success', percent: 100, message: '4 suggestions added.', logs: ['Skipped GLiNER: the model could not be loaded.'] })),

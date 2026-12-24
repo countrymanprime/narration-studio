@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { clock } from '../../clock';
 import type { WorkJob } from '../../types';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -27,7 +28,8 @@ export function WorkDialog({
   retry,
 }: {
   title: string;
-  job: WorkJob;
+  /** A host job as `WorkJob` draws it: the Story Bible scan's (`ExtractionScanJob`) is the same shape without the kinds. */
+  job: Omit<WorkJob, 'id' | 'kind'> & { id?: string | null; kind?: string };
   close?: () => void;
   cancel?: () => void;
   /** Lets the narrator dismiss the dialog while the job runs. Only for a job whose end the app announces on its own. */
@@ -111,7 +113,7 @@ export function WorkDialog({
         className="mt-3"
       />
       {/* Elapsed time under the bar's left end, beside what it measures, not alone at the far edge of the status line (R3PR2-22, R4SB-8). */}
-      <p className="mt-1.5 text-xs text-[var(--text-muted)]">{Math.floor(job.elapsed)} s elapsed</p>
+      <p className="mt-1.5 text-xs text-[var(--text-muted)]">{clock(job.elapsed)} elapsed</p>
       {history.length > 0 && (
         <div className="mt-3 text-xs" style={{ color: 'var(--text-muted)' }}>
           <SectionLabel as="div" className="mb-1.5">

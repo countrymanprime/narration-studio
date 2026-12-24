@@ -17,6 +17,8 @@ export type ExtractionScan = {
   running: boolean;
   /** Starts a scan with the sources that can run now; while one runs this joins it. */
   start: () => Promise<void>;
+  /** When the app last answered about the scan (ms since the epoch). */
+  answeredAt: number;
   /** Stops the running scan; what the sources that finished added stays. */
   cancel: () => Promise<void>;
 };
@@ -48,6 +50,7 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<ExtractionScanJob | null>(null);
   const [starting, setStarting] = useState(false);
+  const [answeredAt, setAnsweredAt] = useState(() => Date.now());
   const alive = useRef(true);
   const everLoaded = useRef(false);
   const busy = useRef({ starting: false, cancelling: false });
@@ -87,7 +90,11 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   }, [port, fail]);
   const readScan = useCallback((): void => {
     port.extractionScanState().then(
-      (state) => alive.current && setJob(state),
+      (state) => {
+        if (!alive.current) return;
+        setAnsweredAt(Date.now());
+        setJob(state);
+      },
       (cause) => fail(cause, readScan),
     );
   }, [port, fail]);
@@ -126,7 +133,10 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     try {
       const ids = availableSourceIds(await port.extractionSources());
       const started = await port.extractionScan(ids);
-      if (alive.current) setJob(started);
+      if (alive.current) {
+        setAnsweredAt(Date.now());
+        setJob(started);
+      }
     } catch (cause) {
       fail(cause);
     } finally {
@@ -153,5 +163,5 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     setSuggestions((list) => list.map((s) => now.get(s.id) ?? s));
   }, []);
 
-  return { suggestions, sources, loaded, error, reload, changed, scan: { job, starting, running, start, cancel } };
+  return { suggestions, sources, loaded, error, reload, changed, scan: { job, starting, running, answeredAt, start, cancel } };
 }
