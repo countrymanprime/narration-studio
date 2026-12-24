@@ -736,7 +736,6 @@ func TestExtractionScanCancelKeepsWhatWasReadAndStillFindsTheQuotedLines(t *test
 	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner, extractionport.BookNLP}))
 	waitGate(t, gliner.started, "GLiNER starting")
 	waitGate(t, booknlpRead, "BookNLP finishing")
-	time.Sleep(20 * time.Millisecond) // its result reaches the scan's channel just after the extract returns
 	decodeScanJob(t)(host.ExtractionScanCancel())
 	nextJobEnd(t, events)
 
@@ -759,7 +758,6 @@ func TestExtractionScanCancelWhileAddingAddsNothingMore(t *testing.T) {
 	host, fake, _ := scanHost(t,
 		scanSource{name: extractionport.Gliner, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
 			<-booknlpRead
-			time.Sleep(20 * time.Millisecond)
 			return offers(ran, "gliner", scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: "Brook", Type: "Character"}, 0.9, "", ""))(ctx, in)
 		}},
 		scanSource{name: extractionport.BookNLP, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
@@ -774,5 +772,23 @@ func TestExtractionScanCancelWhileAddingAddsNothingMore(t *testing.T) {
 	}
 	if cole := storedAbout(t, host, "Cole"); cole.Applied != nil || cole.Reason != store.ReasonStopped {
 		t.Fatalf("Cole is %+v", cole)
+	}
+}
+
+// The quoted lines of a long book take a while to find, so Cancel stops that stage too.
+func TestExtractionScanCancelStopsTheFindingOfQuotedLines(t *testing.T) {
+	host, _, _ := scanHost(t, scanSource{name: extractionport.Rules, runs: true, extract: offers(&scanLog{}, "rules")})
+	finding := make(chan struct{})
+	host.refreshCues = func(ctx context.Context, _ ...string) (guide.CueCounts, error) {
+		close(finding)
+		<-ctx.Done()
+		return guide.CueCounts{}, ctx.Err()
+	}
+	decodeScanJob(t)(host.ExtractionScan(nil))
+	waitGate(t, finding, "the quoted lines")
+	decodeScanJob(t)(host.ExtractionScanCancel())
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || !slices.Contains(job.Logs, "Stopped before the quoted lines were found. The next scan finds them.") {
+		t.Fatalf("job %+v", job)
 	}
 }
