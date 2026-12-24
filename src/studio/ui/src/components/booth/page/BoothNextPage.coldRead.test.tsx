@@ -597,8 +597,8 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
   });
 
-  it('starts no take when the choice is refused', async () => {
-    const page = await pressed(false);
+  it.each([false, true])('starts no take when the choice is refused (a chosen word: %s)', async (chosenWord) => {
+    const page = await pressed(chosenWord);
     await page.answered(false);
     expect(page.recordStart).not.toHaveBeenCalled();
   });
@@ -607,6 +607,23 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     const page = await pressed(chosenWord);
     await chooseCold();
     await page.answered(true);
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('starts no take when Cold read was chosen while the chosen word was being looked up', async () => {
+    let found: () => void = () => {};
+    const boothPunchTarget = () =>
+      new Promise<Awaited<ReturnType<NarrationApi['boothPunchTarget']>>>((resolve) => {
+        found = () => resolve({ outcome: 'found', start: 5, end: 6, trackGuid: '{T}', trackName: 'Narrator' });
+      });
+    const page = renderPage('reaper', { ...punch, boothPunchTarget });
+    await ready();
+    skipStartGuard();
+    for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
+    await act(async () => void fireEvent.click(main()));
+    await chooseCold();
+    await act(async () => found());
     await settle();
     expect(page.recordStart).not.toHaveBeenCalled();
   });
