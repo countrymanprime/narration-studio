@@ -68,7 +68,7 @@
     "jsdom": "^31.0.1",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
-    "storybook": "10.6.8",
+    "storybook": "11.0.7",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.76.0",
