@@ -10,6 +10,7 @@ import { AddEffect } from './AddEffect';
 import { favouritesFirst, parseFavourites, toggledFavourites } from './favourites';
 import { QUIET_MS } from '../../../quietWindow';
 import { useFxFavourites } from './useFxFavourites';
+import { installTestClock } from '../../../test/fakeClock';
 
 afterEach(cleanup);
 
@@ -112,7 +113,7 @@ describe('useFxFavourites', () => {
   });
 
   it('a press just outside the quiet window is a new press', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     try {
       const save = vi.fn(async () => {});
       const wrapper = withApi({

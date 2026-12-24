@@ -9,6 +9,7 @@ import { LIVE_TRACKS_SAVED_POLL_MS, liveTracksBackoffMs } from '../engine/useLiv
 import { ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 import { readTrackCopy, PROJECT_KEY_COPY, TRACK_COPY_INDEX_KEY } from './trackCopy';
 import { LAUNCH_CHECK_LATEST_MS, STAMP_LIMIT_MS, STAMP_SETTLE_MS } from './useTrackFreshness';
+import { installTestClock } from '../../test/fakeClock';
 
 const FOLDER = 'C:/Projects/Alice';
 
@@ -191,7 +192,7 @@ describe('the stamp kept with an answer', () => {
   });
 
   it('a hung stamp delays the first unforced read by at most the settle bound, and the read still happens, unstamped', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.tracksStamp = () => new Promise(() => {});
     const spies = calls(api);
@@ -205,7 +206,7 @@ describe('the stamp kept with an answer', () => {
   });
 
   it('a forced read (Refresh) never waits for a stamp that is out', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     api.tracksStamp = () => new Promise(() => {});
     const spies = calls(api);
@@ -240,7 +241,7 @@ describe('the answers of this run, with no copy before them', () => {
 });
 
 describe('the freshness triggers on a relaunch', () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  beforeEach(() => installTestClock());
 
   it('a returning window and the timer check the stamp and read nothing while it says unchanged', async () => {
     const api = createMockApi({}, { voiceFolders: true });
@@ -498,7 +499,7 @@ describe('what the copy keeps and what it is confirmed by', () => {
 });
 
 describe('what a detail names and what a slow stamp may vouch for', () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  beforeEach(() => installTestClock());
 
   it('drops a detail read before a tracks answer when a plain links read follows it, instead of keeping it under a fresh stamp', async () => {
     const api = createMockApi({}, { voiceFolders: true });
@@ -528,7 +529,7 @@ describe('what a detail names and what a slow stamp may vouch for', () => {
 });
 
 describe('a copy proved current stops being so when REAPER says the tracks changed', () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  beforeEach(() => installTestClock());
 
   it('takes the confirmation back at a track-list event while the read it asks for has not answered', async () => {
     const api = createMockApi({}, { voiceFolders: true });
@@ -693,7 +694,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
   });
 
   it('a links read answered for another document than the page’s is read again on the backoff instead of staying pending', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
@@ -742,7 +743,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
   });
 
   it('after the links answered for another document three times in a row the page says they could not be read, once, instead of staying pending', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
@@ -760,7 +761,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
   });
 
   it('a Retry pressed on that toast that the host refuses again says so with a toast again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
@@ -773,7 +774,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
   });
 
   it('an accepted answer after the refusals clears the refused state', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.chapterTrackMapList.bind(api);
     let refusing = true;

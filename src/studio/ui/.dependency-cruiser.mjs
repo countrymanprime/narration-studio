@@ -115,10 +115,17 @@ export default {
       // existing primitives; it is a leaf above them, so it takes the primitives and nothing else of the app.
       name: 'overlay-imports-primitives-only',
       comment:
-        'src/overlay/ imports components/primitives/ and nothing else in the app, except src/visibleText.ts, a leaf with no imports (the one test for "this text draws something", #4063).',
+        'src/overlay/ imports components/primitives/ and nothing else in the app, except src/visibleText.ts, a leaf with no imports (the one test for "this text draws something", #4063), and, for its tests, src/test/fakeClock.ts (it imports only vitest, #4187).',
       severity: 'error',
       from: { path: '^src/overlay/' },
-      to: { path: '^src/', pathNot: '^src/(overlay|components/primitives)/|^src/visibleText\\.ts$' },
+      to: { path: '^src/', pathNot: '^src/(overlay|components/primitives)/|^src/(visibleText|test/fakeClock)\\.ts$' },
+    },
+    {
+      name: 'overlay-test-helpers-in-tests-only',
+      comment: 'The exception above for src/test/fakeClock.ts is for test files: the overlay itself imports no test helper (#4187).',
+      severity: 'error',
+      from: { path: '^src/overlay/', pathNot: '\\.test\\.tsx?$' },
+      to: { path: '^src/test/' },
     },
     {
       // docs/architecture/studio-shell-and-registries.md#command-providers-and-go-to. A registry is a table features add to (search sources, later contexts), so it sits below them: it takes
