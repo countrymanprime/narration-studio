@@ -158,6 +158,29 @@ describe('slot-follows-the-commands', () => {
   });
 });
 
+describe('a-failed-read-after-a-change-is-asked-once-more', () => {
+  it('shows the new bookmark when only the read after the add failed', async () => {
+    const s = await setup();
+    const list = s.api.bookmarksList.bind(s.api);
+    // The add's own look for a bookmark at the spot, then the read after the write, which fails.
+    const read = vi.spyOn(s.api, 'bookmarksList').mockImplementationOnce(list).mockRejectedValueOnce(new Error('the file was busy'));
+    expect((await addBookmark(s.env, s.spot())).ok).toBe(true);
+    await vi.waitFor(() => expect(slot(s)).toHaveLength(1));
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(s.store.getState().errors.bookmarks).toBeUndefined();
+  });
+
+  it('asks only once more when the read keeps failing, and the change stands', async () => {
+    const s = await setup();
+    const list = s.api.bookmarksList.bind(s.api);
+    const read = vi.spyOn(s.api, 'bookmarksList').mockImplementationOnce(list).mockRejectedValue(new Error('the file was busy'));
+    expect((await addBookmark(s.env, s.spot())).ok).toBe(true);
+    await vi.waitFor(() => expect(s.store.getState().errors.bookmarks?.message).toBe('the file was busy'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('no-path-reaches-the-host', () => {
   it('sends a path-looking label as plain text', async () => {
     const s = await setup();
