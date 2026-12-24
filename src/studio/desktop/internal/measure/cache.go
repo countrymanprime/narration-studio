@@ -134,7 +134,8 @@ func slicePeaks(whole Peaks, start, end float64) Peaks {
 	sliced := whole
 	sliced.StartSeconds = float64(first) / float64(whole.BucketsPerSecond)
 	sliced.Buckets = last - first
-	sliced.MinMax = append([]byte(nil), whole.MinMax[2*first:2*last]...)
-	sliced.RMS = append([]byte(nil), whole.RMS[first:last]...)
+	// Empty, never nil, when there are no buckets: nil is JSON null, which the page's schema refuses (#4364).
+	sliced.MinMax = append([]byte{}, whole.MinMax[2*first:2*last]...)
+	sliced.RMS = append([]byte{}, whole.RMS[first:last]...)
 	return sliced
 }

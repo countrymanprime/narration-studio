@@ -394,6 +394,7 @@ test.describe('Booth with a moving mock DAW', () => {
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
     await toastShows(page, /stopped recording\. The take ended there/);
     await expect(record(page)).toBeEnabled();
+    await pastStartGuard(page); // a press this soon after the DAW's stop is taken for its echo (#4261)
     await record(page).click();
     await expect(stop(page)).toBeVisible();
     await expect(page.getByText(/The take ended there/)).toHaveCount(0);
