@@ -555,7 +555,7 @@ export function PickupsTable({
                           label={statusLabel(pickup.done ? 'recorded' : 'open_pickup')}
                         />
                         {pickup.done && pickup.waiting && (
-                          <span className="mt-1 block text-[0.75rem] leading-tight text-[var(--text-muted)]">Not in the DAW yet</span>
+                          <span className="mt-1 block max-w-16 text-[0.75rem] leading-tight text-[var(--text-muted)]">Not in the DAW yet</span>
                         )}
                       </span>
                     </TableCell>

@@ -218,20 +218,29 @@ test('Pickups / unticking every line leaves the first row where it was / 960x640
   await expect(page.getByRole('button', { name: 'Open 0 in Booth' })).toHaveAccessibleDescription('No lines in the session: tick a line to include it.');
 });
 
-// The "Recorded" pill ran under the Play button.
+// The "Recorded" pill, and the words under it, ran under the Play button: the actions reach back into the Status column.
 for (const width of [960, 1180, 1280, 1440]) {
-  test(`Pickups / the status pill is clear of Play / ${width}x800`, async ({ page }) => {
+  test(`Pickups / nothing in the Status cell reaches Play / ${width}x800`, async ({ page }) => {
     await open(page, 'marked-recorded', width, 800);
+    await expect(card(page).getByText('Not in the DAW yet').first()).toBeVisible();
     const gaps = await card(page)
       .locator('tr[data-pk]')
       .evaluateAll((rows) =>
-        rows.map((row) => {
-          const pill = row.children[4].querySelector('span > *')!.getBoundingClientRect();
-          const play = row.children[5].querySelector('button')!.getBoundingClientRect();
-          // Stacked actions (the narrow table) are not beside the pill.
-          return pill.bottom <= play.top || pill.top >= play.bottom ? Infinity : play.left - pill.right;
+        rows.flatMap((row) => {
+          const play = row.children[5]!.querySelector('button')!.getBoundingClientRect();
+          // Every line of text in the cell and the pill's own box, not the pill alone.
+          const cell = row.children[4]!;
+          const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          const boxes = [cell.querySelector('span > *')!.getBoundingClientRect()];
+          for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            boxes.push(...range.getClientRects());
+          }
+          return boxes.filter((box) => box.width > 0 && box.bottom > play.top && box.top < play.bottom).map((box) => play.left - box.right);
         }),
       );
+    expect(gaps.length, 'the status is drawn beside Play').toBeGreaterThan(0);
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
   });
 }
