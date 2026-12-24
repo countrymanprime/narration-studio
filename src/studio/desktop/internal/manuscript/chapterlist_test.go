@@ -78,6 +78,31 @@ func TestTheParagraphIDsReadCarriesEachChaptersOwnInOrderAndTheListNone(t *testi
 	}
 }
 
+// The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
+// as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16), so one slow run does not decide it.
+func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
+	median := func(chapters int) time.Duration {
+		service := bookOf(t, chapters, 5)
+		if _, err := service.ParagraphIDs(); err != nil { // loads the file once
+			t.Fatal(err)
+		}
+		runs := make([]time.Duration, 7)
+		for i := range runs {
+			start := time.Now()
+			if _, err := service.ParagraphIDs(); err != nil {
+				t.Fatal(err)
+			}
+			runs[i] = time.Since(start)
+		}
+		slices.Sort(runs)
+		return runs[len(runs)/2]
+	}
+	small, large := median(1000), median(4000)
+	if ratio := float64(large) / float64(small); ratio > 9 {
+		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
+	}
+}
+
 func TestAChaptersParagraphsAreThatChaptersOwnInFileOrder(t *testing.T) {
 	service := bookOf(t, 4, 3)
 	list, err := service.ChaptersUnmeasured()
