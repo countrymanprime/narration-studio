@@ -65,3 +65,21 @@ for (const size of [
     await expect(page.getByRole('dialog')).toHaveAccessibleName(/^Mark “Rabbit”$/);
   });
 }
+
+// #4376: the closed rail drawer widened the page below 1281 px, and saving a mark slid the whole page sideways.
+for (const size of [
+  { width: 960, height: 600 },
+  { width: 1200, height: 800 },
+]) {
+  test(`saving a mark at ${size.width} leaves the page where it was`, async ({ page }) => {
+    await drive(page, 'mark-composer', size);
+    const area = page.locator('main .scroll-chrome-hidden');
+    const sideways = () => area.evaluate((el) => ({ hidden: el.scrollWidth - el.clientWidth, scrolled: el.scrollLeft }));
+    expect(await sideways()).toEqual({ hidden: 0, scrolled: 0 });
+    const composer = page.getByRole('dialog', { name: /^Mark / });
+    await composer.getByRole('button', { name: 'Save' }).click();
+    await expect(composer).toBeHidden();
+    await settlePage(page);
+    expect(await sideways()).toEqual({ hidden: 0, scrolled: 0 });
+  });
+}

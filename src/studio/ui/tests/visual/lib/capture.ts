@@ -53,8 +53,14 @@ function watchForProblems(page: Page, problems: string[]): void {
   });
 }
 
+// The document never scrolls (the shell's page area does), so the page area is measured with it: a box parked off to the right widens
+// only that area, which the document's width never shows (#4376).
 async function measureHorizontalOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  return page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector('main .scroll-chrome-hidden')].map((area) => (area ? area.scrollWidth - area.clientWidth : 0)),
+    ),
+  );
 }
 
 async function measureVerticalOverflow(page: Page): Promise<number> {

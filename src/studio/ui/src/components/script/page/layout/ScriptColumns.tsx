@@ -2,7 +2,8 @@
 // (240 px), the reader, and the rail (380 px). At 1280 px and below the rail is a drawer over the text; below 1180 px the chapter list
 // is one too. A drawer slides in from its side with a scrim behind it, both drawn inside the columns (never fixed to the window) and on
 // the panel layers, which sit under the navigation rail (`--z-panel`, styles.css): the rail stays clickable, and a press anywhere
-// outside the drawer closes it. A closed drawer is hidden from the keyboard and screen readers. The widths are the mock's (`src/layoutBreakpoints.ts`), so this supersedes docs/design/design-system.md's
+// outside the drawer closes it. A closed drawer is hidden from the keyboard and screen readers, and the columns clip sideways so that
+// a drawer parked off screen adds no width to the page (`clip`, not `hidden`: a hidden box can still be scrolled by focus or code, #4376). The widths are the mock's (`src/layoutBreakpoints.ts`), so this supersedes docs/design/design-system.md's
 // 1280/1440 where they differ (the Script PRD's DQ-1).
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
@@ -63,7 +64,7 @@ export function ScriptColumns({
     <div
       data-script-columns=""
       data-drawer={drawer ?? undefined}
-      className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 min-[1180px]:grid-cols-[240px_minmax(0,1fr)] min-[1281px]:grid-cols-[240px_minmax(0,1fr)_380px]"
+      className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 overflow-x-clip min-[1180px]:grid-cols-[240px_minmax(0,1fr)] min-[1281px]:grid-cols-[240px_minmax(0,1fr)_380px]"
     >
       {drawer && (
         // The scrim is a pointer target only: Escape and the drawer's own close button are the keyboard's way out.
