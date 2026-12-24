@@ -13,6 +13,7 @@ import { DawFileLinkedContext } from '../connection/dawFileLinked';
 import { pickup } from '../pickups/list/pickupFixtures';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { ASK_DEADLINE_MS, AddMarkersButton, type AddMarkersTarget } from './AddMarkers';
+import { installTestClock } from '../../test/fakeClock';
 
 afterEach(cleanup);
 
@@ -210,7 +211,7 @@ describe('AddMarkersButton (#2830): one label, one gate and one source for a fin
   });
 
   it('B4: a DAW that never answers gives up with a sentence, and the button is free again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     try {
       const t = setup({ kind: 'finding', id: 'f1' });
       t.addMarker.mockReturnValue(new Promise(() => {}));
