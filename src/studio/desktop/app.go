@@ -857,6 +857,7 @@ func (h *Host) configureLocked(next config) {
 	// A chapter's recordedThrough is how far it is recorded, from its current Proof result, the Booth's takes and that length.
 	h.manuscript.SetRecordedThrough(recordedThroughs(projectFolder, h.coverage, settingsStore, h.manuscript))
 	h.editing = editing.New(editing.Config{
+		Findings:    h.findings,
 		Project:     h.config.projectFolder,
 		ProjectFile: func() (string, error) { return selectedProjectFile(projectFolder, settingsStore) },
 		Policy:      func() editing.Policy { return editingPolicy(settingsStore) },

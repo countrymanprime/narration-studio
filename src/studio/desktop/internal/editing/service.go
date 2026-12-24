@@ -128,6 +128,9 @@ type Config struct {
 	// Ledger is the project's analysis ledger, shared with the project's other services (coverage.Config.Ledger); nil makes
 	// a store of the service's own.
 	Ledger *evidence.LedgerStore
+	// Findings is the project's findings store, shared with the project's other services so the findings are decoded and held
+	// once; nil makes a store of the service's own.
+	Findings *findings.Store
 	// ProjectReader reads the saved .rpp ProjectFile resolves (see readProject); nil falls back to tracks.Parse
 	// directly.
 	ProjectReader dawport.ProjectReader
@@ -173,8 +176,11 @@ func New(config Config, changed func(State)) *Service {
 	cache.Reporter = config.Reporter
 	mapping := evidence.NewMappingStore(config.Project)
 	mapping.Reporter = config.Reporter
-	store := findings.NewStore(config.Project)
-	store.SetPersist(config.Reporter)
+	store := config.Findings
+	if store == nil {
+		store = findings.NewStore(config.Project)
+		store.SetPersist(config.Reporter)
+	}
 	return &Service{
 		config: config, ledger: ledger, cache: cache, mapping: mapping, findings: store,
 		changed: changed, now: func() time.Time { return time.Now().UTC() },

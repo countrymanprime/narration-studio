@@ -179,22 +179,24 @@ func pageOf(sorted []Finding, offset, limit int) []Finding {
 	return sorted[offset:end]
 }
 
-func summarize(all []Finding) Summary {
+func summarize(groups [][]Finding) Summary {
 	summary := Summary{Analyzers: []string{}, Categories: []Category{}, Chapters: []ChapterFacet{}}
 	chapterTitles := map[string]string{}
-	for _, f := range all {
-		if !slices.Contains(summary.Analyzers, f.Analyzer) {
-			summary.Analyzers = append(summary.Analyzers, f.Analyzer)
-		}
-		if !slices.Contains(summary.Categories, f.Category) {
-			summary.Categories = append(summary.Categories, f.Category)
-		}
-		if id := chapterOf(f); id != "" {
-			if title := f.Manuscript.ChapterTitle; title != "" || chapterTitles[id] == "" {
-				chapterTitles[id] = title
+	for _, group := range groups {
+		for _, f := range group {
+			if !slices.Contains(summary.Analyzers, f.Analyzer) {
+				summary.Analyzers = append(summary.Analyzers, f.Analyzer)
 			}
+			if !slices.Contains(summary.Categories, f.Category) {
+				summary.Categories = append(summary.Categories, f.Category)
+			}
+			if id := chapterOf(f); id != "" {
+				if title := f.Manuscript.ChapterTitle; title != "" || chapterTitles[id] == "" {
+					chapterTitles[id] = title
+				}
+			}
+			countStatus(&summary, f)
 		}
-		countStatus(&summary, f)
 	}
 	for id, title := range chapterTitles {
 		summary.Chapters = append(summary.Chapters, ChapterFacet{ID: id, Title: title})
