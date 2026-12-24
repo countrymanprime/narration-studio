@@ -442,6 +442,20 @@ describe('Delete words and audio', () => {
     expect(log.cuts).toEqual([]);
   });
 
+  it('reads the cuts again when the history changes, so an undo landed by a page that is gone shows (#3752)', async () => {
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    act(() => cut.remove());
+    await confirm(/Delete 2 words and audio/);
+    for (const record of [...log.cuts]) await log.editingCutRemove('chapter-1', record.id);
+    expect(item('p-1:0').cut).toBeTruthy();
+
+    await act(async () => void (await journal.act({ label: 'Other', touches: ['x'], run: async () => ({ ok: true, value: 1 }) })));
+    await flush();
+    expect(item('p-1:0').cut).toBeUndefined();
+  });
+
   it('restore-brings-struck-words-back-or-says-why-not', async () => {
     mount();
     await flush();

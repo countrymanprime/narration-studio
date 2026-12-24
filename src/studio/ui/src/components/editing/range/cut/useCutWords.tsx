@@ -20,7 +20,7 @@ import { returnToScript } from '../../script/returnToScript';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
 
 export interface CutWordsOptions {
-  journal: Pick<Journal, 'act' | 'undo'>;
+  journal: Pick<Journal, 'act' | 'undo' | 'subscribe'>;
   chapterId: string;
   chapterName: string;
   /** The chapter's stored cuts as the page last read them. */
@@ -70,6 +70,30 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
   const dawName = dawCaps ? (dawCaps.daw === 'none' || dawCaps.daw === 'Built-in' ? BUILT_IN : dawCaps.daw) : 'the DAW';
   /** The history entry each cut made this session was recorded in. */
   const entries = useRef(new Map<string, number>());
+
+  // An Undo can land after the page was left and opened again (a slow link), when the cut's own `onCuts` belongs to the page that is gone:
+  // every change of the history reads the records again (#3752).
+  const held = useRef(cuts);
+  useEffect(() => {
+    held.current = cuts;
+  }, [cuts]);
+  useEffect(() => {
+    let live = true;
+    const read = async () => {
+      try {
+        const change = await log.editingCutsList(chapterId);
+        // Only a difference is passed on: the page rebuilds its document from the list it is given.
+        if (live && JSON.stringify(change.cuts) !== JSON.stringify(held.current)) onCuts(change.cuts);
+      } catch {
+        // The cuts on screen stay: the page's own read says when they cannot be read.
+      }
+    };
+    const stop = journal.subscribe(() => void read());
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [journal, log, chapterId, onCuts]);
 
   const docCuts = useMemo(() => docCutsOf(cuts), [cuts]);
   const refusalOf = useCallback((sum: SelSummary) => cutRefusal(plan, sum, locator), [plan, locator]);

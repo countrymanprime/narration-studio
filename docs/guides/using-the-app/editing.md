@@ -307,7 +307,7 @@ old answer.
 
 An effect chosen in REAPER works like any other in the Effects tab: Compare, bypass, its settings and **Remove this
 effect** act on the plug-ins you chose, not on any the item already had. Undo in the app takes it off and joins the words
-back. Removing it can only be undone in REAPER (Edit > Undo), because only REAPER knows the plug-in and its settings.
+back. On a slow connection, undoing a change made in the DAW waits for the DAW to answer and says it is waiting; if it cannot check, nothing is undone and you can try again. Removing it can only be undone in REAPER (Edit > Undo), because only REAPER knows the plug-in and its settings.
 
 ![Editing - Choose in REAPER: REAPER's FX window is open for the selected words, and the panel names what is chosen there, with Keep it, Cancel and Check again](../../images/ui/editing-drawer-effects-choose.webp)
 

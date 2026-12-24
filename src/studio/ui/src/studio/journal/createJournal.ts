@@ -42,8 +42,8 @@ export type JournalOptions = {
   /** The DAW's name as the narrator knows it, read when a sentence is built. */
   dawName: () => string;
   dawLastAction: DawLastAction;
-  /** Called when an Undo of a DAW change has run for longer than `DAW_SLOW_MS`; returns what takes the message down once it has finished. */
-  onDawWait?: (label: string) => () => void;
+  /** Called when an Undo of a DAW change has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it has finished. */
+  onDawWait?: (label: string, id: number) => () => void;
   /** Called as an Undo begins, before anything is asked. */
   onUndoStart?: (id: number) => void;
 };
@@ -82,6 +82,8 @@ export type Journal = LeaveGuardStore & {
 export const JOURNAL_LIMIT = 40;
 /** How long the DAW's answer about its last action is waited for before the list goes on without it, and before an Undo says it is still asking. */
 export const DAW_SLOW_MS = 3_000;
+/** How long an Undo of a DAW change runs before it says so: short, so a press is not left looking lost, and longer than a quick link takes. */
+export const DAW_NOTICE_MS = 400;
 
 type Entry = {
   id: number;
@@ -207,7 +209,7 @@ export function createJournal(options: JournalOptions): Journal {
 
   async function runUndo(entry: Entry): Promise<Result<unknown>> {
     let settle: (() => void) | undefined;
-    const timer = entry.daw && onDawWait ? setTimeout(() => (settle = onDawWait(entry.label)), DAW_SLOW_MS) : undefined;
+    const timer = entry.daw && onDawWait ? setTimeout(() => (settle = onDawWait(entry.label, entry.id)), DAW_NOTICE_MS) : undefined;
     try {
       const blocked = await refusalFor(entry);
       if (blocked) return { ok: false, refusal: blocked };

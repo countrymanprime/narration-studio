@@ -137,6 +137,8 @@ export type OverlayService = {
   settleUndo: (live: (entry: number) => boolean) => void;
   /** An Undo of `entry` has begun, by any route: the toasts asking about that change go at once, since it is being taken back (#3752). */
   undoStarting: (entry: number) => void;
+  /** The Undo of `entry` has made the narrator wait: its outcome is then shown, not only announced. */
+  undoWaiting: (entry: number) => void;
   /** Takes away every Undo toast: what they offered to undo belongs to a page, chapter or project the narrator has left. */
   dismissUndo: () => void;
   /**
@@ -304,7 +306,7 @@ export function createOverlayService(): OverlayService {
                   // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
                   if (!result.ok) return refused(result.refusal.reason);
                   dismissTopics(options.clears);
-                  sayDone(sentence, options.showUndone === true);
+                  sayDone(sentence, options.showUndone === true || (options.entry !== undefined && undoneSentences.get(options.entry)?.show === true));
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
                 () => toast(UNDO_FAILED, { tone: 'error' }),
@@ -316,6 +318,10 @@ export function createOverlayService(): OverlayService {
       );
     },
     undoStarting: (entry) => dismissTopics(undoneSentences.get(entry)?.clears),
+    undoWaiting: (entry) => {
+      const kept = undoneSentences.get(entry);
+      if (kept) kept.show = true;
+    },
     settleUndo: (live) => {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
       const going = snapshot.toasts.filter(gone);

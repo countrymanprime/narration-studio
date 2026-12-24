@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createJournal, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
+import { createJournal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
 
 const ok = <R>(value: R): Result<R> => ({ ok: true, value });
 const refuse = (reason: string, code = 'refused'): Result<never> => ({ ok: false, refusal: { code, reason } });
@@ -421,8 +421,8 @@ describe('a DAW that answers late (#3752)', () => {
     const { id, made } = await dawEntry(journal);
     vi.useFakeTimers();
     const result = journal.undo(id);
-    await vi.advanceTimersByTimeAsync(DAW_SLOW_MS);
-    expect(onDawWait).toHaveBeenCalledWith('Cut words');
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(onDawWait).toHaveBeenCalledWith('Cut words', id);
     expect(down).not.toHaveBeenCalled();
     const again = journal.undoLast();
     answer('this');
