@@ -247,7 +247,8 @@ func (a *Actions) request(ctx context.Context, command string, closing []string,
 }
 
 // LateAnswerWait is how much longer a command is waited for once REAPER has read it and has not answered in DefaultAnswerTimeout
-// (waitsLate says which commands). A command REAPER never read is taken back and fails at DefaultAnswerTimeout.
+// (waitsLate says which commands). A command REAPER never read is taken back and fails at DefaultAnswerTimeout, except a PatientRead,
+// which is left for REAPER the two waits together.
 const LateAnswerWait = 20 * time.Second
 
 // keepsShortWait are the commands that change nothing in REAPER, so an abandoned wait leaves nothing to land: the reads a page polls

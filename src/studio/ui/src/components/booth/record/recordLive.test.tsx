@@ -667,26 +667,22 @@ describe('the lane read on a slow DAW link', () => {
     expect(shownStatus()).toBe('ready');
   });
 
-  it('keeps what is shown when an older read fails with a newer one out', async () => {
+  it.each([
+    ['fails', new Error('the host did not answer')],
+    ['is given up on', state('unavailable', 'REAPER is not answering.')],
+  ])('keeps what is shown when an older read %s after the DAW has answered another since it was asked', async (_, end) => {
     const { daw, answer, shownStatus } = await slowReads();
-    await answer(1, READY);
-    expect(shownStatus()).toBe('ready');
     act(() => void window.dispatchEvent(new Event('focus')));
-    act(() => void window.dispatchEvent(new Event('focus')));
-    // The third read, older than the fourth still out.
-    await answer(2, new Error('the host did not answer'));
+    await answer(0, READY);
+    await answer(1, end);
     expect(shownStatus()).toBe('ready');
     expect(daw.notify).not.toHaveBeenCalled();
   });
 
-  it('keeps what is shown when an older read is given up on with a newer one out', async () => {
+  // The timer asks again long before the host gives up, so a give-up is never the newest read's.
+  it('says the DAW is quiet when a read is given up on and nothing has answered since it was asked, although a newer read is out', async () => {
     const { answer, shownStatus } = await slowReads();
-    await answer(1, READY);
-    act(() => void window.dispatchEvent(new Event('focus')));
-    act(() => void window.dispatchEvent(new Event('focus')));
-    await answer(2, state('unavailable', 'REAPER is not answering.'));
-    expect(shownStatus()).toBe('ready');
-    await answer(3, state('unavailable', 'REAPER is not answering.'));
+    await answer(0, state('unavailable', 'REAPER is not answering.'));
     expect(shownStatus()).toBe('unavailable');
   });
 });
