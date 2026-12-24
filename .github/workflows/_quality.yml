@@ -248,6 +248,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vitest-blob-${{ matrix.shard }}
+          overwrite: true # the gate takes the highest artifact ID of a name, and a re-run's can be the lower one (#4191)
           path: .cache/coverage/vitest-src-studio-ui-blobs
           include-hidden-files: true
           if-no-files-found: error
@@ -294,6 +295,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-visual-records-${{ matrix.shard }}
+          overwrite: true # the gate takes the highest artifact ID of a name, and a re-run's can be the lower one (#4191)
           path: src/studio/ui/screenshots/.run
           include-hidden-files: true
           if-no-files-found: error

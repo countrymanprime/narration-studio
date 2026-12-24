@@ -46,3 +46,16 @@ test('the suite is split into at least four shards', () => {
   // Three shards ran 22.8 min of visual tests each (run 42182391318) against a 30 minute limit that a slow setup-playwright (9 min) broke.
   assert.ok(n >= 4, `Test (Linux) has ${n} shards; fewer than 4 leaves each over 22 minutes of tests under a 30 minute limit (#3054)`);
 });
+
+// "Re-run failed jobs" keeps the first attempt's uploads. download-artifact takes, of two with one name, the higher artifact ID, and IDs do not
+// follow upload time (run 46094519954: attempt 1 got 15243495746, attempt 2 got 15243299615), so the gate judged the failed attempt again (#4191).
+test('every upload the gate reads by pattern replaces the artifact of an earlier attempt', () => {
+  const gate = readFileSync(join(WORKFLOWS, '..', 'actions', 'ci-gate', 'action.yml'), 'utf8');
+  const patterns = [...gate.matchAll(/^\s+pattern: (\S+)-\*$/gm)].map((match) => match[1]);
+  assert.ok(patterns.length >= 2, 'the gate downloads the Vitest blobs and the visual records');
+  for (const prefix of patterns) {
+    const uploads = quality.split(/\n(?= {6}- )/).filter((step) => step.includes('actions/upload-artifact@') && step.includes(`name: ${prefix}-`));
+    assert.ok(uploads.length > 0, `nothing uploads ${prefix}-*`);
+    for (const step of uploads) assert.match(step, /\n {10}overwrite: true\b/, `${prefix}-* is uploaded without overwrite: true`);
+  }
+});
