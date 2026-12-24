@@ -29,6 +29,22 @@ export const KEEP_HOLD_MS = STOP_GUARD_MS;
 let keptAt = -Infinity;
 let mounted = 0;
 
+/** After an Enter chose in a picker and closed it, the second Enter of a double press does nothing for this long (#4262, #4339): it must not start a take in what the pick opened, or stop one. */
+export const PICK_HOLD_MS = 500;
+// When an Enter's pick last closed a picker. Module-wide: a chapter pick remounts the Booth's session, and the hold is for the press after that.
+let pickedAt = -Infinity;
+export const resetPickHold = (): void => {
+  pickedAt = -Infinity;
+};
+/** Arms the hold if the picker this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose) arms nothing. */
+function armPickHold(target: Element): void {
+  // Armed at once, for a second press with no gap (it matters only once no picker is open), and let go if this one stayed.
+  pickedAt = Date.now();
+  setTimeout(() => {
+    if (target.isConnected && insidePicker(target)) pickedAt = -Infinity;
+  }, 0);
+}
+
 /**
  * The one exception inside "Stop recording?" (owner's decision, #4175): Enter, the numpad's Enter or Space with focus on a button of that question the narrator moved to does what that button
  * says, so a focused Keep recording keeps recording and a focused Stop and leave stops and leaves. Focus opens on the question itself (no button), so the body and any place that is not a button
@@ -50,7 +66,14 @@ export function takeKeyClaim(event: ClaimEvent): CommandClaim {
   if (questionLayerOpen()) return event.target instanceof Element && !insideQuestionLayer(event.target) ? 'swallow' : null;
   const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
   // An open picker keeps Enter: it chooses, and with focus outside the picker the key does nothing, so it never presses the control behind (#4339).
-  if (enter && !event.modified && pickerOpen()) return insidePicker(event.target) ? null : 'swallow';
+  if (enter && !event.modified) {
+    if (pickerOpen()) {
+      if (!insidePicker(event.target)) return 'swallow';
+      if (!event.repeat) armPickHold(event.target as Element);
+      return null;
+    }
+    if (Date.now() - pickedAt < PICK_HOLD_MS) return 'swallow';
+  }
   // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
   const typed = event.types === true && !enter;
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;

@@ -103,13 +103,14 @@ const CHOOSERS: Picker[] = [
     chosen: async (page) => expect(page.getByRole('button', { name: /^Voice:.*Narrator/ })).toHaveCount(0),
   },
   {
-    name: 'the Font list in Text settings',
+    name: 'the Font select in Text settings',
     open: async (page) => {
       await page.getByRole('button', { name: 'Text settings' }).click();
-      await page.getByRole('combobox', { name: 'Font' }).click();
+      await page.getByRole('combobox', { name: 'Font' }).focus();
     },
-    highlight: (page) => page.keyboard.press('ArrowDown'),
-    chosen: async (page) => expect(page.getByRole('listbox')).toHaveCount(0),
+    // A native select chooses with the arrows; Enter stays with it.
+    highlight: async () => {},
+    chosen: async (page) => expect(page.getByRole('combobox', { name: 'Font' })).toBeFocused(),
   },
   {
     name: 'the right-click menu',
@@ -117,8 +118,11 @@ const CHOOSERS: Picker[] = [
       await showChapterTop(page);
       await page.locator('[data-word]').nth(40).click({ button: 'right' });
     },
-    highlight: (page) => page.keyboard.press('ArrowDown'),
-    chosen: async (page) => expect(page.getByRole('menu')).toHaveCount(0),
+    highlight: async (page) => {
+      const item = page.getByRole('menuitem', { name: /^Bookmark here/ });
+      for (let step = 0; step < 14 && !(await item.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('ArrowDown');
+    },
+    chosen: async (page) => expect(page.getByText('Bookmark added.').first()).toBeVisible(),
   },
   {
     name: 'Record options',
@@ -167,6 +171,83 @@ test('during a take, Enter in an open picker stops nothing; with it closed, Ente
   await expect(rec(page)).toHaveCount(0);
 });
 
+// A chapter change builds the page again: the control the narrator used keeps the focus, and Enter there is the take.
+for (const [how, control, run] of [
+  ['Next chapter clicked', 'Next chapter', (page: Page) => page.getByRole('button', { name: 'Next chapter' }).click()],
+  [
+    'Next chapter pressed with Shift+Enter',
+    'Next chapter',
+    async (page: Page) => {
+      await page.getByRole('button', { name: 'Next chapter' }).focus();
+      await page.keyboard.press('Shift+Enter');
+    },
+  ],
+  [
+    'a chapter chosen with Enter in the list',
+    /^Chapter: .*Change chapter/,
+    async (page: Page) => {
+      await chapterButton(page).click();
+      await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+    },
+  ],
+] as const) {
+  test(`${how} keeps the focus, and Enter there is the take`, async ({ page }) => {
+    await openBooth(page);
+    await run(page);
+    await expect(chapterButton(page)).toHaveAccessibleName(/Chapter 2/);
+    await expect(page.getByRole('button', { name: control })).toBeFocused();
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Enter');
+    await expect(rec(page)).toBeVisible();
+    await expect(chapterButton(page)).toHaveAccessibleName(/Chapter 2/);
+  });
+}
+
+// The second Enter of a double press on a picker row (#4262): the first picks and closes the picker, the second starts nothing and stops nothing.
+for (const picker of CHOOSERS.filter((each) => ['the chapter list', 'the speaker list', 'the voice list', 'the right-click menu'].includes(each.name))) {
+  for (const gap of [0, 80, 250]) {
+    test(`a double Enter on ${picker.name}, ${gap} ms apart, starts no take`, async ({ page }) => {
+      await openBooth(page);
+      await picker.open(page);
+      await picker.highlight(page);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(gap);
+      await page.keyboard.press('Enter');
+      await quiet(page);
+      expect(await recording(page)).toBeFalsy();
+    });
+  }
+}
+
+test('a double Enter on the voice list during a take does not stop it', async ({ page }) => {
+  await openBooth(page);
+  await page.keyboard.press('Enter');
+  await expect(rec(page)).toBeVisible();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Voice:/ }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await quiet(page);
+  expect(await recording(page)).toBe(true);
+});
+
+// The dialog that opens by itself when the DAW is not connected gives no focus to Record as it closes (the narrator never went there).
+test('closing the not-connected dialog leaves focus on the page, and Enter opens no dialog', async ({ page }) => {
+  await openBooth(page, '?mockDaw=busy');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => focused(page)).toMatch(/^(MAIN|BODY)$/);
+  await page.keyboard.press('Enter');
+  await quiet(page);
+  await expect(dialog).toHaveCount(0);
+});
+
 // Every path that moves focus with no click or Tab of the narrator's. Each ends on the page, and Enter there is the take.
 const FOCUS_PATHS: { name: string; run: (page: Page) => Promise<void> }[] = [
   { name: 'opening the Booth', run: async () => {} },
@@ -186,6 +267,15 @@ const FOCUS_PATHS: { name: string; run: (page: Page) => Promise<void> }[] = [
       await page.locator('[data-word]').nth(40).click({ button: 'right' });
       await page.keyboard.press('Escape');
       await expect(page.getByRole('menu')).toHaveCount(0);
+    },
+  },
+  {
+    name: 'a chapter change from the jump menu',
+    run: async (page) => {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('Pool of Tears');
+      await page.keyboard.press('Enter');
+      await expect(chapterButton(page)).toHaveAccessibleName(/Chapter 2/);
     },
   },
   {

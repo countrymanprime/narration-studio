@@ -103,6 +103,30 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     expect(claim(at('#x'), code)).toBe('take');
   });
 
+  it('swallows the second Enter of a double press once the pick has closed the picker, then gives Enter back (#4262)', () => {
+    vi.useFakeTimers();
+    mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    vi.advanceTimersByTime(takeKeys.PICK_HOLD_MS - 1);
+    expect(claim(at('#page'), 'Enter')).toBe('swallow');
+    expect(claim(at('#page'), 'NumpadEnter')).toBe('swallow');
+    expect(claim(at('#page'), 'Space')).toBe('take');
+    vi.advanceTimersByTime(1);
+    expect(claim(at('#page'), 'Enter')).toBe('take');
+    vi.useRealTimers();
+  });
+
+  it('holds nothing after an Enter that left the picker open', () => {
+    vi.useFakeTimers();
+    mount('<div role="dialog" data-popover-popup=""><button id="x">Pick</button></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    vi.advanceTimersByTime(0);
+    mount('<main id="page" tabindex="-1"></main>');
+    expect(claim(at('#page'), 'Enter')).toBe('take');
+    vi.useRealTimers();
+  });
+
   it('a tooltip is no picker', () => {
     mount('<button id="x">Record</button><div role="tooltip">Records the chapter</div>');
     expect(claim(at('#x'))).toBe('take');

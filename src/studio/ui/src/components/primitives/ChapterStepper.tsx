@@ -36,7 +36,6 @@ export function ChapterStepper({
   stepKeys?: readonly [string, string];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
-  /** The keys that choose the highlighted chapter, where Enter is taken (the Booth's take key): drawn at the foot of the list and named as the menu's description. */
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {

@@ -12,6 +12,7 @@ import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
 import type { NarrationApi, TeleprompterState } from '../../../types';
+import { resetPickHold } from '../../../input/takeKeys';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
@@ -108,6 +109,8 @@ describe('a take key beats an open popup and the control it left focused (#4175)
             expect(recordStart).not.toHaveBeenCalled();
             await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
             await waitFor(() => expect(openPopups()).toHaveLength(0));
+            // Past the double-press hold a pick arms (`PICK_HOLD_MS`).
+            resetPickHold();
             await pressOn(document.activeElement ?? document.body, key);
           }
           await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));

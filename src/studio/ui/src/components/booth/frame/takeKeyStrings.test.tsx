@@ -34,11 +34,11 @@ const KEYMAPS: { name: string; keymap: Keymap; named: string[]; unnamed: string[
 ];
 
 describe.each(KEYMAPS)('under the $name keymap', ({ keymap, named, unnamed, spokenKeys }) => {
-  it('the popover line names the bound take keys and no other', () => {
+  it('the popover line names the bound take keys and no other, without the Enter keys a picker keeps (#4339)', () => {
     const { container } = render(<TakeKeyHint keymap={keymap} />);
     const text = [container.textContent, ...[...container.querySelectorAll('[aria-label]')].map((node) => node.getAttribute('aria-label'))].join(' ');
-    for (const key of named) expect(text).toContain(key);
-    for (const key of unnamed) expect(text).not.toContain(key);
+    for (const key of named) if (!key.includes('Enter')) expect(text).toContain(key);
+    for (const key of [...unnamed, 'Enter']) expect(text).not.toContain(key);
   });
 
   it("Record's tooltip names the bound take keys and no other", async () => {

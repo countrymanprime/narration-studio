@@ -259,6 +259,7 @@ test('Enter in the picker opened inside the engine panel starts no take; Space t
   await page.keyboard.press('Enter');
   await endExits(page);
   await quiet(page);
+  await expect(search).toHaveCount(0);
   expect(await dawRecording(page)).toBeFalsy();
 });
 

@@ -180,6 +180,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         if (waiting.current) sayStopping();
         return asking.current.then(() => false);
       }
+      // The chapter question hands focus back to the picker only when the narrator asked from it: from any other route they never went there (#4339).
+      const fromPicker = !!document.activeElement?.closest('[data-chapter-picker], [role="menuitemradio"]');
       const run = async (): Promise<boolean> => {
         const mine = take.current;
         let startedByApp = now.startedByApp ?? true;
@@ -190,7 +192,9 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         for (;;) {
           const closing = new AbortController();
           open.current = { close: closing, pending: startAsked && !refusedOnce, refusal: refusedOnce, claim: claimOf(sessionRef.current) };
-          const yes = gone.current ? false : await overlay.confirm(spec, closing.signal).finally(() => (open.current = null));
+          const yes = gone.current
+            ? false
+            : await overlay.confirm(fromPicker ? spec : { ...spec, returnFocus: undefined }, closing.signal).finally(() => (open.current = null));
           // The start landed as a take while the question was open: it is asked again as the recording question, with its own Enter hold.
           if (reask.current && !gone.current) {
             reask.current = false;
