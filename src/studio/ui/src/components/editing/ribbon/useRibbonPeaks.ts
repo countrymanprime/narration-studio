@@ -107,6 +107,8 @@ const listeners = new WeakMap<object, Set<(chapterId?: string) => void>>();
 export function forgetPeaks(workspace: object, chapterId?: string): void {
   listeners.get(workspace)?.forEach((listener) => listener(chapterId));
   if (chapterId === undefined) {
+    // Emptied as well as dropped: a read still out then finds its entry gone and writes nothing into what comes next.
+    reads.get(workspace)?.clear();
     reads.delete(workspace);
     sizes.delete(workspace);
   } else {
@@ -184,7 +186,11 @@ export function useRibbonPeaks(chapterId: string | undefined): RibbonPeaks {
   const last = useRef<{ again: number; chapterId: string | undefined }>({ again: 0, chapterId });
   useEffect(() => {
     const listen = (forgotten?: string): void => {
-      if (forgotten === undefined || forgotten === chapterId) setAgain((n) => n + 1);
+      if (forgotten !== undefined && forgotten !== chapterId) return;
+      // Everything forgotten is another project: what is drawn goes at once. One chapter forgotten keeps its drawing until the new read lands.
+      if (forgotten === undefined) last.current = { ...last.current, chapterId: undefined };
+      if (forgotten === undefined) setState({ status: 'loading' });
+      setAgain((n) => n + 1);
     };
     const set = listeners.get(workspace) ?? new Set();
     listeners.set(workspace, set);
@@ -216,6 +222,12 @@ export function useRibbonPeaks(chapterId: string | undefined): RibbonPeaks {
       },
       (e: unknown) => {
         if (!live) return;
+        // A failed repeat of an answer kept from before leaves that answer drawn, on this mount as on the one that asked (#4373).
+        if (read.result) {
+          setState({ status: 'ready', result: read.result });
+          if (hasGap(read.result)) later();
+          return;
+        }
         // A failed read of the same chapter does not take away what is drawn: the next quiet spell asks again.
         if (retry) {
           setState((shown) => {

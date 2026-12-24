@@ -468,4 +468,48 @@ describe('stale waveforms', () => {
       vi.useRealTimers();
     }
   });
+
+  it('a failed repeat read keeps the waveform already kept, on the next mount too', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let fail = false;
+      const gappy = (id: string) => ({ chapterId: id, items: [...drawn(id).items, { index: 1, reason: 'this item is no longer in the REAPER project' }] });
+      const workspacePeaks = vi.fn(async (id: string) => {
+        if (fail) throw new Error('Host busy.');
+        return gappy(id);
+      });
+      const { api } = setup(workspacePeaks as never);
+      const first = open(api, 'f-1');
+      await ready(first);
+      first.unmount();
+      fail = true;
+      await act(() => vi.advanceTimersByTimeAsync(UNANSWERED_RETRY_MS + 100));
+      for (let visit = 0; visit < 2; visit += 1) {
+        const view = open(api, 'f-1');
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(view.result.current.status).toBe('ready');
+        view.unmount();
+      }
+      expect(workspacePeaks).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a project switch under an open ribbon takes the old waveform away at once, and a late answer of the old project is not kept', async () => {
+    const answers: ((value: ReturnType<typeof drawn>) => void)[] = [];
+    const workspacePeaks = vi.fn((_: string) => new Promise<ReturnType<typeof drawn>>((resolve) => answers.push(resolve)));
+    const { api, attach } = setup(workspacePeaks);
+    const view = open(api, 'o-1');
+    await act(async () => answers[0]!(drawn('o-1')));
+    await ready(view);
+    attach({ attached: true });
+    expect(view.result.current.status).toBe('loading');
+    expect(workspacePeaks).toHaveBeenCalledTimes(2);
+    attach({ attached: true }); // switched again while the second read is out
+    await act(async () => answers[1]!(drawn('old')));
+    expect(view.result.current.status).toBe('loading');
+    await act(async () => answers[2]!(drawn('o-1')));
+    await ready(view);
+  });
 });
