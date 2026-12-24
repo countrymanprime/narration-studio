@@ -7,7 +7,7 @@ import type { ChapterSyncApi } from '../api/contracts/chapterSync';
 import type { ManuscriptApi } from '../api/contracts/manuscript';
 import type { SystemApi } from '../api/contracts/system';
 import { bookmarksSchema } from '../api/schemas/bookmarks';
-import { chaptersSchema, paragraphsSchema } from '../api/schemas/manuscript';
+import { chaptersSchema, paragraphIdsSchema, paragraphsSchema } from '../api/schemas/manuscript';
 import { bindStudio } from './store/react';
 
 /**
@@ -56,7 +56,7 @@ const CHAPTER_TEXT_BUDGET = 8_000_000;
  * manuscript) or a page publishes `MANUSCRIPT_CHANGED`, and emptied by a project switch. `useChapterText` reads it; the Script page, the Booth and Proof
  * each still keep a copy of their own until their readers move onto it (#3658).
  */
-export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs'>) {
+export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs' | 'manuscriptParagraphIds'>) {
   return {
     chapterText: {
       schema: paragraphsSchema,
@@ -65,8 +65,18 @@ export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs'
       events: ['job:ended'],
       topics: [MANUSCRIPT_CHANGED],
     },
+    // Every chapter's paragraph ids, one entry under `PARAGRAPH_IDS_KEY` (#3811): read only when a page that names a line asks, and stale with the text.
+    paragraphIds: {
+      schema: paragraphIdsSchema,
+      load: () => api.manuscriptParagraphIds(),
+      events: ['job:ended'],
+      topics: [MANUSCRIPT_CHANGED],
+    },
   };
 }
+
+/** The one key of the `paragraphIds` cache: the whole book's ids are one read. */
+export const PARAGRAPH_IDS_KEY = 'book';
 
 export type StudioRegistry = ReturnType<typeof createSlots>;
 

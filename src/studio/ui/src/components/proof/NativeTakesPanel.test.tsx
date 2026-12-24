@@ -4,16 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { RecordingMockSeed } from '../../api/recordingMock';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { NarrationApi } from '../../types';
 import { NativeTakesPanel } from './NativeTakesPanel';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-const chapter: ManuscriptChapter = {
+const chapter: ChapterWithLines = {
   id: 'c-0001',
   title: 'Chapter One',
   index: 0,
@@ -29,7 +29,7 @@ function mockApi(recording: RecordingMockSeed = {}): NarrationApi {
   return createMockApi({}, { recording });
 }
 
-function renderPanel(api: NarrationApi, forChapter: ManuscriptChapter = chapter) {
+function renderPanel(api: NarrationApi, forChapter: ChapterWithLines = chapter) {
   return render(<NativeTakesPanel chapter={forChapter} />, { wrapper: ({ children }) => <ApiProvider api={api}>{children}</ApiProvider> });
 }
 

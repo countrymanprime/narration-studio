@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ChapterStatus, ManuscriptChapter } from '../../types';
+import type { ChapterStatus } from '../../types';
 import { Panel } from '../primitives/Panel';
 import { useStageRecommendations } from '../stages/useStageRecommendations';
 import { useRefreshOnFocus } from '../stages/useRefreshOnFocus';
@@ -7,6 +7,7 @@ import { StageSuggestion } from '../stages/StageSuggestion';
 import { StageEvidence } from '../stages/StageEvidence';
 import type { Notify } from '../primitives/Toast';
 import { RenderAssociationSection } from './RenderAssociationSection';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /**
  * This chapter's proofing readiness (in the Proof chapter view per D79):
@@ -25,7 +26,7 @@ export function ProofingStagePanel({
   onOpenFinding,
 }: {
   notify: Notify;
-  chapter: ManuscriptChapter | undefined;
+  chapter: ChapterWithLines | undefined;
   /** Opens the manuscript at a chapter and paragraph (its index in the whole manuscript). */
   goToManuscript: (chapter: string, paragraph: number) => void;
   /** Changes after a manuscript import/replacement, like the Production board's own (ChapterBoard.tsx). */

@@ -1,10 +1,11 @@
 // The words of the recording check (docs/utilities/recording-coverage.md): every reason the host can give
 // for a check it refused or a result it cannot trust, in the narrator's terms, and the sentences a stored report is read
 // out as. Pure functions, so the dialog only lays them out.
-import type { CoverageJudgement, CoverageReason, CoverageRegion, CoverageRegionKind, CoverageReport, CoverageState, ManuscriptChapter } from '../../types';
+import type { CoverageJudgement, CoverageReason, CoverageRegion, CoverageRegionKind, CoverageReport, CoverageState } from '../../types';
 import type { CreditsKind } from '../credits/useCreditsRows';
 import { clock } from '../../clock';
 import { plural } from '../../plural';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /**
  * One plain sentence per reason. The host also sends its own message with a refusal, but that one is written for a log
@@ -109,7 +110,7 @@ export function verdict(report: CoverageReport, judgement?: CoverageJudgement): 
  * framing regardless of which end is missing). */
 export function recordedTo(
   report: CoverageReport,
-  chapter: ManuscriptChapter,
+  chapter: ChapterWithLines,
 ): { kind: 'head' | 'tail'; paragraph: number; total: number; wordsLeft: number } | undefined {
   const total = report.paragraphs.length;
   const tail = report.regions.find((region) => region.kind === 'tail');
@@ -128,7 +129,7 @@ export function recordedTo(
 /** A paragraph's number within its chapter (1 is the chapter's first paragraph) and its index in the whole manuscript, for a link. */
 type ParagraphRef = { number: number; index?: number };
 
-export function paragraphRefs(chapter: ManuscriptChapter, ids: string[]): ParagraphRef[] {
+export function paragraphRefs(chapter: ChapterWithLines, ids: string[]): ParagraphRef[] {
   const order = chapter.paragraphIds ?? [];
   return ids.map((id, fallback) => {
     const position = order.findIndex((paragraph) => paragraph.id === id);

@@ -923,7 +923,7 @@ describe('Retail sample', () => {
   ])('writes a %s word sample with its noun in the singular or plural (never "1 words")', async (words, expected) => {
     const base = createMockApi({});
     const chapter = withoutCredits((await base.manuscriptChapters()).chapters)[1];
-    const [first] = chapter.paragraphIds ?? [];
+    const [first] = (await base.manuscriptParagraphIds())[chapter.id] ?? [];
     const sample = {
       startParagraphId: first.id,
       endParagraphId: first.id,
@@ -970,7 +970,7 @@ describe('Retail sample', () => {
   it('clears a saved sample', async () => {
     const plain = createMockApi();
     const chapter = withoutCredits((await plain.manuscriptChapters()).chapters)[1];
-    const [first, second] = chapter.paragraphIds ?? [];
+    const [first, second] = (await plain.manuscriptParagraphIds())[chapter.id] ?? [];
     const api = createMockApi({}, { retailSample: { startParagraphId: first.id, endParagraphId: second.id } });
     render(
       <ApiProvider api={api}>

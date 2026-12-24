@@ -18,6 +18,7 @@ import { mockRecordedLength } from '../chapterTrackMatchMock';
 import { mockTracksProject, wireClone } from '../mockFixtures';
 import { type MockApiSeed, type MockState } from './state';
 import type { MockSettings } from './settings';
+import type { ChapterWithOptionalLines } from '../contracts/manuscript';
 
 // A JS mirror of src/studio/desktop/internal/credits.Render: `[Token]` placeholders resolved from `values`, and `{...}`
 // optional segments dropped whole (their own punctuation with them) when any token inside is unresolved. Kept deliberately close to the Go renderer so the mock's
@@ -353,9 +354,9 @@ export function createCreditsMock(
   } satisfies Partial<NarrationApi>;
   // The chapter list with the credits around it, as the host's manuscript.Service.Chapters lists them: opening first, closing last, a kind
   // with no template left out, and the opening left out when the manuscript imported its own "Opening Credits" chapter.
-  const withCreditsChapters = (chapters: ManuscriptChapter[]): ManuscriptChapter[] => {
+  const withCreditsChapters = (chapters: ChapterWithOptionalLines[]): ChapterWithOptionalLines[] => {
     const readable = Boolean(s.tracksDiscovery.selected);
-    const entry = (kind: 'opening' | 'closing'): ManuscriptChapter[] => {
+    const entry = (kind: 'opening' | 'closing'): ChapterWithOptionalLines[] => {
       const template = creditTemplates.find((item) => item.kind === kind);
       if (!template) return [];
       const id = `credits-${kind}`;
@@ -369,7 +370,6 @@ export function createCreditsMock(
           status: CHAPTER_STATUSES.find((known) => known === creditsStatuses[kind]) ?? 'not_started',
           contentKind: 'narration',
           isCredits: true,
-          paragraphIds: [],
           ...mockRecordedLength(id, mockTracksProject(initial), s.chapterTrackMappings, readable),
         },
       ];

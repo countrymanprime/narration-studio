@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COVERAGE_EVALUATOR_REASONS, COVERAGE_REFUSAL_REASONS } from '../../api/schemas/coverage';
-import type { CoverageJudgement, CoverageRegion, CoverageReport, CoverageState, ManuscriptChapter } from '../../types';
+import type { CoverageJudgement, CoverageRegion, CoverageReport, CoverageState } from '../../types';
 import {
   COVERAGE_REASON_TEXT,
   describeParagraphs,
@@ -13,6 +13,7 @@ import {
   verdict,
 } from './recordingCheckText';
 import { clock } from '../../clock';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 const report = (present: number, body: number): CoverageReport => ({
   model: 'small',
@@ -37,7 +38,7 @@ const region: CoverageRegion = {
   position: { itemIndex: 1, itemGuid: '{ITEM}', sourceTime: 185.4 },
 };
 
-const chapter: ManuscriptChapter = {
+const chapter: ChapterWithLines = {
   id: 'c-1',
   title: 'Chapter 1',
   index: 0,

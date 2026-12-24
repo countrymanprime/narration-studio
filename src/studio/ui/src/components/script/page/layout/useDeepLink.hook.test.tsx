@@ -3,12 +3,12 @@ import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import type { ManuscriptChapter } from '../../../../api/contracts/manuscript';
 import { useDeepLink } from './useDeepLink';
+import type { ChapterWithLines } from '../../../../api/contracts/manuscript';
 
-const CHAPTERS = [{ id: 'c1', title: 'One', paragraphIds: [{ id: 'p-a', index: 0 }] }] as ManuscriptChapter[];
+const CHAPTERS = [{ id: 'c1', title: 'One', paragraphIds: [{ id: 'p-a', index: 0 }] }] as ChapterWithLines[];
 
-function mount(hash: string, chapters: ManuscriptChapter[]) {
+function mount(hash: string, chapters: ChapterWithLines[]) {
   const goTo = vi.fn();
   const notify = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[`/script${hash}`]}>{children}</MemoryRouter>;

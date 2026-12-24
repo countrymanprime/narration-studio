@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines } from './contracts/manuscript';
 // The browser mock's recording coverage (docs/utilities/recording-coverage.md). It answers the same
 // states the host does: a chapter whose fixture carries a recordedFraction has a current check with that share of its
 // words present, any other chapter was never checked, a seeded chapter reads stale (and so loses its recordedFraction),
@@ -124,7 +125,7 @@ function enginesFor(deps: Deps): CoverageEngines {
 }
 
 type Deps = {
-  chapters: () => ManuscriptChapter[];
+  chapters: () => ChapterWithOptionalLines[];
   assetRequired: () => AssetRequired | undefined;
   /** The engines a check can run: the mock's approved Whisper catalog. */
   engines: () => CoverageEngines;
@@ -201,12 +202,12 @@ const MOCK_THRESHOLDS = { minParagraphPresent: 0.8, maxMissingRun: 3 };
 const plural = (count: number, noun: string) => (count === 1 ? `1 ${noun}` : `${count.toLocaleString('en-US')} ${noun}s`);
 
 /** A report of a chapter read with `fraction` of its words present; what is missing is its tail. */
-function reportFor(chapter: ManuscriptChapter, fraction: number, textOf?: TextOf): CoverageReport {
+function reportFor(chapter: ChapterWithOptionalLines, fraction: number, textOf?: TextOf): CoverageReport {
   const report = baseReportFor(chapter, fraction);
   return { ...report, ...classifyMock(report, textOf) };
 }
 
-function baseReportFor(chapter: ManuscriptChapter, fraction: number): Omit<CoverageReport, 'gaps' | 'unfinished'> {
+function baseReportFor(chapter: ChapterWithOptionalLines, fraction: number): Omit<CoverageReport, 'gaps' | 'unfinished'> {
   const bodyTokens = chapter.wordCount;
   const presentTokens = Math.round(bodyTokens * fraction);
   const missingTokens = bodyTokens - presentTokens;
@@ -249,12 +250,12 @@ function baseReportFor(chapter: ManuscriptChapter, fraction: number): Omit<Cover
 /** A report with two interior pickups (a skip and a short read) plus a small tail, so the summary's headline, "Recorded
  * to" line and Pickups list can all be seen together. Built from the
  * same proportional paragraph split as reportFor, so it stays sane for whichever chapter is seeded. */
-function pickupsReportFor(chapter: ManuscriptChapter, textOf?: TextOf): CoverageReport {
+function pickupsReportFor(chapter: ChapterWithOptionalLines, textOf?: TextOf): CoverageReport {
   const report = basePickupsReportFor(chapter);
   return { ...report, ...classifyMock(report, textOf) };
 }
 
-function basePickupsReportFor(chapter: ManuscriptChapter): Omit<CoverageReport, 'gaps' | 'unfinished'> {
+function basePickupsReportFor(chapter: ChapterWithOptionalLines): Omit<CoverageReport, 'gaps' | 'unfinished'> {
   const bodyTokens = chapter.wordCount;
   const paragraphs = (chapter.paragraphIds ?? [{ id: `${chapter.id}-p1`, index: 0 }]).map(({ id }) => id);
   const share = Math.floor(bodyTokens / paragraphs.length);
@@ -476,7 +477,7 @@ export function createCoverageMock(deps: Deps): CoverageApi & {
     ...report,
     recheck: { model: 'large-v3-turbo', wholeChapter: false, windows: 1, seconds: Math.max(25, Math.round(report.missingTokens / (WORDS_PER_MINUTE / 60))) },
   });
-  const reportOf = (chapter: ManuscriptChapter, fraction: number) => {
+  const reportOf = (chapter: ChapterWithOptionalLines, fraction: number) => {
     const report = pickupChapters.has(chapter.id) ? pickupsReportFor(chapter, deps.paragraphText) : reportFor(chapter, fraction, deps.paragraphText);
     return cascadeChapters.has(chapter.id) ? withCascade(report) : report;
   };
@@ -523,7 +524,7 @@ export function createCoverageMock(deps: Deps): CoverageApi & {
     return { gap, recordId: current.record.id };
   };
 
-  const finish = (chapter: ManuscriptChapter, runId: string, startedAt: number) => {
+  const finish = (chapter: ChapterWithOptionalLines, runId: string, startedAt: number) => {
     dropGapReviews(chapter.id);
     const fraction = measured.get(chapter.id) ?? chapter.recordedFraction ?? 1;
     measured.set(chapter.id, fraction);

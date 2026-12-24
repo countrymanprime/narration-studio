@@ -58,6 +58,7 @@ var stressReaders = []stressReader{
 	{"ManuscriptChapters", func(h *Host) { _, _ = h.ManuscriptChapters() }},
 	{"ManuscriptImportState", func(h *Host) { _, _ = h.ManuscriptImportState("missing") }},
 	{"ManuscriptNotes", func(h *Host) { _, _ = h.ManuscriptNotes("missing") }},
+	{"ManuscriptParagraphIDs", func(h *Host) { _, _ = h.ManuscriptParagraphIDs() }},
 	{"ManuscriptParagraphs", func(h *Host) { _, _ = h.ManuscriptParagraphs("missing") }},
 	{"PreviewCandidates", func(h *Host) { _, _ = h.PreviewCandidates() }},
 	{"PreviewPin", func(h *Host) { _, _ = h.PreviewPin() }},

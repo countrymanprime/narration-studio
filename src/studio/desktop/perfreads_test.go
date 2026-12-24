@@ -57,6 +57,7 @@ var perfReads = []perfRead{
 		return out, nil
 	}},
 	{"ManuscriptParagraphs(c-0001)", func(h *Host) (string, error) { return h.ManuscriptParagraphs(perfChapterID(0)) }},
+	{"ManuscriptParagraphIDs", (*Host).ManuscriptParagraphIDs},
 	{"SystemSettingsForScope(project)", func(h *Host) (string, error) { return h.SystemSettingsForScope("project") }},
 }
 
