@@ -234,3 +234,27 @@ describe('questionLayerOpen', () => {
     expect(questionLayerOpen()).toBe(false);
   });
 });
+
+describe('keyLayerOpen: each kind of popup, however it is marked (#4191)', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it.each(['role="dialog"', 'role="alertdialog"', 'role="menu"', 'role="listbox"', 'data-popover-popup=""', 'role="group" data-popover-popup=""'])(
+    'finds %s, nested in the page',
+    (attributes) => {
+      document.body.innerHTML = `<main><p><span ${attributes}></span></p></main>`;
+      expect(keyLayerOpen()).toBe(true);
+    },
+  );
+
+  it('does not count an element with another role', () => {
+    document.body.innerHTML = '<div role="button"></div><div role="tooltip"></div><div role="textbox"></div>';
+    expect(keyLayerOpen()).toBe(false);
+  });
+
+  it('searches the given root only', () => {
+    document.body.innerHTML = '<div role="dialog"></div><section></section>';
+    expect(keyLayerOpen(document.querySelector('section')!)).toBe(false);
+  });
+});
