@@ -154,6 +154,26 @@ The second pass takes 0 to 5 ms for the previews and 0 to 1 ms for the runs at e
 
 The helper costs about 5 to 12 µs more per run start at the cap, and about twice the old loop for the one-time prune of a folder far over it (it removes through an `os.Root`, with a look at each file before it goes). The benchmark is committed: `go -C src/studio/desktop test ./internal/runlog -run xxx -bench BenchmarkBegin -benchtime=200x -count=5` (`-benchtime=1x` for the first `Begin`). After that prune the folder is held at 20 files (a file written in the last hour is never removed, so a burst of more than 20 runs within an hour keeps them until the hour has passed), so the one-time cost is paid on the first run after the upgrade.
 
+### The Editing checks (#3273, #3361)
+
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds. The columns are `main` at `77213b0` with the benchmark added, then with one read of each source file per pass (#4346), then with one ledger listing per check as well (#4347).
+
+| What | Chapters checked (ledger records) | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 3 (900) | 568 → 549 → 28 | 558 → 551 → 26 |
+| | 10 (3,000) | 1,894 → 1,740 → 49 | 1,822 → 1,793 → 49 |
+| | 44 (13,200) | 9,129 → 9,164 → 136 | 9,214 → 8,750 → 130 |
+| First checks of all of them | 3 | 2,474 → 2,791 → 2,011 | 3,432 → 3,828 → 3,292 |
+| | 10 | 14,700 → 14,882 → 6,666 | 18,095 → 18,739 → 9,950 |
+| | 44 | 228,715 → 218,697 → 27,551 | 247,324 → 231,357 → 41,634 |
+| `StageRecommendations`, warm | 3 | 155 → 83 → 83 | 142 → 41 → 43 |
+| | 10 | 817 → 543 → 562 | 778 → 413 → 444 |
+| | 44 | 3,491 → 2,374 → 2,470 | 3,236 → 1,784 → 1,828 |
+
+- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check row), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
+- `ManuscriptChapters`, `ChapterSyncState`, `WorkspacePeaks` and `StageRecommendations` on the 3 and 44 chapter `--size` books are within the spread of `main`.
+- Not measured: Windows, where opening thousands of small files costs more.
+
 ## The real app
 
 Seconds after the launch command, per launch.
