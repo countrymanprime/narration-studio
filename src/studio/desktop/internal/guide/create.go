@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,18 +31,36 @@ func searchNarration(path string) (occurrenceSearch, error) {
 // openSearch is the search over the project's manuscript.
 func (s *Service) openSearch() (occurrenceSearch, error) { return s.searchManuscript(s.manuscript()) }
 
+// lookups is where a create or an aliases edit gets what it needs besides the Story Bible: the pronunciation of each new name and the
+// search over the manuscript. The apply step's batch shares both between its writes (extractionbible.go).
+type lookups struct {
+	pronounce func(words []string) ([]map[string]any, error)
+	search    func() (occurrenceSearch, error)
+}
+
+// lookups asks the sidecar and reads the manuscript each time.
+func (s *Service) lookups() lookups { return lookups{s.pronunciations, s.openSearch} }
+
 // pronunciations asks the sidecar's `pronunciation` command for the automatic pronunciation of each word, in order (the value
 // manuscript_guide.py pronunciation() makes: the narrator's default source first, then the rest). It is the one thing the sidecar is
 // asked when the host creates an entry or adds an alias; the manuscript and the Story Bible stay with the host. A word nothing knows gets the "not generated" value; a lookup that fails
 // (the sidecar missing, killed or crashed) is an error, so nothing is written with a name left without a pronunciation.
 func (s *Service) pronunciations(words []string) ([]map[string]any, error) {
+	return s.pronunciationsContext(context.Background(), words)
+}
+
+// pronunciationsContext is pronunciations with a deadline: when ctx ends the sidecar is killed.
+func (s *Service) pronunciationsContext(ctx context.Context, words []string) ([]map[string]any, error) {
 	if len(words) == 0 {
 		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if s.pronunciationLookup != nil {
 		return s.pronunciationLookup(words)
 	}
-	out, err := s.Run(s.lookupArgs(words)...)
+	out, err := s.runContext(ctx, s.lookupArgs(words)...)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +114,7 @@ func aliasNames(text string) []string {
 // name the entry has already (whatever its case) keeps its alias as it is, pronunciation and occurrences included; a new one gets the
 // automatic pronunciation (asked of the sidecar for all new names at once) and its occurrences in the manuscript. The occurrence count is
 // recounted, and the review flags lose a name the entry no longer has. A locked entry is refused before anything is looked up.
-func (s *Service) applyAliases(entity map[string]any, value string, search occurrenceSearch) error {
+func (s *Service) applyAliases(entity map[string]any, value string, search occurrenceSearch, pronounce func([]string) ([]map[string]any, error)) error {
 	if truthy(entity["locked"]) {
 		return errEntityLocked
 	}
@@ -113,7 +132,7 @@ func (s *Service) applyAliases(entity map[string]any, value string, search occur
 			fresh = append(fresh, name)
 		}
 	}
-	values, err := s.pronunciations(fresh)
+	values, err := pronounce(fresh)
 	if err != nil {
 		return err
 	}
@@ -156,7 +175,7 @@ func nonNil(list []any) []any {
 // aliases, description and properties it is given, and answers the new id. Like the sidecar's create it starts a Story Bible when the
 // file is not there yet (a manuscript import seeds character candidates before any build), refuses a name whose id an entry has already,
 // and reads the manuscript for where each name occurs. It asks the sidecar only for the pronunciations.
-func (s *Service) createInHost(name, category string, aliases []string, description string, properties []Property) (string, error) {
+func (s *Service) createInHost(name, category string, aliases []string, description string, properties []Property, look lookups) (string, error) {
 	var created string
 	err := s.changeInHost(true, func(document map[string]any) (bool, error) {
 		entities, ok := document["entities"].([]any)
@@ -193,11 +212,11 @@ func (s *Service) createInHost(name, category string, aliases []string, descript
 			return false, errNameTaken
 		}
 		aliasList := aliasNames(strings.Join(aliases, ";"))
-		search, err := s.openSearch()
+		search, err := look.search()
 		if err != nil {
 			return false, err
 		}
-		values, err := s.pronunciations(append(slices.Clone(aliasList), name))
+		values, err := look.pronounce(append(slices.Clone(aliasList), name))
 		if err != nil {
 			return false, err
 		}

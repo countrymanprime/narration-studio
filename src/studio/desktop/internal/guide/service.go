@@ -605,7 +605,7 @@ func (s *Service) EditFields(id string, values map[string]string) error {
 	if len(values) == 0 {
 		return nil
 	}
-	return s.editInHost(id, values)
+	return s.editInHost(id, values, s.lookups())
 }
 
 // ManualSource is the source id of a pronunciation the narrator typed. A file written before it says "user"; Entities reads
@@ -713,7 +713,7 @@ func (s *Service) CreateDescribed(name, category string, aliases []string, descr
 // CreateFull creates an entity with its description and its properties, and answers its id. The import of a manuscript's cast blocks uses it
 // for the labelled facts of a character. The host makes the entry itself (createInHost) and asks the sidecar only for the pronunciations.
 func (s *Service) CreateFull(name, category string, aliases []string, description string, properties []Property) (string, error) {
-	return s.createInHost(name, category, aliases, description, properties)
+	return s.createInHost(name, category, aliases, description, properties, s.lookups())
 }
 
 // MergeResult is what GuideMerge answers: the id Unmerge takes the merge back by.

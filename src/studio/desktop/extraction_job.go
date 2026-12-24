@@ -107,6 +107,15 @@ func (j *extractionScanJob) say(message string) {
 	j.logs = append(j.logs, message)
 }
 
+// note sets the message without a log line: a count that moves on every suggestion.
+func (j *extractionScanJob) note(message string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.phase == "running" {
+		j.message = message
+	}
+}
+
 // chunkProgress is how far a source reading the book in parts has got: parts read of parts in all, and the chapters that could
 // not be read.
 type chunkProgress struct {
@@ -354,6 +363,7 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 			}
 		}
 	}
+	taken := false
 	for i, name := range job.sources {
 		if failed != nil || ctx.Err() != nil {
 			break
@@ -362,11 +372,17 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 			continue
 		}
 		entry, _ := run.registry.Lookup(name)
+		// Once an earlier source has been added, say what the scan still waits for, not what that source offered.
+		if taken && len(waiting[i]) == 0 {
+			job.note(fmt.Sprintf("Waiting for %s to finish reading the book.", entry.Descriptor.Label))
+		}
+		taken = true
 		if !h.takeRead(ctx, job, run, i, name, entry.Descriptor.Label, waiting, &failed) {
 			break
 		}
 	}
 	if failed == nil && ctx.Err() == nil && run.cues != nil {
+		job.note("Finding the quoted lines.")
 		job.say(cuesSentence(run.cues(ctx)))
 	}
 	job.finish(failed, failed == nil && ctx.Err() != nil)
@@ -401,7 +417,18 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 		*failed = read.err
 		return false
 	}
-	added, skipped, err := ingestExtraction(run, store.Source(name), read.raws)
+	added, skipped, err := ingestExtraction(ctx, run, store.Source(name), read.raws, apply.Watch{
+		Names: func(done, total int) {
+			job.note(fmt.Sprintf("Looking up how to say the new names %s found: %d of %d.", label, done, total))
+		},
+		Applied: func(done, total int) {
+			job.note(fmt.Sprintf("Adding what %s found to the Story Bible: %d of %d.", label, done, total))
+		},
+	})
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		job.sourceDone(i+1, added, skipped) // stopped while adding: the suggestions are kept, the rest of them wait
+		return false
+	}
 	if err != nil {
 		*failed = err
 		return false
@@ -423,7 +450,7 @@ func plural(n int, one, many string) string {
 
 // ingestExtraction stores one source's offers and applies the ones the 75% rule accepts. A suggestion that cannot be
 // applied is held as needing verification with the reason (apply.Applier.Settle), and the scan goes on.
-func ingestExtraction(run extractionScanRun, source store.Source, raws []extractionport.Raw) (added, skipped int, err error) {
+func ingestExtraction(ctx context.Context, run extractionScanRun, source store.Source, raws []extractionport.Raw, watch apply.Watch) (added, skipped int, err error) {
 	extractionDecisions.Lock()
 	defer extractionDecisions.Unlock()
 	entries, err := run.bible.Entries()
@@ -442,10 +469,9 @@ func ingestExtraction(run extractionScanRun, source store.Source, raws []extract
 	if err != nil {
 		return 0, 0, err
 	}
-	if len(result.Added) > 0 {
-		if _, err := apply.New(run.suggest, run.bible).Settle(); err != nil {
-			return len(result.Added), len(result.Skipped), err
-		}
+	// Also with nothing new: what a stopped scan left waiting is added by the next one.
+	if _, err := apply.New(run.suggest, run.bible).Watched(ctx, watch).Settle(); err != nil {
+		return len(result.Added), len(result.Skipped), err
 	}
 	return len(result.Added), len(result.Skipped), nil
 }
