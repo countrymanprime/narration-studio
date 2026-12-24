@@ -326,7 +326,7 @@ func hearTheChapter(values map[string]string) error {
 
 // perfHost is a host over the project in dir, built the way ServiceStartup builds one but without its background loops: a
 // Whisper catalog with the default model installed, the word-per-token sidecar for recording checks and no other sidecar.
-func perfHost(t *testing.T, dir string) *Host {
+func perfHost(t *testing.T, dir string, launch ...func(*config)) *Host {
 	t.Helper()
 	home := t.TempDir()
 	for _, name := range []string{"LOCALAPPDATA", "USERPROFILE", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"} {
@@ -343,6 +343,9 @@ func perfHost(t *testing.T, dir string) *Host {
 	next.manuscriptPython = "unused-python"
 	next.comparePython, next.compareBackend = "python-sidecar", "compare.py"
 	next.teleprompterPython = "unused-python"
+	for _, with := range launch {
+		with(&next)
+	}
 	if attached, reason := host.attachProjectLocked(next); !attached {
 		t.Fatalf("attach failed: %s", reason)
 	}
