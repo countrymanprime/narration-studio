@@ -441,6 +441,8 @@ export function PickupsTable({
         /* `--panel-pad: 0`: the table's first text starts 16 px in, under the title, and its last rule gives way to the card's border (R3PK-1,
            XPK-13). The box is the container the narrow rows ask about. */
         <div
+          // Its own element: the empty and failed states must not reuse it, since a long list's height is held on it for a moment (`rowWindow.ts`).
+          key="table"
           ref={body}
           className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px]"
           tabIndex={0}

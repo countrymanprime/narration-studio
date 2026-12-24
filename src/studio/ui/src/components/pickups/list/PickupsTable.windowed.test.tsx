@@ -99,6 +99,18 @@ describe('PickupsTable with a long list', () => {
     expect(box().style.minHeight).toBe('');
   });
 
+  // The same through a chapter with no lines, where the table itself goes: whatever takes its place must not keep the long list's height.
+  it('lets go of the held height through an empty chapter', async () => {
+    const view = setup(400);
+    const box = () => screen.getByRole('table', { name: 'Pickups' }).parentElement!;
+    view.rerender({ scope: 'c2' });
+    const empty = screen.getByText('No pickups for this chapter').parentElement!;
+    expect(empty.style.minHeight).toBe('');
+    view.rerender({ pickups: lines(5) });
+    await waitFor(() => expect(drawn()).toHaveLength(5));
+    expect(box().style.minHeight).toBe('');
+  });
+
   it('draws and focuses a line a jump picks, however far down', async () => {
     const view = setup(5000);
     expect(rowOf(4000)).toBeNull();

@@ -228,9 +228,9 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
   // would otherwise stay under five lines as tall as under all of them.
   useLayoutEffect(() => {
     if (!measuredRows || !tracking) return;
-    const body = ref.current;
+    // Looked up now: by the time of the cleanup the table may be gone (a chapter with no lines), and its box with it from the tree.
+    const box = ref.current?.closest('table')?.parentElement;
     return () => {
-      const box = body?.closest('table')?.parentElement;
       if (box) box.style.minHeight = '';
       anchor.current = null;
       toEnd.current = false;
