@@ -734,6 +734,9 @@ exactly that. What the suites do so that timing is not a variable:
   declare, and on a declared rule that is no longer reported. `UI_AXE=1` (PowerShell: `$env:UI_AXE='1'`) with `pnpm --dir src/studio/ui screenshots` measures without
   failing (the teardown prints the count per rule and where), `UI_AXE=0` skips it; on CI either value fails the run. To clear an entry, fix the page and delete
   it (and lower `MAX_AXE_DEBT_RULES`); to add one, say why and name the issue that tracks it.
+  Two node types are exempt instead, with the reason in `tests/visual/lib/validators.ts` (`isExemptAxeNode`): `region` on a hover
+  hint, which is portalled to `<body>` so that a dialog's hints are neither clipped nor hidden, and `aria-hidden-focus` on Base
+  UI's focus guards.
 
 The known limits of the gates are stated in [Design system](../design/design-system.md#what-the-suites-do-not-prove): axe
 cannot judge gradients or text over semi-transparent overlays, and pixel baselines are not adopted (a spike, after the
