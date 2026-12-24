@@ -41,8 +41,12 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 
 	scopeKeys := newScopeKeys()
 	// One listing of the ledger answers every item of the run (issue 3361): asking the store reads every record file again for each. A record
-	// this run writes is for an item already answered, since each item has a scope key of its own, so no later item misses one.
-	ledger := s.ledger.SnapshotWhenAsked()
+	// this run writes is for an item already answered, since each item has a scope key of its own, so no later item misses one. A ledger
+	// that cannot be listed now is asked again by each item, so one failed listing does not fail the whole run.
+	var ledger evidence.LedgerReader = s.ledger
+	if snapshot, err := s.ledger.Snapshot(); err == nil {
+		ledger = snapshot
+	}
 	for _, res := range resolutions {
 		scopeKey := scopeKeys.key(res.Item.GUID) // for every item, skipped or not, so a twin keeps its name
 		if ctx.Err() != nil {
