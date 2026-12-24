@@ -190,6 +190,7 @@ func renderLengthTolerance(store *settings.Store) func() *float64 {
 // An empty result is not special-cased here: the engine's own empty-required-set rule (stages.NoneNoRequiredSignals) is
 // what keeps it from ever recommending.
 func requiredStageSignals(store *settings.Store, declared []string) []string {
+	store = store.Snapshot()
 	if enabled, _ := store.Effective("StageRecommendations", "suggestions_enabled", "true"); enabled != "true" {
 		return nil
 	}

@@ -23,6 +23,7 @@ const coverageStateEvent = "coverage:state"
 // read takes its alignment from here, so a start and a read cannot disagree; a changed alignment makes older results
 // stale (Q13 B), a changed threshold only changes how a result is judged.
 func coverageSettings(store *settings.Store) coverage.Settings {
+	store = store.Snapshot()
 	return coverage.ResolveSettings(func(key string) string {
 		value, _ := store.Effective(coverage.SettingsTool, key, "")
 		return value

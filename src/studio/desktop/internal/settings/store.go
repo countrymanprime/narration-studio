@@ -28,9 +28,21 @@ type Store struct {
 	// +checklocks:mu
 	project string
 	persist atomic.Pointer[persist.Reporter]
+	// held is shared by a store and its snapshots.
+	held heldFiles
+	// seen is set on a Snapshot only: the document each path read as, so the snapshot reads each file once.
+	seenMu sync.Mutex
+	// +checklocks:seenMu
+	seen map[string]map[string]any
 }
 
-func New(repo, project string) *Store      { return &Store{repo: repo, project: project} }
+// heldFiles is each settings file's decoded document by path, valid while the file holds the bytes it came from
+// (persist.ReadHeld), so a lookup of an unchanged file reads and hashes it and decodes nothing. A held document is only ever read.
+type heldFiles struct{ byPath *sync.Map }
+
+func New(repo, project string) *Store {
+	return &Store{repo: repo, project: project, held: heldFiles{byPath: &sync.Map{}}}
+}
 func (s *Store) SetProject(project string) { s.mu.Lock(); defer s.mu.Unlock(); s.project = project }
 
 // SetPersist says where to report a settings file that cannot be read. Without it a corrupt file is still kept aside.
@@ -42,6 +54,16 @@ func (s *Store) Reporter() *persist.Reporter { return s.reporter() }
 
 // reporter is read without s.mu: Save holds it while it reads the file it is about to change.
 func (s *Store) reporter() *persist.Reporter { return s.persist.Load() }
+
+// Snapshot is s as one call sees it: each settings file is read the first time a lookup needs it and not again. Use one for a
+// binding or a helper that looks up more than one setting, and drop it when the call ends; it does not see a later write by anyone.
+func (s *Store) Snapshot() *Store {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	view := &Store{repo: s.repo, project: s.project, held: s.held, seen: map[string]map[string]any{}}
+	view.persist.Store(s.reporter())
+	return view
+}
 
 func (s *Store) Effective(tool, key, fallback string) (string, string) {
 	if value, ok := s.Project(tool)[key]; ok && known(tool, key, value) {
@@ -230,6 +252,7 @@ func (s *Store) Project(tool string) Values {
 }
 
 func (s *Store) Fields(scope string) map[string]map[string]any {
+	s = s.Snapshot()
 	result := map[string]map[string]any{}
 	for _, tool := range []string{"General", "ManuscriptGuide", "Piper", "Manuscript", "TranscriptCompare", "Updates"} {
 		defaults := s.Defaults(tool)
@@ -270,7 +293,8 @@ func (s *Store) Save(tool, scope string, changes map[string]*string) error {
 	} else if scope != "global" {
 		return fmt.Errorf("unsupported settings scope")
 	}
-	document := s.readDocument(path, persist.NarratorData)
+	// Read afresh, never the held document: what follows changes it.
+	document := s.readFresh(path)
 	if err := persist.CanOverwrite(path, "settings"); err != nil {
 		return err
 	}
@@ -342,25 +366,56 @@ func (s *Store) readTool(path, tool string, class persist.Class) Values {
 	return result
 }
 
-// readDocument reads a settings file. A file that cannot be decoded is handled by class (kept aside and reported for the narrator's
-// own settings), so the Save that follows never replaces it without a trace.
+// readDocument is a settings file's document as its bytes read now, or as a Snapshot first read it. The map is the held one: a
+// caller only reads it. A file that cannot be decoded is handled by class (kept aside and reported for the narrator's own
+// settings), so the Save that follows never replaces it without a trace.
 func (s *Store) readDocument(path string, class persist.Class) map[string]any {
+	s.seenMu.Lock()
+	document, read := s.seen[path]
+	s.seenMu.Unlock()
+	if read {
+		return document
+	}
+	// A copy of the entry, and no lock while reading: a corrupt file tells the narrator, and telling reads a setting.
+	var held persist.Held[map[string]any]
+	if stored, ok := s.held.byPath.Load(path); ok {
+		held, _ = stored.(persist.Held[map[string]any])
+	}
+	document, _ = persist.ReadHeld(s.reporter(), path, "settings", class, &held, decodeDocument)
+	if document == nil {
+		document = map[string]any{}
+	}
+	s.held.byPath.Store(path, held)
+	s.seenMu.Lock()
+	defer s.seenMu.Unlock()
+	if s.seen != nil {
+		s.seen[path] = document
+	}
+	return document
+}
+
+// readFresh is readDocument for Save: a document nobody else holds.
+func (s *Store) readFresh(path string) map[string]any {
 	var document map[string]any
-	s.reporter().ReadJSON(path, "settings", class, func(bytes []byte) error {
-		var decoded map[string]any
-		if err := json.Unmarshal(bytes, &decoded); err != nil {
-			return err
-		}
-		if decoded == nil {
-			return fmt.Errorf("not a JSON object")
-		}
-		document = decoded
-		return nil
+	s.reporter().ReadJSON(path, "settings", persist.NarratorData, func(bytes []byte) (err error) {
+		document, err = decodeDocument(bytes)
+		return err
 	})
 	if document == nil {
 		return map[string]any{}
 	}
 	return document
+}
+
+func decodeDocument(bytes []byte) (map[string]any, error) {
+	var decoded map[string]any
+	if err := json.Unmarshal(bytes, &decoded); err != nil {
+		return nil, err
+	}
+	if decoded == nil {
+		return nil, fmt.Errorf("not a JSON object")
+	}
+	return decoded, nil
 }
 func writeDocument(path string, document map[string]any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
