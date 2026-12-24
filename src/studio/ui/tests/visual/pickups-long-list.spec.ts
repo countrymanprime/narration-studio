@@ -235,3 +235,22 @@ test('Pickups / Mark recorded answers within a second at 300 lines', async ({ pa
   await row.getByRole('button', { name: 'Mark open again' }).waitFor();
   expect(Date.now() - pressed).toBeLessThan(1000);
 });
+
+// The same at length, before and after scrolling: level with the list at rest, and stuck where it started.
+test('Pickups / the docked session card stays where it started as a long list scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page, 300);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').first().waitFor();
+  const panel = page.getByRole('region', { name: 'Pickup session' });
+  const list = page.getByRole('region', { name: 'Pickups' });
+  const before = (await panel.boundingBox())!;
+  expect(before.y).toBe((await list.boundingBox())!.y);
+  expect(before.y + before.height).toBeLessThanOrEqual(900 - 16);
+  await page.mouse.move(600, 500);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(400);
+  expect((await panel.boundingBox())!.y).toBe(before.y);
+});

@@ -199,7 +199,21 @@ export function PickupsTable({
       ]),
     [list, chapters, selected],
   );
-  const sizes = useMemo<RowSizes>(() => ({ keyOf: (index) => lines[index]!.key, estimate: (index) => ESTIMATE[lines[index]!.kind] }), [lines]);
+  const sizes = useMemo<RowSizes>(
+    () => ({
+      keyOf: (index) => lines[index]!.key,
+      estimate: (index) => ESTIMATE[lines[index]!.kind],
+      // Tab leaves a kept row for the next or previous pickup, which may be past a chapter's band (nothing there takes focus).
+      with: (index) => {
+        let from = index - 1;
+        while (from >= 0 && lines[from]!.kind !== 'pickup') from -= 1;
+        let to = index + 1;
+        while (to < lines.length && lines[to]!.kind !== 'pickup') to += 1;
+        return { start: from < 0 ? index : from, end: Math.min(lines.length, to + 1) };
+      },
+    }),
+    [lines],
+  );
   /* The pickups' ids in the order they are drawn, which is what Up, Down and a removal move along (not the rows that happen to be drawn). */
   const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
   const latestOrder = useRef(order);
@@ -416,12 +430,12 @@ export function PickupsTable({
         </div>
       )}
       {read.kind === 'loading' ? (
-        /* The table's own shape while it is read: a header row's height, then 57 px rows ruled like the table's, each a checkbox, a time,
+        /* The table's own shape while it is read: a header row's height, then 71 px rows ruled like the table's, each a checkbox, a time,
            a chip and a line at the table's 16 px inset, so the list does not jump when it arrives (XPK-15). */
         <LoadingRegion label="Loading the pickups" status="Reading the pickup list…" className="flex flex-col">
           <div className="h-[var(--header-row-height)] border-b border-[var(--border)]" />
           {[0, 1, 2].map((row) => (
-            <div key={row} className="flex h-[57px] items-center gap-4 border-b border-[var(--border)] px-4 last:border-b-0">
+            <div key={row} className="flex h-[71px] items-center gap-4 border-b border-[var(--border)] px-4 last:border-b-0">
               <Skeleton className="size-4 flex-none" />
               <Skeleton className="w-14 flex-none" />
               <Skeleton className="w-16 flex-none" />
@@ -649,18 +663,18 @@ function PickupType({ pickup }: { pickup: PickupItem }) {
 }
 
 /**
- * Where the line came from, muted under its type chip (#4362: a column of its own left the line a fifth of the window): the source on its line and a
- * speech check's score under it, so "Speech · 0.97" never breaks at its dot (XPK-2). A screen reader hears it as one.
+ * Where the line came from, muted under its type chip (#4362: a column of its own left the line a fifth of the window): one line, "Speech · 0.97",
+ * which cannot break at its dot (XPK-2). "Speech · no score" is wider than the cell, so only that one takes two lines.
  */
 function PickupSource({ pickup }: { pickup: PickupItem }) {
-  const label = sourceLabel(pickup);
-  const [source, score] = label.split(' · ');
+  const [source, score] = sourceLabel(pickup).split(' · ');
+  const unscored = pickup.source === 'speech' && pickup.confidence === null;
   return (
-    <span data-pickup-source="" title={sourceTitle(pickup)} className="flex flex-col text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text-muted)]">
+    <span data-pickup-source="" title={sourceTitle(pickup)} className="block text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text-muted)]">
       <span>{source}</span>
       {score && (
-        <span>
-          <span className="sr-only"> · </span>
+        <span className={unscored ? 'block' : undefined}>
+          <span className={unscored ? 'sr-only' : undefined}> · </span>
           {score}
         </span>
       )}

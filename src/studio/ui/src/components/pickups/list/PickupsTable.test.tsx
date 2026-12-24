@@ -513,7 +513,7 @@ describe('pickups-table-alignment', () => {
   it('while the list is read, Add is off and the blocks are shaped as the table rows (XPK-15)', () => {
     setup({ read: { kind: 'loading' } });
     expect(screen.getByRole('button', { name: 'Add a pickup by hand' }).getAttribute('aria-disabled')).toBe('true');
-    const rows = screen.getByRole('group', { name: 'Loading the pickups' }).querySelectorAll('.h-\\[57px\\]');
+    const rows = screen.getByRole('group', { name: 'Loading the pickups' }).querySelectorAll('.h-\\[71px\\]');
     expect(rows).toHaveLength(3);
   });
 

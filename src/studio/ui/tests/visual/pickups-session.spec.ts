@@ -43,6 +43,6 @@ test('Pickups / stacked, the session is one band above the list / small-desktop'
   await open(page, 'list', 1024, 768);
   const seen = await cards(page);
   expect(seen.sessionBottom, 'above the list').toBeLessThan(seen.tableBottom);
-  expect(seen.sessionHeight, 'a title and one row').toBeLessThanOrEqual(140);
+  expect(seen.sessionHeight, 'one row, title and all').toBeLessThanOrEqual(80);
   expect(seen.markersTop, 'the markers button is beside Open in Booth').toBe(seen.boothTop);
 });

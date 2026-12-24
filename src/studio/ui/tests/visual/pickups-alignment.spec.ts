@@ -139,26 +139,31 @@ for (const size of [
   });
 }
 
-// The source's two lines, its name and its score, are drawn one width, so they end at one x whatever the font's
-// width: shrink-wrapped, "Speech" and "0.97" ended at their own text widths, and the alignment scan's A2 read them as like rows that end
-// apart on a machine whose font drew them narrower (#2251).
+// The source and its score are one line under the type chip (#4362), inside the cell at every width.
 for (const size of [
+  { name: 'desktop', width: 1440, height: 900 },
   { name: 'tablet', width: 768, height: 1024 },
   { name: 'reflow', width: 390, height: 844 },
 ]) {
-  test(`Pickups / the source's lines end at one x / ${size.name}`, async ({ page }) => {
+  test(`Pickups / a source and its score are one line inside their cell / ${size.name}`, async ({ page }) => {
     await open(page, 'marked-recorded', size.width, size.height);
-    const cells = await card(page)
+    const sources = await card(page)
       .locator('[data-pickup-source]')
-      .evaluateAll((sources) =>
-        sources.map((source) => ({ box: source.getBoundingClientRect().right, lines: [...source.children].map((line) => line.getBoundingClientRect().right) })),
+      .evaluateAll((all) =>
+        all.map((source) => ({
+          text: source.textContent!,
+          lines: Math.round(source.getBoundingClientRect().height / parseFloat(getComputedStyle(source).lineHeight)),
+          over: source.getBoundingClientRect().right - source.closest('td')!.getBoundingClientRect().right,
+        })),
       );
     expect(
-      cells.some((cell) => cell.lines.length > 1),
-      'a source has a score under it',
+      sources.some((source) => source.text.includes('·')),
+      'a scored source is listed',
     ).toBe(true);
-    for (const cell of cells)
-      for (const right of cell.lines) expect(Math.abs(right - cell.box), `a line ends at its cell's end (${cell.lines.join(', ')})`).toBeLessThanOrEqual(1);
+    for (const source of sources) {
+      expect(source.lines, source.text).toBe(1);
+      expect(source.over, source.text).toBeLessThanOrEqual(0);
+    }
   });
 }
 
@@ -185,4 +190,17 @@ test('Pickups / Open in Booth is on screen above the list / 960x600', async ({ p
   const booth = (await button.boundingBox())!;
   const table = (await card(page).boundingBox())!;
   expect(booth.y + booth.height).toBeLessThanOrEqual(table.y);
+});
+
+// The docked card starts and stays level with the list (#4403: the sticky offset added to the page's own gutter and put it 16 px low).
+test('Pickups / the docked session card is level with the list / 1440x900', async ({ page }) => {
+  await open(page, 'list', 1440, 900);
+  const tops = () =>
+    page.evaluate(() => {
+      const list = document.querySelector('section[aria-label="Pickups"]')!;
+      const panel = [...document.querySelectorAll('section')].find((section) => section.querySelector('h2')?.textContent === 'Pickup session')!;
+      return [Math.round(list.getBoundingClientRect().top), Math.round(panel.getBoundingClientRect().top)];
+    });
+  const [list, panel] = await tops();
+  expect(panel).toBe(list);
 });

@@ -146,6 +146,23 @@ describe('PickupsTable with a long list', () => {
     expect(rowOf(1000)!.nextElementSibling!.hasAttribute('data-show-where')).toBe(true);
   });
 
+  // A chapter's band stands between the two lines and takes no focus: the neighbours kept are pickups.
+  it('keeps Tab and Shift+Tab on the next and previous line across a chapter band', async () => {
+    const two = lines(400).map((pickup, i) => (i < 200 ? pickup : { ...pickup, chapterId: 'c2' }));
+    const { user } = setup(400, { pickups: two, returnTo: 'you:c1-199' });
+    await waitFor(() => expect(focusedId()).toBe('you:c1-199'));
+    const body = rowOf(199)!.closest('tbody')!;
+    body.getBoundingClientRect = () => ({ top: -26_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -26_000, toJSON: () => ({}) });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(drawn()).toContain('you:c1-365'));
+    expect(drawn()).toContain('you:c1-198');
+    expect(drawn()).toContain('you:c1-200');
+    // Past the focused row's own controls and its Show where, Tab lands in the next line.
+    const inRow = () => (document.activeElement as HTMLElement).closest<HTMLElement>('tr[data-pk]')?.dataset.pk;
+    for (let press = 0; press < 20 && (inRow() === 'you:c1-199' || !inRow()); press++) await user.tab();
+    expect(inRow()).toBe('you:c1-200');
+  });
+
   it('keeps a focused Show where button drawn when the view scrolls far from it', async () => {
     const { user } = setup(5000);
     await user.click(within(rowOf(1)!).getAllByRole('cell')[1]!);
@@ -171,11 +188,11 @@ describe('PickupsTable with a long list', () => {
     scrollTo(100_000);
     await waitFor(() => expect(drawn()).toContain('you:c1-1400'));
     const before = spacers();
-    // Between the kept first line (with the rows beside it) and the view, and below the view.
-    expect(before).toHaveLength(2);
+    // Above the kept first line (the band), between it and the view, and below the view.
+    expect(before).toHaveLength(3);
     scrollTo(200_000);
     await waitFor(() => expect(drawn()).toContain('you:c1-2810'));
-    expect(spacers()).toHaveLength(2);
+    expect(spacers()).toHaveLength(3);
     spacers().forEach((spacer, i) => expect(spacer).toBe(before[i]));
   });
 
