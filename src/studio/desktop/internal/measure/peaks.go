@@ -221,7 +221,7 @@ func segmentedPeaks(ctx context.Context, file *os.File, perSecond int) (peaks Pe
 	if !segmentsComplete(parts, int(segmentSeconds)*perSecond) {
 		return Peaks{}, false, nil // a file that shrank during the read: one read answers what the file is now
 	}
-	joined := Peaks{BucketsPerSecond: perSecond, SampleRate: format.SampleRate, Channels: format.Channels}
+	joined := Peaks{BucketsPerSecond: perSecond, MinMax: []byte{}, SampleRate: format.SampleRate, Channels: format.Channels}
 	for _, part := range parts {
 		joined.MinMax = append(joined.MinMax, part.MinMax...)
 		joined.RMS = append(joined.RMS, part.RMS...)

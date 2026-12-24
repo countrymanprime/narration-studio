@@ -203,7 +203,13 @@ func TestPeaksOfARangeWithNoAudioEncodeAsEmptyNotNull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, peaks := range map[string]Peaks{"computed": computed, "sliced": sliced} {
+	// A long file cut down to its header is read in segments, none of which holds anything.
+	long := encodeWAV(t, 1, 8000, 16, false, sine(8000, parallelPeaksMinSeconds+10, 220, -6, 0))
+	cut, err := PeaksFile(context.Background(), writeWAVFile(t, long[:44]), nil, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, peaks := range map[string]Peaks{"computed": computed, "sliced": sliced, "cut short": cut} {
 		encoded, err := json.Marshal(peaks)
 		if err != nil {
 			t.Fatal(err)
