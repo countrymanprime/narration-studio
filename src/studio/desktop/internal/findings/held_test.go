@@ -3,6 +3,7 @@ package findings
 import (
 	"bytes"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -95,19 +96,47 @@ func TestAHeldFindingsFileRewrittenOrRemovedIsSeen(t *testing.T) {
 	}
 }
 
-// A decision changes the finding the next read answers, and not the one an earlier read handed out.
-func TestADecisionDoesNotChangeAnEarlierAnswer(t *testing.T) {
-	store := NewStore(t.TempDir())
-	heldSample(t, store, "c-1", "one")
-	before, err := store.List(Query{})
-	if err != nil {
-		t.Fatal(err)
+// Each of the store's three writers changes the finding the next read answers, and neither the held set in place nor one an
+// earlier read handed out: a read ranges over the held slices without the lock.
+func TestAWriterNeverChangesTheHeldFindings(t *testing.T) {
+	writers := map[string]func(*Store) (bool, error){
+		"decision": func(s *Store) (bool, error) {
+			_, found, err := s.RecordDecision("one", "v1", StatusAccepted, "", "t1")
+			return found, err
+		},
+		"type": func(s *Store) (bool, error) {
+			_, found, err := s.RecordType("one", "v1", NoteTypes()[0], "t1")
+			return found, err
+		},
+		"thread": func(s *Store) (bool, error) {
+			_, found, err := s.RecordThread("one", ThreadEntry{Op: ThreadAdd, Who: ThreadYou, Text: "note"}, "t1")
+			return found, err
+		},
 	}
-	if _, found, err := store.RecordDecision("one", "v1", StatusAccepted, "", "2026-01-01T00:00:00Z"); err != nil || !found {
-		t.Fatalf("RecordDecision: %v %v", found, err)
-	}
-	after, _, _ := store.Get("one")
-	if after.Review.Status != StatusAccepted || before[0].Review.Status != StatusUnreviewed {
-		t.Fatalf("after %q, before %q", after.Review.Status, before[0].Review.Status)
+	for name, write := range writers {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			heldSample(t, store, "c-1", "one")
+			if _, err := store.List(Query{}); err != nil {
+				t.Fatal(err)
+			}
+			store.mu.Lock()
+			var held []Finding
+			for _, entry := range store.held {
+				held, _ = entry.Value()
+			}
+			before := held[0].Review
+			store.mu.Unlock()
+			if found, err := write(store); err != nil || !found {
+				t.Fatalf("write: %v %v", found, err)
+			}
+			if !reflect.DeepEqual(held[0].Review, before) {
+				t.Fatalf("the held finding was written: %+v", held[0].Review)
+			}
+			after, _, err := store.Get("one")
+			if err != nil || reflect.DeepEqual(after.Review, before) {
+				t.Fatalf("the next read missed the write: %+v, %v", after.Review, err)
+			}
+		})
 	}
 }
