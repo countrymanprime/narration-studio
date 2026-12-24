@@ -109,3 +109,12 @@ func TestASnapshotReadsEachFileOnce(t *testing.T) {
 		t.Fatal("the store kept answering from a removed file")
 	}
 }
+
+// A helper takes a snapshot of the store it is handed, which may be one already: it must not read the files a second time.
+func TestASnapshotOfASnapshotIsTheSame(t *testing.T) {
+	store, _ := heldStore(t)
+	view := store.Snapshot()
+	if view.Snapshot() != view {
+		t.Fatal("a nested snapshot reads the files again")
+	}
+}

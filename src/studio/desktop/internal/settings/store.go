@@ -57,7 +57,14 @@ func (s *Store) reporter() *persist.Reporter { return s.persist.Load() }
 
 // Snapshot is s as one call sees it: each settings file is read the first time a lookup needs it and not again. Use one for a
 // binding or a helper that looks up more than one setting, and drop it when the call ends; it does not see a later write by anyone.
+// A Snapshot of a snapshot is that snapshot, so a helper may take one of the store it was handed.
 func (s *Store) Snapshot() *Store {
+	s.seenMu.Lock()
+	already := s.seen != nil
+	s.seenMu.Unlock()
+	if already {
+		return s
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	view := &Store{repo: s.repo, project: s.project, held: s.held, seen: map[string]map[string]any{}}
