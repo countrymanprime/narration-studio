@@ -23,10 +23,13 @@ func (h *Host) PickupsList() (string, error) {
 }
 
 // PickupsOpenCount answers how many pickups of the list are still open, for a reader that shows the number only (the
-// navigation's badge): the list is built as PickupsList builds it, but not sent, and nothing is written to the DAW.
+// navigation's badge): the list's four sources are merged as PickupsList merges them, without what only a drawn list
+// needs, and nothing is written to the DAW.
 func (h *Host) PickupsOpenCount() (string, error) {
-	open, err := h.pickupList().OpenCount()
-	return encodeBinding(map[string]int{"open": open}, err)
+	return h.sharedRead("PickupsOpenCount", func() (string, error) {
+		open, err := h.pickupList().OpenCount()
+		return encodeBinding(map[string]int{"open": open}, err)
+	})
 }
 
 // PickupsAdd adds a line by hand to a chapter, at a time in seconds into the chapter's recording. The paragraph whose
@@ -56,10 +59,11 @@ func (h *Host) PickupsSetDone(id string, done bool) (string, error) {
 func (h *Host) pickupList() *pickuplist.Service {
 	svc := h.services()
 	config := pickuplist.Config{
-		Project:  svc.config.projectFolder,
-		Chapters: pickupChapters(svc.manuscript),
-		DAW:      pickupMarkers{service: svc.pickups, reachable: svc.reachability != nil && svc.reachability.Reachable()},
-		Reporter: h.persist,
+		Project:    svc.config.projectFolder,
+		Chapters:   pickupChapters(svc.manuscript),
+		ChapterIDs: pickupChapterIDs(svc.manuscript),
+		DAW:        pickupMarkers{service: svc.pickups, reachable: svc.reachability != nil && svc.reachability.Reachable()},
+		Reporter:   h.persist,
 	}
 	if svc.findings != nil {
 		config.Findings = svc.findings
@@ -132,6 +136,28 @@ func locateInProject(view stages.EvidenceView, position coverage.RegionPosition)
 		}
 	}
 	return 0, false
+}
+
+// pickupChapterIDs is pickupChapters' ids alone: the manuscript's chapters in order, front matter and the credits left out,
+// with no chapter list built and no recorded length asked. Like pickupChapters, a manuscript that cannot be read lists none.
+func pickupChapterIDs(service *manuscript.Service) func() ([]string, error) {
+	return func() ([]string, error) {
+		if service == nil {
+			return nil, nil
+		}
+		book, err := service.Book()
+		if err != nil {
+			return nil, nil
+		}
+		refs := book.ChapterRefs()
+		ids := make([]string, 0, len(refs))
+		for _, ref := range refs {
+			if ref.ID != "" {
+				ids = append(ids, ref.ID)
+			}
+		}
+		return ids, nil
+	}
 }
 
 // pickupChapters reads the manuscript's chapters in order, each with its lines and its recorded length when measured.

@@ -156,6 +156,8 @@ type Config struct {
 	Project string
 	// Chapters answers the manuscript's chapters in reading order.
 	Chapters func() ([]Chapter, error)
+	// ChapterIDs answers the same chapters' ids in the same order, for OpenCount, which needs no line or length; nil asks Chapters.
+	ChapterIDs func() ([]string, error)
 	// Speech answers a chapter's recording check.
 	Speech func(chapterID string) Speech
 	// Findings is the project's findings store; nil adds no proof or audio pickups.
@@ -204,7 +206,9 @@ func (s *Service) List() (List, error) {
 }
 
 // OpenCount is how many pickups of the list are not done: List's answer counted, without finishing the done states that
-// wait for the DAW, so it writes nothing to the DAW or the list file.
+// wait for the DAW, so it writes nothing to the DAW or the list file. It is asked on every page change (the navigation's
+// badge), so it leaves out what only the drawn list needs: each chapter's lines and recorded length, and a pickup's place
+// in the DAW project while the DAW lists no marker to compare it with (#4352).
 func (s *Service) OpenCount() (int, error) {
 	if s.config.Project == "" {
 		return 0, nil
@@ -215,7 +219,7 @@ func (s *Service) OpenCount() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	list, err := s.build(file)
+	list, err := s.counting().build(file)
 	if err != nil {
 		return 0, err
 	}
@@ -226,6 +230,25 @@ func (s *Service) OpenCount() (int, error) {
 		}
 	}
 	return open, nil
+}
+
+// counting is s reading only what a count of the list needs.
+func (s *Service) counting() *Service {
+	config := s.config
+	if ids := config.ChapterIDs; ids != nil {
+		config.Chapters = func() ([]Chapter, error) {
+			listed, err := ids()
+			chapters := make([]Chapter, len(listed))
+			for i, id := range listed {
+				chapters[i] = Chapter{ID: id}
+			}
+			return chapters, err
+		}
+	}
+	if _, listed := s.markers(); !listed {
+		config.Locate = nil
+	}
+	return &Service{config: config, now: s.now}
 }
 
 // Add stores a line the narrator typed, in a chapter at a time in its recording, and answers the list. The line is
