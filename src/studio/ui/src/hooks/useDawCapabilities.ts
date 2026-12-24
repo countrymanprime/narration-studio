@@ -19,10 +19,10 @@ type Report = Omit<DawCapabilitiesState, 'retry'>;
 export function useDawCapabilities(): DawCapabilitiesState {
   const shared = sharedReport(usePort('daw'));
   const report = useSyncExternalStore(shared.subscribe, shared.get);
-  return { ...report, retry: shared.read };
+  return { ...report, retry: shared.retry };
 }
 
-type SharedReport = { get: () => Report; subscribe: (listener: () => void) => () => void; read: () => void };
+type SharedReport = { get: () => Report; subscribe: (listener: () => void) => () => void; retry: () => void };
 
 const UNASKED: Report = { caps: null, failed: false };
 const reports = new WeakMap<DawClient, SharedReport>();
@@ -38,8 +38,8 @@ function createSharedReport(daw: DawClient): SharedReport {
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
   let reading = false;
-  // Counts the times the last caller left, so an answer asked for before that is dropped.
-  let generation = 0;
+  // Numbers each read, and counts the times the last caller left, so only the newest read's answer is taken.
+  let latest = 0;
   const set = (next: Report) => {
     report = next;
     for (const listener of [...listeners]) listener();
@@ -50,35 +50,35 @@ function createSharedReport(daw: DawClient): SharedReport {
     if (report.caps === null || report.failed || !sameReport(report.caps, caps)) set({ caps, failed: false });
   };
   const read = () => {
-    if (reading) return;
     reading = true;
-    const asked = generation;
+    const mine = ++latest;
     daw.capabilities().then(
       (caps) => {
-        if (asked !== generation) return;
+        if (mine !== latest) return;
         reading = false;
         take(caps);
       },
       (error: unknown) => {
-        if (asked !== generation) return;
+        if (mine !== latest) return;
         reading = false;
-        set({ caps: null, failed: true, error });
+        // A report already held stands, as the DAW session keeps what it last heard: one failed re-read must not turn every gate off.
+        if (report.caps === null) set({ caps: null, failed: true, error });
       },
     );
   };
   return {
     get: () => report,
-    read,
+    retry: read,
     subscribe(listener) {
       if (listeners.size === 0) stop = daw.subscribeCapabilities?.(take);
       listeners.add(listener);
-      read();
+      if (!reading) read();
       return () => {
         listeners.delete(listener);
         if (listeners.size > 0) return;
         stop?.();
         stop = undefined;
-        generation += 1;
+        latest += 1;
         reading = false;
         report = UNASKED;
       };

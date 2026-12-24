@@ -78,6 +78,52 @@ describe('useDawCapabilities over a long list', () => {
     expect(daw.subscribeCapabilities).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the report held when a later read is refused', async () => {
+    const daw = countingDaw();
+    const view = render(tree(daw.client, 1));
+    await answered(1, 'true');
+    daw.capabilities.mockRejectedValueOnce(new Error('the host did not answer'));
+    await act(async () => view.rerender(tree(daw.client, 2)));
+    expect(daw.capabilities).toHaveBeenCalledTimes(2);
+    await answered(2, 'true');
+  });
+
+  it('says a first read failed, and Retry asks again even over a read that never answers', async () => {
+    const daw = countingDaw();
+    daw.capabilities.mockRejectedValueOnce(new Error('refused')).mockReturnValueOnce(new Promise<DawCapabilities>(() => {}));
+    let retry = () => {};
+    function Gate() {
+      const state = useDawCapabilities();
+      retry = state.retry;
+      return <output>{state.failed ? 'failed' : state.caps ? 'heard' : 'asking'}</output>;
+    }
+    render(
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{ daw: daw.client }}>
+          <Gate />
+        </PortOverrides>
+      </ApiProvider>,
+    );
+    await screen.findByText('failed');
+    act(() => retry());
+    act(() => retry());
+    await screen.findByText('heard');
+    expect(daw.capabilities).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops an answer that was asked for before every caller left', async () => {
+    const daw = countingDaw();
+    let late = (_caps: DawCapabilities) => {};
+    daw.capabilities
+      .mockReturnValueOnce(new Promise<DawCapabilities>((resolve) => (late = resolve)))
+      .mockReturnValueOnce(new Promise<DawCapabilities>(() => {}));
+    const view = render(tree(daw.client, 1));
+    view.rerender(tree(daw.client, 0));
+    view.rerender(tree(daw.client, 1));
+    await act(async () => late(structuredClone(REAPER)));
+    expect(screen.queryAllByText('asking')).toHaveLength(1);
+  });
+
   it('gives every component the same host daw client, so their report is one', () => {
     const seen = new Set<DawClient>();
     function Client() {
