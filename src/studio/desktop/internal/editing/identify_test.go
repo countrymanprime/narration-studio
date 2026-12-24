@@ -33,11 +33,15 @@ func runScan(t *testing.T, svc *testService) State {
 func TestAScanAndAnEvaluationReadEachTakeOnce(t *testing.T) {
 	svc := newTestService(t)
 	reads := countReads(svc)
-	for _, run := range []string{"first", "repeat"} {
+	// A decoded take is read again after the decode (below); one answered from the cache is read once.
+	for _, run := range []struct {
+		name string
+		want int
+	}{{"first", 2}, {"repeat", 1}} {
 		clear(reads)
 		runScan(t, svc)
-		if reads["a.wav"] != 1 || reads["b.wav"] != 1 {
-			t.Fatalf("the %s run read %v, want each take once", run, reads)
+		if reads["a.wav"] != run.want || reads["b.wav"] != run.want {
+			t.Fatalf("the %s run read %v, want each take %d time(s)", run.name, reads, run.want)
 		}
 	}
 	clear(reads)
@@ -83,4 +87,33 @@ func withIdentify(svc *testService) stages.EvidenceView {
 	view := evidenceView(svc)
 	view.Identify = evidence.OncePerPass(svc.dir, evidence.Identify)
 	return view
+}
+
+// A take replaced while it is decoded has nothing stored for it, so the old bytes coming back are decoded, not answered from
+// an entry another file's audio was written under.
+func TestATakeReplacedDuringItsDecodeStoresNothing(t *testing.T) {
+	svc := newTestService(t)
+	path := filepath.Join(svc.dir, "media", "a.wav")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaced := false
+	svc.identify = func(file, projectFolder string) (evidence.SourceIdentity, error) {
+		identity, err := evidence.Identify(file, projectFolder)
+		if file == path && !replaced { // right after the run's read of the take, before its decode
+			replaced = true
+			if err := os.WriteFile(path, encodeWAV16(t, 1, testRate, toneSamples(testRate, 2, 880, -6)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return identity, err
+	}
+	runScan(t, svc)
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if state := runScan(t, svc); state.Decoded != 1 || state.CacheHits != 1 {
+		t.Fatalf("after the old bytes came back: decoded %d, cached %d, want 1 and 1", state.Decoded, state.CacheHits)
+	}
 }

@@ -53,8 +53,8 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			continue
 		}
 		item, source := res.Item, res.Source
-		// Read once for the item: the ledger record, the cache entry it names and the check against it all describe these bytes,
-		// those the decode started from.
+		// Read once for an item answered from the cache: the ledger record, the cache entry it names and the check against it all
+		// describe these bytes.
 		identity, err := s.identify(source.File, s.config.Project)
 		if err != nil {
 			failed++
@@ -81,7 +81,11 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			cacheHits++
 		} else {
 			decoded++
-			s.writeSuccess(scopeIn, identity, projectFile, paramHash, scan)
+			// A decode takes long enough for the take to be replaced under it. Nothing is stored for a take that changed: an entry
+			// under the old bytes would answer for them if they came back (an editor's undo), with another file's scan.
+			if after, err := s.identify(source.File, s.config.Project); err == nil && after.PartialHash == identity.PartialHash && after.Size == identity.Size {
+				s.writeSuccess(scopeIn, identity, projectFile, paramHash, scan)
+			}
 		}
 		audible := ItemAudibleFromItem(item.GUID, source.TakeGUID, item.Position, source, scan)
 		audibleItems = append(audibleItems, audible)
