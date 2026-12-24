@@ -808,27 +808,31 @@ Ranked by the wait a narrator meets, longest first. Background work with no meas
 
 Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser's results or real audio, a cold operating-system file cache, the mock page bench (`page-bench.mjs`), and the retention passes.
 
-### After: Editing reads only the open chapter and its neighbours (#4350)
+### After: the other chapters' waveforms are read only while the host is idle (#4350)
 
-2026-12-24, same container and seeded books. This reverses #3773's choice to have every chapter ready. `page_times.py`, first visit to Editing, the build before the change → the build with it (303 calls here and 302 above are different runs):
+2026-12-24, same container and seeded books. Every chapter is still read, nearest first, as the owner chose in #3773. A background read now starts only when the page has had no host call out for 100 ms (`whenHostIdle`).
+
+40 chapters of 20-minute recordings (`--chapters 40 --audio 20`), nothing decoded yet: Editing is opened and **Next chapter** pressed five times while the background read runs. Waits of every host call but `WorkspacePeaks`, about 490 a run, one figure for each of two runs:
+
+| Build | Summed wait, s | p90, ms | Peaks reads | Last peaks answer, s |
+| - | - | - | - | - |
+| Before: every chapter, 150 ms apart | 207, 234 | 935, 1048 | 42 | 26, 31 |
+| Only the neighbouring chapters (tried, not kept) | 173, 195 | 709, 807 | 8 | 26, 26 |
+| After: every chapter, while idle | 154, 149 | 622, 617 | 42 | 31, 30 |
+
+`page_times.py`, first visit to Editing, before → after:
 
 | | 1 h | 17 h | 40 h | 300 chapters |
 | - | - | - | - | - |
-| `WorkspacePeaks` calls | 6 → 4 | 47 → 4 | 106 → 4 | 303 → 4 |
-| Their summed wait, s | 1.0 → 0.9 | 4.1 → 0.9 | 10.1 → 1.1 | 49.6 → 0.9 |
-| Last answer after the press, s | 10.2 → 10.1 | 11.1 → 10.1 | 25.9 → 10.1 | 95.6 → 10.2 |
-| Busy until, s | 12.6 → 12.6 | 12.6 → 12.5 | 26.0 → 12.7 | 95.7 → 12.6 |
+| `WorkspacePeaks` calls | 6 → 6 | 47 → 47 | 106 → 106 | 303 → 303 |
+| Their summed wait, s | 1.0 → 0.8 | 4.1 → 2.8 | 10.1 → 7.2 | 49.6 → 45.8 |
+| Every call's summed wait, s | 12.9 → 15.2 | 35.4 → 31.0 | 63.9 → 60.2 | 55.9 → 52.2 |
+| Last answer after the press, s | 10.2 → 10.1 | 11.1 → 15.3 | 25.9 → 35.5 | 95.6 → 122.7 |
 
-The answers at about 10 s are the delayed reads described above, at every size. On these books (`--size`, one 2 s file) the page refuses most `WorkspacePeaks` answers and keeps none of those it refuses ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)). The host still does each read, but the fourth call above and any re-read on a later visit come from the refusal.
+So the whole book takes longer to read, and the narrator waits no longer for anything else. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
 
-Switching chapters on a book with its own recordings (`--chapters 20 --audio 20`), where answers are accepted. Once the old build had read the whole book, a step or a jump needed no read. With the change, a step to the next chapter needs none for the chapter shown and makes one background read of the new neighbour (0.6 to 1.0 s). A second step made before that read ends can show **Reading the waveform.** A jump through the chapter list to a chapter not yet read draws its waveform about 0.7 s after the pick, while the rest of that chapter's reads take 3.6 s. On recordings not yet decoded, a first jump also waits for the decode ([the waveform table](#the-editing-waveform-time-to-the-first-peaks-4042)).
+With the 20-chapter book read through, a step or a jump to any chapter needs no read, as before.
 
-The two neighbour reads run one at a time, but the host has no priority for its reads (#4093), so one can run beside the open chapter's other reads. That wait was not measured. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767). Row 8's 120 s was the time the whole read took after the page opened; the 49.6 s above is the calls' summed wait.
-
-`host-read-bench.mjs reads --runs 3 --only 'WorkspacePeaks(c-0001)'`, first call and warm median in ms (the middle of three runs). The change touches no host code, so these rows stand for both before and after. They are lower than the 2026-12-24 row above (`77213b0`): first calls 70 to 80 % of it, warm medians 45 to 65 %. The difference was not traced.
-
-| Binding | 1 h | 17 h | 40 h | 300 chapters |
-| - | - | - | - | - |
-| `WorkspacePeaks(c-0001)` | 9.0 \| 2.7 | 47 \| 16 | 102 \| 32 | 224 \| 74 |
+Limits: a decode already started is not interrupted, so a call made just after one started still shares the processor with it; a call out for more than 20 s no longer holds the background back; only the page's own calls are counted, not work the host does by itself; on a slow DAW link the background read waits longer. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767).
 
 Not measured: Windows, a real REAPER, real speech audio.
