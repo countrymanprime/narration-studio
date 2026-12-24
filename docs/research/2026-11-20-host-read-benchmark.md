@@ -825,4 +825,10 @@ Switching chapters on a book with its own recordings (`--chapters 20 --audio 20`
 
 The two neighbour reads run one at a time, but the host has no priority for its reads (#4093), so one can run beside the open chapter's other reads. That wait was not measured. The other half of ranking row 2, a peaks read whose cost does not grow with the book, is still open.
 
+`host-read-bench.mjs reads --runs 3 --only 'WorkspacePeaks(c-0001)'`, first call and warm median in ms (the middle of three runs). The change touches no host code, so these rows stand for both before and after. They are about half the 2026-12-24 row above (`77213b0`); the difference was not traced.
+
+| Binding | 1 h | 17 h | 40 h | 300 chapters |
+| - | - | - | - | - |
+| `WorkspacePeaks(c-0001)` | 9.0 \| 2.7 | 47 \| 16 | 102 \| 32 | 224 \| 74 |
+
 Not measured: Windows, a real REAPER, real speech audio.
