@@ -38,7 +38,7 @@ func chapterFolderTrack(svc hostServices, chapterID string) string {
 	return chapterFolderOf(svc, chapterID)
 }
 
-// chapterFolderOf is the saved-project read behind chapterFolderTrack; a test swaps it (and restores it) to stand in for a project file.
+// chapterFolderOf is the track read behind chapterFolderTrack; a test swaps it (and restores it) to stand in for a project file.
 var chapterFolderOf = readChapterFolderTrack
 
 // Every track of the folder moves with its chapter, one marked as not a voice (a music bed) too: not a voice means not recorded or transcribed,
@@ -48,7 +48,8 @@ func readChapterFolderTrack(svc hostServices, chapterID string) string {
 	if err != nil || refused != nil {
 		return ""
 	}
-	project, err := liveSelectedProject(svc)
+	// Only the folder and its depth are read, which the engine's list has, so the saved file is not read while it answers (#3287).
+	project, err := liveSelectedTracks(svc)
 	if err != nil {
 		return ""
 	}

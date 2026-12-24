@@ -174,3 +174,38 @@ func TestAChapterLinkInAnotherSpellingStillFindsItsFolderInTheLiveList(t *testin
 		t.Fatalf("got %+v, %v, want the voice chosen", got, err)
 	}
 }
+
+// #3287: the edits that move audio (ripple, stack, unstack, replace) ask whether the chapter is a folder, which REAPER's list answers, so
+// they do not read and hash the saved .rpp for it while REAPER answers.
+func TestTheEditsFolderCheckDoesNotReadTheSavedProjectWhileREAPERAnswers(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	rpp := filepath.Join(host.config.projectFolder, "Alice.rpp")
+	lister := &countedLister{answer: voiceFolderLive(rpp)}
+	svc := hostWithLiveTracks(host, lister)
+	reads, listed := savedProjects.reads.Load(), lister.calls.Load()
+	if got := chapterFolderTrack(svc, ids[0]); got != voiceFolderTrack {
+		t.Fatalf("folder %q, want %q", got, voiceFolderTrack)
+	}
+	if got := savedProjects.reads.Load() - reads; got != 0 {
+		t.Errorf("the folder check read the saved project %d times, want 0", got)
+	}
+	if got := lister.calls.Load() - listed; got != 1 {
+		t.Errorf("the folder check asked REAPER for its tracks %d times, want once", got)
+	}
+}
+
+// #3287: the record press asks which voices of the chapter's folder are marked as not a voice, which REAPER's list answers too.
+func TestTheRecordPressNotVoiceCheckDoesNotReadTheSavedProjectWhileREAPERAnswers(t *testing.T) {
+	host, _ := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	if _, err := voicetracks.New(voicetracks.Config{Project: host.config.projectFolder}).SetNotVoice(voiceQueenTrack, true); err != nil {
+		t.Fatal(err)
+	}
+	svc := hostWithLiveTracks(host, &countedLister{answer: voiceFolderLive(filepath.Join(host.config.projectFolder, "Alice.rpp"))})
+	reads := savedProjects.reads.Load()
+	if got := notVoiceTracksUnder(svc, voiceFolderTrack); len(got) != 1 || got[0] != voiceQueenTrack {
+		t.Fatalf("not-voice tracks %v, want %s", got, voiceQueenTrack)
+	}
+	if got := savedProjects.reads.Load() - reads; got != 0 {
+		t.Errorf("the not-voice check read the saved project %d times, want 0", got)
+	}
+}

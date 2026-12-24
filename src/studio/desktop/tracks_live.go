@@ -198,9 +198,9 @@ func liveProject(ctx context.Context, name string, lister dawport.TrackLister, s
 
 // liveSelectedProject is the selected project as the engine has it now (liveProject), or the saved file when the engine is not
 // answering, has another project open or cannot list: a track renamed, added or deleted in the engine and not yet saved is seen. It waits
-// as long as the pages' own live read (tracksLiveTimeout), so the Booth page and the host decide from the same answer. The matcher, the
-// folder check and the record's edit use it; the Booth's voices and the record target use liveSelectedTracks. Chapter sync and chapterTrackLinksIn
-// still read the saved file.
+// as long as the pages' own live read (tracksLiveTimeout), so the Booth page and the host decide from the same answer. The matcher uses
+// it; the Booth's voices, the record target, the record's not-voice check and the edits' folder check use liveSelectedTracks. Chapter sync and
+// chapterTrackLinksIn still read the saved file.
 // Items, regions and colours are the saved file's (mergeLiveTracks). The error is selectedProject's.
 func liveSelectedProject(svc hostServices) (tracks.Project, error) {
 	return liveSelectedProjectFrom(svc, func(lister dawport.TrackLister) dawport.TrackLister { return lister })
