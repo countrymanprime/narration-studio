@@ -26,6 +26,7 @@ export function WorkDialog({
   cancel,
   background,
   retry,
+  warning,
 }: {
   title: string;
   /** A host job as `WorkJob` draws it: the Story Bible scan's (`ExtractionScanJob`) is the same shape without the kinds. */
@@ -36,6 +37,8 @@ export function WorkDialog({
   background?: () => void;
   /** Runs the job again after it failed: a primary Retry beside Close. Only for a job that is safe to start again (a download). */
   retry?: () => void;
+  /** Said above the bar in place of the status, in the warning tone. `spoken` is announced once: `text` may count minutes. */
+  warning?: { text: string; spoken: string };
 }) {
   const running = active.has(job.phase);
   // The live activity follows its newest line, so a running job looks like what it is: something moving. Scrolling up to read stops that, and
@@ -100,9 +103,12 @@ export function WorkDialog({
     >
       <p className="text-sm">
         {/* A live region, so a screen reader hears each step; a failure interrupts (alert), progress does not (status). */}
-        <span role={job.error ? 'alert' : 'status'}>{status}</span>
+        {warning ? <span className="text-[var(--warn-text)]">{warning.text}</span> : <span role={job.error ? 'alert' : 'status'}>{status}</span>}
+        <span className="sr-only" aria-live="polite">
+          {warning?.spoken}
+        </span>
         {/* The numbers move on nearly every poll, so they sit outside the live region: the progress bar carries them for a screen reader. */}
-        {job.detail && !job.error && <span> {job.detail}</span>}
+        {job.detail && !job.error && !warning && <span> {job.detail}</span>}
       </p>
       <ProgressBar
         label={`${title} progress`}

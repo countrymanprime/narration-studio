@@ -30,12 +30,13 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
     <WorkDialog
       title="Story Bible scan"
       job={job}
+      warning={quiet ? { text: quiet.full, spoken: quiet.spoken } : undefined}
       cancel={() => void scan.cancel()}
       background={() => setShowActivity(false)}
       close={() => setShowActivity(false)}
     />
   );
-  const line = job && (quiet ? quiet.text : `${job.percent}% · ${job.message}`);
+  const line = job && (quiet ? quiet.line : `${job.percent}% · ${job.message}`);
   return (
     <>
       {/* What the toast said stays on the page as a fixed-size cue, so a partial list never reads as a complete one once the toast is gone. */}
@@ -62,7 +63,7 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
             <p
               className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`}
               role={quiet ? undefined : 'status'}
-              title={line ?? undefined}
+              title={quiet?.full ?? line ?? undefined}
             >
               {line}
             </p>

@@ -11,13 +11,17 @@ export const QUIET_READING_SECONDS = 30 * 60;
 /** How long the app may give no answer about a running scan before the line says it stopped answering. */
 export const SILENT_SECONDS = 60;
 
-// The host's own stage lines for a source that is reading and has counted nothing (extraction_job.go).
-const readingWithoutParts = (message: string) => /^(Scanning with|Waiting for) /.test(message) && !message.includes(' parts');
+// The host's own stage lines for a source that is reading and has counted nothing (extraction_job.go); a counted one reads "GLiNER: …".
+const readingWithoutParts = (message: string) => /^(Scanning with|Waiting for) /.test(message);
 
-// When each running scan last changed, in the scan's own seconds. Module state, so leaving the page and coming back does not restart it.
-let seen: { id: string | null; key: string; at: number } | null = null;
+// When each scan last changed, by its id, in the scan's own seconds. Module state, so leaving the page and coming back does not restart it.
+const changes = new Map<string | null, { key: string; at: number }>();
 
-export type ScanQuiet = { text: string; spoken: string } | null;
+/**
+ * `line` is what fits beside the elapsed time in the list column; `full` is the sentence the activity window and the line's title say;
+ * `spoken` is that sentence as it first read, so a screen reader hears the warning once and not every minute.
+ */
+export type ScanQuiet = { line: string; full: string; spoken: string } | null;
 
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)} min`;
 
@@ -33,14 +37,17 @@ export function useScanQuiet(job: ExtractionScanJob | null, answeredAt: number):
   if (!job || !running) return null;
 
   const key = `${job.percent} ${job.message}`;
-  if (!seen || seen.id !== job.id || seen.key !== key || job.elapsed < seen.at) seen = { id: job.id, key, at: job.elapsed };
+  let seen = changes.get(job.id);
+  if (!seen || seen.key !== key || job.elapsed < seen.at) changes.set(job.id, (seen = { key, at: job.elapsed }));
 
   const silent = (now - answeredAt) / 1000;
   if (silent >= SILENT_SECONDS) {
-    const stopped = 'The scan stopped answering';
-    return { text: `${stopped} ${minutes(silent)} ago. Cancel it and scan again.`, spoken: `${stopped}. Cancel it and scan again.` };
+    const sentence = (time: number) => `The scan has not answered for ${minutes(time)}. Cancel it and scan again.`;
+    return { line: `Not answering for ${minutes(silent)}`, full: sentence(silent), spoken: sentence(SILENT_SECONDS) };
   }
   const still = job.elapsed - seen.at;
-  if (still < (readingWithoutParts(job.message) ? QUIET_READING_SECONDS : QUIET_SECONDS)) return null;
-  return { text: `No change for ${minutes(still)}: ${job.message}`, spoken: `No change for a while: ${job.message}` };
+  const limit = readingWithoutParts(job.message) ? QUIET_READING_SECONDS : QUIET_SECONDS;
+  if (still < limit) return null;
+  const sentence = (time: number) => `No change for ${minutes(time)}: ${job.message.replace(/\.$/, '')}. You can keep waiting or cancel.`;
+  return { line: `No change for ${minutes(still)}`, full: sentence(still), spoken: sentence(limit) };
 }

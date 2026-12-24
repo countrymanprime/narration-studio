@@ -390,7 +390,9 @@ describe('a long scan', () => {
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 189 }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 260 }))} />);
-    expect(screen.getByText('No change for 4 min: Pronunciations: 50 of 120')).toBeTruthy();
+    expect(screen.getByText('No change for 4 min').getAttribute('title')).toBe(
+      'No change for 4 min: Pronunciations: 50 of 120. You can keep waiting or cancel.',
+    );
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 261, message: 'Pronunciations: 100 of 120' }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
   });
@@ -401,11 +403,18 @@ describe('a long scan', () => {
     view.rerender(<ScanStatus scan={scan(running({ ...waiting, elapsed: 1500 }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
     view.rerender(<ScanStatus scan={scan(running({ ...waiting, elapsed: 1900 }))} />);
-    expect(screen.getByText(/^No change for 31 min: Waiting for BookNLP/)).toBeTruthy();
+    expect(screen.getByText('No change for 31 min').getAttribute('title')).toBe(
+      'No change for 31 min: Waiting for BookNLP to finish. You can keep waiting or cancel.',
+    );
   });
 
-  it('says the scan stopped answering when the app gives no answer', () => {
-    render(<ScanStatus scan={scan(running({ id: 'scan-silent' }), Date.now() - 65_000)} />);
-    expect(screen.getByText('The scan stopped answering 1 min ago. Cancel it and scan again.')).toBeTruthy();
+  it('says so on the line when the app gives no answer, and in full in the activity window', async () => {
+    render(<ScanStatus scan={scan(running({ id: 'scan-silent' }), Date.now() - 125_000)} />);
+    expect(screen.getByText('Not answering for 2 min')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show scan activity' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Story Bible scan' }));
+    expect(dialog.getByText('The scan has not answered for 2 min. Cancel it and scan again.')).toBeTruthy();
+    // What is announced does not count up with the minutes.
+    expect(dialog.getByText('The scan has not answered for 1 min. Cancel it and scan again.')).toBeTruthy();
   });
 });

@@ -212,7 +212,7 @@ func (j *extractionScanJob) chunkRead(i int, label string, done, total int, unre
 		j.chunks = map[int]chunkProgress{}
 	}
 	j.chunks[i] = chunkProgress{done: done, total: total, unread: slices.Clone(unread)}
-	j.message = fmt.Sprintf("Scanning with %s (%d of %d): read %d of %d parts.", label, i+1, len(j.sources), done, total)
+	j.message = fmt.Sprintf("%s: %s of %s parts", label, guide.Thousands(done), guide.Thousands(total))
 	if percent := min(99, (i*100+done*100/total)/len(j.sources)); percent > j.percent {
 		j.percent = percent
 	}

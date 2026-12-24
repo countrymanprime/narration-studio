@@ -646,7 +646,7 @@ func TestExtractionScanShowsPartsReadAndCountsThoseThatFailed(t *testing.T) {
 	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner}))
 	waitGate(t, step, "the first part")
 	job := decodeScanJob(t)(host.ExtractionScanState())
-	if job.Message != "Scanning with GLiNER (2 of 2): read 1 of 4 parts." || job.Percent != 62 {
+	if job.Message != "GLiNER: 1 of 4 parts" || job.Percent != 62 {
 		t.Fatalf("while reading: %d%% %q", job.Percent, job.Message)
 	}
 	close(release)
