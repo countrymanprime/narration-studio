@@ -32,7 +32,7 @@ func voiceTracksWithAudio(items []dawport.TrackItem) int {
 	return len(seen)
 }
 
-// chapterFolderTrack is the GUID of the chapter's linked track when it is a folder in the saved project (a chapter of voices), else "". An edit that
+// chapterFolderTrack is the GUID of the chapter's linked track when it is a folder (a chapter of voices), else "". An edit that
 // moves the audio after it sends it so the script moves the later items of every voice inside, not only the item's own track.
 func chapterFolderTrack(svc hostServices, chapterID string) string {
 	return chapterFolderOf(svc, chapterID)
