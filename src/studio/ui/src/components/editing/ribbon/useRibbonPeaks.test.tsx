@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { usePort } from '../../../ports/usePort';
-import { forgetPeaks, PEAKS_BUDGET_BYTES, UNANSWERED_RETRY_MS, usePrefetchPeaks, useRibbonPeaks } from './useRibbonPeaks';
+import { forgetPeaks, PEAKS_ANSWER_MS, PEAKS_BUDGET_BYTES, UNANSWERED_RETRY_MS, usePrefetchPeaks, useRibbonPeaks } from './useRibbonPeaks';
 
 afterEach(cleanup);
 
@@ -381,5 +381,91 @@ describe('usePrefetchPeaks', () => {
     await waitFor(() => expect(first.result.current.status).toBe('ready'));
     expect(renderHook(() => useRibbonPeaks('p-1'), { wrapper: withApi(api) }).result.current.status).toBe('ready');
     expect(workspacePeaks).toHaveBeenCalledTimes(1);
+  });
+});
+
+// What the page keeps must not outlive what it was read from (#4373).
+describe('stale waveforms', () => {
+  const setup = (workspacePeaks: (chapterId: string) => Promise<ReturnType<typeof drawn>>) => {
+    const attach: ((state: { attached: boolean }) => void)[] = [];
+    const checks: ((state: { chapterId: string; phase: string }) => void)[] = [];
+    const api = {
+      ...createMockApi(),
+      workspacePeaks,
+      subscribeProjectAttach: (on: (typeof attach)[number]) => (attach.push(on), () => undefined),
+      subscribeCoverage: (on: (typeof checks)[number]) => (checks.push(on), () => undefined),
+    };
+    return {
+      api,
+      attach: (state: { attached: boolean }) => act(() => attach.forEach((on) => on(state))),
+      check: (chapterId: string, phase: string) => act(() => checks.forEach((on) => on({ chapterId, phase }))),
+    };
+  };
+  const open = (api: object, id: string) => renderHook(() => useRibbonPeaks(id), { wrapper: withApi(api as ReturnType<typeof createMockApi>) });
+  const ready = (view: ReturnType<typeof open>) => waitFor(() => expect(view.result.current.status).toBe('ready'));
+
+  it("a project switch reads the chapter again, never the last project's waveform, also when the page was closed", async () => {
+    const workspacePeaks = vi.fn(async (id: string) => drawn(id));
+    const { api, attach } = setup(workspacePeaks);
+    const first = open(api, 's-1');
+    await ready(first);
+    attach({ attached: false });
+    first.unmount();
+    open(api, 's-1').unmount();
+    expect(workspacePeaks).toHaveBeenCalledTimes(1);
+    attach({ attached: true });
+    const after = open(api, 's-1');
+    expect(after.result.current.status).toBe('loading');
+    expect(workspacePeaks).toHaveBeenCalledTimes(2);
+  });
+
+  it('a check that ends forgets its chapter, open or not, and no other', async () => {
+    const workspacePeaks = vi.fn(async (id: string) => drawn(id));
+    const { api, check } = setup(workspacePeaks);
+    for (const id of ['k-1', 'k-2']) {
+      const view = open(api, id);
+      await ready(view);
+      view.unmount();
+    }
+    check('k-2', 'running');
+    open(api, 'k-2').unmount();
+    expect(workspacePeaks).toHaveBeenCalledTimes(2);
+    check('k-2', 'complete');
+    open(api, 'k-1').unmount();
+    open(api, 'k-2').unmount();
+    expect(workspacePeaks.mock.calls.map(([id]) => id)).toEqual(['k-1', 'k-2', 'k-2']);
+  });
+
+  it('asks again on the next visit for an item that had no audio, after the quiet spell', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const workspacePeaks = vi.fn(async (id: string) => ({ chapterId: id, items: [{ index: 0, reason: "this item's source audio was not found" }] }));
+      const { api } = setup(workspacePeaks as never);
+      const first = open(api, 'm-1');
+      await ready(first);
+      await act(() => vi.advanceTimersByTimeAsync(UNANSWERED_RETRY_MS * 2));
+      expect(workspacePeaks).toHaveBeenCalledTimes(1); // no polling: nothing is still being read
+      first.unmount();
+      open(api, 'm-1');
+      expect(workspacePeaks).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a read with no answer ends in a plain reason and is asked again on the next visit', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const workspacePeaks = vi.fn((_: string) => new Promise<ReturnType<typeof drawn>>(() => undefined));
+      const { api } = setup(workspacePeaks);
+      const first = open(api, 'h-1');
+      await act(() => vi.advanceTimersByTimeAsync(PEAKS_ANSWER_MS + 100));
+      expect(first.result.current).toEqual({ status: 'failed', reason: 'The host did not answer.' });
+      first.unmount();
+      open(api, 'h-1');
+      expect(workspacePeaks).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

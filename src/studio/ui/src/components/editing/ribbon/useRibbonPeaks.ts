@@ -8,9 +8,23 @@ export type RibbonPeaks = { status: 'loading' } | { status: 'ready'; result: Wor
 
 type Shared = { promise: Promise<WorkspacePeaksResult>; result?: WorkspacePeaksResult; bytes: number; at: number };
 
-/** How long an answer with a gap (an item whose recording the host is still reading: `pending`) is trusted before it is read again (#4042). Any other reason will not change by asking again. */
+/** How long an answer that lacks an item's waveform is trusted. After it, the next ask reads again (a missing file may be back), and while
+ * the host is still reading a recording (`pending`) an open ribbon asks again by itself (#4042). */
 export const UNANSWERED_RETRY_MS = 15_000;
 
+/** How long one read may stay unanswered before it counts as failed, so no later ask shares it for ever (#4373). The host gives up on a
+ * recording after 30 s and says so. */
+export const PEAKS_ANSWER_MS = 45_000;
+
+function answered<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The host did not answer.')), PEAKS_ANSWER_MS);
+  });
+  return Promise.race([read, limit]).finally(() => clearTimeout(timer));
+}
+
+const lacksPeaks = (result: WorkspacePeaksResult): boolean => result.items.some((item) => !item.peaks);
 const hasGap = (result: WorkspacePeaksResult): boolean => result.items.some((item) => !item.peaks && item.pending);
 type Workspace = { workspacePeaks: (chapterId: string) => Promise<WorkspacePeaksResult> };
 const reads = new WeakMap<object, Map<string, Shared>>();
@@ -58,14 +72,14 @@ function trim(workspace: object, byChapter: Map<string, Shared>, asked?: string)
 
 /** One host read per chapter and port, kept and shared by every ribbon, strip and background read that asks: the ribbon mounts again
  * whenever the cursor reaches another paragraph, and each of those used to read the whole chapter's audio again. A failed read is not
- * kept. A change to the chapter's audio (a new take, a check that re-aligned it) calls `forgetPeaks`. What is kept is bounded (`trim`). */
+ * kept. A change to what was read calls `forgetPeaks` (`useForgetStalePeaks`). What is kept is bounded (`trim`). */
 function sharedRead(workspace: Workspace, chapterId: string): Shared {
   const byChapter = reads.get(workspace) ?? new Map<string, Shared>();
   reads.set(workspace, byChapter);
   const kept = byChapter.get(chapterId);
-  if (kept && !(kept.result && hasGap(kept.result) && Date.now() - kept.at > UNANSWERED_RETRY_MS)) return kept;
+  if (kept && !(kept.result && lacksPeaks(kept.result) && Date.now() - kept.at > UNANSWERED_RETRY_MS)) return kept;
   // A repeat ask over an answer with a gap keeps that answer while it is out: a ribbon that mounts meanwhile draws it, not the reading row.
-  const entry: Shared = { promise: workspace.workspacePeaks(chapterId), bytes: kept?.bytes ?? 0, at: Date.now(), result: kept?.result };
+  const entry: Shared = { promise: answered(workspace.workspacePeaks(chapterId)), bytes: kept?.bytes ?? 0, at: Date.now(), result: kept?.result };
   byChapter.set(chapterId, entry);
   entry.promise.then(
     (result) => {
@@ -101,6 +115,28 @@ export function forgetPeaks(workspace: object, chapterId?: string): void {
   }
 }
 
+const watched = new WeakSet<object>();
+
+/**
+ * Forgets what a change made stale, once per port and for as long as the port lives, since a change can come while the page is closed (#4373):
+ * a project switch drops every waveform (chapter ids repeat from book to book), and a recording check that ends, whichever page started it,
+ * drops its chapter's.
+ */
+function useForgetStalePeaks(workspace: object): void {
+  const system = usePort('system');
+  const coverage = usePort('coverage');
+  useEffect(() => {
+    if (watched.has(workspace)) return;
+    watched.add(workspace);
+    system.subscribeProjectAttach((state) => {
+      if (state.attached) forgetPeaks(workspace);
+    });
+    coverage.subscribeCoverage((state) => {
+      if (state.chapterId && state.phase !== 'idle' && state.phase !== 'running') forgetPeaks(workspace, state.chapterId);
+    });
+  }, [workspace, system, coverage]);
+}
+
 /**
  * Reads every chapter's peaks in the background, nearest the open chapter first (`useRingPrefetch`: the one after it, the one before, then
  * two away, and on outwards), one at a time, so a step or a jump finds its waveform already there. A move to another chapter starts the
@@ -111,6 +147,7 @@ export function forgetPeaks(workspace: object, chapterId?: string): void {
  */
 export function usePrefetchPeaks(chapterIds: readonly string[], currentId: string | undefined): void {
   const workspace = usePort('workspace');
+  useForgetStalePeaks(workspace);
   const key = chapterIds.join('\0');
   // Before the run of the same change starts (effects run in order), and before any read it makes can end.
   useEffect(() => {
@@ -136,6 +173,7 @@ export function usePrefetchPeaks(chapterIds: readonly string[], currentId: strin
 /** The chapter's peaks through the workspace port. A refused or failed call is a state, not an error: the ribbon says there is no audio and the page goes on. */
 export function useRibbonPeaks(chapterId: string | undefined): RibbonPeaks {
   const workspace = usePort('workspace');
+  useForgetStalePeaks(workspace);
   const [state, setState] = useState<RibbonPeaks>(() => {
     const ready = chapterId ? reads.get(workspace)?.get(chapterId) : undefined;
     return ready?.result ? { status: 'ready', result: ready.result } : { status: 'loading' };
