@@ -10,9 +10,11 @@ import (
 	"desktop/internal/brand"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -65,6 +67,12 @@ type Store struct {
 	mu       sync.Mutex
 	project  string
 	reporter atomic.Pointer[persist.Reporter]
+	// held is each scope file's decoded findings by path, valid while the file holds the bytes they were decoded from
+	// (persist.ReadHeld): a read lists the folders, reads and hashes every file and decodes only the changed ones, whoever changed
+	// them. A file that is gone is dropped by the next read of the whole store, and the whole map goes with the Store when the
+	// project closes. A held slice is only ever read: a caller that changes an entry clones it first.
+	// +checklocks:mu
+	held map[string]persist.Held[[]Finding]
 }
 
 // NewStore returns a Store rooted at project, the folder holding the .rpp
@@ -263,6 +271,7 @@ func (s *Store) RecordDecision(id, evidenceVersion string, status Status, note, 
 	if path == "" {
 		return Finding{}, false, nil
 	}
+	findingsInFile = slices.Clone(findingsInFile) // the held one is never written
 	findingsInFile[index] = applyThread(applyType(applyDecision(findingsInFile[index], &decision), latestTypes(history.Types)[id]), foldThreads(history.Thread)[id])
 	if err := writeJSONFile(path, findingsInFile); err != nil {
 		return Finding{}, false, err
@@ -292,6 +301,7 @@ func (s *Store) RecordType(id, evidenceVersion string, noteType NoteType, timest
 	if err != nil || path == "" {
 		return Finding{}, false, err
 	}
+	findingsInFile = slices.Clone(findingsInFile)
 	findingsInFile[index] = applyType(findingsInFile[index], &choice)
 	if err := writeJSONFile(path, findingsInFile); err != nil {
 		return Finding{}, false, err
@@ -315,15 +325,17 @@ func (s *Store) Page(query Query) (Page, error) {
 		return Page{}, err
 	}
 	s.mu.Lock()
-	all, err := s.readAll()
+	groups, err := s.readAll()
 	s.mu.Unlock()
 	if err != nil {
 		return Page{}, err
 	}
-	matched := make([]Finding, 0, len(all))
-	for _, f := range all {
-		if matches(f, query) {
-			matched = append(matched, f)
+	matched := []Finding{}
+	for _, group := range groups {
+		for _, f := range group {
+			if matches(f, query) {
+				matched = append(matched, f)
+			}
 		}
 	}
 	sortFindings(matched, query.Sort, query.Descending)
@@ -336,12 +348,12 @@ func (s *Store) Page(query Query) (Page, error) {
 // can offer only filters that match something.
 func (s *Store) Summary() (Summary, error) {
 	s.mu.Lock()
-	all, err := s.readAll()
+	groups, err := s.readAll()
 	s.mu.Unlock()
 	if err != nil {
 		return Summary{}, err
 	}
-	return summarize(all), nil
+	return summarize(groups), nil
 }
 
 // Get returns the finding with id, across every analyzer and scope.
@@ -417,26 +429,33 @@ func (s *Store) scopeFiles() ([]string, error) {
 	return paths, nil
 }
 
-func (s *Store) readAll() ([]Finding, error) {
+// readAll is every scope file's findings, one held slice a file, in the folders' order. The slices are read-only. The caller
+// holds mu.
+//
+// +checklocks:s.mu
+func (s *Store) readAll() ([][]Finding, error) {
 	paths, err := s.scopeFiles()
 	if err != nil {
 		return nil, err
 	}
-	var all []Finding
+	groups := make([][]Finding, 0, len(paths))
 	for _, path := range paths {
 		findingsInFile, err := s.readScope(path)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, findingsInFile...)
+		groups = append(groups, findingsInFile)
 	}
-	return all, nil
+	maps.DeleteFunc(s.held, func(path string, _ persist.Held[[]Finding]) bool { return !slices.Contains(paths, path) })
+	return groups, nil
 }
 
 // locate finds the finding with id across every analyzer and scope file. It
 // returns the scope file's full contents and the finding's index in it, so a
 // caller can update just that entry and write the whole file back. An empty
 // path means id was not found anywhere.
+//
+// +checklocks:s.mu
 func (s *Store) locate(id string) (path string, findingsInFile []Finding, index int, err error) {
 	paths, err := s.scopeFiles()
 	if err != nil {
@@ -456,23 +475,32 @@ func (s *Store) locate(id string) (path string, findingsInFile []Finding, index 
 	return "", nil, 0, nil
 }
 
-// readScope reads one analyzer/scope file. It is regenerated analyzer output
-// (persist.Disposable): a corrupt file is logged and treated as empty rather
-// than blocking the next save, since re-running the analyzer replaces it.
+// readScope reads one analyzer/scope file, answering the held findings while its bytes are the ones they were decoded from. It is
+// regenerated analyzer output (persist.Disposable): a corrupt file is logged and treated as empty rather than blocking the next
+// save, since re-running the analyzer replaces it. The slice is the held one, so a caller that changes it clones it. The caller
+// holds mu.
+//
+// +checklocks:s.mu
 func (s *Store) readScope(path string) ([]Finding, error) {
-	var result []Finding
-	outcome := s.report().ReadJSON(path, "findings", persist.Disposable, func(bytes []byte) error {
+	held := s.held[path]
+	result, outcome := persist.ReadHeld(s.report(), path, "findings", persist.Disposable, &held, func(bytes []byte) ([]Finding, error) {
 		var decoded []Finding
 		if err := json.Unmarshal(bytes, &decoded); err != nil {
-			return err
+			return nil, err
 		}
-		result = decoded
-		return nil
+		return decoded, nil
 	})
-	if outcome == persist.Unreadable {
-		return nil, fmt.Errorf("could not read findings file %s", filepath.Base(path))
+	if s.held == nil {
+		s.held = map[string]persist.Held[[]Finding]{}
 	}
-	return result, nil
+	s.held[path] = held
+	switch outcome {
+	case persist.Unreadable:
+		return nil, fmt.Errorf("could not read findings file %s", filepath.Base(path))
+	case persist.Loaded:
+		return result, nil
+	}
+	return nil, nil
 }
 
 // readHistory reads the review history. It is the narrator's own decisions
