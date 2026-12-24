@@ -259,7 +259,8 @@ test('Enter in the picker opened inside the engine panel starts no take; Space t
   await page.keyboard.press('Enter');
   await endExits(page);
   await quiet(page);
-  await expect(search).toHaveCount(0);
+  // Nothing is highlighted while focus is in this tree's search box, so there is nothing to choose and the picker stays.
+  await expect(search).toBeFocused();
   expect(await dawRecording(page)).toBeFalsy();
 });
 
