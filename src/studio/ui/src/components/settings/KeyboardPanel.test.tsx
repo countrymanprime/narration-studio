@@ -346,6 +346,51 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toContain('Enter already runs');
   });
 
+  it('records nothing while the focus is on another control, and again when it comes back', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    const prompt = group.getByRole('status').textContent;
+    const other = screen.getAllByRole('button', { name: 'Change the shortcut for Next phrase' })[0];
+    expect(fireEvent.keyDown(other, { code: 'KeyK', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(other, { code: 'Escape' })).toBe(true);
+    expect(group.getByRole('status').textContent).toBe(prompt);
+    fireEvent.keyDown(group.getByRole('button', { name: 'Cancel' }), { code: 'KeyK' });
+    expect(group.getByRole('status').textContent).toContain('K captured');
+  });
+
+  it('keeps the focus on Reset all to defaults as it goes off', async () => {
+    renderPanel();
+    await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    const resetAll = () => screen.getByRole('button', { name: 'Reset all to defaults' });
+    await waitFor(() => expect(resetAll().getAttribute('aria-disabled')).toBeNull());
+    const button = resetAll();
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(resetAll().getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('does not pull the focus back when a slow save finishes after the narrator has moved on', async () => {
+    const { api } = renderPanel();
+    let finish: () => void = () => {};
+    const save = api.saveSettings.bind(api);
+    vi.spyOn(api, 'saveSettings').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return save(...args);
+    });
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    finish();
+    await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
   it('leaves what is typed in a text box to the box', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');

@@ -20,3 +20,17 @@ test('the shortcut recorder stays wholly in a 960x600 window as it grows', async
   await expect(box.getByRole('button', { name: 'Try another key' })).toBeInViewport({ ratio: 1 });
   await expect(box).toBeInViewport({ ratio: 1 });
 });
+
+test('Reset all to defaults keeps the focus while it saves and after it goes off', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await openSettings(page, 'Appearance & keys');
+  await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
+  await page.keyboard.press('j');
+  await page.getByRole('button', { name: 'Replace' }).click();
+  const resetAll = page.getByRole('button', { name: 'Reset all to defaults' });
+  await resetAll.focus();
+  await page.keyboard.press('Enter');
+  await expect(resetAll).toHaveAttribute('aria-disabled', 'true');
+  await expect(resetAll).toBeFocused();
+});

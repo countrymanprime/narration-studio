@@ -26,17 +26,21 @@ export const GESTURE_RECORDER_ATTRIBUTE = 'data-gesture-recorder';
 /** Marks the button that opened the recorder, which still has the focus when it opens: Enter and Space pressed on it are recorded. */
 export const GESTURE_OPENER_ATTRIBUTE = 'data-gesture-opener';
 
-// The keys a keyboard needs to use the page while a recorder is open (#4232): Tab and Shift+Tab move the focus and are never
-// recorded, a text box takes what is typed in it, and a bare Enter or Space on a focused control presses it, unless that
-// control is the one that opened the recorder.
-function isForThePage(event: KeyboardEvent): boolean {
+// The recorder records only while the focus is in its box, on the button that opened it, or on nothing (the page body, where
+// a click on empty page leaves it, so a pedal still records). On any other control every key and pedal does what it
+// normally does (#4232): the narrator has Tabbed away, and the open recorder waits for the focus to come back.
+function isRecorderFocus(at: EventTarget | null): boolean {
+  if (!(at instanceof Element) || at === document.body || at === document.documentElement) return true;
+  return at.closest(`[${GESTURE_RECORDER_ATTRIBUTE}], [${GESTURE_OPENER_ATTRIBUTE}]`) !== null;
+}
+
+// Inside the recorder, the keys that reach and press its buttons: Tab and Shift+Tab are never recorded, and a bare Enter or
+// Space on a focused button presses it.
+function isForTheButtons(event: KeyboardEvent): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  if (event.code !== 'Escape' && event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return true;
   if (event.code === 'Tab') return true;
   if (event.shiftKey || !['Enter', 'NumpadEnter', 'Space'].includes(event.code)) return false;
-  if (!(event.target instanceof Element)) return false;
-  const control = event.target.closest('button, a[href], input, select, textarea, summary, [role="button"]');
-  return control !== null && !control.hasAttribute(GESTURE_OPENER_ATTRIBUTE);
+  return event.target instanceof Element && event.target.closest(`[${GESTURE_RECORDER_ATTRIBUTE}] button`) !== null;
 }
 
 /**
@@ -68,7 +72,7 @@ export function useGestureCapture(
     if (!active) return undefined;
     const onKeyDown = (event: Event) => {
       const keyboardEvent = event as KeyboardEvent;
-      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code) || isForThePage(keyboardEvent)) return;
+      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code) || !isRecorderFocus(keyboardEvent.target) || isForTheButtons(keyboardEvent)) return;
       keyboardEvent.preventDefault();
       keyboardEvent.stopPropagation();
       if (isBareEscape(keyboardEvent)) {
@@ -79,6 +83,7 @@ export function useGestureCapture(
     };
     target.addEventListener('keydown', onKeyDown, true);
     const learn = (event: { gesture: Gesture; preventDefault: () => void }) => {
+      if (!isRecorderFocus(document.activeElement)) return;
       event.preventDefault();
       onCapture(event.gesture);
     };

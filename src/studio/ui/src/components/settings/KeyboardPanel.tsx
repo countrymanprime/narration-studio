@@ -289,7 +289,10 @@ export function KeyboardPanel({
   // The recorder goes with its own focused button, so closing it hands focus back to the row's Change button.
   const changeButtons = useRef(new Map<CommandId, HTMLButtonElement>());
   const closeRecorder = useCallback((id: CommandId | undefined) => {
-    if (id) changeButtons.current.get(id)?.focus();
+    const button = id ? changeButtons.current.get(id) : undefined;
+    const at = document.activeElement;
+    // A slow save can finish after the narrator has moved on: take the focus only from the recorder, or from nothing.
+    if (at === document.body || at === button || at?.closest(`[${GESTURE_RECORDER_ATTRIBUTE}]`)) button?.focus();
     setRecordingId(undefined);
   }, []);
 
@@ -345,10 +348,11 @@ export function KeyboardPanel({
         <p className="m-0 max-w-[60ch] min-w-0 flex-[1_1_16rem] text-[0.8125rem]" style={{ color: 'var(--text-muted)' }}>
           These apply to every project.
         </p>
-        {/* Off with its reason, and still focusable: a natively disabled button drops the focus it has to the page (#4232). */}
+        {/* Off with its reason, and still focusable (#4232). The reason is '' rather than absent when it is on: a button gains
+            its tooltip's wrapper with its first reason, which would rebuild it and drop the focus it has. */}
         <Button
           variant="secondary"
-          disabledReason={busy ? 'Saving the shortcut' : !anyChanged ? 'Every shortcut is at its default' : undefined}
+          disabledReason={busy ? 'Saving the shortcut' : !anyChanged ? 'Every shortcut is at its default' : ''}
           onClick={() => void persist(defaults)}
         >
           Reset all to defaults
