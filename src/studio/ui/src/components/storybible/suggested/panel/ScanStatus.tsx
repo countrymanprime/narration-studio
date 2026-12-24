@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ExtractionScanJob } from '../../../../api/contracts/extraction';
 import { clock } from '../../../../clock';
 import { useErrorToast } from '../../../../hooks/useErrorToast';
 import { StatusBadge } from '../../../primitives/StatusBadge';
@@ -8,7 +9,7 @@ import { IconButton } from '../../../primitives/IconButton';
 import { ProgressBar } from '../../../primitives/ProgressBar';
 import { WorkDialog } from '../../../primitives/WorkDialog';
 import { scanFailures } from './selectors';
-import { useScanQuiet } from './useScanQuiet';
+import { useScanQuiet, type ScanQuiet } from './useScanQuiet';
 import type { ExtractionScan } from './useSuggestions';
 
 /**
@@ -36,7 +37,6 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
       close={() => setShowActivity(false)}
     />
   );
-  const line = job && (quiet ? quiet.line : `${job.percent}% · ${job.message}`);
   return (
     <>
       {/* What the toast said stays on the page as a fixed-size cue, so a partial list never reads as a complete one once the toast is gone. */}
@@ -47,36 +47,42 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
           </TooltipTarget>
         </div>
       )}
-      {running && job && (
-        <div className="flex min-w-0 flex-col gap-1" data-scan="running">
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <ProgressBar label="Scan progress" value={job.percent} running valueText={`${job.percent}%. ${job.message}`} size="thin" />
-            </div>
-            <IconButton size="sm" action="list" label="Show scan activity" aria-haspopup="dialog" onClick={() => setShowActivity(true)} />
-            <Button size="sm" variant="secondary" onClick={() => void scan.cancel()}>
-              Cancel scan
-            </Button>
-          </div>
-          <div className="flex min-w-0 items-baseline gap-1 text-sm">
-            {/* A warning's minutes keep counting, so the line stops being a live region then; the sentence below says it once. */}
-            <p
-              className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`}
-              role={quiet ? undefined : 'status'}
-              title={quiet?.full ?? line ?? undefined}
-            >
-              {line}
-            </p>
-            <span className="shrink-0 text-[var(--text-muted)]" aria-label={`Elapsed ${clock(job.elapsed)}`}>
-              {clock(job.elapsed)}
-            </span>
-          </div>
-          <p className="sr-only" aria-live="polite">
-            {quiet?.spoken}
-          </p>
-        </div>
-      )}
+      {running && job && <RunningScan job={job} quiet={quiet} onActivity={() => setShowActivity(true)} onCancel={() => void scan.cancel()} />}
       {activity}
     </>
+  );
+}
+
+/** A running scan's two rows. Both are drawn in every running state, a warning included, so nothing under them moves. */
+function RunningScan({ job, quiet, onActivity, onCancel }: { job: ExtractionScanJob; quiet: ScanQuiet; onActivity: () => void; onCancel: () => void }) {
+  const line = quiet ? quiet.line : `${job.percent}% · ${job.message}`;
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-scan="running">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <ProgressBar label="Scan progress" value={job.percent} running valueText={`${job.percent}%. ${job.message}`} size="thin" />
+        </div>
+        <IconButton size="sm" action="list" label="Show scan activity" aria-haspopup="dialog" onClick={onActivity} />
+        <Button size="sm" variant="secondary" onClick={onCancel}>
+          Cancel scan
+        </Button>
+      </div>
+      <div className="flex min-w-0 items-baseline gap-1 text-sm">
+        {/* A warning's minutes keep counting, so the line stops being a live region then; the sentence below says it once. */}
+        <p
+          className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`}
+          role={quiet ? undefined : 'status'}
+          title={quiet?.full ?? line}
+        >
+          {line}
+        </p>
+        <span className="shrink-0 text-[var(--text-muted)]" aria-label={`Elapsed ${clock(job.elapsed)}`}>
+          {clock(job.elapsed)}
+        </span>
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {quiet?.spoken}
+      </p>
+    </div>
   );
 }

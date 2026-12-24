@@ -408,11 +408,20 @@ describe('a long scan', () => {
     );
   });
 
-  it('does not call a scan unanswered because time passed: only a question left without an answer counts', async () => {
+  it('does not call a scan unanswered because the clock jumped: only a question left without an answer counts', async () => {
+    const job = running({ id: 'scan-slept' });
+    const mock = createMockApi();
+    api = { ...mock, extractionScanState: () => Promise.resolve(job) };
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      render(<ScanStatus scan={scan(running({ id: 'scan-slept' }))} />);
-      await act(async () => void (await vi.advanceTimersByTimeAsync(2 * 3600_000)));
+      function Scan() {
+        return <ScanStatus scan={useSuggestions({ pollMs: 10_000 }).scan} />;
+      }
+      render(wrap(<Scan />));
+      expect(await screen.findByText('1:35')).toBeTruthy();
+      // The computer sleeps for two hours: the clock moves on, and no question was waiting.
+      vi.setSystemTime(Date.now() + 2 * 3600_000);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
       expect(screen.queryByText(/Not answering/)).toBeNull();
     } finally {
       vi.useRealTimers();
