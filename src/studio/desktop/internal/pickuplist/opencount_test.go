@@ -74,3 +74,26 @@ func TestTheOpenCountAsksForNothingOnlyADrawnListNeeds(t *testing.T) {
 		t.Fatalf("with a done marker listed: %d open (was %d), %d placed", withMarkers, open, places)
 	}
 }
+
+// A listing that arrives while the count is being built is not half applied: the count is the one before it arrived.
+func TestAMarkerListingArrivingMidCountIsNotHalfApplied(t *testing.T) {
+	f := newFixture(t)
+	before, err := f.service().OpenCount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := f.service().config
+	speech := config.Speech
+	config.Speech = func(id string) Speech {
+		f.daw.reachable, f.daw.listed = true, true
+		f.daw.markers = []Marker{{At: 12, Done: true}, {At: 50, Done: true}}
+		return speech(id)
+	}
+	during, err := New(config).OpenCount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if during != before {
+		t.Fatalf("open count = %d while the listing arrived; it was %d before", during, before)
+	}
+}

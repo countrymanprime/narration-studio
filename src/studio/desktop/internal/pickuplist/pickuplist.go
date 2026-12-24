@@ -219,12 +219,13 @@ func (s *Service) OpenCount() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	list, err := s.counting().build(file)
+	counting := s.counting()
+	list, err := counting.build(file)
 	if err != nil {
 		return 0, err
 	}
 	open := 0
-	for _, pickup := range s.finish(file, list, nil).Pickups {
+	for _, pickup := range counting.finish(file, list, nil).Pickups {
 		if !pickup.Done {
 			open++
 		}
@@ -232,7 +233,8 @@ func (s *Service) OpenCount() (int, error) {
 	return open, nil
 }
 
-// counting is s reading only what a count of the list needs.
+// counting is s reading only what a count of the list needs, with the DAW's markers as they are listed now: a listing that
+// arrived while the count was built would otherwise mark pickups done that were never placed.
 func (s *Service) counting() *Service {
 	config := s.config
 	if ids := config.ChapterIDs; ids != nil {
@@ -245,11 +247,20 @@ func (s *Service) counting() *Service {
 			return chapters, err
 		}
 	}
-	if _, listed := s.markers(); !listed {
-		config.Locate = nil
+	if markers, listed := s.markers(); listed {
+		config.DAW = listedMarkers(markers)
+	} else {
+		config.DAW, config.Locate = nil, nil
 	}
 	return &Service{config: config, now: s.now}
 }
+
+// listedMarkers is one listing held for one count, which writes nothing.
+type listedMarkers []Marker
+
+func (m listedMarkers) Reachable() bool           { return true }
+func (m listedMarkers) Markers() ([]Marker, bool) { return m, true }
+func (listedMarkers) SetDone(float64, bool) error { return errors.New("a count writes no marker") }
 
 // Add stores a line the narrator typed, in a chapter at a time in its recording, and answers the list. The line is
 // text only, never opened; the same line in the same chapter is one pickup, and adding a removed one shows it again.
