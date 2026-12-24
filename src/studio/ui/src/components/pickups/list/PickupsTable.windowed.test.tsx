@@ -130,8 +130,20 @@ describe('PickupsTable with a long list', () => {
     const body = rowOf(1)!.closest('tbody')!;
     body.getBoundingClientRect = () => ({ top: -100_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -100_000, toJSON: () => ({}) });
     fireEvent.scroll(window);
-    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    await waitFor(() => expect(drawn()).toContain('you:c1-1400'));
     expect(focusedId()).toBe('you:c1-1');
+  });
+
+  // Tab from a control in the kept row goes to the next line, not to whatever row the view has (#4386).
+  it('keeps the rows beside the focused one drawn when the view scrolls far', async () => {
+    setup(5000, { returnTo: 'you:c1-1000' });
+    await waitFor(() => expect(focusedId()).toBe('you:c1-1000'));
+    const body = rowOf(1000)!.closest('tbody')!;
+    body.getBoundingClientRect = () => ({ top: -200_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -200_000, toJSON: () => ({}) });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(drawn()).toContain('you:c1-2810'));
+    expect(drawn()).toContain('you:c1-999');
+    expect(rowOf(1000)!.nextElementSibling!.hasAttribute('data-show-where')).toBe(true);
   });
 
   it('keeps a focused Show where button drawn when the view scrolls far from it', async () => {
@@ -142,7 +154,7 @@ describe('PickupsTable with a long list', () => {
     const body = rowOf(1)!.closest('tbody')!;
     body.getBoundingClientRect = () => ({ top: -100_000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -100_000, toJSON: () => ({}) });
     fireEvent.scroll(window);
-    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    await waitFor(() => expect(drawn()).toContain('you:c1-1400'));
     expect(document.activeElement).toBe(button);
     expect(button.isConnected).toBe(true);
   });
@@ -157,13 +169,13 @@ describe('PickupsTable with a long list', () => {
     };
     const spacers = () => [...body.querySelectorAll('tr[aria-hidden="true"]')];
     scrollTo(100_000);
-    await waitFor(() => expect(drawn()).toContain('you:c1-1750'));
+    await waitFor(() => expect(drawn()).toContain('you:c1-1400'));
     const before = spacers();
-    // Above the kept first line (the band), between it and the view, and below the view.
-    expect(before).toHaveLength(3);
+    // Between the kept first line (with the rows beside it) and the view, and below the view.
+    expect(before).toHaveLength(2);
     scrollTo(200_000);
-    await waitFor(() => expect(drawn()).toContain('you:c1-3500'));
-    expect(spacers()).toHaveLength(3);
+    await waitFor(() => expect(drawn()).toContain('you:c1-2810'));
+    expect(spacers()).toHaveLength(2);
     spacers().forEach((spacer, i) => expect(spacer).toBe(before[i]));
   });
 

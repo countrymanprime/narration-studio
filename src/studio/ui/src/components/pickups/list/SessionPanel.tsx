@@ -77,8 +77,16 @@ export function SessionPanel({
   };
 
   return (
-    <Panel title="Pickup session" actions={<IconButton action="copy" label="Copy the pickup script" onClick={() => void copy()} />} className="min-w-0">
-      <div className="flex flex-col gap-3" aria-busy={loading || undefined}>
+    <Panel
+      title="Pickup session"
+      actions={<IconButton action="copy" label="Copy the pickup script" onClick={() => void copy()} />}
+      className="min-w-0 min-[1180px]:sticky min-[1180px]:top-4 min-[1180px]:h-full min-[1180px]:max-h-[calc(100dvh-5.25rem)]"
+    >
+      {/* Above the list (600 to 1179 px) the same parts run along one row; narrower, they stack. */}
+      <div
+        className="flex flex-col gap-3 min-[600px]:max-[1179px]:flex-row min-[600px]:max-[1179px]:flex-wrap min-[600px]:max-[1179px]:items-center min-[600px]:max-[1179px]:gap-x-6"
+        aria-busy={loading || undefined}
+      >
         <SessionRow label="Lines">{loading ? <Skeleton className="w-10" /> : unreadable ? <Said>not known</Said> : <Figure>{count}</Figure>}</SessionRow>
         <SessionRow label="Length">
           {loading ? (
@@ -115,7 +123,7 @@ export function SessionPanel({
         </div>
         {/* `text-pretty`: a note never ends on one word alone (R3PK-6). */}
         {showEmptyReason && (
-          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)]">
+          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] min-[600px]:max-[1179px]:basis-full">
             {emptyReason}
           </p>
         )}

@@ -15,8 +15,8 @@ This page is a reference to the Pickups list. Here is the usual round, start to 
 detail.
 
 1. **Collect the lines.** Mark a note **Needs pickup** on [Proof](proof.md#a-note-and-your-decision), let the recording
-   check find gaps, or press **Add a pickup by hand**. Each one appears here, grouped by chapter, and the **From** column
-   says where it came from ([Where the lines come from](#where-the-lines-come-from)).
+   check find gaps, or press **Add a pickup by hand**. Each one appears here, grouped by chapter, with where it came from under its type
+    ([Where the lines come from](#where-the-lines-come-from)).
 2. **Choose what goes in this session.** Every open line is in it unless you clear its box (or press Space on it). The
    **Pickup session** panel counts the **Lines** and the **Length**, about how many minutes they take to record.
 3. **Record them.** **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter. Record
@@ -26,7 +26,7 @@ detail.
 
 ## Where the lines come from
 
-The list is built each time the page opens, and again whenever you come back to the window, from four places. The **From** column says which:
+The list is built each time the page opens, and again whenever you come back to the window, from four places. The words under a line's type say which:
 
 - **Speech**: a gap the [recording check](proof.md#one-chapter) found in a chapter (a missing passage, extra words, a
   misread), with the check's score, or **no score** and why. Only a chapter whose check is current adds lines; an unread
@@ -131,8 +131,8 @@ for this chapter**. If a chapter you were viewing is no longer in the manuscript
 
 The **Pickup session** panel beside the list counts the open lines in view that are not left out: **Lines** (**not known** while the list cannot be read), and
 **Length**, about how many minutes they take to record, from the recordings' measured times (it says when there is no measured
-figure, or **no lines** when the session is empty). In a wide window the panel runs down beside the list; in a narrower one it sits
-under the list at its own width. From there:
+figure, or **no lines** when the session is empty). In a wide window the panel stands beside the list and stays in view as you scroll; in a narrower one it is a band
+above the list, so its buttons are on screen without scrolling. From there:
 
 - **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter (see
   [A pickup session](booth.md#a-pickup-session)). With no lines in the session it is off (outlined), and the line under the

@@ -38,9 +38,9 @@ const PLAY_OFF = 'Playing the original around a line is not available here. Open
 const ROW_HEIGHT = '[&>td]:h-[57px]';
 /**
  * Fixed columns, so a Recorded line, a left-out line or a chapter switch never moves them (alignment audit XPK-3): include, Time, Type,
- * the line (the rest), From, Status (the pill and "Not in the DAW yet" under it) and the four actions with Remove set apart.
+ * the line (the rest), Status (the pill and "Not in the DAW yet" under it) and the four actions with Remove set apart.
  */
-const COLUMNS = ['2.625rem', '4.75rem', '6.5rem', 'auto', '4.5rem', '6.25rem', '12rem'] as const;
+const COLUMNS = ['2.625rem', '4.75rem', '6.5rem', 'auto', '6.25rem', '12rem'] as const;
 /**
  * Every cell starts at the row's top, 10 px in, and each one-line cell is a 36 px box (the icon buttons' height) centring what it holds,
  * so the checkbox, time, chip, source, status and buttons sit on the line's first text line in a tall row as in a short one (XPK-1).
@@ -56,7 +56,7 @@ const LINE_TEXT = 'pt-4! pb-2.5! leading-6';
  * wide as its widest cell down the list and a short chip ("Noise") does not pull its row's source left of the others (alignment audit A3).
  */
 const NARROW_TABLE =
-  '@max-[46rem]:block @max-[46rem]:[&>colgroup]:hidden @max-[46rem]:[&>thead]:sr-only @max-[46rem]:[&>tbody]:grid @max-[46rem]:[&>tbody]:grid-cols-[auto_auto_auto_minmax(0,1fr)_auto_auto] @max-[46rem]:[&>tbody]:gap-x-3 @max-[30rem]:[&>tbody]:grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] @max-[46rem]:[&_td]:h-auto! @max-[46rem]:[&_td]:border-b-0';
+  '@max-[46rem]:block @max-[46rem]:[&>colgroup]:hidden @max-[46rem]:[&>thead]:sr-only @max-[46rem]:[&>tbody]:grid @max-[46rem]:[&>tbody]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] @max-[46rem]:[&>tbody]:gap-x-3 @max-[30rem]:[&>tbody]:grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[46rem]:[&_td]:h-auto! @max-[46rem]:[&_td]:border-b-0';
 const NARROW_ROW =
   '@max-[46rem]:grid! @max-[46rem]:col-span-full @max-[46rem]:grid-cols-subgrid @max-[46rem]:border-b @max-[46rem]:border-[var(--border)] @max-[46rem]:px-4 @max-[46rem]:py-2 @max-[46rem]:last:border-b-0 @max-[46rem]:[&>td]:px-0! @max-[46rem]:[&>td]:py-0!';
 /** The line's cell in a narrow row: the second line, from the time's column to the end. */
@@ -93,7 +93,7 @@ type Line =
   | { kind: 'where'; key: string; pickup: PickupItem };
 
 /** A row's height until it has been drawn and measured: the band, the one-line pickup, and Show where with its three paragraphs. */
-const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 57, where: 180 };
+const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 180 };
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -456,7 +456,6 @@ export function PickupsTable({
                 <TableHeader>Time</TableHeader>
                 <TableHeader>Type</TableHeader>
                 <TableHeader>Line to re-record</TableHeader>
-                <TableHeader>From</TableHeader>
                 <TableHeader>Status</TableHeader>
                 <TableHeader hiddenLabel="Actions" />
               </TableRow>
@@ -530,12 +529,10 @@ export function PickupsTable({
                       <span className={`${LINE_BOX} whitespace-nowrap`}>
                         <PickupType pickup={pickup} />
                       </span>
+                      <PickupSource pickup={pickup} />
                     </TableCell>
                     <TableCell valign="top" className={`${LINE_TEXT} ${NARROW_LINE} ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`} style={{ fontSize: 16 }}>
                       <ScriptLine text={pickup.script} plain={pickup.source === 'you'} />
-                    </TableCell>
-                    <TableCell muted valign="top" className={CELL_TOP}>
-                      <PickupSource pickup={pickup} />
                     </TableCell>
                     <TableCell valign="top" className={CELL_TOP}>
                       <span className={`${LINE_BOX} flex-col items-start! justify-center`} title={pickup.done && pickup.waiting ? WAITING : undefined}>
@@ -625,7 +622,7 @@ function ShowWhere({
   const noNote = !pickup.findingId;
   return (
     <TableRow data={{ 'data-show-where': pickup.id, 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
-      <TableCell colSpan={7} className="bg-[var(--surface-2)]">
+      <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
         <section aria-label={`Where ${pickupTime(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
           {where?.(pickup)}
           <div className="flex flex-wrap items-center gap-2">
@@ -652,14 +649,14 @@ function PickupType({ pickup }: { pickup: PickupItem }) {
 }
 
 /**
- * The From column: the source on its line and a speech check's score under it, muted, so "Speech · 0.97" never breaks at its dot (XPK-2).
- * Each line is the cell's width, so the two end at one x whatever the font draws (alignment rule A2).
+ * Where the line came from, muted under its type chip (#4362: a column of its own left the line a fifth of the window): the source on its line and a
+ * speech check's score under it, so "Speech · 0.97" never breaks at its dot (XPK-2). A screen reader hears it as one.
  */
 function PickupSource({ pickup }: { pickup: PickupItem }) {
   const label = sourceLabel(pickup);
   const [source, score] = label.split(' · ');
   return (
-    <span data-pickup-source="" title={sourceTitle(pickup)} className={`${LINE_BOX} flex-col items-stretch! justify-center leading-tight whitespace-nowrap`}>
+    <span data-pickup-source="" title={sourceTitle(pickup)} className="flex flex-col text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text-muted)]">
       <span>{source}</span>
       {score && (
         <span>
@@ -675,7 +672,7 @@ function PickupSource({ pickup }: { pickup: PickupItem }) {
 function BandRow({ windowKey, rowIndex, name, open }: { windowKey: string; rowIndex?: number; name: string; open: number }) {
   return (
     <TableRow data={{ 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
-      <TableCell colSpan={7} className="bg-[var(--surface-2)]">
+      <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
         {/* In a narrow table the count takes its own line in every band, so a short name and a long one give bands of one height (alignment rule
         A5). */}
         <b>{name}</b> <span className="whitespace-nowrap text-[var(--text-muted)] @max-[46rem]:block">· {formatCount(open)} open</span>

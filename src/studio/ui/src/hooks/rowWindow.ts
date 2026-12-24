@@ -45,9 +45,9 @@ export type RowRange = { start: number; end: number };
 /**
  * The rows to draw for a view that starts `top` px into the rows and is `height` px tall: one range, or two when `keep` (a row that must stay
  * drawn wherever the view is, the one with focus, so scrolling away with the wheel never drops the keyboard to the page; -1 for none) lies
- * outside it. The kept row is drawn alone, not with every row between it and the view.
+ * outside it. The kept row is drawn with `beside` rows on each side of it, not with every row between it and the view.
  */
-export function rowWindow(count: number, top: number, height: number, keep = -1, offsets?: readonly number[]): RowRange[] {
+export function rowWindow(count: number, top: number, height: number, keep = -1, offsets?: readonly number[], beside = 0): RowRange[] {
   if (count <= 0) return [];
   let start = Math.max(0, rowAt(offsets, count, top) - OVERSCAN);
   const bottom = top + height;
@@ -58,11 +58,11 @@ export function rowWindow(count: number, top: number, height: number, keep = -1,
   start = Math.min(start, count - 1);
   end = Math.max(end, start + 1);
   const view = { start, end };
-  if (keep < 0 || keep >= count || (keep >= start && keep < end)) return [view];
-  const kept = { start: keep, end: keep + 1 };
-  if (keep === end) return [{ start, end: end + 1 }];
-  if (keep === start - 1) return [{ start: keep, end }];
-  return keep < start ? [kept, view] : [view, kept];
+  if (keep < 0 || keep >= count) return [view];
+  const kept = { start: Math.max(0, keep - beside), end: Math.min(count, keep + beside + 1) };
+  if (kept.end < view.start) return [kept, view];
+  if (kept.start > view.end) return [view, kept];
+  return [{ start: Math.min(start, kept.start), end: Math.max(end, kept.end) }];
 }
 
 const scrolls = (element: Element): boolean => {
@@ -204,7 +204,7 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     };
   }, [tracking, measure]);
 
-  const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets) : [{ start: 0, end: count }];
+  const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets, sizes ? 1 : 0) : [{ start: 0, end: count }];
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
 
   // The view holds still (#4351): a row's height is an estimate until it is drawn, so drawing rows above the view, or learning their height, would move

@@ -72,14 +72,14 @@ for (const size of [
       range.setEnd(text, 1);
       const first = range.getBoundingClientRect();
       // The source's own name (on main the whole "Speech · 0.97" was one span).
-      const source = (cells[4]!.querySelector('[data-pickup-source] > span') ?? cells[4]!.querySelector('span'))!;
+      const source = cells[2]!.querySelector('[data-pickup-source] > span')!;
       return {
         titleLeft: Math.round(box(title).left),
         checkboxLeft: Math.round(box(cells[0]!.querySelector('[role="checkbox"]')).left),
         lineFirst: Math.round(first.top + first.height / 2),
         lineHeight: Math.round(box(cells[3]!).height),
         checkbox: middle(cells[0]!.querySelector('[role="checkbox"]')),
-        play: middle(cells[6]!.querySelector('button')),
+        play: middle(cells[5]!.querySelector('button')),
         sourceLines: Math.round(box(source).height / parseFloat(getComputedStyle(source).lineHeight)),
       };
     });
@@ -130,23 +130,23 @@ for (const size of [
     await open(page, 'marked-recorded', size.width, size.height);
     const lefts = await card(page)
       .locator('tr[data-pk]')
-      .evaluateAll((rows) => rows.map((row) => [...row.children].slice(0, 6).map((cell) => Math.round(cell.getBoundingClientRect().left))));
+      .evaluateAll((rows) => rows.map((row) => [...row.children].slice(0, 5).map((cell) => Math.round(cell.getBoundingClientRect().left))));
     expect(lefts.length, 'the chapter has several pickups').toBeGreaterThanOrEqual(3);
-    for (const column of [1, 2, 4, 5]) {
+    for (const column of [1, 2, 3, 4]) {
       const xs = lefts.map((row) => row[column]!);
       expect(Math.max(...xs) - Math.min(...xs), `column ${column + 1} starts at one x (${xs.join(', ')})`).toBeLessThanOrEqual(1);
     }
   });
 }
 
-// The From cell's two lines, the source and its score, are drawn the width of the cell, so the cell's lines end at one x whatever the font's
+// The source's two lines, its name and its score, are drawn one width, so they end at one x whatever the font's
 // width: shrink-wrapped, "Speech" and "0.97" ended at their own text widths, and the alignment scan's A2 read them as like rows that end
 // apart on a machine whose font drew them narrower (#2251).
 for (const size of [
   { name: 'tablet', width: 768, height: 1024 },
   { name: 'reflow', width: 390, height: 844 },
 ]) {
-  test(`Pickups / the From cell's lines end at one x / ${size.name}`, async ({ page }) => {
+  test(`Pickups / the source's lines end at one x / ${size.name}`, async ({ page }) => {
     await open(page, 'marked-recorded', size.width, size.height);
     const cells = await card(page)
       .locator('[data-pickup-source]')
@@ -161,3 +161,28 @@ for (const size of [
       for (const right of cell.lines) expect(Math.abs(right - cell.box), `a line ends at its cell's end (${cell.lines.join(', ')})`).toBeLessThanOrEqual(1);
   });
 }
+
+// #4362: the line to re-record had the least room on a normal window (208 px of 1440), and below 1180 px Open in Booth sat under the whole list.
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+]) {
+  test(`Pickups / the line to re-record has at least 340 px / ${size.width}x${size.height}`, async ({ page }) => {
+    await open(page, 'list', size.width, size.height);
+    const line = await card(page)
+      .locator('tr[data-pk] > :nth-child(4)')
+      .first()
+      .evaluate((cell) => cell.getBoundingClientRect().width);
+    expect(line).toBeGreaterThanOrEqual(340);
+  });
+}
+
+test('Pickups / Open in Booth is on screen above the list / 960x600', async ({ page }) => {
+  await open(page, 'list', 960, 600);
+  const button = page.getByRole('button', { name: /^Open \d+ in Booth$/ });
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const booth = (await button.boundingBox())!;
+  const table = (await card(page).boundingBox())!;
+  expect(booth.y + booth.height).toBeLessThanOrEqual(table.y);
+});

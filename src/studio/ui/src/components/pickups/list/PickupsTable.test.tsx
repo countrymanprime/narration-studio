@@ -60,7 +60,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
   return { ...fns, goTo, service, toasts, user: userEvent.setup() };
 }
 
-/** The From cell's source: its name and, on the line under it, a speech check's score, read as one ("Speech · 0.91"). */
+/** The source under a row's type chip: its name and, on the line under it, a speech check's score, read as one ("Speech · 0.91"). */
 const source = (text: string): HTMLElement =>
   screen.getByText((_, element) => element?.hasAttribute('data-pickup-source') === true && element.textContent === text);
 
@@ -124,7 +124,7 @@ describe('the-pickups-table-scrolls-instead-of-clipping', () => {
     expect(region.className).toContain('overflow-x-auto');
     // Fixed columns (XPK-3): one width per column, the line's the rest, so no state moves a heading.
     const cols = [...within(region).getByRole('table', { name: 'Pickups' }).querySelectorAll('col')].map((col) => col.style.width || 'auto');
-    expect(cols).toEqual(['2.625rem', '4.75rem', '6.5rem', 'auto', '4.5rem', '6.25rem', '12rem']);
+    expect(cols).toEqual(['2.625rem', '4.75rem', '6.5rem', 'auto', '6.25rem', '12rem']);
   });
 });
 
