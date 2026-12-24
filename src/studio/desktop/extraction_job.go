@@ -387,7 +387,7 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 		entry, _ := run.registry.Lookup(name)
 		// Once an earlier source has been added, say what the scan still waits for, not what that source offered.
 		if taken && len(waiting[i]) == 0 {
-			job.note(fmt.Sprintf("Waiting for %s to finish reading the book", entry.Descriptor.Label))
+			job.note(fmt.Sprintf("Waiting for %s to finish", entry.Descriptor.Label))
 		}
 		taken = true
 		if !h.takeRead(ctx, job, run, i, name, entry.Descriptor.Label, waiting, &failed) {
@@ -432,7 +432,7 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 	}
 	added, skipped, err := ingestExtraction(ctx, run, store.Source(name), read.raws, &job.resumed, apply.Watch{
 		Names: func(done, total int) {
-			job.note(fmt.Sprintf("Finding pronunciations: %d of %d names", done, total))
+			job.note(fmt.Sprintf("Finding pronunciations: %d of %d", done, total))
 		},
 		Applied: func(done, total int) {
 			job.note(fmt.Sprintf("Adding to the Story Bible: %d of %d", done, total))
