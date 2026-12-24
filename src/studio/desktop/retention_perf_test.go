@@ -31,6 +31,8 @@ const perfFilesEnv = "NARRATION_PERF_FILES"
 // The book is copied first: the pass deletes. scripts/dev/host-read-bench.mjs seeds the book (--checks 3 gives each chapter two
 // superseded records) and runs this.
 func TestPrintTheRetentionPass(t *testing.T) {
+	// Picked by name, not by place in perfReads, and before the skip, so a renamed read fails here in every run (#4407).
+	walk := perfReadsNamed(t, "ManuscriptChapters", "ProductionOverview", "ChapterSyncState")
 	src := os.Getenv(perfBookDirEnv)
 	if src == "" || os.Getenv(perfRetentionEnv) == "" {
 		t.Skipf("set %s to a seeded book and %s=1 to time the retention pass", perfBookDirEnv, perfRetentionEnv)
@@ -39,7 +41,6 @@ func TestPrintTheRetentionPass(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 		t.Fatalf("copying the book: %v", err)
 	}
-	walk := []perfRead{perfReads[1], perfReads[2], perfReads[3]} // ManuscriptChapters, ProductionOverview, ChapterSyncState
 	before := make([]readCost, len(walk))
 	host := freshPerfHost(t, dir)
 	for i, read := range walk {
