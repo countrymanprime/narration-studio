@@ -52,22 +52,25 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
             const sentenceId = `${listId}-${row.id}`;
             return (
               <li key={row.id}>
-                <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1">{row.label}</span>
+                {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
+                <p>{row.label}</p>
+                <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}
                   </time>
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={row.refusal !== null}
-                    pending={running.has(row.id)}
-                    aria-describedby={row.refusal !== null ? sentenceId : undefined}
-                    onClick={() => void undo(row)}
-                  >
-                    Undo
-                  </Button>
+                  <span className="ml-auto">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={row.refusal !== null}
+                      pending={running.has(row.id)}
+                      aria-describedby={row.refusal !== null ? sentenceId : undefined}
+                      onClick={() => void undo(row)}
+                    >
+                      Undo
+                    </Button>
+                  </span>
                 </div>
                 {row.refusal !== null ? (
                   <p id={sentenceId} className="mt-1 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">

@@ -44,6 +44,8 @@ export type JournalOptions = {
   dawLastAction: DawLastAction;
   /** Called when an Undo of a DAW change has run for longer than `DAW_SLOW_MS`; returns what takes the message down once it has finished. */
   onDawWait?: (label: string) => () => void;
+  /** Called as an Undo begins, before anything is asked. */
+  onUndoStart?: (id: number) => void;
 };
 
 /** One history row. `refusal` is the sentence Undo would give right now, or null when Undo would go ahead. */
@@ -108,7 +110,7 @@ function isResult(answer: unknown): answer is Result<unknown> {
 }
 
 export function createJournal(options: JournalOptions): Journal {
-  const { dawName, dawLastAction, onDawWait } = options;
+  const { dawName, dawLastAction, onDawWait, onUndoStart } = options;
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
@@ -197,6 +199,7 @@ export function createJournal(options: JournalOptions): Journal {
     if (running) return running;
     const entry = entries.find((e) => e.id === id);
     if (!entry) return Promise.resolve(refusal('already-undone', 'Already undone.'));
+    onUndoStart?.(entry.id);
     const run = runUndo(entry).finally(() => undoing.delete(id));
     undoing.set(id, run);
     return run;
