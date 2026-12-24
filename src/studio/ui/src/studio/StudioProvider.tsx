@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePort } from '../ports/usePort';
+import { overlay } from '../overlay/overlayService';
 import type { DawKind } from '../api/contracts/daw';
 import { useDawKind } from '../useDawKind';
 import { DAW_ACTION_KINDS } from '../api/contracts/daw';
@@ -51,6 +52,11 @@ export function StudioProvider({
       dawLastAction: async (action) => {
         const kind = DAW_ACTION_KINDS.find((k) => k === action?.kind);
         return kind ? dawRef.current.lastAction(kind) : 'unknown';
+      },
+      // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
+      onDawWait: (label) => {
+        overlay.toast(`Still checking with ${nameRef.current} before undoing “${label}”.`, { topic: 'undo-waiting', durationMs: 30_000 });
+        return () => overlay.dismissTopic('undo-waiting');
       },
     }),
   );

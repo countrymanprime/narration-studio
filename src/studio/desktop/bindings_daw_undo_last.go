@@ -24,7 +24,8 @@ const (
 func (h *Host) DawLastAction(kind string) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
-	ctx, cancel := context.WithTimeout(context.Background(), undoLastTimeout)
+	// An Undo waits on this answer, so a slow link is waited for (bridge.PatientRead).
+	ctx, cancel := context.WithTimeout(bridge.PatientRead(context.Background()), undoLastTimeout)
 	defer cancel()
 	got, err := dawLastActionIn(ctx, resolver.Support(dawport.CapUndoLast), svc.lastActionUndoer, kind)
 	return encodeBinding(got, err)

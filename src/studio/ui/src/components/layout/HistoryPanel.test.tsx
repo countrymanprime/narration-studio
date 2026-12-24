@@ -156,3 +156,21 @@ describe('HistoryPanel', () => {
     expect(await within(dialog).findByRole('list', { name: 'Changes, newest first' })).toBeTruthy();
   });
 });
+
+describe('HistoryPanel while an Undo is running (#3752)', () => {
+  it('marks the row busy until the Undo answers', async () => {
+    let finish: () => void = () => undefined;
+    await journal.act({
+      label: 'Held',
+      touches: ['a'],
+      run: async () => ({ ok: true, value: 1 }),
+      undo: () => new Promise((resolve) => (finish = () => resolve({ ok: true, value: 1 }))),
+    });
+    const { dialog } = await mount();
+    const button = await within(dialog).findByRole('button', { name: 'Undo' });
+    await userEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    act(() => finish());
+    await waitFor(() => expect(within(dialog).queryByText('Held')).toBeNull());
+  });
+});

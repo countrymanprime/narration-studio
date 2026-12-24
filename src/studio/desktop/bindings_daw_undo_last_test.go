@@ -19,14 +19,16 @@ import (
 // dawport/reaper's (undo_last_test.go). These cover the host's wiring: the kind checked first, the resolver, the role's answers.
 
 type fakeUndoer struct {
-	kinds  []dawport.ActionKind
-	steps  []int
-	last   dawport.LastAction
-	answer dawport.Result
-	err    error
+	patient bool
+	kinds   []dawport.ActionKind
+	steps   []int
+	last    dawport.LastAction
+	answer  dawport.Result
+	err     error
 }
 
-func (f *fakeUndoer) LastAction(_ context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
+func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
+	f.patient = bridge.IsPatientRead(ctx)
 	f.kinds = append(f.kinds, kind)
 	return f.last, f.err
 }
@@ -101,6 +103,21 @@ func TestDawUndoLastPassesOnTheRolesAnswers(t *testing.T) {
 		if _, err := dawUndoLastIn(t.Context(), "REAPER", available(), role, kind, 1); !errors.Is(err, dawport.ErrActionKind) || len(role.kinds) != 0 {
 			t.Errorf("kind %q: err = %v (asked %v); want ErrActionKind", kind, err, role.kinds)
 		}
+	}
+}
+
+// #3752: on a slow link the answer comes after the usual 3 s, and "no answer" would stop the Undo before it is sent.
+func TestDawLastActionIsAPatientRead(t *testing.T) {
+	role := &fakeUndoer{last: dawport.LastActionThis}
+	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
+	host.mu.Lock()
+	host.lastActionUndoer = role
+	host.mu.Unlock()
+
+	got := bindingAnswer[dawport.LastAction](t)(host.DawLastAction("cut_range"))
+
+	if got != dawport.LastActionThis || !role.patient {
+		t.Fatalf("DawLastAction = %q, patient %v; want this from a patient read", got, role.patient)
 	}
 }
 

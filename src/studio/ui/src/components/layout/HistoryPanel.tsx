@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
@@ -29,8 +29,13 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   const rows = useJournalEntries(journal);
   const listId = useId();
 
+  // The rows whose Undo is still running: it can wait on the DAW.
+  const [running, setRunning] = useState<ReadonlySet<number>>(new Set());
+
   const undo = async (row: JournalRow) => {
+    setRunning((was) => new Set(was).add(row.id));
     const result = await journal.undo(row.id);
+    setRunning((was) => new Set([...was].filter((id) => id !== row.id)));
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
   };
@@ -57,6 +62,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                     variant="secondary"
                     size="sm"
                     disabled={row.refusal !== null}
+                    pending={running.has(row.id)}
                     aria-describedby={row.refusal !== null ? sentenceId : undefined}
                     onClick={() => void undo(row)}
                   >
