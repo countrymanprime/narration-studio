@@ -156,22 +156,43 @@ The helper costs about 5 to 12 µs more per run start at the cap, and about twic
 
 ### The Editing checks (#3273, #3361)
 
-`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds. The columns are `main` at `77213b0` with the benchmark added, then with one read of each source file per pass (#4346), then with one ledger listing per check as well (#4347).
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347; the commits after it change comments, a test name and docs).
+
+The 3 and 44 chapter books, with every checked chapter in the editing stage:
 
 | What | Chapters checked (ledger records) | A file per take | One recording per chapter |
 | --- | --- | --- | --- |
-| Repeat check of one chapter | 3 (900) | 568 → 549 → 28 | 558 → 551 → 26 |
-| | 10 (3,000) | 1,894 → 1,740 → 49 | 1,822 → 1,793 → 49 |
-| | 44 (13,200) | 9,129 → 9,164 → 136 | 9,214 → 8,750 → 130 |
-| First checks of all of them | 3 | 2,474 → 2,791 → 2,011 | 3,432 → 3,828 → 3,292 |
-| | 10 | 14,700 → 14,882 → 6,666 | 18,095 → 18,739 → 9,950 |
-| | 44 | 228,715 → 218,697 → 27,551 | 247,324 → 231,357 → 41,634 |
-| `StageRecommendations`, warm | 3 | 155 → 83 → 83 | 142 → 41 → 43 |
-| | 10 | 817 → 543 → 562 | 778 → 413 → 444 |
-| | 44 | 3,491 → 2,374 → 2,470 | 3,236 → 1,784 → 1,828 |
+| Repeat check of one chapter | 3 (900) | 568 → 29 | 558 → 26 |
+| | 10 of 44 (3,000) | 1,894 → 53 | 1,822 → 48 |
+| | 44 (13,200) | 9,129 → 135 | 9,214 → 129 |
+| First checks of all of them | 3 | 2,474 → 2,038 | 3,432 → 3,232 |
+| | 10 of 44 | 14,700 → 6,563 | 18,095 → 9,800 |
+| | 44 | 228,715 → 28,111 | 247,324 → 40,432 |
+| `StageRecommendations`, warm | 3 | 155 → 87 | 142 → 44 |
+| | 10 of 44 | 817 → 579 | 778 → 425 |
+| | 44 | 3,491 → 2,441 | 3,236 → 1,857 |
 
-- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check row), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
-- `ManuscriptChapters`, `ChapterSyncState`, `WorkspacePeaks` and `StageRecommendations` on the 3 and 44 chapter `--size` books are within the spread of `main`.
+The 40 hour (103 chapter) and 300 chapter books, with 10 chapters in the editing stage (3,000 records). Checking every chapter of these was not run: before the change its time grows with the chapters times the records.
+
+| What | Book | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 103 chapters | 1,814 → 60 | 1,909 → 59 |
+| | 300 chapters | 1,939 → 97 | 1,877 → 89 |
+| First checks of the 10 | 103 chapters | 14,727 → 6,534 | 19,024 → 9,797 |
+| | 300 chapters | 15,595 → 6,928 | 19,672 → 9,743 |
+| `StageRecommendations`, warm | 103 chapters | 1,230 → 949 | 1,178 → 835 |
+| | 300 chapters | 908 → 652 | 834 → 509 |
+
+`reads` on checked 3 and 44 chapter books, warm median, `main` → the change:
+
+| Binding | 3 chapters | 44 chapters |
+| --- | --- | --- |
+| `ManuscriptChapters` | 4.5 → 4.5 | 49.9 → 51.6 |
+| `ChapterSyncState` | 3.5 → 3.5 | 35.5 → 36.2 |
+| `WorkspacePeaks(c-0001)` | 3.9 → 3.8 | 25.9 → 26.7 |
+| `StageRecommendations` | 0.8 → 0.8 | 9.7 → 10.0 |
+
+- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check rows), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
 - Not measured: Windows, where opening thousands of small files costs more.
 
 ## The real app
