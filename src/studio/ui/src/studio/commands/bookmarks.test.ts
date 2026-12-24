@@ -4,18 +4,24 @@ import type { Bookmark } from '../../api/contracts/bookmarks';
 import { createMockApi } from '../../api/mockApi';
 import { createJournal } from '../journal/createJournal';
 import { createSlots } from '../slots';
-import { createStudioStore } from '../store/createStudioStore';
+import { createStudioStore, READ_GIVES_UP_MS } from '../store/createStudioStore';
 import { addBookmark, editBookmark, removeBookmark, setStop, type BookmarkEnv, type BookmarkSpot } from './bookmarks';
 
 async function setup() {
   const api = createMockApi();
-  const store = createStudioStore({ registry: createSlots(api, api), subscribe: () => () => undefined, subscribeFocus: () => () => undefined });
+  let focus = () => {};
+  const subscribeFocus = (handler: () => void) => {
+    focus = handler;
+    return () => undefined;
+  };
+  const store = createStudioStore({ registry: createSlots(api, api), subscribe: () => () => undefined, subscribeFocus });
+  store.start();
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
   const [chapter] = withoutCredits((await api.manuscriptChapters()).chapters);
   const lines = await api.manuscriptParagraphs(chapter!.id);
   const spot = (line = 0, offset = 2): BookmarkSpot => ({ chapterId: chapter!.id, paragraphId: lines[line]!.id, offset });
   const env: BookmarkEnv = { journal, port: api, store };
-  return { api, store, journal, env, spot };
+  return { api, store, journal, env, spot, focus: () => focus() };
 }
 
 const slot = (s: Awaited<ReturnType<typeof setup>>) => s.store.getState().slots.bookmarks;
@@ -155,6 +161,87 @@ describe('slot-follows-the-commands', () => {
     list.mockClear();
     await s.journal.undo(added.ok ? added.value.entryId! : -1);
     expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a-failed-read-after-a-change-is-asked-once-more', () => {
+  it('shows the new bookmark when only the read after the add failed', async () => {
+    const s = await setup();
+    const list = s.api.bookmarksList.bind(s.api);
+    // The add's own look for a bookmark at the spot, then the read after the write, which fails.
+    const read = vi.spyOn(s.api, 'bookmarksList').mockImplementationOnce(list).mockRejectedValueOnce(new Error('the file was busy'));
+    expect((await addBookmark(s.env, s.spot())).ok).toBe(true);
+    await vi.waitFor(() => expect(slot(s)).toHaveLength(1));
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(s.store.getState().errors.bookmarks).toBeUndefined();
+  });
+
+  it('asks only once more when the read keeps failing, and the change stands', async () => {
+    const s = await setup();
+    const list = s.api.bookmarksList.bind(s.api);
+    const read = vi.spyOn(s.api, 'bookmarksList').mockImplementationOnce(list).mockRejectedValue(new Error('the file was busy'));
+    expect((await addBookmark(s.env, s.spot())).ok).toBe(true);
+    await vi.waitFor(() => expect(s.store.getState().errors.bookmarks?.message).toBe('the file was busy'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks once more after a failed read that follows an undo', async () => {
+    const s = await setup();
+    await addBookmark(s.env, s.spot());
+    const [row] = await s.journal.entries();
+    vi.spyOn(s.api, 'bookmarksList').mockRejectedValueOnce(new Error('the file was busy'));
+    expect((await s.journal.undo(row!.id)).ok).toBe(true);
+    await vi.waitFor(() => expect(slot(s)).toEqual([]));
+    expect(s.store.getState().errors.bookmarks).toBeUndefined();
+  });
+
+  /** Holds every read after the add's own look for a bookmark, so each is answered or failed by hand. */
+  async function heldReads() {
+    const s = await setup();
+    const list = s.api.bookmarksList.bind(s.api);
+    const held: { answer: () => Promise<void>; fail: () => void }[] = [];
+    vi.spyOn(s.api, 'bookmarksList')
+      .mockImplementationOnce(list)
+      .mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            held.push({ answer: async () => resolve(await list()), fail: () => reject(new Error('the file was busy')) });
+          }),
+      );
+    return { ...s, held };
+  }
+
+  it('keeps the answer of a read queued behind the failed one when the second read fails too', async () => {
+    const s = await heldReads();
+    const added = addBookmark(s.env, s.spot());
+    await vi.waitFor(() => expect(s.held).toHaveLength(1));
+    s.focus(); // the window comes back: its refresh queues behind the read that is out
+    s.held[0]!.fail();
+    await added;
+    await vi.waitFor(() => expect(s.held).toHaveLength(2));
+    await s.held[1]!.answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    s.held[2]?.fail();
+    await vi.waitFor(() => expect(slot(s)).toHaveLength(1));
+    expect(s.store.getState().errors.bookmarks).toBeUndefined();
+  });
+
+  it('still takes the late answer of a read that hung past the give-up', async () => {
+    const s = await heldReads();
+    vi.useFakeTimers();
+    try {
+      const added = addBookmark(s.env, s.spot());
+      await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
+      await added;
+      expect(s.store.getState().errors.bookmarks?.message).toBe('The host did not answer.');
+      await s.held[0]!.answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(slot(s)).toHaveLength(1);
+      expect(s.store.getState().errors.bookmarks).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

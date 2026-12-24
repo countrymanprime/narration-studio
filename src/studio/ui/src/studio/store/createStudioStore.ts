@@ -509,8 +509,8 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
         (_, reject) =>
           (timer = setTimeout(() => {
             const error = new Error('The host did not answer.');
-            // A read after a write floored every read before it, so a slot that nothing has filled since is left empty and silent when this read never answers: the
-            // give-up is the slot's failure too (a late answer still fills it and clears the error).
+            // A read after a write floored every read before it, so a slot that nothing has filled since is left empty, or on its value from before the write, and
+            // silent when this read never answers: the give-up is the slot's failure too (a late answer still fills it and clears the error).
             if (options.afterWrite && epoch === before && (goodSeq.get(name) ?? 0) === goodBefore && state.errors[name] === undefined) {
               tellReporter(() => {
                 setError(name, error);

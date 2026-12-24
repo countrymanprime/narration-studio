@@ -5,6 +5,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
+// A voice choice not yet answered (`held.out`, #3657): the page's own hook otherwise.
+const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null }));
+vi.mock('../voices/useBoothVoices', async (original) => {
+  const actual = await original<typeof import('../voices/useBoothVoices')>();
+  return {
+    ...actual,
+    useBoothVoices: (options: Parameters<typeof actual.useBoothVoices>[0]) => {
+      const voices = actual.useBoothVoices(options);
+      return { ...voices, whenChosen: () => held.out ?? voices.whenChosen() };
+    },
+  };
+});
 vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('../takeTone')>()), playTakeTone: vi.fn(async () => {}) }));
 
 import type { TeleprompterEvent, TeleprompterStartOptions } from '../../../api/contracts/teleprompter';
@@ -19,6 +31,7 @@ beforeEach(() => forgetAppTake());
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  held.out = null;
   window.localStorage.clear();
 });
 
@@ -90,13 +103,13 @@ function fakeHost() {
   };
 }
 
-function renderPage(setup: Parameters<typeof dawFor>[0] = 'reaper') {
+function renderPage(setup: Parameters<typeof dawFor>[0] = 'reaper', over: Partial<NarrationApi> = {}) {
   const host = fakeHost();
   const daw = dawFor(setup);
   const recordStart = vi.spyOn(daw, 'recordStart');
   const navigate = vi.fn();
   const overlay = createOverlayService();
-  const api = pageApi({ passageMapRecordRun: async () => {}, ...host.api } as Partial<NarrationApi>);
+  const api = pageApi({ passageMapRecordRun: async () => {}, ...host.api, ...over } as Partial<NarrationApi>);
   const journal = newJournal();
   const tree = (projectFolder: string) => (
     <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
@@ -548,5 +561,86 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     await act(async () => void fireEvent.click(main()));
     await settle();
     expect(page.teleprompterStart).toHaveBeenCalledTimes(2);
+  });
+});
+
+// #3657: a voice is shown before the DAW has answered for it, so a press of Record meanwhile waits for that answer.
+describe('record-pressed-while-a-voice-choice-is-out', () => {
+  // A word chosen over recorded audio: the press is a punch, which sets the passage's own voice before it starts.
+  const punch: Partial<NarrationApi> = {
+    boothPunchTarget: async () => ({ outcome: 'found', start: 5, end: 6, trackGuid: '{T}', trackName: 'Narrator' }),
+    boothVoiceSet: async () => ({ outcome: 'selected', trackGuid: '{T}', armed: true }),
+  };
+
+  /** The page with a choice out, Record pressed (on a chosen word, when `chosenWord`), and the way to answer the choice. */
+  async function pressed(chosenWord: boolean) {
+    let answer: (accepted: boolean) => void = () => {};
+    held.out = new Promise<boolean>((resolve) => (answer = resolve));
+    const page = renderPage('reaper', chosenWord ? punch : {});
+    await ready();
+    skipStartGuard();
+    if (chosenWord) for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+    const answered = async (accepted: boolean) => {
+      held.out = null;
+      await act(async () => answer(accepted));
+      await settle();
+    };
+    return { ...page, answered };
+  }
+
+  it.each([false, true])('starts the take once the choice is accepted (a chosen word: %s)', async (chosenWord) => {
+    const page = await pressed(chosenWord);
+    await page.answered(true);
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([false, true])('starts no take when the choice is refused (a chosen word: %s)', async (chosenWord) => {
+    const page = await pressed(chosenWord);
+    await page.answered(false);
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('starts no take when Cold read was chosen during the wait (a chosen word: %s)', async (chosenWord) => {
+    const page = await pressed(chosenWord);
+    await chooseCold();
+    await page.answered(true);
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('starts no take when Cold read was chosen while the chosen word was being looked up', async () => {
+    let found: () => void = () => {};
+    const boothPunchTarget = () =>
+      new Promise<Awaited<ReturnType<NarrationApi['boothPunchTarget']>>>((resolve) => {
+        found = () => resolve({ outcome: 'found', start: 5, end: 6, trackGuid: '{T}', trackName: 'Narrator' });
+      });
+    const page = renderPage('reaper', { ...punch, boothPunchTarget });
+    await ready();
+    skipStartGuard();
+    for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
+    await act(async () => void fireEvent.click(main()));
+    await chooseCold();
+    await act(async () => found());
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('starts no take when Cold read was chosen after the mode switch made the waiting press', async () => {
+    let answer: (accepted: boolean) => void = () => {};
+    held.out = new Promise<boolean>((resolve) => (answer = resolve));
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    await settle();
+    expect(mainName()).toBe('Record');
+    await chooseCold();
+    held.out = null;
+    await act(async () => answer(true));
+    await settle();
+    expect(page.recordStart).not.toHaveBeenCalled();
   });
 });

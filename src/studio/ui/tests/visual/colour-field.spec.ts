@@ -52,7 +52,7 @@ async function open(page: Page, size: { width: number; height: number }, theme: 
   await driver(page);
 }
 
-/** axe's default rules on one part of the page, as `rule: element` lines. `region` is left out: a popup is portalled to <body>, outside the landmarks (#157). */
+/** axe's default rules on one part of the page, as `rule: element` lines. `region` is left out: a popup is portalled to <body>, outside the landmarks, and the suite's exemption (`isExemptAxeNode`) covers only hover hints. */
 async function axeOn(page: Page, selector: string): Promise<string[]> {
   await page.addScriptTag({ content: AXE });
   return page.evaluate(async (context) => {

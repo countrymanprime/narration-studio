@@ -30,7 +30,10 @@ type EvidenceView struct {
 	ProjectErr    error
 	Ledger        evidence.LedgerReader
 	Mapping       evidence.MappingReader
-	Manuscript    func() (map[string]any, error)
+	// Identify reads a source file's identity once for the whole evaluation (evidence.OncePerPass); nil leaves a provider to
+	// make one of its own.
+	Identify   evidence.SourceIdentifier
+	Manuscript func() (map[string]any, error)
 }
 
 // Provider supplies the signals for one stage. Stage is the stage its

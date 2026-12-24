@@ -32,11 +32,9 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     '10 s': 'the voice shows after 6.5 s',
     'stall then recover': 'the voice shows after 6 s',
   },
-  'a lane key shows its lane at once and its take starts': {
-    '3 s': 'the lane shows 3 s after the key',
-    '10 s': 'the lane shows only when the arm answers',
-    'stall then recover': 'the lane shows when the stall ends',
-  },
+  // #3657: the lane itself shows at once on every profile. On a 10 s link the take does not start: the record press has its own host deadline.
+  'a lane key shows its lane at once and its take starts': { '10 s': 'the start outlasts the record press deadline' },
+  'Record pressed while a lane choice is out starts the take on the lane shown': { '10 s': 'the start outlasts the record press deadline' },
   // #4303: the first launch of a project has no copy of the last run to paint from, so the tools still wait for the first read of the tracks (a relaunch does not: its cells
   // below pass). They stay expected failures on a slow first launch.
   'the engine panel lists the tracks': {
@@ -131,7 +129,30 @@ for (const { name, text, ms } of PROFILES) {
       await forgetErrorToasts(page);
       await page.keyboard.press('Numpad2');
       await expect(voiceButton(page)).toContainText('Extras', { timeout: AT_ONCE_MS });
+      // On a link slow enough to see, Record says at once that the key's take is coming.
+      if (ms >= 3_000) await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: AT_ONCE_MS });
       // The take starts once the DAW has armed and started (the track list, the arm, the start: each held once), with no error on the way.
+      await expect(stop(page)).toBeVisible({ timeout: Math.min(4 * ms + 5_000, 40_000) });
+      expect(await dawRecording(page)).toBe(true);
+      await expect(voiceButton(page)).toContainText('Extras');
+      expect(await errorToasts(page)).toEqual([]);
+    });
+
+    // #3657: the lane is shown before the DAW has answered for it, so a Record press meanwhile waits for that answer.
+    test('Record pressed while a lane choice is out starts the take on the lane shown', async ({ page }) => {
+      known('Record pressed while a lane choice is out starts the take on the lane shown', name);
+      await collectErrorToasts(page);
+      await page.goto('/?mockVoiceFolders=1');
+      await settlePage(page);
+      await goToPage(page, 'Booth');
+      await boothChapterReady(page);
+      await expect(record(page)).toBeEnabled();
+      await page.evaluate((profile) => window.__NARRATION_MOCK_DAW_LATENCY__?.(profile), text);
+      await forgetErrorToasts(page);
+      await voiceButton(page).click();
+      await page.getByRole('option', { name: /Extras/ }).click();
+      await expect(voiceButton(page)).toContainText('Extras', { timeout: AT_ONCE_MS });
+      await record(page).click();
       await expect(stop(page)).toBeVisible({ timeout: Math.min(4 * ms + 5_000, 40_000) });
       expect(await dawRecording(page)).toBe(true);
       await expect(voiceButton(page)).toContainText('Extras');

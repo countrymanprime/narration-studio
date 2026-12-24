@@ -56,7 +56,7 @@ func ComputePeaks(ctx context.Context, r io.Reader, rng *Range, perSecond int) (
 	}
 	format := reader.Format()
 	first, count := int64(0), int64(math.MaxInt64)
-	peaks := Peaks{BucketsPerSecond: perSecond, SampleRate: format.SampleRate, Channels: format.Channels}
+	peaks := Peaks{BucketsPerSecond: perSecond, MinMax: []byte{}, SampleRate: format.SampleRate, Channels: format.Channels}
 	if rng != nil {
 		first, count = rng.frames(format.SampleRate)
 		peaks.StartSeconds = rng.StartSeconds
@@ -221,7 +221,7 @@ func segmentedPeaks(ctx context.Context, file *os.File, perSecond int) (peaks Pe
 	if !segmentsComplete(parts, int(segmentSeconds)*perSecond) {
 		return Peaks{}, false, nil // a file that shrank during the read: one read answers what the file is now
 	}
-	joined := Peaks{BucketsPerSecond: perSecond, SampleRate: format.SampleRate, Channels: format.Channels}
+	joined := Peaks{BucketsPerSecond: perSecond, MinMax: []byte{}, SampleRate: format.SampleRate, Channels: format.Channels}
 	for _, part := range parts {
 		joined.MinMax = append(joined.MinMax, part.MinMax...)
 		joined.RMS = append(joined.RMS, part.RMS...)
