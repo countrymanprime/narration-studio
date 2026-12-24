@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 
 /** `ids` in the order a reader moving from `current` is likely to want them: `current`, the one after it, the one before, then two
- * away on each side, and so on to both ends. Empty when `current` is not in `ids`. */
-export function ringOrder<T>(ids: readonly T[], current: T): T[] {
+ * away on each side, and so on to `reach` steps each side (to both ends unless given). Empty when `current` is not in `ids`. */
+export function ringOrder<T>(ids: readonly T[], current: T, reach = Infinity): T[] {
   const at = ids.indexOf(current);
   if (at < 0) return [];
   const order = [ids[at]];
-  for (let ring = 1; at + ring < ids.length || at - ring >= 0; ring += 1) {
+  for (let ring = 1; ring <= reach && (at + ring < ids.length || at - ring >= 0); ring += 1) {
     if (at + ring < ids.length) order.push(ids[at + ring]);
     if (at - ring >= 0) order.push(ids[at - ring]);
   }
@@ -18,9 +18,8 @@ export type RingPrefetch = {
   read: (id: string) => Promise<unknown>;
   /** True for an id whose data is already kept: it is passed over without a read or a wait. Without it every run reads every id. */
   kept?: (id: string) => boolean;
-  /** False when the caller has no room for `id`'s data (its memory budget is spent): it is passed over without a read or a wait, and
-   * asked about again on the next run. */
-  room?: (id: string) => boolean;
+  /** How many steps to each side of `current` are read. The rest of the list is read only when the narrator gets there. */
+  reach: number;
   /** The wait after each read, so a read the narrator is waiting for is never queued behind a run of these. */
   gapMs?: number;
   /** `RING_STALL_MS` unless set. */
@@ -34,8 +33,8 @@ const RING_GAP_MS = 150;
 const RING_STALL_MS = 20_000;
 
 /**
- * Reads the data of every id in the background, nearest to `current` first (`ringOrder`), one read at a time with a wait between, so the
- * page the narrator is on is never behind these and the pages next to it are ready first. A change of `current` (a navigation) or of the
+ * Reads in the background the data of the ids within `reach` of `current`, nearest first (`ringOrder`), one read at a time with a wait
+ * between, so the page the narrator is on is never behind these and the pages next to it are ready first. A change of `current` (a navigation) or of the
  * list stops the run where it is and starts a new one from the new place: a read already out is left to finish, the new run waits for it (for
  * `stallMs` at most), and no other is started for the old place. The page closing stops it. `current`'s own read is the first of the run, shared with the page's own when `read` shares.
  */
@@ -52,12 +51,12 @@ export function useRingPrefetch(ids: readonly string[], current: string | undefi
       // Once a run: the read an earlier run left out.
       await Promise.race([flight.current, new Promise((resolve) => setTimeout(resolve, latest.current.stallMs ?? RING_STALL_MS))]);
       const asked = new Set<string>();
-      for (const id of ringOrder(ids, current)) {
+      const { reach } = latest.current;
+      for (const id of ringOrder(ids, current, reach)) {
         if (!live) return;
-        const { read, kept, room, gapMs = RING_GAP_MS } = latest.current;
+        const { read, kept, gapMs = RING_GAP_MS } = latest.current;
         if (asked.has(id) || kept?.(id)) continue;
         asked.add(id);
-        if (id !== current && room && !room(id)) continue;
         flight.current = read(id).catch(() => undefined);
         await flight.current;
         if (live) await new Promise((resolve) => setTimeout(resolve, gapMs));

@@ -16,9 +16,6 @@ type Workspace = { workspacePeaks: (chapterId: string) => Promise<WorkspacePeaks
 const reads = new WeakMap<object, Map<string, Shared>>();
 /** The page's chapters and the one that is open, per port: what "far" means when a kept waveform has to leave. */
 const places = new WeakMap<object, { ids: readonly string[]; current: string }>();
-/** The size of every waveform read, per port, kept after the waveform itself has left: the background reads a chapter only when it will fit,
- * so it does not read one just to put it out again. */
-const sizes = new WeakMap<object, Map<string, number>>();
 
 /** How much waveform the page keeps beside the open chapter's own: 16 MB of the host's peaks text, about 22 hours of audio (a chapter
  * is about 0.7 MB an hour). Past it the kept chapter furthest from the open one leaves. */
@@ -34,11 +31,11 @@ function distance(workspace: object, id: string): number {
   return place && at >= 0 ? Math.abs(at - place.ids.indexOf(place.current)) : Infinity;
 }
 
-/** The bytes of the kept waveforms no further from the open chapter than `within`, the open chapter's own left out. */
-function keptBytes(workspace: object, byChapter: Map<string, Shared>, within = Infinity): number {
+/** The bytes of the kept waveforms, the open chapter's own left out. */
+function keptBytes(workspace: object, byChapter: Map<string, Shared>): number {
   const current = places.get(workspace)?.current;
   let bytes = 0;
-  for (const [id, entry] of byChapter) if (id !== current && distance(workspace, id) <= within) bytes += entry.bytes;
+  for (const [id, entry] of byChapter) if (id !== current) bytes += entry.bytes;
   return bytes;
 }
 
@@ -73,8 +70,6 @@ function sharedRead(workspace: Workspace, chapterId: string): Shared {
       entry.at = Date.now();
       if (byChapter.get(chapterId) !== entry) return;
       entry.bytes = peaksBytes(result);
-      const known = sizes.get(workspace) ?? new Map<string, number>();
-      sizes.set(workspace, known.set(chapterId, entry.bytes));
       trim(workspace, byChapter, chapterId);
     },
     () => {
@@ -92,22 +87,19 @@ const listeners = new WeakMap<object, Set<(chapterId?: string) => void>>();
 /** Drops the kept read of one chapter (or of every chapter), so the next ask reads the audio again; a ribbon showing that chapter asks again at once. */
 export function forgetPeaks(workspace: object, chapterId?: string): void {
   listeners.get(workspace)?.forEach((listener) => listener(chapterId));
-  if (chapterId === undefined) {
-    reads.delete(workspace);
-    sizes.delete(workspace);
-  } else {
-    reads.get(workspace)?.delete(chapterId);
-    sizes.get(workspace)?.delete(chapterId);
-  }
+  if (chapterId === undefined) reads.delete(workspace);
+  else reads.get(workspace)?.delete(chapterId);
 }
 
+/** How many chapters on each side of the open one are read before the narrator asks for them (#4350): one step either way is drawn at once. */
+export const PEAKS_PREFETCH_REACH = 1;
+
 /**
- * Reads every chapter's peaks in the background, nearest the open chapter first (`useRingPrefetch`: the one after it, the one before, then
- * two away, and on outwards), one at a time, so a step or a jump finds its waveform already there. A move to another chapter starts the
- * run again from that chapter; chapters already kept are not read again. What is kept beside the open chapter is bounded by
- * `PEAKS_BUDGET_BYTES` and is the chapters around the narrator: a chapter is read only when it fits beside the kept chapters that are as near or
- * nearer (the further ones leave for it), by its size when it was read before and by the average of the chapters read so far when not.
- * It stops when the page closes.
+ * Reads the open chapter's peaks and then its neighbours' (`PEAKS_PREFETCH_REACH`: the one after it, then the one before) in the
+ * background, one at a time (`useRingPrefetch`), so a step to the next or previous chapter finds its waveform already there. A move to
+ * another chapter starts again from that chapter; chapters already kept are not read again. No other chapter is read until it is opened:
+ * a read of the whole book grew with the book and decoded audio the narrator might never look at. What has been read is kept up to
+ * `PEAKS_BUDGET_BYTES` beside the open chapter. It stops when the page closes.
  */
 export function usePrefetchPeaks(chapterIds: readonly string[], currentId: string | undefined): void {
   const workspace = usePort('workspace');
@@ -121,15 +113,9 @@ export function usePrefetchPeaks(chapterIds: readonly string[], currentId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, key, currentId]);
   useRingPrefetch(chapterIds, currentId, {
+    reach: PEAKS_PREFETCH_REACH,
     read: (id) => sharedRead(workspace, id).promise,
     kept: (id) => reads.get(workspace)?.get(id)?.result !== undefined,
-    room: (id) => {
-      const byChapter = reads.get(workspace) ?? new Map<string, Shared>();
-      // A chapter never read is taken to be as large as the ones read so far, on average.
-      const known = sizes.get(workspace);
-      const size = known?.get(id) ?? (known?.size ? [...known.values()].reduce((a, b) => a + b, 0) / known.size : 0);
-      return keptBytes(workspace, byChapter, distance(workspace, id)) + size <= PEAKS_BUDGET_BYTES;
-    },
   });
 }
 

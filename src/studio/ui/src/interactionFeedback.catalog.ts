@@ -139,7 +139,7 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/components/production/ManuscriptImport.tsx#1':
     "Only sets where the review's 'Close when the import finishes' box starts; a failed read leaves it on, its default.",
   'src/hooks/useRingPrefetch.ts#1':
-    "A background read only warms the caller's own kept data (Editing: the other chapters' waveforms, a failed one not kept); the run goes on, a later run asks again, and the page that needs the data asks for itself and says why it has none.",
+    "A background read only warms the caller's own kept data (Editing: the next and previous chapters' waveforms, a failed one not kept); the run goes on, a later run asks again, and the page that needs the data asks for itself and says why it has none.",
   'src/hooks/useChapterSync.ts#1':
     "Seeds useChapterSync's state before the next chaptersync:state event; a failed seed just leaves the state undefined a moment longer.",
   // useZoom's three call sites, none of which has anywhere better to send a failure -
