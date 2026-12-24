@@ -390,6 +390,7 @@ describe('usePrefetchPeaks', () => {
     view.unmount();
     expect(workspacePeaks.mock.calls.map(([id]) => id)).toEqual(['p-5', 'p-6', 'p-4']);
     expect(keptOf(api, ['p-4', 'p-5'])).toEqual(['p-4', 'p-5']);
+    expect(keptOf(api, ['p-6'])).toEqual([]);
   });
 
   it('with no page list, a chapter the page opens past the budget puts out the longest kept, never the one just opened', async () => {

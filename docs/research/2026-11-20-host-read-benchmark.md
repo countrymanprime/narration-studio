@@ -810,7 +810,7 @@ Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser
 
 ### After: Editing reads only the open chapter and its neighbours (#4350)
 
-2026-12-24, same container and seeded books. `page_times.py`, first visit to Editing, the build before the change → the build with it:
+2026-12-24, same container and seeded books. This reverses #3773's choice to have every chapter ready. `page_times.py`, first visit to Editing, the build before the change → the build with it (303 calls here and 302 above are different runs):
 
 | | 1 h | 17 h | 40 h | 300 chapters |
 | - | - | - | - | - |
@@ -819,8 +819,10 @@ Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser
 | Last answer after the press, s | 10.2 → 10.1 | 11.1 → 10.1 | 25.9 → 10.1 | 95.6 → 10.2 |
 | Busy until, s | 12.6 → 12.6 | 12.6 → 12.5 | 26.0 → 12.7 | 95.7 → 12.6 |
 
-The answers at about 10 s are the delayed reads described above, at every size. On these books (`--size`, one 2 s file) the page refuses most `WorkspacePeaks` answers, so it keeps none of them ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)). The host still does each read, but the fourth call above and any re-read on a later visit come from the refusal.
+The answers at about 10 s are the delayed reads described above, at every size. On these books (`--size`, one 2 s file) the page refuses most `WorkspacePeaks` answers and keeps none of those it refuses ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)). The host still does each read, but the fourth call above and any re-read on a later visit come from the refusal.
 
-Switching chapters on a book with its own recordings (`--chapters 20 --audio 20`), where answers are accepted: a step to the next chapter asked for no waveform of the chapter shown, only one background read of the new neighbour (0.6 to 1.0 s), before and after alike in what is on screen. A jump through the chapter list to a chapter not yet read draws its waveform about 0.7 s after the pick, while the rest of that chapter's reads take 3.6 s (before the change no read was needed). On a book whose recordings are not yet decoded, a first jump also waits for that decode ([the waveform table](#the-editing-waveform-time-to-the-first-peaks-4042)).
+Switching chapters on a book with its own recordings (`--chapters 20 --audio 20`), where answers are accepted. Once the old build had read the whole book, a step or a jump needed no read. With the change, a step to the next chapter needs none for the chapter shown and makes one background read of the new neighbour (0.6 to 1.0 s). A second step made before that read ends can show **Reading the waveform.** A jump through the chapter list to a chapter not yet read draws its waveform about 0.7 s after the pick, while the rest of that chapter's reads take 3.6 s. On recordings not yet decoded, a first jump also waits for the decode ([the waveform table](#the-editing-waveform-time-to-the-first-peaks-4042)).
+
+The two neighbour reads run one at a time, but the host has no priority for its reads (#4093), so one can run beside the open chapter's other reads. That wait was not measured. The other half of ranking row 2, a peaks read whose cost does not grow with the book, is still open.
 
 Not measured: Windows, a real REAPER, real speech audio.

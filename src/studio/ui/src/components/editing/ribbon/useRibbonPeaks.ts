@@ -92,7 +92,7 @@ export function forgetPeaks(workspace: object, chapterId?: string): void {
 }
 
 /** How many chapters on each side of the open one are read before the narrator asks for them (#4350): one step either way is drawn at once. */
-export const PEAKS_PREFETCH_REACH = 1;
+const PEAKS_PREFETCH_REACH = 1;
 
 /**
  * Reads the open chapter's peaks and then its neighbours' (`PEAKS_PREFETCH_REACH`: the one after it, then the one before) in the
