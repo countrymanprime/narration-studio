@@ -38,6 +38,7 @@ const (
 // 4's success signal: "invalid values are rejected at the boundary") - falls back to that one setting's shipped
 // default (preview.DefaultSettings) rather than making every read fail.
 func previewSettings(store *settings.Store) preview.Settings {
+	store = store.Snapshot()
 	defaults := preview.DefaultSettings()
 	lookup := func(key string) string {
 		value, _ := store.Effective(previewSettingsTool, key, "")

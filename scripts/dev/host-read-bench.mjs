@@ -7,6 +7,7 @@
 //                                                           [--tracks N] [--checked N] [--checks N] [--audio MINUTES]
 //   node scripts/dev/host-read-bench.mjs reads <seeded-folder> [--runs N] [--only TracksLive,TracksStamp]
 //   node scripts/dev/host-read-bench.mjs lane <seeded-folder>
+//   node scripts/dev/host-read-bench.mjs link <seeded-folder> [--profiles '0ms;300ms;1s;3s;10s']
 //   node scripts/dev/host-read-bench.mjs retention <seeded-folder> [--cache-entries N] [--files N]
 //
 // `seed` writes the book through the host's own code (TestSeedAPerfBook, src/studio/desktop/perfbook_test.go). --size picks a measured
@@ -19,6 +20,9 @@
 // --files N adds N TTS previews and N Transcript Compare runs (three files each) and runs their two steps twice.
 // --cache-entries N also fills the copy's analysis cache with N entries of each kind and runs the cache pass twice over them.
 // `lane` makes the book's first chapter a folder of two voices in a copy and times a Booth voice switch on it (TestPrintTheBoothLaneSwitchCost, perflane_test.go, #4235): the time, the saved project's file reads, the REAPER track-list and arm requests.
+// `link` times the host calls of a Booth voice choice, an Unlink and a Link, with the bridge commands each sends, against a stand-in REAPER on the
+// real bridge, once for each slow link profile (TestPrintTheDAWPressCost, perflink_test.go; the profiles are NARRATION_DAW_LATENCY's grammar, #3752,
+// separated by semicolons). It needs a book of at least two chapters.
 // `reads` prints one Markdown table a run (TestPrintTheHostReadTable, perfreads_test.go; its rows are the `perfReads` list, `TracksStamp` the cheap stamp of the saved
 // project's files and the heartbeat that a launch paints from its copy of the tracks beside `TracksLive`, #4303); --only keeps the rows of those reads (and the heading and header); each run is a new process, so its first calls
 // meet nothing in memory. Needs Go and, on Linux, the Wails GTK libraries (.github/actions/setup-toolchain/action.yml).
@@ -32,7 +36,7 @@ const [verb, folder, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.flatMap((arg, i) => (arg.startsWith('--') ? [[arg.slice(2), rest[i + 1]]] : [])));
 
 function usage(message) {
-  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] [--only Name,Name] | lane <seeded-folder> | retention <seeded-folder> [--cache-entries N] [--files N]`);
+  console.error(`${message}\nusage: host-read-bench.mjs seed <new-folder> [--size 1h|17h|40h|300] [--chapters N ...] | reads <seeded-folder> [--runs N] [--only Name,Name] | lane <seeded-folder> | link <seeded-folder> [--profiles P;P] | retention <seeded-folder> [--cache-entries N] [--files N]`);
   process.exit(2);
 }
 
@@ -50,7 +54,12 @@ function goTest(test, env) {
   return run.stdout;
 }
 
-if (!folder || !['seed', 'reads', 'retention', 'lane'].includes(verb)) usage('name a verb and a folder');
+if (!folder || !['seed', 'reads', 'retention', 'lane', 'link'].includes(verb)) usage('name a verb and a folder');
+// A mistyped option would otherwise run the default in silence.
+const KNOWN = [...OPTIONS, 'size', 'runs', 'only', 'profiles', 'cache-entries', 'files'];
+for (let i = 0; i < rest.length; i += 2) {
+  if (!KNOWN.includes(rest[i].slice(2)) || !rest[i].startsWith('--') || rest[i + 1] === undefined) usage(`not an option with its value: ${rest[i]}`);
+}
 if (verb === 'seed') {
   if (args.size && !SIZES[args.size]) usage(`--size is one of ${Object.keys(SIZES).join(', ')}`);
   const spec = [SIZES[args.size] ?? '', ...OPTIONS.filter((name) => args[name] !== undefined).map((name) => `${name}=${args[name]}`)].join(' ').trim();
@@ -64,6 +73,14 @@ if (verb === 'seed') {
   const at = out.indexOf('\nLane switch on ');
   if (at < 0) {
     console.error(out, '\nno lane table in the test output: is the folder a seeded book?');
+    process.exit(1);
+  }
+  console.log(out.slice(at).split('\n--- ')[0].trimEnd());
+} else if (verb === 'link') {
+  const out = goTest('TestPrintTheDAWPressCost', { NARRATION_PERF_LINK: '1', ...(args.profiles !== undefined ? { NARRATION_PERF_LINK_PROFILES: args.profiles } : {}) });
+  const at = out.indexOf('\nPresses that cross the DAW link on ');
+  if (at < 0) {
+    console.error(out, '\nno press table in the test output: is the folder a seeded book?');
     process.exit(1);
   }
   console.log(out.slice(at).split('\n--- ')[0].trimEnd());

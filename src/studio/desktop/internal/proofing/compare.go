@@ -143,8 +143,9 @@ func (r *ComparisonRecorder) Record(run ComparisonRun) error {
 		if err != nil {
 			return err
 		}
+		identify := evidence.OncePerPass(r.ProjectFolder, evidence.Identify)
 		for i := range compared {
-			if identity, err := evidence.Identify(compared[i].Path, r.ProjectFolder); err == nil {
+			if identity, err := identify(compared[i].Path); err == nil {
 				compared[i].Identity = identityKey(identity)
 			}
 		}
@@ -290,9 +291,10 @@ func judgeRecord(record evidence.LedgerRecord, chapter stages.ChapterContext, vi
 // bridge reads as D_STARTOFFS.
 func matchPlayed(played []tracks.Item, compared []ComparedItem, projectFolder string) (missing int, changed bool, unreadable int) {
 	used := make([]bool, len(compared))
+	identify := evidence.OncePerPass(projectFolder, evidence.Identify)
 	for _, item := range played {
 		take := item.Active()
-		identity, err := evidence.Identify(take.SourceFile, projectFolder)
+		identity, err := identify(take.SourceFile)
 		if err != nil {
 			unreadable++
 			continue

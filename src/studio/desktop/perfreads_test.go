@@ -22,6 +22,8 @@ type perfRead struct {
 // bridge, which is not here. WorkspacePeaks reads the seeded book's 2 s file by default; seed with audio=N for recordings (#4042).
 var perfReads = []perfRead{
 	{"PickupsList", (*Host).PickupsList},
+	// The rail's Pickups badge, read on every page change.
+	{"PickupsOpenCount", (*Host).PickupsOpenCount},
 	{"ManuscriptChapters", (*Host).ManuscriptChapters},
 	{"ProductionOverview", (*Host).ProductionOverview},
 	{"ChapterSyncState", (*Host).ChapterSyncState},
@@ -34,6 +36,8 @@ var perfReads = []perfRead{
 	{"TracksLive", (*Host).TracksLive},
 	{"TracksStamp", (*Host).TracksStamp},
 	{"VoiceTracksGet", (*Host).VoiceTracksGet},
+	// Editing asks for the takes of each passage it shows: the chapter's first words here.
+	{"WorkspaceTakes(c-0001)", func(h *Host) (string, error) { return h.WorkspaceTakes(perfChapterID(0), 0, 10) }},
 	{"GuideEntities", (*Host).GuideEntities},
 	{"GuideDialogueCues", (*Host).GuideDialogueCues},
 	{"MarksList", (*Host).MarksList},

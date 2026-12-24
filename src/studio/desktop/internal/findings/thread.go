@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -158,6 +159,7 @@ func (s *Store) RecordThread(id string, entry ThreadEntry, timestamp string) (fi
 	if err != nil || path == "" {
 		return Finding{}, false, err
 	}
+	findingsInFile = slices.Clone(findingsInFile) // the held one is never written
 	findingsInFile[index] = applyThread(findingsInFile[index], foldThreads(history.Thread)[id])
 	if err := writeJSONFile(path, findingsInFile); err != nil {
 		return Finding{}, false, err

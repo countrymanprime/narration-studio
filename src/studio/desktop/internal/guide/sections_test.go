@@ -118,3 +118,32 @@ func TestAnEntryNumberOutOfRangeIsRefused(t *testing.T) {
 		t.Fatalf("Entities() = %v, want the file refused", entities)
 	}
 }
+
+// A content of the file is decoded once for each list: a later read copies the held one, and a changed file is decoded again
+// (issue 3807).
+func TestAnUnchangedListIsDecodedOnce(t *testing.T) {
+	project := t.TempDir()
+	writeGuideDocument(t, project, sectionsDocument("Ada"))
+	s := New(project, "", "", nil, nil)
+	held := func() (*readSections, *DialogueCue) {
+		if _, err := s.Entities(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DialogueCues(); err != nil {
+			t.Fatal(err)
+		}
+		s.readMu.Lock()
+		defer s.readMu.Unlock()
+		read, _ := s.read.Value()
+		return read, &read.cues[0]
+	}
+	first, firstCue := held()
+	second, secondCue := held()
+	if first != second || firstCue != secondCue {
+		t.Fatal("an unchanged file was decoded again")
+	}
+	writeGuideDocument(t, project, sectionsDocument("Bea"))
+	if third, _ := held(); third == first || third.entities[0]["canonical_name"] != "Bea" {
+		t.Fatalf("a changed file answered the held lists: %v", third.entities)
+	}
+}
