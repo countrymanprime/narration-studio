@@ -298,7 +298,7 @@ func TestSummarizeListsChaptersInIDOrderWithTheirTitles(t *testing.T) {
 	later, earlier := testFinding("a", "c-0002", "v1"), testFinding("b", "c-0001", "v1")
 	later.Manuscript.ChapterTitle = "Two"
 	earlier.Manuscript.ChapterTitle = "One"
-	got := summarize([]Finding{later, earlier}).Chapters
+	got := summarize([][]Finding{{later, earlier}}).Chapters
 	want := []ChapterFacet{{ID: "c-0001", Title: "One"}, {ID: "c-0002", Title: "Two"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("chapters = %+v, want %+v", got, want)
