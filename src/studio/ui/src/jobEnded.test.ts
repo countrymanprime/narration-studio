@@ -105,6 +105,7 @@ describe('shouldNotifyForJobEnd', () => {
       'transcript_compare',
       'manuscript_import',
       'recording_coverage',
+      'extraction_scan',
       'measurement',
       'diagnostics',
     ]) {

@@ -8,6 +8,7 @@ import { Button } from '../../../primitives/Button';
 import { IconButton } from '../../../primitives/IconButton';
 import { ProgressBar } from '../../../primitives/ProgressBar';
 import { WorkDialog } from '../../../primitives/WorkDialog';
+import { moreActionsButton } from '../../moreActionsButton';
 import { scanFailures } from './selectors';
 import { useScanQuiet, type ScanQuiet } from './useScanQuiet';
 import type { ExtractionScan } from './useSuggestions';
@@ -35,6 +36,7 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
       cancel={() => void scan.cancel()}
       background={() => setShowActivity(false)}
       close={() => setShowActivity(false)}
+      returnFocus={moreActionsButton}
     />
   );
   return (
@@ -47,14 +49,32 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
           </TooltipTarget>
         </div>
       )}
-      {running && job && <RunningScan job={job} quiet={quiet} onActivity={() => setShowActivity(true)} onCancel={() => void scan.cancel()} />}
+      {running && job && (
+        <RunningScan job={job} quiet={quiet} silent={showActivity} onActivity={() => setShowActivity(true)} onCancel={() => void scan.cancel()} />
+      )}
       {activity}
     </>
   );
 }
 
+// A stage's line without its count: what a screen reader hears, once per stage. The bar carries the count for anyone who asks.
+const stageOf = (message: string) => message.replace(/: [\d,]+ of [\d,]+( parts)?$/, '');
+
 /** A running scan's two rows. Both are drawn in every running state, a warning included, so nothing under them moves. */
-function RunningScan({ job, quiet, onActivity, onCancel }: { job: ExtractionScanJob; quiet: ScanQuiet; onActivity: () => void; onCancel: () => void }) {
+function RunningScan({
+  job,
+  quiet,
+  silent,
+  onActivity,
+  onCancel,
+}: {
+  job: ExtractionScanJob;
+  quiet: ScanQuiet;
+  /** The activity window is open and speaks instead. */
+  silent: boolean;
+  onActivity: () => void;
+  onCancel: () => void;
+}) {
   const line = quiet ? quiet.line : `${job.percent}% · ${job.message}`;
   return (
     <div className="flex min-w-0 flex-col gap-1" data-scan="running">
@@ -68,20 +88,16 @@ function RunningScan({ job, quiet, onActivity, onCancel }: { job: ExtractionScan
         </Button>
       </div>
       <div className="flex min-w-0 items-baseline gap-1 text-sm">
-        {/* A warning's minutes keep counting, so the line stops being a live region then; the sentence below says it once. */}
-        <p
-          className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`}
-          role={quiet ? undefined : 'status'}
-          title={quiet?.full ?? line}
-        >
+        <p className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`} title={quiet?.full ?? line}>
           {line}
         </p>
         <span className="shrink-0 text-[var(--text-muted)]" aria-label={`Elapsed ${clock(job.elapsed)}`}>
           {clock(job.elapsed)}
         </span>
       </div>
-      <p className="sr-only" aria-live="polite">
-        {quiet?.spoken}
+      {/* The line counts, so it is not the live region: this says the stage, or a warning, once. */}
+      <p className="sr-only" role="status">
+        {silent ? '' : (quiet?.spoken ?? stageOf(job.message))}
       </p>
     </div>
   );

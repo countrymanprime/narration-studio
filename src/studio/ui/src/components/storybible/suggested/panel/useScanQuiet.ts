@@ -48,6 +48,7 @@ export function useScanQuiet(job: ExtractionScanJob | null, unansweredSince: num
   const still = job.elapsed - seen.at;
   const limit = readingWithoutParts(job.message) ? QUIET_READING_SECONDS : QUIET_SECONDS;
   if (still < limit) return null;
-  const sentence = (time: number) => `No change for ${minutes(time)}: ${job.message.replace(/\.$/, '')}. You can keep waiting or cancel.`;
+  const sentence = (time: number) =>
+    `No change for ${minutes(time)}: ${job.message.replace(/\.$/, '')}. You can keep waiting or cancel. Cancelling keeps what was found, but loses a source still reading.`;
   return { line: `No change for ${minutes(still)}`, full: sentence(still), spoken: sentence(limit) };
 }

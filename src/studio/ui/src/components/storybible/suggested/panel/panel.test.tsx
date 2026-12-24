@@ -216,9 +216,9 @@ describe('scan-button-starts-the-job-and-shows-real-progress', () => {
     expect(menu('Import entries')).toBeTruthy();
     await u.keyboard('{Escape}');
     h.set({ percent: 40, message: 'Scanning with Rules (1 of 2).' });
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('40% · Scanning with Rules (1 of 2).'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Scanning with Rules (1 of 2).'));
     // #3380: the line is clipped to the panel, so it carries itself as a title.
-    expect(screen.getByRole('status').getAttribute('title')).toBe('40% · Scanning with Rules (1 of 2).');
+    expect(screen.getByText('40% · Scanning with Rules (1 of 2).').getAttribute('title')).toBe('40% · Scanning with Rules (1 of 2).');
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
     const listed = h.calls.list;
     h.set({ phase: 'success', percent: 100, message: '3 suggestions added.' });
@@ -391,7 +391,7 @@ describe('a long scan', () => {
     expect(screen.queryByText(/No change/)).toBeNull();
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 260 }))} />);
     expect(screen.getByText('No change for 4 min').getAttribute('title')).toBe(
-      'No change for 4 min: Pronunciations: 50 of 120. You can keep waiting or cancel.',
+      'No change for 4 min: Pronunciations: 50 of 120. You can keep waiting or cancel. Cancelling keeps what was found, but loses a source still reading.',
     );
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 261, message: 'Pronunciations: 100 of 120' }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
@@ -404,7 +404,7 @@ describe('a long scan', () => {
     expect(screen.queryByText(/No change/)).toBeNull();
     view.rerender(<ScanStatus scan={scan(running({ ...waiting, elapsed: 1900 }))} />);
     expect(screen.getByText('No change for 31 min').getAttribute('title')).toBe(
-      'No change for 31 min: Waiting for BookNLP to finish. You can keep waiting or cancel.',
+      'No change for 31 min: Waiting for BookNLP to finish. You can keep waiting or cancel. Cancelling keeps what was found, but loses a source still reading.',
     );
   });
 
@@ -426,6 +426,38 @@ describe('a long scan', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says the stage without its count, and leaves the speaking to the activity window while it is open', async () => {
+    render(<ScanStatus scan={scan(running({ id: 'scan-spoken', message: 'GLiNER: 40 of 130 parts' }))} />);
+    const spoken = screen.getByRole('status');
+    expect(spoken.textContent).toBe('GLiNER');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show scan activity' }));
+    await screen.findByRole('dialog', { name: 'Story Bible scan' });
+    expect(spoken.textContent).toBe('');
+  });
+
+  it('keeps the focus in the activity window when the scan is cancelled there, and then returns it to More actions', async () => {
+    const u = userEvent.setup();
+    function Page() {
+      const [state, setState] = useState(() => scan(running({ id: 'scan-focus' })));
+      const cancel = async () => setState(scan(running({ id: 'scan-focus', phase: 'cancelled', message: 'Scan cancelled.' })));
+      const now = { ...state, cancel };
+      return (
+        <main>
+          <ActionsMenu scan={now} onImport={() => {}} onVoiceData={() => {}} />
+          <ScanStatus scan={now} />
+        </main>
+      );
+    }
+    render(wrap(<Page />));
+    await u.click(screen.getByRole('button', { name: 'Show scan activity' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Story Bible scan' }));
+    await u.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole('button', { name: 'Close' })));
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' })));
   });
 
   it('says so on the line when the app gives no answer, and in full in the activity window', async () => {
