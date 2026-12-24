@@ -352,7 +352,7 @@ describe('a long scan', () => {
     id: 'scan-long',
     kind: 'extraction_scan',
     phase: 'running',
-    message: 'Finding pronunciations: 50 of 120',
+    message: 'Pronunciations: 50 of 120',
     percent: 66,
     logs: ['Scanning the manuscript.', 'GLiNER offered 120 suggestions.'],
     elapsed: 95,
@@ -390,8 +390,8 @@ describe('a long scan', () => {
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 189 }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
     view.rerender(<ScanStatus scan={scan(running({ elapsed: 260 }))} />);
-    expect(screen.getByText('No change for 4 min: Finding pronunciations: 50 of 120')).toBeTruthy();
-    view.rerender(<ScanStatus scan={scan(running({ elapsed: 261, message: 'Finding pronunciations: 100 of 120' }))} />);
+    expect(screen.getByText('No change for 4 min: Pronunciations: 50 of 120')).toBeTruthy();
+    view.rerender(<ScanStatus scan={scan(running({ elapsed: 261, message: 'Pronunciations: 100 of 120' }))} />);
     expect(screen.queryByText(/No change/)).toBeNull();
   });
 

@@ -81,9 +81,9 @@ type extractionScanJob struct {
 	// stopping is set by the narrator's Cancel: no count replaces "Cancelling the scan." after it.
 	// +checklocks:mu
 	stopping bool
-	// stopAdding stops the adding in progress; nil when nothing is being added.
+	// stopStage stops the stage in progress that runs after the reading (an adding, the quoted lines); nil outside one.
 	// +checklocks:mu
-	stopAdding context.CancelFunc
+	stopStage context.CancelFunc
 	// addingStopped is set once a Cancel stopped an adding: nothing more is added by this scan.
 	// +checklocks:mu
 	addingStopped bool
@@ -93,34 +93,42 @@ type extractionScanJob struct {
 	cancel  context.CancelFunc
 }
 
-// adding starts a stage that adds to the Story Bible. It has its own context: a Cancel pressed while the sources were
-// reading does not undo the adding of what they read, so its counts show again. A Cancel pressed during an adding stops it
-// and every later one.
-func (j *extractionScanJob) adding() (context.Context, func()) {
+// stage starts a stage after the reading. It has its own context: a Cancel pressed while the sources were reading does not
+// undo what follows from what they read, and a Cancel pressed during the stage stops it.
+func (j *extractionScanJob) stage() (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.addingStopped {
-		cancel()
-	} else {
-		j.stopping = false
-	}
-	j.stopAdding = cancel
+	j.stopStage = cancel
 	return ctx, func() {
 		j.mu.Lock()
 		defer j.mu.Unlock()
-		j.stopAdding = nil
+		j.stopStage = nil
 		cancel()
 	}
 }
 
-// stop is the narrator's Cancel: the reading stops, and so does the adding when that is the stage running.
+// adding is the stage that adds a source's suggestions. Its counts show after a Cancel of the reading; a Cancel pressed
+// during an adding stops it and every later one.
+func (j *extractionScanJob) adding() (context.Context, func()) {
+	ctx, done := j.stage()
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.addingStopped {
+		j.stopStage()
+	} else {
+		j.stopping = false
+	}
+	return ctx, done
+}
+
+// stop is the narrator's Cancel: the reading stops, and so does the stage running after it.
 func (j *extractionScanJob) stop() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.stopAdding != nil {
-		j.addingStopped = true
-		j.stopAdding()
+	if j.stopStage != nil {
+		j.addingStopped = true // the quoted lines are the last stage, so this only ever holds back an adding
+		j.stopStage()
 	}
 	j.cancel()
 }
@@ -444,8 +452,11 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 		if failed != nil {
 			break
 		}
-		if _, ok := waiting[i]; !ok || ctx.Err() != nil && len(waiting[i]) == 0 {
-			continue // after a cancel, only what a source had finished reading is taken
+		if _, ok := waiting[i]; !ok {
+			continue
+		}
+		if ctx.Err() != nil {
+			readers.Wait() // each source has returned: what it had finished reading is in its channel
 		}
 		entry, _ := run.registry.Lookup(name)
 		// Once an earlier source has been added, say what the scan still waits for, not what that source offered.
@@ -458,8 +469,13 @@ func (h *Host) runExtractionScan(ctx context.Context, job *extractionScanJob, ru
 	// Also after a cancel or a failure that had added something: those entries would otherwise have none of their lines.
 	if run.cues != nil && (failed == nil && ctx.Err() == nil || job.addedSome()) {
 		job.say("Finding the quoted lines")
-		cueCtx, done := context.WithTimeout(context.Background(), cueRefreshTimeout)
-		job.say(cuesSentence(run.cues(cueCtx)))
+		cueCtx, done := job.stage()
+		counts, err := run.cues(cueCtx)
+		if cueCtx.Err() != nil && errors.Is(err, cueCtx.Err()) {
+			job.say("Stopped before the quoted lines were found. The next scan finds them.")
+		} else {
+			job.say(cuesSentence(counts, err))
+		}
 		done()
 	}
 	job.finish(failed, failed == nil && ctx.Err() != nil)
@@ -491,7 +507,7 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 		}
 	}
 	delete(waiting, i)
-	if read.err != nil && ctx.Err() != nil && errors.Is(read.err, ctx.Err()) {
+	if read.err != nil && ctx.Err() != nil {
 		return false // the cancel stopped this source before it finished
 	}
 	if read.err != nil {
@@ -502,10 +518,10 @@ func (h *Host) takeRead(ctx context.Context, job *extractionScanJob, run extract
 	defer done()
 	added, skipped, err := ingestExtraction(addCtx, run, store.Source(name), read.raws, &job.resumed, apply.Watch{
 		Names: func(done, total int) {
-			job.counted(done, total, fmt.Sprintf("Finding pronunciations: %d of %d", done, total))
+			job.counted(done, total, fmt.Sprintf("Pronunciations: %s of %s", guide.Thousands(done), guide.Thousands(total)))
 		},
 		Applied: func(done, total int) {
-			job.counted(done, total, fmt.Sprintf("Adding to the Story Bible: %d of %d", done, total))
+			job.counted(done, total, fmt.Sprintf("Adding entries: %s of %s", guide.Thousands(done), guide.Thousands(total)))
 		},
 	})
 	if addCtx.Err() != nil && errors.Is(err, addCtx.Err()) {

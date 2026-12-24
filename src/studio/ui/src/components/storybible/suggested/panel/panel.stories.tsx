@@ -121,7 +121,7 @@ export const ScanQuiet: Story = {
   },
 };
 export const ScanNotAnswering: Story = scanStory(
-  scanOf(job({ phase: 'running', percent: 40, message: 'Finding pronunciations: 50 of 120', elapsed: 95 }), { answeredAt: 0 }),
+  scanOf(job({ phase: 'running', percent: 40, message: 'Pronunciations: 50 of 120', elapsed: 95 }), { answeredAt: 0 }),
 );
 // Running, quiet for too long and not answering are the same height, so the table under the line never moves while a scan runs.
 const LONG_STAGE = 'Waiting for BookNLP to finish';
@@ -141,6 +141,22 @@ export const ScanStatesKeepTheirHeight: Story = {
   play: async ({ canvasElement }) => {
     const [running, silent] = [...canvasElement.querySelectorAll<HTMLElement>('[data-scan="running"]')];
     await expect(silent.offsetHeight).toBe(running.offsetHeight);
+  },
+};
+// The narrowest the list column gets beside an entry is 292 px: the percent, a four-figure count and the time all show whole.
+export const ScanCountsShowWhole: Story = {
+  render: () => (
+    <Surface>
+      <div className="flex w-[292px] flex-col gap-4">
+        {['Pronunciations: 1,150 of 1,200', 'Adding entries: 1,150 of 1,200'].map((message) => (
+          <ScanStatus key={message} scan={scanOf(job({ id: message, phase: 'running', percent: 66, message, elapsed: 3725 }))} />
+        ))}
+      </div>
+    </Surface>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const line of canvasElement.querySelectorAll<HTMLElement>('[data-scan="running"] p[title]'))
+      await expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
   },
 };
 export const ScanCancelling: Story = scanStory(scanOf(job({ phase: 'running', percent: 40, message: 'Stopping the scan.' })));

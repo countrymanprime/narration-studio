@@ -52,12 +52,12 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
             <div className="min-w-0 flex-1">
               <ProgressBar label="Scan progress" value={job.percent} running valueText={`${job.percent}%. ${job.message}`} size="thin" />
             </div>
-            <IconButton size="sm" action="list" label="Show scan activity" onClick={() => setShowActivity(true)} />
+            <IconButton size="sm" action="list" label="Show scan activity" aria-haspopup="dialog" onClick={() => setShowActivity(true)} />
             <Button size="sm" variant="secondary" onClick={() => void scan.cancel()}>
               Cancel scan
             </Button>
           </div>
-          <div className="flex min-w-0 items-baseline gap-2 text-sm">
+          <div className="flex min-w-0 items-baseline gap-1 text-sm">
             {/* A warning's minutes keep counting, so the line stops being a live region then; the sentence below says it once. */}
             <p
               className={`min-w-0 flex-1 truncate ${quiet ? 'text-[var(--warn-text)]' : 'text-[var(--text-muted)]'}`}
