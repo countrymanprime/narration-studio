@@ -2,12 +2,14 @@ package editing
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"desktop/internal/evidence"
 	"desktop/internal/stages"
+	"desktop/internal/tracks"
 )
 
 // countReads makes the service count the source files it identifies, by file name.
@@ -115,5 +117,25 @@ func TestATakeReplacedDuringItsDecodeIsNotCachedOrRecorded(t *testing.T) {
 	}
 	if state := runScan(t, svc); state.Decoded != 1 || state.CacheHits != 1 {
 		t.Fatalf("after the old bytes came back: decoded %d, cached %d, want 1 and 1", state.Decoded, state.CacheHits)
+	}
+}
+
+// Items cut from one recording are one file to read, not one an item.
+func TestACheckReadsARecordingSharedByItsItemsOnce(t *testing.T) {
+	svc := newTestService(t)
+	var cut []tracks.Item
+	for i := range 6 {
+		item := svc.track.Items[0]
+		item.GUID, item.Position = fmt.Sprintf("item-%d", i), float64(5*i)
+		cut = append(cut, item)
+	}
+	if err := os.WriteFile(svc.rppPath, []byte(itemsRPP(cut...)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reads := countReads(svc)
+	runScan(t, svc)
+	clear(reads)
+	if state := runScan(t, svc); state.CacheHits != 6 || reads["a.wav"] != 1 {
+		t.Fatalf("a repeat check of 6 cuts: %d from the cache, %d reads, want 6 and 1", state.CacheHits, reads["a.wav"])
 	}
 }
