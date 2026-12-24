@@ -80,7 +80,7 @@ export type Journal = LeaveGuardStore & {
 /** docs/architecture/ui-state-and-journal.md#the-journal-and-undo. */
 /** How many changes the journal keeps; the History panel says so when it is full. */
 export const JOURNAL_LIMIT = 40;
-/** How long the DAW's answer about its last action is waited for before the list goes on without it, and before an Undo says it is still asking. */
+/** How long the DAW's answer about its last action is waited for before the list goes on without it. */
 export const DAW_SLOW_MS = 3_000;
 /** How long an Undo of a DAW change runs before it says so: short, so a press is not left looking lost, and longer than a quick link takes. */
 export const DAW_NOTICE_MS = 400;
