@@ -150,15 +150,17 @@ export function locatorOf(doc: ChapterDoc, read: ChapterRead): RangeLocator {
   const tokens = new Map(read.workspace.tokens.filter((t) => tokenParagraph(t) !== undefined).map((t) => [`${tokenParagraph(t)}:${t.w}`, t.i]));
   const guids = new Map(read.workspace.items.map((it) => [it.index, it.itemGuid]));
   const clocks = itemClocks(doc);
-  const addedSrc = (key: string) => {
+  // The heading is not a paragraph the cut records can name, so nothing of it is named this way.
+  const bodyItem = (key: string) => {
     const item = doc.items[doc.index.get(key) ?? -1];
-    return item?.kind === 'x' && item.pid !== HEADING_PARAGRAPH ? item.src : undefined;
+    return item?.pid === HEADING_PARAGRAPH ? undefined : item;
   };
   return {
     token: (key) => tokens.get(key),
     // The heading is not a paragraph the cut records can name, so its added words are not cut.
-    said: (key) => addedSrc(key)?.said,
-    spoken: (key) => addedSrc(key)?.token,
+    // An added word the page's aligner matched to a script word nobody heard is still named by its added index.
+    said: (key) => bodyItem(key)?.src?.said,
+    spoken: (key) => (bodyItem(key)?.kind === 'x' ? bodyItem(key)?.src?.token : undefined),
     source(at) {
       const dp = paraOf(doc, at);
       // The item is the one of the word sounding at `at` (a line can run across items).

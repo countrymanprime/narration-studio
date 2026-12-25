@@ -266,6 +266,14 @@ describe('actions another slice supplies', () => {
     off();
   });
 
+  // Found by the narrator walkthrough of #4055: after its own delete the card stayed, reading Heard “”.
+  it('draws nothing once its words are cut', () => {
+    const um = firstOf(doc, 'extra');
+    const cut = marksDoc({ cuts: [{ id: 'c1', a: 0, b: 1, mode: 'close', keys: [um.key], off0: um.off0!, off1: um.off1! }] });
+    card({ flag: um.key }, cut);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('Leave in place closes a doubled read and changes nothing', () => {
     const stack = vi.fn();
     const off = registerFlagAction('stackAsTakes', stack);

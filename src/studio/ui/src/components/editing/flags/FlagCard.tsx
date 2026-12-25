@@ -91,7 +91,11 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   const run = !it || it.st !== 'extra' ? [] : doc.items.filter((i) => i.pid === it.pid && i.st === 'extra' && i.run === it.run && !i.cut);
   const dupItems = dp.items.filter((i) => i.dup);
 
+  // The card is about words that are still there: once they are cut (from the card or anywhere) there is nothing left to say.
+  const gone = isDup ? dupItems.length > 0 && dupItems.every((i) => i.cut) : !!it?.cut;
+
   const shape: Shape | null = (() => {
+    if (gone) return null;
     if (isDup) return { kind: 'repeat', pill: 'Read twice', title: 'The line is read twice' };
     if (!it) return null;
     if (it.st === 'extra') return { kind: flagKindId('extra'), pill: 'Not in the script', title: `Heard “${run.map((i) => bare(i.text)).join(' ')}”` };

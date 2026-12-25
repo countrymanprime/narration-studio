@@ -56,7 +56,7 @@ export const StayingWord: Story = {
   render: () => <Question plan={{ kind: 'daw', dawName: 'REAPER' }} stays={doc.items.filter((i) => i.kind === 'x')} />,
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete 2 words and their audio?' });
-    await expect(within(dialog).getByText('Where “um” sits in the audio is not known, so its audio stays.')).toBeTruthy();
+    await expect(within(dialog).getByText('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio stays.')).toBeTruthy();
   },
 };
 

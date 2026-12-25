@@ -30,9 +30,10 @@ const someCut = (mute: boolean): string =>
 /** A mute keeps the audio, which the DAW's answer to a gap cut does not say (#4509). */
 const mutedSentence = (n: number, dawName: string): string => `Muted ${plural(n, 'word', 'words')} in ${dawName}. ${n === 1 ? 'Its' : 'Their'} audio is kept.`;
 export const NO_AUDIO = 'There is no audio for these words.';
-export const NO_PLACE = 'Where these words sit in the audio is not known, so they cannot be cut.';
+export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known, or they are in the chapter title.';
 /** Said when a selection spans paragraphs and one of them holds only words with no place: those before were cut (keyboard walkthrough of #4253). */
-const NO_PLACE_LEFT = 'The words before these were cut. Where these sit in the audio is not known, so they and the words after them were left as they are.';
+const NO_PLACE_LEFT =
+  'The words before these were cut. These have no known place in the audio or are in the chapter title, so they and the words after them were left.';
 export const NO_BACKUP = 'The audio could not be backed up, so nothing was changed.';
 const CHECKING = 'Checking what the DAW can do.';
 
@@ -101,8 +102,15 @@ const refusal = (code: string, reason: string): Result<never> => ({ ok: false, r
 const failed = (e: unknown): DawResult => ({ ok: false, changed: false, message: why(e), undoSteps: 0, refused: why(e) });
 /** The script words a cut record names (`pid:n`), which the host checks against the manuscript. */
 const scriptKeys = (r: Range): string[] => r.keys.filter((k) => /:\d+$/.test(k));
-/** The words a cut record names that were said and are not in the script (`pid:xn`), with what was heard. */
-const saidWords = (r: Range) => r.items.filter((i) => /:x\d+$/.test(i.key)).map((i) => ({ key: i.key, text: i.text }));
+/** The words a cut record names that were said and are not in the script (`pid:xn`), with what was heard and where the host finds it. */
+const saidWords = (r: Range, locator: RangeLocator) =>
+  r.items
+    .filter((i) => /:x\d+$/.test(i.key))
+    .map((i) => {
+      const index = locator.said?.(i.key);
+      const token = index === undefined ? locator.spoken?.(i.key) : undefined;
+      return { key: i.key, text: i.text, ...(index !== undefined ? { index } : {}), ...(token !== undefined ? { token } : {}) };
+    });
 /** The kind of DAW change a cut is, in the DAW port's words (`DawActionKind`). */
 const CUT_KIND = 'cut_range';
 
@@ -172,7 +180,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
           pid: r.pid,
           ...(r.takeId ? { takeId: r.takeId } : {}),
           keys: scriptKeys(r),
-          ...(saidWords(r).length ? { said: saidWords(r) } : {}),
+          ...(saidWords(r, locator).length ? { said: saidWords(r, locator) } : {}),
           text: r.text,
           a: r.a,
           b: r.b,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../../primitives/Button';
 import { Checkbox } from '../../../primitives/Checkbox';
 import { RadioGroup } from '../../../primitives/RadioGroup';
@@ -15,7 +15,7 @@ import { DialogFooter } from '../common/DialogFooter';
 import { FACTS, Fact, FACT_VALUE_MONO } from '../common/Facts';
 import type { Span } from '../../ribbon/rangeMath';
 import { DEFAULT_CUT, FADE_CHOICES, PAD_CHOICES, type CutOptions } from './cutCommand';
-import { plural } from '../../../../plural';
+import { nameList, plural, pluralWord } from '../../../../plural';
 
 type Acting = Exclude<RangePlan, { kind: 'refused' }>;
 
@@ -26,6 +26,15 @@ export const cutTitle = (n: number, mute: boolean): string =>
   mute
     ? `Mute ${plural(n, 'word', 'words')} and keep ${n === 1 ? 'its' : 'their'} audio?`
     : `Delete ${plural(n, 'word', 'words')} and ${n === 1 ? 'its' : 'their'} audio?`;
+
+/** One boxed remark of the question, in the colour of what it is. */
+function Note({ tone, children, ...data }: { tone: 'info' | 'warn'; children: ReactNode } & Record<`data-${string}`, boolean>) {
+  return (
+    <p className={`m-0 rounded-lg px-3 py-2.5 text-sm ${tone === 'info' ? 'bg-[var(--info-soft)]' : 'bg-[var(--warn-soft)]'}`} {...data}>
+      {children}
+    </p>
+  );
+}
 
 /** Where the later audio goes, in the dialog's words. */
 function laterText(mode: CutOptions['mode'], len: number, later: { before: number; after: number } | null): string {
@@ -88,7 +97,7 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
   const later = r && mode === 'close' ? laterAudio(doc, sum.ranges[sum.ranges.length - 1]) : null;
   // The check kept only where each run of added words starts and ends, so a place inside a run is an estimate.
   const partOfRun = sum.audible.some(
-    (i) => i.kind === 'x' && doc.items.some((o) => o.kind === 'x' && o.pid === i.pid && o.run === i.run && !o.cut && !keys.includes(o.key)),
+    (i) => i.kind === 'x' && doc.items.some((o) => o.kind === 'x' && o.pid === i.pid && o.run === i.run && !keys.includes(o.key)),
   );
   const lowN = sum.audible.filter(isLow).length;
   const lowWords = sum.audible.filter(isLow).map((i) => `“${i.text}”`);
@@ -123,20 +132,24 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
         </Fact>
       </dl>
       {stays.length ? (
-        <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-cut-stays>
-          Where {stays.map((i) => `“${i.text}”`).join(', ')} {stays.length === 1 ? 'sits' : 'sit'} in the audio is not known, so{' '}
-          {stays.length === 1 ? 'its' : 'their'} audio stays.
-        </p>
+        <Note tone="info" data-cut-stays>
+          {nameList(
+            stays.map((i) => `“${i.text}”`),
+            'word',
+          )}{' '}
+          cannot be cut (no known place in the audio, or part of the chapter title), so {pluralWord(stays.length, 'its', 'their')} audio stays.
+        </Note>
       ) : null}
       {partOfRun ? (
-        <p className="m-0 rounded-lg bg-[var(--warn-soft)] px-3 py-2.5 text-sm" data-cut-estimate>
-          You selected only some of the words added here, so where the cut starts or ends is an estimate. Listen to the join afterwards, or select all of them.
-        </p>
+        <Note tone="warn" data-cut-estimate>
+          You selected only some of these words that are not in the script, so where the cut starts or ends is an estimate. Listen to the join afterwards, or
+          select all of them.
+        </Note>
       ) : null}
       {lowN ? (
-        <p className="m-0 rounded-lg bg-[var(--warn-soft)] px-3 py-2.5 text-sm" data-cut-low>
+        <Note tone="warn" data-cut-low>
           Includes {plural(lowN, 'low-confidence word', 'low-confidence words')}: {lowWords.join(', ')}.
-        </p>
+        </Note>
       ) : null}
       <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
         {mute ? null : (
@@ -166,9 +179,9 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
           {KEEP[plan.kind]}
         </Checkbox>
       </div>
-      <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-cut-plan>
+      <Note tone="info" data-cut-plan>
         {cutPlanText(plan, mute)}
-      </p>
+      </Note>
       <DialogFooter>
         <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
           Cancel

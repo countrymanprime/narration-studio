@@ -632,6 +632,7 @@ describe('Delete words and audio', () => {
     await confirm(/Delete 1 word and audio/);
     expect(calls[0]).toMatchObject({ firstToken: -1, lastToken: -1, said: [0], mode: 'close' });
     expect(log.cuts.map((c) => c.keys)).toEqual([[um]]);
+    expect((log.cuts[0] as { said?: unknown }).said).toEqual([{ key: um, text: 'um', index: 0 }]);
     expect(item(um).cut).toBeTruthy();
     last = 'this';
     await act(async () => void (await toastUndo.mock.calls[0][1]()));
@@ -666,7 +667,7 @@ describe('Delete words and audio', () => {
       await select('p-1:5', um);
       act(() => cut.remove());
       await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
-      expect(dialogText('data-cut-stays')).toBe('Where “um” sits in the audio is not known, so its audio stays.');
+      expect(dialogText('data-cut-stays')).toBe('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio stays.');
     } finally {
       none.mockRestore();
     }
