@@ -173,7 +173,7 @@ type BookmarkPlace = {
   /** The bookmark last gone to; stepping goes on from it while it is in view. */
   at: string | null;
   /** A bookmark the reader is asked to scroll to, once. */
-  pending: { paragraphId: string; offset: number } | null;
+  pending: { chapterId: string; paragraphId: string; offset: number } | null;
   /** The bookmark whose ribbon pulses. */
   flash: string | null;
 };
@@ -266,7 +266,7 @@ function ScriptWorkspace({
   const showInRailNow = useShowInRail();
   const showInRail = useCallback((patch: Partial<ScriptViewState>) => showInRailNow(patch, openRailIfDrawer), [showInRailNow, openRailIfDrawer]);
   const showMark = useCallback(
-    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark.paragraphId } : {}) }),
+    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark } : {}) }),
     [showInRail],
   );
   const showWord = useCallback((word: string) => showInRail({ tab: 'pron', word }), [showInRail]);
@@ -277,7 +277,7 @@ function ScriptWorkspace({
   const goToChapter = useCallback((chapterId: string) => guarded(() => update({ pendingJump: chapterId, drawer: null })), [guarded, update]);
   const goToLink = useCallback(
     ({ chapterId, paragraphId }: { chapterId: string; paragraphId?: string }) =>
-      guarded(() => update(paragraphId ? { pendingPid: paragraphId, drawer: null } : { pendingJump: chapterId, drawer: null })),
+      guarded(() => update(paragraphId ? { pendingPid: { chapterId, paragraphId }, drawer: null } : { pendingJump: chapterId, drawer: null })),
     [guarded, update],
   );
   useDeepLink({ chapters: ownChapters, goTo: goToLink, notify });
@@ -297,7 +297,7 @@ function ScriptWorkspace({
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const goToBookmark = useCallback(
     (bookmark: Bookmark) => {
-      setPlace({ at: bookmark.id, pending: { paragraphId: bookmark.paragraphId, offset: bookmark.offset }, flash: bookmark.id });
+      setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
@@ -321,6 +321,9 @@ function ScriptWorkspace({
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;
   }, [paragraphs]);
   const list = bookmarks.bookmarks ?? NO_BOOKMARKS;
+  // A bookmark is named after its line's words, so its chapter is read even when the reader is far from it (#4405).
+  const { want } = paragraphs;
+  useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
   const stepFrom = useCallback((): Spot | null => {
     const last = list.find((bookmark) => bookmark.id === place.at);
     if (last) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
@@ -606,7 +609,7 @@ function ScriptWorkspace({
             onShowInText={(id, shownChapter) => {
               const mark = marks.marks.find((row) => row.id === id);
               if (!mark) return;
-              const move = () => update({ pendingPid: mark.paragraphId, drawer: null });
+              const move = () => update({ pendingPid: mark, drawer: null });
               // Showing a note of the chapter the list is on asks nothing (the card stays, even while a typed reply keeps the list behind the reader); another chapter moves the reader away and asks.
               if (mark.chapterId === shownChapter) move();
               else guarded(move);

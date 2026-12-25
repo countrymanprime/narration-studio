@@ -583,7 +583,7 @@ describe('deep-links-from-other-pages', () => {
     const asked: string[] = [];
     function Probe() {
       const [pid] = useScriptView((state) => state.pendingPid);
-      if (pid && asked.at(-1) !== pid) asked.push(pid);
+      if (pid && asked.at(-1) !== pid.paragraphId) asked.push(pid.paragraphId);
       return null;
     }
     render(
@@ -604,6 +604,17 @@ describe('deep-links-from-other-pages', () => {
     );
     await firstHeading();
     await waitFor(() => expect(asked).toContain(target.id));
+  });
+
+  it('#p<index> into the last chapter, far from where the reader opens, reads that chapter and draws the line (#4405)', async () => {
+    const api = createMockApi();
+    const chapters = (await api.manuscriptChapters()).chapters;
+    const lines = await api.manuscriptParagraphIds();
+    const last = chapters.filter((chapter) => (lines[chapter.id]?.length ?? 0) > 0).at(-1)!;
+    expect(chapters.indexOf(last)).toBeGreaterThan(2); // past the reader's reach from the first chapter
+    const target = lines[last.id]!.at(-1)!;
+    mount({ api, at: `/script#p${target.index}` });
+    await waitFor(() => expect(document.querySelector(`[data-para="${target.id}"]`)).not.toBeNull());
   });
 });
 
@@ -726,6 +737,17 @@ describe('bookmarks-from-the-jump-menu', () => {
     // The reader is asked once, scrolls, and the bookmark's ribbon pulses.
     await waitFor(() => expect(tops.length).toBeGreaterThan(0));
     await waitFor(() => expect(document.querySelector(`[data-bm="${bookmark.id}"] [data-just-changed]`)).not.toBeNull());
+  });
+
+  it('names a bookmark in a chapter the reader has not read by its words (#4405)', async () => {
+    const api = createMockApi();
+    const chapters = (await api.manuscriptChapters()).chapters;
+    const lines = await api.manuscriptParagraphIds();
+    const last = chapters.filter((chapter) => (lines[chapter.id]?.length ?? 0) > 0).at(-1)!;
+    const line = (await api.manuscriptParagraphs(last.id)).at(-1)!;
+    const bookmark = await api.bookmarksAdd(last.id, line.id, 0);
+    mount({ api });
+    await waitFor(() => expect(providedCommands().find((row) => row.id === `bookmark.go.${bookmark.id}`)?.label).toContain(line.text.slice(0, 12)));
   });
 
   it('Next bookmark with none says No bookmarks yet.', async () => {

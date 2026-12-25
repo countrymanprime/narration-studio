@@ -95,7 +95,7 @@ chapter list does the same from its **Chapters** button. A drawer opens inside t
 navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it.
 
 An old link to the Manuscript page (`/manuscript`, with a line or chapter after `#`) still works: it opens the Script
-page at the same place, as do the links from Proof and the Story Bible.
+page at the same place, as do the links from Proof and the Story Bible. A link or bookmark into a chapter far from where you are reading reads that chapter, then goes to the line.
 
 ![Script - the reader on Chapter 1, the chapter list beside it and the rail on its Words tab](../../images/ui/script-reader.webp)
 

@@ -25,8 +25,10 @@ import { loadReaderPosition, saveReaderPosition } from './readerPosition';
 
 /** A Find match in a paragraph, in the order Find lists them. `chapterId` lets the reader go to a match in a chapter not read yet. */
 type FindMatch = { paragraphId: string; chapterId?: string; start: number; end: number };
+/** A paragraph to scroll to. `chapterId` lets the reader read a chapter it has not read yet. */
+type ParagraphSpot = { chapterId: string; paragraphId: string };
 /** A place in a paragraph: a bookmark's line. */
-type BookmarkSpot = { paragraphId: string; offset: number };
+type BookmarkSpot = ParagraphSpot & { offset: number };
 /** Which request the reader just honoured, so its owner clears it. */
 type HandledRequest = 'chapter' | 'paragraph' | 'bookmark';
 
@@ -45,7 +47,7 @@ export type ReaderProps = {
   onChapterInView?: (chapterId: string) => void;
   /** Requests to scroll, each honoured once and then cleared through `onHandled`. */
   pendingJump?: string | null;
-  pendingPid?: string | null;
+  pendingPid?: ParagraphSpot | null;
   pendingBm?: BookmarkSpot | null;
   onHandled?: (request: HandledRequest) => void;
   /** The paragraph holding the bookmark just jumped to. */
@@ -464,29 +466,24 @@ export function Reader(props: ReaderProps) {
         jumped = true;
       }
     }
-    if (pendingPid) {
-      const at = chapterOf(pendingPid);
-      if (at < 0) onHandled?.('paragraph');
-      else if (reach(at)) {
-        const row = rowOf(pendingPid);
-        if (row) root.scrollTop = row.offsetTop - 100;
-        onHandled?.('paragraph');
-      }
-    }
-    if (pendingBm) {
-      const at = chapterOf(pendingBm.paragraphId);
-      if (at < 0) onHandled?.('bookmark');
-      else if (reach(at)) {
-        const row = rowOf(pendingBm.paragraphId);
-        const text = row?.querySelector<HTMLElement>('p[data-pid]');
-        if (row && text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
-        onHandled?.('bookmark');
-      }
-    }
+    /** Draws and reads the spot's chapter, then moves to its row; the request waits until both are there. A chapter or line that is gone ends it. */
+    const honour = (spot: ParagraphSpot, request: HandledRequest, scroll: (row: HTMLElement) => void): void => {
+      const at = indexOf.get(spot.chapterId);
+      if (at !== undefined && (!reach(at) || !paragraphsOf(spot.chapterId))) return;
+      const row = rowOf(spot.paragraphId);
+      if (row) scroll(row);
+      onHandled?.(request);
+    };
+    if (pendingPid) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - 100));
+    if (pendingBm)
+      honour(pendingBm, 'bookmark', (row) => {
+        const text = row.querySelector<HTMLElement>('p[data-pid]');
+        if (text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
+      });
     onSpy();
     if (jumped) announcePosition();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingJump, pendingPid, pendingBm, drawn]);
+  }, [pendingJump, pendingPid, pendingBm, drawn, paragraphsOf]);
 
   /* Text that arrives after a draw moves nothing, so the spy measures again: the header names the paragraph without waiting for a scroll. */
   useLayoutEffect(() => {
