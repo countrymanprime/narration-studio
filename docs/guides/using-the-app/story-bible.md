@@ -230,6 +230,8 @@ star, and the one the Booth will play), then the newest. A row shows its label, 
 your note. Press the play button to hear it, **Stop** to stop it (so does **Esc**); one sample plays at a time, and playing another stops the
 first. **Open in Editing** goes to the sample's chapter.
 
+A sample or a pronunciation preview stops when your DAW starts recording, and the app says so; none plays while the recording lasts.
+
 ![Story Bible - the Queen of Hearts entry with four voice samples: the primary, one whose passage changed, one whose audio file is missing](../../images/ui/storybible-voice-samples.webp)
 
 A sample kept in REAPER (**Voice sample storage**, in the Recording & DAW section of [Settings](settings.md)) is a region in REAPER's project. A badge on the row says what REAPER's saved project holds, and hovering it says why: **Region removed** (the sample has ended), **Not saved in REAPER yet** (it plays once you save in REAPER), **Audio missing** or **Project unreadable**. A region you moved plays the audio now under it. A sample kept in both places keeps playing its copy and shows **Region moved**, **Region removed**, **Not saved in REAPER yet** or **Region unchecked**. Removing a sample kept in REAPER also deletes its region from REAPER's project (one undo step in REAPER). If REAPER is recording, not connected or does not answer, the sample is removed anyway, the region stays, and a notice says so: delete the region in REAPER if you no longer want it. A character's list scrolls inside its own box once it is long.

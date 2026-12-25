@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { overlay } from '../overlay/overlayService';
+import { registerPlayNotice } from './appAudio';
 
 /**
  * The bookkeeping of a Retry offered for a play: `begin` counts a play asked and withdraws the Retry toast of the one before, and
@@ -9,6 +10,7 @@ import { overlay } from '../overlay/overlayService';
 export function useNewestPlay(topic: string): { begin: () => number; current: (n: number) => boolean } {
   const asked = useRef(0);
   const mounted = useRef(true);
+  useEffect(() => registerPlayNotice(topic), [topic]);
   useEffect(() => {
     mounted.current = true;
     return () => {

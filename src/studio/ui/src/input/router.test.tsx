@@ -2,6 +2,7 @@
 import { act, render } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { overlay } from '../overlay/overlayService';
 import type { CommandDescriptor } from './commands.catalog';
 import { gesture } from './gestures';
 import type { GestureEvent, InputSource } from './InputSource';
@@ -473,9 +474,10 @@ describe('CommandRouter', () => {
     expect(preventDefault).toHaveBeenCalledTimes(1);
   });
 
-  it('posts "Not while recording." to its status region on a suppressed press, and announces a repeat press too', () => {
+  it('says "Not while recording." on screen for every suppressed press, one message at a time', () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const source = fakeSource();
-    const { container } = render(
+    render(
       <CommandRouter source={source} catalog={[BOOTH_COMMAND]} keymap={keymapFor(BOOTH_COMMAND)} isRecording={() => true}>
         <CommandScope kind="booth">
           <Registrar id="test.booth" onFire={vi.fn()} />
@@ -484,19 +486,16 @@ describe('CommandRouter', () => {
     );
 
     act(() => source.emit({ gesture: gesture('keyboard', 'KeyP') }));
-    const status = container.querySelector('[aria-live="polite"]');
-    const firstText = status?.textContent;
-    expect(firstText?.startsWith('Not while recording.')).toBe(true);
-
     act(() => source.emit({ gesture: gesture('keyboard', 'KeyP') }));
-    // Same words, but the live region's own text changed, so a second suppressed press is announced too.
-    expect(status?.textContent?.startsWith('Not while recording.')).toBe(true);
-    expect(status?.textContent).not.toBe(firstText);
+
+    expect(toast.mock.calls).toEqual(Array(2).fill(['Not while recording.', { topic: 'not-while-recording' }]));
+    toast.mockRestore();
   });
 
-  it('never posts to the status region for a press that is not suppressed', () => {
+  it('says nothing for a press that is not suppressed', () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const source = fakeSource();
-    const { container } = render(
+    render(
       <CommandRouter source={source} catalog={[GLOBAL_COMMAND]} keymap={keymapFor(GLOBAL_COMMAND)}>
         <Registrar id="test.global" onFire={vi.fn()} />
       </CommandRouter>,
@@ -504,7 +503,8 @@ describe('CommandRouter', () => {
 
     act(() => source.emit({ gesture: gesture('keyboard', 'KeyP') }));
 
-    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('');
+    expect(toast).not.toHaveBeenCalled();
+    toast.mockRestore();
   });
 
   it('un-registers a command handler on unmount, so the gesture then passes through', () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
@@ -25,6 +26,16 @@ function useTakePlayer() {
   const audio = useRef<HTMLAudioElement | undefined>(undefined);
   const [playing, setPlaying] = useState<string>();
   useEffect(() => () => audio.current?.pause(), []);
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!audio.current || audio.current.paused) return false;
+        audio.current.pause();
+        setPlaying(undefined);
+        return true;
+      }),
+    [],
+  );
   const element = () => {
     if (!audio.current) {
       audio.current = new Audio();
@@ -42,6 +53,7 @@ function useTakePlayer() {
         setPlaying(undefined);
         return;
       }
+      if (refusedForRecording()) return;
       player.src = api.mediaUrl(take.path);
       setPlaying(take.path);
       player.play().catch((reason: unknown) => {

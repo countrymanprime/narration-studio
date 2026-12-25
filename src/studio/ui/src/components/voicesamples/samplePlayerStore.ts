@@ -3,6 +3,7 @@
 // The pages' own audio (Editing's playback, a take audition) registers with `onSampleStart` and stops when a sample starts.
 
 import { setOutput } from './audioOutputs';
+import { recordingDaw, registerAppAudio } from '../../playback/appAudio';
 
 export const NOT_WHILE_RECORDING = 'Not while recording. Stop the take first.';
 export const SAMPLE_FAILED = "That voice sample couldn't be played. Its audio file may be missing or changed.";
@@ -130,6 +131,7 @@ export type StartOptions = {
  * overlaps. A load that fails, or a `play()` the platform refuses, returns the player to idle and reports through `report`.
  */
 export function playSample(id: string, options: StartOptions): void {
+  if (recordingDaw() !== null) return options.report(NOT_WHILE_RECORDING, 'error');
   for (const stop of interrupts) {
     try {
       stop();
@@ -217,3 +219,10 @@ function releaseWarmed(url: string): void {
 export function releasePrefetched(keep: ReadonlySet<string> = new Set()): void {
   for (const url of [...warmed.keys()]) if (!keep.has(url)) releaseWarmed(url);
 }
+
+// A recording DAW takes the sample with it.
+registerAppAudio(() => {
+  const sounding = state.status !== 'idle';
+  stopSample();
+  return sounding;
+});

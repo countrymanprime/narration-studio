@@ -51,6 +51,7 @@ import { attachRefusalClaimed } from './components/connection/attachRefusal';
 import { useChapterSync } from './hooks/useChapterSync';
 import { BackgroundChecks } from './components/recordingcheck/background/BackgroundChecks';
 import { useDawSession } from './daw/useDawSession';
+import { useStopAppAudioOnRecording } from './playback/useStopAppAudioOnRecording';
 import { useDawAwayTracker } from './components/connection/useDawAwayTracker';
 import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
@@ -361,6 +362,7 @@ function AppRoutes() {
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
