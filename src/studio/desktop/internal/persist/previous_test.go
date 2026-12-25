@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -264,5 +265,55 @@ func TestARestoreThatFailsLeavesTheDamagedFile(t *testing.T) {
 	}
 	if contentOf(t, path) != `{` || contentOf(t, path+PreviousSuffix) != `{"text":"one"}` {
 		t.Fatal("a file changed")
+	}
+}
+
+func TestAFailureToKeepOrMoveTheCopyIsLogged(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	var logged []string
+	r := &Reporter{Log: func(kind, _ string) { logged = append(logged, kind) }}
+	save(t, nil, path, `{"text":"one"}`)
+	defer swapRename(func(string, string) error { return os.ErrPermission })()
+
+	r.KeepPrevious(path)
+	put(t, path, `{`)
+	put(t, path+PreviousSuffix, `{`)
+	readDoc(r, path, NarratorData)
+
+	if !slices.Contains(logged, "persisted_previous") || len(logged) < 2 {
+		t.Fatalf("logged %v", logged)
+	}
+}
+
+func TestAFileThatLandsDuringARestoreAndDoesNotDecodeIsUnreadable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	put(t, path, `{`)
+	put(t, path+PreviousSuffix, `{"text":"one"}`)
+	var got doc
+	outcome := (*Reporter)(nil).ReadJSON(path, "notes", NarratorData, func(raw []byte) error {
+		if string(raw) == `{` {
+			put(t, path, `[`)
+		}
+		return json.Unmarshal(raw, &got)
+	})
+
+	if outcome != Unreadable || contentOf(t, path) != `[` {
+		t.Fatalf("outcome %v", outcome)
+	}
+}
+
+func TestDropPrevious(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	put(t, path+PreviousSuffix, `{}`)
+	for range 2 {
+		if err := DropPrevious(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(path+PreviousSuffix, "held"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := DropPrevious(path); err == nil {
+		t.Fatal("a copy that cannot be removed was not reported")
 	}
 }
