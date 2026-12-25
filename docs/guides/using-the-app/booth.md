@@ -191,7 +191,8 @@ screen. While a **Stop** waits for REAPER, and while the Booth stops a take you 
 
 - **Calling a start off.** The first press starts a take. A further press more than a second later calls the start off,
   whatever it is still waiting on (a voice still changing, the checks before the start, or REAPER): a take key (Space, Enter, the numpad's Enter or a foot pedal) or the busy **Record**
-  button, which a screen reader names "Record, starting. Press to call it off". A message says so and stays until REAPER answers;
+  button, which a screen reader names "Record, starting. Press to call it off". **R** pressed again does the same, in Cold read
+  mode too, since with no take running **R** is Record. A message says so and stays until REAPER answers;
   the button is then named "Record, called off. Press to start the take after all", and pressed again before REAPER is seen
   recording, the start stands. Once REAPER records a take you called off, the message reads **REAPER started the take you
   called off. Stopping it…**, and the Booth stops it. It then says **REAPER had started the take you called off, so the Booth

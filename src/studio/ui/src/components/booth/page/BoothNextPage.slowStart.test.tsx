@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #4355: the take key while a record start is out on a slow DAW link. It calls the start off and says so, pressed again takes it back, never sends a
 // second start, and a long wait is said once.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
@@ -476,5 +476,30 @@ describe('the screen shows recording without the message', () => {
     await page.press('r', 'KeyR');
     await pass(200);
     expect(page.recordStart).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['Record', 'Cold read'])('%s mode: R pressed again during a slow start calls it off after 1 s, and a third R takes that back', async (mode) => {
+    const page = await mount();
+    if (mode === 'Cold read') {
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+      const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+      await act(async () => void fireEvent.click(within(group).getByRole('radio', { name: 'Cold read' })));
+      await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+      await pass(1500);
+    }
+    const r = () => page.press('r', 'KeyR');
+    await r();
+    await pass(200);
+    await r(); // inside the guard: a double tap
+    expect(page.toasts()).not.toContain(START_CALLED_OFF_SENT('REAPER'));
+    await pass(1500);
+    await r();
+    expect(page.toasts()).toContain(START_CALLED_OFF_SENT('REAPER'));
+    await pass(1500);
+    await r();
+    expect(page.toasts()).toEqual([startWaitingSentence('REAPER')]);
+    await page.answer(OK);
+    expect(page.recordStart).toHaveBeenCalledTimes(1);
+    expect(page.recordStop).not.toHaveBeenCalled();
   });
 });

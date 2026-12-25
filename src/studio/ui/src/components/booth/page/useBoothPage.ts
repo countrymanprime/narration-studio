@@ -1730,13 +1730,15 @@ export function useBoothPage(options: BoothPageOptions) {
     enterPress.current = false;
     noteIgnoredWhileStopping();
     if (!latest.current.recording && (justCalledOff() || (!starting.current && calledOffOut()))) return;
+    // R before a take is Record, so pressed again while one is starting it calls the start off, as Space does (#4355).
+    if (!latest.current.recording && (starting.current || roll.lookingUp) && Date.now() - startPressedAt.current >= START_GUARD_MS) return callOffStart();
     if (!latest.current.recording && control.gate) return blocked(control.gate);
     // R before a take is Record (#3858) and during one it rolls again: either way a popup still leaving hands focus to the page, as for Space (#4181), not to its trigger (a ring and a tooltip over the text). R always
     // starts a take, never a cold read; a start under way is refused, so it takes nothing.
     if (latest.current.recording || !starting.current) claimFocusForPage();
     if (!latest.current.recording && !starting.current && !roll.lookingUp) startPressedAt.current = Date.now();
     void roll.punchAndRoll();
-  }, [control.gate, roll, blocked, justCalledOff, noteIgnoredWhileStopping]);
+  }, [control.gate, roll, blocked, justCalledOff, noteIgnoredWhileStopping, callOffStart]);
   // Ctrl+Alt+Space (#3445, #3744): the main button's other mode, started at once by the same press Record and Cold read use (toggleTake, toggleColdRead):
   // from Record a cold read, from Cold read a take. Nothing new while a take or a cold read runs or is starting. A popup that is open closes first (`takeKeys.ts`), and a question has the key.
   const switchMode = useCallback(async () => {
