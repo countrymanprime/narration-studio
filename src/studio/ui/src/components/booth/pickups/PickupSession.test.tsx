@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { CommandScope } from '../../../input/router';
 import { createOverlayService } from '../../../overlay/overlayService';
+import { onPickupListChanged } from '../../pickups/pickupListChanged';
 import { boothSections } from '../side/sections';
 import { BoothSidePanel } from '../side/BoothSidePanel';
 import { sideData } from '../side/fixture';
 import { BoothHost, dawFor, newJournal, pageApi } from '../page/testPage';
 import { boothUnits } from '../reading/boothUnits';
+import { createJournal } from '../../../studio/journal/createJournal';
 import { PickupSession, PickupSessionProvider, registerPickupSession } from './PickupSession';
 import { usePickupSession, type PickupSessionModel, type StoppedTake } from './usePickupSession';
 
@@ -101,10 +103,9 @@ function Session({
   );
 }
 
-function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string }) {
+function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string }, journal = newJournal()) {
   const jumps = vi.fn();
   const api = pageApi(h.api as never);
-  const journal = newJournal();
   const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string }) => (
     <BoothHost api={api} daw={dawFor('reaper')} journal={journal} overlay={overlay}>
       <CommandScope kind="booth">
@@ -251,37 +252,80 @@ describe('a pickup session in the Booth', () => {
     expect(toasts()).not.toContain('Take saved · 1 pickup marked recorded');
   });
 
-  it('a-take-that-ran-over-a-line: with a DAW take whose undo is refused, the toast Undo leaves the lines recorded', async () => {
+  /** A DAW take in the journal as the Booth keeps one, then the take stopped over the first two lines. */
+  async function stopOverDawTake(extra: Partial<StoppedTake> = {}, answer: 'this' | 'other' = 'this') {
     const h = host(LIST());
-    mount(h, { ids: ['a', 'b', 'c'] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => answer });
+    mount(h, { ids: ['a', 'b', 'c'] }, journal);
     await screen.findByText('Pickups · 3 open');
-    const refusedTake = vi.fn(async () => ({ ok: false as const, refusal: { code: 'daw-last-action', reason: "REAPER's last action is not this one." } }));
-    await act(async () => {
-      await stop({ began: 0, stopped: 2, undoTake: refusedTake, entry: 7 });
+    const removeTake = vi.fn(async () => ({ ok: true as const, value: null }));
+    const taken = await journal.act({
+      label: 'Recorded a take',
+      touches: ['takes'],
+      daw: true,
+      dawAction: () => ({ kind: 'record_take', steps: 1 }),
+      run: async () => ({ ok: true as const, value: null }),
+      undo: removeTake,
     });
-    const toast = overlay.getSnapshot().toasts.find((item) => item.text.startsWith('Take saved'));
+    const entry = taken.ok ? taken.value.id : -1;
     await act(async () => {
-      toast?.action?.onAction();
+      await stop({ began: 0, stopped: 2, entry, undoTake: () => journal.undo(entry), ...extra });
     });
-    await waitFor(() => expect(refusedTake).toHaveBeenCalledTimes(1));
-    expect(h.items().filter((item) => item.done)).toHaveLength(2);
+    const pressUndo = () =>
+      act(async () => {
+        overlay
+          .getSnapshot()
+          .toasts.find((item) => item.action?.label === 'Undo')
+          ?.action?.onAction();
+      });
+    return { h, journal, removeTake, pressUndo };
+  }
+  const announced = () => overlay.getSnapshot().announcement;
+
+  // #3545: the marks are the newer journal entry, so asking for the DAW take first was refused every time.
+  it('Undo on a pickup take opens the lines, then removes the take, and says both', async () => {
+    const { h, journal, removeTake, pressUndo } = await stopOverDawTake();
+    await pressUndo();
+    await waitFor(() => expect(removeTake).toHaveBeenCalledTimes(1));
+    expect(h.items().filter((item) => item.done)).toEqual([]);
+    expect(await screen.findByText('Pickups · 3 open')).toBeTruthy();
+    expect(await journal.entries()).toEqual([]);
+    expect(toasts()).toContain('Removed the take. 2 pickups are open again.');
   });
 
-  it('a-take-that-ran-over-a-line: with a DAW take, the toast Undo takes the take back before it opens the lines again', async () => {
-    const h = host(LIST());
-    mount(h, { ids: ['a', 'b', 'c'] });
-    await screen.findByText('Pickups · 3 open');
-    const undoTake = vi.fn(async () => ({ ok: true as const, value: null }));
+  it('Undo on a pickup take the DAW will not take back says the lines are open and the take is not removed', async () => {
+    const { h, removeTake, pressUndo } = await stopOverDawTake({}, 'other');
+    await pressUndo();
+    await waitFor(() =>
+      expect(toasts()).toContain(
+        "2 pickups are open again, but the take was not removed. REAPER's last action is not this one, so it was left alone. Use Edit > Undo in REAPER.",
+      ),
+    );
+    expect(removeTake).not.toHaveBeenCalled();
+    expect(h.items().filter((item) => item.done)).toEqual([]);
+  });
+
+  it('Undo on the toast after Ctrl+Z took the marks back still removes the take', async () => {
+    const { journal, removeTake, pressUndo } = await stopOverDawTake();
     await act(async () => {
-      await stop({ began: 0, stopped: 2, undoTake, entry: 8 });
+      await journal.undoLast();
     });
-    const toast = overlay.getSnapshot().toasts.find((item) => item.text.startsWith('Take saved'));
-    await act(async () => {
-      toast?.action?.onAction();
-    });
-    await waitFor(() => expect(h.items().filter((item) => item.done)).toEqual([]));
-    const unmarked = h.api.pickupsSetDone.mock.calls.findIndex(([, done]) => !done);
-    expect(undoTake.mock.invocationCallOrder[0]).toBeLessThan(h.api.pickupsSetDone.mock.invocationCallOrder[unmarked]);
+    await pressUndo();
+    await waitFor(() => expect(removeTake).toHaveBeenCalledTimes(1));
+    expect(announced()).not.toContain('Already undone');
+    expect(toasts().join()).not.toContain('Already undone');
+  });
+
+  // #3545: the rail counts from the list, so it is told when the marks are written and when they are taken back.
+  it('tells the rail when a take marks pickups and when its Undo opens them', async () => {
+    const changed = vi.fn();
+    const unlisten = onPickupListChanged(changed);
+    const { pressUndo } = await stopOverDawTake();
+    expect(changed).toHaveBeenCalled();
+    changed.mockClear();
+    await pressUndo();
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    unlisten();
   });
 
   it('a-take-that-ran-over-a-line: one line reads as singular, and a take that stopped before the line leaves it open', async () => {
@@ -309,20 +353,14 @@ describe('a pickup session in the Booth', () => {
     expect(toasts()).toEqual([]);
   });
 
-  // #3529: Stop and leave says the take is saved and the pickups marked, with no Undo (its Undo path is #3545's), and the move to the page landed on does not take it away.
-  it('a-take-that-leaves-by-stop-and-leave-says-saved-with-no-undo-and-the-move-keeps-it', async () => {
-    const h = host(LIST());
-    mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 open');
-    await act(async () => {
-      await stop({ began: 0, stopped: 1, quiet: true, survivesMoves: 1 });
-    });
-    expect(h.items()[0].done).toBe(true);
-    const saved = () => overlay.getSnapshot().toasts.filter((item) => item.text === 'Take saved · 1 pickup marked recorded');
-    expect(saved()).toHaveLength(1);
-    expect(saved()[0].action).toBeUndefined();
+  // #3529, #3545: Stop and leave says the take is saved and the pickups marked, with its Undo, and the move to the page landed on does not take it away.
+  it('a-take-that-leaves-by-stop-and-leave-says-saved-with-undo-and-the-move-keeps-it', async () => {
+    const { h, removeTake, pressUndo } = await stopOverDawTake({ quiet: true, survivesMoves: 1 });
     act(() => overlay.dismissUndo());
-    expect(saved()).toHaveLength(1);
+    expect(toasts()).toEqual(['Take saved · 2 pickups marked recorded']);
+    await pressUndo();
+    await waitFor(() => expect(removeTake).toHaveBeenCalledTimes(1));
+    expect(h.items().filter((item) => item.done)).toEqual([]);
   });
 
   // #3529 (qa-breaker B1): with `later`, the sentence is raised when the page calls it (at the move), not while the marks are written.

@@ -7,11 +7,13 @@ import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
 import { keptLines, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { pluralWord, formatCount } from '../../../plural';
-import { takeToastOpener } from '../record/takeWords';
+import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
+import { undoWithTake } from '../record/undoWithTake';
+import { announcePickupListChanged } from '../../pickups/pickupListChanged';
 
 /**
- * A take that stopped: the paragraphs it read. `quiet`: the narrator is leaving, no toast unless `survivesMoves` is set (Stop and leave: the sentence is shown with no Undo, and the move does not take it
- * away, #3529). `saidSaved`: another toast already said the take is
+ * A take that stopped: the paragraphs it read. `quiet`: the narrator is leaving, no toast unless `survivesMoves` is set (Stop and leave: the sentence and its Undo are shown, and the move does not take
+ * them away, #3529). `saidSaved`: another toast already said the take is
  * saved. `undoTake` and `entry`: the take's history entry when a DAW stopped it and this toast is the one that says so; its Undo takes the take
  * back in the DAW before the lines.
  */
@@ -67,6 +69,7 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
             touches: ['pickups', ...fresh.map((finding) => `proof/finding/${finding.id}`)],
             run: async () => {
               const result = await decideLinked(findings, fresh, 'accepted', { stopAtRefusal: true });
+              announcePickupListChanged();
               if (result.changed.length === 0 && result.failed) return { ok: false, refusal: { code: 'host_refused', reason: result.failed } };
               return { ok: true, value: result };
             },
@@ -76,6 +79,8 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
                 return { ok: true, value: result };
               } catch (reason) {
                 return { ok: false, refusal: { code: 'host_refused', reason: apiErrorMessage(reason) } };
+              } finally {
+                announcePickupListChanged();
               }
             },
           });
@@ -92,24 +97,18 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       }
       if (refused) overlay.toast(refused, { tone: 'error' });
       if (changed.length === 0 || (quiet && !survivesMoves)) return changed.length;
-      const withTake = !saidSaved && undoTake;
+      const withTake = saidSaved ? undefined : undoTake;
       const text = saidSaved ? lines(changed.length) : `${takeToastOpener(byDaw)} · ${lines(changed.length)}`;
-      // Stop and leave: the sentence is shown on the page landed on, with no Undo (see #3545 for the Undo path).
-      if (quiet) {
-        const say = () => overlay.toast(text);
-        if (later) later(say);
-        else say();
-        return changed.length;
-      }
-      const undo: Parameters<typeof overlay.toastUndo>[1] = async () => {
-        // The take goes first when this toast is the one that said it is saved.
-        const take = withTake ? await undoTake() : null;
-        if (take && !take.ok) return take;
-        const undone = await journal.undo(journalEntry);
-        return undone.ok ? { ok: true } : undone;
-      };
-      if (withTake && entry !== undefined) overlay.toastUndo(text, undo, { entry });
-      else overlay.toastUndo(text, undo, { entry: journalEntry });
+      const reopened = `${formatCount(changed.length)} suspected ${pluralWord(changed.length, 'line')} removed from Pickups`;
+      const say = () =>
+        overlay.toastUndo(text, () => undoWithTake(journal, journalEntry, withTake, reopened), {
+          entry: withTake && entry !== undefined ? entry : journalEntry,
+          survivesMoves,
+          undone: withTake ? `${TAKE_UNDONE} ${reopened}.` : `${reopened}.`,
+          showUndone: true,
+        });
+      if (quiet && later) later(say);
+      else say();
       return changed.length;
     },
     [teleprompter, findings, overlay, journal],
