@@ -112,6 +112,7 @@ export function applyCleanupCommand(
   const todo = rows.filter((r) => !r.done);
   return {
     waiting: 'Cleaning up',
+    same: JSON.stringify(['clean-up', kind, chapterId, params, todo]),
     label: appliedLabel(kind, todo.length, params),
     touches: kind === 'gaps' ? ['cuts'] : [],
     daw: true,

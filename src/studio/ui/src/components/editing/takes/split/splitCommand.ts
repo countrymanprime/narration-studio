@@ -29,6 +29,7 @@ export function splitCommand(splitter: TakeSplitter, plan: Cutting, target: Spli
     touches: [`takes/${target.takeId}`],
     daw: plan.kind !== 'recorder',
     waiting: plan.kind !== 'recorder' ? 'Splitting the take' : undefined,
+    same: JSON.stringify(['split', target.chapterId, target.takeId, target.at]),
     async run() {
       if (plan.kind === 'backup-then-daw') {
         const backed = await splitter.backupAround(target.chapterId, target.at, 'Split a duplicate read');

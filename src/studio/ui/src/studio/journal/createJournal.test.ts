@@ -530,7 +530,7 @@ describe('a change that waits for the DAW (#3752)', () => {
     const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this', onActWait });
     let finish: () => void = () => undefined;
     const run = vi.fn(() => new Promise<Result<null>>((resolve) => (finish = () => resolve(ok(null)))));
-    const command: Command<null> = { label: 'Added a chain', touches: ['editing/1/wordfx'], waiting: 'Adding the effect', run };
+    const command: Command<null> = { label: 'Added a chain', touches: ['editing/1/wordfx'], waiting: 'Adding the effect', same: 'words 1-2', run };
     return { journal, command, run, onActWait, down, finish: () => finish() };
   };
 
@@ -547,6 +547,17 @@ describe('a change that waits for the DAW (#3752)', () => {
     expect(h.run).toHaveBeenCalledOnce();
     expect(h.down).toHaveBeenCalledOnce();
     expect(await h.journal.entries()).toHaveLength(1);
+  });
+
+  it('makes both of two changes with one label that send different things', async () => {
+    const h = held();
+    const other = vi.fn(async () => ok(null));
+    void h.journal.act(h.command);
+    await h.journal.act({ ...h.command, same: 'words 9-10', run: other });
+    await h.journal.act({ ...h.command, same: undefined, run: other });
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledTimes(2);
+    h.finish();
   });
 
   it('says nothing when the answer is quick, and can then be made again', async () => {

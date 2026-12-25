@@ -45,6 +45,7 @@ export function StudioProvider({
   const dawPort = usePort('daw');
   const dawRef = useRef(dawPort);
   dawRef.current = dawPort;
+  const waits = useRef(0);
   const [created] = useState(() =>
     createJournal({
       dawName: () => nameRef.current,
@@ -54,8 +55,10 @@ export function StudioProvider({
         return kind ? dawRef.current.lastAction(kind) : 'unknown';
       },
       onActWait: (doing) => {
-        overlay.toast(`${doing}. Waiting for ${nameRef.current}…`, { topic: 'daw-waiting', durationMs: TOAST_MAX_MS });
-        return () => overlay.dismissTopic('daw-waiting');
+        // A topic of its own, so one change that ends does not take down another's message.
+        const topic = `daw-waiting-${++waits.current}`;
+        overlay.toast(`${doing}. Waiting for ${nameRef.current}…`, { topic, durationMs: TOAST_MAX_MS });
+        return () => overlay.dismissTopic(topic);
       },
       onUndoStart: (id) => overlay.undoStarting(id),
       // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.

@@ -56,6 +56,7 @@ export function stackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): 
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
     waiting: how.kind !== 'recorder' ? 'Stacking the takes' : undefined,
+    same: JSON.stringify(['stack', chapterId, plan.groups.map(groupOf), plan.shift]),
     async run() {
       let backupId: string | undefined;
       if (how.kind === 'steps') {
@@ -106,6 +107,7 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
     waiting: how.kind !== 'recorder' ? 'Unstacking the takes' : undefined,
+    same: JSON.stringify(['unstack', chapterId, plan.groups.map(groupOf), plan.shift]),
     async run() {
       const res: DawResult =
         how.kind === 'recorder'

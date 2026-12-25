@@ -138,12 +138,8 @@ describe('each limit is above the host call it waits for', () => {
   it('a roll: rollTimeout', () => {
     expect(PRESS_LIMITS_MS.roll).toBeGreaterThanOrEqual(seconds('bindings_daw_roll.go', 'rollTimeout') + MARGIN_MS);
   });
-  it('an undo: undoLastTimeout, which is writeCommandTimeout through the take request limit', () => {
-    is('bindings_daw_undo_last.go', 'undoLastTimeout', 'splitTakeTimeout');
-    is('bindings_daw_split.go', 'splitTakeTimeout', 'stackTakesTimeout');
-    is('bindings_daw_stack.go', 'stackTakesTimeout', 'deleteRangeTimeout');
-    is('bindings_daw_range.go', 'deleteRangeTimeout', 'takeRequestTimeout');
-    is('bindings_workspace_takes.go', 'takeRequestTimeout', 'writeCommandTimeout');
+  it('an undo: undoLastTimeout, which is writeCommandTimeout', () => {
+    is('bindings_daw_undo_last.go', 'undoLastTimeout', 'writeCommandTimeout');
     expect(PRESS_LIMITS_MS.undoLast).toBeGreaterThanOrEqual(writeCommand() + MARGIN_MS);
   });
   it('the Booth voice choice: laneCommandTimeout (the answer wait, the late wait and two live track list reads)', () => {

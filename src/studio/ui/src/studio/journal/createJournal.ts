@@ -28,9 +28,11 @@ export type Command<R> = {
   run(): Promise<Result<R>>;
   /** The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. */
   undo?(result: R): Promise<Result<unknown>>;
-  /** What the app says it is doing when `run` takes a while (a slow link to the DAW), such as `Adding the effect`; a second act of
-   *  the same change meanwhile joins the first, so it is made once. */
+  /** What the app says it is doing when `run` takes a while (a slow link to the DAW), such as `Adding the effect`. */
   waiting?: string;
+  /** Exactly what `run` sends (ids, ranges, settings): a second act with the same one, while the first runs, joins it, so the change is
+   *  made once. A command with none never joins: a label alone does not tell two changes apart. */
+  same?: string;
   /** Why a command with no `undo` has none (rule 7); a default sentence is used when it is left out. */
   notUndoableReason?: string;
 };
@@ -214,23 +216,21 @@ export function createJournal(options: JournalOptions): Journal {
     return daw ?? staticRefusal(entry) ?? sameThing(entry);
   }
 
-  // The commands with `waiting` that are running, by what they change.
+  // The commands with `same` that are running, by it.
   const acting = new Map<string, Promise<Result<{ id: number; value: unknown }>>>();
 
   function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
-    const { waiting } = command;
-    if (!waiting) return runAct(command);
-    const key = [command.label, ...command.touches].join('\n');
-    const running = acting.get(key) as Promise<Result<{ id: number; value: R }>> | undefined;
+    const { waiting, same } = command;
+    const running = same === undefined ? undefined : (acting.get(same) as Promise<Result<{ id: number; value: R }>> | undefined);
     if (running) return running;
     let settle: (() => void) | undefined;
-    const timer = onActWait ? setTimeout(() => (settle = onActWait(waiting)), DAW_NOTICE_MS) : undefined;
+    const timer = waiting && onActWait ? setTimeout(() => (settle = onActWait(waiting)), DAW_NOTICE_MS) : undefined;
     const run = runAct(command).finally(() => {
       clearTimeout(timer);
       settle?.();
-      acting.delete(key);
+      if (same !== undefined) acting.delete(same);
     });
-    acting.set(key, run);
+    if (same !== undefined) acting.set(same, run);
     return run;
   }
 
