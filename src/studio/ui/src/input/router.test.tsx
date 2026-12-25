@@ -474,7 +474,7 @@ describe('CommandRouter', () => {
     expect(preventDefault).toHaveBeenCalledTimes(1);
   });
 
-  it('says "Not while recording." on screen for every suppressed press, one message at a time', () => {
+  it("says the play button's own sentence on screen for every suppressed press, on the one topic", () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const source = fakeSource();
     render(
@@ -488,7 +488,8 @@ describe('CommandRouter', () => {
     act(() => source.emit({ gesture: gesture('keyboard', 'KeyP') }));
     act(() => source.emit({ gesture: gesture('keyboard', 'KeyP') }));
 
-    expect(toast.mock.calls).toEqual(Array(2).fill(['Not while recording.', { topic: 'not-while-recording' }]));
+    const said = ['The DAW is recording, so nothing plays. Stop recording first.', { tone: 'error', topic: 'recording-stopped-audio' }];
+    expect(toast.mock.calls).toEqual([said, said]);
     toast.mockRestore();
   });
 

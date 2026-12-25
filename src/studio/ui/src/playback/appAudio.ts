@@ -34,6 +34,8 @@ export function registerPlayNotice(topic: string): () => void {
 /** The DAW records (its name) or does not (null). The start of a recording stops whatever the app plays and says why, once. */
 export function setDawRecording(name: string | null): void {
   const started = name !== null && recording === null;
+  // Over: a message saying the DAW records must not stand while the app plays again.
+  if (name === null && recording !== null) withdrawStoppedNotice();
   recording = name;
   if (!started) return;
   let stopped = false;
@@ -44,9 +46,19 @@ export function setDawRecording(name: string | null): void {
   overlay.toast(stoppedForRecordingSentence(name), { tone: 'error', topic: STOPPED_TOPIC });
 }
 
+/** Takes "the app stopped playing" away: a page's own notice that nothing plays is about to say the newer word on the same recording. */
+export function withdrawStoppedNotice(): void {
+  overlay.dismissTopic(STOPPED_TOPIC);
+}
+
+/** Says a press played nothing because the DAW records: a play button's and a play key's one sentence. It takes the topic "stopped playing" has, so one stands. */
+export function sayNothingPlays(): void {
+  overlay.toast(recordingSentence(recording ?? 'the DAW'), { tone: 'error', topic: STOPPED_TOPIC });
+}
+
 /** For a player `playThrough` does not front: true, having said why, when the DAW records and so nothing may start. */
 export function refusedForRecording(): boolean {
   if (recording === null) return false;
-  overlay.toast(recordingSentence(recording), { tone: 'error', topic: STOPPED_TOPIC });
+  sayNothingPlays();
   return true;
 }

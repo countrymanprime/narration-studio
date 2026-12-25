@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { overlay } from '../overlay/overlayService';
+import { sayNothingPlays } from '../playback/appAudio';
 import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
 import type { GestureEvent, InputSource } from './InputSource';
@@ -102,7 +102,7 @@ export type CommandRouterProps = {
  *    gesture in an active scope that has a handler registered. Two rows share a gesture only where one `shadows` the
  *    other, so off the shadowing row's page the gesture falls through to the shadowed row.
  * 4. If a `noisy` command is found while `isRecording()` is true, the gesture is still consumed (so nothing else
- *    reacts to it) but the handler does not run. A suppressed press says "Not while recording." in a toast
+ *    reacts to it) but the handler does not run. A suppressed press says that the DAW records and nothing plays, in a toast
  *    (docs/architecture/studio-shell-and-registries.md), seen on screen and read out, so it never looks like a dead key.
  * 5. A gesture no command takes, and one whose catalog rows have nothing registered yet, are left untouched.
  *
@@ -124,9 +124,6 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   const handlers = useRef(new Map<CommandId, CommandHandler>());
   const claimers = useRef(new Map<CommandId, CommandClaims>());
   const scopeStack = useRef<Scope[]>([]);
-
-  // On screen and read out, through the one toast region: a press that did nothing must not look like a dead key (#4477).
-  const announceSuppressed = useCallback(() => void overlay.toast('Not while recording.', { topic: 'not-while-recording' }), []);
 
   const register = useCallback<Registry['register']>((id, handler, claims) => {
     handlers.current.set(id, handler);
@@ -227,14 +224,15 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         const handler = handlers.current.get(command.id)!;
         event.preventDefault();
         if (command.noisy && isRecordingRef.current()) {
-          announceSuppressed();
+          // Every noisy command plays something: its key says what its button would, on screen and read out (#4477).
+          sayNothingPlays();
         } else {
           handler({ target: event.target });
         }
         return;
       }
     });
-  }, [source, announceSuppressed]);
+  }, [source]);
 
   const registry = useMemo<Registry>(() => ({ register, catalog }), [register, catalog]);
   return (

@@ -9,6 +9,8 @@ import { useRangePlayer } from '../components/engine/useRangePlayer';
 import { useTrackPlayback } from '../components/engine/useTrackPlayback';
 import { usePreviewAudio } from '../components/storybible/usePreviewAudio';
 import { WIRE_TRACKS_PROJECT } from '../api/mockFixtures';
+import { useSamplePlayer } from '../components/voicesamples/useSamplePlayer';
+import { playTestSound } from '../components/voicesamples/testSound';
 import { playSample, samplePlayerState, stopSample } from '../components/voicesamples/samplePlayerStore';
 import { APP, playThrough } from './providers';
 import { recordingSentence, refusedForRecording, registerAppAudio, registerPlayNotice, setDawRecording, stoppedForRecordingSentence } from './appAudio';
@@ -88,7 +90,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
     expect(toast.mock.calls).toEqual([STOPPED]);
     playSample('one', { by: Symbol('page'), url: 'one.wav', report });
     expect(samplePlayerState().status).toBe('idle');
-    expect(report).toHaveBeenCalledWith('Not while recording. Stop the take first.', 'error');
+    expect(toast).toHaveBeenLastCalledWith(REFUSED, { tone: 'error', topic: 'recording-stopped-audio' });
   });
 
   it('never starts the app as a provider, even when the DAW never answered (the press came first)', async () => {
@@ -97,6 +99,15 @@ describe('a-recording-stops-what-the-app-plays', () => {
     setDawRecording('REAPER');
     await expect(playThrough([hung, app], 0, { deadlineMs: 1 })).resolves.toMatchObject({ by: null, notice: REFUSED });
     expect(app.play).not.toHaveBeenCalled();
+  });
+
+  it('takes its message away when the recording ends', () => {
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    setDawRecording('REAPER');
+    expect(dismiss).not.toHaveBeenCalled();
+    setDawRecording(null);
+    expect(dismiss).toHaveBeenCalledWith('recording-stopped-audio');
+    dismiss.mockRestore();
   });
 
   it('lets a player start once the recording has ended', () => {
@@ -134,6 +145,44 @@ describe('a-recording-stops-what-the-app-plays', () => {
     expect(made).toHaveLength(0);
     act(() => void result.current.playPreview());
     expect(requestPreview).toHaveBeenCalledTimes(1);
+  });
+
+  // The page's own effect also stops a sample on a recording: the watcher asks first, so the stop is still said.
+  it('says why when a page that stops its own sample is mounted beside the watcher', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const control = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    let play: (id: string) => void = () => {};
+    function Page() {
+      const player = useSamplePlayer();
+      play = (id) => player.play(id);
+      return null;
+    }
+    function App() {
+      useStopAppAudioOnRecording();
+      return <Page />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <App />
+      </ApiProvider>,
+    );
+    await act(async () => play('one'));
+    expect(samplePlayerState().status).not.toBe('idle');
+    await act(async () => control.startInDaw());
+    expect(samplePlayerState().status).toBe('idle');
+    expect(toast.mock.calls).toContainEqual(STOPPED);
+  });
+
+  it('stops the test sound, and plays none during a recording', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:tone'), revokeObjectURL: vi.fn() }));
+    const ended = vi.fn();
+    await playTestSound('', ended);
+    setDawRecording('REAPER');
+    expect(made[0]!.paused).toBe(true);
+    expect(ended).toHaveBeenCalledTimes(1);
+    await playTestSound('', ended);
+    expect(made).toHaveLength(1);
+    expect(toast).toHaveBeenLastCalledWith(REFUSED, expect.anything());
   });
 
   it('hears the DAW through the app watcher', async () => {

@@ -2,7 +2,7 @@ import type { DawCapabilities } from '../api/contracts/daw';
 import { noAnswerSentence } from '../studio/dawNames';
 import { reasonSentence } from '../api/errorMessage';
 import { within } from '../within';
-import { recordingDaw, recordingSentence, stoppedForRecordingSentence } from './appAudio';
+import { recordingDaw, recordingSentence, stoppedForRecordingSentence, withdrawStoppedNotice } from './appAudio';
 
 // The playback port (docs/design/editing-daw-transport-sync.md, Who plays): every place that plays audio asks an ordered list of
 // providers, the linked DAW's first and the app's own player last, and `playThrough` takes the first that is ready and plays. A
@@ -117,12 +117,18 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
               quietMs,
             );
       const quiet = asked?.value ?? (recording ? recordingSentence(tried[0]!.name) : null);
-      if (quiet) return { by: null, notice: quiet, passed: whys };
+      if (quiet) {
+        withdrawStoppedNotice();
+        return { by: null, notice: quiet, passed: whys };
+      }
     }
     if (rule.stillWanted && !rule.stillWanted()) return { by: null, notice: null, passed: whys };
     // The app never starts over a recording, whatever it was asked and however long the DAW took (#4477).
     const records = provider.name === APP ? recordingDaw() : null;
-    if (records !== null) return { by: null, notice: recordingSentence(records), passed: whys };
+    if (records !== null) {
+      withdrawStoppedNotice();
+      return { by: null, notice: recordingSentence(records), passed: whys };
+    }
     let late = false;
     const playing = Promise.resolve(provider.play(request, { late: () => late }));
     const answered = rule.deadlineMs === undefined ? { value: await playing } : await within(playing, rule.deadlineMs);
@@ -140,7 +146,10 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
       if (recording) queueMicrotask(() => queueMicrotask(stopLate!));
     }
     if (attempt.played) return { by: provider.name, notice: whys.length ? `${join(whys)} Played in ${provider.name} instead.` : null, passed: whys };
-    if (attempt.final) return { by: null, notice: attempt.why, passed: whys };
+    if (attempt.final) {
+      withdrawStoppedNotice();
+      return { by: null, notice: attempt.why, passed: whys };
+    }
     whys.push(attempt.why);
     if (rule.stillWanted && !rule.stillWanted()) return { by: null, notice: null, passed: whys };
   }

@@ -47,7 +47,7 @@ All paths are under `src/studio/ui/src/`.
 1. Takes the active scopes from the mounted `CommandScope` boundaries (`activeScopes`). A dialog hides `global`; a dialog, the Booth or a page claims the surface and the others do not.
 2. Leaves a plain key to a focused field or widget (`input/targets.ts`).
 3. Walks `SCOPE_PRIORITY` (`input/scopes.ts`: dialog, booth, page, global) and runs the first row bound to the gesture that has a handler registered.
-4. For a `noisy` row while the DAW records, consumes the gesture, skips the handler and says "Not while recording." in a toast. No app audio is left for such a key to stop: the app stops its own players when a recording starts and starts none while it lasts (`playback/appAudio.ts`; `useStopAppAudioOnRecording` hears the DAW session). A new player of app audio registers there.
+4. For a `noisy` row while the DAW records, consumes the gesture, skips the handler and says "<DAW> is recording, so nothing plays. Stop recording first." in a toast (every `noisy` row plays something). No app audio is left for such a key to stop: the app stops its own players when a recording starts and starts none while it lasts (`playback/appAudio.ts`; `useStopAppAudioOnRecording` hears the DAW session). A new player of app audio registers there.
 
 The keymap (`input/keymap.ts`) is the catalogue defaults with the narrator's overrides on top. `Mod` resolves to Cmd on macOS and Ctrl elsewhere. Tests: `input/router.test.tsx`, `input/routerClaim.test.tsx`, `input/takeKeys.test.tsx`, `input/KeyboardSource.test.ts`, `input/keymap.test.ts`, `input/scopes.test.ts`.
 

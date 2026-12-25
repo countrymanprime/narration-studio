@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useDawState } from '../daw/useDawSession';
 import { useIsRecording } from '../daw/useIsRecording';
 import { dawNameOf } from '../components/engine/ShowInDaw';
@@ -8,6 +8,8 @@ import { setDawRecording } from './appAudio';
 export function useStopAppAudioOnRecording(): void {
   const recording = useIsRecording();
   const name = dawNameOf(useDawState((state) => state.caps));
-  useEffect(() => setDawRecording(recording ? name : null), [recording, name]);
+  // A layout effect runs before every page's own effects: a page that stops its audio on a recording by itself (a voice sample) would otherwise stop it
+  // first, and the player would answer that nothing was sounding, so nothing would be said.
+  useLayoutEffect(() => setDawRecording(recording ? name : null), [recording, name]);
   useEffect(() => () => setDawRecording(null), []);
 }
