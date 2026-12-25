@@ -12,6 +12,7 @@ import { dawClientFor } from './fixtures';
 import { logUi } from '../../../api/uiLog';
 import { limited, PRESS_LIMITS_MS } from './pressLimits';
 import { appTakeChapter, forgetAppTake, skipStartGuard, useRecordControl } from './useRecordControl';
+import { installTestClock } from '../../../test/fakeClock';
 
 vi.mock('../../../api/uiLog', () => ({ logUi: vi.fn() }));
 
@@ -20,7 +21,7 @@ vi.mock('../../../api/uiLog', () => ({ logUi: vi.fn() }));
 
 beforeEach(() => {
   forgetAppTake();
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  installTestClock();
 });
 afterEach(() => {
   cleanup();
@@ -235,7 +236,7 @@ describe('the host start of the take', () => {
     // Both answers arrive with no render in between (no act): what the Booth knows is what the presses answered.
     answers[0]!(OK);
     answers[1]!(OK);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(10);
     expect(view.stops).not.toHaveBeenCalled();
     await act(async () => void (await vi.advanceTimersByTimeAsync(10)));

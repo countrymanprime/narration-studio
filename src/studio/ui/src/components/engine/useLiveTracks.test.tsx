@@ -47,6 +47,7 @@ import {
   useLiveTracks,
   type LiveTracks,
 } from './useLiveTracks';
+import { installTestClock } from '../../test/fakeClock';
 
 afterEach(() => {
   cleanup();
@@ -141,7 +142,7 @@ describe('reading the live track list', () => {
   });
 
   it('a track added in REAPER after the panel opened appears on the next read: focus, timer, Refresh, a new read key', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     let tracks = [track(0, 'Chapter 1')];
     api.tracksLive = vi.fn(async () => answer(tracks));
@@ -187,7 +188,7 @@ describe('reading the live track list', () => {
   });
 
   it('the timer reads only while the window is visible, and coming back reads at once', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     api.tracksLive = vi.fn(async () => answer([track(0, 'Chapter 1')]));
     mount(api);
@@ -249,7 +250,7 @@ describe('reading the live track list', () => {
   });
 
   it('a run of automatic failures toasts once, whatever starts them; a press toasts again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     api.tracksLive = vi.fn(async () => {
       throw new Error('REAPER did not answer in time.');
@@ -267,7 +268,7 @@ describe('reading the live track list', () => {
   });
 
   it('while REAPER does not answer the timer reads less and less often, up to the cap; coming back, a press and a good answer end it', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     let answering = false;
     api.tracksLive = vi.fn(async () => {
@@ -298,7 +299,7 @@ describe('reading the live track list', () => {
   });
 
   it("failed presses do not lengthen the timer's wait, and a clock set back does not freeze it", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     let answering = false;
     api.tracksLive = vi.fn(async () => {
@@ -318,7 +319,7 @@ describe('reading the live track list', () => {
   });
 
   it('a press and a new read key read at once during the backoff', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     api.tracksLive = vi.fn(async () => {
       throw new Error('REAPER did not answer in time.');
@@ -334,7 +335,7 @@ describe('reading the live track list', () => {
   });
 
   it('a read that fails after a good one keeps the tracks, marks them stale and toasts once', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     let fail = false;
     api.tracksLive = vi.fn(async () => {
@@ -609,7 +610,7 @@ describe('reading the live track list', () => {
   });
 
   it('disabled, it never reads', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const api = createMockApi();
     api.tracksLive = vi.fn(async () => answer([]));
     const { hook } = mount(api, { enabled: false });
@@ -651,7 +652,7 @@ describe('reading the live track list', () => {
     });
 
     it('with a revision the timer reads nothing for 25 s, and an event with a new revision reads at once', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const { api, revision, send, reads } = eventHost(A);
       mount(api);
       await settle();
@@ -667,7 +668,7 @@ describe('reading the live track list', () => {
 
     // A save in REAPER changes the items, colour, mute and solo the list shows (read from the .rpp) and sends no daw_tracks_changed.
     it('with a revision the timer still reads every 30 s, so a save in REAPER shows without focus or Refresh', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const { api, reads } = eventHost(A);
       mount(api);
       await settle();
@@ -696,7 +697,7 @@ describe('reading the live track list', () => {
     });
 
     it('an event with no revision reads at once and the timer takes over again', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const { api, revision, send, reads } = eventHost(A);
       mount(api);
       await settle();
@@ -744,7 +745,7 @@ describe('reading the live track list', () => {
 
     // #3880 slice 2: the Booth slows its own idle read while the list follows REAPER's revision.
     it('`following` is true while the last read carried a revision, and false for none and after a failed read', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const held = eventHost(A);
       const withRevision = mount(held.api);
       await settle();
@@ -759,7 +760,7 @@ describe('reading the live track list', () => {
     });
 
     it('`following` is not claimed again when the live read is switched on again, before it has answered', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const { api } = eventHost(A);
       const view = mount(api);
       await settle();
@@ -769,7 +770,7 @@ describe('reading the live track list', () => {
     });
 
     it('a failed read forgets the revision, so the timer reads again', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       const { api, send, reads } = eventHost(A);
       mount(api);
       await settle();

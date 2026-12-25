@@ -105,6 +105,23 @@ describe('useRingPrefetch', () => {
     expect(seen.order).toHaveLength(4);
   });
 
+  it('starts no read but the current one until the caller is free, and none for a run that was left while it waited', async () => {
+    const { seen, read, kept } = reader();
+    const gates: (() => void)[] = [];
+    const whenFree = () => new Promise<void>((resolve) => gates.push(resolve));
+    const view = renderHook(({ at }) => useRingPrefetch(book, at, { read, kept, whenFree, gapMs: 1 }), { initialProps: { at: 'c-5' } });
+    await waitFor(() => expect(gates).toHaveLength(1));
+    expect(seen.order).toEqual(['c-5']);
+    gates[0]!();
+    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6']));
+    await waitFor(() => expect(gates).toHaveLength(2)); // the old run waits before c-4
+    view.rerender({ at: 'c-1' });
+    await waitFor(() => expect(seen.order).toEqual(['c-5', 'c-6', 'c-1']));
+    gates[1]!();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(seen.order).toEqual(['c-5', 'c-6', 'c-1']);
+  });
+
   it('goes on past a read that fails, and stops when the page closes', async () => {
     const { seen, read, release } = held();
     const view = renderHook(() => useRingPrefetch(book, 'c-5', { read, gapMs: 1 }));
