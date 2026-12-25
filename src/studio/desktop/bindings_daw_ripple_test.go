@@ -82,7 +82,7 @@ func twoVoiceItems() []dawport.TrackItem {
 func TestShorteningAGapOnSeveralVoicesSendsTheChaptersFolderSoEveryVoiceMovesUp(t *testing.T) {
 	role := &fakeRangeCutter{answer: trimInREAPER()}
 	items := twoVoiceItems()
-	got, err := dawTrimRangeInFolder(t.Context(), "REAPER", available(), role, splitTrack(&items, nil, nil), voiceFolderTrack, "c-0001", splitItem, 12.5, 14, 6)
+	got, err := dawTrimRangeInFolder(t.Context(), "REAPER", available(), role, splitTrack(&items, nil, nil), nil, voiceFolderTrack, "c-0001", splitItem, 12.5, 14, 6)
 	if err != nil || !got.OK || len(role.cut) != 1 || role.cut[0].ChapterTrack != voiceFolderTrack || role.cut[0].Mode != dawport.CutClose {
 		t.Fatalf("%+v, %v, sent %+v; want a close cut carrying the folder", got, err, role.cut)
 	}
