@@ -23,6 +23,7 @@ import {
   type WhoCharacter,
 } from './whoIsIn';
 import { hasVisibleText } from '../../../visibleText';
+import { NARRATOR_OFF_REASON } from '../../../input/hints';
 
 /** What opened the dialog: a number key with no track behind it, or a character with no track (the voice list's row, the side list's +). */
 export type WhoAsk =
@@ -39,6 +40,8 @@ const SETTLE_MS = 400;
 export type WhoIsInDialogProps = {
   ask: WhoAsk;
   voices: readonly Voice[];
+  /** The folder's Narrator track is marked as not a voice, so the Narrator answer says where to turn it on (#3581). */
+  narratorOff?: boolean;
   cast: Cast;
   /** Adds a track named `name` for `characterIds`; resolves true when it was added (the dialog then closes). */
   onAdd: (name: string, characterIds: string[]) => Promise<boolean>;
@@ -102,7 +105,7 @@ function CharacterGroup({
  * free key. Or put the ticked characters on an existing track, or record on the Narrator this time. A character with no track asks
  * the same three, for that character. Opened only while no take runs: a key during a take stops it first.
  */
-export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onClose }: WhoIsInDialogProps) {
+export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, onUse, onNarrator, onClose }: WhoIsInDialogProps) {
   const narrator = voices.find((voice) => voice.narrator);
   const others = voices.filter((voice) => !voice.narrator);
   const asked = ask.kind === 'character' ? ask.character : undefined;
@@ -162,7 +165,7 @@ export function WhoIsInDialog({ ask, voices, cast, onAdd, onUse, onNarrator, onC
         <span className="inline-flex flex-wrap items-center gap-2">The Narrator, this time{narrator?.key ? <Kbd keys={[keyName(narrator.key)]} /> : null}</span>
       ),
       disabled: !narrator,
-      description: narrator ? undefined : 'This chapter has no track named Narrator.',
+      description: narrator ? undefined : narratorOff ? `${NARRATOR_OFF_REASON}. Turn it on in the Voices card.` : 'This chapter has no track named Narrator.',
     },
   ];
 

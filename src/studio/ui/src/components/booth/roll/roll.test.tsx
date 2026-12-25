@@ -328,6 +328,16 @@ describe('useRoll', () => {
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['A'.repeat(10_000), `Recording over ¶ 1 on ${'A'.repeat(39)}…. `],
+    ['  ', 'Recording over ¶ 1.'],
+  ])('a huge or blank track name is cut or left out of the Recording over message (#3323)', async (trackName, said) => {
+    const punchTarget = async (): Promise<BoothPunch> => ({ outcome: 'found', trackGuid: 'T', trackName, start: 10, end: 15 });
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget });
+    await act(() => hook.result.current.startTake());
+    expect(actions.notify.mock.calls.at(-1)![0]).toBe(said.trim());
+  });
+
   describe('a lookup that is slow, never comes or comes late (the host is the other side)', () => {
     const found = (p: number): BoothPunch => ({ outcome: 'found', trackGuid: `T${p}`, trackName: `Voice ${p}`, start: p * 10, end: p * 10 + 5 });
     const gate = () => {

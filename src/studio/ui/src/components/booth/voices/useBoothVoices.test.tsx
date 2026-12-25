@@ -1078,6 +1078,41 @@ describe("the Booth's voices", () => {
     await waitFor(() => expect(hook.current.voices.some((voice) => voice.name === 'Rabbit (renamed in REAPER)')).toBe(true));
   });
 
+  // #3954: the voice the control shows leaves the chapter; the Booth is then on another and says so.
+  it("says so when the current voice's track leaves the list, and does not silently become another voice", async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => track.name !== 'White Rabbit') : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    expect(notify).not.toHaveBeenCalled();
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.', 'error'));
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Narrator marked as not a voice is reported as marked, not missing', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const first = await mount({}, false, api);
+    await waitFor(() => expect(first.hook.current.voices.length).toBeGreaterThan(1));
+    expect(first.hook.current.narratorOff).toBe(false);
+    const narrator = first.hook.current.voices.find((voice) => voice.narrator)!;
+    cleanup();
+    await api.voiceTracksSetNotAVoice(narrator.guid, true);
+    const { hook } = await mount({}, false, api);
+    await waitFor(() => expect(hook.current.narratorOff).toBe(true));
+  });
+
   describe('a key with no track during a take (#2839): stop first, then ask', () => {
     // A stop the test answers when it chooses, as the DAW does some time after the press.
     function heldStop() {

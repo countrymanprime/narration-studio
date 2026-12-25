@@ -16,7 +16,8 @@ import { useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
 import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
-import { withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { voiceName, withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
@@ -38,6 +39,8 @@ export type BoothVoices = {
   voices: Voice[];
   /** What the chapter's link points at, which says why no voice is listed. */
   linkKind: ChapterLinkKind;
+  /** The folder's Narrator track is marked as not a voice, so no voice is the Narrator (#3581). */
+  narratorOff: boolean;
   /** The voice the next take, or the take running now, records on. */
   current?: Voice;
   /** A choice the host is answering: the control shows it as busy, and a press meanwhile is sent once it answers (the last one wins). */
@@ -319,11 +322,28 @@ export function useBoothVoices({
     const children = folderChildren(tracks, link).filter((child) => !linkedTracks.includes(child.guid.toLowerCase()));
     return children.length > 0 && children.every((child) => setup.notVoiceGuids.includes(child.guid.toLowerCase())) ? 'marked' : 'empty';
   }, [link, tracks, trackState.reading, answered, chapterId, setup.notVoiceGuids, linkedTracks]);
+  const narratorOff =
+    !!link &&
+    !voices.some((voice) => voice.narrator) &&
+    folderChildren(tracks, link).some((child) => child.name.trim().toLowerCase() === 'narrator' && setup.notVoiceGuids.includes(child.guid.toLowerCase()));
   // Until the host's answer for this chapter arrives, the voice it records on with no choice made: the Narrator, else the first.
   const fromHost = hostVoice.chapterId === chapterId ? voices.find((voice) => voice.guid.toLowerCase() === hostVoice.guid.toLowerCase()) : undefined;
   const confirmed = fromHost ?? voices.find((voice) => voice.narrator) ?? voices[0];
   const asked = pressed?.chapterId === chapterId ? voices.find((voice) => voice.guid === pressed.guid) : undefined;
   const current = asked ?? confirmed;
+
+  // The voice the control showed is gone from the chapter (removed in the DAW, or no longer a voice): the Booth is then on another one, so
+  // it says so (#3954). A change of chapter or of its link is the narrator's own, and with no voice left the control says why.
+  // shortcut: only what is removed while the Booth is open is said; a removal made while another page shows would need the host to report it.
+  const shown = useRef<{ chapterId: string; link: string; guid: string; name: string }>(undefined);
+  useEffect(() => {
+    const last = shown.current;
+    if (!current) return;
+    shown.current = { chapterId, link, guid: current.guid, name: voiceName(current) };
+    if (!last || last.chapterId !== chapterId || last.link !== link || voices.some((voice) => voice.guid === last.guid)) return;
+    const gone = `“${isolatedIfRtl(shortName(last.name, 40))}” is no longer a voice of this chapter.`;
+    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(shortName(shown.current.name, 40))}” now.`, 'error');
+  }, [chapterId, link, current, voices, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and
   // only the last of several such presses is (a narrator who presses Num 1 then Num 2 means Num 2).
@@ -727,6 +747,7 @@ export function useBoothVoices({
     folders: setup.layout === 'folders',
     voices,
     linkKind,
+    narratorOff,
     current,
     confirmed,
     takeQueued,

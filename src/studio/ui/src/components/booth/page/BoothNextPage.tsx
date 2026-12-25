@@ -1206,6 +1206,7 @@ function BoothSession({
             pickupSession={pickups.active}
             coldRead={coldRead}
             voiceFolders={voices.voices.length > 0}
+            narratorOff={voices.narratorOff}
             takeInDaw={control.recording && !control.startedByApp}
             dawName={recorderName(control.capabilities?.daw)}
             voice={
@@ -1262,6 +1263,7 @@ function BoothSession({
             <WhoIsInDialog
               ask={whoAsk}
               voices={voices.voices}
+              narratorOff={voices.narratorOff}
               cast={cast}
               onAdd={voices.add}
               onUse={voices.use}

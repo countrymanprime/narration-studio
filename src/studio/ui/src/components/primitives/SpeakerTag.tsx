@@ -4,7 +4,8 @@ import { speakerColorToken } from './speakerColor';
 
 // THE badge's tag shape (StatusBadge.tsx): the Script's speaker tag is a 16 px tag (mock 02), and the Booth's,
 // beside a line read at the booth's script size, the 26 px `booth` tag (mock 03). Only the placement is this file's.
-const PLACEMENT = 'mr-2 align-middle';
+// A long name ends in an ellipsis inside the tag (#3954): the tag may shrink, and its label truncates.
+const PLACEMENT = 'mr-2 min-w-0 align-middle';
 
 type Props = {
   label: string;
@@ -31,7 +32,7 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
   if (!onActivate)
     return (
       <span data-speaker-tag className={classes} style={style} aria-description={description}>
-        {label}
+        <span className="min-w-0 truncate">{label}</span>
       </span>
     );
   const activate = (event: MouseEvent | KeyboardEvent) => {
@@ -54,7 +55,7 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
         activate(event);
       }}
     >
-      {label}
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 }
