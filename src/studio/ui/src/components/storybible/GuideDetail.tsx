@@ -368,7 +368,7 @@ export function GuideDetail({
     if (!document.activeElement || document.activeElement === document.body) target.focus();
   }, [editing]);
   useEffect(() => {
-    if (focusAfter.current !== 'reviewed' || (entity && entryFlagged(entity))) return;
+    if (focusAfter.current !== 'reviewed') return;
     focusAfter.current = undefined;
     if (editButton.current && (!document.activeElement || document.activeElement === document.body)) handFocusAfterPress(editButton.current);
   }, [entity]);
@@ -701,8 +701,8 @@ export function GuideDetail({
         notify(done.refusal.reason, 'error');
         return;
       }
-      // The entry's Mark reviewed goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
-      if (aliasIndex === undefined) focusAfter.current = 'reviewed';
+      // Mark reviewed, the entry's or a name's, goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
+      focusAfter.current = 'reviewed';
       const entry = done.value.id;
       overlay.toastUndo(
         `“${isolatedIfRtl(named ?? entity.canonical_name)}” reviewed.`,

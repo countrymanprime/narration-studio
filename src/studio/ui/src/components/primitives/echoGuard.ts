@@ -58,13 +58,16 @@ const DOUBLE_CLICK_MAX_MS = 1000;
 const SAME_GESTURE_MS = 80;
 
 /**
- * Puts focus on a button because the pressed one has gone, and holds off Enter and Space there for a double press' length: the second Enter of
+ * Puts focus on a button or text box because the pressed one has gone, and holds off Enter and Space there for a double press' length: the second Enter of
  * a double press would press a button the narrator never chose (#4523).
  */
 export function handFocusAfterPress(target: HTMLElement): void {
   const at = Date.now();
+  // In a text box a space is typing, and an Enter after an edit is the narrator's own.
+  const text = target instanceof HTMLInputElement ? target.value : undefined;
   const hold = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (text !== undefined && (event.key === ' ' || (target as HTMLInputElement).value !== text)) return;
     if (Date.now() - at < ECHO_WINDOW_MS) return event.preventDefault();
     target.removeEventListener('keydown', hold);
     target.removeEventListener('keyup', hold);

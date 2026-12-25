@@ -4,6 +4,7 @@
  * lets an outside press close it.
  */
 const GRACE_MS = 400;
+const DOUBLE_CLICK_GRACE_MS = 1000;
 let closedAt = 0;
 let targetAt = 0;
 let closedTarget: (() => HTMLElement | null) | null = null;
@@ -66,12 +67,16 @@ const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 if (typeof window !== 'undefined') {
   let begunInDialog = false;
   const swallow = (event: MouseEvent) => {
-    const inDialog = event.target instanceof Element && event.target.closest(DIALOG_SELECTOR) !== null;
+    const target = event.target instanceof Element ? event.target : null;
+    const inDialog = !!target?.closest(DIALOG_SELECTOR);
     if (event.detail <= 1) {
-      begunInDialog = inDialog;
+      // The dim area around a dialog is the dialog's too: a press there may be the one that closes it.
+      begunInDialog = inDialog || !!target?.closest('[data-dialog-viewport], [data-dialog-backdrop]');
       return;
     }
-    if (!begunInDialog || inDialog || !justClosedDialog()) return;
+    // The system has counted it as a double click: the limit only rules out an old close. Longer than `GRACE_MS`, which a slow double click
+    // (500 ms by default, up to 900 on Windows) would outlast.
+    if (!begunInDialog || inDialog || Date.now() - closedAt >= DOUBLE_CLICK_GRACE_MS) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };

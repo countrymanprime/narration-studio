@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from '../../../../visibleText';
 import { plural } from '../../../../plural';
 import { confirmDiscard } from '../../../../studio/drafts/confirmDiscard';
 import { useUnsavedDraft } from '../../../../studio/drafts/unsavedDrafts';
@@ -5,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExtractionDecision, ExtractionSuggestion } from '../../../../api/contracts/extraction';
 import { Icon } from '../../../primitives/Icon';
 import { IconButton } from '../../../primitives/IconButton';
+import { handFocusAfterPress } from '../../../primitives/echoGuard';
 import { InsetCard } from '../../../primitives/InsetCard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { StatusBadge } from '../../../primitives/StatusBadge';
@@ -63,7 +65,8 @@ export function SuggestionRow({
   const kind = kindLabel(suggestion.payload);
 
   useEffect(() => {
-    if (editing) input.current?.focus();
+    // A second Enter of the press that opened the box must not save it unread (#4523).
+    if (editing && input.current) handFocusAfterPress(input.current);
   }, [editing]);
 
   // One decision at a time: the pressed button is busy and the others ignore a press until the host answers.
@@ -105,7 +108,7 @@ export function SuggestionRow({
                 value={text}
                 onChange={setText}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') save();
+                  if (event.key === 'Enter' && !event.defaultPrevented) save();
                   if (event.key === 'Escape') {
                     event.stopPropagation();
                     // Escape is a way out: with the text changed it asks. The cancel button is the narrator discarding (#3457).
@@ -125,7 +128,7 @@ export function SuggestionRow({
             <span className="inline-flex gap-1.5">
               {editing ? (
                 <>
-                  <IconButton action="saveAndAccept" pending={busy} data-sug-save onClick={save} />
+                  <IconButton action="saveAndAccept" pending={busy} data-sug-save data-row-remove="accept" onClick={(event) => onAccept(event, save)} />
                   <IconButton action="cancelEdit" label="Discard edit" onClick={() => setEditing(false)} />
                 </>
               ) : (
@@ -145,7 +148,8 @@ export function SuggestionRow({
 
                       pending={busy}
                       data-sug-reviewed
-                      onClick={() => void decide(() => decisions.review(suggestion.id))}
+                      data-row-remove="accept"
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.review(suggestion.id)))}
                     />
                   )}
                   <IconButton
@@ -164,7 +168,9 @@ export function SuggestionRow({
                     pending={busy}
                     data-sug-reject
                     data-row-remove="reject"
-                    onClick={(event) => onReject(event, () => void decide(() => decisions.reject(suggestion.id, summaryOf(suggestion.payload))))}
+                    onClick={(event) =>
+                      onReject(event, () => void decide(() => decisions.reject(suggestion.id, isolatedIfRtl(summaryOf(suggestion.payload).replace(/\.$/, '')))))
+                    }
                   />
                 </>
               )}

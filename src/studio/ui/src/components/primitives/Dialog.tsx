@@ -413,6 +413,7 @@ export function Dialog({
             left the page undimmed behind a confirm opened from a panel (chapter-track-link-control/06 draws it dimmed). */}
         <Parts.Backdrop data-dialog-backdrop forceRender className="fixed inset-0 z-[var(--z-dialog)] bg-[var(--backdrop)]" />
         <Parts.Viewport
+          data-dialog-viewport
           // A press on the dim area around the popup (and on the backdrop under it) is a press on nothing that can take focus, so the browser would move focus to
           // <body> while the dialog stays open (a dialog that ignores outside presses) and the next Tab would start from the page behind it. Keep focus where it is.
           onMouseDown={(event) => {

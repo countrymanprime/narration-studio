@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
+import { storybibleDrivers } from './drivers/storybible';
 import { settlePage } from './helpers/settle';
 
 // #4523: what a real double click does, which synthetic clicks cannot show.
@@ -61,3 +62,32 @@ for (const name of ['Reject this suggestion', 'Accept this suggestion']) {
     await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeHidden();
   });
 }
+
+for (const [name, opens] of [
+  ['Edit this suggestion', false],
+  ['Discard edit', true],
+] as const) {
+  test(`Story Bible / a double click on ${name} decides nothing`, async ({ page }) => {
+    await openStoryBible(page, 'White Rabbit');
+    const reject = page.getByRole('button', { name: 'Reject this suggestion', exact: true });
+    const before = await reject.count();
+    if (opens) await page.getByRole('button', { name: 'Edit this suggestion', exact: true }).first().click();
+    if (opens) await page.waitForTimeout(1100);
+    await page.getByRole('button', { name, exact: true }).first().dblclick();
+    await page.waitForTimeout(300);
+    await expect(page.getByText(/^(Rejected|Accepted) /)).toHaveCount(0);
+    // The first click did its job and the box is open, or closed, with every suggestion still there.
+    await expect(reject).toHaveCount(opens ? before : before - 1);
+  });
+}
+
+test('Story Bible / a double click on a loose suggestion’s Reject presses nothing on the entry that takes its place', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await storybibleDrivers['loose-suggestion']!(page);
+  const reject = page.getByRole('button', { name: 'Reject this suggestion', exact: true });
+  await reject.dblclick();
+  await expect(page.getByText(/^Rejected “The Mouse/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit this entry' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0);
+});
