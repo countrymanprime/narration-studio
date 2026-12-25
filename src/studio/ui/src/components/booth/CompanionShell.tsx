@@ -25,6 +25,7 @@ import type { ThisChapterRead } from './companion/useRecordedThrough';
 import { PickupsCompanionSummary } from '../pickups/PickupsCompanionSummary';
 import { clockTenths } from '../../clock';
 import { useOverlay } from '../../overlay/OverlayProvider';
+import { bookLine } from './companion/bookLine';
 import { useStopFailedSentence } from './listening/useStopFailedSentence';
 
 type Props = {
@@ -38,6 +39,8 @@ type Props = {
   marks?: Map<string, ReaderMark[]>;
   onOpenMark?: (mark: ReaderMark) => void;
   header?: ReactNode;
+  /** The open book's name, under the panel's title. */
+  projectName?: string;
   /** "Full app" and the double Escape: back to the full-size app, the same session still running. */
   onFullApp: () => void;
 };
@@ -111,7 +114,7 @@ function Section({ title, badge, children, first = false }: { title: string; bad
  * Play/Pause and Stop repeat the Booth page's few lines on the same handlers rather than share a hook with it: each surface
  * is mounted alone (one `reading.toggle` registration at a time).
  */
-export function CompanionShell({ session: t, follow, chapterTitle, chapterId, thisChapter, marks, onFullApp, onOpenMark, header }: Props) {
+export function CompanionShell({ session: t, follow, chapterTitle, chapterId, thisChapter, marks, onFullApp, onOpenMark, header, projectName }: Props) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [escapeArmed, setEscapeArmed] = useState(false);
   const escapeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -165,6 +168,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
     >
       <CompactShell
         title="Companion"
+        subtitle={bookLine(projectName)}
         status={<StatusBadge tone={playhead.tone} label={playhead.label} />}
         action={
           // Mock 07 draws Full app at 26 px, slightly smaller than the companion's own 28 px controls; `sm` (28 px, `--button-height-sm`)

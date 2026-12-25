@@ -20,7 +20,7 @@ func TestContractFindingsAddMarkerBinding(t *testing.T) {
 		t.Fatalf("first transcript findings: %v %s", err, listed)
 	}
 	accepted := page.Findings[0]
-	if _, err := host.FindingsReview(accepted.ID, accepted.EvidenceVersion, "accepted", ""); err != nil {
+	if _, err := host.FindingsReview(accepted.ID, accepted.EvidenceVersion, "accepted", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	name := approvedMarker(accepted, nil).Name

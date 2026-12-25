@@ -9,6 +9,7 @@ import { NumberInput } from '../primitives/NumberInput';
 import { blankDraft, draftOf, fieldRefusals, MAX_N, milestoneFromDraft, type MilestoneDraft, type RefusedField } from './draft';
 import type { LiveBounds } from './liveBounds';
 import { clamp } from '../../clamp';
+import { useExitGuard, type ExitGuard } from '../../studio/drafts/exitGuard';
 import { chaptersOf, measOf, measureOptions, minutesOf } from './measures';
 import type { PlatformCapability } from './profiles';
 
@@ -25,6 +26,7 @@ export type MilestoneDialogProps = {
   /** Saves the draft: the sentence saying why it was refused, or nothing when it was saved. */
   onSave: (draft: MilestoneDraft) => Promise<string | undefined>;
   onCancel: () => void;
+  exitGuard?: ExitGuard;
 };
 
 const FIELD_ORDER = ['name', 'date', 'n'] as const;
@@ -50,8 +52,9 @@ function showTogether(body: HTMLElement, field: HTMLElement, alert: HTMLElement,
  * Add or change every detail of a milestone (the mock's MilestoneDialog): name, due date, what it measures with its N, a note and done.
  * Saving is one undoable command and Cancel changes nothing. The N is saved as typed, or refused with the range the book allows.
  */
-export function MilestoneDialog({ existing, profileId, reportedCapabilities, bounds, focusNote, onSave, onCancel }: MilestoneDialogProps) {
+export function MilestoneDialog({ existing, profileId, reportedCapabilities, bounds, focusNote, onSave, onCancel, exitGuard }: MilestoneDialogProps) {
   const [draft, setDraft] = useState<MilestoneDraft>(() => (existing ? draftOf(existing) : blankDraft()));
+  const [opened] = useState(draft);
   const [refused, setRefused] = useState<{ text: string; field?: RefusedField }>();
   /** The fields a save was refused about, the newest last: the newest one that is still wrong is the one the alert speaks for. */
   const [flagged, setFlagged] = useState<readonly RefusedField[]>([]);
@@ -66,6 +69,12 @@ export function MilestoneDialog({ existing, profileId, reportedCapabilities, bou
   /** The field the alert last spoke for and was scrolled to, so a hand-over is told from the refusal that began it. */
   const lastSpoken = useRef<RefusedField | undefined>(undefined);
   const set = (patch: Partial<MilestoneDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  // Only what was typed counts: a measure or the done box picked again takes one press.
+  const typedText =
+    (['name', 'date', 'note'] as const).some((key) => draft[key].trim() !== opened[key].trim()) ||
+    // An N the measure filled in is not the narrator's typing.
+    (['chapters', 'minutes'] as const).some((key) => typed.current[key] && draft[key] !== opened[key]);
+  const leave = useExitGuard(exitGuard, typedText && !saving, existing ? 'your milestone edit' : 'the new milestone');
   const options = measureOptions(profileId, existing?.measure, reportedCapabilities);
   /** The N a measure starts at when picked: the default, held to what the book has, so the field shows the number it will save. A milestone's own N and a typed one stay. */
   const startingN = (measure: string): Partial<MilestoneDraft> => {
@@ -237,7 +246,7 @@ export function MilestoneDialog({ existing, profileId, reportedCapabilities, bou
             Done
           </Checkbox>
         </span>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" onClick={() => leave(onCancel)}>
           Cancel
         </Button>
         <Button type="submit" pending={saving}>

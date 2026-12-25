@@ -105,7 +105,7 @@ func TestFindingsBindingsNeedAnOpenProject(t *testing.T) {
 	calls := map[string]func() (string, error){
 		"FindingsList":    func() (string, error) { return host.FindingsList(FindingsQuery{}) },
 		"FindingsGet":     func() (string, error) { return host.FindingsGet("aaa") },
-		"FindingsReview":  func() (string, error) { return host.FindingsReview("aaa", "v1", "accepted", "") },
+		"FindingsReview":  func() (string, error) { return host.FindingsReview("aaa", "v1", "accepted", "", "") },
 		"FindingsSummary": host.FindingsSummary,
 	}
 	for name, call := range calls {
@@ -130,7 +130,7 @@ func TestFindingsReviewRecordsTheDecisionAndReturnsTheUpdatedFinding(t *testing.
 	host := newFindingsHost(t)
 	before := time.Now().UTC().Add(-time.Second)
 
-	reviewed := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "dismissed", "room noise, not a misread"))
+	reviewed := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "dismissed", "room noise, not a misread", ""))
 	if reviewed.Review.Status != findings.StatusDismissed || reviewed.Review.Note != "room noise, not a misread" {
 		t.Fatalf("review = %+v, want dismissed with the note", reviewed.Review)
 	}
@@ -150,9 +150,26 @@ func TestFindingsReviewRecordsTheDecisionAndReturnsTheUpdatedFinding(t *testing.
 	}
 
 	// Reopening is a decision too.
-	reopened := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "unreviewed", ""))
+	reopened := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "unreviewed", "", ""))
 	if reopened.Review.Status != findings.StatusUnreviewed {
 		t.Fatalf("reopened status = %q, want unreviewed", reopened.Review.Status)
+	}
+}
+
+// #4445: what the narrator pressed is what is kept, through a change of mind about the fix alone, until the note is reopened.
+func TestFindingsReviewKeepsTheFixTheNarratorChose(t *testing.T) {
+	host := newFindingsHost(t)
+	for _, fix := range []findings.Fix{findings.FixEdit, findings.FixPickup, findings.FixEdit} {
+		reviewed := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "accepted", "", string(fix)))
+		if reviewed.Review.Fix != fix {
+			t.Fatalf("review = %+v, want fix %q", reviewed.Review, fix)
+		}
+		if again := bindingAnswer[findings.Finding](t)(host.FindingsGet("aaa")); again.Review.Fix != fix {
+			t.Fatalf("persisted fix = %q, want %q", again.Review.Fix, fix)
+		}
+	}
+	if reopened := bindingAnswer[findings.Finding](t)(host.FindingsReview("aaa", "v1", "unreviewed", "", "")); reopened.Review.Fix != "" {
+		t.Fatalf("reopened fix = %q, want none", reopened.Review.Fix)
 	}
 }
 
@@ -160,16 +177,19 @@ func TestFindingsReviewRefusesAStaleOrUnknownFindingAndRecordsNothing(t *testing
 	host := newFindingsHost(t)
 	cases := []struct {
 		name, id, version, status, note, want string
+		fix                                   string
 	}{
-		{"evidence changed since it was shown", "aaa", "v0", "accepted", "", "changed"},
-		{"finding no longer exists", "missing", "v1", "accepted", "", "no longer"},
-		{"unknown status", "aaa", "v1", "approved", "", "status"},
-		{"empty id", "", "v1", "accepted", "", "no longer"},
-		{"note too long", "aaa", "v1", "accepted", strings.Repeat("n", maxReviewNoteRunes+1), "note"},
+		{"evidence changed since it was shown", "aaa", "v0", "accepted", "", "changed", ""},
+		{"finding no longer exists", "missing", "v1", "accepted", "", "no longer", ""},
+		{"unknown status", "aaa", "v1", "approved", "", "status", ""},
+		{"empty id", "", "v1", "accepted", "", "no longer", ""},
+		{"note too long", "aaa", "v1", "accepted", strings.Repeat("n", maxReviewNoteRunes+1), "note", ""},
+		{"a fix on a note that is not accepted", "aaa", "v1", "dismissed", "", "fix", "edit"},
+		{"a fix that is neither kind", "aaa", "v1", "accepted", "", "fix", "later"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := host.FindingsReview(tc.id, tc.version, tc.status, tc.note); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := host.FindingsReview(tc.id, tc.version, tc.status, tc.note, tc.fix); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want one mentioning %q", err, tc.want)
 			}
 		})

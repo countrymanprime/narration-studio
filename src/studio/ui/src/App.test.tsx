@@ -1602,6 +1602,14 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
   });
 
+  it('the Booth says which book is open (#4099)', async () => {
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    const name = within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }).textContent!;
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary navigation' })).getByRole('button', { name: 'Booth' }));
+    expect(await screen.findByTitle(name, {}, { timeout: 10_000 })).toBeTruthy();
+  });
+
   it('a refused switch keeps the picker open and says why', async () => {
     renderApp({ switchProject: async () => ({ switched: false, reason: 'The DAW is recording.' }) });
     await screen.findByRole('heading', { level: 1, name: 'Production' });
@@ -2264,7 +2272,7 @@ describe('App Back and Forward', () => {
       expect(saveCreditsTemplate).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.any(String), 'Typed but not saved.');
     });
 
-    it('a change inside the page asks too: Close, New, another category and the Settings search; Cancel keeps the text; Delete asks nothing and removes the template (#3400)', async () => {
+    it('a change inside the page asks too: Close, New, another category and the Settings search; Cancel keeps the text; Delete asks its own question and removes the template (#3400, #4502)', async () => {
       const deleteCreditsTemplate = vi.fn(createMockApi().deleteCreditsTemplate);
       const saveCreditsTemplate = vi.fn(createMockApi().saveCreditsTemplate);
       await openCredits({ deleteCreditsTemplate, saveCreditsTemplate });
@@ -2283,8 +2291,9 @@ describe('App Back and Forward', () => {
       await cancelKeepsText();
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Appearance & keys/ }));
       await cancelKeepsText();
-      // Delete is the narrator's answer: the template and the text typed for it go, with no question.
+      // Delete asks its own question, and that answer covers the text too: no Unsaved changes question after it.
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete template' }));
       await waitFor(() => expect(deleteCreditsTemplate).toHaveBeenCalled());
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(saveCreditsTemplate).not.toHaveBeenCalled();

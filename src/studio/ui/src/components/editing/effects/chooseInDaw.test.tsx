@@ -58,7 +58,8 @@ describe('Choose in REAPER…', () => {
     expect((screen.getByRole('button', { name: 'Choose in REAPER…' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('This selection spans two takes. An effect needs words from one take.')).toBeTruthy();
     view.rerender(addEffect(chooseWith({ state: { phase: 'opening' } })));
-    expect((screen.getByRole('button', { name: 'Opening REAPER…' }) as HTMLButtonElement).disabled).toBe(true);
+    // Off while it opens, and still focusable (#4513).
+    expect(screen.getByRole('button', { name: 'Opening REAPER…' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('while choosing, the panel shows and its buttons reach the page', () => {

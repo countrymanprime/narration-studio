@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { FxList } from '../../../ports/daw';
 import { Button } from '../../primitives/Button';
 import { SectionLabel } from '../../primitives/SectionLabel';
@@ -5,6 +6,9 @@ import { fmtPct, type Impact } from './effectsMath';
 import type { FxFavourites } from './useFxFavourites';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { ChooseInDaw } from './ChooseInDaw';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { focusDrawerTab } from '../drawer/focusDrawerTab';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 /** Choose in the DAW as Add an effect offers it: the button's DAW, why it is off for these words ('' when on), where it is, and its steps. */
 export interface AddEffectChoose {
@@ -47,10 +51,27 @@ export function AddEffect({
   /** Choose in the DAW (#2251), for a DAW with an FX window of its own; absent for any other. */
   choose?: AddEffectChoose;
 }) {
+  // Choose switches off as the DAW's window opens, and its panel goes with Keep it or Cancel: focus follows to the panel and back (#4513).
+  const section = useRef<HTMLElement>(null);
+  const chose = useRef(false);
+  const phase = choose?.state.phase ?? 'idle';
+  useEffect(() => {
+    if (!chose.current || phase === 'opening') return;
+    const lost = focusIsLost() || document.activeElement?.matches('[data-choose-open]');
+    if (phase === 'choosing') {
+      if (lost) section.current?.querySelector<HTMLElement>('[data-choose-in-daw]')?.focus();
+      return;
+    }
+    chose.current = false;
+    if (!lost) return;
+    const opener = section.current?.querySelector<HTMLButtonElement>('[data-choose-open]');
+    if (opener && !opener.disabled) opener.focus();
+    else focusDrawerTab();
+  }, [phase]);
   const note = !hasSelection ? SELECT_FIRST : reason;
   const over = !!impact?.over;
   return (
-    <section aria-label="Add an effect" className="flex flex-col gap-2">
+    <section ref={section} aria-label="Add an effect" className="flex flex-col gap-2">
       <SectionLabel>Add an effect</SectionLabel>
       {impact && !note ? (
         <p className="m-0 text-[length:var(--font-size-sm)]" data-impact>
@@ -67,15 +88,21 @@ export function AddEffect({
         </p>
       ) : null}
       <div className="flex items-center gap-2">
-        <Button disabled={!!note} aria-describedby={note ? 'addfx-note' : undefined} onClick={onAdd}>
+        <Button disabled={!!note} aria-describedby={note ? 'addfx-note' : undefined} onClick={onAdd} onKeyDown={ignoreKeyRepeat}>
           {over ? 'Add anyway' : 'Add effect'}
         </Button>
         {choose ? (
           <Button
             variant="secondary"
+            data-choose-open
+            onKeyDown={ignoreKeyRepeat}
+            pending={choose.state.phase === 'opening'}
             disabled={!hasSelection || !!choose.reason || choose.state.phase !== 'idle'}
             aria-describedby={!hasSelection ? 'addfx-note' : choose.reason ? 'choosefx-note' : undefined}
-            onClick={choose.onChoose}
+            onClick={() => {
+              chose.current = true;
+              choose.onChoose();
+            }}
           >
             {choose.state.phase === 'opening' ? `Opening ${choose.dawName}…` : `Choose in ${choose.dawName}…`}
           </Button>

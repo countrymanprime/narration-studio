@@ -79,7 +79,7 @@ import { useScriptRegistry } from './registry/useScriptRegistry';
 import { openFind } from './tools/find/findState';
 import { useBookFind } from './tools/find/useBookFind';
 import { findWhere, type FindCount } from './registry/useScriptRegistry';
-import { getSelection, type ToolSelection } from './tools/select/getSelection';
+import { getSelection, selectPlace, type ToolSelection } from './tools/select/getSelection';
 import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
@@ -454,15 +454,43 @@ function ScriptWorkspace({
 
   /* ---------- Registrations ---------- */
 
+  /** The words last looked up, while the panel that shows them is open: Escape or Close goes back to them. */
+  const lookedUp = useRef<ReaderSelection | null>(null);
+  const backToText = useCallback(() => {
+    const spot = lookedUp.current;
+    lookedUp.current = null;
+    // From the panel, or from the reader, where a closing drawer hands focus back to what had it. A press or a key in the text has forgotten the words already.
+    const at = document.activeElement;
+    if (!spot || (at && at !== document.body && !at.closest('[data-panel], #reader'))) return;
+    const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === spot.paragraphId);
+    const row = paragraph?.closest<HTMLElement>('[data-para]');
+    if (!paragraph || !row) return;
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    // Scrolled only if the narrator has wheeled the words out of sight meanwhile.
+    row.scrollIntoView?.({ block: 'nearest' });
+    selectPlace(paragraph, spot.start, spot.end);
+  }, []);
+  const wasDrawer = useRef(drawer);
+  useEffect(() => {
+    if (wasDrawer.current === 'rail' && !drawer) backToText();
+    wasDrawer.current = drawer;
+  }, [drawer, backToText]);
   const lookUp = useCallback(
     (text: string, picked: ReaderSelection) => {
+      // Kept only once the panel shows it: a narrator who answers Cancel to the unsaved question has looked nothing up.
+      const ask = () => {
+        lookedUp.current = picked;
+        openRailIfDrawer();
+        update((state) => ({ headingAsked: state.headingAsked + 1 }));
+      };
       const target = lookupTarget(text, entries.entries);
       // A single word opens its card on the Words tab, with what the dictionaries say (#2595).
-      if (target.tab === 'pron') showInRail({ tab: 'pron', word: target.word, missSel: picked });
-      else if ('entryId' in target) showInRail({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null });
-      else showInRail({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked });
+      if (target.tab === 'pron') showInRailNow({ tab: 'pron', word: target.word, missSel: picked }, ask);
+      else if ('entryId' in target) showInRailNow({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null }, ask);
+      else showInRailNow({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked }, ask);
     },
-    [entries.entries, showInRail],
+    [entries.entries, showInRailNow, openRailIfDrawer, update],
   );
   // The registry reads the match count when the menu opens or F3 is pressed, so it is a ref, not a dependency that registers the page again.
   const findCountRef = useRef<FindCount>({ steps: 0, total: 0, searching: false });
@@ -504,6 +532,14 @@ function ScriptWorkspace({
   const bookFind = useBookFind(findState.open, findState.q, searchBook);
   const matches = bookFind.matches;
   findCountRef.current = { steps: matches.length, total: bookFind.total, searching: bookFind.status === 'searching' };
+  // Asked to go somewhere else (a chapter, a link, a note, a bookmark, a match): what was looked up is no longer the place to return to, and the drawer
+  // that closes with the jump must not take the keyboard back there.
+  useLayoutEffect(() => {
+    if (pendingJump || pendingPid || place.pending) lookedUp.current = null;
+  }, [pendingJump, pendingPid, place.pending]);
+  useLayoutEffect(() => {
+    lookedUp.current = null;
+  }, [findState.asked]);
   // A screen reader hears where the search stands when its answer arrives and at each step.
   const findSaid = findState.open && bookFind.status !== 'searching' ? findWhere(findCountRef.current, findState.i, findState.q) : '';
   const lastSaid = useRef('');
@@ -673,6 +709,9 @@ function ScriptWorkspace({
           <div
             id="reader"
             className={`relative flex h-full min-h-0 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}
+            // The narrator is back in the text: what was looked up is no longer the place to return to.
+            onPointerDownCapture={() => (lookedUp.current = null)}
+            onKeyDownCapture={() => (lookedUp.current = null)}
             onMouseUp={() => setSelection(getSelection())}
             onKeyUp={(event) => event.shiftKey && setSelection(getSelection())}
           >
@@ -730,6 +769,7 @@ function ScriptWorkspace({
             <KeyHints id="skeys" hints={hints} />
           </div>
         }
+        onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
       <SelectionTool
@@ -738,6 +778,7 @@ function ScriptWorkspace({
         onCompose={(type, picked) => setComposing({ type, selection: picked })}
         onDefineMarks={() => setDefiningMarks(true)}
         onRecordHere={recordFromHere}
+        onLookUp={lookUp}
       />
       {composing && <MarkComposer type={composing.type} selection={composing.selection} onClose={() => setComposing(null)} />}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}

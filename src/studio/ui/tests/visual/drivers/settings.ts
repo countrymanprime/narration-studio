@@ -750,6 +750,13 @@ export const settingsDrivers: Record<string, Driver> = {
     await clickNav(page, 'Production');
     await confirmDialog(page, 'Unsaved changes').waitFor();
   },
+  'credits-delete-confirm': async (page) => {
+    await openSettings(page, 'Project');
+    await page.getByRole('button', { name: /^Edit credits/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Body' })).not.toHaveValue('');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirmDialog(page, /^Delete /).waitFor();
+  },
   'key-navigate-away-confirm': async (page) => {
     // A key pasted into its box waits for Save key, so leaving with it asks first, and the question names it (#3400).
     await openSettings(page, 'Voice & pronunciation');

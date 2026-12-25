@@ -120,7 +120,7 @@ describe('Save', () => {
     );
     release();
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(reload).toHaveBeenCalledWith(undefined);
+    expect(reload).toHaveBeenCalledWith();
   });
 });
 

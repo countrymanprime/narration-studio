@@ -1,5 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useRef } from 'react';
+import { UNTITLED_CHAPTER } from '../../chapterHeading';
+import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -45,8 +47,10 @@ export function ChapterStepper({
   const [leaving, track] = useLeaving();
   const isAll = value === ALL_CHAPTERS;
   const index = chapters.findIndex((chapter) => chapter.id === value);
-  const label = isAll ? 'All chapters' : (chapters[index]?.name ?? '');
-  const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...chapters];
+  // A chapter with a blank title is still named, in the picker and in its row.
+  const named = chapters.map((chapter) => (hasVisibleText(chapter.name) ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
+  const label = isAll ? 'All chapters' : (named[index]?.name ?? '');
+  const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.

@@ -1,12 +1,12 @@
-import type { MutableRefObject } from 'react';
 import { overlay } from '../../../../overlay/overlayService';
+import type { ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { moreActionsButton } from '../../moreActionsButton';
 import { ImportDialog, type ImportDialogProps } from './ImportDialog';
 
 /** Opens "Import entries" through the overlay service, which owns its focus, stacking and Escape; the opener gets focus back on close. */
 export function openImportDialog(props: Pick<ImportDialogProps, 'onChanged'> = {}): () => void {
   // The dialog knows whether something is pasted or chosen; the overlay host's Escape asks it before closing (#3400).
-  const exit: MutableRefObject<(() => boolean | Promise<boolean>) | null> = { current: null };
+  const exit: ExitGuard = { current: null };
   return overlay.open({
     kind: 'dialog',
     dismissOnOutsidePress: false,

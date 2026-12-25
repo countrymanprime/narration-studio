@@ -25,6 +25,7 @@ import { DefinitionBlock } from './DefinitionBlock';
 import { ExternalLinks } from './ExternalLinks';
 import { statusLabel, statusTone } from './wordStatus';
 import type { WordsHost } from './wordsHost';
+import { RAIL_HEADING } from '../railHeading';
 
 const NO_PRONUNCIATION_REASON = 'No pronunciation exists for this name yet.';
 
@@ -50,7 +51,9 @@ export function WordCard({ word, host }: { word: string; host: WordsHost }) {
   return (
     <InsetCard fill className="space-y-3" aria-label={`Word: ${name?.name ?? word}`} role="group">
       <div className="flex items-center gap-2">
-        <h3 className="m-0 text-base font-semibold">{name?.name ?? word}</h3>
+        <h3 {...RAIL_HEADING} className="m-0 text-base font-semibold focus-visible:outline-2 focus-visible:outline-[var(--focus)]">
+          {name?.name ?? word}
+        </h3>
         {name && <StatusBadge tone={statusTone(name.status)} label={statusLabel(name.status)} />}
         {/* A locked entry's row cannot be changed here or in the Story Bible until it is unlocked there. */}
         {entry?.locked && <StatusBadge tone="neutral" label="Locked" />}

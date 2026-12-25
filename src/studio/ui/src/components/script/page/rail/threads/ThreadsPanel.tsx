@@ -29,7 +29,9 @@ export function ThreadsPanel({
   const { keyOf, idsOf } = useNoteKeys(marks);
   // One rule for the bins of the notes and of their messages: the cards move up under the pointer (#4466).
   // After the last note, the Notes tab itself (#4468).
-  const removal = useRowRemoval(undefined, 'true', (list) => document.getElementById(list.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby') ?? ''));
+  const removal = useRowRemoval(undefined, 'true', undefined, (list) =>
+    document.getElementById(list.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby') ?? ''),
+  );
   return (
     <div ref={removal.ref} className="flex flex-col gap-2">
       {list.length === 0 ? (

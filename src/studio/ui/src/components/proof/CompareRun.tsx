@@ -1,6 +1,6 @@
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileExport, faPlay, faRotateLeft, faTriangleExclamation, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import type { TranscriptState, TranscriptStartResult, WhisperInstallJob } from '../../types';
@@ -31,6 +31,7 @@ import { retryAction } from '../primitives/Toast';
 import { ARRIVE_CLASSES } from '../primitives/changeHighlight';
 import { clock } from '../../clock';
 import { plural, pluralWord, formatCount } from '../../plural';
+import { focusIsLost } from '../../hooks/focusIsLost';
 
 /** The host rejects with its error text as a plain string; an Error carries it in `message`. */
 const errorText = apiErrorMessage;
@@ -382,6 +383,45 @@ export function CompareRun({
   const exportBlocked = !canExportMarkers || pendingMarkers === 0;
   const gate = startCapability(dawFileLinked, reviewCapability, dawName === 'Audacity');
   const phase = showingResults ? 'results' : state.phase === 'need_chapter' ? 'chapter' : running ? 'running' : 'setup';
+  // A phase takes its buttons with it. If the block being replaced still held focus, it goes to the block that took its place, which holds
+  // its keys, so nothing is pressed or decided by the next one (#4513). Once focus or a press has gone elsewhere, a comparison that finishes
+  // minutes later moves nothing.
+  const phaseBlock = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  const shownPhase = useRef(phase);
+  useEffect(() => {
+    if (shownPhase.current === phase) return;
+    shownPhase.current = phase;
+    if (held.current && focusIsLost()) phaseBlock.current?.focus({ preventScroll: true });
+  }, [phase]);
+  useEffect(() => {
+    const gone = (event: Event) => {
+      if (!(event.target instanceof Element)) return;
+      // A press on a button of the block stays with it; a press anywhere else, bare parts of the block included, leaves it.
+      if (phaseBlock.current?.contains(event.target) && (event.type === 'focusin' || event.target.closest('button'))) return;
+      held.current = false;
+    };
+    document.addEventListener('focusin', gone);
+    document.addEventListener('pointerdown', gone, true);
+    return () => {
+      document.removeEventListener('focusin', gone);
+      document.removeEventListener('pointerdown', gone, true);
+    };
+  }, []);
+  // The block holds the page's keys only while it has focus itself; the buttons inside pass them through as before.
+  const phaseProps = {
+    ref: phaseBlock,
+    tabIndex: -1,
+    onFocus: (event: FocusEvent<HTMLDivElement>) => {
+      held.current = true;
+      if (event.target === event.currentTarget) event.currentTarget.setAttribute('data-owns-keys', '');
+    },
+    onBlur: (event: FocusEvent<HTMLDivElement>) => event.currentTarget.removeAttribute('data-owns-keys'),
+    // Space on the block would scroll the page, and the block with it, out of sight.
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === ' ' && event.target === event.currentTarget) event.preventDefault();
+    },
+  };
   return (
     <Panel
       title="Compare the recording with the script"
@@ -407,7 +447,7 @@ export function CompareRun({
       }
     >
       {phase === 'setup' && (
-        <div className="space-y-4">
+        <div {...phaseProps} className="space-y-4">
           {/* Each group as wide as its buttons, side by side while they fit, so the model row never wraps beside half-empty columns (XPC-1). */}
           <div className="flex flex-wrap gap-x-8 gap-y-4">
             <div className="max-w-full min-w-0">
@@ -528,7 +568,7 @@ export function CompareRun({
       )}
       {phase === 'chapter' && (
         <Panel title="Choose manuscript chapter" subtitle="The track name did not confidently match a chapter.">
-          <div className="flex flex-wrap gap-2">
+          <div {...phaseProps} className="flex flex-wrap gap-2">
             {state.chapters.map((chapter) => (
               <Button variant="secondary" key={chapter} onClick={() => void start(chapter)}>
                 {chapter}
@@ -538,7 +578,7 @@ export function CompareRun({
         </Panel>
       )}
       {phase === 'running' && (
-        <div>
+        <div {...phaseProps}>
           <div className="flex justify-between text-sm">
             <span>{state.message}</span>
             <span>
@@ -589,7 +629,7 @@ export function CompareRun({
         </div>
       )}
       {phase === 'results' && (
-        <div className={`space-y-2 text-sm ${ARRIVE_CLASSES}`}>
+        <div {...phaseProps} className={`space-y-2 text-sm ${ARRIVE_CLASSES}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>
               {/* The track's name only when it says something the chapter's does not (XPC-9: "Chapter 1: 2 discrepancies in Chapter 1"). */}

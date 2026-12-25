@@ -702,6 +702,12 @@ export const settingsStates: StateEntry[] = [
   },
   {
     page: 'settings',
+    state: 'credits-delete-confirm',
+    description: 'Settings, Project with the credits editor open and Delete pressed: the question that names the template, with Cancel focused',
+    ...REFLOW,
+  },
+  {
+    page: 'settings',
     state: 'key-navigate-away-confirm',
     description:
       'Settings, Voice & pronunciation with a Merriam-Webster key pasted and not saved and another page pressed in the navigation: the Unsaved changes confirm names the key, with its three actions',

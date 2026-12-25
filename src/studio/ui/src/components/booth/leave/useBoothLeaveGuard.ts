@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import type { DawResult } from '../../../api/contracts/daw';
-import type { LeaveGuardStore } from '../../../studio/journal/leaveGuard';
+import { TO_PROJECT_PICKER, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import type { OverlayService } from '../../../overlay/overlayService';
 import { pageNameFor } from '../../layout/railPages';
 import { noAnswerSentence } from '../../../studio/dawNames';
 import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
-import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec } from './stopRecordingSpec';
+import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec, SWITCH_PROJECT } from './stopRecordingSpec';
 import { within } from '../../../within';
 
 /** The seam the Booth gives the guard: not a `DawClient`, only what leaving needs to know and do. */
@@ -81,6 +81,9 @@ type Deps = {
   guard: Pick<LeaveGuardStore, 'setLeaveGuard'>;
   overlay: Pick<OverlayService, 'confirm' | 'toast' | 'dismissTopic'>;
 };
+
+/** What a move is called in the question: the rail page it goes to, or the switch of project. */
+const destinationName = (next: string): string | undefined => (next === TO_PROJECT_PICKER ? SWITCH_PROJECT : pageNameFor(next));
 
 /**
  * Registers the Booth's leave guard while a take records and returns `leave`, the one way out the Booth's own exits take
@@ -173,7 +176,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   // One at a time: a second caller while it is open is the same question, and does not move.
   const decide = useCallback(
     (next?: string): Promise<boolean> => {
-      const destination = next === undefined ? undefined : pageNameFor(next);
+      const destination = next === undefined ? undefined : destinationName(next);
       const endIsConfirmed = () => confirmedWithin(sessionRef.current.endConfirmed?.());
       const recordingInDaw = async (): Promise<boolean> => {
         try {
@@ -329,7 +332,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const now = sessionRef.current;
       if (!now.recording && !asking.current && !now.endUnconfirmed?.()) return 'allow';
       return {
-        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, pageNameFor(next), unconfirmedEnd(now), now.takeKeys),
+        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, destinationName(next), unconfirmedEnd(now), now.takeKeys),
         decide: () => decide(next),
       };
     });

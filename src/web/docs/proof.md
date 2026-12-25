@@ -38,7 +38,7 @@ A chapter shows its **Recording check** card above its recording.
 | **Waive** (the line stays as it was read) | W |
 | **Defer** | D |
 
-> **Note:** Whether a note counts as a pickup or a fix in the edit comes from its kind. A misread or a skipped word is re-recorded; a repeat or a gap is fixed in the edit.
+> **Note:** A note counts as whichever you press, **Needs pickup** or **Fix in edit**, whatever kind of note it is.
 
 Notes marked **Needs pickup** join the list on [Pickups](pickups.md). Choosing between takes is on [Editing](editing.md).
 
