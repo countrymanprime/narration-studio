@@ -487,13 +487,16 @@ local function play_from(session_dir, state, run_id, text, track_text, release_l
   event(session_dir, 'TRANSPORT_PLAYING', run_id, string.format('%.6f', seconds))
 end
 
-local function stop_play(session_dir, state, run_id)
+local function stop_play(session_dir, state, run_id, release_loop)
   state.range = nil
   if recording() then
     event(session_dir, 'ERROR', run_id, RECORDING)
     return
   end
   release_isolation(state)
+  if release_loop then
+    release_loop()
+  end
   if reaper.GetPlayState() > 0 then
     reaper.OnStopButton()
   end
@@ -814,7 +817,7 @@ local function folder_end(folder, skip)
   return last
 end
 
-local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text)
+local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text, release_loop)
   if start_rule ~= '' and start_rule ~= 'end' and start_rule ~= 'chapter_end' then
     event(session_dir, 'ERROR', run_id, 'Unknown start rule: ' .. start_rule .. '.')
     return
@@ -867,6 +870,10 @@ local function record_start(session_dir, state, run_id, guid_text, start_rule, f
       event(session_dir, 'ERROR', run_id, 'The armed track is not inside the chapter folder.')
       return
     end
+  end
+  -- A kept finding loop would loop the take over the note's window.
+  if release_loop then
+    release_loop()
   end
   if start_rule == 'end' or start_rule == 'chapter_end' then
     -- Only now that every check passed. Like punch_to: scroll the view, do not seek playback, open no undo block. A cursor
@@ -1005,7 +1012,7 @@ return function(registry)
     arm_only(ctx.session_dir, state, args[1] or '', args[2] or '', true, mode == 'monitor' and registry.monitor_lane or nil)
   end)
   registry.register('record_start', function(ctx, args)
-    record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
+    record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '', registry.navigation_release_loop)
   end)
   registry.register('record_stop', function(ctx, args)
     record_stop(ctx.session_dir, state, args[1] or '')
@@ -1027,7 +1034,7 @@ return function(registry)
     play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_play', function(ctx, args)
-    stop_play(ctx.session_dir, state, args[1] or '')
+    stop_play(ctx.session_dir, state, args[1] or '', registry.navigation_release_loop)
   end)
   registry.register('watch_transport', function(ctx, args)
     watch_transport(ctx.session_dir, state, args[1] or '', args[2] or '')

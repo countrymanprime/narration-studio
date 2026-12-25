@@ -11,7 +11,8 @@
 -- The first four change selection and transport state only (item selection, edit cursor, time selection, loop points,
 -- repeat, play), never the project's content, so they make no undo point: an undo point per click would put "go to
 -- finding" between the narrator and their last real edit. A loop is undone by stop_loop instead, which puts back the
--- time selection, loop points and repeat the narrator had before the first loop_context. add_finding_marker is the one
+-- time selection, loop points and repeat the narrator had before the first loop_context; so does any other use of the
+-- transport the app makes (navigation_release_loop, below). add_finding_marker is the one
 -- that edits the project: it adds one take marker inside one undo block, so one Undo in REAPER takes it away.
 
 local core = ...
@@ -160,7 +161,7 @@ local function navigate_item(session_dir, run_id, item_text, take_text, time_tex
 end
 
 -- What the narrator had before the first loop_context: the time selection, the loop points and repeat. Kept until
--- stop_loop (or the script ending) puts it back; a second loop_context re-targets the loop but keeps this.
+-- stop_loop, another use of the transport (or the script ending) puts it back; a second loop_context re-targets the loop but keeps this.
 local function capture()
   local ts_start, ts_end = reaper.GetSet_LoopTimeRange2(0, false, false, 0, 0, false)
   local loop_start, loop_end = reaper.GetSet_LoopTimeRange2(0, false, true, 0, 0, false)
@@ -329,8 +330,8 @@ end
 
 return function(registry)
   local state = {}
-  -- The transport's own plays (narration_transport.lua) take the place of a loop: the narrator's selection, loop points and repeat
-  -- go back first, or a play would run inside the note's window with repeat on until a later stop_loop.
+  -- Another use of the transport (a play, a stop, a take or a Compare) takes the place of a loop: the narrator's selection, loop points
+  -- and repeat go back first, or it would run with repeat on inside the note's window until a later stop_loop.
   registry.navigation_release_loop = function()
     if state.loop then
       restore(state.loop)

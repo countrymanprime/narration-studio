@@ -2074,9 +2074,7 @@
     "file": "narration_media_file.lua",
     "find": "  if path:match('^[\\\\/][\\\\/]') then\n    return false\n  end\n",
     "replace": "",
-    "equivalent_on": [
-      "win32"
-    ],
+    "equivalent_on": ["win32"],
     "why": "no path that starts with two slashes passes the drive-letter check where the separator is a backslash"
   },
   {
@@ -2640,8 +2638,8 @@
   {
     "name": "stop_play stops a recording too",
     "file": "narration_transport.lua",
-    "find": "  if recording() then\n    event(session_dir, 'ERROR', run_id, RECORDING)\n    return\n  end\n  release_isolation(state)\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()",
-    "replace": "  release_isolation(state)\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()"
+    "find": "  if recording() then\n    event(session_dir, 'ERROR', run_id, RECORDING)\n    return\n  end\n  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()",
+    "replace": "  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()"
   },
   {
     "name": "set_cursor seeks playback",
@@ -4014,8 +4012,8 @@
   {
     "name": "the host's list of tracks that are not a voice is ignored by record_start",
     "file": "narration_transport.lua",
-    "find": "args[4] or '', args[5] or '')",
-    "replace": "args[4] or '', '')"
+    "find": "      args[5] or '',\n      registry.navigation_release_loop",
+    "replace": "      '',\n      registry.navigation_release_loop"
   },
   {
     "name": "the chapter folder can be left out of its own audio",
@@ -4622,5 +4620,41 @@
     "file": "narration_solo_chapter.lua",
     "find": "          state.pending, state.pending_for_take = nil, nil\n          release()\n        else",
     "replace": "          state.pending, state.pending_for_take = nil, nil\n        else"
+  },
+  {
+    "name": "play_from leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "    release_isolation(state)\n  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(seconds, true, true)",
+    "replace": "    release_isolation(state)\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(seconds, true, true)"
+  },
+  {
+    "name": "play_range releases a kept finding loop before it checks for a recording",
+    "file": "narration_transport.lua",
+    "find": "    event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')\n    return\n  end\n  if recording() then",
+    "replace": "    event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')\n    return\n  end\n  if release_loop then\n    release_loop()\n  end\n  if recording() then"
+  },
+  {
+    "name": "stop_play leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then",
+    "replace": "  release_isolation(state)\n  if reaper.GetPlayState() > 0 then"
+  },
+  {
+    "name": "record_start leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "  -- A kept finding loop would loop the take over the note's window.\n  if release_loop then\n    release_loop()\n  end\n",
+    "replace": "  -- A kept finding loop would loop the take over the note's window.\n"
+  },
+  {
+    "name": "fx_range_compare leaves a kept finding loop in place",
+    "file": "narration_range.lua",
+    "find": "  if release_loop then\n    release_loop()\n  end\n  if playing() then",
+    "replace": "  if playing() then"
+  },
+  {
+    "name": "a released finding loop is still held",
+    "file": "narration_navigation.lua",
+    "find": "      restore(state.loop)\n      state.loop = nil\n    end\n  end\n  registry.register('navigate_item'",
+    "replace": "      restore(state.loop)\n    end\n  end\n  registry.register('navigate_item'"
   }
 ]

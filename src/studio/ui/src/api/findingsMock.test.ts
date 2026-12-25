@@ -188,6 +188,9 @@ describe("the browser mock's REAPER follows the host's navigation rules", () => 
     const api = createMockApi({}, { daw: { transport: { playing: true, recording: true } } });
     const finding = (await api.findingsList({})).findings.find((f) => f.source.item_guid && f.time_range?.source_start !== undefined);
     await expect(api.findingsLoop(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+    await expect(api.findingsGoTo(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+    await api.findingsReview({ id: finding!.id, evidenceVersion: finding!.evidence_version ?? '', status: 'accepted', note: '' });
+    await expect(api.findingsAddMarker(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
   });
 });
 

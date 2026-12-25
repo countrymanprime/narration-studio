@@ -327,6 +327,7 @@ export function createMockApi(
     project: WIRE_TRACKS_PROJECT,
     mappings: () => s.chapterTrackMappings,
     reaper: initial.reaper,
+    recording: dawControl.recording,
   };
   const workspace = createWorkspaceMock(workspaceDeps);
   // `?mockChapterRead=fails`: the read of one chapter's check state (Editing's chapter, Proof's chapter view) fails.
