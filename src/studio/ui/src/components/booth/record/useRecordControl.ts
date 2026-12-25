@@ -194,6 +194,30 @@ const dropClaim = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
+  claimChanged();
+};
+const claimListeners = new Set<() => void>();
+const claimChanged = (): void => claimListeners.forEach((listener) => listener());
+const subscribeClaim = (listener: () => void): (() => void) => {
+  claimListeners.add(listener);
+  return () => void claimListeners.delete(listener);
+};
+/** A take this app started, not known to be over, with no Booth open: it may still be recording and no page says so (#4533). */
+const takeLeft = (): boolean => appTakeRunning && mountedBooths === 0;
+export const useLeftTake = (): boolean => useSyncExternalStore(subscribeClaim, takeLeft);
+/** Stops the take no page owns (the header's Stop). A stop the DAW takes ends the claim and lets go of what was held for the take. */
+export const stopLeftTake = async (daw: DawClient): Promise<DawResult | null> => {
+  const chapterId = appTakeChapterId;
+  const asked = await limited('recordStop', daw.recordStop()).catch(() => null);
+  if (!asked || asked.timedOut || !asked.value.ok) return null;
+  // A Booth opened while the stop was out follows the take itself.
+  if (mountedBooths === 0 && appTakeChapterId === chapterId) {
+    dropClaim();
+    const letGo = letGoLeftTake;
+    letGoLeftTake = null;
+    letGo?.();
+  }
+  return asked.value;
 };
 // What a Booth left with a take still out held for it (its listening session, #3452): let go once the take is known over with no Booth open, unless a Booth has followed it since.
 let letGoLeftTake: (() => void) | null = null;
@@ -391,10 +415,12 @@ export function useRecordControl({
   useEffect(() => {
     alive.current = true;
     mountedBooths += 1;
+    claimChanged();
     watchClaim(daw);
     return () => {
       alive.current = false;
       mountedBooths = Math.max(0, mountedBooths - 1);
+      claimChanged();
       pollLeftTake();
     };
   }, [daw]);
@@ -987,6 +1013,11 @@ export function useRecordControl({
       const unstopped = (why: string) => {
         logUi('ui.record', `The late take was not stopped: ${why}`);
         overlay.toast(unseenTakeNotStopped(how, why, name), { tone: 'error' });
+        // Still the app's take and no press holds it: claimed, so it can be stopped once the Booth is left (#4533).
+        appTakeRunning = true;
+        appTakeChapterId = chapterId;
+        claimChanged();
+        pollLeftTake();
       };
       // Bounded for a caller that waits for it; the stop's own answer is heard whenever it comes.
       return limited(
@@ -1003,7 +1034,7 @@ export function useRecordControl({
         ),
       );
     },
-    [daw, overlay],
+    [daw, overlay, chapterId],
   );
 
   /**

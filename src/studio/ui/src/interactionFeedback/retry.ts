@@ -35,6 +35,12 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/components/layout/RunningMark.tsx#1': no(
+    "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
+  ),
+  'src/components/layout/RunningMark.tsx#2': no(
+    "The header mark's Stop of a listening session was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to quit and reopen the app.",
+  ),
   'src/main.tsx#1': yes("The mock build's test hook (`window.__raiseToast`) raises a Retry toast for the toast guard; the shipped build drops it."),
   'src/main.tsx#2': no('The same test hook with no button, to measure a message that has none; the shipped build drops it.'),
   'src/overlay/overlayService.ts#1': no(
@@ -158,10 +164,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'Ends a cold read whose listening never answered (#3321): the cold read toggle stays on the page for the next try.',
   ),
   'src/components/booth/page/useBoothPage.ts#12': no(RC),
-  'src/components/booth/listening/useStopFailedSentence.ts#1': no(
-    'Says the microphone may still be open after the Booth was left with the stop refused (#3409): nothing on the page the narrator is on can stop that session, and a Retry from there could end a newer one; the sentence says to quit and reopen the app.',
-  ),
-  'src/components/booth/listening/useStopFailedSentence.ts#2': yes(
+  'src/components/booth/listening/useStopFailedSentence.ts#1': yes(
     'Stopping the listening session again is safe because the Retry is checked against its session first: it sends nothing unless that session is still the one running, with no start or take since and the Booth still there; the toast carries Retry (#3409).',
   ),
   'src/components/booth/page/useBoothPage.ts#13': no(

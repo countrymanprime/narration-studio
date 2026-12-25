@@ -28,7 +28,7 @@ import { logUi } from '../../../api/uiLog';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { limited, PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { sentenceOr } from '../record/sentenceOr';
-import { sayListeningStillOpen, useStopFailedSentence } from '../listening/useStopFailedSentence';
+import { useStopFailedSentence } from '../listening/useStopFailedSentence';
 import { clamp } from '../../../clamp';
 
 /** The toast of a roll the DAW never answered, and of one that landed late: the second replaces the first, and the first goes when the take or the Booth does. */
@@ -252,9 +252,10 @@ export function useBoothPage(options: BoothPageOptions) {
 
   useStopFailedSentence(overlay, session);
   // A leave that asked for the stop and was refused twice: said on the page the narrator lands on (this page is gone by then).
-  const sayStillOpen = useCallback(() => sayListeningStillOpen(overlay, latest.current.session.subscribeState), [overlay]);
   // Whether the narrator is leaving (the leave guard's question was answered yes, or the shell asked): set once the guard exists, below.
   const leavingNow = useRef<() => boolean>(() => false);
+  // A start called off on a Booth that was left and still unanswered: its notice shows again on the one opened now, even if it was closed (#4533).
+  useEffect(sayCalledOffAgain, []);
   const units = useMemo(() => boothUnits(paragraphs), [paragraphs]);
   const script = session.session.script;
   const listening = session.active && !!script;
@@ -1256,9 +1257,9 @@ export function useBoothPage(options: BoothPageOptions) {
     const followed = takeByDaw.current;
     setTakeNote(followed ? takeEndedIn(recorderLabel) : `Stopped. Recorded ${timerText(now.elapsed())}.`);
     if (place) void writer.stop(place, now.elapsed());
-    // A take ended by "Stop and leave" ends its listening for the same leave: retried after this page is gone, and said on the next page if refused twice.
+    // A take ended by "Stop and leave" ends its listening for the same leave: retried after this page is gone.
     if (now.session.active) {
-      if (leavingNow.current()) now.session.stopForLeave(sayStillOpen);
+      if (leavingNow.current()) now.session.stopForLeave();
       else now.session.stop();
     }
     endTakeClaim();
@@ -1293,7 +1294,7 @@ export function useBoothPage(options: BoothPageOptions) {
       }
     });
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
-  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo]);
+  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, recorderLabel, setMovedTo]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
   // session still starting or stopping is waited out: the effect runs again when it settles. A report about a take this page never shows is forgotten.
   const { active: sessionActive } = session;
@@ -1392,8 +1393,8 @@ export function useBoothPage(options: BoothPageOptions) {
     callOffSentStart(overlay, daw, latestKind.current);
     // No take was made, so what is heard from here must not move the reading: the listening ends now, not at the start's answer.
     unclaimListening(pressClaim.current);
-    latest.current.session.stopForLeave(sayStillOpen);
-  }, [overlay, daw, sayStillOpen]);
+    latest.current.session.stopForLeave();
+  }, [overlay, daw]);
   const quietForLeave = useCallback(() => {
     leavingStart.current = true;
     held.release(PRESS_NOTE_TOPIC);
@@ -1481,8 +1482,8 @@ export function useBoothPage(options: BoothPageOptions) {
       clearTimeout(timer);
     };
   }, [overlay]);
-  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen });
-  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen };
+  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent });
+  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent };
   useEffect(
     () => () => {
       // `decide` already answered for the take the narrator was asked about: stopped once, or left running by their choice ("Leave anyway"). A take
@@ -1494,10 +1495,9 @@ export function useBoothPage(options: BoothPageOptions) {
         const claim = takeClaim.current;
         const epoch = listeningSessionEpoch();
         leftSession = { epoch, chapter: recordIdNow.current };
-        const failed = onGone.current.sayStillOpen;
         holdLeftTake(() => {
           releaseListening(claim);
-          if (listeningSessionEpoch() === epoch) stopForLeave(failed);
+          if (listeningSessionEpoch() === epoch) stopForLeave();
         });
       }
       // Left with the take still running by the narrator's choice ("Leave anyway", "Open anyway"): what this page saw of it is closed and written now, for this chapter,
@@ -1531,7 +1531,7 @@ export function useBoothPage(options: BoothPageOptions) {
       // The leave's own stop: the claims on the session end with it, so the retry is not held back by them.
       endColdClaim();
       endTakeClaim();
-      latest.current.session.stopForLeave(sayStillOpen);
+      latest.current.session.stopForLeave();
       navigate(exitTo);
       return;
     }
@@ -1548,10 +1548,10 @@ export function useBoothPage(options: BoothPageOptions) {
       }
       endColdClaim();
       endTakeClaim();
-      latest.current.session.stopForLeave(sayStillOpen);
+      latest.current.session.stopForLeave();
       navigate(exitTo);
     });
-  }, [leave, exitTo, navigate, overlay, sayStillOpen, endColdClaim, endTakeClaim]);
+  }, [leave, exitTo, navigate, overlay, endColdClaim, endTakeClaim]);
   const goTo = useCallback((next: string) => leave(next, navigate), [leave, navigate]);
 
   // Cold read (#2251 item 13): listen and follow with the ghost, record nothing. Off by default, unavailable during a take; only this

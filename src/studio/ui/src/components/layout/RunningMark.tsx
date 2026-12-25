@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DawKind } from '../../api/contracts/daw';
+import { apiErrorMessage } from '../../api/errorMessage';
+import { logUi } from '../../api/uiLog';
+import { useIsRecording } from '../../daw/useIsRecording';
+import { useOverlay } from '../../overlay/OverlayProvider';
+import { usePort } from '../../ports/usePort';
+import { recorderName, recorderNameCapital } from '../../studio/dawNames';
+import { useJournal } from '../../studio/StudioProvider';
+import type { TeleprompterState } from '../../types';
+import { within } from '../../within';
+import { appTakeChapter, stopLeftTake, useLeftTake } from '../booth/record/useRecordControl';
+import { recordedTakeCommand } from '../booth/record/takeCommand';
+import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
+import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
+import { ACTIVE_PHASES } from '../booth/useTeleprompterSession';
+import { HeaderChip } from '../primitives/HeaderChip';
+import { IconButton } from '../primitives/IconButton';
+import { TooltipTarget } from '../primitives/Tooltip';
+import { isActivePath } from './railPages';
+
+/** How long the host is given to say the listening session ended: above its 8 s grace, as the Booth's own stop. */
+const MIC_STOP_MS = 12_000;
+
+/** Whether the host runs (or is starting) a listening session. */
+function useListening(): boolean {
+  const api = usePort('teleprompter');
+  const [phase, setPhase] = useState<TeleprompterState['phase']>('idle');
+  useEffect(() => {
+    let pushed = false;
+    const off = api.subscribeTeleprompterState((state) => {
+      pushed = true;
+      setPhase(state.phase);
+    });
+    void api
+      .teleprompterState()
+      .then((state) => pushed || setPhase(state.phase))
+      .catch(() => {});
+    return off;
+  }, [api]);
+  // 'stopping' is not shown on its own: every ordinary way out of the Booth passes through it.
+  return phase === 'starting' || phase === 'running';
+}
+
+/**
+ * The header's one mark for what still runs that no page owns (#4533, #3409): a take this app started that the DAW still records, else a listening
+ * session left open. The Booth and the Companion show their own, so it is not drawn there.
+ */
+export function RunningMark({
+  pathname,
+  daw,
+  chapterTitle,
+  onOpenBooth,
+}: {
+  pathname: string;
+  daw: DawKind | undefined;
+  chapterTitle: (chapterId: string | undefined) => string;
+  onOpenBooth: () => void;
+}) {
+  const api = usePort('teleprompter');
+  const port = usePort('daw');
+  const journal = useJournal();
+  const overlay = useOverlay();
+  const leftTake = useLeftTake();
+  const dawRecords = useIsRecording();
+  const listening = useListening();
+  const [busy, setBusy] = useState<'recording' | 'listening'>();
+  const stopping = useRef(false);
+  const owned = isActivePath(pathname, '/booth') || isActivePath(pathname, '/companion');
+  const running = leftTake && dawRecords ? 'recording' : listening ? 'listening' : undefined;
+  const shown = owned ? undefined : (busy ?? running);
+  const said = shown === 'recording' ? `${recorderNameCapital(daw)} is still recording` : shown ? 'Microphone on' : '';
+  // Set after the region is on the page, so a mark that is there as the header mounts is announced too.
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => setAnnouncement(said), [said]);
+
+  const stopRecording = async (chapterId: string | undefined): Promise<boolean> => {
+    const result = await stopLeftTake(port);
+    if (!result) {
+      overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error' });
+      return false;
+    }
+    const done = result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
+    const entry = done?.ok ? done.value.id : undefined;
+    if (entry === undefined) overlay.toast(TAKE_SAVED);
+    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
+    return true;
+  };
+  const stopListening = async (): Promise<boolean> => {
+    let off = () => {};
+    const ended = new Promise<void>((resolve) => {
+      off = api.subscribeTeleprompterState((state) => {
+        if (!ACTIVE_PHASES.includes(state.phase)) resolve();
+      });
+    });
+    const answered = await within(
+      api.teleprompterStop().then(() => ended),
+      MIC_STOP_MS,
+    ).catch((reason: unknown) => void logUi('ui.record', `The host refused to stop the listening session: ${apiErrorMessage(reason)}`));
+    off();
+    if (!answered) overlay.toast(LISTENING_STILL_OPEN, { tone: 'error' });
+    return Boolean(answered);
+  };
+  const stop = async (button: HTMLElement) => {
+    if (stopping.current || !shown) return;
+    stopping.current = true;
+    setBusy(shown);
+    const focused = document.activeElement === button;
+    const stopped = await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
+    stopping.current = false;
+    setBusy(undefined);
+    // The mark goes with its button: a keyboard user lands on the DAW chip beside it.
+    if (stopped && focused) document.querySelector<HTMLElement>('[data-engine-chip] button')?.focus();
+  };
+
+  const name = shown === 'recording' ? `${recorderNameCapital(daw)} is recording` : 'Microphone on';
+  return (
+    <>
+      <div role="status" aria-label="Still running" className="sr-only">
+        {announcement}
+      </div>
+      {shown && (
+        <div data-running-mark className="flex flex-none items-center gap-1.5">
+          <TooltipTarget text="Open the Booth">
+            <HeaderChip tone={shown === 'recording' ? 'rec' : 'listening'} onClick={onOpenBooth}>
+              {name}
+            </HeaderChip>
+          </TooltipTarget>
+          <TooltipTarget text={shown === 'recording' ? 'Stop the recording' : 'Turn the microphone off'}>
+            <IconButton
+              action="stop"
+              label={shown === 'recording' ? 'Stop the recording' : 'Turn the microphone off'}
+              size="sm"
+              pending={busy !== undefined}
+              onClick={(event) => void stop(event.currentTarget)}
+            />
+          </TooltipTarget>
+        </div>
+      )}
+    </>
+  );
+}

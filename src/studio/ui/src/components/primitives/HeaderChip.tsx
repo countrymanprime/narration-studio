@@ -4,9 +4,10 @@ import { Dot } from './StatusBadge';
 
 /**
  * What a header chip says about its subject: `neutral` for a readout (the running timer, the series, an engine that needs
- * nothing), `success` for a live link (REAPER linked), `warning` for one that needs the narrator (the wrong project open).
+ * nothing), `success` for a live link (REAPER linked), `warning` for one that needs the narrator (the wrong project open), `rec` for a take
+ * that records and `listening` for an open microphone with no take (the Booth's REC and cold-read pills, the latter outlined).
  */
-export type HeaderChipTone = 'neutral' | 'success' | 'warning';
+export type HeaderChipTone = 'neutral' | 'success' | 'warning' | 'rec' | 'listening';
 
 // The fill and text per tone, the benchmark mocks' own (mock 01's header): the timer on `--surface-2` in `--text`, "REAPER linked" on `--ok-soft` in `--ok-text`. Each pair is one the
 // palette guard already checks.
@@ -16,6 +17,8 @@ const TONE: Record<HeaderChipTone, { background: string; color: string; borderCo
   neutral: { background: 'var(--surface-2)', color: 'var(--text)', borderColor: 'var(--border)' },
   success: { background: 'var(--ok-soft)', color: 'var(--ok-text)', borderColor: 'transparent' },
   warning: { background: 'var(--warn-soft)', color: 'var(--warn-text)', borderColor: 'transparent' },
+  rec: { background: 'var(--rec-fill)', color: 'var(--rec-text)', borderColor: 'var(--rec-text)' },
+  listening: { background: 'transparent', color: 'var(--info-text)', borderColor: 'var(--info)' },
 };
 
 // Measured on mock 01 at 1440 px: 22 px tall, fully rounded, 10 px each side, its parts 6 px apart, Barlow Condensed 600 at 11.5 px in the label's own

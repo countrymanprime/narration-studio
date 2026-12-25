@@ -129,6 +129,7 @@ function mountBooth(refusals: number, shared?: ReturnType<typeof createOverlaySe
     view,
     overlay,
     daw,
+    phase: () => state.phase,
     listenerCount: () => states.size,
     teleprompterStop,
     publish,
@@ -162,6 +163,11 @@ async function coldReadThenStop() {
 }
 const SENTENCE = /The Booth could not stop listening, so your microphone may still be open/;
 const toasts = (page: ReturnType<typeof mountBooth>) => page.overlay.getSnapshot().toasts.filter((toast) => SENTENCE.test(toast.text));
+/** Left with the session still open: no sentence follows the narrator (the header's mark shows it, `RunningMark`). */
+const leftOpen = (page: ReturnType<typeof mountBooth>) => {
+  expect(page.phase()).toBe('running');
+  expect(toasts(page)).toHaveLength(0);
+};
 
 describe('a listening stop the host refuses', () => {
   it('is sent once more and nothing is said when the second is taken', async () => {
@@ -210,25 +216,21 @@ describe('a listening stop the host refuses', () => {
     expect(page.teleprompterStop).toHaveBeenCalledTimes(calls);
   });
 
-  it('says on the page the narrator lands on that the microphone may still be open, when the Booth is left with the sentence up (no Retry there)', async () => {
+  it('tries the stop once more on the way out, and says nothing on the next page, when the Booth is left with the sentence up', async () => {
     const page = mountBooth(9);
     await coldReadThenStop();
     await onTheClock(() => expect(toasts(page)).toHaveLength(1), 4000);
     expect(toasts(page)[0].durationMs).toBe(60_000);
+    const calls = page.teleprompterStop.mock.calls.length;
     page.view.unmount();
-    // The way out tries the stop once more (and again after 1.5 s) before it says so.
-    await onTheClock(() => expect(page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text))).toHaveLength(1), 5000);
-    const left = page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text));
-    expect(left[0].tone).toBe('error');
-    expect(left[0].action).toBeUndefined();
-    expect(toasts(page).filter((toast) => toast.action)).toHaveLength(0);
-    // The host then reports the session ended: the sentence about an open microphone goes.
-    await act(async () => void page.publish({ phase: 'stopped' }));
-    expect(page.overlay.getSnapshot().toasts.some((toast) => /Quit and reopen/.test(toast.text))).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(calls + 2);
+    leftOpen(page);
+    expect(page.listenerCount()).toBe(0);
   });
 
-  it('says it on the next page when "Stop and leave" (Escape on a cold read) is refused twice, and says nothing when the stop is taken', async () => {
-    for (const [refusals, said] of [
+  it('retries the stop of "Stop and leave" (Escape on a cold read) after the page is gone, and ends the session when it is taken', async () => {
+    for (const [refusals, open] of [
       [9, true],
       [0, false],
     ] as const) {
@@ -244,14 +246,14 @@ describe('a listening stop the host refuses', () => {
       await waitFor(() => expect(page.teleprompterStop).toHaveBeenCalled());
       page.view.unmount();
       await act(() => vi.advanceTimersByTimeAsync(3000));
-      const left = page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text));
-      expect(left).toHaveLength(said ? 1 : 0);
-      if (said) expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(toasts(page)).toHaveLength(0);
+      expect(page.phase() === 'running').toBe(open);
+      if (open) expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(2);
     }
   });
 
-  it('says on the next page that the microphone may be open when a take is left with "Stop and leave" and every stop is refused', async () => {
-    for (const [refusals, said] of [
+  it('retries the listening stop of a take left with "Stop and leave", and says nothing on the next page when every stop is refused', async () => {
+    for (const [refusals, open] of [
       [9, true],
       [0, false],
     ] as const) {
@@ -276,14 +278,14 @@ describe('a listening stop the host refuses', () => {
       await onTheClock(() => expect(page.teleprompterStop).toHaveBeenCalled(), 5000);
       page.view.unmount();
       await act(() => vi.advanceTimersByTimeAsync(3500));
-      const left = page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text));
-      expect(left).toHaveLength(said ? 1 : 0);
+      expect(toasts(page)).toHaveLength(0);
+      expect(page.phase() === 'running').toBe(open);
       // The leave's own stop is retried after the page is gone.
-      if (said) expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(2);
+      if (open) expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(2);
     }
   });
 
-  it('says the microphone may be open when the narrator, after a "Stop and leave" the DAW refused and "Keep recording", ends the take and then leaves', async () => {
+  it('says nothing on the next page when the narrator, after a refused "Stop and leave" and "Keep recording", ends the take and then leaves', async () => {
     const page = mountBooth(99);
     const real = page.daw.recordStop.bind(page.daw);
     let refuse = true;
@@ -320,56 +322,7 @@ describe('a listening stop the host refuses', () => {
     await onTheClock(() => expect(toasts(page).length).toBeGreaterThan(0), 6000);
     page.view.unmount();
     await act(() => vi.advanceTimersByTimeAsync(3500));
-    expect(page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text))).toHaveLength(1);
-  });
-
-  it('leaves no state listener behind after a stop refused twice, and says the leave stop it sent when the Booth goes with the sentence up (Ctrl+Alt+C, a link)', async () => {
-    const page = mountBooth(99);
-    await coldReadThenStop();
-    await onTheClock(() => expect(toasts(page)).toHaveLength(1), 4000);
-    const calls = page.teleprompterStop.mock.calls.length;
-    page.view.unmount();
-    await act(() => vi.advanceTimersByTimeAsync(3500));
-    // The way out tried the stop once more (and once more after 1.5 s), then said it.
-    expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(calls + 2);
-    expect(page.overlay.getSnapshot().toasts.filter((toast) => /Quit and reopen the app/.test(toast.text))).toHaveLength(1);
-    // Only the leave sentence's own watcher is left (it waits for the host to end the session); the Booth's and the stops' are gone.
-    expect(page.listenerCount()).toBe(1);
-    await act(async () => void page.publish({ phase: 'stopped' }));
-    expect(page.listenerCount()).toBe(0);
-  });
-
-  it('takes the leave sentence down on the next page when a stop is taken there', async () => {
-    const first = mountBooth(99);
-    await coldReadThenStop();
-    await onTheClock(() => expect(toasts(first)).toHaveLength(1), 4000);
-    first.view.unmount();
-    await act(() => vi.advanceTimersByTimeAsync(3500));
-    expect(first.overlay.getSnapshot().toasts.some((toast) => /Quit and reopen/.test(toast.text))).toBe(true);
-    // The host recovers: a take in a new Booth on the same overlay ends and its stop is taken.
-    cleanup();
-    window.sessionStorage.clear(); // a Booth opened on a fresh run: Record, not the Cold read the last one chose
-    forgetListeningClaims();
-    forgetAppTake();
-    const second = mountBooth(0, first.overlay);
-    await ready();
-    await act(async () => void fireEvent.click(main()));
-    await waitFor(() => expect(main().textContent).toBe('Stop'));
-    await act(() => vi.advanceTimersByTimeAsync(1500));
-    await act(async () => void fireEvent.click(main()));
-    await waitFor(() => expect(second.teleprompterStop).toHaveBeenCalled());
-    await waitFor(() => expect(second.overlay.getSnapshot().toasts.some((toast) => /Quit and reopen|could not stop listening/.test(toast.text))).toBe(false));
-  });
-
-  it('says on the next page that the microphone may be open when the Booth is left while a refused Retry is out', async () => {
-    const page = mountBooth(99);
-    await coldReadThenStop();
-    await onTheClock(() => expect(toasts(page)).toHaveLength(1), 4000);
-    const [toast] = toasts(page);
-    await act(async () => toast.action?.onAction());
-    // The Retry is out (its second stop waits 1.5 s) and the narrator leaves.
-    page.view.unmount();
-    await onTheClock(() => expect(page.overlay.getSnapshot().toasts.filter((item) => /Quit and reopen the app/.test(item.text))).toHaveLength(1), 6000);
+    leftOpen(page);
   });
 
   it('sends no stop at all when the host ended the session and another started in the same moment the Booth was left with the sentence up', async () => {
@@ -384,17 +337,16 @@ describe('a listening stop the host refuses', () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(3500));
     expect(page.teleprompterStop).toHaveBeenCalledTimes(calls);
-    expect(page.overlay.getSnapshot().toasts.some((item) => /Quit and reopen/.test(item.text))).toBe(false);
   });
 
-  it('a state read that never answers at the leave still sends the stop and says the sentence', async () => {
+  it('a state read that never answers at the leave still sends the stop', async () => {
     const page = mountBooth(99);
     await coldReadThenStop();
     await onTheClock(() => expect(toasts(page)).toHaveLength(1), 4000);
     const calls = page.teleprompterStop.mock.calls.length;
     stateRead.mode = 'hang';
     page.view.unmount();
-    await onTheClock(() => expect(page.overlay.getSnapshot().toasts.filter((item) => /Quit and reopen the app/.test(item.text))).toHaveLength(1), 15_000);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
     // Both stops of the way out were sent although neither look at the host was ever answered.
     expect(page.teleprompterStop.mock.calls.length).toBeGreaterThanOrEqual(calls + 2);
   }, 25_000);
@@ -418,7 +370,6 @@ describe('a listening stop the host refuses', () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
     expect(page.teleprompterStop).toHaveBeenCalledTimes(calls);
-    expect(page.overlay.getSnapshot().toasts.some((item) => /Quit and reopen/.test(item.text))).toBe(false);
   }, 15_000);
 
   it('keeps one toast up while Retry is out, says "Listening stopped." when the host takes it, and leaves focus on the page, not on Record (#4339)', async () => {
