@@ -194,6 +194,7 @@ func DefaultNoteType(f Finding) NoteType {
 // Fix is what an accepted note asks for, as the narrator pressed it: record it again, or fix it in the edit.
 type Fix string
 
+// The two fixes: a pickup (record it again) or a fix in the edit.
 const (
 	FixPickup Fix = "pickup"
 	FixEdit   Fix = "edit"
