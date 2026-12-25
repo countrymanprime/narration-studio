@@ -45,6 +45,15 @@ type Surface = {
   notAPicker?: true;
 };
 
+/**
+ * Opens the chapter list with the pointer and waits for focus on the chapter shown. The list is visible a frame before it takes focus, and a key pressed in between
+ * goes to the button that opened it: Enter there chose nothing and left the list open (#4495).
+ */
+async function openChapterList(page: Page): Promise<void> {
+  await chapterButton(page).click();
+  await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+}
+
 const SURFACES: Surface[] = [
   {
     name: 'Record options',
@@ -70,8 +79,7 @@ const SURFACES: Surface[] = [
   {
     name: 'the chapter list',
     open: async (page) => {
-      await chapterButton(page).click();
-      await expect(page.getByRole('menu')).toBeVisible();
+      await openChapterList(page);
       return { trigger: chapterButton(page), inside: page.getByRole('menuitemradio').first() };
     },
   },
@@ -308,8 +316,7 @@ for (const name of ['Text settings', 'the speaker list', 'the voice list'] as co
 test('a held Enter with the chapter list open chooses once and starts no take', async ({ page }) => {
   await openBooth(page);
   const before = await chapterButton(page).getAttribute('aria-label');
-  await chapterButton(page).click();
-  await expect(page.getByRole('menu')).toBeVisible();
+  await openChapterList(page);
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
