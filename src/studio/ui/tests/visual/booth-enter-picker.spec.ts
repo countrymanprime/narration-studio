@@ -201,16 +201,28 @@ for (const [how, control, run] of [
   });
 }
 
+/**
+ * Enter, then Enter again `gap` ms later on the page's own clock, which the 500 ms pick hold is counted on. Sent in real time, the second press reached a loaded runner's
+ * page more than the hold after the first and was rightly a take press (#4510). The test calls `page.clock.install()` before it opens the page.
+ */
+async function doubleEnter(page: Page, gap: number): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await page.keyboard.press('Enter');
+  // At no gap the clock is not run at all: `runFor(0)` would fire a 0 ms timer between the presses, and the app must hold the second press before any timer runs.
+  if (gap) await page.clock.runFor(gap);
+  await page.keyboard.press('Enter');
+  await page.clock.resume();
+}
+
 // The second Enter of a double press on a picker row (#4262): the first picks and closes the picker, the second starts nothing and stops nothing.
 for (const picker of CHOOSERS.filter((each) => ['the chapter list', 'the speaker list', 'the voice list', 'the right-click menu'].includes(each.name))) {
   for (const gap of [0, 80, 250]) {
     test(`a double Enter on ${picker.name}, ${gap} ms apart, starts no take`, async ({ page }) => {
+      await page.clock.install(); // for `doubleEnter`
       await openBooth(page);
       await picker.open(page);
       await picker.highlight(page);
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(gap);
-      await page.keyboard.press('Enter');
+      await doubleEnter(page, gap);
       await quiet(page);
       expect(await recording(page)).toBeFalsy();
     });
@@ -218,15 +230,14 @@ for (const picker of CHOOSERS.filter((each) => ['the chapter list', 'the speaker
 }
 
 test('a double Enter on the voice list during a take does not stop it', async ({ page }) => {
+  await page.clock.install();
   await openBooth(page);
   await page.keyboard.press('Enter');
   await expect(rec(page)).toBeVisible();
   await pastStartGuard(page);
   await page.getByRole('button', { name: /^Voice:/ }).click();
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(150);
-  await page.keyboard.press('Enter');
+  await doubleEnter(page, 150);
   // The press that stops nothing says so.
   await expect(page.locator('[data-toast-stack]')).toContainText('so the take goes on');
   await quiet(page);
@@ -236,6 +247,7 @@ test('a double Enter on the voice list during a take does not stop it', async ({
 // The jump menu is a dialog that picks too: the second Enter of a double press neither starts a take nor stops the one running.
 for (const running of [false, true]) {
   test(`a double Enter on a jump menu row leaves the take ${running ? 'running' : 'stopped'}`, async ({ page }) => {
+    await page.clock.install();
     await openBooth(page);
     if (running) {
       await page.keyboard.press('Enter');
@@ -244,9 +256,7 @@ for (const running of [false, true]) {
     }
     await page.keyboard.press('Control+k');
     await page.keyboard.type(running ? 'Bookmark here' : 'Pool of Tears');
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(150);
-    await page.keyboard.press('Enter');
+    await doubleEnter(page, 150);
     await quiet(page);
     expect(Boolean(await recording(page))).toBe(running);
   });

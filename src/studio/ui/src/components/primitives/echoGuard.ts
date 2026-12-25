@@ -58,6 +58,20 @@ const DOUBLE_CLICK_MAX_MS = 1000;
 const SAME_GESTURE_MS = 80;
 
 /**
+ * Whether this click is the second (or a later) one of a double click, as the system counts it. A key press has none. For a row whose buttons
+ * move under the pointer as they are pressed, or a press that must not be made twice: two separate clicks are two presses.
+ */
+export const isSecondClick = (event: { detail: number }): boolean => event.detail >= 2;
+
+/**
+ * The other half for buttons that move under the pointer: the second press of a double click also leaves focus where the first put it, or the
+ * next Enter would press the button that was ignored. For `onMouseDown`, on the button or on what holds the row.
+ */
+export const holdFocusOnSecondClick = (event: { detail: number; preventDefault: () => void }) => {
+  if (isSecondClick(event)) event.preventDefault();
+};
+
+/**
  * Whether the click or key press now being handled is the second half of a click-through (#4268): the click before it was on a control that has since left the page
  * (Script's "Record in Booth", a pickup's "Open in Booth", the nav's Booth item: each opens the Booth, so the control is gone), and
  * - for a click, this one is the second click of a double click (the system counts it: `detail` 2 or more) made less than `DOUBLE_CLICK_MAX_MS` after that click;

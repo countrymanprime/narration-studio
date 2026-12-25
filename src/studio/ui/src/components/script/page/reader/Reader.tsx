@@ -15,8 +15,11 @@ import {
 } from 'react';
 import type { ManuscriptChapter, ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import { chapterHeading, headingName } from '../../../../chapterHeading';
+import { EDITABLE } from '../../../../input/targets';
 import { overlay } from '../../../../overlay/overlayService';
 import { measureLineTop } from '../../bookmarks/ui/ribbonTops';
+import { useJustChanged } from '../../../primitives/changeHighlight';
+import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
@@ -50,8 +53,8 @@ export type ReaderProps = {
   pendingPid?: ParagraphSpot | null;
   pendingBm?: BookmarkSpot | null;
   onHandled?: (request: HandledRequest) => void;
-  /** The paragraph holding the bookmark just jumped to. */
-  flashParagraphId?: string | null;
+  /** The line the header names changed. */
+  onLineInView?: (line: { chapterId: string; paragraphId: string }) => void;
   /** The page zoom, so a measured line is in the paragraph's own pixels. */
   zoom?: number;
   /** The matches, the current one, and `request`, which changes each time the narrator chooses a match, so choosing the current one again scrolls back to it. */
@@ -91,6 +94,12 @@ const REACH = 2;
 const EST_PX_PER_WORD = 0.6;
 const SAVE_DELAY_MS = 250;
 const NO_PARAS: readonly ManuscriptParagraph[] = [];
+/** The room left above a line arrived at, and the least a reader needs under that room to still show the line. */
+const GAP_ABOVE_LINK = 100;
+const GAP_ABOVE_BOOKMARK = 120;
+const LINE_ROOM = 40;
+/** A reader too low for the usual gap puts the line at its top edge (a height of 0 is one not measured). */
+const gapAbove = (root: HTMLElement, usual: number): number => (root.clientHeight && root.clientHeight < usual + LINE_ROOM ? 0 : usual);
 
 type Spy = { chapterId: string | null; para: string };
 const NO_SPY: Spy = { chapterId: null, para: '' };
@@ -233,7 +242,7 @@ export function Reader(props: ReaderProps) {
     pendingPid = null,
     pendingBm = null,
     onHandled,
-    flashParagraphId = null,
+    onLineInView,
     zoom = 1,
     find = null,
     activeMarkId = null,
@@ -327,7 +336,9 @@ export function Reader(props: ReaderProps) {
 
   /* The spy: the last chapter heading at or above the top of the reader, and the paragraph at its top. */
   /* It answers with the last section that starts inside the reader: short chapters, or a tall window, put more than one in view. */
-  const measure = useCallback((): { above?: string; lastInView?: string } => {
+  /** The line last arrived at and where it was left: the header names it while it is still there, so until the narrator scrolls. */
+  const landed = useRef<{ paragraphId: string; gap: number } | null>(null);
+  const measure = useCallback((): { above?: string; lastInView?: string; line?: { chapterId: string; paragraphId: string } } => {
     const root = scroller.current;
     if (!root) return {};
     const bounds = Array.from(root.querySelectorAll<HTMLElement>('[data-bound]'));
@@ -343,20 +354,33 @@ export function Reader(props: ReaderProps) {
       const last = bounds[bounds.length - 1]!;
       if (last.offsetTop - root.scrollTop < root.clientHeight) at = bounds.length - 1;
     }
+    const all = Array.from(root.querySelectorAll<HTMLElement>('[data-para]'));
+    const spot = landed.current;
+    const arrivedRow = spot ? all.find((row) => row.dataset.para === spot.paragraphId) : undefined;
+    const stayed = spot && arrivedRow && Math.abs(arrivedRow.offsetTop - root.scrollTop - spot.gap) < 2 ? arrivedRow : null;
+    if (spot && !stayed) landed.current = null;
+    if (stayed)
+      at = Math.max(
+        0,
+        bounds.findIndex((bound) => bound.dataset.ch === stayed.dataset.ch),
+      );
     const chapterId = bounds[at].dataset.ch as string;
-    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-para]')).filter((row) => row.dataset.ch === chapterId);
-    let n = 0;
-    rows.forEach((row, i) => {
-      if (row.offsetTop - root.scrollTop <= 80) n = i + 1;
-    });
+    const rows = all.filter((row) => row.dataset.ch === chapterId);
+    let n = stayed ? rows.indexOf(stayed) + 1 : 0;
+    if (!stayed)
+      rows.forEach((row, i) => {
+        if (row.offsetTop - root.scrollTop <= 80) n = i + 1;
+      });
+    const named = rows[Math.max(1, n) - 1]?.dataset.para;
     spy.set({ chapterId, para: rows.length ? `¶ ${Math.max(1, n)} of ${rows.length}` : '' });
     // The section before the one at the top is in view, or a short scroll up from it, while that one starts less than a reader's height above the top.
     const above = bounds[at].offsetTop - root.scrollTop > -root.clientHeight ? bounds[at - 1]?.dataset.ch : undefined;
-    return { above, lastInView: bounds[Math.max(at, last)].dataset.ch };
+    return { above, lastInView: bounds[Math.max(at, last)].dataset.ch, line: named ? { chapterId, paragraphId: named } : undefined };
   }, [spy]);
   const lastReported = useRef<string | null>(null);
   const onSpy = useCallback(() => {
-    const { above, lastInView } = measure();
+    const { above, lastInView, line } = measure();
+    if (line) onLineInView?.(line);
     const id = spy.get().chapterId;
     if (id && id !== lastReported.current) {
       lastReported.current = id;
@@ -368,7 +392,7 @@ export function Reader(props: ReaderProps) {
     if (idx !== undefined) reach(idx, to ?? idx);
     // Under a section that is not a chapter (the opening credits), the chapters in view start at the first.
     else if (to !== undefined) reach(0, to);
-  }, [measure, spy, onChapterInView, indexOf, reach]);
+  }, [measure, spy, onLineInView, onChapterInView, indexOf, reach]);
 
   /** Says where a jump landed ("Chapter 2, The Pool of Tears, ¶ 1 of 26"). The header's line is not a live region, and this replaces whatever the live region said last (a prep state). */
   const announcePosition = (): void => {
@@ -419,6 +443,7 @@ export function Reader(props: ReaderProps) {
   /* One choice of a match moves the reader once: the key of the last one moved to. */
   const findShown = useRef<string | null>(null);
   const findAsked = useRef(find?.request);
+  const [leftoverFind] = useState(() => find?.request);
   /** The choice the narrator has since left, by its request, so it also covers a search that has not answered yet. */
   const findDropped = useRef<number | null>(null);
   /** Ends a Find match still waiting for its search or its chapter's text, as `giveUp` does for a line. */
@@ -434,6 +459,40 @@ export function Reader(props: ReaderProps) {
   const asked = useRef<readonly unknown[]>([]);
   const rowOf = (paragraphId: string): HTMLElement | null =>
     Array.from(scroller.current?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((row) => row.dataset.para === paragraphId) ?? null;
+
+  const { changed: justArrived, mark: pulse } = useJustChanged();
+  /** Where the keyboard was when the line or match now wanted was asked for. */
+  const askedFrom = useRef<Element | null>(null);
+  const arrivedRow = useRef<HTMLElement | null>(null);
+  /** A line can arrive long after it was asked for: a narrator who has since started typing, or opened a dialog, menu or popover, keeps the keyboard there. */
+  const keyboardIsBusy = (): boolean => {
+    const at = document.activeElement;
+    const layer = at?.closest(`[role="dialog"], [role="alertdialog"], [role="menu"], ${POPOVER_POPUP_SELECTOR}`);
+    if (!at || (!layer && !at.matches(EDITABLE))) return false;
+    // The layer that asked (the jump menu) is closing: it leaves focus where the arrival puts it.
+    return !layer || at !== askedFrom.current;
+  };
+  /** The narrator asked for this line and it is in view: it pulses, the header names it and the keyboard goes to it. */
+  const arrive = (row: HTMLElement): void => {
+    const root = scroller.current as HTMLDivElement;
+    const paragraphId = row.dataset.para as string;
+    // Chosen again while still lit: the class stays on, so the fade is started over by hand.
+    if (row.classList.contains('flash')) {
+      row.style.animation = 'none';
+      void row.offsetWidth;
+      row.style.animation = '';
+    }
+    pulse(paragraphId);
+    landed.current = { paragraphId, gap: row.offsetTop - root.scrollTop };
+    if (keyboardIsBusy()) return;
+    // Focusable by script only, so no extra Tab stop. It stays so until the next arrival, so a dialog opened from the line can hand focus back to it.
+    if (arrivedRow.current !== row) arrivedRow.current?.removeAttribute('tabindex');
+    arrivedRow.current = row;
+    row.tabIndex = -1;
+    ownFocus.current = true;
+    row.focus({ preventScroll: true });
+    ownFocus.current = false;
+  };
 
   /* First draw: go where the narrator was. */
   useLayoutEffect(() => {
@@ -473,6 +532,7 @@ export function Reader(props: ReaderProps) {
     const now = [pendingJump, pendingPid, pendingBm] as const;
     const fresh = now.map((request, i) => request !== null && request !== asked.current[i]);
     asked.current = now;
+    if (fresh.includes(true)) askedFrom.current = document.activeElement;
     const stale = fresh.includes(true) ? fresh.map((isFresh, i) => !isFresh && now[i] !== null) : [];
     if (fresh.includes(true)) dropFind();
     if (stale[1]) onHandled?.('paragraph');
@@ -505,14 +565,15 @@ export function Reader(props: ReaderProps) {
         // Held like a jump: text of the chapters above can arrive after the scroll and would push the line away.
         const bound = root.querySelector<HTMLElement>(`[data-bound][data-ch="${spot.chapterId}"]`);
         if (bound) held.current = { chapterId: spot.chapterId, offset: root.scrollTop - bound.offsetTop };
+        arrive(row);
       }
       onHandled?.(request);
     };
-    if (pendingPid && !stale[1]) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - 100));
+    if (pendingPid && !stale[1]) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - gapAbove(root, GAP_ABOVE_LINK)));
     if (pendingBm && !stale[2])
       honour(pendingBm, 'bookmark', (row) => {
         const text = row.querySelector<HTMLElement>('p[data-pid]');
-        if (text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
+        if (text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - gapAbove(root, GAP_ABOVE_BOOKMARK));
       });
     onSpy();
     if (jumped) announcePosition();
@@ -533,6 +594,7 @@ export function Reader(props: ReaderProps) {
     // A match the narrator has just chosen or stepped to is newer than a line still waiting. Closing Find chooses nothing.
     if (find && findAsked.current !== findState.request) {
       findAsked.current = findState.request;
+      askedFrom.current = document.activeElement;
       giveUp();
     }
     if (!root || !findState.currentPid) {
@@ -545,9 +607,16 @@ export function Reader(props: ReaderProps) {
     if (at < 0 || !reach(at)) return;
     const match = root.querySelector<HTMLElement>('.a-find-cur');
     if (!match) return;
+    // A search still showing from an earlier visit stays lit, but the reader stays where the narrator left it: nobody asked to go there now.
+    if (findState.request === leftoverFind) return;
     release();
     findShown.current = key;
     root.scrollTop += (match.getBoundingClientRect().top - root.getBoundingClientRect().top) / zoom - root.clientHeight / 3;
+    const row = match.closest<HTMLElement>('[data-para]');
+    if (row) {
+      arrive(row);
+      onSpy();
+    }
     // A different current match, a match chosen again, a chapter drawn or text read; the key above keeps one choice from moving the reader twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findState.currentPid, findState.currentLocal, findState.request, drawn, paragraphsOf]);
@@ -663,7 +732,7 @@ export function Reader(props: ReaderProps) {
               findCurrentLocal={findState.currentLocal}
               activeMarkId={activeMarkId}
               activeParagraphId={activeParagraphId}
-              flashParagraphId={flashParagraphId}
+              flashParagraphId={justArrived}
               renderGutter={renderGutter}
               renderChapterCard={renderChapterCard}
               onPickSpeaker={onPickSpeaker}

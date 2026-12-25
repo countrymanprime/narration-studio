@@ -1,7 +1,7 @@
 // How to reach each `pickups` state (the rebuilt Pickups page) in STATE_CATALOG (see app.drivers.ts).
 import type { Locator, Page } from '@playwright/test';
 import { settlePage } from '../helpers/settle';
-import { type Driver, closeDawDialogOnArrival, goToPage, openWithoutManuscript } from './shared';
+import { type Driver, clickNav, closeDawDialogOnArrival, goToPage, openWithoutManuscript } from './shared';
 
 const list = (page: Page): Locator => page.getByRole('region', { name: 'Pickups' });
 
@@ -66,6 +66,23 @@ export const pickupsDrivers: Record<string, Driver> = {
     await page.getByRole('textbox', { name: 'Line to re-record' }).fill('word '.repeat(101));
     await page.getByRole('button', { name: 'Add pickup', exact: true }).click();
     await page.getByText('A line can be at most 500 characters.').waitFor();
+  },
+  // Typed, then the page is left: the popover closes and the unsaved question is asked (#3464).
+  'add-popover-leave': async (page) => {
+    await openPickups(page);
+    await list(page).getByRole('button', { name: 'Add a pickup by hand' }).click();
+    await page.getByRole('textbox', { name: 'Line to re-record' }).fill('She looked up and saw the cat');
+    await clickNav(page, 'Script');
+    await page.getByRole('alertdialog').waitFor();
+  },
+  // Save & continue on a line that cannot be added: the form comes back once the question has closed.
+  'add-popover-refused': async (page) => {
+    await openPickups(page);
+    await list(page).getByRole('button', { name: 'Add a pickup by hand' }).click();
+    await page.getByRole('textbox', { name: 'Line to re-record' }).fill('She looked up and saw the cat');
+    await clickNav(page, 'Script');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save & continue' }).click();
+    await page.getByText('Type the time like 00:05:12.').waitFor();
   },
   // A line added by hand has no place in the recording yet, so it gets no marker: the toast counts the placed lines against the session.
   'markers-partial-toast': async (page) => {

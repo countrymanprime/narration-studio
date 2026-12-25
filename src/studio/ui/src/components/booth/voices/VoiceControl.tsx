@@ -259,7 +259,7 @@ export function VoiceControl({
             </span>
           ),
           label: (
-            <span className="inline-flex min-w-0 items-center gap-2">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-2">
               <span className="truncate" title={voiceName(voice)}>
                 <bdi>{voiceName(voice)}</bdi>
               </span>
@@ -290,7 +290,7 @@ export function VoiceControl({
         group,
         leading: <span className={`${LEADING} text-[var(--text-muted)]`}>{character.key === undefined ? <Icon name="add" /> : null}</span>,
         label: (
-          <span className="truncate" title={character.name}>
+          <span className="block truncate" title={character.name}>
             <bdi>{character.name}</bdi>
           </span>
         ),
@@ -386,7 +386,7 @@ export function VoiceControl({
       onOpenChange={changeOpen}
       trigger={
         // The voice pressed is shown at once. Only during a take does the button also read busy, until the recording has switched to it.
-        <Button id={VOICE_CONTROL_ID} variant="secondary" pending={choosing && recording} title={tip}>
+        <Button id={VOICE_CONTROL_ID} variant="secondary" className="max-w-full min-w-0" pending={choosing && recording} title={tip}>
           <TriggerFace>
             {/* The name a screen reader says holds what is drawn ("Voice: Num 0 Narrator Armed in REAPER"), so a spoken command finds it. */}
             <span className="sr-only">Voice: </span>
@@ -406,7 +406,12 @@ export function VoiceControl({
             ) : null}
             {standingIn ? null : <KeyNumber voice={current} />}
             <span className="min-w-0 truncate">
-              <SpeakerTag label={voiceName(current)} speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)} />
+              <SpeakerTag
+                label={voiceName(current)}
+                speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)}
+                // A title of its own would cover the button's hint; only a name long enough to be cut needs it.
+                nameTip={voiceName(current).length > 20}
+              />
             </span>
             {arm.state === 'armed' ? <ArmDot /> : null}
             {several ? (

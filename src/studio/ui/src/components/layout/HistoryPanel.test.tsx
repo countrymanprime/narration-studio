@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService, type OverlayService } from '../../overlay/overlayService';
 import { createJournal, JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { openHistoryPanel } from './HistoryPanel';
+import { ECHO_WINDOW_MS } from '../primitives/echoGuard';
 
 let service: OverlayService;
 let journal: Journal;
@@ -172,5 +173,91 @@ describe('HistoryPanel while an Undo is running (#3752)', () => {
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
     act(() => finish());
     await waitFor(() => expect(within(dialog).queryByText('Held')).toBeNull());
+  });
+});
+
+describe('HistoryPanel, an undo the DAW did not confirm (#4417)', () => {
+  it('offers Remove from history in place of Undo, and says nothing changed', async () => {
+    const undo = vi.fn(async () => ({ ok: false as const, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } }));
+    const made = await journal.act({ label: 'Cut words', touches: ['a'], run: async () => ({ ok: true, value: 1 }), undo });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    const remove = await within(dialog).findByRole('button', { name: 'Remove from history' });
+    expect(within(dialog).queryByRole('button', { name: 'Undo' })).toBeNull();
+    await userEvent.click(remove);
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed from the history. Nothing changed in REAPER.');
+  });
+});
+
+describe('HistoryPanel, removing the rows an unconfirmed undo leaves (#4417)', () => {
+  it('removes the unconfirmed row and then the next of its kind, takes the error down, and the change below can be undone', async () => {
+    const cut = (label: string, undo = async () => ({ ok: true as const, value: 1 })) =>
+      journal.act({ label, touches: [label], daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }), run: async () => ({ ok: true, value: 1 }), undo });
+    await add('Added a bookmark', false, ['bookmarks/1']);
+    await cut('Older cut');
+    await cut('Newer cut', (async () => ({ ok: false, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } })) as never);
+    const { dialog } = await mount();
+    await userEvent.click((await within(dialog).findAllByRole('button', { name: 'Undo' }))[0]!);
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove from history' }));
+    await waitFor(() => expect(within(dialog).queryByText('Newer cut')).toBeNull());
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Look first.');
+    const next = within(dialog).getByRole('button', { name: 'Remove from history' });
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    // A press that follows at once is the echo of the first; a fresh one a moment later is the narrator's own.
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
+    await userEvent.click(next);
+    await waitFor(() => expect(within(dialog).queryByText('Older cut')).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(dialog).queryByText('Added a bookmark')).toBeNull());
+  });
+});
+
+describe('HistoryPanel, the press after a removal (#4417)', () => {
+  const lost = async () => ({ ok: false as const, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } });
+  const opened = async () => {
+    const undone = vi.fn(async () => ({ ok: true as const, value: 1 }));
+    await journal.act({ label: 'Added a bookmark', touches: ['bookmarks/1'], run: async () => ({ ok: true, value: 1 }), undo: undone });
+    const made = await journal.act({ label: 'Cut words', touches: ['a'], daw: true, run: async () => ({ ok: true, value: 1 }), undo: lost });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    return { dialog, undone, remove: await within(dialog).findByRole('button', { name: 'Remove from history' }) };
+  };
+
+  it('a double press removes the row and does not undo the next one', async () => {
+    const { dialog, undone, remove } = await opened();
+    await userEvent.dblClick(remove);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    expect(undone).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undone).toHaveBeenCalledOnce());
+  });
+
+  it('a held key repeats nothing', async () => {
+    const { remove } = await opened();
+    expect(fireEvent.keyDown(remove, { key: 'Enter', repeat: true })).toBe(false);
+  });
+});
+
+describe('HistoryPanel, focus when no row is left to take it (#4417)', () => {
+  it('stays in the panel after the only row is removed', async () => {
+    const made = await journal.act({
+      label: 'Cut words',
+      touches: ['a'],
+      daw: true,
+      run: async () => ({ ok: true, value: 1 }),
+      undo: async () => ({ ok: false, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } }),
+    });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove from history' }));
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 });
