@@ -73,13 +73,14 @@ describe('journal.act', () => {
     const stop = journal.subscribe(listener);
     const id = await added(journal, cmd('A', ['a']).command);
     expect(listener).toHaveBeenCalledTimes(1);
+    // An Undo tells them twice: that the row is running, and that it has gone.
     await journal.undo(id);
-    expect(listener).toHaveBeenCalledTimes(2);
-    journal.clear();
     expect(listener).toHaveBeenCalledTimes(3);
+    journal.clear();
+    expect(listener).toHaveBeenCalledTimes(4);
     stop();
     await added(journal, cmd('B', ['b']).command);
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -579,5 +580,43 @@ describe('a change that waits for the DAW (#3752)', () => {
     h.finish();
     await again;
     expect(h.run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the history of an undo that is running or was not confirmed (#4417)', () => {
+  const cut = (label: string, undo?: Command<null>['undo']) =>
+    cmd(label, [`cuts/${label}`], { daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }), ...(undo ? { undo } : {}) }).command;
+
+  it('says which row is running, to a list opened while it runs', async () => {
+    let finish: () => void = () => undefined;
+    const journal = setup(async () => 'this');
+    const id = await added(
+      journal,
+      cut('One', () => new Promise((resolve) => (finish = () => resolve(ok<unknown>(undefined))))),
+    );
+    const running = journal.undo(id);
+    expect(journal.shown()).toEqual([expect.objectContaining({ id, running: true })]);
+    await vi.waitFor(() => expect(finish.toString()).toContain('resolve'));
+    finish();
+    await running;
+    expect(journal.shown()).toEqual([]);
+  });
+
+  it('removes an unconfirmed row without undoing anything, and keeps older changes of its kind for the DAW', async () => {
+    const journal = setup(async () => 'this');
+    const cutId = await added(journal, cut('Older'));
+    const fx = cmd('Effect', ['fx/1'], { daw: true, dawAction: () => ({ kind: 'add_range_fx', steps: 1 }) });
+    const fxId = await added(journal, fx.command);
+    const lost = await added(
+      journal,
+      cut('Newer', async () => dawUndoRefusal({ message: 'Look.', refused: 'Look.', code: 'unconfirmed' })),
+    );
+    journal.forget(fxId);
+    expect(journal.has(fxId)).toBe(true);
+    await journal.undo(lost);
+    journal.forget(lost);
+    expect(journal.has(lost)).toBe(false);
+    expect((await journal.undo(fxId)).ok).toBe(true);
+    expect(await journal.undo(cutId)).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
   });
 });

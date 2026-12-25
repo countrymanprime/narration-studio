@@ -127,7 +127,7 @@ describe('Save', () => {
 describe('Delete', () => {
   const openDelete = () => {
     edit();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete entity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
   };
 
   it('asks first, and Cancel deletes nothing', () => {

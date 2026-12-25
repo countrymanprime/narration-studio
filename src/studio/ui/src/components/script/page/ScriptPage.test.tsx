@@ -360,6 +360,36 @@ describe('bookmark-flow-end-to-end', () => {
   });
 });
 
+describe('a bookmark whose text is gone (#4473)', () => {
+  it('says so, keeps the bookmark and leaves the reader where it is', async () => {
+    const gone = {
+      id: 'b1',
+      chapterId: 'chapter-1',
+      paragraphId: 'gone',
+      offset: 0,
+      paragraph: null,
+      kind: 'spot' as const,
+      label: 'Old line',
+      note: '',
+      createdAt: '2026-01-01T00:00:00Z',
+      stale: true,
+      staleReason: 'paragraph_missing' as const,
+    };
+    const toast = vi.spyOn(overlay, 'toast');
+    const { api } = mount({ api: createMockApi({ bookmarksList: async () => [gone] }) });
+    await firstHeading();
+    const row = await waitFor(() => {
+      const found = providedCommands().find((command) => command.id === 'bookmark.go.b1');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    act(() => void row.run());
+    expect(toast).toHaveBeenCalledWith('The text this bookmark marked is no longer in the script.');
+    expect(await api.bookmarksList()).toHaveLength(1);
+    expect(document.querySelector('.flash')).toBeNull();
+  });
+});
+
 describe('credits-cards-and-banner-stay', () => {
   // Ported from the old page's `ScriptPage.test.tsx`: "credits pseudo-entries", "the credits-setup banner and Fill in", "retail
   // sample marker" and "Record in Booth" on the credits cards.

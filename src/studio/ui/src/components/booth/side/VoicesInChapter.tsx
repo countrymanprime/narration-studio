@@ -89,14 +89,23 @@ function VoiceRow({ voice, samples, voiceKeys }: { voice: ChapterVoice; samples:
             <VoiceKey voice={voice} voiceKeys={voiceKeys} />
           </span>
         ) : null}
-        <span className="flex flex-col gap-0.5">
+        {/* A long name ends in an ellipsis, so the play button stays in the panel. */}
+        <span className="flex max-w-[45%] min-w-0 flex-col gap-0.5">
           {voice.aliases.map((alias) => (
-            <span className="w-fit" key={alias} data-speaker={alias}>
-              <KindChip kind="speaker" label={alias} colour={voice.colour} />
+            <span className="w-fit max-w-full" key={alias} data-speaker={alias}>
+              <KindChip
+                kind="speaker"
+                label={
+                  <span className="min-w-0 truncate" title={alias}>
+                    {alias}
+                  </span>
+                }
+                colour={voice.colour}
+              />
             </span>
           ))}
         </span>
-        <span className="flex-1">{voice.voice || 'No voice note yet'}</span>
+        <span className="min-w-0 flex-1">{voice.voice || 'No voice note yet'}</span>
         {samples && primary ? (
           <IconButton
             size="sm"

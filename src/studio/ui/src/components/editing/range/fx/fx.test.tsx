@@ -487,6 +487,8 @@ describe('the underline and the marker', () => {
     const marker = screen.getByRole('button', { name: `${CHAINS[0]} on Alice was. Options` });
     fireEvent.click(marker);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove the effect' }));
+    // The marker asks once its menu has closed.
+    await act(() => new Promise((done) => setTimeout(done)));
     await flush();
     expect(removed).toEqual([{ chapterId: 'chapter-1', firstToken: 0, lastToken: 1, chainName: CHAINS[0] }]);
     expect(log.effects).toEqual([]);
@@ -581,6 +583,8 @@ describe('the DAW variants', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: `${CHAINS[0]} on Alice was. Options` }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove the effect' }));
+    // The marker asks once its menu has closed.
+    await act(() => new Promise((done) => setTimeout(done)));
     await flush();
     expect(removed).toEqual([]);
     expect(log.effects).toEqual([]);

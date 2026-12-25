@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import {
+  bookmarkMenuLabel,
   bookmarksByChapter,
   bookmarkSnippet,
   bookmarkTip,
@@ -58,6 +59,29 @@ describe('names-by-label-else-the-words-it-sits-on', () => {
     expect(bookmarkSnippet(stale, text)).toBe('');
     expect(bookmarkTitle(stale, text)).toBe('Line changed');
     expect(bookmarkTitle({ ...stale, label: 'Gardeners' }, text)).toBe('Gardeners');
+  });
+});
+
+describe('a bookmark in a chapter not read yet is still named (#4473)', () => {
+  const unread = () => undefined;
+  const bookmark = {
+    id: 'b',
+    chapterId: 'c9',
+    paragraphId: 'p',
+    offset: 0,
+    paragraph: 4,
+    kind: 'spot' as const,
+    label: '',
+    note: '',
+    createdAt: '',
+    stale: false,
+  };
+
+  it('says the chapter until its words arrive', () => {
+    expect(bookmarkMenuLabel(bookmark, unread, 'Chapter 9')).toBe('Bookmark in Chapter 9');
+    expect(bookmarkMenuLabel({ ...bookmark, kind: 'stop' }, unread, 'Chapter 9')).toBe('Read to here in Chapter 9');
+    expect(bookmarkMenuLabel(bookmark, () => 'The words.', 'Chapter 9')).toBe('Bookmark: The words.');
+    expect(bookmarkMenuLabel({ ...bookmark, label: 'Mine' }, unread, 'Chapter 9')).toBe('Bookmark: Mine');
   });
 });
 

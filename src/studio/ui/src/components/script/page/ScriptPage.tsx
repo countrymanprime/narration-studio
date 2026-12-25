@@ -177,6 +177,14 @@ type BookmarkPlace = {
   /** The bookmark whose ribbon pulses. */
   flash: string | null;
 };
+/** Whether a selection shows in the reader: its own words, not just some of a tall paragraph around them. */
+function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect }): boolean {
+  const row = Array.from(document.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
+  const view = row?.closest('[role="region"]')?.getBoundingClientRect();
+  // A reader of no height is one not measured.
+  return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
+}
+
 const NO_PLACE: BookmarkPlace = { at: null, pending: null, flash: null };
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 
@@ -306,6 +314,7 @@ function ScriptWorkspace({
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const goToBookmark = useCallback(
     (bookmark: Bookmark) => {
+      if (bookmark.stale) return void overlay.toast('The text this bookmark marked is no longer in the script.');
       setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
@@ -321,10 +330,17 @@ function ScriptWorkspace({
     },
     [addBookmark],
   );
-  /** The selection's start, else the first line of the chapter in view. */
+  /** The line the reader's header names. */
+  const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
+    lineInView.current = line;
+  }, []);
+  /** The selection's start while it is on screen, else the line the header names, else the first line of the chapter in view. */
   const here = useCallback((): { chapterId: string; paragraphId: string; offset: number } | null => {
     const picked = getSelection();
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    // A selection scrolled out of sight would put the bookmark where the narrator cannot see it go.
+    if (picked && !picked.multi && onScreen(picked)) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    if (lineInView.current) return { ...lineInView.current, offset: 0 };
     const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;
   }, [paragraphs]);
@@ -333,14 +349,19 @@ function ScriptWorkspace({
   const { want } = paragraphs;
   useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
   const stepFrom = useCallback((): Spot | null => {
+    const line = lineInView.current;
+    // The last bookmark gone to counts only while the header still names its line: it tells two bookmarks on one line apart.
     const last = list.find((bookmark) => bookmark.id === place.at);
-    if (last) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
+    if (last && (!line || last.paragraphId === line.paragraphId)) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
     const picked = getSelection();
     const index = (chapterId: string, paragraphId: string) => paragraphs.paragraphsOf(chapterId)?.find((row) => row.id === paragraphId)?.index ?? null;
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
-    const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
-    // From the top of a chapter, a bookmark further along its first line counts as ahead.
-    return first ? { chapterId: first.chapterId, paragraph: first.index, offset: -1 } : null;
+    // A selection scrolled away from the header's line is not where the narrator is.
+    if (picked && !picked.multi && (!line || picked.paragraphId === line.paragraphId))
+      return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
+    // From the line's start, a bookmark further along it counts as ahead.
+    const chapterId = line?.chapterId ?? inViewRef.current;
+    const at = line ? index(line.chapterId, line.paragraphId) : (paragraphs.paragraphsOf(chapterId)?.[0]?.index ?? null);
+    return at === null ? null : { chapterId, paragraph: at, offset: -1 };
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
     bookmarks: list,
@@ -361,6 +382,10 @@ function ScriptWorkspace({
     const ribbon = document.querySelector<HTMLElement>(`[data-para] [data-bm="${editAfterAdd}"]`);
     if (!ribbon) return;
     setEditAfterAdd(null);
+    // The line can start above the reader (a tall paragraph, a long selection): the editor opens where the narrator sees it, not off the window.
+    // Focus first: focus moving into the reader ends its hold on a restored place, which would otherwise undo the scroll.
+    ribbon.focus({ preventScroll: true });
+    ribbon.scrollIntoView?.({ block: 'nearest' });
     ribbon.click();
   }, [editAfterAdd, list]);
 
@@ -682,7 +707,7 @@ function ScriptWorkspace({
                     flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
                   }
                 }}
-                flashParagraphId={place.flash ? (list.find((bookmark) => bookmark.id === place.flash)?.paragraphId ?? null) : null}
+                onLineInView={onLineInView}
                 find={readerFind}
                 activeMarkId={selectedMark}
                 renderGutter={renderGutter}

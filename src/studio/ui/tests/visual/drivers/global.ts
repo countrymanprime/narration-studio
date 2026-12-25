@@ -57,7 +57,7 @@ export const globalDrivers: Record<string, Driver> = {
     const unlock = page.getByRole('button', { name: 'Unlock entry' });
     if (await unlock.count()) await unlock.click();
     await clickVisible(page, 'button', 'Edit this entry');
-    await clickVisible(page, 'button', 'Delete entity');
+    await clickVisible(page, 'button', 'Delete entry');
     await confirmDialog(page, 'Delete entry').waitFor();
     // Base UI's scroll lock only reserves a scrollbar gutter on <html> when the document itself can scroll:
     // with the document locked, a modal over Story Bible must leave no inline scrollbar-gutter behind.

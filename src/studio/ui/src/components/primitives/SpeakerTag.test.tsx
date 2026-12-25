@@ -10,7 +10,7 @@ afterEach(cleanup);
 describe('SpeakerTag', () => {
   it('renders the label with the data-speaker-tag marker, static by default', () => {
     render(<SpeakerTag label="Alice" />);
-    const tag = screen.getByText('Alice');
+    const tag = screen.getByText('Alice').closest<HTMLElement>('[data-speaker-tag]')!;
     expect(tag.getAttribute('data-speaker-tag')).not.toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -29,7 +29,7 @@ describe('SpeakerTag', () => {
   it('falls back to hashing the label when no speakerId is given', () => {
     render(<SpeakerTag label="Hatter" />);
     const index = speakerColorIndex('Hatter');
-    expect(screen.getByText('Hatter').style.color).toBe(`var(--speaker-${index}-text)`);
+    expect(screen.getByText('Hatter').closest<HTMLElement>('[data-speaker-tag]')!.style.color).toBe(`var(--speaker-${index}-text)`);
   });
 
   it('becomes an activatable control, with an accessible name, when onActivate is given', () => {
@@ -55,8 +55,8 @@ describe('SpeakerTag colour override', () => {
   it('draws with the narrator’s pick and ignores one outside 1..7', () => {
     const pick = speakerColorIndex('x') === 4 ? 5 : 4;
     const { rerender } = render(<SpeakerTag label="Alice" speakerId="x" colorOverride={pick} />);
-    expect(screen.getByText('Alice').getAttribute('style')).toContain(`--speaker-${pick}-text`);
+    expect(screen.getByText('Alice').closest<HTMLElement>('[data-speaker-tag]')!.getAttribute('style')).toContain(`--speaker-${pick}-text`);
     rerender(<SpeakerTag label="Alice" speakerId="x" colorOverride={9} />);
-    expect(screen.getByText('Alice').getAttribute('style')).toContain(`--speaker-${speakerColorIndex('x')}-text`);
+    expect(screen.getByText('Alice').closest<HTMLElement>('[data-speaker-tag]')!.getAttribute('style')).toContain(`--speaker-${speakerColorIndex('x')}-text`);
   });
 });
