@@ -146,11 +146,11 @@ describe('the Relationships table', () => {
   it('removes a relationship, from either side', async () => {
     const { unrelate } = await renderAlice();
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    fireEvent.click(within(screen.getByDisplayValue('follows').closest('tr')!).getByRole('button', { name: 'Remove relationship' }));
+    fireEvent.click(within(screen.getByDisplayValue('follows').closest('tr')!).getByRole('button', { name: 'Remove relationship' }), { detail: 1 });
     await waitFor(() => expect(unrelate).toHaveBeenCalledWith('alice', 'white-rabbit', 'follows'));
     // An incoming one is held by the other entry, so that is the one it is removed from.
     await waitFor(() => expect(screen.queryByDisplayValue('follows')).toBeNull());
-    fireEvent.click(within(screen.getByDisplayValue('is followed by').closest('tr')!).getByRole('button', { name: 'Remove relationship' }));
+    fireEvent.click(within(screen.getByDisplayValue('is followed by').closest('tr')!).getByRole('button', { name: 'Remove relationship' }), { detail: 1 });
     await waitFor(() => expect(unrelate).toHaveBeenCalledWith('white-rabbit', 'alice', 'is followed by'));
     await waitFor(() => expect(screen.queryByDisplayValue('is followed by')).toBeNull());
   });

@@ -22,6 +22,7 @@ import { type Scope } from '../../input/scopes';
 import { allCommands, commandsFor } from '../../input/surfaces';
 import { isRecorderFocus, GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // Grouping and copy mirror the "?" sheet (ShortcutSheet.tsx), which lists the same catalogue rows by the same scopes; the
 // display order (Global, Page, Booth, Dialog) and the "applies where" subtitle text follow it.
@@ -71,6 +72,7 @@ const TOPIC = 'shortcuts';
 
 // With `onRemove`, each key has its own remove button (#4421): one key can go and the others stay.
 function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRemove?: (gesture: Gesture) => void; busy?: boolean }) {
+  const removal = useRowRemoval<HTMLSpanElement>();
   if (gestures.length === 0) {
     return (
       <span className="text-[0.8rem]" style={{ color: 'var(--text-muted)' }}>
@@ -81,8 +83,8 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
   // In the recorder the keys wrap in the same row as the word "now" before them, so that word never sits on a line alone.
   return (
     <span className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
-      {gestures.map((gesture, index) => (
-        <span key={index} className="inline-flex items-center gap-1">
+      {gestures.map((gesture) => (
+        <span key={keyName(gesture)} className="inline-flex items-center gap-1">
           <Kbd keys={gestureKeys(gesture)} />
           {onRemove && (
             <IconButton
@@ -90,7 +92,8 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
               size="sm"
               label={`Remove ${keyName(gesture)}`}
               disabledReason={busy ? 'Saving the shortcut' : ''}
-              onClick={() => onRemove(gesture)}
+              data-row-remove
+              onClick={(event) => removal.remove(event, () => onRemove(gesture))}
             />
           )}
         </span>

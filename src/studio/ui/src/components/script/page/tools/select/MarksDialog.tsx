@@ -14,6 +14,7 @@ import { TextField } from '../../../../primitives/TextField';
 import { useMarks } from '../../data/useScriptData';
 import { markSwatch } from '../../rail/threads/markSwatch';
 import { plural } from '../../../../../plural';
+import { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 
 const COLOUR_LABELS: Record<MarkColour, string> = { copper: 'Copper', info: 'Blue', ok: 'Green', warn: 'Amber', bad: 'Red', violet: 'Violet' };
 const COLOUR_CHOICES: readonly ColourChoice<MarkColour>[] = MARK_COLOURS.map((value) => ({ value, token: markSwatch(value), name: COLOUR_LABELS[value] }));
@@ -79,6 +80,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
     saved.current = stored;
     if (turns.current.answered === turns.current.sent) setTypes(stored);
   }, [stored]);
+  const rows = useRowRemoval();
   const used = (key: string): number => marks.filter((mark) => mark.type === key).length;
 
   const commit = async (next: MarkType[], removeUses = false): Promise<void> => {
@@ -119,7 +121,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
 
   return (
     <Dialog dismissOnOutsidePress={true} title="Define how you mark up" onClose={close} actionsAlign="end" actions={<Button onClick={onClose}>Done</Button>}>
-      <div className={GRID}>
+      <div ref={rows.ref} className={GRID}>
         <div aria-hidden="true" className={`${ROW_GRID} mb-1.5 max-[639px]:hidden`}>
           <SectionLabel className="col-start-2">Name</SectionLabel>
           <SectionLabel>Colour</SectionLabel>
@@ -172,11 +174,17 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
                   // The question stays as words: what the second press does (N marks in the script go too) is what the narrator decides on.
                   <span className="flex flex-wrap items-center justify-end gap-1.5">
                     <span role="status" className="text-sm">{`Remove ${plural(used(type.key), 'use')} too?`}</span>
-                    <IconButton action="confirmRemove" label={`Remove ${plural(used(type.key), 'use')} too?`} variant="danger" onClick={() => remove(type)} />
+                    <IconButton
+                      action="confirmRemove"
+                      label={`Remove ${plural(used(type.key), 'use')} too?`}
+                      variant="danger"
+                      data-row-remove
+                      onClick={(event) => rows.remove(event, () => remove(type))}
+                    />
                     <IconButton action="cancelEdit" label="Keep the mark type" onClick={() => setSure(null)} />
                   </span>
                 ) : (
-                  <IconButton action="delete" label="Remove" variant="danger" onClick={() => remove(type)} />
+                  <IconButton action="delete" label="Remove" variant="danger" data-row-remove onClick={(event) => rows.remove(event, () => remove(type))} />
                 )}
               </div>
             </li>

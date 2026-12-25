@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { TextField } from '../primitives/TextField';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { kindLabel } from './entryList';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 /** Suggestions offered while typing how two entries relate (the mock's `REL_SUGGESTIONS`). */
 const REL_SUGGESTIONS = ['is married to', 'hates', 'loves', 'lives in', 'serves', 'rules', 'is afraid of', 'is a friend of', 'works for', 'owns', 'finds'];
@@ -279,6 +280,7 @@ export function Relationships({
 }) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [nextKey, setNextKey] = useState(0);
+  const removal = useRowRemoval();
   const rows = relationRows(entity, entries);
   const others = entries.filter((row) => row.id !== entity.id && row.category !== 'Draft');
   const update = (draft: Draft, change: Partial<Draft>) => {
@@ -301,7 +303,7 @@ export function Relationships({
     discard: () => setDrafts([]),
   });
   return (
-    <div>
+    <div ref={removal.ref}>
       <div className="mb-2 text-[0.82rem] font-medium text-[var(--text-muted)]">Relationships</div>
       <Table label="Relationships" textEdges columns={RELATION_COLUMNS}>
         <TableHead>
@@ -340,7 +342,8 @@ export function Relationships({
                         variant="danger"
                         disabled={isBlocked(`unrelate:${row.key}`)}
                         pending={isPending(`unrelate:${row.key}`) || isPending(`rerelate:${row.key}`)}
-                        onClick={() => onRemove(row)}
+                        data-row-remove
+                        onClick={(event) => removal.remove(event, () => onRemove(row))}
                       ></IconButton>
                     </TooltipTarget>
                   </OtherCell>
@@ -370,7 +373,8 @@ export function Relationships({
                     action="remove"
                     label="Remove relationship"
                     variant="danger"
-                    onClick={() => setDrafts((all) => all.filter((row) => row.key !== draft.key))}
+                    data-row-remove
+                    onClick={(event) => removal.remove(event, () => setDrafts((all) => all.filter((row) => row.key !== draft.key)))}
                   ></IconButton>
                 </OtherCell>
               </TableCell>

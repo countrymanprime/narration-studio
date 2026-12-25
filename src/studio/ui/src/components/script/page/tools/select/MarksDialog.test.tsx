@@ -266,3 +266,15 @@ describe('focus-and-aria (Define marks)', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Define marks…' })));
   });
 });
+
+describe('a-double-click-removes-one-mark (#4466)', () => {
+  it('takes one mark for a double click and one more for a separate click', async () => {
+    const dialog = await openDialog();
+    const bins = () => within(dialog).getAllByRole('button', { name: 'Remove' });
+    const count = () => within(dialog).getAllByLabelText('Mark name').length;
+    await userEvent.dblClick(bins()[3]!);
+    expect(count()).toBe(5);
+    await userEvent.click(bins()[4]!);
+    expect(count()).toBe(4);
+  });
+});
