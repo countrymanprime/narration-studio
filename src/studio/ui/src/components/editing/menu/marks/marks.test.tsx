@@ -210,6 +210,22 @@ describe('add-note-writes-a-note-on-the-words', () => {
     expect(api.marksAdd).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' })],
+  ])('%s asks before dropping a typed note (#3495)', async (_, leave) => {
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('Check the stress.');
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.marksAdd).not.toHaveBeenCalled();
+  });
+
   it('changes nothing on Escape', async () => {
     await open();
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' });

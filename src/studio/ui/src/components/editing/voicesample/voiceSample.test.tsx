@@ -323,6 +323,19 @@ describe('marking a voice sample', () => {
     expect(mark).not.toHaveBeenCalled();
   });
 
+  it('asks before Cancel drops a typed label or note (#3495)', async () => {
+    mount();
+    await select('p-1:0', 'p-1:1');
+    await openDialog();
+    fireEvent.change(within(dialog()).getByRole('textbox', { name: /^Note/ }), { target: { value: 'Pitch up' } });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('words that were not heard, and a stale check, are refused before asking', async () => {
     mount();
     await select('p-1:2', 'p-1:2');

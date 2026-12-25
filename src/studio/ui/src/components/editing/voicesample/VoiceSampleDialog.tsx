@@ -7,6 +7,7 @@ import { HelpButton } from '../../primitives/HelpButton';
 import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Select } from '../../primitives/Select';
+import { useExitGuard, type ExitGuard } from '../../../studio/drafts/exitGuard';
 import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
@@ -46,6 +47,7 @@ export type VoiceSampleDialogProps = {
   /** Saves the sample; a refusal or a failure comes back as its sentence and the dialog stays. */
   onSave: (values: VoiceSampleValues) => Promise<{ ok: true } | { ok: false; message: string }>;
   onCancel: () => void;
+  exitGuard?: ExitGuard;
 };
 
 const COULD_NOT_PLAY = "That stretch couldn't be played. Check that its audio file is still where the project expects it.";
@@ -84,6 +86,7 @@ export function VoiceSampleDialog({
   initialCharacterId,
   onSave,
   onCancel,
+  exitGuard,
 }: VoiceSampleDialogProps) {
   const [characterId, setCharacterId] = useState(initialCharacterId);
   const [label, setLabel] = useState('');
@@ -98,6 +101,8 @@ export function VoiceSampleDialog({
   const dawTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(dawTimer.current), []);
   const playing = player.isPlaying || inDaw;
+  // While Save runs what was typed is on its way, so closing drops nothing and asks nothing.
+  const leave = useExitGuard(exitGuard, (label.trim() !== '' || note.trim() !== '') && !saving, 'your label and note');
 
   const character = choices.find((c) => c.id === characterId);
   const name = character?.name ?? 'this character';
@@ -257,7 +262,7 @@ export function VoiceSampleDialog({
         </p>
       ) : null}
       <DialogFooter>
-        <Button type="button" variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={() => leave(onCancel)}>
           Cancel
         </Button>
         <Button type="submit" variant="primary" pending={saving} disabled={blocked}>

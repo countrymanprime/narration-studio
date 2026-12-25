@@ -271,7 +271,13 @@ describe('the milestone dialog', () => {
     d = within(dialog());
     fireEvent.change(d.getByLabelText('Name'), { target: { value: 'Nope' } });
     fireEvent.click(d.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // A name was typed, so Cancel asks, and Keep editing keeps it (#3495).
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((d.getByLabelText('Name') as HTMLInputElement).value).toBe('Nope');
+    fireEvent.click(d.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect((await stored())[0].name).toBe('All chapters recorded');
     expect(await entries()).toHaveLength(1);
   });
