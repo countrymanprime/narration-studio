@@ -209,6 +209,9 @@ const subscribeClaim = (listener: () => void): (() => void) => {
 /** A take this app started, not known to be over, with no Booth open: it may still be recording and no page says so (#4533). */
 const takeLeft = (): boolean => appTakeRunning && mountedBooths === 0;
 export const useLeftTake = (): boolean => useSyncExternalStore(subscribeClaim, takeLeft);
+/** True while a take this app started is not known to be over, wherever the narrator is. */
+export const appTakeClaimed = (): boolean => appTakeRunning;
+export const useAppTakeClaimed = (): boolean => useSyncExternalStore(subscribeClaim, appTakeClaimed);
 // The header's stop of a take no page owns, from its call until the DAW's own word of it has had time to arrive: a Booth opened meanwhile hears the take
 // end and must not say the DAW stopped it, since the header already says it was saved.
 let leftStop: Promise<boolean> | null = null;
