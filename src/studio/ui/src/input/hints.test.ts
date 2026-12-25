@@ -133,6 +133,11 @@ describe('footerHints', () => {
     expect(withPickups.find((hint) => hint.label === 'Next pickup')?.keys).toEqual(['N']);
   });
 
+  it('the-exit-hint-names-Pickups-in-a-pickup-session: Esc goes back there, not to the Script (#4455)', () => {
+    const exit = footerHints('booth', keymap, undefined, undefined, new Set(['pickupSession' as const])).find((hint) => hint.id === 'hint-booth.exit');
+    expect(exit?.label).toBe('Exit to Pickups');
+  });
+
   it('non-key-hints-are-extra: an extra hint follows the hint it names and carries no command id', () => {
     const spec = [
       { id: 'booth.roll', label: 'Roll' },

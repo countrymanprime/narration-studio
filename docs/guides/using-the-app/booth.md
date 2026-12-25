@@ -623,6 +623,7 @@ chapter when needed (not during a take). A line the recording check found is tag
 
 When a take stops, the lines it read over are marked recorded, and the message says how many ("Take saved · 2 pickups marked
 recorded") with **Undo**. With a DAW, that **Undo** opens the lines again first, then takes the take back in the DAW.
+In a pickup session **Esc** goes back to [Pickups](pickups.md), and the key hint under Record reads **Exit to Pickups**.
 
 ## Suspected lines
 

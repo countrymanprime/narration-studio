@@ -159,8 +159,8 @@ export type BoothPageOptions = {
   /**
    * A take stopped: the sentences it began and stopped on. `quiet` when it stopped because the narrator left. Answers how many
    * pickups it marked recorded and suspected lines it added to Pickups, when it says so itself (its toast then says the take is saved).
-   * `undoTake` and `entry`, when a DAW stopped it: the toast that says the take is saved offers its Undo, which takes the take back in the
-   * DAW first, and goes when the history entry does.
+   * `undoTake` and `entry`, when a DAW stopped it: the toast that says the take is saved offers its Undo, which takes back what the take marked or added to
+   * Pickups and then the take in the DAW, and goes when the history entry does.
    */
   onTakeStopped?: (take: StoppedTake) => void | Promise<number>;
   /** The page is going with the app's take still recording: the words it read up to now. */
