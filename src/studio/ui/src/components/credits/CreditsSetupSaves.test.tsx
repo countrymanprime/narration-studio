@@ -80,6 +80,7 @@ const saveAndLeave = async () => {
   expect(screen.queryByRole('dialog', { name: 'Set up the credits' })).toBeNull();
 };
 const notices = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+const action = () => overlay.getSnapshot().toasts[0]?.action?.label;
 const press = (label: string) =>
   act(async () => {
     const toast = overlay.getSnapshot().toasts.find((message) => message.action?.label === label)!;
@@ -104,24 +105,54 @@ describe('a setup save left while it is out (#4497)', () => {
     const { fail } = setup();
     await saveAndLeave();
     await fail();
-    expect(notices()).toEqual(['The credits for “Alice” were not saved. The disk is full.']);
-    await press('Show');
+    expect(notices()).toEqual(['The credits of “Alice” were not saved: The disk is full.']);
+    await press('Open credits setup');
     await waitFor(() => expect(title().value).toBe('My Book'));
     expect(notices()).toEqual([]);
   });
 
-  it('that fails with another book open never offers the text to that book', async () => {
+  it('that fails with another book open names the book with no button, and the button is back with the book', async () => {
     const { fail, open, creditsSetupSave } = setup();
     await saveAndLeave();
     open('C:/books/other');
     await fail();
-    await press('Show');
-    expect(screen.queryByRole('dialog', { name: 'Set up the credits' })).toBeNull();
-    expect(notices()).toEqual(['Open “Alice” to finish its credits. What you typed is kept.']);
+    expect(notices()).toEqual(['The credits of “Alice” were not saved: The disk is full.']);
+    expect(action()).toBeUndefined();
     // The other book's own dialog starts empty, though its manuscript is the same.
     fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));
     expect(title().value).toBe('');
     expect(creditsSetupSave).toHaveBeenCalledTimes(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Not now' })));
+    open('C:/books/alice');
+    expect(action()).toBe('Open credits setup');
+  });
+
+  it('unanswered at the save limit counts as failed, and a good answer later takes the notice and the text away', async () => {
+    const { succeed } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await saveAndLeave();
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(notices()).toEqual(['The credits of “Alice” were not saved: the host did not answer']);
+    await succeed();
+    expect(notices()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));
+    expect(title().value).toBe('');
+  });
+
+  it('dismissing the notice keeps the text for that book, and a switch of book does not raise it again', async () => {
+    const { fail, open } = setup();
+    await saveAndLeave();
+    await fail();
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+    open('C:/books/other');
+    open('C:/books/alice');
+    expect(notices()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));
+    expect(title().value).toBe('My Book');
   });
 
   it('a dialog opened again while the save is out waits for it, with the text, and sends nothing more', async () => {

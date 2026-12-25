@@ -71,7 +71,7 @@ export function CreditsSetupDialog({
   const api = useApi();
   // Without the app's holder (a dialog on its own) the text lasts as long as the dialog.
   const shared = useContext(SetupSavesContext);
-  const own = useMemo(() => createSetupSaves({ toast: () => {}, release: () => {} }), []);
+  const own = useMemo(() => createSetupSaves({ toast: () => {}, release: () => {} }, () => false), []);
   const saves = shared ?? own;
   const [kept] = useState(() => saves.draft(state.documentId));
   const [values, setValues] = useState<Partial<Record<keyof CreditValues, string>>>(

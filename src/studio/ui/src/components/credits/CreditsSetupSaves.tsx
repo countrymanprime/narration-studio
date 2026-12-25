@@ -10,12 +10,13 @@ import { createSetupSaves, SetupSavesContext } from './setupSaves';
 
 /** Above the pages and the project picker, so an outstanding save and its text outlive both. */
 export function CreditsSetupSavesProvider({ children }: { children: ReactNode }) {
-  const held = useHeldToast(useOverlay());
-  const saves = useMemo(() => createSetupSaves(held), [held]);
+  const overlay = useOverlay();
+  const held = useHeldToast(overlay);
+  const saves = useMemo(() => createSetupSaves(held, (topic) => overlay.getSnapshot().toasts.some((toast) => toast.topic === topic)), [held, overlay]);
   return <SetupSavesContext.Provider value={saves}>{children}</SetupSavesContext.Provider>;
 }
 
-/** Keeps the saves told which book is open, and reopens the dialog the failure notice's Show asked for, on whatever page that is. */
+/** Keeps the saves told which book is open, and reopens the dialog the failure notice's button asked for, on whatever page that is. */
 export function CreditsSetupReopened({ folder, name, notify, go }: { folder: string; name: string; notify: Notify; go: (path: string) => void }) {
   const api = useApi();
   const saves = useContext(SetupSavesContext)!;

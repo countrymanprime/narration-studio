@@ -36,6 +36,12 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/components/credits/CreditsSetupSaves.tsx#1': no(
+    'Reading what is still missing failed after Open credits setup: the typed text is kept, and the credits banner on Production or Script opens the dialog with it.',
+  ),
+  'src/components/credits/setupSaves.ts#1': no(
+    'A setup save that failed (#4497): its button is Open credits setup, which gives back the typed text and the Save that tries again, on the book it belongs to.',
+  ),
   'src/components/layout/RunningMark.tsx#1': no(
     "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
   ),

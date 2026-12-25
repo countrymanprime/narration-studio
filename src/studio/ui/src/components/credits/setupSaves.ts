@@ -6,6 +6,7 @@ import { apiErrorMessage } from '../../api/errorMessage';
 import { isSameProject } from '../../projectFolder';
 import { isolatedIfRtl } from '../../visibleText';
 import { projectDataChanged } from '../settings/data/projectDataSignal';
+import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
 import type { createHeldToast } from '../booth/useHeldToast';
 import type { CreditsSetupState, CreditValues } from '../../types';
 
@@ -18,9 +19,12 @@ export type SetupDraft = {
   useForAll: boolean;
   /** The save the host has not answered yet. */
   out?: Promise<CreditsSetupState>;
+  /** Why the save counts as failed: refused, or unanswered at the save limit. Cleared by the next Save. */
+  failed?: string;
 };
 
-export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 'toast' | 'release'>) {
+/** `isUp` is whether a notice on `topic` is still there: one the narrator dismissed is not raised again. */
+export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 'toast' | 'release'>, isUp: (topic: string) => boolean) {
   const drafts = new Map<string, SetupDraft>();
   const shown = new Set<string>();
   const listeners = new Set<() => void>();
@@ -32,20 +36,18 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
     reopening = next;
     for (const listener of [...listeners]) listener();
   };
-  const hold = (key: string, draft: SetupDraft, text: string) =>
-    held.toast(text, {
+  const named = (draft: SetupDraft) => (draft.project.name ? `“${isolatedIfRtl(draft.project.name)}”` : 'another book');
+  // The notice stays until it is answered. Its button is there only while its own book is open, so nothing is opened or written in another.
+  const hold = (key: string) => {
+    const draft = drafts.get(key);
+    if (!draft?.failed || shown.has(key)) return;
+    held.toast(`The credits of ${named(draft)} were not saved: ${draft.failed}`, {
       topic: topicOf(key),
+      returns: true,
       tone: 'error',
-      action: {
-        label: 'Show',
-        onAction: () => {
-          if (isSameProject(draft.project.folder, current.folder)) reopen(draft);
-          // The press dismissed the notice; it is raised again once that has happened.
-          else setTimeout(() => hold(key, draft, `Open ${named(draft)} to finish its credits. What you typed is kept.`));
-        },
-      },
+      ...(isSameProject(draft.project.folder, current.folder) ? { action: { label: 'Open credits setup', onAction: () => reopen(draft) } } : {}),
     });
-  const named = (draft: SetupDraft) => (draft.project.name ? `“${isolatedIfRtl(draft.project.name)}”` : 'the other book');
+  };
   const drop = (documentId: string) => {
     const key = keyOf(documentId);
     drafts.delete(key);
@@ -54,6 +56,7 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
   return {
     setProject(next: Project) {
       current = next;
+      for (const key of drafts.keys()) if (isUp(topicOf(key))) hold(key);
       if (reopening && !isSameProject(reopening.project.folder, next.folder)) reopen(null);
     },
     draft: (documentId: string) => drafts.get(keyOf(documentId)),
@@ -67,8 +70,15 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
       const draft: SetupDraft = { project: current, documentId, values, useForAll, out: call };
       drafts.set(key, draft);
       held.release(topicOf(key));
+      const failed = (error: unknown) => {
+        if (drafts.get(key) !== draft) return;
+        draft.failed = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
+        hold(key);
+      };
+      // A good answer, however late, takes the notice and the kept text away.
       call.then(
         () => {
+          draft.out = undefined;
           if (drafts.get(key) !== draft) return;
           drafts.delete(key);
           held.release(topicOf(key));
@@ -76,9 +86,10 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
         },
         (error: unknown) => {
           draft.out = undefined;
-          if (drafts.get(key) === draft && !shown.has(key)) hold(key, draft, `The credits for ${named(draft)} were not saved. ${apiErrorMessage(error)}`);
+          failed(error);
         },
       );
+      withinSaveLimit(call).catch((error: unknown) => error instanceof SaveTimeout && draft.out && failed(error));
       return call;
     },
     /** A dialog for this book is on screen: it says what happens itself, so no notice is held. Returns the way to say it has gone. */
@@ -86,7 +97,11 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
       const key = keyOf(documentId);
       shown.add(key);
       held.release(topicOf(key));
-      return () => void shown.delete(key);
+      return () => {
+        shown.delete(key);
+        // Left after the save went past its limit: the notice says so. Waits a tick, as a remount (StrictMode) is not a leave.
+        if (drafts.get(key)?.out && drafts.get(key)?.failed) setTimeout(() => hold(key));
+      };
     },
     /** The narrator discarded the text, or nothing is left to fill. */
     drop,

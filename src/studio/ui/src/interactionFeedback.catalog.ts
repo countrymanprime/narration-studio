@@ -114,6 +114,8 @@ export const SILENT_CATCHES: Record<string, string> = {
     "Another page's stop (Editing's playback, a take audition) threw while a sample was starting: the sample still starts, and that page's own audio is the thing that failed, not an action the narrator took.",
   'src/components/settings/controls/AppearanceBodies.tsx#1':
     'The zoom read: a failure leaves the select at its last level, and the header zoom chip is the display of record.',
+  'src/components/credits/CreditsSetupDialog.tsx#1':
+    'Stops the page opening the setup dialog again after it was left with a Save out; the dialog is already gone, and a failure only means it may be offered again.',
   'src/components/settings/controls/CreditsBody.tsx#1':
     'A template that cannot be previewed is shown as unknown in the credits summary; Edit credits opens the editor, which shows the real error.',
   'src/motion.ts#1':
