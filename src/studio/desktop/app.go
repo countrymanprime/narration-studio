@@ -131,6 +131,7 @@ type Host struct {
 	// +checklocks:mu
 	dawEditCount int
 	// dawEditProject is the project the DAW had open at that count.
+	// +checklocks:mu
 	dawEditProject string
 	// +checklocks:mu
 	dawEditSeen bool
