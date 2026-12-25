@@ -24,22 +24,20 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     // A dialog the panel raised (a consent, a question) is not elsewhere: focus comes back from it.
     const elsewhere = (el: Element) => !panel.current?.contains(el) && !el.closest('[role="dialog"], [role="alertdialog"]');
     const onFocusIn = (event: FocusEvent) => {
-      if (!(event.target instanceof HTMLElement)) return;
-      if (!panel.current?.contains(event.target)) {
-        if (elsewhere(event.target)) held = null;
+      const target = event.target as HTMLElement;
+      if (!panel.current?.contains(target)) {
+        if (elsewhere(target)) held = null;
         return;
       }
-      held = { el: event.target, group: event.target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(event.target) };
+      held = { el: target, group: target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(target) };
       lost = false;
     };
     const settle = () => {
       const root = panel.current;
       if (!held || !root) return;
       const active = document.activeElement;
-      if (active && active !== document.body) {
-        if (elsewhere(active)) held = null; // the narrator went elsewhere
-        return;
-      }
+      // Focus is somewhere: nothing was lost (a move outside the panel has already dropped the hold, in `onFocusIn`).
+      if (active && active !== document.body) return;
       const gone = !held.el.isConnected;
       if (!gone && enabled(held.el) && !lost) return; // still there and on: the narrator blurred it themselves
       if (!gone && !enabled(held.el)) {
