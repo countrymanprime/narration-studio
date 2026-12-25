@@ -207,3 +207,23 @@ test('B ignores a selection scrolled out of sight', async ({ page }) => {
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText((await line(page, 'p-59').locator('p').innerText()).slice(0, 20));
 });
+
+test('B ignores a selection whose words are out of sight while the end of its paragraph still shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto('/script');
+  const long = line(page, 'p-10');
+  await expect(long).toBeAttached({ timeout: 15_000 });
+  await long.evaluate((row) => row.scrollIntoView({ block: 'start' }));
+  await long.locator('p').dblclick({ position: { x: 10, y: 10 } });
+  const hidden = await long.evaluate((row) => {
+    const view = row.closest('[role="region"]')!;
+    view.scrollTop += row.getBoundingClientRect().bottom - view.getBoundingClientRect().top - 60;
+    return { height: row.getBoundingClientRect().height, words: row.querySelector('p')!.textContent!.slice(0, 20) };
+  });
+  expect(hidden.height, 'the paragraph is tall enough for this to test anything').toBeGreaterThan(120);
+  await expect(heading(page).locator('xpath=following-sibling::div')).toHaveText(/¶ 11 of/);
+  await page.keyboard.press('b');
+  const dialog = page.getByRole('dialog', { name: 'Edit bookmark' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(hidden.words);
+});
