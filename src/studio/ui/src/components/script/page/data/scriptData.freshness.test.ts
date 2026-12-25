@@ -465,6 +465,12 @@ describe('the chapter text on Script when the store hears of another project (#4
       readChapters,
       host: (next: string) => (project = next),
       text: () => data.getState().paragraphs.c1?.value?.map((line) => line.id),
+      /** Every text on show after this call, `undefined` where the page had none. */
+      watchText: () => {
+        const shown: unknown[] = [];
+        data.subscribe(() => shown.push(data.getState().paragraphs.c1?.value));
+        return shown;
+      },
     };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -501,5 +507,30 @@ describe('the chapter text on Script when the store hears of another project (#4
     await settle();
     expect(text()).toEqual(['/a:c1']);
     expect(manuscriptParagraphs).toHaveBeenCalledTimes(3);
+  });
+
+  it('stays on screen while it is read again at the answer, so the narrator keeps their place', async () => {
+    const { data, store, host, text, watchText } = rig();
+    await data.loadParagraphs('c1');
+    store.reset();
+    await settle();
+    const shown = watchText();
+    host('/b');
+    store.setProject('/a');
+    await settle();
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).not.toContain(undefined);
+    expect(text()).toEqual(['/b:c1']);
+  });
+
+  it('goes, with the reason, when that second read fails: text that may be another book’s is never left standing', async () => {
+    const { data, store, manuscriptParagraphs, text } = rig();
+    store.reset();
+    await data.loadParagraphs('c1');
+    manuscriptParagraphs.mockRejectedValueOnce(new Error('the book is locked'));
+    store.setProject('/a');
+    await settle();
+    expect(text()).toBeUndefined();
+    expect(data.getState().paragraphs.c1).toMatchObject({ status: 'error', message: 'the book is locked' });
   });
 });
