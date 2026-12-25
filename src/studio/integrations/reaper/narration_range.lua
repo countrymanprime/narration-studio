@@ -261,6 +261,35 @@ local function find_cuts()
   return named, false
 end
 
+local SHARED_GUID = 'Two items in the project share an id and both hold that range, so nothing was cut.'
+
+-- The item of guid that holds from..to project seconds. Items can share a GUID (a track copied in from another project), so the
+-- first one is not enough (#4463): the one that holds the range is taken, a piece on the Cuts track only when no other does, and
+-- two that hold it are refused, as nothing says which was meant. With none holding it, the first is answered, for the refusal
+-- the caller makes of it. Answers item, or nil and whether two held the range.
+local function find_item_holding(guid, from, to)
+  local cuts = find_cuts()
+  local first, held, parked = nil, nil, nil
+  for index = 0, reaper.CountMediaItems(0) - 1 do
+    local item = reaper.GetMediaItem(0, index)
+    if item_guid(item) == guid then
+      first = first or item
+      local start = reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
+      local stop = start + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')
+      if from >= start - EDGE_TOLERANCE and to <= stop + EDGE_TOLERANCE then
+        if cuts and reaper.GetMediaItem_Track(item) == cuts then
+          parked = parked or item
+        elseif held then
+          return nil, true
+        else
+          held = item
+        end
+      end
+    end
+  end
+  return held or parked or first, false
+end
+
 -- Inside the undo block: the Cuts track found, keyed and muted, or added.
 local function ensure_cuts(track, keyed)
   if not track then
@@ -455,7 +484,14 @@ local function delete_range(session_dir, run_id, guid_text, start_text, end_text
     end
   end
   local wanted = normalize_guid(guid_text)
-  local item = wanted ~= '' and find_item(wanted) or nil
+  local item, shared = nil, false
+  if wanted ~= '' then
+    item, shared = find_item_holding(wanted, first_cut, last_cut)
+  end
+  if shared then
+    event(session_dir, 'ERROR', run_id, SHARED_GUID)
+    return
+  end
   if not item then
     event(session_dir, 'ITEM_STALE', run_id, guid_text, 'item')
     return
