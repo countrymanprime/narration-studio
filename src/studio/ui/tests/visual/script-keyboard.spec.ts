@@ -77,21 +77,18 @@ for (const size of [
       expect((await scrollTop(page)) - before).toBeLessThan(size.height);
     });
 
-    test('Shift+Tab from the side panel back into the text does not jump to the end of the book', async ({ page }) => {
-      await open(page);
-      await reader(page).focus();
-      await page.keyboard.press('PageDown');
-      await page.waitForTimeout(400);
-      const before = await scrollTop(page);
-      await page.evaluate(() => {
-        const after = document.createElement('button');
-        after.id = 'after-reader';
-        document.querySelector('[data-script-columns] > :nth-child(3), #reader')!.parentElement!.after(after);
-        after.focus();
+    if (!drawer)
+      test('Shift+Tab from the side panel back into the text does not jump to the end of the book', async ({ page }) => {
+        await open(page);
+        await reader(page).focus();
+        await page.keyboard.press('PageDown');
+        await page.waitForTimeout(400);
+        const before = await scrollTop(page);
+        await rail(page).getByRole('tab', { selected: true }).focus();
+        await page.keyboard.press('Shift+Tab');
+        await expect(page.locator(':focus')).toBeInViewport();
+        expect(Math.abs((await scrollTop(page)) - before)).toBeLessThan(size.height);
       });
-      await page.keyboard.press('Shift+Tab');
-      expect(Math.abs((await scrollTop(page)) - before)).toBeLessThan(size.height);
-    });
 
     test(
       drawer ? 'Tab goes round inside the open drawer, and Escape closes it to its opener' : 'Tab passes through the side panel beside the text',

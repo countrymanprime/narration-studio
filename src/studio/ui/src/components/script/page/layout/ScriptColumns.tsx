@@ -46,29 +46,20 @@ export function ScriptColumns({
   const layout = useLayoutClass();
   // A drawer over the text keeps Tab inside it, as the slide-overs do; as a column it is part of the page and Tab passes through.
   const overText = drawer === 'ch' ? layout.narrow : drawer === 'rail' && layout.medium;
-  useEffect(() => {
-    if (!drawer || !overText) return;
+  const keepTab = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab' || event.defaultPrevented || !drawer || !overText) return;
     const panel = (drawer === 'ch' ? chapterPanel : railPanel).current;
-    const onTab = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Tab' || event.defaultPrevented || !panel) return;
-      const at = document.activeElement;
-      // A dialog, menu or popover over the drawer keeps its own Tab.
-      if (at?.closest('[data-base-ui-portal], [role="dialog"], [role="alertdialog"], [role="menu"]')) return;
-      const inside = tabbables(panel);
-      if (!inside.length) return;
-      const edge = event.shiftKey ? inside[0] : inside[inside.length - 1];
-      // From outside, from the last one on, or from a place with no next one (a heading focused by script at the panel's edge).
-      const leaving =
-        !panel.contains(at) ||
-        at === edge ||
-        !inside.some((el) => at!.compareDocumentPosition(el) & (event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
-      if (!leaving) return;
-      event.preventDefault();
-      (event.shiftKey ? inside[inside.length - 1] : inside[0]).focus();
-    };
-    document.addEventListener('keydown', onTab);
-    return () => document.removeEventListener('keydown', onTab);
-  }, [drawer, overText]);
+    const at = event.target as Element;
+    // A dialog, menu or popover drawn from the drawer (a portal, outside the columns in the document) keeps its own Tab.
+    if (!panel || !event.currentTarget.contains(at)) return;
+    const inside = tabbables(panel);
+    if (!inside.length) return;
+    const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    // From outside the drawer, or with no next control in it (its last one, or a heading past it).
+    if (panel.contains(at) && inside.some((el) => el !== at && at.compareDocumentPosition(el) & side)) return;
+    event.preventDefault();
+    (event.shiftKey ? inside[inside.length - 1] : inside[0]).focus();
+  };
   // A press outside the open drawer closes it: the scrim, the navigation rail, the header. Left alone: the panel itself, a menu or popover
   // drawn from inside it (a portal), and the button that toggles it (it is `aria-expanded` while the drawer is open and toggles on its own click).
   useEffect(() => {
@@ -99,6 +90,7 @@ export function ScriptColumns({
     <div
       data-script-columns=""
       data-drawer={drawer ?? undefined}
+      onKeyDown={keepTab}
       className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 overflow-x-clip min-[1180px]:grid-cols-[240px_minmax(0,1fr)] min-[1281px]:grid-cols-[240px_minmax(0,1fr)_380px]"
     >
       {drawer && (

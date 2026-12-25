@@ -648,6 +648,7 @@ export function Reader(props: ReaderProps) {
   }, []);
 
   const onScroll = (): void => {
+    lastTop.current = scroller.current?.scrollTop ?? 0;
     onSpy();
     if (restoring.current) return;
     clearTimeout(saveTimer.current);
@@ -702,30 +703,19 @@ export function Reader(props: ReaderProps) {
       tabbables(document.body).find((el) => !root.contains(el) && root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
     );
   };
-  /** Where the text was as Shift+Tab went down, while it is down: coming back into the reader, the browser scrolls to the book's last control first. */
-  const shiftTabFrom = useRef<number | null>(null);
-  useEffect(() => {
-    const down = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Tab' && event.shiftKey) shiftTabFrom.current = scroller.current?.scrollTop ?? null;
-    };
-    const up = (): void => {
-      shiftTabFrom.current = null;
-    };
-    document.addEventListener('keydown', down, true);
-    document.addEventListener('keyup', up, true);
-    return () => {
-      document.removeEventListener('keydown', down, true);
-      document.removeEventListener('keyup', up, true);
-    };
-  }, []);
-  const onFocusFromAfter = (event: FocusEvent<HTMLDivElement>): void => {
+  /** Where the text was last seen to be: the browser scrolls to a control it is about to focus before it says so. */
+  const lastTop = useRef(0);
+  /* Shift+Tab from the side panel lands on the book's last control: the text stays where it was and the last control on screen takes it. */
+  const onFocusFromPanel = (event: FocusEvent<HTMLDivElement>): void => {
     const root = event.currentTarget;
-    const at = shiftTabFrom.current;
-    const from = event.relatedTarget;
-    if (at === null || !(from instanceof Node) || root.contains(from) || !(root.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
-    shiftTabFrom.current = null;
-    // The browser scrolls after this handler, and not at all when focus has moved on.
-    root.scrollTop = at;
+    const { target, relatedTarget: from } = event;
+    if (!(from instanceof Element) || !from.closest('[data-panel="rail"]') || target === root || target.hasAttribute('data-para')) return;
+    const view = root.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    // Where the control sits with the text where the narrator had it.
+    const top = box.top + root.scrollTop - lastTop.current;
+    if (top + box.height > view.top && top < view.bottom) return;
+    root.scrollTop = lastTop.current;
     (onScreen().pop() ?? root).focus({ preventScroll: true });
   };
 
@@ -759,7 +749,7 @@ export function Reader(props: ReaderProps) {
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={(event) => {
           if (!ownFocus.current) release();
-          onFocusFromAfter(event);
+          onFocusFromPanel(event);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab') return onTab(event);
