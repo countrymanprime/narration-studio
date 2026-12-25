@@ -45,7 +45,11 @@ export function followLiveTracks(
   unread = false,
 ): ChapterTrackLink {
   const followed = followTracks(link, tracks);
-  return unread && followed.links.length === 1 && followed.warnings.includes('confirmed-track-missing') ? { ...followed, cantTell: true } : followed;
+  if (followed.links.length !== 1 || !followed.warnings.includes('confirmed-track-missing')) return followed;
+  // With the linked track not in what was read, `track` is the matcher's guess by name: another track, never to be drawn or picked as the linked one.
+  const guessed = followed.track && followed.track.trackGuid !== followed.links[0].trackGuid;
+  if (!unread && !guessed) return followed;
+  return { ...followed, ...(guessed ? { track: null } : {}), ...(unread ? { cantTell: true } : {}) };
 }
 
 type FollowedTrack = { guid: string; name: string; index?: number; notSaved?: boolean };
@@ -65,9 +69,11 @@ function followTracks(link: ChapterTrackLink, tracks: readonly FollowedTrack[] |
     return {
       ...link,
       status: 'confirmed',
-      track: link.track
-        ? { ...link.track, trackName: live.name }
-        : { trackGuid: live.guid, trackName: live.name, trackIndex: live.index ?? 0, score: 1, source: 'confirmed', region: null },
+      // The track the narrator linked: a read of the saved file, which lacks it, may hold a guess by name instead.
+      track:
+        link.track?.trackGuid === live.guid
+          ? { ...link.track, trackName: live.name }
+          : { trackGuid: live.guid, trackName: live.name, trackIndex: live.index ?? 0, score: 1, source: 'confirmed', region: null },
       // The saved file has no such track, so what it says is gone or renamed is not.
       warnings: link.warnings.filter((warning) => warning !== 'confirmed-track-missing' && warning !== 'confirmed-track-renamed'),
       notSaved: true,

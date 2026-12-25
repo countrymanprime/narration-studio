@@ -241,3 +241,24 @@ describe('the DAW list not read (#3416)', () => {
     expect(liveListUnread({ ...live, error: 'x', readAt: null })).toBe(true);
   });
 });
+
+describe('a saved-file guess by name is never drawn as the linked track (#3416)', () => {
+  const link: ChapterTrackLink = {
+    ...base,
+    status: 'matched',
+    track: { ...track, trackGuid: '{Older}', trackIndex: 0 },
+    warnings: ['confirmed-track-missing'],
+    links: [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }],
+  };
+
+  it('takes the live track’s guid and number once REAPER’s list has it', () => {
+    const followed = followLiveTracks(link, [{ guid: '{T}', name: 'CHAPTER SIX', index: 8, notSaved: true }]);
+    expect(followed.track).toMatchObject({ trackGuid: '{T}', trackIndex: 8 });
+    expect(showableTrackGuid(followed)).toBe('{T}');
+  });
+
+  it('draws no track while the linked one is missing or can’t be told', () => {
+    expect(followLiveTracks(link, []).track).toBeNull();
+    expect(followLiveTracks(link, [], true)).toMatchObject({ track: null, cantTell: true });
+  });
+});
