@@ -80,8 +80,10 @@ describe('footerHints', () => {
     expect(voice(folders).every((hint) => !hint.off)).toBe(true);
     expect(voice(cold).map((hint) => hint.label)).toEqual(['Narrator', 'Voice', 'Voices']);
     expect(voice(cold).every((hint) => hint.off === true && hint.offReason === COLD_READ_NO_VOICE_REASON)).toBe(true);
-    // The other hints stay as they were, and a cold read with no voice folders adds nothing.
-    expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(footerHints('booth', keymap));
+    // The take key is labelled for what it does there (#4210); the other hints stay as they were, and a cold read with no voice folders adds nothing.
+    expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(
+      footerHints('booth', keymap).map((hint) => (hint.id === 'hint-reading.toggle' ? { ...hint, label: 'Cold read / stop' } : hint)),
+    );
   });
 
   it('the-record-and-roll-hints-are-struck-for-a-take-the-DAW-started (#3666): Space and R cannot stop or roll it from here, and the tooltip says where', () => {

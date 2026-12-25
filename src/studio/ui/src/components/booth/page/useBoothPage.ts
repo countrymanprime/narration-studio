@@ -1612,7 +1612,7 @@ export function useBoothPage(options: BoothPageOptions) {
     () => () => {
       const cold = latest.current.coldRead;
       // Another chapter ends a cold read, running or still starting, and the page says so (`coldReadEnded`); one the narrator already stopped is not news.
-      if (ended && !latest.current.endingColdRead && (cold || coldReadStarting.current)) ended.current = true;
+      if (ended && !latest.current.endingColdRead && latest.current.session.phase !== 'stopping' && (cold || coldReadStarting.current)) ended.current = true;
       if (!cold) return;
       latest.current.session.stop();
       // The page remounts for the next chapter, so the effect above is not there to see this end: it is a stop too (#3633).
