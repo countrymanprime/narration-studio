@@ -10,7 +10,7 @@ import { Select } from '../../../primitives/Select';
 import { overlay } from '../../../../overlay/overlayService';
 import { retryAction } from '../../../primitives/Toast';
 import { clock } from '../../../../clock';
-import { DialogFooter } from '../common/DialogFooter';
+import { DialogActions } from '../../../primitives/Dialog';
 import type { ReplaceAsk } from './replaceCommand';
 import { plural } from '../../../../plural';
 import { hasVisibleText } from '../../../../visibleText';
@@ -403,7 +403,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
         {dawName} moves your audio for these words to the muted Cuts track and plays theirs in its place, in one undo step. Your recording and their file are
         not changed. Undo takes it back while it is {dawName}'s last action; <strong>Put my audio back</strong> works later too.
       </p>
-      <DialogFooter>
+      <DialogActions>
         <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
           Cancel
         </Button>
@@ -431,7 +431,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
         >
           {`Replace ${plural(words, 'word', 'words')}`}
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </div>
   );
 }
