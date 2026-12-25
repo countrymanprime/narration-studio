@@ -21,6 +21,7 @@ import {
 import type { Bootstrap } from './types';
 import { useApi } from './api/ApiContext';
 import { AppShell, isActivePath, shellPages } from './components/layout/AppShell';
+import { RunningMark } from './components/layout/RunningMark';
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
@@ -1681,6 +1682,15 @@ function AppRoutes() {
                       onOpenJump={() => openJump()}
                       onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
                       onSwitchProject={openProjectPicker}
+                      runningMark={
+                        <RunningMark
+                          pathname={location.pathname}
+                          daw={chipDaw}
+                          projectFolder={data.projectFolder}
+                          chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
+                          onOpenBooth={() => guardedNavigate('/booth')}
+                        />
+                      }
                       theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
                       contextMenu={contextMenu}
                       zoom={{ percent: zoom.percent, announcement: zoom.announcement }}
@@ -1827,7 +1837,7 @@ function AppRoutes() {
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
                                       projectName={data.projectName}
-                                      onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
+                                      onFixCredits={(anchor) => guardedNavigate(addressPath({ page: 'settings', anchor }))}
                                     />
                                   ) : (
                                     <Navigate to="/" replace />

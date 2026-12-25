@@ -6,8 +6,12 @@ import { Button } from '../../primitives/Button';
 import { InsetCard } from '../../primitives/InsetCard';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
-import { CreditsPanel } from '../CreditsPanel';
+import { CreditsPanel, type NarratorInUse } from '../CreditsPanel';
 import { useSettingsHost } from '../row/SettingsHost';
+import { useSettingsNav } from '../row/SettingsNav';
+import { useSettingsStore } from '../data/SettingsStore';
+import { overrideValue, projectValue } from '../data/values';
+import { ROWS } from '../registry/rows';
 import { clock } from '../../../clock';
 
 type Summary = {
@@ -46,6 +50,15 @@ function CreditsLine({ title, part }: { title: string; part: Summary['opening'] 
   );
 }
 
+const NARRATOR_ROW = ROWS.find((row) => row.id === 'project.narrator')!;
+
+/** The narrator name the credits use, from the Narrator name row; undefined until the settings are read. */
+function useNarratorInUse(): NarratorInUse | undefined {
+  const { global, project } = useSettingsStore().fieldsOf(NARRATOR_ROW);
+  if (!global) return undefined;
+  return { name: projectValue(NARRATOR_ROW, global, project).trim(), own: overrideValue(NARRATOR_ROW, project) !== undefined };
+}
+
 /**
  * Credits: whether the opening and closing credits can be read as they stand (every token filled), the retail sample, and Edit credits…,
  * which opens the real editor in place: the template library, this project's values with a live preview, and the retail sample range.
@@ -57,6 +70,8 @@ export function CreditsRowBody() {
   const guarded = useGuardedAction();
   const [summary, setSummary] = useState<Summary>();
   const [problem, setProblem] = useState('');
+  const narrator = useNarratorInUse();
+  const { showRow } = useSettingsNav();
 
   const read = useCallback(async () => {
     try {
@@ -77,7 +92,7 @@ export function CreditsRowBody() {
   // The summary is read again each time the editor closes, so it says what the editor just saved.
   useEffect(() => {
     if (!editing) void read();
-  }, [editing, read]);
+  }, [editing, read, narrator?.name]);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
@@ -112,7 +127,7 @@ export function CreditsRowBody() {
       </div>
       {editing && (
         <InsetCard fill className="w-full min-w-0">
-          <CreditsPanel notify={notify} />
+          <CreditsPanel notify={notify} narrator={narrator} onChangeNarrator={() => showRow(NARRATOR_ROW.cat, NARRATOR_ROW.id)} />
         </InsetCard>
       )}
     </div>

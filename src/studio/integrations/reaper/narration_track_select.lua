@@ -22,13 +22,7 @@
 local core = ...
 local event = core.event
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 
 -- GetPlayState is a bit field (1 playing, 2 paused, 4 recording), read with arithmetic so the file stays free of the
 -- bitwise operators older Lua lacks.
@@ -36,15 +30,7 @@ local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
 
-local function find_track(guid)
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    if normalize_guid(reaper.GetTrackGUID(track)) == guid then
-      return track
-    end
-  end
-  return nil
-end
+local find_track = core.find_track
 
 local function select_track(session_dir, run_id, guid_text)
   local wanted = normalize_guid(guid_text)

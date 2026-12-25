@@ -1,3 +1,4 @@
+import { creditsFixAnchor } from '../../creditsFix';
 import { Button } from '../primitives/Button';
 import { CREDITS_LABEL, type CreditsKind } from './readerModel';
 
@@ -5,8 +6,17 @@ import { CREDITS_LABEL, type CreditsKind } from './readerModel';
  * A token with no value is named and linked to Settings, and Start stays allowed (owner decision
  * 2026-09-23). Shown in the Booth's credits mode.
  */
-export function UnresolvedCreditsWarning({ kind, tokens, onFix }: { kind: CreditsKind; tokens: string[]; onFix?: () => void }) {
+export function UnresolvedCreditsWarning({
+  kind,
+  tokens,
+  onFix,
+}: {
+  kind: CreditsKind;
+  tokens: string[];
+  onFix?: (anchor: ReturnType<typeof creditsFixAnchor>) => void;
+}) {
   const heading = `Some ${CREDITS_LABEL[kind].toLowerCase()} tokens have no value`;
+  const anchor = creditsFixAnchor(tokens);
   return (
     <div
       role="status"
@@ -18,11 +28,11 @@ export function UnresolvedCreditsWarning({ kind, tokens, onFix }: { kind: Credit
         {heading}
       </p>
       <p className="mt-1">
-        {tokens.join(', ')} will show as written, in brackets. You can still start reading; fill them in under Settings &gt; Credits first so the recording says
-        the right thing.
+        {tokens.join(', ')} will show as written, in brackets. You can still start reading; fill them in under Settings &gt;{' '}
+        {anchor === 'narrator' ? 'Narrator name' : 'Credits'} first so the recording says the right thing.
       </p>
       {onFix && (
-        <Button variant="secondary" className="mt-2" onClick={onFix}>
+        <Button variant="secondary" className="mt-2" onClick={() => onFix(anchor)}>
           Fill them in Settings
         </Button>
       )}

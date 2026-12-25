@@ -14,7 +14,7 @@ export const MAX_ADDRESS_NUMBER = 1_000_000_000;
 type DrawerName = 'cleanup' | 'effects' | 'backups' | 'timeline';
 const DRAWER_NAMES: readonly DrawerName[] = ['cleanup', 'effects', 'backups', 'timeline'];
 
-type SettingsAnchor = 'recording' | 'credits' | 'delivery' | 'cleanup' | 'booth' | 'teleprompter';
+type SettingsAnchor = 'recording' | 'narrator' | 'credits' | 'delivery' | 'cleanup' | 'booth' | 'teleprompter';
 
 /** Every address a page hands the narrator to, by destination. */
 export type Address =
@@ -336,7 +336,7 @@ function readMaster(hash: string): AddressRead {
   return { kind: 'address', address: { page: 'master', file: file.value, ...(rule.value !== undefined ? { rule: rule.value } : {}) } };
 }
 
-const SETTINGS_ANCHORS: readonly string[] = ['recording', 'credits', 'delivery', 'cleanup', 'booth', 'teleprompter'];
+const SETTINGS_ANCHORS: readonly string[] = ['recording', 'narrator', 'credits', 'delivery', 'cleanup', 'booth', 'teleprompter'];
 
 function readSettings(hash: string): AddressRead {
   if (hash === '' || hash === '#') return { kind: 'none' };

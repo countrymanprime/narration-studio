@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 177
+const hostAPIVersion = 178
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -783,6 +783,8 @@ func (h *Host) configureLocked(next config) {
 	h.guide.SetWiktextractIndex(h.wiktextractIndexPath)
 	// Asked at each run, so the narrator's setting as it stands then decides whether a model is asked at all.
 	h.guide.SetSpeakerFallbackProvider(speakerFallbackProvider(h.settings, h.speakerModel))
+	// A narrator name an older version kept with the credits moves to the Narrator name setting (narrator_migrate.go).
+	migrateNarratorNameOnOpen(h.config.projectFolder, h.settings, h.persist, h.log)
 	// An older project's Script page words move to their Story Bible names before anything reads either file (scriptwords_migrate.go).
 	migrateScriptWordsOnOpen(h.config.projectFolder, h.manuscript, h.guide, h.persist, h.log)
 	// The session directory is REAPER's file bridge (the launcher script makes it). An Audacity launch never opens it,
@@ -1883,8 +1885,8 @@ type fieldSchema struct {
 }
 
 var fieldSchemas = map[string][]fieldSchema{
-	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project's own credits values may
-	// override it (project.Manifest.Credits.Narrator, credits.Values.Resolve). credits_room_tone_seconds is the room tone
+	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project may
+	// override it here (narrator_migrate.go moves the older per-credits value into this setting). credits_room_tone_seconds is the room tone
 	// the estimate adds to each opening and closing credits file: the narrator's own figure,
 	// defaulting to 0, since published room-tone guidance disagrees.
 	// debug_logging turns on the run log's debug-level decision records: global only (saveSettings refuses it at project scope), a machine switch like NARRATION_DEBUG=1, not a
@@ -2231,6 +2233,9 @@ func (h *Host) saveSettings(tool, scope string, values map[string]*string) error
 	retentionBefore := backupRetention(h.services().settings)
 	if err := h.services().settings.Save(tool, scope, values); err != nil {
 		return err
+	}
+	if _, ok := values["narrator_name"]; ok && tool == "General" && scope == "project" {
+		h.dropOldNarratorName()
 	}
 	if _, ok := values[backupRetentionKey]; ok && tool == "DAW" {
 		h.pruneBackupsOnRetentionChange(h.services(), retentionBefore)

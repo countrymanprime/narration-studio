@@ -67,6 +67,13 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/script/bookmarks/model/useBookmarks.ts#1':
+    "The bookmarks read on mount: a failure is recorded in the store's `errors`; no page shows it for bookmarks, so the list reads as empty until an event, the window's focus or a mount reads it again.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#2':
+    "The bookmarks asked again after the store was emptied: the same record and the same later reads as the mount's; it is not asked again while the failure stands.",
+  'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
+  'src/components/layout/RunningMark.tsx#2':
+    'A refused stop from the header mark: its reason is logged here and the narrator is told by the error toast that follows.',
   'src/components/editing/range/cut/useCutWords.tsx#1':
     "The cut records read again after a history change: a failed read leaves the cuts on screen, and the page's own read says when they cannot be read.",
   'src/studio/store/keyedCache.ts#1':

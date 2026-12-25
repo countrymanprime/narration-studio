@@ -31,6 +31,7 @@ type Extra = {
   heldInDaw?: string;
   startOut?: () => boolean;
   punchStarting?: () => boolean;
+  echoesStop?: () => boolean;
 };
 
 async function mount(seed: Parameters<typeof createMockApi>[1], recording = false, given?: ReturnType<typeof createMockApi>, extra: Extra = {}) {
@@ -340,6 +341,26 @@ describe("the Booth's voices", () => {
     await act(async () => hook.current.choose(hook.current.voices[2]));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     expect(startTake).toHaveBeenCalledTimes(1);
+  });
+
+  // #4255: the take starts only once the host answers, when the press's time is gone, so the stop guard is asked at the key.
+  it('a voice key pressed inside the stop guard chooses the voice and starts no take, however late the host answers', async () => {
+    const startTake = vi.fn(() => Promise.resolve());
+    let echo = true;
+    const api = createMockApi({}, { voiceFolders: true });
+    const answer = api.boothVoiceSet.bind(api);
+    let release: () => void = () => undefined;
+    api.boothVoiceSet = async (...args: Parameters<typeof api.boothVoiceSet>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return answer(...args);
+    };
+    const { hook } = await mount({ voiceFolders: true }, false, api, { startTake, echoesStop: () => echo });
+    act(() => hook.current.byKey(2));
+    expect(hook.current.takeQueued).toBe(false);
+    echo = false; // The guard's window has passed by the time the host answers.
+    await act(async () => release());
+    await waitFor(() => expect(hook.current.current?.name).toBe('Extras'));
+    expect(startTake).not.toHaveBeenCalled();
   });
 
   it('a voice key starts nothing when the host refuses the voice, or while a take runs', async () => {

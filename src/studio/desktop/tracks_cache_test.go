@@ -535,12 +535,13 @@ func TestCreatingAChapterTrackDropsTheCachedTrackList(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			host, ids := newTestHostForChapterMatch(t)
 			svc, inner := warmedServices(t, host)
+			warm := inner.calls.Load()
 			_, _ = chapterTrackCreateIn(context.Background(), svc, creator, createAvailable(), ids[0], nil)
 			lister, _ := trackListerFrom(svc)
-			before := inner.calls.Load()
 			read(t, lister)
-			if inner.calls.Load() != before+1 {
-				t.Fatalf("the list was served from the cache after the app created a track (%d requests before, %d after)", before, inner.calls.Load())
+			// A create with no answer reads the tracks back at once (#3645), and that fresh read is then the cached one.
+			if inner.calls.Load() <= warm {
+				t.Fatalf("the list was served from the cache after the app created a track (%d requests before the create, %d after)", warm, inner.calls.Load())
 			}
 		})
 	}
