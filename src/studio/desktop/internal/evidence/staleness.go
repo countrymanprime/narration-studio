@@ -148,28 +148,47 @@ type ChapterEvaluationRequest struct {
 // source reads as changed (item_removed relative to any prior record that
 // had it), never as silently current.
 func ComputeChapterFingerprint(items []tracks.Item, identify SourceIdentifier) (LedgerFingerprint, time.Time) {
-	itemFingerprints := map[string]ItemFingerprint{}
-	analysisKeys := map[string]AnalysisKey{}
-	itemFacts := map[string]LedgerItemFact{}
 	var newestSource time.Time
-	entries := make([]TrackFingerprintEntry, 0, len(items))
-	keys := newItemKeys()
-
+	counted := make([]identified, 0, len(items))
 	for _, item := range items {
 		if !item.Supported || item.GUID == "" {
 			continue
 		}
-		take := item.Active()
-		if take.SourceFile == "" {
+		source := item.Active().SourceFile
+		if source == "" {
 			continue
 		}
-		identity, err := identify(take.SourceFile)
+		identity, err := identify(source)
 		if err != nil {
 			continue
 		}
-		itemID := keys.key(item.GUID)
 		if identity.ModTime.After(newestSource) {
 			newestSource = identity.ModTime
+		}
+		counted = append(counted, identified{item: item, identity: identity})
+	}
+	return fingerprints.of(counted), newestSource
+}
+
+// buildFingerprint is ComputeChapterFingerprint's hashing, over the items that count. memoKey covers everything it reads.
+func buildFingerprint(items []identified) LedgerFingerprint {
+	itemFingerprints := map[string]ItemFingerprint{}
+	analysisKeys := map[string]AnalysisKey{}
+	itemFacts := map[string]LedgerItemFact{}
+	entries := make([]TrackFingerprintEntry, 0, len(items))
+	keys := newItemKeys()
+	// Items cut from one recording share its identity, so its summary is hashed once. ModTime is not part of the summary.
+	summaries := map[SourceIdentity]string{}
+
+	for _, each := range items {
+		item, identity := each.item, each.identity
+		take := item.Active()
+		itemID := keys.key(item.GUID)
+
+		summary, hashed := summaries[identity]
+		if !hashed {
+			summary = sourceIdentitySummary(identity)
+			summaries[identity] = summary
 		}
 
 		played := ItemPlayedRange(item)
@@ -183,7 +202,7 @@ func ComputeChapterFingerprint(items []tracks.Item, identify SourceIdentifier) (
 			Length:         item.Length,
 			Muted:          item.Muted,
 			ActiveTake:     item.ActiveTake,
-			SourceIdentity: sourceIdentitySummary(identity),
+			SourceIdentity: summary,
 		}
 		entries = append(entries, TrackFingerprintEntry{Item: item, Fingerprint: fingerprint})
 	}
@@ -193,7 +212,7 @@ func ComputeChapterFingerprint(items []tracks.Item, identify SourceIdentifier) (
 		ItemFingerprints: itemFingerprints,
 		AnalysisKeys:     analysisKeys,
 		ItemFacts:        itemFacts,
-	}, newestSource
+	}
 }
 
 // sourceIdentitySummary hashes identity's Path, Size and PartialHash - never
