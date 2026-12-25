@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, type RollSession } from './useRoll';
+import { LOOKUP_MS, START_BUSY, useRoll, FROM_THE_END, type RollSession } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -267,6 +267,36 @@ describe('useRoll', () => {
     await act(() => hook.result.current.startTake());
     expect(actions.refuse).toHaveBeenCalledWith(refused.message);
     expect(actions.clearStart).toHaveBeenCalledTimes(1);
+    expect(actions.beginTake).not.toHaveBeenCalled();
+  });
+
+  it('a press after a refused lookup says it records from the end until a take runs (#3320)', async () => {
+    const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed.' };
+    const { hook, actions, session } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
+    await act(() => hook.result.current.startTake());
+    hook.rerender({ ...session, punchAt: null });
+    const said = () => actions.notify.mock.calls.filter(([sentence]) => sentence === FROM_THE_END).length;
+    // The first plain press starts no take (the DAW refuses it), so the one after it says so again.
+    await act(() => hook.result.current.startTake());
+    await act(() => hook.result.current.startTake());
+    expect(said()).toBe(2);
+    // A take ran, from the Booth or the DAW: the refusal is old news.
+    hook.rerender({ ...session, punchAt: null, recording: true });
+    hook.rerender({ ...session, punchAt: null, recording: false });
+    await act(() => hook.result.current.startTake());
+    expect(said()).toBe(2);
+  });
+
+  it('leaving closes the punch-in question (#3320)', async () => {
+    const { hook, actions, dialog } = setup(SETUPS.audacity, { recording: false, punchAt: 1 });
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = hook.result.current.startTake();
+    });
+    await waitFor(() => expect(dialog()).toBeTruthy());
+    hook.unmount();
+    await done;
+    expect(dialog()).toBeUndefined();
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 

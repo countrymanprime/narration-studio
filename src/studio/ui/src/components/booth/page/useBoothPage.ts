@@ -1829,12 +1829,13 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
   // One message per burst: the topic replaces its own.
+  const takeRunning = useCallback(() => Boolean(latest.current.recording || latest.current.coldRead), []);
   const pressHeld = useCallback(() => {
-    notify(latest.current.recording || latest.current.coldRead ? PICK_HOLD_SENTENCE : PICK_HOLD_IDLE_SENTENCE, PRESS_TOPIC);
-  }, [notify]);
-  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake, pressHeld);
+    notify(takeRunning() ? PICK_HOLD_SENTENCE : PICK_HOLD_IDLE_SENTENCE, PRESS_TOPIC);
+  }, [notify, takeRunning]);
+  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake, pressHeld, takeRunning);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake);
+  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake, undefined, takeRunning);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));

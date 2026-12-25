@@ -216,3 +216,26 @@ describe('notes-on-this-finding', () => {
     expect(registry.heldNow()).toEqual([]);
   });
 });
+
+// Focus on the page lets the next letter decide the finding (#4493).
+describe('focus after a note is saved', () => {
+  it('goes back to the empty note box after Add note', async () => {
+    await setup();
+    screen.getByRole('button', { name: 'Add note' }).focus();
+    await addNote('Check the stress.');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add a note' })));
+  });
+
+  it('goes back to the message’s Edit button after its edit is saved or discarded', async () => {
+    await setup();
+    await addNote('Check the stress.');
+    const edit = () => screen.getAllByRole('button', { name: 'Edit this note' }).at(-1)!;
+    for (const leave of ['Save the note', 'Discard edit']) {
+      fireEvent.click(edit());
+      const button = screen.getByRole('button', { name: leave });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(edit()));
+    }
+  });
+});
