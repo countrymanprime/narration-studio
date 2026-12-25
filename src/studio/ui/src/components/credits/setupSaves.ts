@@ -21,9 +21,15 @@ export type SetupDraft = {
   out?: Promise<CreditsSetupState>;
   /** Why the save counts as failed: refused, or unanswered at the save limit. Cleared by the next Save. */
   failed?: string;
+  /** `failed` because the host has not answered. */
+  unanswered?: boolean;
 };
 
-const TITLE_SHOWN = 40;
+const TITLE_SHOWN = 32;
+
+/** The topic of the messages about one open dialog's save: they go when Save is pressed again and with the dialog. */
+export const SETUP_SAVE_TOPIC = 'credits-setup-save-answer';
+export const SAVE_UNFINISHED = 'The save did not finish. What you typed is still here.';
 
 /** `isUp` is whether a notice on `topic` is still there: one the narrator dismissed is not raised again. */
 export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 'toast' | 'release'>, isUp: (topic: string) => boolean) {
@@ -83,7 +89,8 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
       held.release(topicOf(key));
       const failed = (error: unknown) => {
         if (drafts.get(key) !== draft) return;
-        draft.failed = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
+        draft.unanswered = error instanceof SaveTimeout;
+        draft.failed = draft.unanswered ? 'the host did not answer' : apiErrorMessage(error);
         hold(key);
       };
       // A good answer, however late, takes the notice and the kept text away.

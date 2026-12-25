@@ -6,7 +6,7 @@ import { useHeldToast } from '../booth/useHeldToast';
 import type { Notify } from '../primitives/Toast';
 import type { CreditsSetupState } from '../../types';
 import { CreditsSetupDialog } from './CreditsSetupDialog';
-import { createSetupSaves, SetupSavesContext } from './setupSaves';
+import { createSetupSaves, SAVE_UNFINISHED, SETUP_SAVE_TOPIC, SetupSavesContext } from './setupSaves';
 
 /** Above the pages and the project picker, so an outstanding save and its text outlive both. */
 export function CreditsSetupSavesProvider({ children }: { children: ReactNode }) {
@@ -31,7 +31,7 @@ export function CreditsSetupReopened({ folder, name, notify, go }: { folder: str
       (next) => {
         if (!live) return;
         if (next.documentId === draft.documentId && next.fields.length > 0) {
-          if (draft.failed) notify(draft.failed, 'error');
+          if (draft.failed) notify(draft.unanswered ? SAVE_UNFINISHED : draft.failed, 'error', undefined, undefined, undefined, SETUP_SAVE_TOPIC);
           return setState(next);
         }
         // The values are filled in since, or the manuscript was replaced: there is nothing to reopen.

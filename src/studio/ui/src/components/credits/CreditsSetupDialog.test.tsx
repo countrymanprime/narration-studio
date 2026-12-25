@@ -283,7 +283,7 @@ describe('CreditsSetupDialog', () => {
       await waitFor(() => expect(onDone).toHaveBeenCalledWith({ ...STATE, needed: false }));
       // The page drops the dialog, and the "did not finish" message goes with it.
       cleanup();
-      expect(dismissed).toHaveBeenCalledWith('credits-setup-unfinished');
+      await waitFor(() => expect(dismissed).toHaveBeenCalledWith('credits-setup-save-answer'));
     });
 
     it('a setup save that never answers gives the dialog back at the limit with the typed values kept, and a second Save sends nothing (#3461 round 11 BR-D)', async () => {
@@ -305,7 +305,7 @@ describe('CreditsSetupDialog', () => {
         undefined,
         undefined,
         undefined,
-        'credits-setup-unfinished',
+        'credits-setup-save-answer',
       );
       expect(screen.getByRole('button', { name: 'Not now' })).toHaveProperty('disabled', false);
       expect(screen.getByLabelText('Narrator')).toHaveProperty('value', 'Sam Reader');

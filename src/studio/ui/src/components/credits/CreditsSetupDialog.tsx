@@ -11,7 +11,7 @@ import { plural } from '../../plural';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
-import { createSetupSaves, SetupSavesContext, type SetupValues } from './setupSaves';
+import { createSetupSaves, SAVE_UNFINISHED, SETUP_SAVE_TOPIC, SetupSavesContext, type SetupValues } from './setupSaves';
 
 // A DetectedCandidate's token is a credits.Values Go field name ("Title", "CopyrightHolder"), matching CreditsPanel's
 // own map (detectedToken there goes the other way, lowerCamelCase to this form).
@@ -46,8 +46,6 @@ function candidateCaption(candidate: DetectedCandidate): string {
   if (candidate.confidence === 'low') caption += ' (check this)';
   return caption;
 }
-
-const UNFINISHED_TOPIC = 'credits-setup-unfinished';
 
 /**
  * "Set up the credits": a
@@ -130,8 +128,8 @@ export function CreditsSetupDialog({
       if (!mounted.current) return;
       if (error instanceof SaveTimeout) {
         lateAnswer.current = true;
-        notify('The save did not finish. What you typed is still here.', 'error', undefined, undefined, undefined, UNFINISHED_TOPIC);
-      } else notify(apiErrorMessage(error), 'error');
+        notify(SAVE_UNFINISHED, 'error', undefined, undefined, undefined, SETUP_SAVE_TOPIC);
+      } else notify(apiErrorMessage(error), 'error', undefined, undefined, undefined, SETUP_SAVE_TOPIC);
     } finally {
       setBusy(false);
     }
@@ -150,15 +148,18 @@ export function CreditsSetupDialog({
     return () => {
       mounted.current = false;
       detach();
-      // It is about this dialog: it goes with it.
-      overlay.dismissTopic(UNFINISHED_TOPIC);
+      // What was said about its save goes with it. Waits a tick, as a remount (StrictMode) is not a close.
+      setTimeout(() => !mounted.current && overlay.dismissTopic(SETUP_SAVE_TOPIC));
     };
     // Once per dialog: `run` is the first render's, and reads only refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The host writes the narrator name to the Narrator name setting, for all projects or this one (CreditsSetupSave).
-  const save = () => run(() => saves.send(state.documentId, values, useForAllProjects, api.creditsSetupSave(values, useForAllProjects)), true);
+  const save = () => {
+    overlay.dismissTopic(SETUP_SAVE_TOPIC);
+    return run(() => saves.send(state.documentId, values, useForAllProjects, api.creditsSetupSave(values, useForAllProjects)), true);
+  };
   // Values the narrator changed from what was filled in: Escape, the close button, Not now and Don't ask would drop them, so each asks first. Save is the way to keep them (#3400).
   const typed = state.fields.some((field) => (values[field.field] ?? '') !== (field.candidate?.value ?? ''));
   const leaving = (action: () => Promise<CreditsSetupState>, waitsForSave: boolean) => async () => {

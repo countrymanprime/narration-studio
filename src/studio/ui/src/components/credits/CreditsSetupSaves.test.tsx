@@ -110,7 +110,7 @@ describe('a setup save left while it is out (#4497)', () => {
     expect(notices()).toEqual(['The credits of “Alice” were not saved.']);
     await press('Open credits setup');
     await waitFor(() => expect(title().value).toBe('My Book'));
-    expect(said).toHaveBeenCalledWith('The disk is full.', 'error');
+    expect(said).toHaveBeenCalledWith('The disk is full.', 'error', undefined, undefined, undefined, 'credits-setup-save-answer');
     expect(notices()).toEqual([]);
   });
 
@@ -144,6 +144,27 @@ describe('a setup save left while it is out (#4497)', () => {
     expect(notices()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));
     expect(title().value).toBe('');
+  });
+
+  it('reopened after no answer says the save did not finish, in a whole sentence', async () => {
+    setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await saveAndLeave();
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    await press('Open credits setup');
+    await waitFor(() => expect(title().value).toBe('My Book'));
+    expect(said).toHaveBeenCalledWith(
+      'The save did not finish. What you typed is still here.',
+      'error',
+      undefined,
+      undefined,
+      undefined,
+      'credits-setup-save-answer',
+    );
   });
 
   it('dismissing the notice keeps the text for that book, and a switch of book does not raise it again', async () => {
