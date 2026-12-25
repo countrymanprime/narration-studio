@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePendingAction } from '../../../hooks/usePendingAction';
-import type { Finding, FindingReviewStatus, NarrationApi } from '../../../types';
+import type { Finding, FindingReviewStatus, FindingFix, NarrationApi } from '../../../types';
 import { forgetDraft, recallDraft, rememberDraft } from '../proofMemory';
 import { evidenceChange, type EvidenceChange } from './evidenceChange';
 
@@ -70,12 +70,18 @@ export function useShownEvidence({
   const at = order.indexOf(current.latest.id);
   const refused: InspectorOutcome = { ok: false, message: STALE_DECISION_SENTENCE };
 
-  const decide = async (status: FindingReviewStatus): Promise<InspectorOutcome> => {
+  const decide = async (status: FindingReviewStatus, fix?: FindingFix): Promise<InspectorOutcome> => {
     if (change) return refused;
     const outcome = await action.run(status, async (): Promise<InspectorOutcome> => {
       const shownVersion = versionOf(current.shown);
       try {
-        const decided = await api.findingsReview({ id: current.latest.id, evidenceVersion: shownVersion, status, note: current.note.trim() });
+        const decided = await api.findingsReview({
+          id: current.latest.id,
+          evidenceVersion: shownVersion,
+          status,
+          note: current.note.trim(),
+          ...(fix ? { fix } : {}),
+        });
         forgetDraft(decided.id);
         setState((s) => ({ ...s, shown: decided, latest: decided }));
         onChanged(decided, true);

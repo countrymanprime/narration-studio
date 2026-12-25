@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { VOICE_SAMPLE_LABEL_MAX, VOICE_SAMPLE_NOTE_MAX, type VoiceSampleStorage } from '../../../api/contracts/voiceSamples';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -11,7 +11,7 @@ import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
 import type { CharacterChoice } from './voiceSampleCharacters';
-import { DialogFooter } from '../range/common/DialogFooter';
+import { DialogActions } from '../../primitives/Dialog';
 
 /** The part of the words the narrator can hear before saving: a stretch of one item's source file. */
 export type Audition = {
@@ -92,6 +92,8 @@ export function VoiceSampleDialog({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState('');
   const busy = useRef(false);
+  // The action row is outside the form's element, so Save names the form it submits.
+  const formId = useId();
   const player = useRangePlayer(audition?.mediaUrl ?? ((file) => file), { pre: 0, post: 0 });
   // Through the DAW the dialog hears no end, so it shows the words playing for their length; the page's toast says when the DAW cannot.
   const [inDaw, setInDaw] = useState(false);
@@ -163,7 +165,7 @@ export function VoiceSampleDialog({
 
   const countText = full ? `${name} has ${limit} samples. Delete one first.` : `${count} of ${limit} samples`;
   return (
-    <form className="flex flex-col gap-3" onSubmit={onSubmit} onKeyDown={onKeyDown} data-voice-sample-dialog>
+    <form id={formId} className="flex flex-col gap-3" onSubmit={onSubmit} onKeyDown={onKeyDown} data-voice-sample-dialog>
       {refusal ? (
         <p className={alert} role="alert" data-voice-sample-refusal>
           {refusal}
@@ -256,14 +258,14 @@ export function VoiceSampleDialog({
           {failure}
         </p>
       ) : null}
-      <DialogFooter>
+      <DialogActions>
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" pending={saving} disabled={blocked}>
+        <Button type="submit" form={formId} variant="primary" pending={saving} disabled={blocked}>
           Save sample
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </form>
   );
 }

@@ -32,6 +32,9 @@ type AlignmentItem struct {
 	PlayRate    float64 `json:"playRate,omitempty"`
 	Position    float64 `json:"position,omitempty"`
 	Length      float64 `json:"length,omitempty"`
+	// Shared says more than one item of the saved project has this GUID (a track copied in from another project), so the place
+	// given here is the first one's and may not be where the words are: nothing may be changed by it (#4550).
+	Shared bool `json:"-"`
 	// SectionStart is tracks.Item.SectionStart, for the host's own use; the page works in SourceStart, which already holds it.
 	SectionStart float64 `json:"-"`
 }
@@ -302,8 +305,14 @@ func (s *Service) chapterHeading(chapterID string) (title, subtitle string) {
 // the saved project, by item GUID.
 func alignmentItems(items []ItemLine, project tracks.Project) []AlignmentItem {
 	out := make([]AlignmentItem, 0, len(items))
+	holders := map[string]int{}
+	for _, track := range project.Tracks {
+		for _, item := range track.Items {
+			holders[item.GUID]++
+		}
+	}
 	for _, line := range items {
-		view := AlignmentItem{Index: line.Index, ItemGUID: line.ItemGUID}
+		view := AlignmentItem{Index: line.Index, ItemGUID: line.ItemGUID, Shared: line.ItemGUID != "" && holders[line.ItemGUID] > 1}
 		if _, item, ok := project.ItemByGUID(line.ItemGUID); ok {
 			view.Live = true
 			view.TakeGUID, view.SourceStart, view.PlayRate = item.TakeGUID, item.SourceStart, item.PlayRate

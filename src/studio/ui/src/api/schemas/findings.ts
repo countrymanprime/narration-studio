@@ -15,7 +15,7 @@ import type {
   FindingMarker,
   FindingNavigation,
 } from '../contracts/findings';
-import { FINDING_NOTE_TYPES, FINDING_THREAD_AUTHORS } from '../contracts/findings';
+import { FINDING_FIXES, FINDING_NOTE_TYPES, FINDING_THREAD_AUTHORS } from '../contracts/findings';
 import { listFromNull } from './base';
 
 const findingProjectSchema = z.object({
@@ -70,6 +70,7 @@ const findingThreadMessageSchema = z.object({
 
 const findingReviewStateSchema = z.object({
   status: findingReviewStatusSchema,
+  fix: z.enum(FINDING_FIXES).optional(),
   note: z.string().optional(),
   timestamp: z.string().optional(),
   type: z.enum(FINDING_NOTE_TYPES).optional(),

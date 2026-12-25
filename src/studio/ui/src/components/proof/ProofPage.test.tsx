@@ -25,6 +25,7 @@ import * as checkRecordings from '../recordingcheck/openCheckRecordings';
 import { proofProgress } from './proof.selectors';
 import { noteAppMoved } from '../../hooks/useAppHistory';
 import { ProofPage } from './ProofPage';
+import { inspectorFinding } from './inspector/testFinding';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { ProjectTrackProviders } from '../chapterTracks/ChapterTrackState';
 import { PageFooterProvider } from '../primitives/KeyHints';
@@ -1159,5 +1160,56 @@ describe('Proof when the tracks could not be read (#3394)', () => {
     renderPage({ api, at: '/proof?chapter=chapter-1', trackState: true });
     expect(await screen.findByText('The tracks could not be read: REAPER did not answer.')).toBeTruthy();
     expect(screen.queryByText('No recording for this chapter yet.')).toBeNull();
+  });
+});
+
+// #4445: what the narrator pressed is what is saved and shown, whatever kind the note is: the row, the message, the counts and Pickups.
+describe('the-fix-pressed-is-the-fix-saved', () => {
+  const note = (id: string, evidence: Record<string, unknown> | undefined): Finding =>
+    inspectorFinding({ id, evidence, manuscript: { chapter_id: 'chapter-1', expected: 'pink eyes', recorded: 'pale eyes' } });
+  const decisions = [
+    ['Needs pickup', /needs a pickup|Needs pickup/, true],
+    ['Fix in edit', /fix in edit|Fix in edit/, false],
+    ['Fine as read', /fine as read|Fine as read/, false],
+    ['Defer', /deferred|Defer/, false],
+  ] as const;
+
+  describe.each([
+    ['a misread', note('misread', undefined)],
+    ['an extra word', note('extra', { kind: 'EXTRA' })],
+  ])('on %s', (_, finding) => {
+    it.each(decisions)('%s reads as that in the row, the message, the counts and Pickups', async (label, said, onPickups) => {
+      const api = createMockApi({}, { findings: [finding] });
+      renderPage({ api, at: '/proof?chapter=chapter-1' });
+      const user = userEvent.setup();
+      await noteRows();
+      await user.click(await screen.findByRole('button', { name: new RegExp(`^${label}`) }));
+
+      await findToast(said);
+      await waitFor(async () => expect((await noteRows())[0]!.textContent).toContain(label));
+      expect(screen.getByRole('button', { name: `Pickups ${onPickups ? 1 : 0}` })).toBeTruthy();
+      expect(screen.getByRole('button', { name: new RegExp(`^${label}`) }).getAttribute('aria-pressed')).toBe('true');
+      const listed = (await api.pickupsList()).pickups.map((line) => line.findingId);
+      expect(listed.includes(finding.id)).toBe(onPickups);
+    });
+  });
+});
+
+// #4445: a change of fix alone is a decision too: it is one journal entry, so it can be undone.
+describe('a-change-of-fix-alone-is-journalled', () => {
+  it('Needs pickup then Fix in edit is two entries, and undoing the last gives Needs pickup back', async () => {
+    const finding = inspectorFinding({ id: 'misread', manuscript: { chapter_id: 'chapter-1', expected: 'pink eyes', recorded: 'pale eyes' } });
+    const api = createMockApi({}, { findings: [finding] });
+    const { journal } = renderPage({ api, at: '/proof?chapter=chapter-1' });
+    const user = userEvent.setup();
+    await noteRows();
+    await user.click(await screen.findByRole('button', { name: /^Needs pickup/ }));
+    await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
+    // Past the quiet window after a decision, where a second press is taken for an echo.
+    await new Promise((done) => setTimeout(done, 700));
+    await user.click(await screen.findByRole('button', { name: /^Fix in edit/ }));
+    await waitFor(async () => expect(await journal.entries()).toHaveLength(2));
+    expect((await journal.undoLast()).ok).toBe(true);
+    await waitFor(async () => expect((await noteRows())[0]!.textContent).toContain('Needs pickup'));
   });
 });

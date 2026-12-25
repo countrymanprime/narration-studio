@@ -173,7 +173,7 @@ describe('Delete words and audio', () => {
     expect(words.closest('dd')).not.toBeNull();
     expect(words.closest('dl')!.className).toBe(range.closest('dl')!.className);
     expect(dialog().querySelectorAll('dt.pt-0\\.5')).toHaveLength(0);
-    const footer = dialog().querySelector('[data-dialog-footer]')!;
+    const footer = dialog().querySelector('[data-dialog-actions]')!;
     expect(footer.className).toContain('[&>:first-child:not(:only-child)]:mr-auto');
     expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Delete 2 words and audio']);
     const selects = within(dialog()).getAllByRole('combobox');
