@@ -78,26 +78,32 @@ func TestTheParagraphIDsReadCarriesEachChaptersOwnInOrderAndTheListNone(t *testi
 	}
 }
 
-// growthRatio is how many times as long `large` takes as `small`, the fastest of several turns of each. Other work on the machine only ever adds time, and adds
-// more to the longer run, so a median read a busy machine as a slow read (#4483: 9.0x to 17x on a linear one). The fastest turn is the one nothing interrupted.
-// The turns alternate, so a change in load falls on both sizes.
+// growthRatio is how many times as long one `large` takes as one `small`. Each turn repeats a read until it has run for the same window on both sides, so other
+// work on the machine takes the same share of both: single timed runs read a busy machine as a slow read, since the longer run was the one pre-empted (#4483:
+// 9.0x to 17x on a linear read). The window is also many ticks of the coarsest clock (Windows: up to 15.6 ms). The median turn, the two sizes alternating.
 func growthRatio(t *testing.T, small, large func()) float64 {
 	t.Helper()
-	timed := func(run func()) time.Duration {
-		start := time.Now()
-		run()
-		return time.Since(start)
+	perRun := func(run func()) time.Duration {
+		const window = 200 * time.Millisecond
+		start, runs := time.Now(), 0
+		for time.Since(start) < window {
+			run()
+			runs++
+		}
+		return time.Since(start) / time.Duration(runs)
 	}
-	fastSmall, fastLarge := timed(small), timed(large)
-	for range 30 {
-		fastSmall, fastLarge = min(fastSmall, timed(small)), min(fastLarge, timed(large))
+	var smalls, larges []time.Duration
+	for range 5 {
+		smalls, larges = append(smalls, perRun(small)), append(larges, perRun(large))
 	}
-	t.Logf("fastest: %v and %v", fastSmall, fastLarge)
-	return float64(fastLarge) / float64(fastSmall)
+	slices.Sort(smalls)
+	slices.Sort(larges)
+	t.Logf("a run takes %v and %v", smalls[2], larges[2])
+	return float64(larges[2]) / float64(smalls[2])
 }
 
 // The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
-// as long (#3560). The limit lies between linear (4) and quadratic (16). The books are small enough that a run fits in one turn of the scheduler.
+// as long (#3560). The limit lies between linear (4) and quadratic (16).
 func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
 	read := func(chapters int) func() {
 		service := bookOf(t, chapters, 5)
@@ -109,8 +115,8 @@ func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
 		run() // loads the file once
 		return run
 	}
-	if ratio := growthRatio(t, read(500), read(2000)); ratio > 9 {
-		t.Fatalf("2,000 chapters took %.1fx as long as 500; linear is about 4x, quadratic about 16x", ratio)
+	if ratio := growthRatio(t, read(1000), read(4000)); ratio > 9 {
+		t.Fatalf("4,000 chapters took %.1fx as long as 1,000; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 
@@ -169,8 +175,8 @@ func TestReadingEveryChaptersParagraphsGrowsWithTheBookNotWithItsSquare(t *testi
 			}
 		}
 	}
-	if ratio := growthRatio(t, read(500), read(2000)); ratio > 9 {
-		t.Fatalf("2,000 chapters took %.1fx as long as 500; linear is about 4x, quadratic about 16x", ratio)
+	if ratio := growthRatio(t, read(1000), read(4000)); ratio > 9 {
+		t.Fatalf("4,000 chapters took %.1fx as long as 1,000; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 
