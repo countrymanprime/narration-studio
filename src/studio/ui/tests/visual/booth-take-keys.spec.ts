@@ -1101,6 +1101,11 @@ for (const via of ['a click on Record, then Escape', 'the leave-dialog driver (t
       await page.keyboard.press('Shift+Tab');
       expect(await inside(), `Shift+Tab ${presses + 1} left the question`).toBe(true);
     }
+    // The walk can end on one of the dialog's focus guards (`inside` allows it), which hands focus on to a control a moment later. Sent away before that, focus came
+    // back to the question's text and the late hand-off then moved it to "Stop and leave", which Shift+Enter pressed. So wait for focus to rest inside the question.
+    // With the page's clock held the hand-off never runs, so there is none to wait for.
+    if (via === 'a click on Record, then Escape')
+      await expect.poll(() => question.evaluate((el) => el.contains(document.activeElement)), { message: 'focus rests in the question' }).toBe(true);
     // Focus sent to the page behind (a script, a stray click) comes back, so Shift+Enter presses nothing there: no popover opens over the question and the take runs on.
     await page.evaluate(() => document.getElementById('blevels')?.focus());
     await page.keyboard.press('Shift+Enter');
