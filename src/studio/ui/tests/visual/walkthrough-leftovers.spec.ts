@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { editingDrivers } from './drivers/editing';
 import { settlePage } from './helpers/settle';
 
-// #4468: what only a real browser shows. A dialog's footer is inside its window, and a double Enter on a confirm does not ask again.
+// #4468: what only a real browser shows: a dialog's footer is inside its window.
 test('Editing / the Add FX question keeps its buttons inside the window at 1440x900', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
