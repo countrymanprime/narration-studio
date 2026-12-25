@@ -291,11 +291,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/pickups/list/PickupsTable.tsx', text: 'Can’t tell if this list is current. … Last read at ….', class: 'error' },
   {
     file: 'components/production/ChapterTrackPanel.tsx',
-    text: 'whether the linked … … is still there: …, and the saved project does not have it. Open the project in REAPER to check, or choose another ….',
-    class: 'overlay',
-  },
-  {
-    file: 'components/production/ChapterTrackPanel.tsx',
     text: 'The linked … … is not in the project now. It may have been deleted or the project saved elsewhere. Link another … below.',
     class: 'overlay',
   },

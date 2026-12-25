@@ -74,6 +74,8 @@ export type PipelineSources = {
   checks?: Readonly<Record<string, ChapterCheckStatus>>;
   /** Chapters linked to a track the DAW has and the saved file does not: their length is not measured yet, and the track is not missing (#3416). */
   notSaved?: ReadonlySet<string>;
+  /** Chapters whose link would read missing while the DAW's list was not read (#3416). */
+  cantTell?: ReadonlySet<string>;
   /** Notes cleared and notes in all per chapter (SN-Q2's counters). A chapter with no entry, or none in all, has no notes. */
   proof?: Readonly<Record<string, { cleared: number; total: number }>>;
   /** Prep per chapter, from the prep completeness summary. */
@@ -204,8 +206,6 @@ function measuredFigure(
   const label = cantTell ? `${name}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` : `${name}: recorded ${state.text.toLowerCase()}`;
   return { kind: 'none', text: state.text, label, tip: state.tip };
 }
-
-const cantTellTrack = (check: ChapterCheckStatus | undefined): boolean => check?.kind === 'missing' && !!check.cantTell;
 
 function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
   const status = check ? chapterCheckStatusText(chapterName(chapter), check, undefined, layout) : undefined;
@@ -342,7 +342,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), cantTellTrack(sources.checks?.[chapter.id])),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), !!sources.cantTell?.has(chapter.id)),
       estimate,
       current: currentColumn(chapter.status, open),
       cells,

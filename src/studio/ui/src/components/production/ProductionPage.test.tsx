@@ -671,12 +671,23 @@ describe('the row menu keeps the features the mock has none for', () => {
   // #3416: the list was not read, so a linked track the saved file lacks is not called missing.
   it('says Can’t tell on the board and the row menu while REAPER did not answer', async () => {
     const base = createMockApi({}, { chapterSync: 'activity', liveTracks: 'saved' });
-    const linkedGuid = (await base.chapterTrackLinks()).chapters.find((chapter) => chapter.status === 'confirmed')?.links[0]?.trackGuid;
+    const linked = (await base.chapterTrackLinks()).chapters.find((chapter) => chapter.status === 'confirmed')!;
+    const linkedGuid = linked.links[0]!.trackGuid;
+    // As the host measures from the saved file, which does not have the track.
+    const manuscriptChapters = async () => {
+      const list = await base.manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((c) =>
+          c.id === linked.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c,
+        ),
+      };
+    };
     const tracksLive = async () => {
       const answer = await base.tracksLive();
       return { ...answer, project: { ...answer.project, tracks: answer.project.tracks.filter((track) => track.guid !== linkedGuid) } };
     };
-    await renderPage({ overrides: { dawCapabilities: selecting, tracksLive }, initial: { chapterSync: 'activity', liveTracks: 'saved' } });
+    await renderPage({ overrides: { dawCapabilities: selecting, tracksLive, manuscriptChapters }, initial: { chapterSync: 'activity', liveTracks: 'saved' } });
     const table = await pipeline();
     await waitFor(() => expect(within(table).getByRole('img', { name: /: can’t tell, REAPER did not answer/ })).toBeTruthy());
     const row = within(table).getAllByRole('row')[2];
