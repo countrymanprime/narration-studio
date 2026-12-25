@@ -13,6 +13,7 @@ const (
 	rangeCrossesItemsSentence   = "These words cross two REAPER items. Select words from one item at a time."
 	rangeNotHeardSentence       = "These words weren't heard in the recording, so there's no audio to cut. Run the check again if the chapter has changed."
 	rangeNoTimeSentence         = "These words have no time in their audio to cut."
+	rangeInTitleSentence        = "These words include the chapter title, which the app cannot keep an edit record for, so nothing was changed."
 	rangeItemGoneSentence       = "These words' item is no longer in the REAPER project as it was checked, so nothing was changed. Run the check again to find it where it is now."
 	rangeItemSharedSentence     = "Two items in the project share an id, so which audio these words are in is not known, and nothing was changed. Change it in the DAW."
 	rangeItemMovedSentence      = "These words' item no longer covers where they were heard (it was trimmed or moved), so nothing was changed. Run the check again."
@@ -47,6 +48,13 @@ func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int
 		return refuse(dawport.RefusedStale(rangeNotInAlignmentSentence))
 	}
 	tokens := view.Tokens[first : last+1]
+	// A title or subtitle token has no paragraph, so no record of an edit to it could be kept: every edit is refused here,
+	// before the DAW is asked (#4561).
+	for _, token := range tokens {
+		if token.ParagraphID == nil {
+			return refuse(dawport.Refused(rangeInTitleSentence))
+		}
+	}
 	words := make([]Word, 0, len(tokens))
 	itemIndex := -1
 	for _, token := range tokens {

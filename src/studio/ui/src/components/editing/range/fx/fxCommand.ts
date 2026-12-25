@@ -4,7 +4,7 @@ import type { DawClient, FxChoice } from '../../../../ports/daw';
 import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { curTime, noAudioFor, type CutSpan, type Range, type SelSummary } from '../../model';
-import { tokensOf, type RangeLocator } from '../common/locate';
+import { tokensOf, type RangeLocator, IN_TITLE, inTitle } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { appliedSpan, subWordNote } from '../common/spanRequest';
 import type { Span } from '../../ribbon/rangeMath';
@@ -82,6 +82,7 @@ export function fxPlanFor({ plan, summary, locator, effects, cap }: FxPlanInput)
   const none = (reason: string): FxPlan => ({ refusal: reason, range: null, over: null });
   if (!plan) return none(CHECKING);
   if (plan.kind === 'refused') return none(plan.reason);
+  if (inTitle(summary)) return none(IN_TITLE);
   if (!summary.audible.length) return none(summary.hasCut ? CUT_ALREADY : noAudioFor(summary));
   if (summary.ranges.length > 1) return none(new Set(summary.ranges.map((r) => r.pid)).size > 1 ? SPANS_TWO_PARAGRAPHS : SPANS_TWO_TAKES);
   const range = summary.ranges[0];

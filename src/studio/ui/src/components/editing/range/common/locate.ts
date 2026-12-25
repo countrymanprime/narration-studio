@@ -1,7 +1,7 @@
 import { reasonSentence } from '../../../../api/errorMessage';
 import type { EditCut } from '../../../../api/contracts/editCuts';
-import type { AlignmentPort } from '../../../../ports/alignment';
-import type { ChapterDoc, DocCut, DocItem, Range } from '../../model';
+import { HEADING_PARAGRAPH, type AlignmentPort } from '../../../../ports/alignment';
+import type { ChapterDoc, DocCut, DocItem, Range, SelSummary } from '../../model';
 
 /**
  * Where the page's words are for the DAW. The document knows words by key and seconds now; the DAW names words by the tokens of the chapter's
@@ -15,6 +15,10 @@ export interface RangeLocator {
   /** Where the words sit, as the DAW names it: its track (`track “Chapter 1”`), or the recorder's file. */
   place(range: Range): string;
 }
+
+/** Said for Delete, Mute, Add FX and Replace over the chapter title's words: no record names the title, so the host refuses them (#4561). */
+export const IN_TITLE = 'The chapter title’s words cannot be changed here: the app cannot keep a record of an edit to them.';
+export const inTitle = (sum: Pick<SelSummary, 'items'>): boolean => sum.items.some((i) => i.pid === HEADING_PARAGRAPH);
 
 /** The first and last alignment tokens of a range's script words, or null when it has none (only words said and not in the script). */
 export function tokensOf(locator: RangeLocator, range: Range): { firstToken: number; lastToken: number } | null {

@@ -10,7 +10,7 @@ import { registerWordMenuSection } from '../../menu/wordMenuRegistry';
 import { noAudioFor, summarize, type SelSummary } from '../../model';
 import { useEditingPage } from '../../script/EditingPageState';
 import { returnToScript } from '../../script/returnToScript';
-import { cutScope, tokensOf, type RangeLocator } from '../common/locate';
+import { cutScope, tokensOf, type RangeLocator, IN_TITLE, inTitle } from '../common/locate';
 import { ReplaceDialog, replaceTitle } from './ReplaceDialog';
 import { replaceCommand } from './replaceCommand';
 import type { ReplacementMarks } from './replacementMarks';
@@ -37,6 +37,7 @@ export function replaceRefusal(
 ): string {
   if (!available) return CHECKING;
   if (!available.ok) return available.reason;
+  if (inTitle(sum)) return IN_TITLE;
   if (sum.hasCut) return CUT;
   if (!sum.audible.length) return noAudioFor(sum);
   if (sum.ranges.some((r) => !tokensOf(locator, r))) return ONLY_SAID;

@@ -133,7 +133,7 @@ describe('replaceCommand', () => {
 describe('replaceRefusal', () => {
   const locator = { token: (k: string) => (k.startsWith('p-') ? 1 : undefined) } as unknown as RangeLocator;
   const sum = (over: Partial<SelSummary>): SelSummary =>
-    ({ audible: [{ key: 'p-1:4' }], hasCut: false, ranges: [{ keys: ['p-1:4'] }], ...over }) as unknown as SelSummary;
+    ({ items: [], audible: [{ key: 'p-1:4' }], hasCut: false, ranges: [{ keys: ['p-1:4'] }], ...over }) as unknown as SelSummary;
   it('says why, in the order the narrator can act on it', () => {
     expect(replaceRefusal(null, sum({}), locator, new Set())).toBe('Checking what the DAW can do.');
     expect(replaceRefusal({ ok: false, reason: 'Experimental: switched off in Settings.' }, sum({}), locator, new Set())).toBe(
