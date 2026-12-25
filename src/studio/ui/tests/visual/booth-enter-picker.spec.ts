@@ -208,7 +208,8 @@ for (const [how, control, run] of [
 async function doubleEnter(page: Page, gap: number): Promise<void> {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await page.keyboard.press('Enter');
-  await page.clock.runFor(gap);
+  // At no gap the clock is not run at all: `runFor(0)` would fire a 0 ms timer between the presses, and the app must hold the second press before any timer runs.
+  if (gap) await page.clock.runFor(gap);
   await page.keyboard.press('Enter');
   await page.clock.resume();
 }
