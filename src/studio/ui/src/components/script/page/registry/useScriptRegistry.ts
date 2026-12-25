@@ -54,7 +54,6 @@ export function findWhere({ steps, total, searching }: FindCount, i: number, q: 
 const LAYER = `[role="menu"], ${POPOVER_POPUP_SELECTOR}`;
 const layerOpen = (target: EventTarget | null) => (target instanceof Element && target.closest(LAYER) !== null) || document.querySelector(LAYER) !== null;
 
-/** The reader's scroller (`Reader.tsx`): Left and Right step prep only when it has focus itself, as in the mock. */
 /** The reader's scroll area, or the line a jump left the keyboard on (`Reader.tsx`). */
 const isReader = (target: EventTarget | null) =>
   target instanceof Element && (target.hasAttribute('data-para') || target.querySelector(':scope > [data-reader]') !== null);

@@ -190,3 +190,20 @@ test('Right on the line arrived at changes the prep state, and the same line cho
   await choose();
   await expect.poll(() => line(page, 'p-80').evaluate((row) => row.getAnimations().some((animation) => Number(animation.currentTime) < 600))).toBe(true);
 });
+
+test('B ignores a selection scrolled out of sight', async ({ page }) => {
+  await page.goto('/script?mockChapters=40#p8');
+  await expect(line(page, 'p-9')).toBeFocused({ timeout: 15_000 });
+  await line(page, 'p-9')
+    .locator('p')
+    .dblclick({ position: { x: 10, y: 10 } });
+  await page
+    .getByRole('list', { name: 'Chapters' })
+    .getByRole('button', { name: /Chapter 30\b/ })
+    .click();
+  await expect(heading(page)).toContainText('Chapter 30');
+  await page.keyboard.press('b');
+  const dialog = page.getByRole('dialog', { name: 'Edit bookmark' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText((await line(page, 'p-59').locator('p').innerText()).slice(0, 20));
+});

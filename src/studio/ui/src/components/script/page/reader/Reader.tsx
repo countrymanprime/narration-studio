@@ -19,6 +19,7 @@ import { EDITABLE } from '../../../../input/targets';
 import { overlay } from '../../../../overlay/overlayService';
 import { measureLineTop } from '../../bookmarks/ui/ribbonTops';
 import { useJustChanged } from '../../../primitives/changeHighlight';
+import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
@@ -463,13 +464,13 @@ export function Reader(props: ReaderProps) {
   /** Where the keyboard was when the line or match now wanted was asked for. */
   const askedFrom = useRef<Element | null>(null);
   const arrivedRow = useRef<HTMLElement | null>(null);
-  /** A line can arrive long after it was asked for: a narrator who has since started typing, or opened a dialog, keeps the keyboard there. */
+  /** A line can arrive long after it was asked for: a narrator who has since started typing, or opened a dialog, menu or popover, keeps the keyboard there. */
   const keyboardIsBusy = (): boolean => {
     const at = document.activeElement;
-    const dialog = at?.closest('[role="dialog"], [role="alertdialog"]');
-    if (!at || (!dialog && !at.matches(EDITABLE))) return false;
-    // The dialog that asked (the jump menu) is closing: it leaves focus where the arrival puts it.
-    return !dialog || at !== askedFrom.current;
+    const layer = at?.closest(`[role="dialog"], [role="alertdialog"], [role="menu"], ${POPOVER_POPUP_SELECTOR}`);
+    if (!at || (!layer && !at.matches(EDITABLE))) return false;
+    // The layer that asked (the jump menu) is closing: it leaves focus where the arrival puts it.
+    return !layer || at !== askedFrom.current;
   };
   /** The narrator asked for this line and it is in view: it pulses, the header names it and the keyboard goes to it. */
   const arrive = (row: HTMLElement): void => {

@@ -177,6 +177,15 @@ type BookmarkPlace = {
   /** The bookmark whose ribbon pulses. */
   flash: string | null;
 };
+/** Whether any of a line shows in the reader. */
+function onScreen(paragraphId: string): boolean {
+  const row = Array.from(document.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
+  const view = row?.closest('[role="region"]')?.getBoundingClientRect();
+  if (!row || !view) return false;
+  const { top, bottom } = row.getBoundingClientRect();
+  return bottom >= view.top && top <= view.bottom;
+}
+
 const NO_PLACE: BookmarkPlace = { at: null, pending: null, flash: null };
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 
@@ -327,10 +336,11 @@ function ScriptWorkspace({
   const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
     lineInView.current = line;
   }, []);
-  /** The selection's start, else the line the header names, else the first line of the chapter in view. */
+  /** The selection's start while it is on screen, else the line the header names, else the first line of the chapter in view. */
   const here = useCallback((): { chapterId: string; paragraphId: string; offset: number } | null => {
     const picked = getSelection();
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    // A selection scrolled out of sight would put the bookmark where the narrator cannot see it go.
+    if (picked && !picked.multi && onScreen(picked.paragraphId)) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
     if (lineInView.current) return { ...lineInView.current, offset: 0 };
     const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;

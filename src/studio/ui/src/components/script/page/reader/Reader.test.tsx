@@ -692,6 +692,25 @@ describe('arriving at a line', () => {
     expect(row('p4').classList.contains('flash')).toBe(true);
   });
 
+  it('leaves the keyboard in a menu opened while the line was still being read', () => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const page = (extra: Partial<Props>) => (
+      <>
+        <div role="menu">
+          <button role="menuitem">Go to this chapter</button>
+        </div>
+        <Reader {...props({ paragraphsOf: (id) => late[id], ...extra })} />
+      </>
+    );
+    const { rerender } = render(page({}));
+    const request = spot('c2', 'p4');
+    rerender(page({ pendingPid: request }));
+    act(() => screen.getByRole('menuitem').focus());
+    Object.assign(late, paras);
+    rerender(page({ pendingPid: request, paragraphsOf: (id) => late[id] }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem'));
+  });
+
   it('stays where the narrator was, marking nothing, for a search still showing from an earlier visit', () => {
     window.localStorage.setItem(READER_POSITION_KEY, JSON.stringify({ chapterId: 'c3', offset: 0 }));
     render(<Reader {...props({ find: find(3) })} />);
