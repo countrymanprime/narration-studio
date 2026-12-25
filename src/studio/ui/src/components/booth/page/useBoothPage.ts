@@ -60,7 +60,16 @@ import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
 import { noteTake } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
-import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
+import {
+  claimListening,
+  joinListening,
+  type ListeningClaim,
+  ownsListening,
+  releaseListening,
+  unclaimListening,
+  abandonedStart,
+  abandonStart,
+} from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { calledOffOut, calledOffStopping, callOffSentStart, endCalledOff, sayCalledOffAgain } from '../record/calledOffStart';
@@ -724,7 +733,9 @@ export function useBoothPage(options: BoothPageOptions) {
       await latest.current.session.stopAndWait();
       if (!current()) return false;
     }
-    const listen = endedColdRead || waitedForStop || !latest.current.session.active;
+    // A start a stopped press left unanswered is waited for first, whatever the host says of it so far.
+    const owed = abandonedStart();
+    const listen = endedColdRead || waitedForStop || owed !== null || !latest.current.session.active;
     // The session this press owns (`listeningClaims.ts`): one it starts, or one a cancelled press began that this press joined. It lets the session go
     // only while it is still the owner, so a press that outlived its Booth never ends the listening of the press after it.
     const claim = listen ? claimListening() : joinListening();
@@ -753,20 +764,32 @@ export function useBoothPage(options: BoothPageOptions) {
     listenStarting.current = listen;
     // A Stop ends the wait for the listening, whichever press began it (#4589): the narrator ended this take, so Record is not held for it. The
     // session may still come up, and then its claim lets it go.
-    const stopped = () =>
+    // Kept so that only this press clears its own: an older press settling later leaves a newer one's alone.
+    let endMine: (() => void) | null = null;
+    const stopped = (abandon?: () => void) =>
       new Promise<{ ok: true; reason: string }>((resolve) => {
-        stopEndsWait.current = () => {
-          stopEndsWait.current = null;
+        endMine = () => {
+          endMine = null;
           stoppedEarly = true;
           stoppedAt = Date.now();
           unanswered = true;
+          abandon?.();
           resolve({ ok: true, reason: '' });
         };
+        stopEndsWait.current = endMine;
       });
+    const clearMine = () => {
+      if (stopEndsWait.current === endMine) stopEndsWait.current = null;
+    };
     const hearing = listen
       ? (() => {
-          const ownStart = ended.then(async () => {
-            // Stopped before it was asked (a cold read still ending): nothing is started.
+          const startOwn = async () => {
+            await ended;
+            if (owed) {
+              await limited('listening', owed);
+              await latest.current.session.stopAndWait();
+            }
+            // Stopped before it was asked (a cold read, or an earlier start, still ending): nothing is started.
             if (stoppedEarly) {
               unclaimListening(claim);
               return { ok: true, reason: '' };
@@ -788,8 +811,9 @@ export function useBoothPage(options: BoothPageOptions) {
               },
             );
             return listening.timedOut ? { ok: false, reason: 'no answer in time', timedOut: true as const } : listening.value;
-          });
-          return Promise.race([ownStart, stopped()]).finally(() => (stopEndsWait.current = null));
+          };
+          const own = startOwn();
+          return Promise.race([own, stopped(() => abandonStart(own))]).finally(clearMine);
         })()
       : joinsStarting
         ? (() => {
@@ -802,7 +826,7 @@ export function useBoothPage(options: BoothPageOptions) {
             return Promise.race([
               limited('listening', up).then((waited) => (waited.timedOut ? { ok: false, reason: 'no answer in time', timedOut: true as const } : waited.value)),
               stopped(),
-            ]).finally(() => (stopEndsWait.current = null));
+            ]).finally(clearMine);
           })()
         : Promise.resolve({ ok: true, reason: '' });
     // A listening that has not answered by now is said, and from then on the take is kept whatever the listening does (#3389).

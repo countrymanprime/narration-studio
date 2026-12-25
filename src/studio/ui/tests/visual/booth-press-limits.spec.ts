@@ -20,7 +20,8 @@ type Hung =
   | 'recordStartLate'
   | 'listeningFailsLate'
   | 'listeningAnswersAfterStop'
-  | 'listeningAnswersLate';
+  | 'listeningAnswersLate'
+  | 'firstListeningSlow';
 type Calls = { stops: number; starts: number; hangs: number };
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
@@ -60,6 +61,13 @@ async function openWith(page: Page, hung: Hung, address = '/'): Promise<void> {
     if (which === 'lookup') overrides.boothPunchTarget = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ outcome: 'found', start: 12, end: 20 }));
     if (which === 'listeningFailsLate')
       overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 14_000));
+    if (which === 'firstListeningSlow') {
+      // The first start is unanswered for 8 s and the host says nothing meanwhile; each start asked for is counted.
+      overrides.teleprompterStart = () => {
+        w.__calls.starts += 1;
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), w.__calls.starts === 1 ? 8_000 : 0));
+      };
+    }
     if (which === 'listeningAnswersLate') {
       // Answers after the limit, while the kept take records; the stops the host is asked for are counted.
       overrides.teleprompterStart = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), 48_000));
@@ -238,6 +246,26 @@ test('Stop ends the wait on a hung listening start: Record is ready, nothing is 
   // The listening answers at 52 s, long after: that session is stopped, and nothing about the take is said.
   await expect.poll(async () => (await calls(page)).hangs, { timeout: 60_000 }).toBeGreaterThan(before);
   await expect(page.getByText(/could not follow your voice|not following|kept/)).toHaveCount(0);
+});
+
+test('Record again right after such a Stop asks for no second start until the first has answered, and the take runs on (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  await expect(stop(page)).toBeVisible();
+  expect(await dawRecording(page)).toBe(true);
+  await expect(page.getByText(/did not start|taken back|already running/)).toHaveCount(0);
 });
 
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
