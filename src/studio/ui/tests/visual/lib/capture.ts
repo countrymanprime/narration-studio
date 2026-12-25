@@ -110,10 +110,6 @@ async function findEscapedAbsolutes(page: Page): Promise<EscapedAbsolute[]> {
   });
 }
 
-// Every visible text box, select and textarea, with its accessible name and rendered width. A control in the layout with
-// no width is still returned (that is the collapse being looked for); one that is not rendered (display: none, hidden), that
-// sits in an aria-hidden or inert subtree, or that is visually hidden (a box one pixel tall or less, as a screen-reader-only
-// input is) is not a control a person sees, so it is not measured.
 // Every button of an open dialog's action row lies wholly inside the dialog and the window (#4398: the row hung 24 px below the dialog's edge).
 async function findCutDialogActions(page: Page): Promise<string[]> {
   return page.evaluate(() =>
@@ -121,6 +117,7 @@ async function findCutDialogActions(page: Page): Promise<string[]> {
       const box = dialog.getBoundingClientRect();
       const bottom = Math.min(box.bottom, window.innerHeight);
       return Array.from(dialog.querySelectorAll('[data-dialog-actions] button')).flatMap((button) => {
+        if (button.getClientRects().length === 0) return [];
         const r = button.getBoundingClientRect();
         if (r.top >= box.top - 1 && r.bottom <= bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1) return [];
         return [`the dialog button "${button.textContent?.trim()}" is cut off: it ends at ${Math.round(r.bottom)}px, the dialog at ${Math.round(bottom)}px`];
@@ -129,6 +126,10 @@ async function findCutDialogActions(page: Page): Promise<string[]> {
   );
 }
 
+// Every visible text box, select and textarea, with its accessible name and rendered width. A control in the layout with
+// no width is still returned (that is the collapse being looked for); one that is not rendered (display: none, hidden), that
+// sits in an aria-hidden or inert subtree, or that is visually hidden (a box one pixel tall or less, as a screen-reader-only
+// input is) is not a control a person sees, so it is not measured.
 async function measureTextControls(page: Page): Promise<ControlMeasurement[]> {
   const measured = await page.evaluate((nonText) => {
     const squash = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();

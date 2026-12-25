@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { Button } from './Button';
 import { outwaitEcho } from './outwaitEcho';
-import { Dialog } from './Dialog';
+import { Dialog, DialogActions } from './Dialog';
 import { Field } from './Field';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './Table';
 import { insidePortal, screen } from './portalScreen';
@@ -325,5 +325,34 @@ export const Headerless: Story = {
   play: async () => {
     await expect(await screen.findByRole('dialog', { name: 'Jump menu' })).toBeInTheDocument();
     await expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  },
+};
+
+// Content that holds the state its buttons read fills the action row from the body (`DialogActions`): the row stays put while the body scrolls.
+export const ActionsFromTheBody: Story = {
+  args: {
+    actions: null,
+    children: (
+      <>
+        {Array.from({ length: 40 }, (_, index) => (
+          <p key={index} className="text-sm">
+            Line {index + 1} of the chapter.
+          </p>
+        ))}
+        <DialogActions>
+          <Button variant="secondary" autoFocus>
+            Cancel
+          </Button>
+          <Button variant="primary">Delete</Button>
+        </DialogActions>
+      </>
+    ),
+  },
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: 'Add note' });
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    await expect(cancel.closest('[data-dialog-actions]')).not.toBeNull();
+    await expect(cancel.getBoundingClientRect().bottom).toBeLessThan(dialog.getBoundingClientRect().bottom);
   },
 };
