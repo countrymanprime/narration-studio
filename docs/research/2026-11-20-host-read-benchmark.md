@@ -923,4 +923,6 @@ The Production pipeline's Proof cell read `FindingsList({})` to count each chapt
 | 40 h | 7,513,762 | 4,059 → 6,634 | 10.2 → 10.9 |
 | 300 chapters | 3,277,854 | 11,540 → 18,440 | 5.7 → 7.0 |
 
-Proof still reads the list. Not measured: the page's time on the mock, whose book has a handful of findings, Windows and WebView2.
+On the mock (`page-bench.mjs --hours 17,40 --runs 3 --pages Production`), whose book has only a handful of findings, Production's answers go from 164 to 160 KB cold and 91 to 88 KB warm at 17 h (242 to 239 and 145 to 141 at 40 h), with the same calls and no change in time.
+
+Proof still reads the list. Not measured: Windows and WebView2.
