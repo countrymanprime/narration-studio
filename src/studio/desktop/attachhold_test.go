@@ -26,7 +26,6 @@ var storyBibleReaders = map[string]string{
 	"GuidePreview":            "plays a name; it writes only its own audio cache",
 	"ExtractionList":          "reads the suggestions",
 	"ExtractionSources":       "reads which sources can run",
-	"ExtractionScan":          "the scan is a job idleLockedFor sees",
 	"ExtractionScanState":     "reads the job",
 	"ExtractionScanCancel":    "cancels the job",
 	"ExtractionImportPreview": "plans and writes nothing",
