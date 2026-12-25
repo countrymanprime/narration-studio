@@ -53,6 +53,12 @@ export type ChapterTrackState = {
   refreshLinks: () => Promise<TrackMapping[]>;
   /** The tracks without their items: from this run's read when one answered, else from the copy of an earlier run (`fromCopy`); undefined before either. Counts and spans are as of the last save. */
   outline?: { path: string; tracks: ChapterTrackSummary[] };
+  /**
+   * The saved project's tracks on a first launch, while there is no `outline` yet and no live read has answered (#4327). Nothing has proved them:
+   * only the Engine panel draws from them (`outline ?? savedOutline`, with `live.savedOnly`), its tools off. A screen that judges a link or acts on a
+   * track reads `outline`.
+   */
+  savedOutline?: { path: string; tracks: ChapterTrackSummary[] };
   /** When this run last proved what is shown current (a stamp check found nothing changed, or a read answered); null before. With `fromCopy`, null means the copy is being checked. */
   confirmedAt: number | null;
   /** What `outline`, `mappings` or `details` show is the copy of an earlier run, not yet replaced by a read of this one. `project` and `readAt` never come from the copy. */
@@ -244,6 +250,8 @@ export function ChapterTrackStateProvider({
     details: seed?.links?.details,
     detailEpoch: 0,
   });
+  const [saved, setSaved] = useState<TracksProject>();
+  const [savedAsk, setSavedAsk] = useState(0);
   const refreshLive = live.refresh;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
@@ -489,6 +497,7 @@ export function ChapterTrackStateProvider({
     return (await linksRead) ? read : { ...read, failed: true };
   }, [readLinks, recheckLive, notify]);
   const reread = useCallback(() => {
+    setSavedAsk((n) => n + 1);
     readLinks(true);
     rereadLive();
   }, [readLinks, rereadLive]);
@@ -554,6 +563,32 @@ export function ChapterTrackStateProvider({
   useEffect(() => {
     readingBefore.current = reading;
   });
+
+  // A first launch has no copy of an earlier run (#4327): until the first live read answers, the saved project's tracks (a file read that asks REAPER
+  // nothing) paint the Engine panel, its tools off. A live read that fails leaves them on screen, and a re-read keeps them until the file answers again:
+  // taking them away would collapse the panel and close a dialog opened from a row.
+  const tracksPort = usePort('tracks');
+  const awaitingFirst = reading && !seed?.tracks && live.readAt === null;
+  useEffect(() => {
+    if (!awaitingFirst) return;
+    let current = true;
+    // A file that cannot be read paints nothing (an earlier file's tracks go too): the live read's failure is the one that is said.
+    tracksPort.tracksList().then(
+      (project) => current && setSaved(project),
+      () => current && setSaved(undefined),
+    );
+    return () => {
+      current = false;
+    };
+  }, [awaitingFirst, savedAsk, tracksPort]);
+  const savedOutline = useMemo(
+    // A file with no tracks paints nothing: REAPER may hold tracks that are not saved, so "no tracks yet" is the live read's to say.
+    () =>
+      awaitingFirst && saved && saved.tracks.length > 0
+        ? { path: saved.path, tracks: saved.tracks.map((track) => summarizeTrack(track, mappings)) }
+        : undefined,
+    [awaitingFirst, saved, mappings],
+  );
 
   // The copy of this run's answers, for the next launch: each part when it changed (the writer skips a part that is as written).
   const outline = useMemo(
@@ -659,6 +694,7 @@ export function ChapterTrackStateProvider({
             project: live.project,
             source: liveShown.source,
             outline,
+            savedOutline,
             confirmedAt,
             fromCopy,
             checkLinks,
@@ -688,6 +724,7 @@ export function ChapterTrackStateProvider({
       live,
       liveShown,
       outline,
+      savedOutline,
       confirmedAt,
       fromCopy,
       checkLinks,

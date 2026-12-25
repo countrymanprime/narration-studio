@@ -10,7 +10,7 @@ import (
 )
 
 // undoLastTimeout bounds one last_action or undo_last request: a read, or up to 12 of REAPER's own Undo, no track read before it.
-const undoLastTimeout = splitTakeTimeout
+const undoLastTimeout = writeCommandTimeout
 
 const (
 	undoLastNoAnswerSentence = "%[1]s did not answer the undo within %[2]d seconds. Look in %[1]s, and use Edit > Undo there if it is still needed."

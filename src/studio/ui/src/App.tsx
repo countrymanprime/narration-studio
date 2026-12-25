@@ -51,6 +51,7 @@ import { attachRefusalClaimed } from './components/connection/attachRefusal';
 import { useChapterSync } from './hooks/useChapterSync';
 import { BackgroundChecks } from './components/recordingcheck/background/BackgroundChecks';
 import { useDawSession } from './daw/useDawSession';
+import { useStopAppAudioOnRecording } from './playback/useStopAppAudioOnRecording';
 import { useDawAwayTracker } from './components/connection/useDawAwayTracker';
 import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
@@ -361,6 +362,7 @@ function AppRoutes() {
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -1433,7 +1435,7 @@ function AppRoutes() {
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
     carryOutPathMove(
       { path: next, state, after, write },
-      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), from: location.pathname, navigate },
     );
   };
 
@@ -1958,7 +1960,12 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
+      carryOutPathMove(move, {
+        projectFolder: data?.projectFolder ?? '',
+        chapterIds: slotChapters?.map((chapter) => chapter.id),
+        from: location.pathname,
+        navigate,
+      });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }
