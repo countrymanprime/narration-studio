@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MeasureJob } from '../../types';
 import { useChapters } from '../../studio/useChapters';
+import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { useApi } from '../../api/ApiContext';
 import { onPickupListChanged } from '../pickups/pickupListChanged';
 import { masterByChapter } from '../production/usePipelineSources';
@@ -13,11 +14,12 @@ export type NavCounts = { proof?: number; pickups?: number; master?: number };
 
 /**
  * What waits on each page, read from the host: the notes still open (Proof's summary, through the one `proofProgress` selector: not cleared, which is more than unreviewed; pickups are not added) and the open lines of the Pickups page's list (the host's `pickupsOpenCount`, the count `openPickups` gives Production and Schedule) and the chapters whose measured file fails a check (the per-chapter verdict the Production pipeline's QC cell reads: `masterByChapter`; a chapter with no measured file is not counted). It reads again on
- * every page move and when Proof or Pickups announce a change, so a decision shows on the rail at once. It only reads the count; it never asks the DAW
+ * every page move, when Proof or Pickups announce a change and on every change to the journal, so a decision or an Undo (keys, History or a message) shows on the rail at once. It only reads the count; it never asks the DAW
  * to count. With no manuscript it reads nothing and gives no count.
  */
 export function useNavCounts(pathname: string, hasManuscript = true): NavCounts {
   const api = useApi();
+  const journal = useJournalOrOwn();
   const [counts, setCounts] = useState<NavCounts>({});
   // The failing files are the measurement's, paired with the chapter list every page shares (the store's slot), so a re-split or a rename moves the badge without a page move.
   const [job, setJob] = useState<MeasureJob>();
@@ -59,12 +61,17 @@ export function useNavCounts(pathname: string, hasManuscript = true): NavCounts 
       void readProof();
       void readPickups();
     });
+    const unjournal = journal.subscribe(() => {
+      void readProof();
+      void readPickups();
+    });
     return () => {
       active = false;
       unsubscribe();
       unlisten();
+      unjournal();
     };
-  }, [api, pathname, hasManuscript]);
+  }, [api, journal, pathname, hasManuscript]);
 
   const master = useMemo(() => {
     if (!hasManuscript || !chapters || !job) return undefined;
