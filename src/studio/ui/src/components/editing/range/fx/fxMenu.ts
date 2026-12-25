@@ -16,7 +16,8 @@ export interface FxMenuInput {
   onPick: (chainId: string) => void;
 }
 
-const NO_ANSWER = 'Could not ask the DAW what it can do.';
+/** The list has not answered yet, which on a slow link is most of half a minute: not a failure. An open menu does not take the list in. */
+const reading = (dawName: string): string => `Still reading the effects from ${dawName}. Open Add FX again in a moment.`;
 
 /**
  * The menu of the DAW's effects: its source line, its chains and a disabled "Manage in <DAW>…". The chains are whatever the list holds and are
@@ -30,7 +31,7 @@ export function fxMenuItems({ list, listWhy, refusal, dawName, onPick }: FxMenuI
     unavailable: `Change them in ${dawName}.`,
     onSelect: () => {},
   };
-  if (!list) return [{ key: 'fx-off', label: 'Add FX', unavailable: refusal || listWhy || NO_ANSWER, onSelect: () => {} }, manage];
+  if (!list) return [{ key: 'fx-off', label: 'Add FX', unavailable: refusal || listWhy || reading(dawName), onSelect: () => {} }, manage];
   const source: ContextMenuItem = { key: 'fx-source', label: list.source, unavailable: '', onSelect: () => {} };
   if (!list.choices.length) {
     return [source, { key: 'fx-none', label: 'No effects listed', unavailable: noneSentence(list.source), onSelect: () => {} }, manage];

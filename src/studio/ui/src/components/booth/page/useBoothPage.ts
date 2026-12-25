@@ -58,6 +58,7 @@ import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
 import { noteTake } from './lastPlace';
+import { loadColdMode, saveColdMode } from './coldMode';
 import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
@@ -83,6 +84,8 @@ const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
+// How long the reading is held for the listening to say it is back at the word a take began on.
+const SEEK_ECHO_MS = 2000;
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -105,6 +108,8 @@ export type BoothPageOptions = {
   chapterOpening?: () => boolean;
   /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
   leavingBooth?: () => boolean;
+  /** Kept by the page across chapters: set when a chapter change ends a cold read, for the page to say. */
+  coldReadEnded?: { current: boolean };
   /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
   listeningReady?: () => boolean;
   /** The narrator's Undo key, shown on "Take saved"'s Undo as Editing's delete shows it (`ToastAction.keys`, `shortcut`): screen-reader walkthrough of #4253. */
@@ -188,7 +193,7 @@ export const COLD_SETTLED = 'Choose Record or Cold read after this cold read.';
  * line, the keys (`useCommand`, none listened for here), the right-click menu, and every way out through `useBoothLeaveGuard`.
  */
 export function useBoothPage(options: BoothPageOptions) {
-  const { listeningReady, chapterOpening, leavingBooth } = options;
+  const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   // Read when a take is saved, from the render that saved it.
   const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
@@ -253,9 +258,11 @@ export function useBoothPage(options: BoothPageOptions) {
   const listening = session.active && !!script;
   // A cold read (#2251 item 13) listens with no take: what it hears is the ghost, never the reading position.
   const coldRead = session.active && session.coldRead;
-  // While a start is with the DAW the reading stays where the take will begin, whatever the listening already hears (#4355), and after a start that
-  // made no take until that listening has gone.
+  // From the press until the take runs and the listening is back at the held word, the reading stays where the take will begin, whatever the listening
+  // already hears (#4355, #4425), and after a press that made no take until that listening has gone.
   const [startOut, setStartOut] = useState(false);
+  // The same press as state, for Record's pending look.
+  const [beginning, setBeginning] = useState(false);
   const following = listening && !coldRead && !startOut;
   // Ids of the suspected lines heard before a take existed: they are of no take (#4355).
   const [heardBeforeTake, setHeardBeforeTake] = useState<ReadonlySet<number>>(new Set());
@@ -336,9 +343,9 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: keepTake, onStarted: startedAt });
   useLayoutEffect(() => {
-    if (control.starting || control.calledOffElsewhere) setStartOut(true);
-    else if (control.recording || !session.active) setStartOut(false);
-  }, [control.starting, control.calledOffElsewhere, control.recording, session.active]);
+    if (!control.recording && (beginning || control.starting || control.calledOffElsewhere)) setStartOut(true);
+    else if (!session.active) setStartOut(false);
+  }, [beginning, control.starting, control.calledOffElsewhere, control.recording, session.active]);
   const heardFlags = session.session.flags;
   useLayoutEffect(() => {
     // Each listening session starts its ids again.
@@ -431,10 +438,17 @@ export function useBoothPage(options: BoothPageOptions) {
   // The take is stopping because the reading reached the end of the chapter: its stop says the take is saved.
   const endOfChapter = useRef(false);
 
-  // Which job the main button does (record, or a cold read): chosen in the side menu, kept until the narrator picks the other.
-  const [coldMode, setColdMode] = useState(false);
-  // Another project is another book: the choice does not follow it, so a lone Space records there.
-  useEffect(() => setColdMode(false), [projectFolder]);
+  // Which job the main button does (record, or a cold read): chosen in the side menu, kept until the narrator picks the other (`coldMode.ts`).
+  const [coldMode, setColdModeState] = useState(() => loadColdMode(projectFolder));
+  const setColdMode = useCallback(
+    (cold: boolean) => {
+      saveColdMode(projectFolder, cold);
+      setColdModeState(cold);
+    },
+    [projectFolder],
+  );
+  // Another project is another book, with a choice of its own.
+  useEffect(() => setColdModeState(loadColdMode(projectFolder)), [projectFolder]);
   const checkGate = useCheckRecordingsGate();
   // The offer was made while the DAW could check; once it cannot, the offer goes, as the other pages' buttons go off at once.
   useEffect(() => {
@@ -451,6 +465,7 @@ export function useBoothPage(options: BoothPageOptions) {
     following,
     coldRead,
     coldMode,
+    endingColdRead,
     session,
     recording,
     startedByApp: true,
@@ -469,6 +484,7 @@ export function useBoothPage(options: BoothPageOptions) {
     following,
     coldRead,
     coldMode,
+    endingColdRead,
     session,
     recording,
     startedByApp: control.startedByApp,
@@ -483,7 +499,9 @@ export function useBoothPage(options: BoothPageOptions) {
     setLocal(next);
     setBrowse(false);
     const target = positionOf(now.paragraphs, now.units, next);
-    const word = target && now.following ? scriptWordAt(now.spans, now.paragraphs, target) : null;
+    // A take that runs is listened to even while the reading is still held for the seek back (#4425): a move made then is sought too, and ends the hold.
+    const sought = now.following || (now.recording && now.listening && !now.coldRead);
+    const word = target && sought ? scriptWordAt(now.spans, now.paragraphs, target) : null;
     if (word !== null) now.session.seek(word);
   }, []);
 
@@ -821,27 +839,38 @@ export function useBoothPage(options: BoothPageOptions) {
   const stoppedWhileStarting = useRef(false);
   // Set while a press waits on a session another press is starting; a Stop ends the wait.
   const stopJoinerWait = useRef<(() => void) | null>(null);
-  // The same press as state, for Record's pending look.
-  const [beginning, setBeginning] = useState(false);
   // Which press is current: leaving the Booth or changing chapter makes every press in flight stale (see `beginOnce`).
   const pressToken = useRef(0);
   // Which take is running: a roll's answer is for the take it was asked in.
   const takeSeq = useRef(0);
-  // The script word the reading was on when the DAW was given the start, to put the listening back there if it moved on meanwhile.
-  const heldWord = useRef<number | null>(null);
-  useEffect(() => {
-    if (control.starting) heldWord.current = realWord();
-  }, [control.starting, realWord]);
+  // The take runs: listening that moved on while the press waited is put back on the held word, and the reading is held until it says it is there
+  // (or, should the seek be lost, for SEEK_ECHO_MS).
+  const seeking = useRef(false);
+  const heardElsewhere = useCallback((): boolean => {
+    const now = latest.current;
+    if (!now.session.active || !now.session.session.script) return false;
+    // The tracker's own word, not the paced one, which is still a step behind just after a report.
+    const heard = positionInScript(now.spans, now.paragraphs, now.session.session.cursor);
+    const unit = heard && unitAtPosition(now.paragraphs, now.units, heard);
+    return Boolean(unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur));
+  }, []);
   useEffect(() => {
     if (!recording) return;
-    const word = heldWord.current;
-    heldWord.current = null;
-    const now = latest.current;
-    if (word === null || !now.session.active || !now.session.session.script) return;
-    const heardNow = positionInScript(now.spans, now.paragraphs, now.session.cursor);
-    const unit = heardNow && unitAtPosition(now.paragraphs, now.units, heardNow);
-    if (unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur)) now.session.seek(word);
-  }, [recording, realWord]);
+    const word = realWord();
+    if (word === null || !heardElsewhere()) return setStartOut(false);
+    seeking.current = true;
+    latest.current.session.seek(word);
+    const giveUp = setTimeout(() => setStartOut(false), SEEK_ECHO_MS);
+    return () => {
+      seeking.current = false;
+      clearTimeout(giveUp);
+    };
+  }, [recording, realWord, heardElsewhere]);
+  useEffect(() => {
+    if (!seeking.current || heardElsewhere()) return;
+    seeking.current = false;
+    setStartOut(false);
+  }, [session.session.cursor, heardElsewhere]);
   useEffect(() => {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
@@ -1600,12 +1629,15 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [coldRead, noteStop]);
   useEffect(
     () => () => {
-      if (!latest.current.coldRead) return;
+      const cold = latest.current.coldRead;
+      // Another chapter ends a cold read, running or still starting, and the page says so (`coldReadEnded`); one the narrator already stopped is not news.
+      if (ended && !latest.current.endingColdRead && latest.current.session.phase !== 'stopping' && (cold || coldReadStarting.current)) ended.current = true;
+      if (!cold) return;
       latest.current.session.stop();
       // The page remounts for the next chapter, so the effect above is not there to see this end: it is a stop too (#3633).
       noteStop();
     },
-    [recordId, noteStop],
+    [recordId, noteStop, ended],
   );
 
   // F11: the window's fullscreen; a window the Booth made fullscreen goes back when the Booth is left.
@@ -1701,7 +1733,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (!now.coldRead && echoesStop()) return;
     if (!now.coldRead && !now.recording) setColdMode(true);
     await toggleColdRead();
-  }, [toggleColdRead, echoesStop, modeSettled]);
+  }, [toggleColdRead, echoesStop, modeSettled, setColdMode]);
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(
     async (byEnter?: unknown) => {
@@ -1756,7 +1788,7 @@ export function useBoothPage(options: BoothPageOptions) {
     setColdMode(cold);
     if (cold) await toggleColdRead();
     else await toggleTake();
-  }, [toggleColdRead, toggleTake, echoesStop, startRefused, modeSettled, notify]);
+  }, [toggleColdRead, toggleTake, echoesStop, startRefused, modeSettled, notify, setColdMode]);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);

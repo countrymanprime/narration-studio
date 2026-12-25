@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { fireEvent, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -95,5 +95,25 @@ describe('Tabs', () => {
     );
     await user.click(screen.getByRole('tab', { name: 'This Project' }));
     expect(screen.getByRole('tab', { name: 'Global' }).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+// #4197: Base UI clicks a composite item on Space whatever is held, so a chord meant for the page changed the tab.
+describe('Tabs and a chord', () => {
+  it.each(['ctrlKey', 'altKey', 'metaKey'])('keeps the tab when Space is pressed with %s', (held) => {
+    const onChange = vi.fn();
+    render(
+      <Tabs value="a" onChange={onChange}>
+        <TabList label="Scope">
+          <Tab value="a">A</Tab>
+          <Tab value="b">B</Tab>
+        </TabList>
+      </Tabs>,
+    );
+    const other = screen.getByRole('tab', { name: 'B' });
+    other.focus();
+    fireEvent.keyDown(other, { key: ' ', [held]: true });
+    fireEvent.keyUp(other, { key: ' ', [held]: true });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

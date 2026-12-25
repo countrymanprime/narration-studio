@@ -1433,7 +1433,7 @@ function AppRoutes() {
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
     carryOutPathMove(
       { path: next, state, after, write },
-      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), from: location.pathname, navigate },
     );
   };
 
@@ -1958,7 +1958,12 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
+      carryOutPathMove(move, {
+        projectFolder: data?.projectFolder ?? '',
+        chapterIds: slotChapters?.map((chapter) => chapter.id),
+        from: location.pathname,
+        navigate,
+      });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }

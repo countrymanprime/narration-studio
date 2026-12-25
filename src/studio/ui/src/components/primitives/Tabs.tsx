@@ -1,4 +1,5 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
+import { ignoreChordPress } from './chordKeys';
 import { createContext, useContext, type ReactNode } from 'react';
 
 type TabsVariant = 'underline' | 'sidebar';
@@ -76,7 +77,7 @@ export function TabList({
 export function Tab({ value, children }: { value: string; children: ReactNode }) {
   const variant = useContext(VariantContext);
   return (
-    <BaseTabs.Tab value={value} className={TAB_CLASSES[variant]}>
+    <BaseTabs.Tab value={value} onKeyDown={ignoreChordPress} className={TAB_CLASSES[variant]}>
       {children}
     </BaseTabs.Tab>
   );

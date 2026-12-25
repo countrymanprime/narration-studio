@@ -64,6 +64,7 @@ export function StudioProvider({
   const dawPort = usePort('daw');
   const dawRef = useRef(dawPort);
   dawRef.current = dawPort;
+  const waits = useRef(0);
   const storeRef = useRef<StudioStore<StudioRegistry> | null>(null);
   const [created] = useState(() =>
     createJournal({
@@ -72,6 +73,12 @@ export function StudioProvider({
       dawLastAction: async (action) => {
         const kind = DAW_ACTION_KINDS.find((k) => k === action?.kind);
         return kind ? dawRef.current.lastAction(kind) : 'unknown';
+      },
+      onActWait: (doing) => {
+        // A topic of its own, so one change that ends does not take down another's message.
+        const topic = `daw-waiting-${++waits.current}`;
+        overlay.toast(`${doing}. Waiting for ${nameRef.current}…`, { topic, durationMs: TOAST_MAX_MS });
+        return () => overlay.dismissTopic(topic);
       },
       onUndoStart: (id) => overlay.undoStarting(id),
       projectMark: () => markProject(storeRef.current!),

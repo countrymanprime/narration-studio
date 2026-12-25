@@ -325,3 +325,26 @@ func TestDawStackContractGoldenIsCurrent(t *testing.T) {
 		})
 	}
 }
+
+// #3752: on a slow link the track's items come after the usual 3 s, and giving up there never sends the stack.
+func TestDawStackTakesReadsTheTrackPatiently(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	client, err := bridge.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions := bridge.NewActions(client, func(string) error { return nil })
+	host.dawPortResolver = dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: p5aAdapter{navigator: bridge.NewNavigator(client), actions: actions},
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	patient := false
+	sources := host.stackSourcesReading(host.services(), dawport.Support{Available: true}, func(ctx context.Context, _ trackStateReader, _ string) (dawport.TrackState, error) {
+		patient = bridge.IsPatientRead(ctx)
+		return dawport.TrackState{}, nil
+	})
+
+	if _, refused, err := sources.live(t.Context(), ids[0]); err != nil || !patient {
+		t.Fatalf("patient %v, refused %v, err %v", patient, refused, err)
+	}
+}

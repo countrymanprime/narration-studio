@@ -767,6 +767,76 @@ describe('the shared chapter-track state', () => {
 });
 
 // #3413: the overlay host draws a dialog beside the app, not inside it, so a dialog that reads the state reaches the mounted one.
+// #4327: with no copy of an earlier run, the saved project paints the outline while the first live read is out.
+describe('a first launch, before the live tracks answer', () => {
+  const pending = () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let fail: (reason: Error) => void = () => {};
+    api.tracksLive = () => new Promise((_resolve, reject) => (fail = reject));
+    return { api, fail: (reason: Error) => fail(reason) };
+  };
+
+  it("holds the saved project's tracks apart from the outline, so no screen that judges a link sees them", async () => {
+    const { seen } = mount(pending().api);
+    await waitFor(() => expect(seen.current?.savedOutline?.tracks.length).toBeGreaterThan(0));
+    expect(seen.current).toMatchObject({ outline: undefined, project: undefined, fromCopy: false, readAt: null });
+  });
+
+  it('keeps them when the live read fails, so that nothing on the panel is taken away', async () => {
+    const { api, fail } = pending();
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
+    await act(async () => fail(new Error('REAPER is busy')));
+    await waitFor(() => expect(seen.current?.live.error).toContain('REAPER is busy'));
+    expect(seen.current?.savedOutline).toBeDefined();
+    expect(seen.current?.outline).toBeUndefined();
+  });
+
+  it('keeps them while a re-read asks the file again, and drops them when the file can no longer be read', async () => {
+    const { api } = pending();
+    const list = api.tracksList.bind(api);
+    let answer: () => void = () => {};
+    let calls = 0;
+    api.tracksList = () => {
+      calls += 1;
+      if (calls === 1) return list();
+      return new Promise((_resolve, reject) => (answer = () => reject(new Error('gone'))));
+    };
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
+    await act(async () => seen.current?.reread());
+    expect(calls).toBe(2);
+    expect(seen.current?.savedOutline).toBeDefined();
+    await act(async () => answer());
+    await waitFor(() => expect(seen.current?.savedOutline).toBeUndefined());
+  });
+
+  it('paints nothing early when the saved project cannot be read', async () => {
+    const { api } = pending();
+    const list = vi.fn().mockRejectedValue(new Error('no file'));
+    api.tracksList = list;
+    const { seen, notify } = mount(api);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(seen.current?.savedOutline).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('paints nothing from a saved file with no tracks: only a live read can say there are none', async () => {
+    const { api } = pending();
+    const list = vi.fn().mockResolvedValue({ path: 'C:/Projects/Alice/alice.rpp', tracks: [] });
+    api.tracksList = list;
+    const { seen } = mount(api);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(seen.current?.savedOutline).toBeUndefined();
+  });
+
+  it('gives way to the live answer', async () => {
+    const { seen } = mount(createMockApi({}, { voiceFolders: true }));
+    await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
+    expect(seen.current?.savedOutline).toBeUndefined();
+  });
+});
+
 describe('a consumer outside the provider', () => {
   it('reads the mounted state, and an empty one when none is mounted', async () => {
     const api = createMockApi({}, { voiceFolders: true });

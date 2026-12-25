@@ -10,6 +10,7 @@ import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { previewKey, usePreviewAudio } from '../usePreviewAudio';
+import { useRowRemoval } from '../../../hooks/useRowRemoval';
 
 /** Said when the preview voice is not installed: its install prompt lives on a Story Bible entry. */
 const NEEDS_VOICE = 'The preview voice is not installed yet. Open a name in the Story Bible and press play to install it.';
@@ -87,6 +88,7 @@ export function PronunciationCandidateList({
   inUse?: { say: string; source: string };
   disabled?: boolean;
 }) {
+  const removal = useRowRemoval<HTMLUListElement>();
   const port = usePort('pronunciationSources');
   const preview = usePreviewAudio({
     resetKey: word,
@@ -97,7 +99,11 @@ export function PronunciationCandidateList({
   // A word has a few candidates, so the list scrolls only for a word with many of the narrator's records: it takes room for the bar only
   // then (gutter auto, not the stable gutter of styles.css), and its Use buttons end where the names row's controls end (alignment A4).
   return (
-    <ul aria-label={`Dictionary candidates for ${word}`} className="m-0 max-h-64 [scrollbar-gutter:auto] list-none space-y-1.5 overflow-y-auto p-0">
+    <ul
+      ref={removal.ref}
+      aria-label={`Dictionary candidates for ${word}`}
+      className="m-0 max-h-64 [scrollbar-gutter:auto] list-none space-y-1.5 overflow-y-auto p-0"
+    >
       {candidates.map((candidate, index) => {
         const key = previewKey(index);
         const playing = preview.playingPreview === key;
@@ -118,7 +124,13 @@ export function PronunciationCandidateList({
                   onClick={() => void preview.playPreview(index)}
                 />
                 {onRemove && candidate.sourceId === USER_DICTIONARY_SOURCE && (
-                  <IconButton action="remove" label={`Remove ${candidate.say} from my dictionary`} disabled={disabled} onClick={() => onRemove(candidate)} />
+                  <IconButton
+                    action="remove"
+                    label={`Remove ${candidate.say} from my dictionary`}
+                    disabled={disabled}
+                    data-row-remove
+                    onClick={(event) => removal.remove(event, () => onRemove(candidate))}
+                  />
                 )}
                 {used ? (
                   <StatusBadge tone="success" label="In use" />

@@ -49,6 +49,11 @@ function Harness({ steps, dismiss = vi.fn(), onSuccess = vi.fn() }: { steps: Ass
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe('AssetInstallPrompt', () => {
+  it('opens with focus on Cancel, so the first Enter answers it and starts nothing (#4218)', () => {
+    render(<Harness steps={[job()]} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
   it('asks first, with what the caller says about the asset, and starts nothing until Download is pressed', () => {
     render(<Harness steps={[job()]} />);
     expect(screen.getByRole('alertdialog', { name: 'Download local preview voice?' })).toBeTruthy();
