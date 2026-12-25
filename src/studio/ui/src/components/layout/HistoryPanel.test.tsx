@@ -174,3 +174,18 @@ describe('HistoryPanel while an Undo is running (#3752)', () => {
     await waitFor(() => expect(within(dialog).queryByText('Held')).toBeNull());
   });
 });
+
+describe('HistoryPanel, an undo the DAW did not confirm (#4417)', () => {
+  it('offers Remove from history in place of Undo, and says nothing changed', async () => {
+    const undo = vi.fn(async () => ({ ok: false as const, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } }));
+    const made = await journal.act({ label: 'Cut words', touches: ['a'], run: async () => ({ ok: true, value: 1 }), undo });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    const remove = await within(dialog).findByRole('button', { name: 'Remove from history' });
+    expect(within(dialog).queryByRole('button', { name: 'Undo' })).toBeNull();
+    await userEvent.click(remove);
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed from the history. Nothing changed in REAPER.');
+  });
+});

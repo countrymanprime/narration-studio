@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
@@ -7,7 +7,7 @@ import { KeyChord } from '../primitives/KeyCap';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
 
-type HistoryJournal = Pick<Journal, 'entries' | 'subscribe' | 'undo'>;
+type HistoryJournal = Pick<Journal, 'entries' | 'shown' | 'forget' | 'subscribe' | 'undo'>;
 
 export const HISTORY_TITLE = 'Undo history';
 
@@ -29,15 +29,15 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   const rows = useJournalEntries(journal);
   const listId = useId();
 
-  // The rows whose Undo is still running: it can wait on the DAW.
-  const [running, setRunning] = useState<ReadonlySet<number>>(new Set());
-
   const undo = async (row: JournalRow) => {
-    setRunning((was) => new Set(was).add(row.id));
     const result = await journal.undo(row.id);
-    setRunning((was) => new Set([...was].filter((id) => id !== row.id)));
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
+  };
+
+  const forget = (row: JournalRow) => {
+    journal.forget(row.id);
+    overlay.toast(`Removed from the history. Nothing changed in ${dawName}.`);
   };
 
   return (
@@ -60,16 +60,22 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   </time>
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={row.refusal !== null}
-                      pending={running.has(row.id)}
-                      aria-describedby={row.refusal !== null ? sentenceId : undefined}
-                      onClick={() => void undo(row)}
-                    >
-                      Undo
-                    </Button>
+                    {row.unconfirmed ? (
+                      <Button variant="secondary" size="sm" aria-describedby={sentenceId} onClick={() => forget(row)}>
+                        Remove from history
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={row.refusal !== null && !row.running}
+                        pending={row.running}
+                        aria-describedby={row.refusal !== null ? sentenceId : undefined}
+                        onClick={() => void undo(row)}
+                      >
+                        Undo
+                      </Button>
+                    )}
                   </span>
                 </div>
                 {row.refusal !== null ? (

@@ -63,6 +63,10 @@ type HistoryRow = {
   touches: readonly string[];
   undoable: boolean;
   refusal: string | null;
+  /** Its Undo is running. */
+  running: boolean;
+  /** Its undo was not confirmed by the DAW: the row can only be removed (`forget`). */
+  unconfirmed: boolean;
 };
 
 export type Journal = LeaveGuardStore & {
@@ -75,6 +79,10 @@ export type Journal = LeaveGuardStore & {
   newest(): { id: number; label: string } | null;
   /** Newest first. Async because a DAW entry's refusal depends on what the DAW reports. */
   entries(): Promise<HistoryRow[]>;
+  /** The rows as far as they are known without asking the DAW, to draw while `entries()` asks it. */
+  shown(): HistoryRow[];
+  /** Takes an unconfirmed row out of the history, changing nothing in the DAW. */
+  forget(id: number): void;
   /** Whether the entry is still in the journal: false once it is undone (by any route), cleared or pushed out by newer ones. */
   has(id: number): boolean;
   /** Empties the journal (a project switch). */
@@ -104,6 +112,8 @@ type Entry = {
   notUndoableReason: string;
   /** Its undo went to the DAW and was not confirmed. */
   unconfirmed?: boolean;
+  /** An unconfirmed change of its kind, made after it, was removed: the DAW cannot tell the two apart. */
+  blind?: boolean;
 };
 
 const refusal = (code: string, reason: string): Result<never> => ({ ok: false, refusal: { code, reason } });
@@ -154,6 +164,11 @@ export function createJournal(options: JournalOptions): Journal {
     }
     const later = entries.slice(entries.findIndex((e) => e.id === entry.id) + 1);
     const newest = later[later.length - 1];
+    // The DAW names its last action by kind: if the removed change is still on top, this undo would take that one back (#4417).
+    if (entry.blind) {
+      const name = dawName();
+      return { code: 'daw-unchecked', reason: `${name} cannot tell this change from the one removed from the history. Use Edit > Undo in ${name}.` };
+    }
     if (entry.daw && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
     return null;
   }
@@ -244,8 +259,13 @@ export function createJournal(options: JournalOptions): Journal {
     if (running && (join || entry?.daw)) return running;
     if (!entry || running) return Promise.resolve(refusal('already-undone', 'Already undone.'));
     onUndoStart?.(entry.id);
-    const run = runUndo(entry).finally(() => undoing.delete(id));
+    const run = runUndo(entry).finally(() => {
+      undoing.delete(id);
+      // Still in the history: it was refused or failed, and its row is no longer busy.
+      if (entries.includes(entry)) emit();
+    });
     undoing.set(id, run);
+    emit();
     return run;
   }
 
@@ -277,6 +297,18 @@ export function createJournal(options: JournalOptions): Journal {
     }
   }
 
+  const rowOf = (entry: Entry, blocked: Refusal | null): HistoryRow => ({
+    id: entry.id,
+    label: entry.label,
+    at: entry.at,
+    daw: entry.daw,
+    touches: entry.touches,
+    undoable: entry.inverse !== null,
+    refusal: blocked?.reason ?? null,
+    running: undoing.has(entry.id),
+    unconfirmed: entry.unconfirmed === true,
+  });
+
   return {
     ...leaveGuard,
     act,
@@ -293,19 +325,22 @@ export function createJournal(options: JournalOptions): Journal {
       const snapshot = [...entries];
       const rows = await Promise.all(
         snapshot.map(async (entry): Promise<HistoryRow> => {
-          const blocked = entries.some((e) => e.id === entry.id) ? await listedRefusal(entry) : null;
-          return {
-            id: entry.id,
-            label: entry.label,
-            at: entry.at,
-            daw: entry.daw,
-            touches: entry.touches,
-            undoable: entry.inverse !== null,
-            refusal: blocked?.reason ?? null,
-          };
+          // A row whose Undo is running is busy, and the DAW is already being asked about it.
+          const blocked = entries.some((e) => e.id === entry.id) && !undoing.has(entry.id) ? await listedRefusal(entry) : null;
+          return rowOf(entry, blocked);
         }),
       );
       return rows.reverse();
+    },
+    shown: () => entries.map((entry) => rowOf(entry, staticRefusal(entry) ?? sameThing(entry))).reverse(),
+    forget: (id) => {
+      const gone = entries.find((e) => e.id === id);
+      if (!gone?.unconfirmed) return;
+      for (const older of entries.slice(0, entries.indexOf(gone))) {
+        if (older.daw && older.dawAction?.kind === gone.dawAction?.kind) older.blind = true;
+      }
+      entries = entries.filter((e) => e !== gone);
+      emit();
     },
     has: (id) => entries.some((e) => e.id === id),
     clear: () => {
