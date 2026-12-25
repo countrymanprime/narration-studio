@@ -11,7 +11,7 @@ import { snapText } from '../common/locate';
 import { cutPlanText, type RangePlan } from '../common/rangePlan';
 import { Strips } from '../common/Strips';
 import { SubWordRow } from '../common/SubWordRow';
-import { DialogFooter } from '../common/DialogFooter';
+import { DialogActions } from '../../../primitives/Dialog';
 import { FACTS, Fact, FACT_VALUE_MONO } from '../common/Facts';
 import type { Span } from '../../ribbon/rangeMath';
 import { DEFAULT_CUT, FADE_CHOICES, PAD_CHOICES, type CutOptions } from './cutCommand';
@@ -158,7 +158,7 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-cut-plan>
         {cutPlanText(plan, mute)}
       </p>
-      <DialogFooter>
+      <DialogActions>
         <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
           Cancel
         </Button>
@@ -170,7 +170,7 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
         >
           {mute ? `Mute ${plural(n, 'word', 'words')}` : `Delete ${plural(n, 'word', 'words')} and audio`}
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </div>
   );
 }
