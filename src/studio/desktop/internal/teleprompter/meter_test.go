@@ -183,6 +183,8 @@ func TestTheMeterIsRefusedWhileASessionRuns(t *testing.T) {
 
 func TestStartingASessionStopsTheMeterFirst(t *testing.T) {
 	f := newFixture(t, "stream")
+	// The page hears the meter end before anything that follows it, so this holds with a slow emit and no wait.
+	f.recorder.stoppedDelay = 200 * time.Millisecond
 	if err := f.service.MeterStart("Microphone Array"); err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +198,43 @@ func TestStartingASessionStopsTheMeterFirst(t *testing.T) {
 		t.Fatal("the meter still runs once the session has started")
 	}
 	waitFor(t, "running", func() bool { return phase(f.service) == "running" })
+	if f.recorder.count("meter_stopped") != 1 {
+		t.Fatalf("events = %v", f.recorder.eventTypes())
+	}
+}
+
+// A replacement meter's levels must not come before the old one's end: the page would take the end for the new meter's.
+func TestReplacingAMeterSaysTheOldOneEndedFirst(t *testing.T) {
+	f := newFixture(t, "stream")
+	f.recorder.stoppedDelay = 200 * time.Millisecond
+	if err := f.service.MeterStart("Microphone Array"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a level", func() bool { return f.recorder.count("level") > 0 })
+
+	if err := f.service.MeterStart("USB Microphone"); err != nil {
+		t.Fatal(err)
+	}
+	if f.recorder.count("meter_stopped") != 1 {
+		t.Fatalf("events = %v", f.recorder.eventTypes())
+	}
+}
+
+// The meter has already exited (the popover closed) and its end is still going out: a session started now waits for it too.
+func TestASessionWaitsForTheEndOfAMeterThatHasExited(t *testing.T) {
+	f := newFixture(t, "stream")
+	f.recorder.stoppedDelay = 200 * time.Millisecond
+	f.recorder.stoppedBegan = make(chan struct{})
+	if err := f.service.MeterStart("Microphone Array"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a level", func() bool { return f.recorder.count("level") > 0 })
+	f.service.MeterStop()
+	<-f.recorder.stoppedBegan
+
+	if err := f.service.Start(validOptions()); err != nil {
+		t.Fatal(err)
+	}
 	if f.recorder.count("meter_stopped") != 1 {
 		t.Fatalf("events = %v", f.recorder.eventTypes())
 	}
