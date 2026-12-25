@@ -235,7 +235,7 @@ describe('useChapters when the store gives up on its read (#4219, #4189)', () =>
     api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
     const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
     await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
-    expect(result.current.list.error?.message).toBe('The host did not answer.');
+    expect(result.current.list.error?.message).toBe('The app did not answer.');
     api.manuscriptChapters = real;
     await act(async () => void result.current.store.load('chapters'));
     await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
@@ -266,6 +266,16 @@ describe('useChapters when the store gives up on its read (#4219, #4189)', () =>
     await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
     act(() => result.current.store.reset());
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
-    expect(result.current.list.error?.message).toBe('The host did not answer.');
+    expect(result.current.list.error?.message).toBe('The app did not answer.');
+  });
+
+  it('says so when the store resolves its read with nothing held', async () => {
+    const { result, rerender } = renderHook(({ on }) => ({ list: useChapters(on), store: useStoreHandle() }), {
+      wrapper: withProvider(createMockApi()),
+      initialProps: { on: false },
+    });
+    vi.spyOn(result.current.store, 'ensure').mockResolvedValue();
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.list.error?.message).toBe('The chapter list could not be read just now. Try again.'));
   });
 });

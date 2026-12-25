@@ -4,6 +4,7 @@ import { usePort } from '../ports/usePort';
 import { useOptionalStoreHandle } from './StudioProvider';
 
 const noSubscribe = () => () => undefined;
+const NOT_READ = 'The chapter list could not be read just now. Try again.';
 
 /**
  * The chapter list every page reads, from the store's `chapters` slot (#3658): loaded once, shared by whoever mounts, and read again when what it holds
@@ -49,7 +50,13 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
     if (!store || !enabled || held !== undefined || error !== undefined) return;
     // A superseded ask (the store was reset meanwhile) gives up late too, and must not replace the newer one's refusal.
     let live = true;
-    void store.ensure('chapters').catch((e: Error) => live && setRefused({ generation, error: e }));
+    // The store can also resolve with nothing held (three answers from another project): that is a give-up too, in `useReadChapters`' words.
+    void store
+      .ensure('chapters')
+      .then(() => {
+        if (!store.getState().slots.chapters) throw new Error(NOT_READ);
+      })
+      .catch((e: Error) => live && setRefused({ generation, error: e }));
     return () => {
       live = false;
     };
@@ -88,7 +95,7 @@ export function useReadChapters(project?: string, settled = true): (fresh?: bool
       if (!store) return (await manuscript.manuscriptChapters()).chapters;
       await (fresh ? store.load('chapters', { project, afterWrite: fresh === 'afterWrite' }) : store.ensure('chapters', { project, settled }));
       const held = store.getState().slots.chapters;
-      if (!held) throw store.getState().errors.chapters ?? new Error('The chapter list could not be read just now. Try again.');
+      if (!held) throw store.getState().errors.chapters ?? new Error(NOT_READ);
       return [...held];
     },
     [store, manuscript, project, settled],

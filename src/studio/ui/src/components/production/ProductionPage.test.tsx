@@ -203,7 +203,7 @@ describe('a chapter read that never comes to anything', () => {
   afterEach(() => vi.useRealTimers());
 
   it.each<[string, () => Partial<NarrationApi>, string]>([
-    ['never answers (#4219)', () => ({ manuscriptChapters: () => new Promise<never>(() => {}) }), 'The host did not answer.'],
+    ['never answers (#4219)', () => ({ manuscriptChapters: () => new Promise<never>(() => {}) }), 'The app did not answer.'],
     [
       'is stamped with a project no event named (#4189)',
       () => {
