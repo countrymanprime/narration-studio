@@ -41,6 +41,7 @@ type Decision struct {
 	FindingID       string `json:"finding_id"`
 	EvidenceVersion string `json:"evidence_version,omitempty"`
 	Status          Status `json:"status"`
+	Fix             Fix    `json:"fix,omitempty"`
 	Note            string `json:"note,omitempty"`
 	Timestamp       string `json:"timestamp"`
 }
@@ -203,7 +204,7 @@ func applyDecision(f Finding, decision *Decision) Finding {
 		return f
 	}
 	if decision.EvidenceVersion == f.EvidenceVersion {
-		f.Review = ReviewState{Status: decision.Status, Note: decision.Note, Timestamp: decision.Timestamp}
+		f.Review = ReviewState{Status: decision.Status, Fix: decision.Fix, Note: decision.Note, Timestamp: decision.Timestamp}
 		return f
 	}
 	f.Review = ReviewState{Status: StatusUnreviewed, Note: decision.Note}
@@ -243,22 +244,30 @@ func latestDecisions(history []Decision) map[string]*Decision {
 // history and, when a finding with id currently exists in the store,
 // applies it immediately so the change is visible without waiting for the
 // analyzer to run again. found is false when no stored finding has id yet;
-// the decision is still recorded so a later SaveAnalyzerFindings picks it up.
-func (s *Store) RecordDecision(id, evidenceVersion string, status Status, note, timestamp string) (finding Finding, found bool, err error) {
+// the decision is still recorded so a later SaveAnalyzerFindings picks it up. chosen is at most one Fix, the one the
+// narrator pressed; a caller that asked no such question passes none.
+func (s *Store) RecordDecision(id, evidenceVersion string, status Status, note, timestamp string, chosen ...Fix) (finding Finding, found bool, err error) {
 	if !validStatus(status) {
 		return Finding{}, false, fmt.Errorf("review status %q is not recognised", status)
+	}
+	var fix Fix
+	if len(chosen) > 0 {
+		fix = chosen[0]
+	}
+	if !validFix(status, fix) {
+		return Finding{}, false, fmt.Errorf("review fix %q does not go with status %q", fix, status)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	decision := Decision{FindingID: id, EvidenceVersion: evidenceVersion, Status: status, Note: note, Timestamp: timestamp}
+	decision := Decision{FindingID: id, EvidenceVersion: evidenceVersion, Status: status, Fix: fix, Note: note, Timestamp: timestamp}
 	history, err := s.readHistory()
 	if err != nil {
 		return Finding{}, false, err
 	}
 	// Deciding what is already decided, against the same evidence and with the same note, is not a new line (Q2 of the
 	// Proof parity note): the history records changes of mind, and the first decision keeps its time.
-	if last := latestDecisions(history.Decisions)[id]; last != nil && last.EvidenceVersion == evidenceVersion && last.Status == status && last.Note == note {
+	if last := latestDecisions(history.Decisions)[id]; last != nil && last.EvidenceVersion == evidenceVersion && last.Status == status && last.Fix == fix && last.Note == note {
 		decision = *last
 	} else if history, err = s.appendHistory(func(h *reviewHistory) { h.Decisions = append(h.Decisions, decision) }); err != nil {
 		return Finding{}, false, err

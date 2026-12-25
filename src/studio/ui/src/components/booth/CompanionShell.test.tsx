@@ -23,6 +23,8 @@ function baseSession(overrides: Partial<TeleprompterSession> = {}): Teleprompter
   return {
     host: { phase: 'idle', message: '', engine: null, chapter: null, script: null, position: null },
     paused: false,
+    textError: undefined,
+    retryText: vi.fn(),
     modelMissing: false,
     stopFailed: false,
     stopRetry: 'idle',

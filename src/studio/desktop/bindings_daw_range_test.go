@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"reflect"
@@ -35,7 +36,7 @@ func (f *fakeRangeCutter) DeleteRange(_ context.Context, request dawport.DeleteR
 
 // cutInREAPER is what dawport/reaper's rangeCutter answers a one-word cut: one undo step.
 func cutInREAPER() dawport.Result {
-	return dawport.OK("Deleted 1 word and their audio in REAPER.", true).WithUndoSteps(1)
+	return dawport.OK("Deleted 1 word and its audio in REAPER.", true).WithUndoSteps(1)
 }
 
 // deleteRangeHost is hideTakesHost's coverage-backed launch over coverageProject, with the cut_range role.
@@ -466,5 +467,28 @@ func TestDawTrimRangeContractGoldenIsCurrent(t *testing.T) {
 			}
 			contractfile.Check(t, name, got)
 		})
+	}
+}
+
+// Two items can share a GUID (a track copied in from another project): the gap is cut from the one it is in (#4463).
+func TestDawTrimRangeTakesTheItemTheGapIsInWhenTwoShareAGUID(t *testing.T) {
+	twins := func(secondAt float64) splitLive {
+		return func(context.Context, string) ([]dawport.TrackItem, *dawport.Result, error) {
+			return []dawport.TrackItem{{ItemGUID: "{A}", Position: 0, Length: 10}, {ItemGUID: "{A}", Position: secondAt, Length: 10}}, nil, nil
+		}
+	}
+	trim := func(secondAt, start, end float64) (dawport.Result, []dawport.DeleteRangeRequest) {
+		role := &fakeRangeCutter{answer: trimInREAPER()}
+		got, err := dawTrimRangeIn(t.Context(), "REAPER", dawport.Support{Available: true}, role, twins(secondAt), "c-0001", "{A}", start, end, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got, role.cut
+	}
+	if got, cut := trim(20, 22, 24); !got.OK || len(cut) != 1 || cut[0].Start != 22 || cut[0].End != 24 {
+		t.Errorf("a gap in the second item: %+v, sent %+v", got, cut)
+	}
+	if got, cut := trim(0, 2, 4); got.Refused != fmt.Sprintf(trimSharedSentence, "REAPER") || len(cut) != 0 {
+		t.Errorf("a gap both hold: %+v, sent %+v", got, cut)
 	}
 }

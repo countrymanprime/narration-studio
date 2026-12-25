@@ -74,3 +74,21 @@ func TestWireGoldens(t *testing.T) {
 	contractfile.Check(t, "workspace-word-times", Wire(view, saved, state))
 	contractfile.Check(t, "workspace-word-times-unavailable", Unavailable())
 }
+
+// A take that plays a section of its file: REAPER's start offset counts from the section's start, a word's time from the start
+// of the file (#4521).
+func TestWordTimesOfASectionTakeCountTheSectionStart(t *testing.T) {
+	view := coverage.AlignmentView{RecordID: "rec", Items: []coverage.AlignmentItem{{Index: 0, ItemGUID: "{A}"}},
+		Tokens: []coverage.TokenLine{{Index: 0, Status: "read", Item: intp(0), Start: fp(32), End: fp(33)}}}
+	saved := tracks.Project{Tracks: []tracks.Track{{Items: []tracks.Item{{GUID: "{A}", Takes: []tracks.Take{
+		{GUID: "{T}", SourceFile: "take.wav", Section: &tracks.SectionOffsets{StartPos: 30, Length: 60}},
+	}}}}}}
+	// The saved take, then the new piece a split made, which the saved project does not name.
+	for _, take := range []string{"{T}", "{NEW}"} {
+		state := bridge.TrackState{Items: []bridge.TrackItem{{ItemGUID: "{A}", TakeGUID: take, SourceFile: "take.wav", Position: 100, Length: 10, SourceOffset: 0, PlayRate: 1}}}
+		rows := TableOf(view, saved, state).Rows
+		if len(rows) != 1 || rows[0].State != Placed || rows[0].Start != 102 || rows[0].End != 103 {
+			t.Errorf("take %s: %+v; want the word at 102 to 103 s", take, rows)
+		}
+	}
+}

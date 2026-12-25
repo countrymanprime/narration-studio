@@ -612,9 +612,12 @@ describe('the inspector with a DAW that has the commands', () => {
     expect(bypasses).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(inspector().queryByRole('alert')).toBeNull();
+    // The question took its buttons with it: focus is back on the box (#4513).
+    expect(document.activeElement).toBe(off);
     expect(bypasses).toEqual([]);
     fireEvent.click(off);
     fireEvent.click(screen.getByRole('button', { name: 'Turn on anyway' }));
+    expect(document.activeElement).toBe(off);
     await waitFor(() => expect(bypasses).toEqual([false]));
     expect(inspector().queryByRole('alert')).toBeNull();
   });

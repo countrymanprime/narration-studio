@@ -127,7 +127,7 @@ const (
 )
 
 // editCategories are fixed in the edit rather than re-recorded: the Proof page's own list
-// (src/studio/ui/src/components/proof/resolution.ts). Every other category is a pickup, the safer fix.
+// (src/studio/ui/src/studio/fixKind.ts). Every other category is a pickup, the safer fix.
 var editCategories = map[findings.Category]bool{
 	findings.CategoryDuplicateRead: true, findings.CategoryTakeComparison: true, findings.CategoryPacing: true,
 	findings.CategoryAudioQuality: true, findings.CategorySilenceCleanup: true, findings.CategoryLevelConsistency: true,
@@ -137,6 +137,10 @@ var editCategories = map[findings.Category]bool{
 // FixKind is the Proof page's fixKindOf in Go: extra words heard (Transcript Compare's EXTRA) and the edit categories
 // are edits; everything else is a pickup. An accepted pickup is the decision "Needs pickup".
 func FixKind(finding findings.Finding) FixKindValue {
+	// What the narrator pressed wins; the note's kind answers for a decision with no stored fix.
+	if finding.Review.Fix != "" {
+		return FixKindValue(finding.Review.Fix)
+	}
 	if kind, _ := finding.Evidence["kind"].(string); kind == "EXTRA" {
 		return FixEdit
 	}

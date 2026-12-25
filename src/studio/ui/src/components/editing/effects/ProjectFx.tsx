@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ProjectFxSlot } from '../../../api/contracts/workspace';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -5,6 +6,7 @@ import { SectionLabel } from '../../primitives/SectionLabel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import type { ProjectFxState } from './useProjectFx';
 import { trackName } from '../../tracks/trackName';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 export const NO_PROJECT_FX = 'has no FX on its tracks or its master track.';
 export const READING_PROJECT_FX = 'Reading the FX in the DAW…';
@@ -29,6 +31,11 @@ export function projectFxRows(chain: NonNullable<ProjectFxState['chain']>): Row[
 export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: string }) {
   const { chain, reading, error, readAt, checkAgain } = state;
   const rows = chain ? projectFxRows(chain) : [];
+  // Its own press keeps the button focusable while it reads (#4513); a read it did not ask for switches it off as before.
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (!reading) setPressed(false);
+  }, [reading]);
   return (
     <section aria-label={`FX in ${dawName}`} className="flex flex-col gap-2" data-projectfx>
       <div className="flex items-center justify-between gap-2">
@@ -39,7 +46,17 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
           </SectionLabel>
           <HelpButton label="How to add an effect to words">{howToAdd(dawName)}</HelpButton>
         </span>
-        <Button variant="secondary" size="sm" onClick={checkAgain} disabled={reading}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onKeyDown={ignoreKeyRepeat}
+          pending={reading && pressed}
+          disabled={reading}
+          onClick={() => {
+            setPressed(true);
+            checkAgain();
+          }}
+        >
           Check again
         </Button>
       </div>
