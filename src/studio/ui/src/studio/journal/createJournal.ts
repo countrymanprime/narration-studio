@@ -213,7 +213,8 @@ export function createJournal(options: JournalOptions): Journal {
     const run = runAct(command).finally(() => {
       clearTimeout(timer);
       settle?.();
-      if (same !== undefined) acting.delete(same);
+      // Not a run a project switch has since forgotten.
+      if (same !== undefined && acting.get(same) === run) acting.delete(same);
     });
     if (same !== undefined) acting.set(same, run);
     return run;
@@ -310,6 +311,8 @@ export function createJournal(options: JournalOptions): Journal {
     has: (id) => entries.some((e) => e.id === id),
     clear: () => {
       entries = [];
+      // A change still running belongs to the project left: an identical one in the next project is its own.
+      acting.clear();
       emit();
     },
     subscribe: (listener) => {
