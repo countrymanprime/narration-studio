@@ -15,6 +15,7 @@ import {
 } from 'react';
 import type { ManuscriptChapter, ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import { chapterHeading, headingName } from '../../../../chapterHeading';
+import { EDITABLE } from '../../../../input/targets';
 import { overlay } from '../../../../overlay/overlayService';
 import { measureLineTop } from '../../bookmarks/ui/ribbonTops';
 import { useJustChanged } from '../../../primitives/changeHighlight';
@@ -441,6 +442,7 @@ export function Reader(props: ReaderProps) {
   /* One choice of a match moves the reader once: the key of the last one moved to. */
   const findShown = useRef<string | null>(null);
   const findAsked = useRef(find?.request);
+  const [leftoverFind] = useState(() => find?.request);
   /** The choice the narrator has since left, by its request, so it also covers a search that has not answered yet. */
   const findDropped = useRef<number | null>(null);
   /** Ends a Find match still waiting for its search or its chapter's text, as `giveUp` does for a line. */
@@ -458,18 +460,37 @@ export function Reader(props: ReaderProps) {
     Array.from(scroller.current?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((row) => row.dataset.para === paragraphId) ?? null;
 
   const { changed: justArrived, mark: pulse } = useJustChanged();
-  /** The narrator asked for this line and it is in view: it pulses, the header names it and the keyboard is on it. */
+  /** Where the keyboard was when the line or match now wanted was asked for. */
+  const askedFrom = useRef<Element | null>(null);
+  const arrivedRow = useRef<HTMLElement | null>(null);
+  /** A line can arrive long after it was asked for: a narrator who has since started typing, or opened a dialog, keeps the keyboard there. */
+  const keyboardIsBusy = (): boolean => {
+    const at = document.activeElement;
+    const dialog = at?.closest('[role="dialog"], [role="alertdialog"]');
+    if (!at || (!dialog && !at.matches(EDITABLE))) return false;
+    // The dialog that asked (the jump menu) is closing: it leaves focus where the arrival puts it.
+    return !dialog || at !== askedFrom.current;
+  };
+  /** The narrator asked for this line and it is in view: it pulses, the header names it and the keyboard goes to it. */
   const arrive = (row: HTMLElement): void => {
     const root = scroller.current as HTMLDivElement;
     const paragraphId = row.dataset.para as string;
+    // Chosen again while still lit: the class stays on, so the fade is started over by hand.
+    if (row.classList.contains('flash')) {
+      row.style.animation = 'none';
+      void row.offsetWidth;
+      row.style.animation = '';
+    }
     pulse(paragraphId);
     landed.current = { paragraphId, gap: row.offsetTop - root.scrollTop };
-    // Focusable by script only while the keyboard is on it: no extra Tab stop, and a later click on the text does not focus the paragraph.
+    if (keyboardIsBusy()) return;
+    // Focusable by script only, so no extra Tab stop. It stays so until the next arrival, so a dialog opened from the line can hand focus back to it.
+    if (arrivedRow.current !== row) arrivedRow.current?.removeAttribute('tabindex');
+    arrivedRow.current = row;
     row.tabIndex = -1;
     ownFocus.current = true;
     row.focus({ preventScroll: true });
     ownFocus.current = false;
-    row.addEventListener('blur', () => row.removeAttribute('tabindex'), { once: true });
   };
 
   /* First draw: go where the narrator was. */
@@ -510,6 +531,7 @@ export function Reader(props: ReaderProps) {
     const now = [pendingJump, pendingPid, pendingBm] as const;
     const fresh = now.map((request, i) => request !== null && request !== asked.current[i]);
     asked.current = now;
+    if (fresh.includes(true)) askedFrom.current = document.activeElement;
     const stale = fresh.includes(true) ? fresh.map((isFresh, i) => !isFresh && now[i] !== null) : [];
     if (fresh.includes(true)) dropFind();
     if (stale[1]) onHandled?.('paragraph');
@@ -571,6 +593,7 @@ export function Reader(props: ReaderProps) {
     // A match the narrator has just chosen or stepped to is newer than a line still waiting. Closing Find chooses nothing.
     if (find && findAsked.current !== findState.request) {
       findAsked.current = findState.request;
+      askedFrom.current = document.activeElement;
       giveUp();
     }
     if (!root || !findState.currentPid) {
@@ -583,6 +606,8 @@ export function Reader(props: ReaderProps) {
     if (at < 0 || !reach(at)) return;
     const match = root.querySelector<HTMLElement>('.a-find-cur');
     if (!match) return;
+    // A search still showing from an earlier visit stays lit, but the reader stays where the narrator left it: nobody asked to go there now.
+    if (findState.request === leftoverFind) return;
     release();
     findShown.current = key;
     root.scrollTop += (match.getBoundingClientRect().top - root.getBoundingClientRect().top) / zoom - root.clientHeight / 3;
@@ -672,9 +697,7 @@ export function Reader(props: ReaderProps) {
         onKeyDown={(event) => {
           // With Shift the key extends a selection of the text, and with Alt or the Meta key it is the browser's or the system's: those are left alone.
           if ((event.key === 'Home' || event.key === 'End') && !event.shiftKey && !event.altKey && !event.metaKey) return onHomeEnd(event);
-          // The line arrived at holds focus for the reader, so the arrows still work from it.
-          const onText = event.target === event.currentTarget || (event.target as Element).hasAttribute('data-para');
-          if (!onText || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+          if (event.target !== event.currentTarget || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
           const id = spy.get().chapterId ?? chapters[0]?.id;
           if (!id) return;
           event.preventDefault();

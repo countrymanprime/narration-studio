@@ -55,7 +55,9 @@ const LAYER = `[role="menu"], ${POPOVER_POPUP_SELECTOR}`;
 const layerOpen = (target: EventTarget | null) => (target instanceof Element && target.closest(LAYER) !== null) || document.querySelector(LAYER) !== null;
 
 /** The reader's scroller (`Reader.tsx`): Left and Right step prep only when it has focus itself, as in the mock. */
-const isReader = (target: EventTarget | null) => target instanceof Element && target.querySelector(':scope > [data-reader]') !== null;
+/** The reader's scroll area, or the line a jump left the keyboard on (`Reader.tsx`). */
+const isReader = (target: EventTarget | null) =>
+  target instanceof Element && (target.hasAttribute('data-para') || target.querySelector(':scope > [data-reader]') !== null);
 
 /** Escape closes Find when no menu is open and no drawer shows; else it closes the drawer, as the mock's does. A menu closes itself. */
 const escapePatch =

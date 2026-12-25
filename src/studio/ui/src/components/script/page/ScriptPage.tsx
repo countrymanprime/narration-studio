@@ -322,10 +322,16 @@ function ScriptWorkspace({
     },
     [addBookmark],
   );
-  /** The selection's start, else the first line of the chapter in view. */
+  /** The line the reader's header names. */
+  const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
+    lineInView.current = line;
+  }, []);
+  /** The selection's start, else the line the header names, else the first line of the chapter in view. */
   const here = useCallback((): { chapterId: string; paragraphId: string; offset: number } | null => {
     const picked = getSelection();
     if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    if (lineInView.current) return { ...lineInView.current, offset: 0 };
     const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;
   }, [paragraphs]);
@@ -333,11 +339,6 @@ function ScriptWorkspace({
   // A bookmark is named after its line's words, so its chapter is read even when the reader is far from it (#4405).
   const { want } = paragraphs;
   useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
-  /** The line the reader's header names. */
-  const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
-  const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
-    lineInView.current = line;
-  }, []);
   const stepFrom = useCallback((): Spot | null => {
     const line = lineInView.current;
     // The last bookmark gone to counts only while the header still names its line: it tells two bookmarks on one line apart.
@@ -345,7 +346,9 @@ function ScriptWorkspace({
     if (last && (!line || last.paragraphId === line.paragraphId)) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
     const picked = getSelection();
     const index = (chapterId: string, paragraphId: string) => paragraphs.paragraphsOf(chapterId)?.find((row) => row.id === paragraphId)?.index ?? null;
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
+    // A selection scrolled away from the header's line is not where the narrator is.
+    if (picked && !picked.multi && (!line || picked.paragraphId === line.paragraphId))
+      return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
     // From the line's start, a bookmark further along it counts as ahead.
     const chapterId = line?.chapterId ?? inViewRef.current;
     const at = line ? index(line.chapterId, line.paragraphId) : (paragraphs.paragraphsOf(chapterId)?.[0]?.index ?? null);

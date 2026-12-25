@@ -16,7 +16,7 @@ export type BookmarkCommandsOptions = {
   onGoTo: (bookmark: Bookmark) => void;
   /** Bookmark where the page is. Absent when the page has no such place: then no "Bookmark here" and no `B` key. */
   onHere?: () => void;
-  /** Where stepping starts: the last one gone to while in view, else the selection or caret, else the top of the page. */
+  /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
   /** Said when a step finds no bookmark. */
   onNone?: () => void;

@@ -139,3 +139,54 @@ test('a reader under 120 px tall still shows the line a bookmark lands on', asyn
     .evaluate((text) => text.getBoundingClientRect().top - text.closest('[role="region"]')!.getBoundingClientRect().top);
   expect(Math.abs(top), 'the line is at the top edge').toBeLessThan(8);
 });
+
+test('B bookmarks the line arrived at, then the line the header names after a scroll', async ({ page }) => {
+  await landOnLastLine(page);
+  const addAndRead = async (): Promise<string> => {
+    await page.keyboard.press('b');
+    const dialog = page.getByRole('dialog', { name: 'Edit bookmark' });
+    await expect(dialog).toBeVisible();
+    const words = await dialog.innerText();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    return words;
+  };
+  const arrived = (await line(page, 'p-80').locator('p').innerText()).slice(0, 20);
+  expect(await addAndRead()).toContain(arrived);
+  await reader(page).hover();
+  await page.mouse.wheel(0, -1500);
+  await expect(heading(page)).not.toContainText('Chapter 40');
+  // The line the header now names, by its chapter and its place in it.
+  const chapter = Number((await heading(page).innerText()).match(/Chapter (\d+)/)![1]);
+  const paragraph = Number((await heading(page).locator('xpath=following-sibling::div').innerText()).match(/¶ (\d+)/)![1]);
+  const named = line(page, `p-${(chapter - 1) * 2 + paragraph}`).locator('p');
+  expect(await addAndRead()).toContain((await named.innerText()).slice(0, 20));
+});
+
+test('the jump menu opened on the line and closed with Escape leaves the keyboard on it', async ({ page }) => {
+  await landOnLastLine(page);
+  await page.keyboard.press('Control+KeyK');
+  await expect(page.getByRole('combobox', { name: 'Jump menu' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(line(page, 'p-80')).toBeFocused();
+});
+
+test('Right on the line arrived at changes the prep state, and the same line chosen twice at once pulses again', async ({ page }) => {
+  await landOnLastLine(page);
+  const chapter = page.getByRole('list', { name: 'Chapters' }).getByRole('button', { name: /Chapter 40\b/ });
+  const before = await chapter.innerHTML();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => chapter.innerHTML()).not.toBe(before);
+
+  const words = (await line(page, 'p-80').locator('p').innerText()).slice(-30);
+  const choose = async (): Promise<void> => {
+    await page.keyboard.press('Control+KeyK');
+    await page.getByRole('combobox', { name: 'Jump menu' }).fill(words);
+    await page.getByRole('option', { name: /Chapter 40 · ¶ 2/ }).click();
+  };
+  await choose();
+  await expect(line(page, 'p-80')).toHaveClass(/\bflash\b/);
+  await page.waitForTimeout(900);
+  await choose();
+  await expect.poll(() => line(page, 'p-80').evaluate((row) => row.getAnimations().some((animation) => Number(animation.currentTime) < 600))).toBe(true);
+});
