@@ -247,6 +247,7 @@ export function useBoothPage(options: BoothPageOptions) {
   useEffect(
     () => () => {
       overlay.dismissTopic(PRESS_TOPIC);
+      overlay.dismissTopic(LISTENING_SLOW_TOPIC);
       // A start called off and not yet answered says so on every page.
       if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
     },
@@ -783,15 +784,17 @@ export function useBoothPage(options: BoothPageOptions) {
     const slowTimer =
       listen || joinsStarting
         ? setTimeout(() => {
-            if (!current() || stoppedWhileStarting.current || calledOff.current) return;
+            if (!current() || newestPress.current !== press || stoppedWhileStarting.current || calledOff.current) return;
             slow = true;
-            const recorder = together && latest.current.recording ? recorderName(control.capabilities?.daw) : null;
+            // With a DAW the sentence is about the take that records; with none running there is nothing to say.
+            if (together && !latest.current.recording) return;
+            const recorder = together ? recorderName(control.capabilities?.daw) : null;
             overlay.toast(notFollowingYet(recorder), { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
           }, LISTENING_SLOW_MS)
         : undefined;
     const answered = hearing.finally(() => {
       clearTimeout(slowTimer);
-      overlay.dismissTopic(LISTENING_SLOW_TOPIC);
+      if (newestPress.current === press) overlay.dismissTopic(LISTENING_SLOW_TOPIC);
     });
     const [heard, started] = await (
       together
@@ -836,11 +839,12 @@ export function useBoothPage(options: BoothPageOptions) {
       return false;
     }
     // A listening that hung while the DAW records keeps the take, unfollowed (#3389): nothing recorded is taken back. A quick failure still is.
-    if (!heard.ok && together && started && (slow || ('timedOut' in heard && heard.timedOut === true))) {
+    // A claim still unanswered is left to the late answer above, which lets the session go; one that failed has been given back already.
+    if (!heard.ok && together && started && (slow || heardTimedOut)) {
       logUi('ui.record', `Listening ${slow ? 'did not follow' : 'failed'} for a take that is kept: ${heard.reason || 'no reason given'}`);
       overlay.dismissTopic(PRESS_NOTE_TOPIC);
-      overlay.toast(KEPT_UNFOLLOWED, { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
-      takeClaim.current = claim;
+      // Said only of a take still running: one already ended (a Stop in the DAW) has nothing left to keep.
+      if (latest.current.recording) overlay.toast(KEPT_UNFOLLOWED, { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
       return true;
     }
     if (!heard.ok) {
@@ -964,6 +968,8 @@ export function useBoothPage(options: BoothPageOptions) {
       roll: async (_phrase, { confirmed }) => {
         // Bounded: a roll the DAW never answers must not hold R, and the take under it, for good. Past the limit the take may still be recording
         // from before the roll, or already rolling; the sentence says to look. A roll that lands later is checked against the take it was for (#3409).
+        // A roll starts the take again: what was said about following the one before goes with it.
+        overlay.dismissTopic(LISTENING_SLOW_TOPIC);
         const rollsBefore = rollsOk.current;
         const take = takeSeq.current;
         /** One short sentence for a roll that lands when its press is no longer current: it replaces the roll's timeout sentence, whose advice is stale. */
@@ -1221,6 +1227,8 @@ export function useBoothPage(options: BoothPageOptions) {
   useEffect(() => {
     if (was.current === recording) return;
     was.current = recording;
+    // What was said about following is about the take that just ended: it never stands, or comes back, over no take or the next one (#3389).
+    if (!recording) overlay.dismissTopic(LISTENING_SLOW_TOPIC);
     const now = latest.current;
     const place = placeOf(now.paragraphs, now.units, now.at);
     if (recording) {
@@ -1717,6 +1725,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const { startSent } = control;
   const callOffStart = useCallback(() => {
     startPressedAt.current = Date.now();
+    overlay.dismissTopic(LISTENING_SLOW_TOPIC);
     if (!startSent()) {
       pressToken.current += 1;
       starting.current = null;
