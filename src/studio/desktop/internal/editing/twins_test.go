@@ -10,7 +10,7 @@ import (
 )
 
 // #3624: two items of one chapter that share an item GUID (a track copied in from another project) keep their own file, take and finding
-// ids, so a finding never names its twin's audio and a decision on one never lands on the other.
+// ids, so a finding never names its twin's audio. A twin is told apart by its order among the chapter's items (scopeKeys).
 
 func liveFindings(t *testing.T, svc *testService, class string) []findings.Finding {
 	t.Helper()
@@ -83,5 +83,37 @@ func TestTwoTwinsOnOneFileEachKeepTheirClickFinding(t *testing.T) {
 	}
 	if dismissed != 1 {
 		t.Fatalf("%d click findings dismissed, want only the one the narrator dismissed", dismissed)
+	}
+}
+
+// Twins with the same pause at the same place in the same file differ only by name, so their empty-space ids must come from it.
+func TestTwinsWithTheSamePauseEachKeepTheirEmptySpaceFinding(t *testing.T) {
+	svc := newTestService(t)
+	samples := concatSamples(toneSamples(testRate, 0.5, 440, -6), silenceSamples(testRate, 1), toneSamples(testRate, 0.5, 440, -6))
+	if err := os.WriteFile(filepath.Join(svc.dir, "media", "a.wav"), encodeWAV16(t, 1, testRate, samples), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := svc.track.Items[0]
+	first.GUID = "dup"
+	second := first
+	second.Position = 5
+	if err := os.WriteFile(svc.rppPath, []byte(itemsRPP(first, second)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc.config.Policy = func() Policy { return Policy{MaxGapSeconds: sec(0.5)} }
+	scanChapterOne(t, svc)
+
+	// The pause in each twin and the gap between them.
+	if got := liveFindings(t, svc, "silence"); len(got) != 3 {
+		t.Fatalf("%d empty-space findings, want 3: %+v", len(got), got)
+	}
+}
+
+func TestACandidateThatSpansBothTwinsListsEach(t *testing.T) {
+	first := ItemAudible{ItemGUID: "dup", Extent: TimelineInterval{Start: 0, End: 2}, Silences: []TimelineInterval{{Start: 1, End: 2}}}
+	second := ItemAudible{ItemGUID: "dup", Key: "dup#2", Extent: TimelineInterval{Start: 2, End: 4}, Silences: []TimelineInterval{{Start: 2, End: 3}}}
+	candidates, ok := ComposeEmptySpace([]ItemAudible{first, second}, Policy{MaxGapSeconds: sec(1)})
+	if !ok || len(candidates) != 1 || len(candidates[0].ItemGUIDs) != 2 {
+		t.Fatalf("candidates = %+v, want one that lists both twins", candidates)
 	}
 }
