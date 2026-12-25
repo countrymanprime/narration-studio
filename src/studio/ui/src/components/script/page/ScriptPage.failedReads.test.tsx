@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A failed read of the Script page's cache is said (#3824): the text is drawn without what the read would add, so the page raises the
 // host's sentence in an error toast with Retry, which reads again what failed. Over the browser mock host with one read made to refuse.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -178,12 +178,26 @@ describe('a failed read on Script', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull(), { timeout: 3000 });
   });
 
+  it('of a chapter’s text leaves the reason and Retry where the text would be, until it is there (#4608)', async () => {
+    const { api, fails } = refusing('manuscriptParagraphs', 'This chapter could not be read.');
+    mount(api);
+    await firstHeading();
+    const panel = () => screen.queryAllByRole('region', { name: 'This chapter could not be read' });
+    await waitFor(() => expect(panel().length).toBeGreaterThan(0), { timeout: 3000 });
+    // The message on top goes by itself; the block does not.
+    act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
+    expect(panel().length).toBeGreaterThan(0);
+    fails.now = false;
+    fireEvent.click(within(panel()[0]!).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(document.querySelector('[data-para][data-ch="chapter-1"]')).not.toBeNull(), { timeout: 3000 });
+    expect(document.activeElement?.closest('[data-bound]')?.getAttribute('data-ch')).toBe('chapter-1');
+  });
+
   it.each([
     ['scriptPrepList', 'The prep states could not be read.', 'load'],
     ['guideEntities', 'The Story Bible could not be read.', 'load'],
     ['guideTypes', 'The Story Bible types could not be read.', 'load'],
     ['marksList', 'The marks could not be read.', 'load'],
-    ['manuscriptParagraphs', 'This chapter could not be read.', 'load'],
     // A first read of the chapter list that fails is the page's error state (LoadError); a later one keeps the workspace.
     ['manuscriptChapters', 'The chapters could not be read.', 'a later read'],
   ] as const)('of %s ("%s", on %s) says the host sentence with a Retry that reads it again', async (read, sentence, when) => {

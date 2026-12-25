@@ -597,6 +597,7 @@ The chapter's [bookmarks](script.md) show as ribbons in the right margin of the 
 and note, and click it to edit it. A bookmark whose line changed since it was made is a warning mark at the top of the margin.
 **B** bookmarks the word you are on, with **Undo** on the message. **Alt+]** and **Alt+[** move to the next and previous bookmark,
 into another chapter when needed; during a take they move only within the chapter, and a bookmark in another chapter waits until you stop recording. Right-click a ribbon for **Edit bookmark** and **Delete bookmark**.
+If your bookmarks cannot be read, **B**, **Alt+]** and **Alt+[** say why, with **Retry**, and the jump menu shows "The bookmarks could not be read" with **Retry**.
 In the jump menu, a bookmark with no label in another chapter is listed as **Bookmark in** and that chapter's name.
 
 ![Booth - B pressed: the word being read is bookmarked, with a ribbon in the margin](../../images/ui/booth-bookmark.webp)
