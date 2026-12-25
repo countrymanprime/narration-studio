@@ -193,11 +193,6 @@ const dropClaim = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
-  // A Booth that is mounted does not let go what a left Booth held: one read of its own, before it has followed the take, is not enough to stop listening for it.
-  if (mountedBooths > 0) return;
-  const letGo = letGoLeftTake;
-  letGoLeftTake = null;
-  letGo?.();
 };
 // What a Booth left with a take still out held for it (its listening session, #3452): let go once the take is known over with no Booth open, unless a Booth has followed it since.
 let letGoLeftTake: (() => void) | null = null;
@@ -210,7 +205,6 @@ export const holdLeftTake = (letGo: () => void): void => {
 // no Booth to hear it, and a take the DAW starts after that is not the app's. The watch is outside any page: it asks the DAW itself (reachable, and not recording) before it drops.
 let mountedBooths = 0;
 let claimWatch: { daw: DawClient; off: () => void } | null = null;
-const takeLeft = (): boolean => appTakeRunning || letGoLeftTake !== null;
 /** True only when the DAW answers that it is reachable and not recording: a read that fails or a quiet DAW says nothing. */
 const dawIdle = (daw: DawClient): Promise<boolean> =>
   Promise.all([daw.capabilities(), daw.projectState()]).then(
@@ -224,18 +218,23 @@ const dropClaimIfIdle = async (daw: DawClient): Promise<void> => {
 };
 // The end of a take can be learned with no event at all (lost, or pushed while the DAW was quiet), so a left take is also asked for on a timer (#3770).
 let leftPoll: number | undefined;
-/** Two idle answers in a row, as the Booth's own poll asks: one false stopped read ends no take (#4266). */
+/** Two idle answers in a row, as the Booth's own poll asks: one false stopped read ends no take and stops no listening (#4266). Only with no Booth open: a mounted one has its own reads, and its press starts a session of its own. */
 const pollLeftTake = (): void => {
   window.clearInterval(leftPoll);
   const daw = claimWatch?.daw;
-  if (!daw || mountedBooths > 0 || !takeLeft()) return;
+  const wanted = () => mountedBooths === 0 && (appTakeRunning || letGoLeftTake !== null);
+  if (!daw || !wanted()) return;
   let idle = 0;
   leftPoll = window.setInterval(() => {
-    if (mountedBooths > 0 || !takeLeft()) return window.clearInterval(leftPoll);
+    if (!wanted()) return window.clearInterval(leftPoll);
     const asked = startsSent;
     void dawIdle(daw).then((answered) => {
       idle = answered ? idle + 1 : 0;
-      if (idle >= 2 && mountedBooths === 0 && startsSent === asked) dropClaim();
+      if (idle < 2 || mountedBooths > 0 || startsSent !== asked) return;
+      dropClaim();
+      const letGo = letGoLeftTake;
+      letGoLeftTake = null;
+      letGo?.();
     });
   }, POLL_MS);
 };
@@ -243,7 +242,7 @@ const watchClaim = (daw: DawClient): void => {
   if (claimWatch?.daw === daw) return;
   claimWatch?.off();
   const ask = () => {
-    if (takeLeft() && mountedBooths === 0) void dropClaimIfIdle(daw);
+    if (appTakeRunning && mountedBooths === 0) void dropClaimIfIdle(daw);
   };
   const offTransport = daw.subscribeTransport?.((transport) => {
     if (!transport.recording) ask();

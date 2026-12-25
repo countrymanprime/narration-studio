@@ -724,11 +724,25 @@ describe('a take left running with no Booth open: its claim and what was held fo
     expect(appTakeChapter()).toBe('c1');
   };
 
-  it('the stop event: at once', async () => {
+  it('the stop event: the claim at once, what was held on the second idle answer', async () => {
     const left = await leftRunning();
     left.truth.state = 'stopped';
     await left.stopEvent();
+    expect(appTakeChapter()).toBeUndefined();
+    expect(left.letGo).not.toHaveBeenCalled();
+    await left.wait();
     over(left.letGo);
+  });
+
+  it('ends while another Booth is open: what was held waits until that one is left too', async () => {
+    const left = await leftRunning();
+    const next = mount(CONNECTED);
+    left.truth.state = 'stopped';
+    await left.wait();
+    expect(left.letGo).not.toHaveBeenCalled();
+    next.unmount();
+    await left.wait();
+    expect(left.letGo).toHaveBeenCalledTimes(1);
   });
 
   it('the stop event lost: on the second idle answer', async () => {
@@ -750,6 +764,8 @@ describe('a take left running with no Booth open: its claim and what was held fo
     held(left.letGo);
     left.daw.set(CONNECTED);
     await left.say(CONNECTED);
+    expect(appTakeChapter()).toBeUndefined();
+    await left.wait();
     over(left.letGo);
   });
 

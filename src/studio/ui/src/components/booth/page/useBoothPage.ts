@@ -182,6 +182,8 @@ export const MODE_SETTLED = 'Choose Record or Cold read after this take.';
 /** The same, while a cold read starts or runs. */
 export const COLD_SETTLED = 'Choose Record or Cold read after this cold read.';
 
+// The listening session a Booth left with its take still out (`listeningSessionEpoch` then): no later press joins it, while nothing else has started or joined one since.
+let leftSessionEpoch: number | null = null;
 /**
  * The Booth page's behaviour over its parts: the reading position (from the voice while listening, else the keys and clicks), one take
  * (the Record control starts and stops it; the listening session, the timer and the passage map's run follow it), the roll, the resume
@@ -679,7 +681,10 @@ export function useBoothPage(options: BoothPageOptions) {
     // A session whose stop is still in flight is not one to join (a take would record unheard behind it): wait for it to end, then start its own.
     // A stop the host never finishes (`stopAndWait` gives up) leaves a session that will not listen: the press starts its own, and if the host refuses
     // that, the take is dropped with the usual sentence, never recorded unheard in silence.
-    const waitedForStop = latest.current.session.phase === 'stopping';
+    // Nor is the session of a take a Booth was left with: that take is over, or this press would have been refused (#3452).
+    const leftOver = leftSessionEpoch === listeningSessionEpoch();
+    leftSessionEpoch = null;
+    const waitedForStop = leftOver || latest.current.session.phase === 'stopping';
     if (waitedForStop) {
       await latest.current.session.stopAndWait();
       if (!current()) return false;
@@ -1450,6 +1455,7 @@ export function useBoothPage(options: BoothPageOptions) {
       if (active) {
         const claim = takeClaim.current;
         const epoch = listeningSessionEpoch();
+        leftSessionEpoch = epoch;
         const failed = onGone.current.sayStillOpen;
         holdLeftTake(() => {
           releaseListening(claim);

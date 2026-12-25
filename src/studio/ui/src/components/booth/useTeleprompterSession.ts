@@ -448,7 +448,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         // that ended (and may have been replaced) while this was asking.
         if (asked === 'leave') {
           const host = await readHost();
-          if (endedSeen || (host && !ACTIVE_PHASES.includes(host.phase))) {
+          // Nor one a press started or joined while this was asking: it is that press's now.
+          if (endedSeen || sessionEpoch !== epochBefore || (host && !ACTIVE_PHASES.includes(host.phase))) {
             skipped.current = true;
             return true;
           }
