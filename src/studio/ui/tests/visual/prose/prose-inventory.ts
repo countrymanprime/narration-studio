@@ -126,7 +126,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/editing/range/cut/CutDialog.tsx',
-    text: 'cannot be cut (no known place in the audio, or part of the chapter title), so … audio stays.',
+    text: 'cannot be cut (no known place in the audio, or part of the chapter title), so … audio is kept.',
     class: 'overlay',
   },
   { file: 'components/editing/range/replace/ReplaceDialog.tsx', text: 'Drag across their waveform, or type the times. … ms to … minutes.', class: 'overlay' },
