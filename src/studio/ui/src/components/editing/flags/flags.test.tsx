@@ -329,6 +329,14 @@ describe('actions another slice supplies', () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
+  // Designer's review of #4566: the page draws the card afresh when the list is read again, so it closes on the word reading as kept.
+  it('closes itself once its word reads as kept', () => {
+    const um = firstOf(doc, 'extra');
+    const props = card({ flag: um.key }, marksDoc({ accepted: [um.key] }));
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
   it('Leave in place closes a doubled read and changes nothing', () => {
     const stack = vi.fn();
     const off = registerFlagAction('stackAsTakes', stack);

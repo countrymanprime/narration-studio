@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { useEffect, type KeyboardEvent, type ReactNode, useState } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { clock } from '../../../clock';
 import { overlay } from '../../../overlay/overlayService';
@@ -92,8 +92,8 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   const run = !it || it.st !== 'extra' ? [] : doc.items.filter((i) => i.pid === it.pid && i.st === 'extra' && i.run === it.run && !i.cut);
   const dupItems = dp.items.filter((i) => i.dup);
 
-  // The card is about words that are still there: once they are cut (from the card or anywhere) there is nothing left to say.
-  const gone = isDup ? dupItems.length > 0 && dupItems.every((i) => i.cut) : !!it?.cut;
+  // The card is about a flagged word: once it is cut or kept (from the card or anywhere) there is nothing left to say.
+  const gone = isDup ? dupItems.length > 0 && dupItems.every((i) => i.cut) : !!(it?.cut || it?.accepted);
 
   const shape: Shape | null = (() => {
     if (gone) return null;
@@ -111,16 +111,8 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   }, [label]);
 
   const [keeping, setKeeping] = useState<string | null>(null);
-  /** The flag the card shows now; none once it is closed. */
-  const open = useRef<string | null>(flag);
-  useEffect(() => {
-    open.current = flag;
-    return () => {
-      open.current = null;
-    };
-  }, [flag]);
-
-  // Close it for real, so an Undo brings the flag back and no card, and hand the keyboard on when the card's button took it away (#4055).
+  // Close it for real once its words are cut or kept, so an Undo brings the flag back and no card, and hand the keyboard on when the
+  // card's button took it away (#4055, #4559).
   useEffect(() => {
     if (!gone) return;
     onClose();
@@ -147,14 +139,9 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
     const taken = accept(keys);
     if (!taken) return onClose();
     setKeeping(flag);
-    // A refused keep leaves the card open, with the focus on its button. A late answer closes only the card it was pressed on,
-    // and the keyboard goes back to the script, not to the page, where Enter is Keep take.
-    void taken.then((ok) => {
-      setKeeping(null);
-      if (!ok || open.current !== flag) return;
-      onClose();
-      returnToScript()?.focus();
-    });
+    // The card closes when the words read as kept (`gone`), which holds even if the page drew it afresh meanwhile. A refusal leaves it
+    // open with the focus on its button. A late answer lets go of its own card's button only.
+    void taken.then(() => setKeeping((held) => (held === flag ? null : held)));
   };
   const hearIt = (): void => {
     if (!hear || !it || it.t0 == null) return;
