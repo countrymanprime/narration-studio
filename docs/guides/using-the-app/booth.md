@@ -37,7 +37,7 @@ Before you start: a manuscript is imported, and the project records with REAPER,
    recording starts. Click a word to choose where the next take starts; nothing is recorded until you press Record.
 7. **Leave** with Esc, which goes to Script. Leaving during a take asks first, and what it asks depends on who started the take.
 
-   - **Which ways out ask.** Esc, the setup chip, a link that opens another chapter, the jump menu (Ctrl+K, **Switch project…** included), Ctrl+, and the other shortcuts that open a page, and the Back and Forward of the browser, the mouse buttons and Alt+Left. Closing the window, reloading it, and a Back from the first page the window opened on are not asked, and the take keeps recording.
+   - **Which ways out ask.** Esc, the setup chip, a link that opens another chapter, the jump menu (Ctrl+K, **Switch project…** included), Ctrl+, and the other shortcuts that open a page, and the Back and Forward of the browser, the mouse buttons and Alt+Left. For a switch of project the question says **Switching project** stops the take. Closing the window, reloading it, and a Back from the first page the window opened on are not asked, and the take keeps recording.
    - **A take you started with Record** asks **Stop recording?** and names where you are going: "REAPER is recording. Leaving the Booth for Script stops it and saves the take." An address the rail does not own, and Back and Forward, name no page: "Leaving the Booth stops it and saves the take." A link that opens another chapter of the Booth reads "Opening another chapter stops it and saves the take.", and **Stop reading?** names the page too. **Keep recording** stays in the Booth with the take still running. A Back pressed while a question or dialog is open does nothing more.
    - **After Stop and leave.** **Take saved** shows with its **Undo**, as after a plain Stop, and stays up for 5 seconds, or until you move on from the page you land on. In a pickup session it reads **Take saved · 1 pickup marked recorded**, and over suspected lines **Take saved · 2 suspected lines added to Pickups**, with the same **Undo** ([Undoing a take](#undoing-a-take)). It is an ordinary 5-second message, so it can follow you to the next page for a few seconds.
    - **A Record that is still starting** counts as a take. The question is titled "Leave while a take is starting?" ("Open while a take is starting?" for another chapter), with **Stay** and **Stop and leave** (**Stop and open**). It says the DAW is starting a take, not that it records, and closes by itself if the start ends with no take, leaving you in the Booth with the press's sentence. If the start lands as a take while it is open, it is asked again as **Stop recording?**.
@@ -57,7 +57,7 @@ available in Audacity yet.
 
 ## The page
 
-The top bar holds the chapter stepper (previous chapter, the chapter menu with the opening and closing credits, next chapter),
+The top bar starts with the book's name (cut short when it is long), so you can see which book is open, then holds the chapter stepper (previous chapter, the chapter menu with the opening and closing credits, next chapter),
 where you are (`¶ 14 of 24 · 57% · ~5:53 of audio left`; `At ¶ 14 of 24` once the chapter is recorded to the end), and a chip naming the recording setup (the DAW, or the
 built-in recorder). In a window shorter than about 26 rem (416 px), or shorter than 30 rem (480 px) and no wider than 30 rem, the progress line and the key hints under Record are not drawn (a screen reader still has them), so the side panel has room to read. The chip opens the [audio engine panel](navigation.md#the-audio-engine-panel) over the Booth, as the engine chip does on every other page; the take keeps running. The built-in recorder's chip, like the header's **Built-in** chip, opens Settings > Recording & DAW instead, since it has no DAW to link. The chapter is named by its number and title
 (`Chapter 1: Down the Rabbit-Hole`). **Text settings** chooses the font, the same choice as the reader font on
@@ -675,7 +675,7 @@ the [Pickups](pickups.md) list: how many are left and the one you last jumped to
 foot of the panel and is coming later. The script's box has a frame and fades at its foot while there is more to scroll. The
 script is set in the same reader column as the Script and the Booth, at the Column width you chose in Settings › Reader text. The
 chapter's name above the script reads "Chapter 3: Title", the same way as everywhere else in the app. While its chapters are being
-read, the panel shows its title and grey blocks, and if the credits you asked for have no text it opens the Booth instead.
+read, the panel shows its title and grey blocks, and if the credits you asked for have no text it opens the Booth instead. Under **Companion** at its top is the name of the open book.
 
 ![The Companion, the Booth's small window beside your DAW](../../images/ui/booth-companion.webp)
 

@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from '../../../visibleText';
 import { HeaderChip } from '../../primitives/HeaderChip';
 import type { ReactNode } from 'react';
 import type { Keymap } from '../../../input/keymap';
@@ -80,6 +81,7 @@ const REC_COLORS = { fill: 'var(--rec-fill)', text: 'var(--rec-text)', line: 'va
  * are one family, the 22 px pill of `HeaderChip`.
  */
 export function BoothTop({
+  project,
   chapter,
   progress,
   resume,
@@ -95,6 +97,8 @@ export function BoothTop({
   pickupsOpen,
   text,
 }: {
+  /** The open book's name; absent or empty draws nothing. */
+  project?: string;
   chapter?: ReactNode;
   /** The progress chips' texts, in order; none draws nothing. */
   progress: readonly string[];
@@ -120,6 +124,15 @@ export function BoothTop({
   const drawer = useSidePanelDrawer();
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
+      {project ? (
+        // It takes what the row has left, up to its own width, so it is cut short rather than pushing the bar onto a second row.
+        <span className="max-w-max min-w-0 flex-[1_1_3rem]" title={project}>
+          <span className="block max-w-[8rem] truncate text-sm text-[var(--text-muted)] min-[1281px]:max-w-[14rem]">
+            <span className="sr-only">Project: </span>
+            {isolatedIfRtl(project)}
+          </span>
+        </span>
+      ) : null}
       {chapter}
       {pickupsOpen != null ? (
         <Badge

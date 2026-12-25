@@ -1602,6 +1602,14 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
   });
 
+  it('the Booth says which book is open (#4099)', async () => {
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    const name = within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }).textContent!;
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Primary navigation' })).getByRole('button', { name: 'Booth' }));
+    expect(await screen.findByTitle(name, {}, { timeout: 10_000 })).toBeTruthy();
+  });
+
   it('a refused switch keeps the picker open and says why', async () => {
     renderApp({ switchProject: async () => ({ switched: false, reason: 'The DAW is recording.' }) });
     await screen.findByRole('heading', { level: 1, name: 'Production' });

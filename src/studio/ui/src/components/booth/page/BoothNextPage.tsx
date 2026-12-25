@@ -130,6 +130,8 @@ type Props = {
   exitTo?: string;
   /** The open project, which the Booth's last place is kept under; left out: no place is kept. */
   projectFolder?: string;
+  /** The book's name, shown in the top bar so the narrator knows which one is open (#4099). */
+  projectName?: string;
 };
 
 /**
@@ -146,14 +148,18 @@ const BOOTH_ONE_TOAST_BELOW_PX = 700;
 /** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
 const LINK_AFTER_POPUP_MS = 250;
 
-export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '' }: Props) {
+export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '', projectName }: Props) {
   // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
   useOneToast(BOOTH_ONE_TOAST_BELOW_PX);
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
   return (
     <>
       <h1 className="sr-only">Booth</h1>
-      {hasManuscript ? <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} /> : <NeedManuscript title="Booth" onImport={onImport} />}
+      {hasManuscript ? (
+        <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} />
+      ) : (
+        <NeedManuscript title="Booth" onImport={onImport} />
+      )}
     </>
   );
 }
@@ -174,7 +180,17 @@ function chapterControlInUse(): string {
 
 const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
 
-function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: string) => void; exitTo: string; projectFolder: string }) {
+function BoothLoaded({
+  navigate,
+  exitTo,
+  projectFolder,
+  projectName,
+}: {
+  navigate: (next: string) => void;
+  exitTo: string;
+  projectFolder: string;
+  projectName?: string;
+}) {
   // Leaving the Booth puts back the input monitoring it turned on; stepping through chapters inside it does not.
   const overlay = useOverlay();
   // Whether the DAW records a take the app did not start, set where the control is known: the leave sends the DAW nothing then.
@@ -351,6 +367,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         moveDaw={moveDaw}
         readDawFirst={readDawFirst}
         projectFolder={projectFolder}
+        projectName={projectName}
         returnTo={goingBackTo ?? undefined}
         onReturned={() => {
           setReturning(null);
@@ -389,6 +406,7 @@ type SessionProps = {
   readDawFirst: boolean;
   /** The project the place is kept under, and the place to go back to (the Booth opened on the chapter the narrator left). */
   projectFolder: string;
+  projectName?: string;
   returnTo?: LastPlace;
   /** The place is back (or there was none): the page stops offering it, so a later visit to this chapter in the same Booth opens where it is. */
   onReturned: () => void;
@@ -414,6 +432,7 @@ function BoothSession({
   moveDaw,
   readDawFirst,
   projectFolder,
+  projectName,
   returnTo,
   onReturned,
   adopt,
@@ -1007,6 +1026,7 @@ function BoothSession({
           {/* The top bar keeps the drawer open: its toggle opens and closes it, and nothing else on it is the text. */}
           <div data-booth-side-keep="">
             <BoothTop
+              project={projectName}
               chapter={
                 // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
                 <fieldset className={`m-0 min-w-0 border-0 p-0 ${side.drawer ? MEDIUM_PICKER : ''}`}>

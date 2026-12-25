@@ -10,6 +10,7 @@ import { folderKey } from '../../projectFolder';
 import { ProjectChangedError } from '../../studio/store/createStudioStore';
 import type { ManuscriptChapter } from '../../types';
 import { ChapterStepper } from '../primitives/ChapterStepper';
+import { PANEL_FRAME_CLASS } from '../primitives/panelStyles';
 import { Panel } from '../primitives/Panel';
 import { LoadErrorPanel } from '../layout/LoadError';
 import { NeedManuscript } from '../layout/NeedManuscript';
@@ -77,6 +78,9 @@ function usePanels(initial?: DrawerTab): PanelsState {
     [strip, toggleStrip, open, want, openTab, toggle, close],
   );
 }
+
+// The page's card, in every state: the panel's own frame at the height of the page.
+const CARD_SHELL = `flex h-full min-h-0 flex-col ${PANEL_FRAME_CLASS}`;
 
 /**
  * The Editing page (the research mock's `pages/Editing.tsx`): the chapter's script is the editor. The header with the chapter step, the
@@ -209,7 +213,7 @@ function EditingLoaded({
           {error ? (
             // The same card and header as every other state, so the title does not move when the read fails (XED-30, R3ED-11).
             <div className="min-h-0 flex-1 pb-3">
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+              <div className={CARD_SHELL}>
                 <EditingHeader
                   stepper={null}
                   legend={null}
@@ -247,7 +251,7 @@ function EditingLoaded({
           ) : (
             // Still reading the chapters: the page's own header stays, the script is blocks.
             <div className="min-h-0 flex-1 pb-3">
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+              <div className={CARD_SHELL}>
                 <EditingHeader
                   stepper={<Skeleton className="h-8 w-56 max-w-full" />}
                   legend={null}
@@ -312,7 +316,7 @@ function EditingChapter({
   if (source.status !== 'ready' || holding) {
     return (
       <div className="min-h-0 flex-1 pb-3">
-        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+        <div className={CARD_SHELL}>
           <EditingHeader
             stepper={stepper}
             legend={null}

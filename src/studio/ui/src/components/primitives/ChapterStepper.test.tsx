@@ -365,3 +365,18 @@ describe('ChapterStepper opening', () => {
     await waitFor(() => expect(document.activeElement).toBe(current));
   });
 });
+
+// #4057: a blank title left the picker as "▾" with the accessible name "Chapter: . Change chapter".
+describe('a chapter with a blank title', () => {
+  it('is still named, on the picker and in the list', async () => {
+    const { user } = setup({
+      chapters: [
+        { id: '2', name: '  ' },
+        { id: '3', name: '' },
+      ],
+    });
+    const picker = screen.getByRole('button', { name: 'Chapter: Untitled chapter. Change chapter' });
+    await user.click(picker);
+    expect(await screen.findAllByRole('menuitemradio', { name: 'Untitled chapter' })).toHaveLength(2);
+  });
+});

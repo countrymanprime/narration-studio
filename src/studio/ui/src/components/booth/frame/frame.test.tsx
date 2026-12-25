@@ -471,3 +471,14 @@ describe('roll-again-hint', () => {
     expect(container.textContent).toContain('Roll again');
   });
 });
+
+// #4099: the Booth says which book is open.
+describe('the-top-bar-names-the-open-book', () => {
+  it('draws the name with a spoken label, and nothing without one', () => {
+    top({ project: 'Voltage and the Undercroft' });
+    expect(screen.getByTitle('Voltage and the Undercroft').textContent).toBe('Project: Voltage and the Undercroft');
+    cleanup();
+    top({ project: '' });
+    expect(screen.queryByText('Project:')).toBeNull();
+  });
+});
