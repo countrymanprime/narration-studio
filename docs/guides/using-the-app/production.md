@@ -180,7 +180,7 @@ the first opening and first closing template in
 lists that chapter in the opening row's place. Prep is the state you set under **My prep** on the credits' card in [Script](script.md), as for a chapter (an unresolved token is warned about in the **Credits…** panel, it does not change Prep), Record,
 Edit and Proof follow the row's status, and a stage nothing measures yet is a dash. Right-click a credits row for the same menu as a chapter's (**Open Proof**, **Editing check…**, **Chapter track…** and the rest) plus **Credits…**, which shows the template's name, words and estimated length (including
 room tone), a warning for an unresolved token (`[Author]` never filled in) with **Fill in under
-Settings > Credits**, its status, its Recorded length (once its own track is linked - never an
+Settings > Credits** (**Settings > Narrator name** when the name is all that is missing), its status, its Recorded length (once its own track is linked - never an
 estimate), and a **Check recordings** icon beside **Open in Script**. A kind with no template has no row; add one in [Settings, Credits](settings.md#credits).
 Checking credits works the same as [checking a chapter's recording](#checking-a-chapters-recording)
 below, against the credits template's rendered text rather than a manuscript chapter.
@@ -394,7 +394,7 @@ unresolved tokens. The dialog is prefilled from whatever the manuscript's own ti
 copyright line already say, with the source of each guess shown underneath; a field with nothing
 detected starts empty. Save only writes the fields you confirm — nothing already set in
 [Settings, Credits](settings.md#credits) is changed. **Not now** leaves it for this session;
-**Don't ask for this project** stops it until you replace the manuscript. With a field changed and not saved, Escape, the close button, **Not now** and **Don't ask for this project** each ask **Discard what you typed?** first (**Keep editing** or **Discard**); only Save keeps what you typed. Either way, a banner
+**Don't ask for this project** stops it until you replace the manuscript. With a field changed and not saved, Escape, the close button, **Not now** and **Don't ask for this project** each ask **Discard what you typed?** first (**Keep editing** or **Discard**); only Save keeps what you typed. While a save is still waiting for an answer, Escape, the close button and **Not now** close the dialog at once and the save carries on (**Don't ask for this project** waits for it). If it then fails, or has no answer after 15 seconds, a message names the book and stays until you dismiss it; **Open credits setup** opens the dialog again with what you typed and says why the save failed. With another book open the message has no button and gives the reason itself. Dismissing it keeps your text: that book's dialog opens with it. Either way, a banner
 stays above the figures — and above the [Script](script.md) page's own Opening credits
 card — with **Fill in** to reopen the same dialog for as long as a token stays unresolved.
 

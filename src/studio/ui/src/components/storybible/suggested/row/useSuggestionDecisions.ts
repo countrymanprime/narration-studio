@@ -9,7 +9,7 @@ import { acceptSuggestion, rejectSuggestion, reviewSuggestion, type DecisionEnv 
 export type SuggestionDecisions = {
   /** Each answers whether the host made the change. A refusal is the host's own sentence in a toast and nothing changed. */
   accept: (id: string, text?: string) => Promise<boolean>;
-  reject: (id: string) => Promise<boolean>;
+  reject: (id: string, what?: string) => Promise<boolean>;
   review: (id: string) => Promise<boolean>;
 };
 
@@ -33,7 +33,7 @@ export function useSuggestionDecisions(onChanged?: (decision: ExtractionDecision
     [journal, port],
   );
   const accept = useCallback(async (id: string, text?: string) => said(await acceptSuggestion(env, id, text)), [env]);
-  const reject = useCallback(async (id: string) => said(await rejectSuggestion(env, id)), [env]);
+  const reject = useCallback(async (id: string, what?: string) => said(await rejectSuggestion(env, id, what)), [env]);
   const review = useCallback(async (id: string) => said(await reviewSuggestion(env, id)), [env]);
   return useMemo(() => ({ accept, reject, review }), [accept, reject, review]);
 }

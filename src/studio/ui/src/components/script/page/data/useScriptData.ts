@@ -80,7 +80,7 @@ function useScriptHost(): ScriptHost {
         scriptPrep,
         storyBible,
         system,
-        generation: store ? () => store.generation() : undefined,
+        store: store ?? undefined,
         pronunciation: { subscribe: subscribePronunciationChanged },
       }),
       view: createScriptView(),

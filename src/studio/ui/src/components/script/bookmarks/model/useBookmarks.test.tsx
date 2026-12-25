@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The bookmarks model over the mock host, the journal and the command router: the journalled commands, the jump menu, the search source and the keys.
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
@@ -239,5 +239,50 @@ describe('keys-are-catalogue-rows', () => {
     act(() => keys.press('KeyB'));
     act(() => keys.press('BracketRight', ['Alt']));
     expect(onGoTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('the store emptied while the bookmarks are shown (#4194)', () => {
+  it('holds the list for the project again when a read answered between the attach and the bootstrap', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    act(() => result.current.store.reset());
+    // The window's focus reads the list before the bootstrap answers: it is held as doubtful and `setProject` empties it.
+    await act(() => result.current.store.load('bookmarks'));
+    act(() => result.current.store.setProject('/project-a'));
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+  });
+
+  it('asks once per attach when the host never answers', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    const read = vi.spyOn(api, 'bookmarksList').mockReturnValue(new Promise(() => undefined));
+    for (let attach = 0; attach < 10; attach += 1) await act(async () => result.current.store.reset());
+    expect(read.mock.calls.length).toBeGreaterThan(0);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+
+  it('leaves a failed read recorded, without an unhandled rejection or a loop', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.store.getState().errors.bookmarks?.message).toBe('the project is locked'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(read.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('a mount reads again, so a bookmark the host gained meanwhile shows', async () => {
+    const List = () => <output>{useBookmarks().bookmarks?.length ?? 'none'}</output>;
+    const page = (shown: boolean) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{shown && <List />}</StudioProvider>
+      </ApiProvider>
+    );
+    const view = render(page(true));
+    await waitFor(() => expect(view.container.textContent).toBe('0'));
+    view.rerender(page(false));
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][0]!, 4);
+    view.rerender(page(true));
+    await waitFor(() => expect(view.container.textContent).toBe('1'));
   });
 });
