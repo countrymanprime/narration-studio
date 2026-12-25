@@ -523,6 +523,18 @@ describe('the screen shows recording without the message', () => {
     expect(page.recordStart).toHaveBeenCalledTimes(2);
   });
 
+  it('shows the call-off notice again on a Booth opened before the answer, though it was closed', async () => {
+    const page = await mount();
+    await leaveDuringStart(page);
+    await pass(LEAVE_WAIT_MS + 1000);
+    page.view.unmount();
+    for (const toast of page.overlay.getSnapshot().toasts) act(() => page.overlay.dismissToast(toast.id));
+    expect(page.toasts()).toEqual([]);
+    page.show();
+    await pass(100);
+    expect(page.toasts()).toEqual([START_CALLED_OFF_SENT('REAPER')]);
+  });
+
   it.each(['Record', 'Cold read'])('%s mode: R pressed again during a slow start calls it off after 1 s, and a third R takes that back', async (mode) => {
     const page = await mount();
     if (mode === 'Cold read') {
