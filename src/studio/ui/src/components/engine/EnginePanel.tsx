@@ -113,7 +113,9 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // The list, the links and the tools need the tracks' names, nesting and counts: the outline, which a relaunch has from the copy of the last run before REAPER answers.
   // The dialog that stamps items asks for them itself.
   const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected, items: false });
-  const live = trackState.live;
+  // On a first launch the saved project's tracks stand in until the live read answers (#4327), marked so that Create and Link wait for it.
+  const savedOnly = !trackState.outline && !!trackState.savedOutline;
+  const live = useMemo(() => (savedOnly ? { ...trackState.live, savedOnly: true as const } : trackState.live), [savedOnly, trackState.live]);
   // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
   const readKey = `${discovery?.selected ?? ''}|${toolKnown}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
   const lastReadKey = useRef(readKey);
@@ -124,7 +126,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
     rereadTracks();
   }, [readKey, rereadTracks]);
   const audacityOutline = useMemo(() => audacityProject && { path: audacityProject.path, tracks: summarizeTracks(audacityProject.tracks) }, [audacityProject]);
-  const project = forAudacity ? audacityOutline : trackState.outline;
+  const project = forAudacity ? audacityOutline : (trackState.outline ?? trackState.savedOutline);
   const voices = useVoiceTracks(notify);
   // Chapter sync draws the layout switch as its Layout row while it is drawn at all; otherwise the Voices card does.
   const [layoutInSync, setLayoutInSync] = useState(false);

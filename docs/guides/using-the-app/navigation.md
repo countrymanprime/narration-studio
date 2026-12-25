@@ -241,6 +241,8 @@ A linked track whose audio cannot play (a source file missing on disk, or an ite
 
 ### REAPER tools
 
+The first time a project is opened on a computer, the tools and Chapter links show the tracks of the saved project file while the app is still reading them from REAPER, so a slow REAPER does not hold the panel empty. The line beside Chapter links says it is reading, and creating a track waits for the answer. If the read fails, those tracks are taken away and the failure is said.
+
 If REAPER stops answering after the tools have read its tracks, the tools go off and say the tracks could not be read again; they come back when a read succeeds.
 
 When the project has tracks, the REAPER tools sit in their own card under the project, one icon each; hold the pointer on one for its name. **Link chapters to tracks** and

@@ -767,6 +767,47 @@ describe('the shared chapter-track state', () => {
 });
 
 // #3413: the overlay host draws a dialog beside the app, not inside it, so a dialog that reads the state reaches the mounted one.
+// #4327: with no copy of an earlier run, the saved project paints the outline while the first live read is out.
+describe('a first launch, before the live tracks answer', () => {
+  const pending = () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let fail: (reason: Error) => void = () => {};
+    api.tracksLive = () => new Promise((_resolve, reject) => (fail = reject));
+    return { api, fail: (reason: Error) => fail(reason) };
+  };
+
+  it("holds the saved project's tracks apart from the outline, so no screen that judges a link sees them", async () => {
+    const { seen } = mount(pending().api);
+    await waitFor(() => expect(seen.current?.savedOutline?.tracks.length).toBeGreaterThan(0));
+    expect(seen.current).toMatchObject({ outline: undefined, project: undefined, fromCopy: false, readAt: null });
+  });
+
+  it('takes it away when the live read fails, so the failure reads as it does with nothing shown', async () => {
+    const { api, fail } = pending();
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
+    await act(async () => fail(new Error('REAPER is busy')));
+    await waitFor(() => expect(seen.current?.live.error).toContain('REAPER is busy'));
+    expect(seen.current?.savedOutline).toBeUndefined();
+  });
+
+  it('paints nothing early when the saved project cannot be read', async () => {
+    const { api } = pending();
+    const list = vi.fn().mockRejectedValue(new Error('no file'));
+    api.tracksList = list;
+    const { seen, notify } = mount(api);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(seen.current?.savedOutline).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('gives way to the live answer', async () => {
+    const { seen } = mount(createMockApi({}, { voiceFolders: true }));
+    await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
+    expect(seen.current?.savedOutline).toBeUndefined();
+  });
+});
+
 describe('a consumer outside the provider', () => {
   it('reads the mounted state, and an empty one when none is mounted', async () => {
     const api = createMockApi({}, { voiceFolders: true });
