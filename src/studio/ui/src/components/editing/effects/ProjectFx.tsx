@@ -39,7 +39,7 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
           </SectionLabel>
           <HelpButton label="How to add an effect to words">{howToAdd(dawName)}</HelpButton>
         </span>
-        <Button variant="secondary" size="sm" onClick={checkAgain} disabled={reading}>
+        <Button variant="secondary" size="sm" onClick={checkAgain} pending={reading}>
           Check again
         </Button>
       </div>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import type { DawCapabilities } from '../../../api/contracts/daw';
@@ -10,6 +11,8 @@ import type { CleanupPreview as Preview } from './cleanupApply';
 import { CleanupPreview } from './CleanupPreview';
 import { LEVELS, dawCommandReason, levelOf, opSpec, type CleanupKind, type CleanupParams, type Level, type ParamKey } from './cleanupOps';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { focusDrawerTab } from '../drawer/focusDrawerTab';
 
 /** The chapter's noise floor in dBFS, or why there is none. */
 type NoiseFloor = { ok: true; value: number } | { ok: false; reason: string };
@@ -65,6 +68,14 @@ export function CleanupInspector(p: CleanupInspectorProps) {
   const caps = useCapabilities();
   // Why Apply is off, in the order a narrator can fix them: the DAW first, then what the DAW's capability report says it cannot do.
   const reason = p.dawReason ?? dawCommandReason(p.kind, caps);
+  // Once everything chosen is applied, Apply has nothing left and switches off: focus goes to the drawer's tab (#4513). A failure keeps the
+  // selection, so focus stays on Apply.
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!applied.current || p.busy) return;
+    applied.current = false;
+    if (p.selected === 0 && (focusIsLost() || document.activeElement?.matches(':disabled'))) focusDrawerTab();
+  }, [p.busy, p.selected]);
   return (
     <div className="flex flex-col gap-3 pt-3">
       <SectionLabel>Strength</SectionLabel>
@@ -123,7 +134,14 @@ export function CleanupInspector(p: CleanupInspectorProps) {
           {p.previewNote?.playing ? 'Stop preview' : 'Preview'}
         </Button>
         <span className="flex-1" />
-        <Button disabled={!p.selected || reason !== null || p.busy} onClick={p.onApply}>
+        <Button
+          pending={p.busy}
+          disabled={!p.selected || reason !== null}
+          onClick={() => {
+            applied.current = true;
+            p.onApply();
+          }}
+        >
           Apply to {p.selected} selected
         </Button>
         {p.repairTools}
