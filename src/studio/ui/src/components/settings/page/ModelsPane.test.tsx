@@ -303,6 +303,8 @@ describe('Settings: Models & downloads', () => {
     expect(dialog.textContent).toContain(
       'It is chosen for: Transcription model, Transcription model (this project) and Double-check model for background checks',
     );
+    // What each moves to is named (#4468).
+    expect(dialog.textContent).toContain('Transcription model switches to Tiny.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Not installed')).toBeTruthy());
     await waitFor(() => expect(save).toHaveBeenCalledWith('TranscriptCompare', 'project', { model_size: 'tiny' }));
@@ -311,16 +313,28 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('refuses to remove the only installed choice and says so', async () => {
-    const { api } = await renderModels();
-    const remove = vi.spyOn(api, 'assetsRemove');
+  it('turns Remove off for the only installed choice, with the reason, and asks nothing', async () => {
+    await renderModels();
     const small = await ready('whisper/small');
-    fireEvent.click(within(small).getByRole('button', { name: 'Remove Small' }));
-    fireEvent.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Remove' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/only installed choice for Transcription model/);
-    expect(remove).not.toHaveBeenCalled();
-    expect(within(asset('whisper/small')).getByText('Installed · checked')).toBeTruthy();
+    const remove = within(small).getByRole('button', { name: 'Remove Small' });
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.getAttribute('aria-description')).toBe('This is the only installed model. Download another one first.');
+    fireEvent.click(remove);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('keeps focus on the row through a download: Cancel while it runs, Check the files when it ends', async () => {
+    await renderModels({ seed: { assets: 'missing' } });
+    const voice = await ready('tts/en_US-ljspeech-high');
+    const download = within(voice).getByRole('button', { name: /^Download LJ Speech/ });
+    download.focus();
+    fireEvent.click(download);
+    const cancel = await within(voice).findByRole('button', { name: /^Cancel the download of LJ Speech/ });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    await waitFor(
+      () => expect(document.activeElement).toBe(within(asset('tts/en_US-ljspeech-high')).getByRole('button', { name: /^Check the files of LJ Speech/ })),
+      SLOW,
+    );
   });
 
   it('removes a download nothing has chosen, and says what the host refuses', async () => {

@@ -88,7 +88,8 @@ export function PronunciationCandidateList({
   inUse?: { say: string; source: string };
   disabled?: boolean;
 }) {
-  const removal = useRowRemoval<HTMLUListElement>();
+  // With no record left to remove, the first control left in the list (#4468).
+  const removal = useRowRemoval<HTMLUListElement>(undefined, 'true', (list) => list.querySelector('button'));
   const port = usePort('pronunciationSources');
   const preview = usePreviewAudio({
     resetKey: word,

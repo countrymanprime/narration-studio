@@ -82,7 +82,7 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
   }
   // In the recorder the keys wrap in the same row as the word "now" before them, so that word never sits on a line alone.
   return (
-    <span className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
+    <span ref={removal.ref} className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
       {gestures.map((gesture) => (
         <span key={keyName(gesture)} className="inline-flex items-center gap-1">
           <Kbd keys={gestureKeys(gesture)} />
@@ -258,9 +258,10 @@ function Recorder({
           <GestureChips
             gestures={currentGestures}
             onRemove={(gesture) => {
-              // The next key's Remove button would slide under the focus, and a second Enter would take that key too.
-              box.current?.focus({ preventScroll: true });
               onRemove(gesture);
+              // Focus goes to the next key's Remove (`useRowRemoval`, which also ignores a quick second Enter). With no key left it goes to the
+              // Change button and the recorder closes, so no press is recorded unasked (#4468).
+              if (currentGestures.length === 1) onCancel();
             }}
             busy={busy}
           />

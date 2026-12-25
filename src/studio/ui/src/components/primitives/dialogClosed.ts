@@ -1,3 +1,5 @@
+import { ECHO_WINDOW_MS } from './echoGuard';
+
 /**
  * When a dialog last closed. A double click on a dialog's button closes it on the first click and lands the second on whatever was under it; a
  * slide-over behind the dialog reads that as a press on its backdrop and closes too. The slide-over asks `justClosedDialog` before it
@@ -66,6 +68,10 @@ if (typeof window !== 'undefined') {
 const ANSWER_KEYS = new Set(['Enter', ' ']);
 const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 const heldAnswers = new Set<string>();
+// The second press of a double Enter or Space on a dialog's button lands on the button focus was handed back to, and would ask the question again
+// (#4468): the key that answered is not taken outside a dialog for a double press' length after the dialog closed. Another key is, at once.
+let answered: { key: string; at: number } | undefined;
+const echoed = new Set<string>();
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'keydown',
@@ -73,6 +79,14 @@ if (typeof window !== 'undefined') {
       if (!ANSWER_KEYS.has(event.key)) return;
       const inDialog = event.target instanceof Element && event.target.closest(DIALOG_SELECTOR) !== null;
       if (!event.repeat) {
+        const echo = !inDialog && answered?.key === event.key && closedAt >= answered.at && Date.now() - closedAt < ECHO_WINDOW_MS;
+        answered = inDialog ? { key: event.key, at: Date.now() } : undefined;
+        if (echo) {
+          echoed.add(event.key);
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
         if (inDialog) heldAnswers.add(event.key);
         else heldAnswers.delete(event.key);
       } else if (heldAnswers.has(event.key) && !inDialog) {
@@ -82,6 +96,14 @@ if (typeof window !== 'undefined') {
     },
     true,
   );
-  window.addEventListener('keyup', (event) => heldAnswers.delete(event.key), true);
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      heldAnswers.delete(event.key);
+      // Space presses a button on the way up.
+      if (echoed.delete(event.key)) event.preventDefault();
+    },
+    true,
+  );
   window.addEventListener('blur', () => heldAnswers.clear());
 }

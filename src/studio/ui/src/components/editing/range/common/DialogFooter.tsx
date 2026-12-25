@@ -38,7 +38,7 @@ export function DialogFooter({ children }: { children: ReactNode }) {
       ref={row}
       data-dialog-footer
       data-more-below={more ? '' : undefined}
-      className={`sticky bottom-[calc(-1*var(--space-6))] mx-[calc(-1*var(--space-6))] mb-[calc(-1*var(--space-6))] flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-[var(--space-6)] py-3 [&>:first-child:not(:only-child)]:mr-auto ${more ? 'shadow-[0_-0.5rem_0.75rem_-0.5rem_rgb(0_0_0/0.3)]' : ''}`}
+      className={`sticky bottom-0 mx-[calc(-1*var(--space-6))] mb-[calc(-1*var(--space-6))] flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-[var(--space-6)] py-3 [&>:first-child:not(:only-child)]:mr-auto ${more ? 'shadow-[0_-0.5rem_0.75rem_-0.5rem_rgb(0_0_0/0.3)]' : ''}`}
     >
       {children}
     </div>

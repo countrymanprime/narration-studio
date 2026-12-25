@@ -28,7 +28,8 @@ export function ThreadsPanel({
   // A card keeps its state (the reply, who wrote it, the edit being typed) for as long as the note lives: see `useNoteKeys`.
   const { keyOf, idsOf } = useNoteKeys(marks);
   // One rule for the bins of the notes and of their messages: the cards move up under the pointer (#4466).
-  const removal = useRowRemoval();
+  // After the last note, the Notes tab itself (#4468).
+  const removal = useRowRemoval(undefined, 'true', (list) => document.getElementById(list.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby') ?? ''));
   return (
     <div ref={removal.ref} className="flex flex-col gap-2">
       {list.length === 0 ? (

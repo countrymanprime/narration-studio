@@ -34,6 +34,8 @@ function Heading({ category }: { category: Category }) {
   return <PaneTitle title={category.label} blurb={category.blurb} />;
 }
 
+const ONLY_INSTALLED = 'This is the only installed model. Download another one first.';
+
 /**
  * Models & downloads: everything the app downloads in one list, from the host's asset registry. Which one a setting uses is chosen in the
  * section that uses it; here a download is started, followed, cancelled, repaired or removed. Removing one a setting has chosen moves that
@@ -148,7 +150,9 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const removingSize = removing ? formatSize(removing.item.diskSize || removing.item.downloadSize) : '';
   const removeBody = removing
     ? removingUses.length > 0
-      ? `It is chosen for: ${list(removingUses.map(settingLabel))}. Those settings switch to the smallest other choice you have installed. ${removingSize} is freed. You can download it again.`
+      ? `It is chosen for: ${list(removingUses.map(settingLabel))}. ${planRemoval(removingUses, removing.item, fieldsOf, assets.viewOf)
+          .moves.map((move) => `${settingLabel(move.use)} switches to ${move.toLabel}.`)
+          .join(' ')} ${removingSize} is freed. You can download it again.`
       : `${removingSize} is freed. You can download it again.`
     : '';
 
@@ -208,13 +212,15 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
         </TableHead>
         <TableBody>
           {shown.map((view) => {
-            const uses = view.status === 'installed' ? usesFor(view) : [];
+            const uses = view.status === 'installed' || view.status === 'repair' ? usesFor(view) : [];
             return (
               <AssetRow
                 key={assetKey(view.item)}
                 view={view}
                 pages={assetPages(view.item)}
                 inUse={uses.map(settingLabel)}
+                // A question that could only be refused is not asked (#4468).
+                removeRefusal={planRemoval(uses, view.item, fieldsOf, assets.viewOf).blocked.length > 0 ? ONLY_INSTALLED : ''}
                 go={go}
                 install={() => void assets.install(view.item)}
                 cancel={() => void assets.cancel(view.item)}

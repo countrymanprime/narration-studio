@@ -616,6 +616,7 @@ describe('KeyboardPanel', () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
+    group.getByRole('button', { name: 'Remove Enter' }).focus();
     fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }), { detail: 1 });
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'NumpadEnter'] });
@@ -628,8 +629,21 @@ describe('KeyboardPanel', () => {
       'shortcuts',
     );
     expect(screen.getByRole('group', { name: 'Change "Record or stop"' })).toBeTruthy();
-    // Not the next key's Remove button, where a second Enter would take another key.
-    expect(document.activeElement?.hasAttribute('data-gesture-recorder')).toBe(true);
+    // The next key's Remove button, not the recorder's box, where the next Enter would be recorded as a key.
+    await waitFor(() => expect(document.activeElement).toBe(group.getByRole('button', { name: 'Remove Num Enter' })));
+  });
+
+  it('removing the last key closes the recorder and puts focus on Change', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    for (const [index, key] of ['Enter', 'Space', 'Num Enter'].entries()) {
+      const remove = group.getByRole('button', { name: `Remove ${key}` });
+      remove.focus();
+      fireEvent.click(remove, { detail: 1 });
+      if (index < 2) await waitFor(() => expect(group.queryByRole('button', { name: `Remove ${key}` })).toBeNull());
+    }
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Change "Record or stop"' })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Change the shortcut for Record or stop/ }));
   });
 
   it('refuses a key Windows keeps', async () => {

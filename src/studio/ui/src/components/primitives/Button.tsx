@@ -42,7 +42,7 @@ const CHROME =
 const DISABLED_LOOK =
   'disabled:bg-[var(--surface-2)] disabled:text-[var(--text-muted)] not-aria-busy:aria-disabled:bg-[var(--surface-2)] not-aria-busy:aria-disabled:text-[var(--text-muted)]';
 const DISABLED_DIM = 'disabled:opacity-55 not-aria-busy:aria-disabled:opacity-55';
-const LINK = `${HIT_AREA} inline cursor-pointer underline disabled:pointer-events-none disabled:opacity-55 aria-busy:opacity-60 not-aria-busy:aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-55`;
+const LINK = `${HIT_AREA} inline cursor-pointer underline disabled:pointer-events-none disabled:opacity-55 aria-busy:cursor-default aria-busy:opacity-60 not-aria-busy:aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-55`;
 
 function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
   return variant === 'link' ? LINK : `${CHROME} ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${variant === 'inverse' ? DISABLED_DIM : DISABLED_LOOK}`;

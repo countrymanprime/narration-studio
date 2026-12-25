@@ -12,7 +12,12 @@ import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/ec
  * Nothing is drawn differently while a press is ignored. A list inside a row of another list names its own `group`, marked
  * `data-row-remove={group}`, so focus never crosses from one to the other.
  */
-export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: RefObject<T | null>, group = 'true') {
+export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
+  list?: RefObject<T | null>,
+  group = 'true',
+  /** Where focus goes when the last row went and the list has no Add: asked with the list. */
+  fallback?: (list: HTMLElement) => HTMLElement | null,
+) {
   // JSX writes a bare `data-row-remove` as "true".
   const buttons = `[data-row-remove="${group}"]`;
   const own = useRef<T>(null);
@@ -37,7 +42,8 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: Ref
     const target =
       rows[press.index] ??
       rows[press.index - 1] ??
-      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea'));
+      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea')) ??
+      fallback?.(list);
     // A row's button that is off while the removal is saved cannot take focus yet: keep the press for the draw that switches it on.
     if (target?.matches(':disabled')) return;
     pressed.current = null;

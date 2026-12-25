@@ -43,6 +43,8 @@ export type AssetRowProps = {
   pages: readonly UsedPage[];
   /** The labels of the settings whose chosen value is this asset; shown while it is installed. */
   inUse: readonly string[];
+  /** Why Remove is off (a setting uses it and no other choice is installed), or ''. */
+  removeRefusal?: string;
   go: (path: string) => void;
   install: () => void;
   cancel: () => void;
@@ -64,7 +66,7 @@ function installedLabel(verifiedAt: string, unchecked: boolean, now = new Date()
 }
 
 /** One asset of the Models & downloads list: what it is, where it stands, who reads it, and the one action its status allows. Props only. */
-export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dismiss, verify }: AssetRowProps) {
+export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, cancel, remove, dismiss, verify }: AssetRowProps) {
   // With no project open the pages that use a model are named, not linked: there is no page to go to.
   const hasProject = useHasProject();
   const { item, status, checking } = view;
@@ -77,16 +79,21 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
     : status === 'installed'
       ? { ...pill, label: installedLabel(item.verifiedAt, view.unchecked) }
       : pill;
-  // A check that finds the files damaged or gone takes the pressed button away: focus goes to the action that replaced it (Repair,
-  // Download), not to the page body.
+  // A row's action takes the pressed button away (Download becomes Cancel, then Check the files; a check that finds damage, Repair):
+  // focus goes to the button that replaced it, not to the page body (#4468).
   const actions = useRef<HTMLSpanElement>(null);
-  const pressedCheck = useRef(false);
+  const pressed = useRef(false);
   useEffect(() => {
-    if (!pressedCheck.current || checking) return;
-    pressedCheck.current = false;
+    if (!pressed.current) return;
     const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
-    if (status !== 'installed' && lost) actions.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (lost) actions.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    else if (!actions.current?.contains(document.activeElement)) pressed.current = false;
+    if (status !== 'downloading' && status !== 'verifying' && !checking) pressed.current = false;
   }, [status, checking]);
+  const act = (action: () => void) => () => {
+    pressed.current = true;
+    action();
+  };
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
@@ -145,33 +152,23 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
       </Cell>
       <Cell className="col-start-2 row-start-1 whitespace-nowrap">
         <span ref={actions} className="flex justify-end gap-1">
-          {status === 'missing' && <IconButton action="download" label={`Download ${name} (${size})`} replacesPressed onClick={install} />}
+          {status === 'missing' && <IconButton action="download" label={`Download ${name} (${size})`} replacesPressed onClick={act(install)} />}
           {/* Drawn while it checks too, spinning, so focus stays on it and a second press is ignored. */}
-          {status === 'installed' && (
-            <IconButton
-              action="checkFiles"
-              label={`Check the files of ${name}`}
-              pending={checking}
-              onClick={() => {
-                pressedCheck.current = true;
-                verify();
-              }}
-            />
-          )}
+          {status === 'installed' && <IconButton action="checkFiles" label={`Check the files of ${name}`} pending={checking} onClick={act(verify)} />}
           {status === 'installed' && !checking && (
-            <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />
+            <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
           )}
-          {downloading && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={cancel} />}
+          {downloading && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={act(cancel)} />}
           {status === 'repair' && (
             <>
-              <IconButton action="repairAsset" label={`Repair ${name}`} replacesPressed onClick={install} />
-              <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />
+              <IconButton action="repairAsset" label={`Repair ${name}`} replacesPressed onClick={act(install)} />
+              <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
             </>
           )}
           {status === 'failed' && (
             <>
-              <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={install} />
-              <IconButton action="dismiss" label="Dismiss" onClick={dismiss} />
+              <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={act(install)} />
+              <IconButton action="dismiss" label="Dismiss" onClick={act(dismiss)} />
             </>
           )}
         </span>
