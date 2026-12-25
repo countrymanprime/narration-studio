@@ -110,6 +110,21 @@ const QUESTION_LAYER = '[role="alertdialog"]:not([data-take-key]), [role="dialog
 // Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
 
+// A picker: a popup the narrator chooses in (a menu, a list, or a popover built round a list: the chapter, voice and speaker lists). A popover of settings (Text settings, Record options) is not one,
+// since nothing in it is highlighted for Enter to choose; nor is the slide-over, a question, the shortcut sheet or a tooltip. A popover's list keeps counting while its search matches nothing.
+const PICKER_LAYER = '[role="menu"], [role="listbox"], [data-popover-popup]:has([role="combobox"], [role="listbox"], [role="tree"])';
+
+/** Whether a picker is on screen and not closing. */
+export function pickerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(PICKER_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether `target` is inside a picker that is on screen and not closing. */
+export function insidePicker(target: EventTarget | null): boolean {
+  const layer = target instanceof Element ? target.closest(PICKER_LAYER) : null;
+  return layer !== null && !layer.closest(GONE);
+}
+
 /** Whether a menu, a popover, the slide-over or a dialog marked `data-take-key` (the shortcut sheet, "Stop recording?": a layer a take key closes before it acts) is on screen and not closing. */
 export function closableLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(CLOSABLE_LAYER)).some((layer) => !layer.closest(GONE));

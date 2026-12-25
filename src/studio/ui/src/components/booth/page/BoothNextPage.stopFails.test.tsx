@@ -418,7 +418,7 @@ describe('a listening stop the host refuses', () => {
     expect(page.overlay.getSnapshot().toasts.some((item) => /Quit and reopen/.test(item.text))).toBe(false);
   }, 15_000);
 
-  it('keeps one toast up while Retry is out, says "Listening stopped." when the host takes it, and returns focus to Record', async () => {
+  it('keeps one toast up while Retry is out, says "Listening stopped." when the host takes it, and leaves focus on the page, not on Record (#4339)', async () => {
     const page = mountBooth(2);
     await coldReadThenStop();
     await onTheClock(() => expect(toasts(page)).toHaveLength(1), 4000);
@@ -437,7 +437,7 @@ describe('a listening stop the host refuses', () => {
     await waitFor(() => expect(topicToasts().map((item) => item.text)).toEqual(['Listening stopped.']));
     expect(seen.flat()).toContain('Trying to stop listening again…');
     expect(seen.filter((texts) => texts.length === 0)).toEqual([]);
-    await onTheClock(() => expect(document.activeElement).toBe(main()), 2000);
+    await onTheClock(() => expect(document.activeElement?.tagName).toBe('MAIN'), 2000);
   });
 
   it('takes the sentence down when the next press starts listening, and a Retry from it stops nothing', async () => {
