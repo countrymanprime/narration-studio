@@ -683,7 +683,6 @@ export function useBoothPage(options: BoothPageOptions) {
     // that, the take is dropped with the usual sentence, never recorded unheard in silence.
     // Nor is the session of a take a Booth was left with: that take is over, or this press would have been refused (#3452).
     const leftOver = leftSessionEpoch === listeningSessionEpoch();
-    leftSessionEpoch = null;
     const waitedForStop = leftOver || latest.current.session.phase === 'stopping';
     if (waitedForStop) {
       await latest.current.session.stopAndWait();
@@ -1172,7 +1171,10 @@ export function useBoothPage(options: BoothPageOptions) {
       if (place && (takeOf === undefined || takeOf === recordIdNow.current) && !appTakeRunIsWritten()) writer.begin(place, takeAt.current);
       // A take begun while a session runs (the DAW's own Record joins it, with no claim and no start) holds that session: a stop that failed before it is
       // not to be retried under it, nor its sentence kept.
-      if (now.session.active) now.session.sessionJoined();
+      // Except the session of a take a Booth was left with: a take the DAW started is another one, and it is ended for a listening of this take's own (#3452).
+      // One still starting is left to its press, which reports a listening that never follows (#3409).
+      const leftOver = !now.startedByApp && now.session.phase !== 'starting' && leftSessionEpoch === listeningSessionEpoch();
+      if (now.session.active && !leftOver) now.session.sessionJoined();
       // The press starts this take's listening itself (beginOnce), after any cold read it is ending.
       if (listenStarting.current) return;
       // A take that began some other way (the DAW's own Record) during a cold read: the cold read ends and the take's session starts.
@@ -1186,6 +1188,12 @@ export function useBoothPage(options: BoothPageOptions) {
           // Booth may have been left. This continuation then owns no take, and starts nothing (it would leave a session running with nothing to follow).
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
           return latest.current.session.canStart ? latest.current.session.start({ startWord: from }) /* adopted take */ : null;
+        });
+      } else if (now.session.active && leftOver) {
+        followAdoptedTake(take, async () => {
+          await latest.current.session.stopAndWait();
+          if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
+          return latest.current.session.canStart ? latest.current.session.start() /* adopted take */ : null;
         });
       } else if (!now.session.active && now.session.canStart) {
         followAdoptedTake(take, () => now.session.start() /* adopted take */);
