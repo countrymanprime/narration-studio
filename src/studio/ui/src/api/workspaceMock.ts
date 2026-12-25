@@ -39,6 +39,8 @@ type Deps = {
   /** What the mock's REAPER does for Go to, shared with the Review
    * page's own mock REAPER (`initial.reaper`, mockApi.ts); `connected` when not given. */
   reaper?: MockReaper;
+  /** Whether the mock DAW is recording (dawMock.ts's `recording`). */
+  recording?: () => boolean;
   /** The narrator's FX chains for workspaceListFXChains: a small realistic sample when not given. */
   fxChains?: string[];
   /** The FX on the DAW's tracks for workspaceProjectFx: a small realistic chain when not given, [] for a project with none. */
@@ -231,11 +233,11 @@ export function mockMisreadFindingSource(deps: Deps, chapterId: string): { itemG
 
 // reaperRefusal is the connection- and REAPER-level part of workspaceRefusal (bindings_workspace.go): standalone, not
 // running, stale, recording, an old script. It never sees the token itself - workspaceGoTo checks that first.
-function reaperRefusal(mode: MockReaper): FindingNavigation | undefined {
+function reaperRefusal(mode: MockReaper, recording = false): FindingNavigation | undefined {
   if (mode === 'standalone') return refused('standalone', REAPER_MESSAGES.standalone);
   if (mode === 'not-running') return refused('not_running', REAPER_MESSAGES.notRunning);
   if (mode === 'stale') return refused('stale', REAPER_MESSAGES.stale);
-  if (mode === 'recording') return refused('recording', REAPER_MESSAGES.recording);
+  if (mode === 'recording' || recording) return refused('recording', REAPER_MESSAGES.recording);
   if (mode === 'outdated') return refused('script_outdated', REAPER_MESSAGES.outdated);
   return undefined;
 }
@@ -323,7 +325,7 @@ export function createWorkspaceMock(deps: Deps): Omit<WorkspaceApi, 'workspaceTa
     workspaceGoTo: async (chapterId, tokenIndex) => {
       const token = target(chapterId, tokenIndex);
       if (token?.item === undefined) return refused('no_item', WORKSPACE_MESSAGES.noItem);
-      return reaperRefusal(mode) ?? { outcome: 'navigated', projectTime: token.start ?? 0 };
+      return reaperRefusal(mode, deps.recording?.()) ?? { outcome: 'navigated', projectTime: token.start ?? 0 };
     },
     workspaceListFXChains: async (): Promise<WorkspaceFXChainsResult> => {
       if (mode !== 'connected') throw new Error('REAPER is not connected to this app: open REAPER; the app connects to it by itself');

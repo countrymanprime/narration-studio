@@ -723,7 +723,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       live.transport = { playing: true, recording: true, position: 0 };
       publish();
     },
-    recording: () => isRecording() && !!currentCapabilities(live).reachable,
+    recording: () => (isRecording() || sync.recording) && !!currentCapabilities(live).reachable,
     ownTake: () => isRecording() && appTake !== null,
     streamChangesOnly: (on) => {
       changesOnly = on;
