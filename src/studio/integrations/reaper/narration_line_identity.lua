@@ -12,20 +12,11 @@ local LINE_ID_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'line_id'
 local LINE_TEXT_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'line_text'
 local UNRESOLVED_EVENT_LIMIT = 50
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 local function one_line(value)
   return (tostring(value or ''):gsub('[\r\n]+', ' '))
 end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local item_guid = core.item_guid
 local function items_by_guid()
   local map = {}
   for index = 0, reaper.CountMediaItems(0) - 1 do

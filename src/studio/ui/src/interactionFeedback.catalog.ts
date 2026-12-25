@@ -67,6 +67,9 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
+  'src/components/layout/RunningMark.tsx#2':
+    'A refused stop from the header mark: its reason is logged here and the narrator is told by the error toast that follows.',
   'src/components/editing/range/cut/useCutWords.tsx#1':
     "The cut records read again after a history change: a failed read leaves the cuts on screen, and the page's own read says when they cannot be read.",
   'src/studio/store/keyedCache.ts#1':

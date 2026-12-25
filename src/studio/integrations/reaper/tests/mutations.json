@@ -1267,7 +1267,7 @@
   },
   {
     "name": "delete_range: the Cuts track is not muted",
-    "file": "narration_range.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then",
     "replace": "  if false then"
   },
@@ -1351,9 +1351,9 @@
   },
   {
     "name": "delete_range: a second Cuts track is added for every cut",
-    "file": "narration_range.lua",
-    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()",
-    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()"
+    "file": "narration_bridge_core.lua",
+    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()",
+    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()"
   },
   {
     "name": "delete_range: a missing call is not refused",
@@ -3192,8 +3192,8 @@
   {
     "name": "the narrator's selection and solos are never put back",
     "file": "narration_transport.lua",
-    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered = false\n  else\n    os.remove(isolation_path())\n  end\n  return true",
-    "replace": "  os.remove(isolation_path())\n  return true"
+    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered, state.forget_wait = false, nil\n  else\n    forget_isolation(state)\n  end\n  return true",
+    "replace": "  forget_isolation(state)\n  return true"
   },
   {
     "name": "a play with no stretch keeps the track isolated after REAPER stops",
@@ -3234,7 +3234,7 @@
   {
     "name": "the isolation file is left behind after everything is put back",
     "file": "narration_transport.lua",
-    "find": "  else\n    os.remove(isolation_path())\n  end\n  return true",
+    "find": "  else\n    forget_isolation(state)\n  end\n  return true",
     "replace": "  else\n    local _ = isolation_path()\n  end\n  return true"
   },
   {
@@ -3550,22 +3550,10 @@
     "replace": "    index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)"
   },
   {
-    "name": "delete_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_range.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "replace_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_replace.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "stack_takes' Cuts track is appended inside a folder left open at the end",
-    "file": "narration_takes.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
+    "name": "the Cuts track is appended inside a folder left open at the end",
+    "file": "narration_bridge_core.lua",
+    "find": "    track = M.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)",
+    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)"
   },
   {
     "name": "import_audio_track's track is appended inside a folder left open at the end",
@@ -4658,5 +4646,17 @@
     "file": "narration_bridge_core.lua",
     "find": "      if left then\n        left:close()\n        return false",
     "replace": "      if left then\n        left:close()\n        return true"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is left listing what was put back",
+    "file": "narration_transport.lua",
+    "find": "    local out = io.open(isolation_path(), 'w')\n    if out then\n      out:close()\n    end\n    state.forget_wait",
+    "replace": "    state.forget_wait"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is never tried again",
+    "file": "narration_transport.lua",
+    "find": "      if state.forget_wait <= 0 then",
+    "replace": "      if false then"
   }
 ]

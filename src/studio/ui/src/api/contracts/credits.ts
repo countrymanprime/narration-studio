@@ -36,13 +36,12 @@ export type Confidence = 'high' | 'medium' | 'low';
  * "CopyrightHolder", "Publisher", "Subtitle"), not the render token's bracket form. */
 export type DetectedCandidate = { token: string; value: string; source: string; confidence: Confidence; lines?: string[] };
 
-/** CreditsProjectValues' payload: the project's own saved values, the global narrator default (General.narrator_name),
- * and title/author suggestions seeded from the manuscript's front matter and file metadata - never
+/** CreditsProjectValues' payload: the project's own saved values (the narrator name is the Narrator name setting,
+ * General.narrator_name, not one of them) and title/author suggestions seeded from the manuscript's front matter and file metadata - never
  * written back, always editable. detected carries the same candidates with their source and confidence; suggestions
  * alone stays wire-compatible with what this always returned. */
 export type CreditsProjectValuesResult = {
   values: CreditValues;
-  narratorGlobal: string;
   suggestions: Record<string, string>;
   detected: DetectedCandidate[];
 };
@@ -96,7 +95,7 @@ export type CreditsSetupField = { token: string; field: keyof CreditValues; cand
  * unresolved and the narrator did not choose "Don't ask"). `dismissed`: '' (never), 'session' ("Not now") or 'project'
  * ("Don't ask for this project", stored for this manuscript). `fields`: the unresolved tokens of the first opening and
  * closing templates, in order, with what was detected. `candidates`: every detected value for a token the project has not
- * set. `narratorGlobal`: General's narrator name ('' when not set: offer "Use for all my projects").
+ * set. `narratorGlobal`: the narrator name in use from General settings ('' when not set).
  */
 export type CreditsSetupState = {
   needed: boolean;
@@ -120,17 +119,17 @@ export interface CreditsApi {
   duplicateCreditsTemplate(id: string): Promise<CreditTemplate>;
   /** Removes a template from the library. The narrator owns this library: a shipped default may be deleted too. */
   deleteCreditsTemplate(id: string): Promise<void>;
-  /** Reads the current project's own credit values, the global narrator default, and manuscript-seeded suggestions. */
+  /** Reads the current project's own credit values and manuscript-seeded suggestions. */
   creditsProjectValues(): Promise<CreditsProjectValuesResult>;
-  /** Saves the current project's own credit token values onto the project manifest. */
+  /** Saves the current project's own credit token values onto the project manifest. `narrator` is not saved by it. */
   saveCreditsProjectValues(values: CreditValues): Promise<CreditValues>;
   /** Whether to ask for the credits values, and what to ask for. Only reads. */
   creditsSetupState(): Promise<CreditsSetupState>;
   /** "Not now" (`session`) or "Don't ask for this project" (`project`); answers the new state. */
   creditsSetupDismiss(scope: 'session' | 'project'): Promise<CreditsSetupState>;
-  /** Fills the project's empty values from the prompt (never replaces a set one); answers the new state. For "Use for all my
-   * projects", save the narrator through `saveSettings` (General.narrator_name) and leave `narrator` out here. */
-  creditsSetupSave(values: Partial<Record<keyof CreditValues, string>>): Promise<CreditsSetupState>;
+  /** Fills the project's empty values from the prompt (never replaces a set one); answers the new state. `narrator` is saved
+   * to the Narrator name setting: with `useForAll` for all projects (dropping this project's own), else for this project. */
+  creditsSetupSave(values: Partial<Record<keyof CreditValues, string>>, useForAll: boolean): Promise<CreditsSetupState>;
   /** Renders body with the current project's values (falling back to the global narrator default), the same renderer
    * every credits surface uses. */
   creditsPreview(body: string): Promise<CreditsRenderResult>;

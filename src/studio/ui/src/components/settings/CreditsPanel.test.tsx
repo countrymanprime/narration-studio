@@ -29,7 +29,7 @@ function renderPanel(overrides: Parameters<typeof createMockApi>[0] = {}) {
     <ApiProvider api={api}>
       <UnsavedDraftsProvider>
         <RegistryProbe />
-        <CreditsPanel notify={notify} />
+        <CreditsPanel notify={notify} onChangeNarrator={() => {}} />
       </UnsavedDraftsProvider>
     </ApiProvider>,
   );
@@ -883,7 +883,9 @@ describe('Clear credits', () => {
     await setTitle('Alice in Wonderland');
     fireEvent.click(screen.getByRole('button', { name: 'Clear credits' }));
     const dialog = await screen.findByRole('alertdialog', { name: "Clear this project's credits?" });
-    expect(dialog.textContent).toMatch(/Title, Subtitle, Author, Series, Book number, Copyright, Year, Copyright holder, Publisher and the Narrator override/);
+    expect(dialog.textContent).toMatch(
+      /Title, Subtitle, Author, Series, Book number, Copyright, Year, Copyright holder and Publisher\. The narrator name stays\./,
+    );
     expect(dialog.textContent).toMatch(/templates in your library stay/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -945,7 +947,7 @@ describe('Retail sample', () => {
       <ApiProvider api={api}>
         <UnsavedDraftsProvider>
           <RegistryProbe />
-          <CreditsPanel notify={vi.fn()} />
+          <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
         </UnsavedDraftsProvider>
       </ApiProvider>,
     );
@@ -980,7 +982,7 @@ describe('Retail sample', () => {
     const api = createMockApi({}, { retailSample: { startParagraphId: first.id, endParagraphId: second.id } });
     render(
       <ApiProvider api={api}>
-        <CreditsPanel notify={vi.fn()} />
+        <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
       </ApiProvider>,
     );
     expect(await screen.findByText(/^Chapter 2: The Pool of Tears, lines 1 to 2 \(/)).toBeTruthy();
@@ -1022,7 +1024,7 @@ describe('CreditsPanel layout', () => {
     });
     render(
       <ApiProvider api={api}>
-        <CreditsPanel notify={vi.fn()} />
+        <CreditsPanel notify={vi.fn()} onChangeNarrator={() => {}} />
       </ApiProvider>,
     );
     const picker = await screen.findByRole('combobox', { name: 'Template' });
