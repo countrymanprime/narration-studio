@@ -44,8 +44,8 @@ export function useFocusAfterFxRemoval(
     }
     const key = removed.fx.keys[0];
     const now = latest.current.place;
-    // A selection that already holds the word is the narrator's own, and stays.
-    const move = key !== undefined && samePlace(removed.at, now) && !(now.sel && removed.fx.keys.some((k) => k === now.sel?.anchor || k === now.sel?.head));
+    // A selection is the narrator's own, and placing the cursor would drop it.
+    const move = key !== undefined && !now.sel && samePlace(removed.at, now);
     if (move) placeCursor(key);
     script?.focus({ preventScroll: true });
     if (move) script?.querySelector(`[data-k="${CSS.escape(key)}"]`)?.scrollIntoView?.({ block: 'nearest' });

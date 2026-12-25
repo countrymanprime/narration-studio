@@ -38,8 +38,8 @@ describe('focus after an effect is taken off', () => {
     expect(document.activeElement).toBe(script);
   });
 
-  it('leaves a selection that holds the words', () => {
-    const { placeCursor } = remove({ cursor: 'w2', sel: { anchor: 'w1', head: 'w2' } });
+  it('leaves a selection, one wider than the effect included', () => {
+    const { placeCursor } = remove({ cursor: 'w5', sel: { anchor: 'w0', head: 'w5' } });
     expect(placeCursor).not.toHaveBeenCalled();
   });
 });
