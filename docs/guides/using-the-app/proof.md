@@ -53,7 +53,7 @@ If the check runs again while you look and the evidence changes, the decision is
 
 ## All chapters or one chapter
 
-The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Choose a chapter from it, or step with its
+The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. A double click on one of its arrows moves one chapter. Choose a chapter from it, or step with its
 arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.

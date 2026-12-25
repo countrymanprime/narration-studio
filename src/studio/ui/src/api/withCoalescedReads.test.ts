@@ -316,6 +316,18 @@ describe('withCoalescedReads: kept reads (#3658)', () => {
     expect(reads()).toBe(2);
   });
 
+  // #4502: the credits setup save writes the narrator name setting in the host, so a kept answer would show an empty Narrator name row,
+  // whose Override would then write the empty value over the name.
+  it('reads the settings again after the credits setup save', async () => {
+    const { api, reads } = counting();
+    (api as unknown as { creditsSetupSave: unknown }).creditsSetupSave = vi.fn(async () => ({}));
+    const wrapped = withCoalescedReads(api);
+    await wrapped.settingsForScope('global');
+    await wrapped.creditsSetupSave({}, true);
+    expect(await value(wrapped.settingsForScope('global'))).toBe('2');
+    expect(reads()).toBe(2);
+  });
+
   it('does not keep an answer read while a save was running', async () => {
     const { api, reads } = counting();
     let finish: () => void = () => undefined;
@@ -682,7 +694,7 @@ describe('withCoalescedReads: kept reads (#3658)', () => {
 
   it('pins what is kept and what drops it: a new entry is a deliberate edit', () => {
     expect([...KEPT_READS]).toEqual(['settingsForScope']);
-    expect([...KEPT_WRITERS]).toEqual(['saveSettings', 'switchProject', 'createProject']);
+    expect([...KEPT_WRITERS]).toEqual(['saveSettings', 'creditsSetupSave', 'switchProject', 'createProject']);
     expect([...KEPT_DROPPING_EVENTS]).toEqual(['subscribeProjectAttach', 'subscribeProjectState', 'subscribeJobEnded']);
     for (const name of KEPT_READS) expect(COALESCED_READS.has(name)).toBe(true);
   });

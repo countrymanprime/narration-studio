@@ -180,7 +180,7 @@ the first opening and first closing template in
 lists that chapter in the opening row's place. Prep is the state you set under **My prep** on the credits' card in [Script](script.md), as for a chapter (an unresolved token is warned about in the **Credits…** panel, it does not change Prep), Record,
 Edit and Proof follow the row's status, and a stage nothing measures yet is a dash. Right-click a credits row for the same menu as a chapter's (**Open Proof**, **Editing check…**, **Chapter track…** and the rest) plus **Credits…**, which shows the template's name, words and estimated length (including
 room tone), a warning for an unresolved token (`[Author]` never filled in) with **Fill in under
-Settings > Credits**, its status, its Recorded length (once its own track is linked - never an
+Settings > Credits** (**Settings > Narrator name** when the name is all that is missing), its status, its Recorded length (once its own track is linked - never an
 estimate), and a **Check recordings** icon beside **Open in Script**. A kind with no template has no row; add one in [Settings, Credits](settings.md#credits).
 Checking credits works the same as [checking a chapter's recording](#checking-a-chapters-recording)
 below, against the credits template's rendered text rather than a manuscript chapter.

@@ -348,7 +348,16 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
 
   return (
     <RowResetContext.Provider value={resets}>
-      <SettingsNavProvider value={{ go, showCategory }}>
+      <SettingsNavProvider
+        value={{
+          go,
+          showCategory,
+          showRow: (id, rowId) => {
+            if (searching || id !== cat) showCategory(id);
+            setFocusRow(rowId);
+          },
+        }}
+      >
         <div className="@container flex w-full flex-col gap-4" data-testid="settings-page">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Heading title="Settings" />

@@ -894,3 +894,28 @@ H.test('a play is refused, changing nothing, when the isolation cannot be writte
   H.eq(states(s), before)
   H.eq(names(s), {})
 end)
+
+-- A file that stays after the remove still lists what was put back, and the next bridge start would put it "back" over what the
+-- narrator has set since (#4586).
+H.test('an isolation file that cannot be removed lists nothing, and is removed on a later tick', function()
+  local s, t = isolated_session()
+  local path = H.join(s.fake.resource_path, 'narration_play_isolation.txt')
+  local blocked = true
+  local real_remove = os.remove
+  os.remove = function(target, ...)
+    if blocked and target == path then
+      return nil, 'held open'
+    end
+    return real_remove(target, ...)
+  end
+  s:send('play_range', 'r1', '10', '12', t.c1.guid)
+  s:send('stop_play', 'r2')
+  local held = H.read_file(path)
+  blocked = false
+  for _ = 1, 70 do
+    s:tick()
+  end
+  os.remove = real_remove
+  H.eq(held, '', 'emptied, so a REAPER closed now leaves nothing to put back')
+  H.eq(H.read_file(path), nil, 'removed once it could be')
+end)
