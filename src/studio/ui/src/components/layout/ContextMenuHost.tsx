@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { ContextMenu, type ContextMenuItem } from '../primitives/ContextMenu';
 import { contextItemsFor, contextTailFor } from '../../registries/context';
+import { openContextMenu } from '../primitives/openContextMenu';
 
 // Elements whose own menu (cut, copy, paste, spelling) the user needs; the host leaves them to the browser.
 const TEXT_FIELDS = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
@@ -59,9 +60,7 @@ export function ContextMenuHost({
         reposting.current = true;
         try {
           // The copy is prevented only when a menu opened for it, so the browser's menu still shows when nothing matched.
-          const opened = !anchor.dispatchEvent(
-            new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: box.bottom }),
-          );
+          const opened = !openContextMenu(anchor, box);
           if (opened) event.preventDefault();
         } finally {
           reposting.current = false;

@@ -9,7 +9,7 @@ import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { linkStateLabel } from '../../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, NOT_SAVED_YET } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
@@ -72,6 +72,10 @@ export const COLUMN_LABEL: Record<PipelineColumn, string> = {
 export type PipelineSources = {
   /** `chapterCheckStatus` per chapter: the recording check's freshness, read without a click. */
   checks?: Readonly<Record<string, ChapterCheckStatus>>;
+  /** Chapters linked to a track the DAW has and the saved file does not: their length is not measured yet, and the track is not missing (#3416). */
+  notSaved?: ReadonlySet<string>;
+  /** Chapters whose link would read missing while the DAW's list was not read (#3416). */
+  cantTell?: ReadonlySet<string>;
   /** Notes cleared and notes in all per chapter (SN-Q2's counters). A chapter with no entry, or none in all, has no notes. */
   proof?: Readonly<Record<string, { cleared: number; total: number }>>;
   /** Prep per chapter, from the prep completeness summary. */
@@ -151,13 +155,36 @@ function throughWords(chapter: { recordedThrough?: RecordedThrough; recordedSeco
   };
 }
 
-function recordedFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function recordedFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: VoiceTracksLayout,
+  notSaved: boolean,
+  cantTell: boolean,
+): RecordedFigure {
   const words = throughWords(chapter);
-  const figure = measuredFigure(name, chapter, estimate, layout);
+  const figure = measuredFigure(name, chapter, estimate, layout, notSaved, cantTell);
   return words ? { ...figure, label: `${figure.label}, ${words.label}`, tip: `${figure.tip} · ${words.tip}` } : figure;
 }
 
-function measuredFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function measuredFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: VoiceTracksLayout,
+  notSaved: boolean,
+  cantTell: boolean,
+): RecordedFigure {
+  if (notSaved) {
+    const { noun } = destinationFor(layout);
+    return {
+      kind: 'none',
+      text: NOT_SAVED_YET,
+      label: `${name}: ${NOT_SAVED_YET.toLowerCase()}`,
+      tip: `The linked ${noun} is in REAPER but not in the saved project. Save the project to keep it`,
+    };
+  }
   const seconds = audibleSeconds(chapter.recordedSeconds);
   const of = estimate === DASH ? ', no estimate' : ` of ${aboutHours(estimate)} estimated`;
   if (seconds !== null && hasAudio(seconds)) {
@@ -169,13 +196,15 @@ function measuredFigure(name: string, chapter: ProductionChapter, estimate: stri
       tip: `${text} recorded${of} · on the linked ${destinationFor(layout).noun} in the saved project, before editing`,
     };
   }
-  const state =
-    seconds === 0
+  const state = cantTell
+    ? { text: CANT_TELL, tip: `${CANT_TELL} whether the linked ${destinationFor(layout).noun} is still there: ${CANT_TELL_WHY}` }
+    : seconds === 0
       ? { text: 'None yet', tip: `Linked to its ${destinationFor(layout).noun}, with nothing recorded on it yet` }
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
-  return { kind: 'none', text: state.text, label: `${name}: recorded ${state.text.toLowerCase()}`, tip: state.tip };
+  const label = cantTell ? `${name}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` : `${name}: recorded ${state.text.toLowerCase()}`;
+  return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 
 function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
@@ -313,7 +342,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), !!sources.cantTell?.has(chapter.id)),
       estimate,
       current: currentColumn(chapter.status, open),
       cells,

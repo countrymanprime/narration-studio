@@ -185,6 +185,15 @@ function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect })
   return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
 }
 
+/** The paragraph a selection is in and its row, made focusable by script: where the keyboard goes back to. */
+function lineOfWords({ paragraphId }: { paragraphId: string }): { paragraph: HTMLElement; row: HTMLElement } | null {
+  const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === paragraphId);
+  const row = paragraph?.closest<HTMLElement>('[data-para]');
+  if (!paragraph || !row) return null;
+  row.tabIndex = -1;
+  return { paragraph, row };
+}
+
 const NO_PLACE: BookmarkPlace = { at: null, pending: null, flash: null };
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 
@@ -221,7 +230,7 @@ function ScriptWorkspace({
   // The Words tab asks about the dictionary where it is missing, in place (G17); the prompt reads the asset registry, not this page.
   const wordsHost = useMemo(() => ({ ...host, installPrompt: dictionaryInstallPrompt }), [host]);
   const keymap = useUserKeymap();
-  const hints = useMemo(() => scriptKeyHints(keymap), [keymap]);
+
   const saveMarkTypes = useSaveMarkTypes(marks.retry);
   const [prefs, setPrefs] = useTextPrefs();
   // The reader's custom properties (`--rs`, `--rl`, `--rw`, `--rf`), which React sets as written.
@@ -251,6 +260,9 @@ function ScriptWorkspace({
   inViewRef.current = inView;
 
   const [selection, setSelection] = useState<ToolSelection | null>(null);
+  // With words selected the footer says what the keys do with them.
+  const words = selection !== null && !selection.multi;
+  const hints = useMemo(() => scriptKeyHints(keymap, words), [keymap, words]);
   const [composing, setComposing] = useState<{ type: string; selection: ReaderSelection } | null>(null);
   const [definingMarks, setDefiningMarks] = useState(false);
   const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect } | null>(null);
@@ -273,6 +285,15 @@ function ScriptWorkspace({
   );
   const lineText = useCallback<LineText>((b) => paragraphs.paragraphsOf(b.chapterId)?.find((row) => row.id === b.paragraphId)?.text, [paragraphs]);
   const named = useMemo(() => chapters.map((chapter) => ({ id: chapter.id, name: headingName(chapter) })), [chapters]);
+
+  /** Puts the keyboard on the line of some words and selects them again. */
+  const backToWords = useCallback((picked: ReaderSelection) => {
+    const found = lineOfWords(picked);
+    if (!found) return;
+    found.row.focus({ preventScroll: true });
+    selectPlace(found.paragraph, picked.start, picked.end);
+    setSelection(getSelection());
+  }, []);
 
   /* ---------- Showing things ---------- */
 
@@ -370,6 +391,9 @@ function ScriptWorkspace({
     onGoTo: goToBookmark,
     onHere: () => {
       const spot = here();
+      // The bookmark's editor takes the keyboard, so the words and their toolbar go.
+      window.getSelection()?.removeAllRanges();
+      setSelection(null);
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,
@@ -462,10 +486,9 @@ function ScriptWorkspace({
     // From the panel, or from the reader, where a closing drawer hands focus back to what had it. A press or a key in the text has forgotten the words already.
     const at = document.activeElement;
     if (!spot || (at && at !== document.body && !at.closest('[data-panel], #reader'))) return;
-    const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === spot.paragraphId);
-    const row = paragraph?.closest<HTMLElement>('[data-para]');
-    if (!paragraph || !row) return;
-    row.tabIndex = -1;
+    const found = lineOfWords(spot);
+    if (!found) return;
+    const { paragraph, row } = found;
     row.focus({ preventScroll: true });
     // Scrolled only if the narrator has wheeled the words out of sight meanwhile.
     row.scrollIntoView?.({ block: 'nearest' });
@@ -501,6 +524,7 @@ function ScriptWorkspace({
     findCount: () => findCountRef.current,
     kinds,
     currentChapterId: () => inViewRef.current,
+    startLine: () => here()?.paragraphId,
     stops,
     selectionAt: () => {
       const picked = getSelection();
@@ -713,7 +737,7 @@ function ScriptWorkspace({
             onPointerDownCapture={() => (lookedUp.current = null)}
             onKeyDownCapture={() => (lookedUp.current = null)}
             onMouseUp={() => setSelection(getSelection())}
-            onKeyUp={(event) => event.shiftKey && setSelection(getSelection())}
+            onKeyUp={(event) => (event.shiftKey || event.key.startsWith('Arrow') || event.key === 'Escape') && setSelection(getSelection())}
           >
             {/* The mock draws no page title: the reader is the page, so the title is for screen readers only, as the Booth's. */}
             {/* First in the page's order, so a keyboard narrator reaches Got it before the whole book; it is drawn over the reader's top edge. */}
@@ -775,12 +799,25 @@ function ScriptWorkspace({
       <SelectionTool
         selection={selection}
         onDismiss={() => setSelection(null)}
+        // Escape in the toolbar goes back to the words, still selected.
+        onLeave={backToWords}
         onCompose={(type, picked) => setComposing({ type, selection: picked })}
         onDefineMarks={() => setDefiningMarks(true)}
         onRecordHere={recordFromHere}
         onLookUp={lookUp}
       />
-      {composing && <MarkComposer type={composing.type} selection={composing.selection} onClose={() => setComposing(null)} />}
+      {composing && (
+        <MarkComposer
+          type={composing.type}
+          selection={composing.selection}
+          onClose={() => {
+            setComposing(null);
+            // Saved, or put away: the keyboard is back on the words either way, once the dialog has gone.
+            setTimeout(() => backToWords(composing.selection));
+          }}
+          returnFocus={() => lineOfWords(composing.selection)?.row ?? null}
+        />
+      )}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}
       {picking && picker && (
         <SpeakerLayer anchor={picking.anchor} onClose={() => setPicking(null)}>

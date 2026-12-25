@@ -73,6 +73,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/layout/AppShell.tsx`
 - `src/components/layout/HistoryPanel.tsx`
 - `src/components/layout/LoadError.tsx`
+- `src/components/layout/RunningMark.tsx`
 - `src/components/master/MasterToSpecPanel.tsx`
 - `src/components/masterqc/files/FileChecks.tsx`
 - `src/components/masterqc/files/FilesTable.tsx`

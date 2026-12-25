@@ -100,6 +100,7 @@ Storybook title: `Primitives/StatusBadge`. Source: `src/components/primitives/St
 - `src/components/script/page/rail/threads/NoteCard.tsx`
 - `src/components/script/page/rail/words/WordCard.tsx`
 - `src/components/script/page/rail/words/wordStatus.ts`
+- `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/KeyboardPanel.tsx`
 - `src/components/settings/analysis/ToolRow.tsx`
 - `src/components/settings/controls/CreditsBody.tsx`
