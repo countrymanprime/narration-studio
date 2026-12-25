@@ -54,6 +54,10 @@ describe('the question put to the narrator (#3404)', () => {
     expect(draftQuestion([entry('Alice')]).body).toBe('Save or discard your changes to Alice before leaving?');
   });
 
+  it('names what is about to happen when the narrator is not leaving (#4468)', () => {
+    expect(draftQuestion([entry('Alice')], 'the message is deleted').body).toBe('Save or discard your changes to Alice before the message is deleted?');
+  });
+
   it('offers only Discard, and no word about saving, when nothing held can be saved', () => {
     const row = held('a relationship you started', { saveable: false });
     expect(draftQuestion([row])).toEqual({

@@ -33,7 +33,7 @@ test('test-shards, the job name, the Vitest, visual and atlas splits and ci.yml 
   assert.match(testJob, new RegExp(`visual-shards\\.mjs split --shard "\\$SHARD/${n}"`));
   assert.match(testJob, new RegExp(`atlas-scope\\.mjs --shard="\\$SHARD/${n}"`));
   assert.ok(
-    ci.includes(`visual-shards: ${'$'}{{ github.event.pull_request.draft != true && needs.quality.outputs.ui-affected == 'true' && '${n}' || '0' }}`),
+    ci.includes(`visual-shards: ${'$'}{{ needs.tier.outputs.full != 'false' && needs.quality.outputs.ui-affected == 'true' && '${n}' || '0' }}`),
     `ci.yml must pass visual-shards '${n}' to ci-gate in the full tier`,
   );
   const vitest = ci.match(/vitest-shards: \$\{\{ needs\.quality\.outputs\.vitest-affected == 'true' && '(\d+)' \|\| '0' \}\}/g) ?? [];

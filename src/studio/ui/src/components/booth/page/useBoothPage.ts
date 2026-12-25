@@ -28,7 +28,7 @@ import { logUi } from '../../../api/uiLog';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { limited, PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { sentenceOr } from '../record/sentenceOr';
-import { sayListeningStillOpen, useStopFailedSentence } from '../listening/useStopFailedSentence';
+import { useStopFailedSentence } from '../listening/useStopFailedSentence';
 import { clamp } from '../../../clamp';
 
 /** The toast of a roll the DAW never answered, and of one that landed late: the second replaces the first, and the first goes when the take or the Booth does. */
@@ -48,7 +48,7 @@ import {
 } from '../record/useRecordControl';
 import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
-import { retryAction } from '../../primitives/Toast';
+import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
@@ -76,6 +76,8 @@ import {
   PICK_HOLD_IDLE_SENTENCE,
   LISTENING_NOT_READ_SENTENCE,
   listeningFailedSentence,
+  KEPT_UNFOLLOWED,
+  notFollowingYet,
   rollLandedSentence,
   rollTimeoutSentence,
   TAKE_UNFOLLOWED,
@@ -85,6 +87,9 @@ const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
+const LISTENING_SLOW_TOPIC = 'booth-listening-slow';
+// When a press says its listening has not answered yet (#3389, about 10 s).
+const LISTENING_SLOW_MS = 10_000;
 // How long the reading is held for the listening to say it is back at the word a take began on.
 const SEEK_ECHO_MS = 2000;
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
@@ -242,6 +247,7 @@ export function useBoothPage(options: BoothPageOptions) {
   useEffect(
     () => () => {
       overlay.dismissTopic(PRESS_TOPIC);
+      overlay.dismissTopic(LISTENING_SLOW_TOPIC);
       // A start called off and not yet answered says so on every page.
       if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
     },
@@ -261,9 +267,10 @@ export function useBoothPage(options: BoothPageOptions) {
 
   useStopFailedSentence(overlay, session);
   // A leave that asked for the stop and was refused twice: said on the page the narrator lands on (this page is gone by then).
-  const sayStillOpen = useCallback(() => sayListeningStillOpen(overlay, latest.current.session.subscribeState), [overlay]);
   // Whether the narrator is leaving (the leave guard's question was answered yes, or the shell asked): set once the guard exists, below.
   const leavingNow = useRef<() => boolean>(() => false);
+  // A start called off on a Booth that was left and still unanswered: its notice shows again on the one opened now, even if it was closed (#4533).
+  useEffect(sayCalledOffAgain, []);
   const units = useMemo(() => boothUnits(paragraphs), [paragraphs]);
   const script = session.session.script;
   const listening = session.active && !!script;
@@ -740,11 +747,11 @@ export function useBoothPage(options: BoothPageOptions) {
           const listening = await limited(
             'listening',
             latest.current.session.start(endedColdRead ? { startWord: from } : undefined),
-            // The session came up after the press gave up on it: let it go, unless a newer press owns it now or a take runs on it. One that failed
-            // owns nothing.
+            // The session came up after the press gave up on it: let it go, unless a newer press owns it now. The take that was kept is not followed
+            // (#3389), so one still running is let go too. One that failed owns nothing.
             (late) => {
               if (!late.ok) return unclaimListening(claim);
-              if ((!mounted.current || !latest.current.recording) && releaseListening(claim)) latest.current.session.stop();
+              if (releaseListening(claim)) latest.current.session.stop();
             },
           );
           return listening.timedOut ? { ok: false, reason: 'no answer in time', timedOut: true as const } : listening.value;
@@ -773,10 +780,27 @@ export function useBoothPage(options: BoothPageOptions) {
             ]).finally(() => (stopJoinerWait.current = null));
           })()
         : Promise.resolve({ ok: true, reason: '' });
+    // A listening that has not answered by now is said, and from then on the take is kept whatever the listening does (#3389).
+    let slow = false;
+    const slowTimer =
+      listen || joinsStarting
+        ? setTimeout(() => {
+            if (!current() || newestPress.current !== press || stoppedWhileStarting.current || calledOff.current) return;
+            slow = true;
+            // With a DAW the sentence is about the take that records; with none running there is nothing to say.
+            if (together && !latest.current.recording) return;
+            const recorder = together ? recorderName(control.capabilities?.daw) : null;
+            overlay.toast(notFollowingYet(recorder), { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
+          }, LISTENING_SLOW_MS)
+        : undefined;
+    const answered = hearing.finally(() => {
+      clearTimeout(slowTimer);
+      if (newestPress.current === press) overlay.dismissTopic(LISTENING_SLOW_TOPIC);
+    });
     const [heard, started] = await (
       together
-        ? Promise.all([hearing, control.toggle(punch, { current, calledOff: isCalledOff })])
-        : hearing.then(async (answer) => [answer, answer.ok && (await control.toggle(punch, { current, calledOff: isCalledOff }))] as const)
+        ? Promise.all([answered, control.toggle(punch, { current, calledOff: isCalledOff })])
+        : answered.then(async (answer) => [answer, answer.ok && (await control.toggle(punch, { current, calledOff: isCalledOff }))] as const)
     ).finally(() => {
       // A press that was called off and replaced leaves the newer press's own flag alone.
       if (newestPress.current === press) listenStarting.current = false;
@@ -814,6 +838,15 @@ export function useBoothPage(options: BoothPageOptions) {
         overlay.toast('The take you stopped is kept, but the text could not follow your voice during it.', { tone: 'error' });
       }
       return false;
+    }
+    // A listening that hung while the DAW records keeps the take, unfollowed (#3389): nothing recorded is taken back. A quick failure still is.
+    // A claim still unanswered is left to the late answer above, which lets the session go; one that failed has been given back already.
+    if (!heard.ok && together && started && (slow || heardTimedOut)) {
+      logUi('ui.record', `Listening ${slow ? 'did not follow' : 'failed'} for a take that is kept: ${heard.reason || 'no reason given'}`);
+      overlay.dismissTopic(PRESS_NOTE_TOPIC);
+      // Said only of a take still running: one already ended (a Stop in the DAW) has nothing left to keep.
+      if (latest.current.recording) overlay.toast(KEPT_UNFOLLOWED, { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
+      return true;
     }
     if (!heard.ok) {
       const kept = started && !(await dropUnheardTake());
@@ -936,6 +969,8 @@ export function useBoothPage(options: BoothPageOptions) {
       roll: async (_phrase, { confirmed }) => {
         // Bounded: a roll the DAW never answers must not hold R, and the take under it, for good. Past the limit the take may still be recording
         // from before the roll, or already rolling; the sentence says to look. A roll that lands later is checked against the take it was for (#3409).
+        // A roll starts the take again: what was said about following the one before goes with it.
+        overlay.dismissTopic(LISTENING_SLOW_TOPIC);
         const rollsBefore = rollsOk.current;
         const take = takeSeq.current;
         /** One short sentence for a roll that lands when its press is no longer current: it replaces the roll's timeout sentence, whose advice is stale. */
@@ -1193,6 +1228,8 @@ export function useBoothPage(options: BoothPageOptions) {
   useEffect(() => {
     if (was.current === recording) return;
     was.current = recording;
+    // What was said about following is about the take that just ended: it never stands, or comes back, over no take or the next one (#3389).
+    if (!recording) overlay.dismissTopic(LISTENING_SLOW_TOPIC);
     const now = latest.current;
     const place = placeOf(now.paragraphs, now.units, now.at);
     if (recording) {
@@ -1269,9 +1306,9 @@ export function useBoothPage(options: BoothPageOptions) {
     const followed = takeByDaw.current;
     setTakeNote(followed ? takeEndedIn(recorderLabel) : `Stopped. Recorded ${timerText(now.elapsed())}.`);
     if (place) void writer.stop(place, now.elapsed());
-    // A take ended by "Stop and leave" ends its listening for the same leave: retried after this page is gone, and said on the next page if refused twice.
+    // A take ended by "Stop and leave" ends its listening for the same leave: retried after this page is gone.
     if (now.session.active) {
-      if (leavingNow.current()) now.session.stopForLeave(sayStillOpen);
+      if (leavingNow.current()) now.session.stopForLeave();
       else now.session.stop();
     }
     endTakeClaim();
@@ -1306,7 +1343,7 @@ export function useBoothPage(options: BoothPageOptions) {
       }
     });
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
-  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo, projectFolder]);
+  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, recorderLabel, setMovedTo, projectFolder]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
   // session still starting or stopping is waited out: the effect runs again when it settles. A report about a take this page never shows is forgotten.
   const { active: sessionActive } = session;
@@ -1405,8 +1442,8 @@ export function useBoothPage(options: BoothPageOptions) {
     callOffSentStart(overlay, daw, latestKind.current);
     // No take was made, so what is heard from here must not move the reading: the listening ends now, not at the start's answer.
     unclaimListening(pressClaim.current);
-    latest.current.session.stopForLeave(sayStillOpen);
-  }, [overlay, daw, sayStillOpen]);
+    latest.current.session.stopForLeave();
+  }, [overlay, daw]);
   const quietForLeave = useCallback(() => {
     leavingStart.current = true;
     held.release(PRESS_NOTE_TOPIC);
@@ -1494,8 +1531,8 @@ export function useBoothPage(options: BoothPageOptions) {
       clearTimeout(timer);
     };
   }, [overlay]);
-  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen });
-  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen };
+  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent });
+  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent };
   useEffect(
     () => () => {
       // `decide` already answered for the take the narrator was asked about: stopped once, or left running by their choice ("Leave anyway"). A take
@@ -1507,10 +1544,9 @@ export function useBoothPage(options: BoothPageOptions) {
         const claim = takeClaim.current;
         const epoch = listeningSessionEpoch();
         leftSession = { epoch, chapter: recordIdNow.current };
-        const failed = onGone.current.sayStillOpen;
         holdLeftTake(() => {
           releaseListening(claim);
-          if (listeningSessionEpoch() === epoch) stopForLeave(failed);
+          if (listeningSessionEpoch() === epoch) stopForLeave();
         });
       }
       // Left with the take still running by the narrator's choice ("Leave anyway", "Open anyway"): what this page saw of it is closed and written now, for this chapter,
@@ -1544,7 +1580,7 @@ export function useBoothPage(options: BoothPageOptions) {
       // The leave's own stop: the claims on the session end with it, so the retry is not held back by them.
       endColdClaim();
       endTakeClaim();
-      latest.current.session.stopForLeave(sayStillOpen);
+      latest.current.session.stopForLeave();
       navigate(exitTo);
       return;
     }
@@ -1561,10 +1597,10 @@ export function useBoothPage(options: BoothPageOptions) {
       }
       endColdClaim();
       endTakeClaim();
-      latest.current.session.stopForLeave(sayStillOpen);
+      latest.current.session.stopForLeave();
       navigate(exitTo);
     });
-  }, [leave, exitTo, navigate, overlay, sayStillOpen, endColdClaim, endTakeClaim]);
+  }, [leave, exitTo, navigate, overlay, endColdClaim, endTakeClaim]);
   const goTo = useCallback((next: string) => leave(next, navigate), [leave, navigate]);
 
   // Cold read (#2251 item 13): listen and follow with the ghost, record nothing. Off by default, unavailable during a take; only this
@@ -1689,6 +1725,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const { startSent } = control;
   const callOffStart = useCallback(() => {
     startPressedAt.current = Date.now();
+    overlay.dismissTopic(LISTENING_SLOW_TOPIC);
     if (!startSent()) {
       pressToken.current += 1;
       starting.current = null;

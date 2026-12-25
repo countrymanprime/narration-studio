@@ -22,6 +22,7 @@ import { forgetAppTake } from '../record/useRecordControl';
 import { samplePlayerState } from '../../voicesamples/samplePlayerStore';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+import { HELD_TOPIC } from '../record/useRecordControl';
 
 class FakeAudio extends EventTarget {
   src = '';
@@ -203,6 +204,10 @@ describe('the V key and Escape', () => {
     key('v');
     await waitFor(() => expect(toasts(overlay)).toContain('Not while recording. Stop the take first.'));
     expect(player()?.play.mock.calls.length ?? 0).toBe(0);
+    // It is on the take's topic, so it goes with the take (#4511).
+    expect(overlay.getSnapshot().toasts.find((toast) => toast.text === 'Not while recording. Stop the take first.')?.topic).toBe(HELD_TOPIC);
+    key(' ', { code: 'Space' });
+    await waitFor(() => expect(toasts(overlay)).not.toContain('Not while recording. Stop the take first.'));
   });
 
   it('Escape stops a playing sample before it leaves the Booth', async () => {

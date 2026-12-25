@@ -111,6 +111,8 @@ export type AskOptions = {
   forClose?: boolean;
   /** Set by the shell on its own retry: the focused field was settled once already and is not settled again. */
   settled?: boolean;
+  /** What the change is, for the question's "before …?" when the narrator is not leaving. */
+  before?: string;
   /** Runs when the narrator answers Cancel (or Keep editing): the change did not happen, so whatever showed it should show what it was. */
   onCancel?: () => void;
 };

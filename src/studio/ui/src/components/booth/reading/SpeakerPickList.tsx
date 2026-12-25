@@ -80,6 +80,8 @@ export function SpeakerPickList({
             label={playing ? `Stop voice sample for ${name}` : `Play primary voice sample for ${name}`}
             aria-pressed={playing}
             disabledReason={playing ? undefined : samples.refusal}
+            // Dimmed, not mute: a press says why, as the play does (#4511).
+            onGatedPress={() => samples.play(primary, name)}
             onClick={() => (playing ? samples.stop() : samples.play(primary, name))}
           >
             <Icon name={playing ? 'stop' : 'play'} />

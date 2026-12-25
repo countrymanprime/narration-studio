@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExtractionImportPlan, ImportFormat } from '../../../../api/contracts/extraction';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import { confirmDiscard } from '../../../../studio/drafts/confirmDiscard';
+import { useExitGuard, type ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { useJournal } from '../../../../studio/StudioProvider';
 import { Button } from '../../../primitives/Button';
 import { Icon } from '../../../primitives/Icon';
@@ -140,7 +141,7 @@ function Preview({ plan }: { plan: ExtractionImportPlan }) {
 export type ImportDialogProps = {
   onClose: () => void;
   /** Filled in by the dialog with its question for Escape: true closes, false keeps it open. Absent, Escape needs none (the dialog is rendered inside a test). */
-  exitGuard?: MutableRefObject<(() => boolean | Promise<boolean>) | null>;
+  exitGuard?: ExitGuard;
   /** Called after an import and after its undo, so the page can read the suggestions again. */
   onChanged?: () => void;
 };
@@ -193,20 +194,12 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
   const example = prompts[exampleFormat]?.example ?? '';
   // Escape closes through the overlay host, which asks this first: pasted text or a chosen file is dropped only by the button that says Discard import, and an exit asks (#3400).
   const typed = Boolean(text.trim() || fileName);
-  const typedNow = useRef(typed);
   // While Add runs the text is on its way to the host, so closing the dialog drops nothing and asks nothing.
-  typedNow.current = typed && !adding;
+  useExitGuard(exitGuard, typed && !adding, 'your import');
   // What the box holds now, and the text of the file that last filled it: choosing a file over anything else typed or pasted replaces it, so it asks first (#3457 qa round 5 B1).
   const textNow = useRef(text);
   textNow.current = text;
   const lastRead = useRef('');
-  useEffect(() => {
-    if (!exitGuard) return;
-    exitGuard.current = async () => !typedNow.current || confirmDiscard('your import');
-    return () => {
-      exitGuard.current = null;
-    };
-  }, [exitGuard]);
 
   const choose = async (file: File) => {
     const mine = ++reading.current;

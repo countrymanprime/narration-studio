@@ -4,6 +4,7 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars, faFileLines, faGear, faHouse, faWaveSquare } from '@fortawesome/free-solid-svg-icons';
 import { iconFor } from '../../icons.catalog';
+import { Icon } from '../primitives/Icon';
 import { ContextMenuHost } from './ContextMenuHost';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { NavButton } from '../primitives/NavButton';
@@ -121,6 +122,7 @@ export function AppShell({
   onOpenJump,
   onOpenZoomMenu,
   onSwitchProject,
+  runningMark,
   theme,
   contextMenu,
   children,
@@ -154,6 +156,8 @@ export function AppShell({
   onOpenZoomMenu: () => void;
   /** Opens the project picker: the project name in the header. */
   onSwitchProject: () => void;
+  /** What still runs that no page owns (`RunningMark`): drawn left of the DAW chip, and nothing when nothing does. */
+  runningMark?: ReactNode;
   /** The foot's Theme item (the mock's rail): absent draws none. */
   theme?: { dark: boolean; toggle: () => void };
   /** The menu on empty space in `<main>`, then the items every menu ends with (docs/architecture/studio-shell-and-registries.md#command-providers-and-go-to). */
@@ -329,9 +333,13 @@ export function AppShell({
                 onClick={onSwitchProject}
                 // The name starts with the text the button draws: axe fails a name that does not.
                 aria-label={`${projectName}, switch project`}
-                className="min-w-0 cursor-pointer truncate rounded-[var(--radius-button)] px-1.5 py-1 text-left font-medium hover:bg-[var(--surface-2)]"
+                className="flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-button)] px-1.5 py-1 text-left font-medium hover:bg-[var(--surface-2)]"
               >
-                {projectName}
+                <span className="min-w-0 truncate">{projectName}</span>
+                {/* Says the name is a control that opens a list (#4099). */}
+                <span className="flex-none text-xs text-[var(--text-muted)]">
+                  <Icon name="openMenu" />
+                </span>
               </button>
             </TooltipTarget>
             <div className="flex-1" />
@@ -345,6 +353,7 @@ export function AppShell({
                 </HeaderChip>
               </TooltipTarget>
             )}
+            {runningMark}
             {/* Just left of Jump to or run…: the chip grows and shrinks with the DAW's state ("REAPER", "REAPER: Not running"), and the controls on its right keep their place (#4060). */}
             {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when the notice that opened it is gone (#4060). */}
             <span data-engine-chip className="contents">
@@ -359,7 +368,8 @@ export function AppShell({
                 linkingDawFile={linkingDawFile}
               />
             </span>
-            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`}>
+            {/* flex-none: only the project name gives way in a full bar, never this box (#4533). */}
+            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`} className="flex-none">
               <button
                 type="button"
                 onClick={onOpenJump}

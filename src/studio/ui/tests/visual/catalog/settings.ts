@@ -306,7 +306,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-remove-refused',
     description:
-      'Settings, Models & downloads after Remove was confirmed on the only installed transcription model: an alert says it was not removed and names the setting that needs it',
+      'Settings, Models & downloads with the pointer on Remove of the only installed transcription model: it is off and its tooltip names the setting that needs it',
     ...REFLOW,
   },
   {
@@ -698,6 +698,12 @@ export const settingsStates: StateEntry[] = [
     state: 'credits-navigate-away-confirm',
     description:
       'Settings, Project with a credits template edited and not saved and another page pressed in the navigation: the Unsaved changes confirm names the credit template edit, with its three actions',
+    ...REFLOW,
+  },
+  {
+    page: 'settings',
+    state: 'credits-delete-confirm',
+    description: 'Settings, Project with the credits editor open and Delete pressed: the question that names the template, with Cancel focused',
     ...REFLOW,
   },
   {

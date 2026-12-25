@@ -376,8 +376,12 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-confirm': async (page) => {
     await openModels(page);
-    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).click();
-    await confirmDialog(page, 'Remove Small?').waitFor();
+    // An asset no setting is stuck on: Small is the only Whisper model, so its Remove is off (models-remove-refused).
+    await page
+      .locator('[data-asset^="dictionary/"]')
+      .getByRole('button', { name: /^Remove / })
+      .click();
+    await page.getByRole('alertdialog', { name: /^Remove .+\?$/ }).waitFor();
   },
   'models-folder-asking': async (page) => {
     await openModels(page);
@@ -406,9 +410,9 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-refused': async (page) => {
     await openModels(page);
-    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).click();
-    await confirmDialog(page, 'Remove Small?').getByRole('button', { name: 'Remove', exact: true }).click();
-    await alerts(page).filter({ hasText: 'was not removed' }).waitFor();
+    // Off, with the reason on hover.
+    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).hover();
+    await page.getByRole('tooltip').filter({ hasText: 'the only installed choice' }).waitFor();
   },
   'models-empty': async (page) => {
     await openModels(page, '?mockAssets=missing');
@@ -745,6 +749,13 @@ export const settingsDrivers: Record<string, Driver> = {
     await body.fill('Typed but not saved.');
     await clickNav(page, 'Production');
     await confirmDialog(page, 'Unsaved changes').waitFor();
+  },
+  'credits-delete-confirm': async (page) => {
+    await openSettings(page, 'Project');
+    await page.getByRole('button', { name: /^Edit credits/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Body' })).not.toHaveValue('');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirmDialog(page, /^Delete /).waitFor();
   },
   'key-navigate-away-confirm': async (page) => {
     // A key pasted into its box waits for Save key, so leaving with it asks first, and the question names it (#3400).

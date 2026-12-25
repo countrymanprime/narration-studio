@@ -56,6 +56,8 @@ type ImportJob struct {
 	started       time.Time
 	ended         time.Time
 	busy          bool
+	// writing is a commit in progress, from its start until its end has been reported, whatever Phase says: Cancel does not stop it.
+	writing bool
 }
 
 type Service struct {
@@ -192,6 +194,9 @@ func (s *Service) CanSwitchProject() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, job := range s.jobs {
+		if job.writing {
+			return false
+		}
 		switch job.Phase {
 		case "success", "error", "cancelled":
 			continue
@@ -404,7 +409,7 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 		job.Message = "Replacing a manuscript clears its derived review data. Confirm to continue."
 		return nil, nil
 	}
-	job.busy, job.Phase, job.Percent, job.Error = true, "committing", 0, ""
+	job.busy, job.writing, job.Phase, job.Percent, job.Error = true, true, "committing", 0, ""
 	job.started, job.ended = time.Now(), time.Time{}
 	return job, nil
 }
@@ -416,6 +421,9 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		ended := copyJob(job)
 		s.mu.Unlock()
 		s.jobEnded(ended)
+		s.mu.Lock()
+		job.writing = false
+		s.mu.Unlock()
 	}()
 	s.mu.Lock()
 	project := s.project

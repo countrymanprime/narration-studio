@@ -23,6 +23,7 @@ import { allCommands, commandsFor } from '../../input/surfaces';
 import { isRecorderFocus, GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
+import { ECHO_WINDOW_MS } from '../primitives/echoGuard';
 
 // Grouping and copy mirror the "?" sheet (ShortcutSheet.tsx), which lists the same catalogue rows by the same scopes; the
 // display order (Global, Page, Booth, Dialog) and the "applies where" subtitle text follow it.
@@ -82,7 +83,7 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
   }
   // In the recorder the keys wrap in the same row as the word "now" before them, so that word never sits on a line alone.
   return (
-    <span className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
+    <span ref={removal.ref} className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
       {gestures.map((gesture) => (
         <span key={keyName(gesture)} className="inline-flex items-center gap-1">
           <Kbd keys={gestureKeys(gesture)} />
@@ -258,9 +259,10 @@ function Recorder({
           <GestureChips
             gestures={currentGestures}
             onRemove={(gesture) => {
-              // The next key's Remove button would slide under the focus, and a second Enter would take that key too.
-              box.current?.focus({ preventScroll: true });
               onRemove(gesture);
+              // Focus goes to the next key's Remove (`useRowRemoval`, which also ignores a quick second Enter). With no key left it goes to the
+              // Change button and the recorder closes, so no press is recorded unasked (#4468).
+              if (currentGestures.length === 1) onCancel();
             }}
             busy={busy}
           />
@@ -386,10 +388,13 @@ export function KeyboardPanel({
     [dismissTopic],
   );
   const [busy, setBusy] = useState(false);
+  // The second press of a double Enter lands on the Change button focus was handed back to, and would open the recorder again (#4468).
+  const closedAt = useRef(0);
   const closeRecorder = useCallback((id: CommandId | undefined) => {
     const button = id ? changeButtons.current.get(id) : undefined;
     // A slow save can finish after the narrator has moved on: take the focus only from the recorder, or from nothing.
     if (isRecorderFocus(document.activeElement)) button?.focus();
+    closedAt.current = Date.now();
     setRecording(undefined);
   }, []);
 
@@ -532,7 +537,11 @@ export function KeyboardPanel({
                         action="changeShortcut"
                         label={`Change the shortcut for ${command.label}, now ${gestures.length > 0 ? gestures.map(keyName).join(', ') : 'no key'}`}
                         disabledReason={busy ? 'Saving the shortcut' : undefined}
-                        onClick={() => (recordingId === command.id ? setRecording(undefined) : openRecorder({ id: command.id }))}
+                        onClick={(event) => {
+                          if (event.detail === 0 && Date.now() - closedAt.current < ECHO_WINDOW_MS) return;
+                          if (recordingId === command.id) setRecording(undefined);
+                          else openRecorder({ id: command.id });
+                        }}
                       />
                     </span>
                   </div>

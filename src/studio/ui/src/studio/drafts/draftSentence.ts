@@ -79,7 +79,8 @@ export function describeHeld(held: readonly DraftLabel[], room = ROOM): string {
  * The question put when the narrator is about to leave, or to go on to something that replaces the editor (one phrase for both, "before leaving?"): its sentence and whether Save is offered.
  * Every draft saveable: "Save or discard …". Any that cannot be saved: "Discard …", with a way to keep editing, and no Save (#3400 D1: only a Discard drops text).
  */
-export function draftQuestion(held: readonly HeldDraft[]): { body: string; canSave: boolean } {
+/** `before` is what the narrator is about to do, when it is not leaving ("the message is deleted"). */
+export function draftQuestion(held: readonly HeldDraft[], before = 'leaving'): { body: string; canSave: boolean } {
   // What was held went away while the question was open (an editor closed itself): there is nothing to name, and nothing to lose by going on.
   if (held.length === 0) return { body: 'There is nothing left to save or discard.', canSave: true };
   // Save & continue saves all or nothing: saving an editor can close it, and with it a draft beside it that cannot be saved (an entry's Save leaves edit mode and
@@ -91,9 +92,9 @@ export function draftQuestion(held: readonly HeldDraft[]): { body: string; canSa
     const name = length(first.label) <= STUCK_NAME ? first.label : (first.brief ?? first.label);
     const why = first.needs ? `${capital(name)} still needs ${first.needs}.` : `${capital(name)} can't be saved yet.`;
     // One held thing is named once, in the first sentence: the second says "it" (#3457, qa-breaker round 2).
-    return { body: `${why} Discard ${held.length === 1 ? (/^\d/.test(first.label) ? 'them' : 'it') : describeHeld(held)} before leaving?`, canSave: false };
+    return { body: `${why} Discard ${held.length === 1 ? (/^\d/.test(first.label) ? 'them' : 'it') : describeHeld(held)} before ${before}?`, canSave: false };
   }
-  return { body: `Save or discard ${describeHeld(held)} before leaving?`, canSave: true };
+  return { body: `Save or discard ${describeHeld(held)} before ${before}?`, canSave: true };
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

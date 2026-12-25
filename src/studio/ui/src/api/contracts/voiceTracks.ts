@@ -112,7 +112,7 @@ export interface VoiceTracksApi {
    * its Narrator voice. Refused, as a record start would be, for a flat, unlinked or empty-folder chapter. */
   boothVoiceGet(chapterId: string): Promise<BoothVoice>;
   /** Adds a voice track named `name` inside the chapter's linked folder, after its last child, assigns `characterIds` to it (added to
-   * any the name already has) and chooses it. Sent only from the Booth's "Who is in Num N?" dialog, never during this app's take. */
+   * any the name already has) and chooses it. Sent from the Booth's "Who is in Num N?" dialog and track making, and the Voices card's "No track" row; never during this app's take. */
   boothVoiceAdd(chapterId: string, name: string, characterIds: string[]): Promise<BoothVoiceAdded>;
   /** Where the words `fromWord` to `toWord` (inclusive, 0-based) of the paragraph were recorded before, so a take can record over them. Read-only. */
   boothPunchTarget(chapterId: string, paragraphId: string, fromWord: number, toWord: number): Promise<BoothPunch>;

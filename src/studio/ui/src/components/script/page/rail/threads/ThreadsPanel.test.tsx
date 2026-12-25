@@ -88,3 +88,24 @@ describe('a card keeps its state when a note beside it on the same passage chang
     });
   }
 });
+
+describe('after the last note is deleted', () => {
+  it('focus goes to the Notes tab, not to the page (#4468)', () => {
+    const list = (marks: readonly Mark[]) => (
+      <>
+        <button role="tab" id="notes-tab" type="button">
+          Notes
+        </button>
+        <div role="tabpanel" aria-labelledby="notes-tab">
+          {panelOf(marks, null)}
+        </div>
+      </>
+    );
+    const { rerender } = render(list([A]));
+    const bin = screen.getByRole('button', { name: 'Delete the note' });
+    bin.focus();
+    fireEvent.click(bin, { detail: 1 });
+    rerender(list([]));
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Notes' }));
+  });
+});

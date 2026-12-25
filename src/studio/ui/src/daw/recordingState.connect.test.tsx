@@ -14,6 +14,9 @@ import { useDawRecording } from '../input/useDawRecording';
 import type { NarrationApi } from '../types';
 import { useCapability } from '../useCapability';
 import { useIsRecording } from './useIsRecording';
+import { overlay } from '../overlay/overlayService';
+import { recordingSentence } from '../playback/appAudio';
+import { useStopAppAudioOnRecording } from '../playback/useStopAppAudioOnRecording';
 
 afterEach(cleanup);
 
@@ -47,7 +50,9 @@ describe('the DAW events reach every reader of recording and can-record together
     const notify = vi.fn();
     let play: (id: string) => boolean = () => true;
     let routerGate: () => boolean = () => false;
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     function Readers() {
+      useStopAppAudioOnRecording();
       const recording = useIsRecording();
       const booth = useBoothRecording(true);
       const can = useCanRecord();
@@ -77,7 +82,10 @@ describe('the DAW events reach every reader of recording and can-record together
     expect(routerGate()).toBe(true);
     // A page with no recorder of its own (the Story Bible) is refused too: the clip would reach the take's microphone.
     expect(play('sample-1')).toBe(false);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('Not while recording'));
+    // In every play button's sentence (#4511), not the page's own words.
+    expect(toast).toHaveBeenCalledWith(recordingSentence('REAPER'), expect.anything());
+    expect(notify).not.toHaveBeenCalled();
+    toast.mockRestore();
 
     act(() => spy.pushTransport({ playing: false, recording: false }));
     expect(['recording', 'booth'].map((id) => screen.getByTestId(id).textContent)).toEqual(['false', 'false']);

@@ -21,6 +21,7 @@ import {
 import type { Bootstrap } from './types';
 import { useApi } from './api/ApiContext';
 import { AppShell, isActivePath, shellPages } from './components/layout/AppShell';
+import { RunningMark } from './components/layout/RunningMark';
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
@@ -107,6 +108,7 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
+import { TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
@@ -355,7 +357,7 @@ type PendingMove =
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
-  | { kind: 'action'; run: () => void; onCancel?: () => void };
+  | { kind: 'action'; run: () => void; before?: string; onCancel?: () => void };
 
 function AppRoutes() {
   const api = useApi();
@@ -1207,7 +1209,7 @@ function AppRoutes() {
       setTimeout(() => askRef.current(run, { ...options, settled: true }), SETTLE_MS);
       return;
     }
-    if (pageHolds()) openMove({ kind: 'action', run, onCancel: options?.onCancel });
+    if (pageHolds()) openMove({ kind: 'action', run, before: options?.before, onCancel: options?.onCancel });
     else run();
   };
   // Closing the window while a draft is held (#3526): the host cancels the close and asks the page to put the question; see useWindowClose.
@@ -1412,7 +1414,7 @@ function AppRoutes() {
       setTimeout(() => guardedPickerRef.current(true), SETTLE_MS);
       return;
     }
-    const verdict = journal.checkLeave('');
+    const verdict = journal.checkLeave(TO_PROJECT_PICKER);
     if (verdict === 'allow') {
       openPickerPastSettings();
       return;
@@ -1516,7 +1518,10 @@ function AppRoutes() {
   // held instead (a credits template, a pasted key) is named, on Settings as anywhere else, so the narrator can tell what they are about to lose (#3400 D4).
   // With a draft that cannot be saved held, Save & continue would save nothing (all or nothing), so the question is Discard-only and names Settings' fields too.
   const looseHeld = drafts.heldNow().some((draft) => !draft.saveable);
-  const question = pendingMove && (!settingsHeld || looseHeld) ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()]) : undefined;
+  const question =
+    pendingMove && (!settingsHeld || looseHeld)
+      ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], pendingMove.kind === 'action' ? pendingMove.before : undefined)
+      : undefined;
   // Save is offered unless something held cannot be saved; Settings' fields alone always save.
   const canSave = question?.canSave ?? true;
   // Settings' own save has no shared request of its own: a second Save & continue after the limit would send it again while the first never answered.
@@ -1637,6 +1642,7 @@ function AppRoutes() {
           onBack={data.projectFolder ? () => setProjectPickerOpen(false) : undefined}
           onSwitched={(path) => data.projectFolder && isSameProject(path, data.projectFolder) && setProjectPickerOpen(false)}
           currentName={data.projectFolder ? data.projectName : undefined}
+          openFolder={data.projectFolder || undefined}
           onOpenSettings={data.projectFolder ? undefined : openSettings}
           focusSettings={cameFromSettings.current}
         />
@@ -1676,6 +1682,15 @@ function AppRoutes() {
                       onOpenJump={() => openJump()}
                       onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
                       onSwitchProject={openProjectPicker}
+                      runningMark={
+                        <RunningMark
+                          pathname={location.pathname}
+                          daw={chipDaw}
+                          projectFolder={data.projectFolder}
+                          chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
+                          onOpenBooth={() => guardedNavigate('/booth')}
+                        />
+                      }
                       theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
                       contextMenu={contextMenu}
                       zoom={{ percent: zoom.percent, announcement: zoom.announcement }}
@@ -1811,6 +1826,7 @@ function AppRoutes() {
                                     navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
+                                    projectName={data.projectName}
                                   />,
                                 )}
                               />
@@ -1820,6 +1836,7 @@ function AppRoutes() {
                                   data.manuscript ? (
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
+                                      projectName={data.projectName}
                                       onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
                                     />
                                   ) : (
