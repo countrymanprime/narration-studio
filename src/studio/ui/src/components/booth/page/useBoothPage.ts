@@ -1621,9 +1621,13 @@ export function useBoothPage(options: BoothPageOptions) {
   lookingUp.current = roll.lookingUp;
   /** Whether a take is being started and has not been answered: a voice key then changes nothing. */
   const takeStarting = useCallback(() => !latest.current.recording && (starting.current !== null || lookingUp.current || calledOffOut()), []);
-  /** A double tap or a key repeat on the press that called a start off. */
-  const justCalledOff = useCallback(() => Date.now() - calledOffAt.current < START_GUARD_MS, []);
+  // When a press was last left unanswered because a called-off take was being stopped.
+  const ignoredWhileStopping = useRef(0);
+  /** A double tap or a key repeat: on the press that called a start off, or on one ignored while its take was being stopped. */
+  const justCalledOff = useCallback(() => Date.now() - Math.max(calledOffAt.current, ignoredWhileStopping.current) < START_GUARD_MS, []);
   const toggleTake = useCallback(async () => {
+    // Pressed twice to make REC go away: the second press can land after the stop, and must not start a new take.
+    if (!latest.current.recording && calledOffStopping()) ignoredWhileStopping.current = Date.now();
     if (latest.current.recording) {
       // Stop at once, even while the take's listening is still starting: the narrator asked to stop, so the DAW is not left recording until the
       // listening answers (up to its limit). The press then lets that listening go when it answers (`stoppedWhileStarting`) and does not drop a take

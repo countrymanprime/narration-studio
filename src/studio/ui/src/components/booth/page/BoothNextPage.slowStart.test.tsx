@@ -440,4 +440,23 @@ describe('the screen shows recording without the message', () => {
     await pass(200);
     expect(page.recordStart).toHaveBeenCalledTimes(2);
   });
+
+  it('a double press that falls either side of the app stopping a called-off take starts nothing; a later press does', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    await pass(1500);
+    await page.records();
+    await page.takeKey(); // ignored: the take is being stopped
+    await page.answer(OK);
+    await pass(200);
+    await page.takeKey();
+    await pass(200);
+    expect(page.recordStart).toHaveBeenCalledTimes(1);
+    await pass(1000);
+    await page.takeKey();
+    await pass(200);
+    expect(page.recordStart).toHaveBeenCalledTimes(2);
+  });
 });
