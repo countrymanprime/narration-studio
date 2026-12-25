@@ -144,6 +144,8 @@ test('Pickups / opening a line that makes the list long enough to window moves n
 
 // What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line.
 test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast wheel and a click far from the open line', async ({ page }) => {
+  // Many gestures, each left to settle: 24 s on an idle machine, past the 30 s budget on a CI runner.
+  test.slow();
   await page.setViewportSize({ width: 960, height: 640 });
   await longList(page);
   await page.goto('/');
