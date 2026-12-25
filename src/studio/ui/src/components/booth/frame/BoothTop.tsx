@@ -124,15 +124,6 @@ export function BoothTop({
   const drawer = useSidePanelDrawer();
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
-      {project ? (
-        // It takes what the row has left, up to its own width: whole where there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row.
-        <span className="max-w-max min-w-0 flex-[1_1_3rem]" title={project}>
-          <span className="block truncate text-sm text-[var(--text-muted)]">
-            <span className="sr-only">Project: </span>
-            {isolatedIfRtl(project)}
-          </span>
-        </span>
-      ) : null}
       {chapter}
       {pickupsOpen != null ? (
         <Badge
@@ -150,6 +141,16 @@ export function BoothTop({
         ))}
       </span>
       {resume}
+      {project ? (
+        // After the chapter controls, so none of them moves when REC takes room. It takes what the row has left, up to its own width: whole where
+        // there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row.
+        <span className="max-w-max min-w-0 flex-[1_1_3rem]" title={project}>
+          <span className="block truncate text-sm text-[var(--text-muted)]">
+            <span className="sr-only">Project: </span>
+            {isolatedIfRtl(project)}
+          </span>
+        </span>
+      ) : null}
       {/* The bar's tools are one group kept at the right edge: when the bar wraps they move to the next row together, never under Previous. */}
       <div data-booth-tools="" className="ml-auto flex flex-none items-center gap-2.5 whitespace-nowrap">
         {recording || stopping ? (
