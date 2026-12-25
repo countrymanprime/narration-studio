@@ -91,3 +91,21 @@ test('Story Bible / a double click on a loose suggestion’s Reject presses noth
   await expect(page.getByRole('button', { name: 'Edit this entry' })).toBeFocused();
   await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0);
 });
+
+test('Story Bible / a double click in a suggestion still selects a word, and Enter saves it with focus kept', async ({ page }) => {
+  await openStoryBible(page, 'White Rabbit');
+  const accept = page.getByRole('button', { name: 'Accept this suggestion', exact: true });
+  await page.getByRole('button', { name: 'Edit this suggestion', exact: true }).first().click();
+  const box = page.getByRole('textbox', { name: /^Edit / });
+  await box.fill('Rabbit');
+  await box.dblclick({ position: { x: 20, y: 10 } });
+  expect(await box.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0))).toBe('Rabbit');
+  // The row being edited shows no Accept: the others are what is left after it is saved.
+  const others = await accept.count();
+  // Past the quiet window of the box taking focus.
+  await page.waitForTimeout(600);
+  await box.press('Enter');
+  await expect(box).toBeHidden();
+  await expect(accept).toHaveCount(others);
+  await expect(accept.first()).toBeFocused();
+});

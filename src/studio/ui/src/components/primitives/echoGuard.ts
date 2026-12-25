@@ -92,6 +92,14 @@ export const holdFocusOnSecondClick = (event: { detail: number; preventDefault: 
   if (isSecondClick(event)) event.preventDefault();
 };
 
+/** Whether what was pressed is a button: a guard over a whole panel leaves its text alone, where a double click selects a word. */
+export const onButton = (event: { target: EventTarget | null }): boolean => event.target instanceof Element && event.target.closest('button') !== null;
+
+/** `holdFocusOnSecondClick` for what holds buttons and text alike. */
+export const holdFocusOnSecondButtonClick = (event: { detail: number; target: EventTarget | null; preventDefault: () => void }) => {
+  if (onButton(event)) holdFocusOnSecondClick(event);
+};
+
 /**
  * Whether the click or key press now being handled is the second half of a click-through (#4268): the click before it was on a control that has since left the page
  * (Script's "Record in Booth", a pickup's "Open in Booth", the nav's Booth item: each opens the Booth, so the control is gone), and

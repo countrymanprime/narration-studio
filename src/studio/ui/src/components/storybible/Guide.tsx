@@ -10,7 +10,7 @@ import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
 import { useApi } from '../../api/ApiContext';
-import { handFocusAfterPress, holdFocusOnSecondClick, pressIsClickThrough } from '../primitives/echoGuard';
+import { handFocusAfterPress, holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
 import { Button } from '../primitives/Button';
 import { Heading } from '../primitives/Heading';
 import { Panel } from '../primitives/Panel';
@@ -558,9 +558,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
               event.stopPropagation();
             }}
             // Nor moves focus there. Buttons only: a double click on text still selects the word.
-            onMouseDown={(event) => {
-              if (event.target instanceof Element && event.target.closest('button')) holdFocusOnSecondClick(event);
-            }}
+            onMouseDown={holdFocusOnSecondButtonClick}
           >
             {!entriesRead ? (
               <GuideDetailSkeleton />

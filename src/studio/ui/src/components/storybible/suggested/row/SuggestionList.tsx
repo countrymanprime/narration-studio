@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { ExtractionSuggestion } from '../../../../api/contracts/extraction';
 import { useRowRemoval } from '../../../../hooks/useRowRemoval';
-import { holdFocusOnSecondClick, isSecondClick } from '../../../primitives/echoGuard';
+import { holdFocusOnSecondButtonClick, isSecondClick, onButton } from '../../../primitives/echoGuard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { SuggestionRow, type SuggestionRowProps } from './SuggestionRow';
 
@@ -29,11 +29,11 @@ export function SuggestionList({ title, suggestions, contextOf, ...row }: ListPr
       className="flex flex-col gap-1.5"
       data-suggested
       onClickCapture={(event) => {
-        if (!isSecondClick(event)) return;
+        if (!isSecondClick(event) || !onButton(event)) return;
         event.preventDefault();
         event.stopPropagation();
       }}
-      onMouseDown={holdFocusOnSecondClick}
+      onMouseDown={holdFocusOnSecondButtonClick}
     >
       <SectionLabel>
         {title} · {suggestions.length}

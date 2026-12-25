@@ -108,7 +108,9 @@ export function SuggestionRow({
                 value={text}
                 onChange={setText}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.defaultPrevented) save();
+                  // Pressed as the button, so focus goes on as it does from a click.
+                  if (event.key === 'Enter' && !event.defaultPrevented)
+                    event.currentTarget.closest('[data-sug]')?.querySelector<HTMLElement>('[data-sug-save]')?.click();
                   if (event.key === 'Escape') {
                     event.stopPropagation();
                     // Escape is a way out: with the text changed it asks. The cancel button is the narrator discarding (#3457).
