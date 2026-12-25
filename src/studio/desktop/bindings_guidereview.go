@@ -18,6 +18,7 @@ const sentenceVerifyFirst = "Verify or reject its suggestions first."
 // nothing is left to look at. The whole entry is refused while a suggestion about it still needs verification, and nothing is cleared;
 // one name is not.
 func (h *Host) GuideMarkReviewed(id string, aliasIndex *int) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -41,6 +42,7 @@ func (h *Host) GuideMarkReviewed(id string, aliasIndex *int) (string, error) {
 // GuideFlagReview flags the entry (aliasIndex nil), or one name, as needing review: the undo of GuideMarkReviewed, and the call that
 // flags an entry an accepted automatic suggestion changed.
 func (h *Host) GuideFlagReview(id string, aliasIndex *int) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -51,6 +53,7 @@ func (h *Host) GuideFlagReview(id string, aliasIndex *int) (string, error) {
 // GuideSetSpeakerColor sets a character's speaker colour, 1 to 7 (--speaker-N), which wins over the stable pick; nil or 0
 // puts it back to automatic. A category that cannot speak is refused.
 func (h *Host) GuideSetSpeakerColor(id string, index *int) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")

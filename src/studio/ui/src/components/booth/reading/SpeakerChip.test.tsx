@@ -68,6 +68,7 @@ function stand(over: Partial<BoothSamples> = {}): BoothSamples {
     progressOf: () => 0,
     announcement: '',
     listeningPaused: false,
+    say: vi.fn(),
     ...over,
   };
 }
@@ -202,13 +203,13 @@ describe('playing from the picker', () => {
     expect(samples!.play).not.toHaveBeenCalled();
   });
 
-  it('the play control is off with the refusal as its reason and a press does nothing', async () => {
+  it('the play control is off with the refusal as its reason, and a press asks the player, which says why', async () => {
     const { samples } = setup(stand({ refusal: 'Not while recording. Stop the take first.' }));
     await open();
     const control = screen.getByRole('button', { name: 'Play primary voice sample for The Queen of Hearts', hidden: true });
     expect(control.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(control);
-    expect(samples!.play).not.toHaveBeenCalled();
+    expect(samples!.play).toHaveBeenCalledTimes(1);
   });
 });
 

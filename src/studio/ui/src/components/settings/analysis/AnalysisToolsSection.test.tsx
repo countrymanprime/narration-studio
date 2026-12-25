@@ -110,6 +110,15 @@ describe('AnalysisToolsSection', () => {
     expect(port.assetsInstall).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps focus on the row after Download in the consent: Cancel while it runs (#4468)', async () => {
+    mount({ installs: { 'booknlp-small': 'held' } });
+    const small = await row('booknlp-small');
+    within(small).getByRole('button', { name: 'Download BookNLP (small)…' }).focus();
+    await download('booknlp-small', 'BookNLP (small)');
+    const cancel = await within(small).findByRole('button', { name: 'Cancel the download of BookNLP (small)' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel), SLOW);
+  });
+
   it('a double click on Try again does not cancel the retry it started (class of #3034)', async () => {
     const { fake, port } = mount({ installs: { gliner: { fails: 'Could not reach huggingface.co.' } } });
     await download('gliner', 'GLiNER');

@@ -16,6 +16,7 @@ import { useSettingsStore } from '../data/SettingsStore';
 import { ASSET_COLUMNS, AssetRow } from '../models/AssetRow';
 import { assetKey, useAssetsStore, type AssetView } from '../models/AssetsStore';
 import { planRemoval, settingLabel, usesOf } from '../models/assetUse';
+import type { SettingMeta } from '../registry/types';
 import { ASSET_FILTERS, assetPages, GROUP_OF_KIND, RECOMMENDED_SET, type AssetGroup } from '../registry/assets';
 import { ANALYSIS_KIND } from '../analysis/components';
 import { rowOf } from '../registry/rows';
@@ -33,6 +34,10 @@ const list = (names: readonly string[]): string => (names.length > 1 ? `${names.
 function Heading({ category }: { category: Category }) {
   return <PaneTitle title={category.label} blurb={category.blurb} />;
 }
+
+/** Why Remove is off: the settings that have no other installed choice to move to, by name (a voice is not a "model"). */
+const onlyChoice = (blocked: readonly SettingMeta[]): string =>
+  blocked.length > 0 ? `This is the only installed choice for ${list(blocked.map((row) => row.label))}. Download another one first.` : '';
 
 /**
  * Models & downloads: everything the app downloads in one list, from the host's asset registry. Which one a setting uses is chosen in the
@@ -148,7 +153,9 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const removingSize = removing ? formatSize(removing.item.diskSize || removing.item.downloadSize) : '';
   const removeBody = removing
     ? removingUses.length > 0
-      ? `It is chosen for: ${list(removingUses.map(settingLabel))}. Those settings switch to the smallest other choice you have installed. ${removingSize} is freed. You can download it again.`
+      ? `${planRemoval(removingUses, removing.item, fieldsOf, assets.viewOf)
+          .moves.map((move) => `${settingLabel(move.use)} switches to ${move.toLabel}.`)
+          .join(' ')} ${removingSize} is freed. You can download it again.`
       : `${removingSize} is freed. You can download it again.`
     : '';
 
@@ -208,13 +215,15 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
         </TableHead>
         <TableBody>
           {shown.map((view) => {
-            const uses = view.status === 'installed' ? usesFor(view) : [];
+            const uses = view.status === 'installed' || view.status === 'repair' ? usesFor(view) : [];
             return (
               <AssetRow
                 key={assetKey(view.item)}
                 view={view}
                 pages={assetPages(view.item)}
                 inUse={uses.map(settingLabel)}
+                // A question that could only be refused is not asked (#4468).
+                removeRefusal={onlyChoice(planRemoval(uses, view.item, fieldsOf, assets.viewOf).blocked)}
                 go={go}
                 install={() => void assets.install(view.item)}
                 cancel={() => void assets.cancel(view.item)}
@@ -242,6 +251,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
           pending={removePending}
           confirm={() => void confirmRemove()}
           cancel={() => setRemoving(undefined)}
+          // The row's Remove is gone once it is removed: focus goes to what the row offers now (#4468).
+          returnFocus={() => document.querySelector<HTMLElement>(`[data-asset="${assetKey(removing.item)}"] button`)}
         />
       )}
     </div>

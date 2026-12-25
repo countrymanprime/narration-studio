@@ -56,12 +56,11 @@ export function ConsentDialog({ tools, cancel, download }: { tools: AssetItem[];
       actionsAlign="end"
       actions={
         <>
-          <Button variant="secondary" onClick={cancel}>
+          {/* The first Enter answers the safe way, as every download question does (#4468). */}
+          <Button autoFocus variant="secondary" onClick={cancel}>
             Cancel
           </Button>
-          <Button autoFocus onClick={() => download(tools.map((tool) => tool.id))}>
-            Download
-          </Button>
+          <Button onClick={() => download(tools.map((tool) => tool.id))}>Download</Button>
         </>
       }
     >

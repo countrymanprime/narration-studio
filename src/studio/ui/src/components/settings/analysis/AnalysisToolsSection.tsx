@@ -104,6 +104,8 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
           {removing && (
             <ConfirmDialog
               title={`Remove ${removing.displayName}?`}
+              // The row's Remove goes with the tool: focus goes to the button the row offers now (#4468).
+              returnFocus={() => document.querySelector<HTMLElement>(`[data-component="${removing.id}"] button`)}
               body="It is deleted from this computer. You can download it again."
               confirmLabel="Remove"
               confirmVariant="danger"
