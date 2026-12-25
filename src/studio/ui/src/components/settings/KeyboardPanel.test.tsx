@@ -628,6 +628,8 @@ describe('KeyboardPanel', () => {
       'shortcuts',
     );
     expect(screen.getByRole('group', { name: 'Change "Record or stop"' })).toBeTruthy();
+    // Not the next key's Remove button, where a second Enter would take another key.
+    expect(document.activeElement?.hasAttribute('data-gesture-recorder')).toBe(true);
   });
 
   it('refuses a key Windows keeps', async () => {

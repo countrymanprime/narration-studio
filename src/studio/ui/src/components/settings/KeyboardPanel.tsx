@@ -3,6 +3,7 @@ import { plural, pluralWord } from '../../plural';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
+import { scrollerOf } from '../../scrollerOf';
 import type { ScopedSettingField } from '../../types';
 import { Button } from '../primitives/Button';
 import { HelpButton } from '../primitives/HelpButton';
@@ -251,7 +252,15 @@ function Recorder({
         <div className="mb-1 text-sm font-medium">Change "{command.label}"</div>
         <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium">
           <span style={{ color: 'var(--text-muted)' }}>now</span>
-          <GestureChips gestures={currentGestures} onRemove={onRemove} busy={busy} />
+          <GestureChips
+            gestures={currentGestures}
+            onRemove={(gesture) => {
+              // The next key's Remove button would slide under the focus, and a second Enter would take that key too.
+              box.current?.focus({ preventScroll: true });
+              onRemove(gesture);
+            }}
+            busy={busy}
+          />
         </div>
         <InsetCard dashed className="text-center">
           <SectionLabel as="div">{resetting ? 'Default key' : 'Key pressed'}</SectionLabel>
@@ -351,18 +360,29 @@ export function KeyboardPanel({
   const recordingId = recording?.id;
   // The last change's message, and its Undo, go when another change is begun.
   const { dismissTopic } = useOverlay();
+  // The recorder goes with its own focused button, so closing it hands focus back to the row's Change button.
+  const changeButtons = useRef(new Map<CommandId, HTMLButtonElement>());
+  // The clicked row stays where it is on screen, though an open recorder above it goes and takes its height with it.
+  const anchor = useRef<{ row: HTMLElement; scroller: HTMLElement | Window; top: number }>(undefined);
+  useLayoutEffect(() => {
+    const held = anchor.current;
+    anchor.current = undefined;
+    if (!held) return;
+    const by = held.row.getBoundingClientRect().top - held.top;
+    if (by !== 0) held.scroller.scrollBy?.({ top: by, behavior: 'instant' });
+  }, [recording]);
   const openRecorder = useCallback(
     (next: { id: CommandId; resetClash?: Gesture }) => {
       dismissTopic(TOPIC);
       // Every opening is a new recorder, so a second Reset on the open row shows its clash again.
       openings.current += 1;
+      const row = changeButtons.current.get(next.id);
+      if (row) anchor.current = { row, scroller: scrollerOf(row), top: row.getBoundingClientRect().top };
       setRecording({ ...next, opened: openings.current });
     },
     [dismissTopic],
   );
   const [busy, setBusy] = useState(false);
-  // The recorder goes with its own focused button, so closing it hands focus back to the row's Change button.
-  const changeButtons = useRef(new Map<CommandId, HTMLButtonElement>());
   const closeRecorder = useCallback((id: CommandId | undefined) => {
     const button = id ? changeButtons.current.get(id) : undefined;
     // A slow save can finish after the narrator has moved on: take the focus only from the recorder, or from nothing.

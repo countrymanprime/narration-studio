@@ -64,3 +64,18 @@ test('removing a key keeps the box in a 960x600 window, with one message that a 
   await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
   await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 });
+
+// Opening a row below an open recorder closes that one: the clicked row must not move from under the mouse.
+test('the row clicked stays where it is when an open recorder above it closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await settlePage(page);
+  await openSettings(page, 'Appearance & keys');
+  await page.getByRole('button', { name: 'Change the shortcut for Record or stop' }).click();
+  const lower = page.getByRole('button', { name: /^Change the shortcut for Roll again/ });
+  await lower.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+  const before = (await lower.boundingBox())!.y;
+  await lower.click();
+  await expect(page.getByRole('group', { name: 'Change "Roll again"' })).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await lower.boundingBox())!.y - before)).toBeLessThan(2);
+});

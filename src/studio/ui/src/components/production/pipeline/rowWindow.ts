@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { scrollerOf } from '../../../scrollerOf';
 
 // Which rows of a long list to draw. The pipeline has a row for every chapter, each with seven tooltips, and a 5000-chapter book mounted all
 // 35,000 of them in one commit (#1764: 29 s on a QA machine, 88 s in a slow sandbox). A windowed list draws the rows in view plus a margin
@@ -34,19 +35,6 @@ export function rowWindow(count: number, top: number, height: number, keep = -1)
   if (keep === end) return [{ start, end: end + 1 }];
   if (keep === start - 1) return [{ start: keep, end }];
   return keep < start ? [kept, view] : [view, kept];
-}
-
-const scrolls = (element: Element): boolean => {
-  const { overflowY } = getComputedStyle(element);
-  return (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && element.scrollHeight > element.clientHeight + 1;
-};
-
-/** The nearest ancestor that scrolls vertically (the page's main area), or the window. */
-function scrollerOf(element: Element): HTMLElement | Window {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (scrolls(parent)) return parent;
-  }
-  return window;
 }
 
 const isWindow = (scroller: HTMLElement | Window): scroller is Window => scroller === window;
