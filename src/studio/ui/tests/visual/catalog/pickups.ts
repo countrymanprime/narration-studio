@@ -58,6 +58,13 @@ export const pickupsStates: StateEntry[] = [
   },
   {
     page: 'pickups',
+    state: 'add-popover-leave',
+    description:
+      'Pickups left by the navigation with a line typed in Add a pickup: the popover closed, and "Save or discard the pickup you are adding before leaving?" asked',
+    ...REFLOW,
+  },
+  {
+    page: 'pickups',
     state: 'markers-partial-toast',
     description:
       'Pickups after Add 3 as markers (the button counts only the lines with a place) with one line added by hand (it has no place in the recording): the toast says "Pickup markers for 3 of 4 lines are in REAPER. 1 line has no place in the recording yet and was left out."',

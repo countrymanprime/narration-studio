@@ -1,13 +1,27 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService } from '../../../overlay/overlayService';
-import { AddPickup } from './AddPickup';
+import { AddPickup, useAddPickup } from './AddPickup';
 import { parseClock } from './pickupRows';
+import { expectHolderCleanAfterSave } from '../../../studio/drafts/holderContract';
+import { UnsavedDraftsProvider, useUnsavedDrafts } from '../../../studio/drafts/unsavedDrafts';
 
 afterEach(cleanup);
+
+const CHAPTERS = [
+  { id: 'c1', name: 'Chapter 1' },
+  { id: 'c2', name: 'Chapter 2' },
+];
+
+/** The form with its draft held beside it, as the table holds it. */
+function Form({ onAdd, onDone, everyChapter }: { onAdd: Parameters<typeof useAddPickup>[0]['onAdd']; onDone: () => void; everyChapter?: boolean }) {
+  const form = useAddPickup({ chapterId: 'c1', onAdd, onDone });
+  return <AddPickup form={form} chapterId="c1" chapterName="Chapter 1" chapters={CHAPTERS} everyChapter={everyChapter} onClose={onDone} />;
+}
 
 /** What a control says is wrong with it: its `aria-invalid` and the text of the element its `aria-describedby` names. */
 function problemWith(control: HTMLElement): { invalid: boolean; says: string } {
@@ -26,7 +40,7 @@ function setup(onAdd = vi.fn().mockResolvedValue(undefined)) {
   const onDone = vi.fn();
   render(
     <OverlayProvider service={service}>
-      <AddPickup chapterId="c1" chapterName="Chapter 1" onAdd={onAdd} onDone={onDone} />
+      <Form onAdd={onAdd} onDone={onDone} />
     </OverlayProvider>,
   );
   return { onAdd, onDone, user: userEvent.setup(), toasts: () => service.getSnapshot().toasts.map((t) => t.text) };
@@ -66,16 +80,7 @@ describe('AddPickup, the rest of the form', () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     render(
       <OverlayProvider service={createOverlayService()}>
-        <AddPickup
-          chapterId="c1"
-          chapterName="Chapter 1"
-          choices={[
-            { id: 'c1', name: 'Chapter 1' },
-            { id: 'c2', name: 'Chapter 2' },
-          ]}
-          onAdd={onAdd}
-          onDone={vi.fn()}
-        />
+        <Form onAdd={onAdd} onDone={vi.fn()} everyChapter />
       </OverlayProvider>,
     );
     const user = userEvent.setup();
@@ -239,12 +244,109 @@ describe('add-pickup-alignment', () => {
     const onDone = vi.fn();
     render(
       <OverlayProvider service={createOverlayService()}>
-        <AddPickup chapterId="c1" chapterName="Chapter 1" onAdd={vi.fn()} onDone={onDone} />
+        <Form onAdd={vi.fn()} onDone={onDone} />
       </OverlayProvider>,
     );
     expect(screen.getByRole('heading', { name: 'Add a pickup' })).toBeTruthy();
     expect(screen.getByText('Chapter 1').closest('p')?.textContent).toBe('To Chapter 1');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Close' }));
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+// holder: pickups/list/AddPickup.tsx
+describe('add-pickup-typed-text-is-held (#3464)', () => {
+  let registry: ReturnType<typeof useUnsavedDrafts>;
+  /** The table's part: the draft outlives the popover, and the shell reads what is held. */
+  function Host({ onAdd, view }: { onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>; view: string }) {
+    const [open, setOpen] = useState(true);
+    const form = useAddPickup({ chapterId: view, onAdd, onDone: () => setOpen(false) });
+    const drafts = useUnsavedDrafts();
+    registry = drafts;
+    const [said, setSaid] = useState('');
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <button
+          onClick={() =>
+            setSaid(
+              drafts
+                .heldNow()
+                .map((draft) => draft.label)
+                .join() || 'nothing',
+            )
+          }
+        >
+          Held?
+        </button>
+        <button onClick={() => void drafts.save().then((result) => setSaid(result.saved ? 'saved' : 'not saved'))}>Save all</button>
+        <button onClick={() => drafts.discard()}>Discard all</button>
+        <output data-testid="said">{said}</output>
+        {open ? <AddPickup form={form} chapterId={view} chapterName={view} chapters={CHAPTERS} onClose={() => setOpen(false)} /> : null}
+      </>
+    );
+  }
+  function hosted(onAdd = vi.fn().mockResolvedValue(undefined)) {
+    const service = createOverlayService();
+    const ui = (view: string) => (
+      <OverlayProvider service={service}>
+        <UnsavedDraftsProvider>
+          <Host onAdd={onAdd} view={view} />
+        </UnsavedDraftsProvider>
+      </OverlayProvider>
+    );
+    const rendered = render(ui('c1'));
+    const user = userEvent.setup();
+    const press = (name: string) => user.click(screen.getByRole('button', { name }));
+    return { onAdd, user, press, show: (view: string) => rendered.rerender(ui(view)), said: () => screen.getByTestId('said').textContent };
+  }
+  const lineBox = () => screen.getByRole('textbox', { name: 'Line to re-record' }) as HTMLInputElement;
+
+  it('is still there after Close, is held, and Discard drops it', async () => {
+    const { user, press, said } = hosted();
+    await press('Held?');
+    expect(said()).toBe('nothing');
+    await user.type(lineBox(), 'A line');
+    await press('Close');
+    await press('Held?');
+    expect(said()).toBe('the pickup you are adding');
+    await press('Open');
+    expect(lineBox().value).toBe('A line');
+    await press('Discard all');
+    expect(lineBox().value).toBe('');
+  });
+
+  it('keeps the chapter it was typed for when the page steps to another', async () => {
+    const { onAdd, user, press, show } = hosted();
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '1:00');
+    await user.type(lineBox(), 'A line');
+    show('c2');
+    expect((screen.getByRole('combobox', { name: 'Chapter' }) as HTMLSelectElement).value).toBe('c1');
+    await press('Add pickup');
+    expect(onAdd).toHaveBeenCalledWith('c1', 60, 'A line');
+  });
+
+  it('the leave question saves it, and keeps one it cannot save', async () => {
+    const { onAdd, user, press, said } = hosted();
+    await user.type(lineBox(), 'A line');
+    await press('Save all');
+    await waitFor(() => expect(said()).toBe('not saved'));
+    expect(onAdd).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '1:00');
+    await expectHolderCleanAfterSave(() => registry.save());
+    expect(onAdd).toHaveBeenCalledWith('c1', 60, 'A line');
+  });
+
+  it('text typed while a line is being added is not cleared by the answer', async () => {
+    let finish!: () => void;
+    const { user, press } = hosted(vi.fn(() => new Promise<void>((resolve) => (finish = resolve))));
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '1:00');
+    await user.type(lineBox(), 'A line');
+    await user.type(lineBox(), '{Enter}');
+    await user.type(lineBox(), ' and more');
+    finish();
+    await press('Held?');
+    await press('Open');
+    expect(lineBox().value).toBe('A line and more');
   });
 });

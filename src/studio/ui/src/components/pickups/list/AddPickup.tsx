@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
@@ -6,59 +6,109 @@ import { Select } from '../../primitives/Select';
 import { IconButton } from '../../primitives/IconButton';
 import { pickupTime, parseClock, PICKUP_LINE_MAX } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
+
+type Typed = { time: string; line: string; /** The chapter the line was typed for; null until something is typed or picked. */ chapter: string | null };
+const NOTHING: Typed = { time: '', line: '', chapter: null };
+type Problem = { field: 'time' | 'line'; text: string };
+
+/**
+ * What is typed in "Add a pickup", held by the table and not by the popover, which closes on a press outside or Escape: reopening shows it again, and leaving
+ * Pickups with it asks (#3464). Only that question's Discard drops it.
+ */
+export function useAddPickup({
+  chapterId,
+  onAdd,
+  onDone,
+}: {
+  chapterId: string;
+  /** Adds the line; rejects with the host's words when it refuses. */
+  onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
+  onDone: () => void;
+}) {
+  const overlay = useOverlay();
+  const [typed, setTyped] = useState<Typed>(NOTHING);
+  const [busy, setBusy] = useState(false);
+  /* What is wrong, said once: under the field it is about, which the popover holds (rule 7: one surface, never the toast as well), marks it invalid and describes it;
+     typing in the field clears it. */
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const refuse = (field: Problem['field'], text: string) => {
+    setProblem({ field, text });
+    return false;
+  };
+  const target = typed.chapter ?? chapterId;
+
+  const edit = (field: 'time' | 'line', value: string) => {
+    setTyped((was) => {
+      const next = { ...was, [field]: value };
+      return { ...next, chapter: next.time || next.line ? (was.chapter ?? chapterId) : null };
+    });
+    if (problem?.field === field) setProblem(null);
+  };
+
+  /* One send at a time: a second Enter, or the leave question's Save while Add is being answered, shares the first's answer. */
+  const submit = useSharedSave(async () => {
+    const { time, line } = typed;
+    if (!line.trim()) return refuse('line', 'Type the line first.');
+    if ([...line.trim()].length > PICKUP_LINE_MAX) return refuse('line', `A line can be at most ${PICKUP_LINE_MAX} characters.`);
+    const at = parseClock(time);
+    if (at === null) return refuse('time', `Type the time like ${pickupTime(312)}.`);
+    setProblem(null);
+    setBusy(true);
+    try {
+      // A time is kept to the nearest second, as it is shown (owner, #3590), whether or not the box was left first.
+      await onAdd(target, Math.round(at), line.trim());
+      // Text typed while the line was being added is not the line that was added: it stays.
+      setTyped((now) => (now.time === time && now.line === line ? NOTHING : now));
+      onDone();
+      return true;
+    } catch (error) {
+      overlay.toast(reasonSentence(error), { tone: 'error' });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  useUnsavedDraft('add-pickup', {
+    label: 'the pickup you are adding',
+    brief: 'the new pickup',
+    dirty: typed.time !== '' || typed.line.trim() !== '',
+    save: submit,
+    discard: () => {
+      setTyped(NOTHING);
+      setProblem(null);
+    },
+  });
+
+  return { typed, target, problem, busy, edit, pick: (chapter: string) => setTyped((was) => ({ ...was, chapter })), submit };
+}
 
 /**
  * The popover form of "Add a pickup by hand" (mock `AddPickup`): the time in the recording and the line to re-record, for the chapter in view.
  * It refuses an empty line or an unusable time before anything is sent, saying so under that field only; a host refusal keeps what was typed and says why in a toast, and success closes the popover.
  */
 export function AddPickup({
+  form,
   chapterId,
   chapterName,
-  choices,
-  onAdd,
-  onDone,
+  chapters,
+  everyChapter = false,
+  onClose,
 }: {
+  form: ReturnType<typeof useAddPickup>;
+  /** The chapter in view, and its name. */
   chapterId: string;
   chapterName: string;
-  /** The chapters to pick from when the page shows every chapter; with none, the line goes to `chapterId`. */
-  choices?: readonly { id: string; name: string }[];
-  /** Adds the line; rejects with the host's words when it refuses. */
-  onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
-  onDone: () => void;
+  /** The chapters a line can go to. */
+  chapters: readonly { id: string; name: string }[];
+  /** The page shows every chapter, so the chapter is picked here. */
+  everyChapter?: boolean;
+  onClose: () => void;
 }) {
-  const overlay = useOverlay();
-  const [time, setTime] = useState('');
-  const [line, setLine] = useState('');
-  const [chosen, setChosen] = useState(chapterId);
-  const [busy, setBusy] = useState(false);
-  /* What is wrong, said once: under the field it is about, which the popover holds (rule 7: one surface, never the toast as well), marks it invalid and describes it;
-     typing in the field clears it. */
-  const [problem, setProblem] = useState<{ field: 'time' | 'line'; text: string } | null>(null);
-  const refuse = (field: 'time' | 'line', text: string) => setProblem({ field, text });
-
-  /* A second Enter while the first is still being answered would reach the host twice. */
-  const sending = useRef(false);
-  const submit = async () => {
-    if (sending.current) return;
-    if (!line.trim()) return refuse('line', 'Type the line first.');
-    if ([...line.trim()].length > PICKUP_LINE_MAX) return refuse('line', `A line can be at most ${PICKUP_LINE_MAX} characters.`);
-    const typed = parseClock(time);
-    if (typed === null) return refuse('time', `Type the time like ${pickupTime(312)}.`);
-    // A time is kept to the nearest second, as it is shown (owner, #3590), whether or not the box was left first.
-    const seconds = Math.round(typed);
-    setProblem(null);
-    sending.current = true;
-    setBusy(true);
-    try {
-      await onAdd(choices ? chosen : chapterId, seconds, line.trim());
-      onDone();
-    } catch (error) {
-      overlay.toast(reasonSentence(error), { tone: 'error' });
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  };
+  const { typed, target, problem, busy, edit, pick, submit } = form;
+  // A line typed for one chapter keeps it when the page steps to another, and the list says which, so it is never added somewhere else unseen.
+  const choose = chapters.length > 1 && (everyChapter || target !== chapterId);
 
   return (
     /* As wide as 18 rem, never wider than the window less the popover's margins (XPK-9). */
@@ -72,10 +122,10 @@ export function AddPickup({
       {/* A title and a way out, then where the line goes: the chapter is the target, not a heading (XPK-9, R3PK-5). */}
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[0.9375rem] font-semibold">Add a pickup</h2>
-        <IconButton action="close" label="Close" size="sm" onClick={onDone} />
+        <IconButton action="close" label="Close" size="sm" onClick={onClose} />
       </div>
-      {choices && choices.length > 1 ? (
-        <Select label="Chapter" fullWidth value={chosen} onChange={setChosen} options={choices.map((c) => ({ value: c.id, label: c.name }))} />
+      {choose ? (
+        <Select label="Chapter" fullWidth value={target} onChange={pick} options={chapters.map((c) => ({ value: c.id, label: c.name }))} />
       ) : (
         <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">
           To <span className="font-semibold text-[var(--text)]">{chapterName}</span>
@@ -85,27 +135,21 @@ export function AddPickup({
       <Field
         autoFocus
         label="Time in the recording"
-        value={time}
-        onChange={(value) => {
-          setTime(value);
-          if (problem?.field === 'time') setProblem(null);
-        }}
+        value={typed.time}
+        onChange={(value) => edit('time', value)}
         /* The format, not a time: a sample such as 00:05:12 in the box's muted text reads as a value already typed. */
         placeholder="hh:mm:ss"
         /* A time such as 5:12 is shown as the form it is shown in (00:05:12), so the rewrite is seen and not silent. */
         onBlur={() => {
-          const seconds = parseClock(time);
-          if (seconds !== null) setTime(pickupTime(seconds));
+          const seconds = parseClock(typed.time);
+          if (seconds !== null) edit('time', pickupTime(seconds));
         }}
         error={problem?.field === 'time' ? problem.text : undefined}
       />
       <Field
         label="Line to re-record"
-        value={line}
-        onChange={(value) => {
-          setLine(value);
-          if (problem?.field === 'line') setProblem(null);
-        }}
+        value={typed.line}
+        onChange={(value) => edit('line', value)}
         placeholder="Start of the line"
         error={problem?.field === 'line' ? problem.text : undefined}
       />
