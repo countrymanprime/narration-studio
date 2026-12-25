@@ -58,3 +58,11 @@ describe('chapterTrackRows', () => {
     expect(rows[0]?.linkCount).toBe(3);
   });
 });
+
+describe('chapterTrackRows and a track not saved yet (#3416)', () => {
+  it('flags a linked row only while the list says the track is not in the saved file', () => {
+    expect(chapterTrackRows([chapter()], [track({ notSaved: true })], [mapping()])[0]).toMatchObject({ state: 'linked', notSaved: true });
+    expect(chapterTrackRows([chapter()], [track()], [mapping()])[0].notSaved).toBeUndefined();
+    expect(chapterTrackRows([chapter()], [], [mapping()])[0]).toMatchObject({ state: 'missing' });
+  });
+});

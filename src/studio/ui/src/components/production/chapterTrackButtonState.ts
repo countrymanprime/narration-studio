@@ -3,26 +3,27 @@
 import type { ChapterTrackLink } from '../../types';
 import { plural } from '../../plural';
 import { destinationFor } from '../engine/destination';
+import { CANT_TELL, CANT_TELL_WHY } from '../chapterTracks/chapterLink';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterTrackButtonState =
-  | { kind: 'linked'; trackName: string; trackGuid: string }
-  | { kind: 'renamed'; trackName: string; trackGuid: string }
+  | { kind: 'linked'; trackName: string; trackGuid: string; notSaved?: boolean }
+  | { kind: 'renamed'; trackName: string; trackGuid: string; notSaved?: boolean }
   | { kind: 'suggested'; trackName: string; trackGuid: string }
   | { kind: 'ambiguous'; count: number }
-  | { kind: 'missing' }
+  | { kind: 'missing'; cantTell?: boolean }
   | { kind: 'unlinked' };
 
 /** Derives the button's state from one chapter's link (the matcher's status, its warnings and its confirmed links).
  * A missing track wins over every other signal: a chapter cannot be "linked" to a track that is gone. */
 export function chapterTrackButtonState(link: ChapterTrackLink): ChapterTrackButtonState {
-  if (link.warnings.includes('confirmed-track-missing')) return { kind: 'missing' };
+  if (link.warnings.includes('confirmed-track-missing')) return { kind: 'missing', ...(link.cantTell ? { cantTell: true } : {}) };
   if (link.status === 'ambiguous' || link.warnings.includes('confirmed-links-conflict')) {
     return { kind: 'ambiguous', count: Math.max(link.candidates.length, link.links.length, 2) };
   }
   if (link.status === 'confirmed' && link.track) {
     const state = link.warnings.includes('confirmed-track-renamed') ? 'renamed' : 'linked';
-    return { kind: state, trackName: link.track.trackName, trackGuid: link.track.trackGuid };
+    return { kind: state, trackName: link.track.trackName, trackGuid: link.track.trackGuid, ...(link.notSaved ? { notSaved: true } : {}) };
   }
   if ((link.status === 'matched' || link.status === 'uncertain') && link.track) {
     return { kind: 'suggested', trackName: link.track.trackName, trackGuid: link.track.trackGuid };
@@ -34,9 +35,26 @@ export function chapterTrackButtonState(link: ChapterTrackLink): ChapterTrackBut
  * A chapter's link as the project's tracks are now (the shared state's list: REAPER's when it has the project open, else the saved file's), for
  * a screen that draws from the per-chapter read. A confirmed link to one track the list no longer has is missing, one that is there is not (and
  * is drawn under its name now), and a chapter with several links is several however many of their tracks are there, as the Engine row says
- * (#3415). Not followed: a missing warning on a track the list now has (an undone delete); the next read of the links settles it.
+ * (#3415). A track the list has and the saved file does not is linked, `notSaved`, even when the links were read from the saved file and call it
+ * missing (#3416). Not followed otherwise: a missing warning on a track the list now has (an undone delete); the next read of the links settles it.
  */
-export function followLiveTracks(link: ChapterTrackLink, tracks: readonly { guid: string; name: string }[] | undefined): ChapterTrackLink {
+export function followLiveTracks(
+  link: ChapterTrackLink,
+  tracks: readonly FollowedTrack[] | undefined,
+  /** `liveListUnread`: a link that would read missing is `cantTell` instead. */
+  unread = false,
+): ChapterTrackLink {
+  const followed = followTracks(link, tracks);
+  if (followed.links.length !== 1 || !followed.warnings.includes('confirmed-track-missing')) return followed;
+  // With the linked track not in what was read, `track` is the matcher's guess by name: another track, never to be drawn or picked as the linked one.
+  const guessed = followed.track && followed.track.trackGuid !== followed.links[0].trackGuid;
+  if (!unread && !guessed) return followed;
+  return { ...followed, ...(guessed ? { track: null } : {}), ...(unread ? { cantTell: true } : {}) };
+}
+
+type FollowedTrack = { guid: string; name: string; index?: number; notSaved?: boolean };
+
+function followTracks(link: ChapterTrackLink, tracks: readonly FollowedTrack[] | undefined): ChapterTrackLink {
   // Several links are several links, whichever of their tracks is there, and whether or not the live list has been read yet: the Engine row says so,
   // so the panel does not call it missing, and the header, the reason and the Keep-this-one list read one state (#3363).
   if (link.links.length > 1) {
@@ -45,8 +63,23 @@ export function followLiveTracks(link: ChapterTrackLink, tracks: readonly { guid
       ? link
       : { ...link, warnings: warnings.includes('confirmed-links-conflict') ? warnings : [...warnings, 'confirmed-links-conflict'] };
   }
-  if (!tracks || link.status !== 'confirmed' || link.links.length !== 1) return link;
+  if (!tracks || link.links.length !== 1) return link;
   const live = tracks.find((track) => track.guid === link.links[0].trackGuid);
+  if (live?.notSaved) {
+    return {
+      ...link,
+      status: 'confirmed',
+      // The track the narrator linked: a read of the saved file, which lacks it, may hold a guess by name instead.
+      track:
+        link.track?.trackGuid === live.guid
+          ? { ...link.track, trackName: live.name }
+          : { trackGuid: live.guid, trackName: live.name, trackIndex: live.index ?? 0, score: 1, source: 'confirmed', region: null },
+      // The saved file has no such track, so what it says is gone or renamed is not.
+      warnings: link.warnings.filter((warning) => warning !== 'confirmed-track-missing' && warning !== 'confirmed-track-renamed'),
+      notSaved: true,
+    };
+  }
+  if (link.status !== 'confirmed') return link;
   if (!live) {
     return link.warnings.includes('confirmed-track-missing') ? link : { ...link, warnings: [...link.warnings, 'confirmed-track-missing'] };
   }
@@ -73,6 +106,7 @@ export function noShowableTrackReason(link: ChapterTrackLink | undefined, layout
   const state = link && chapterTrackButtonState(link);
   switch (state?.kind) {
     case 'missing':
+      if (state.cantTell) return `${CANT_TELL} whether the linked ${noun} is still there: ${CANT_TELL_WHY}`;
       return `The ${noun} linked to this chapter is missing from the project: choose another from the audio engine panel`;
     case 'ambiguous':
       // No place is named: the chapter track panel and the board each have their own remedy next to this sentence.
@@ -100,7 +134,7 @@ export function chapterTrackButtonLabel(chapterTitle: string, state: ChapterTrac
     case 'ambiguous':
       return `${head}: ${plural(state.count, `possible ${noun}`)}, choose one`;
     case 'missing':
-      return `${head}: linked ${noun} is missing`;
+      return state.cantTell ? `${head}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` : `${head}: linked ${noun} is missing`;
     case 'unlinked':
       return `${head}: not linked`;
   }

@@ -41,6 +41,17 @@ export function linkStateOf(link: ChapterLink, trackExists: boolean): ChapterLin
   return link.state;
 }
 
+/** Said beside Linked for a track the DAW has and the saved project file does not yet (#3416), on every surface that draws the link. */
+export const NOT_SAVED_YET = 'Not saved yet';
+
+/** Said instead of Track missing while the DAW's list was not read (`liveListUnread`): a track not in the saved file may still be in the DAW. */
+export const CANT_TELL = 'Can’t tell';
+export const CANT_TELL_WHY = 'REAPER did not answer';
+
+/** The DAW has a list to give and this read has not got it: it did not answer, or could not list. Not a project with no live list at all. */
+export const liveListUnread = (live: { reason: string; error: string; readAt: number | null }): boolean =>
+  live.reason === 'not_running' || live.reason === 'failed' || (!!live.error && live.readAt === null);
+
 /** The state's name as a label, in the project's words: a Voice folders chapter is linked to folders, not tracks. Every surface words a state through this. */
 export function linkStateLabel(state: ChapterLinkState, folders: boolean): string {
   if (folders && state === 'several') return 'Several folders';

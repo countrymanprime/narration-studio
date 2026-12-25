@@ -3,7 +3,7 @@ import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksLine } from '../engine/LiveTracksStatus';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, liveListUnread, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { ShowInDawButton } from '../engine/ShowInDaw';
@@ -96,7 +96,7 @@ export function ChapterTrackPanel({
   const unlinked = unlinkedFrom !== undefined && unlinkedFrom === linkRead;
   const shown = unlinked ? { ...linkRead, status: 'none' as const, track: null, candidates: [], warnings: [], links: [] } : linkRead;
   // The saved read says which track the chapter is linked to; the shared state's tracks say whether it is still there and what it is called now.
-  const link = shown && followLiveTracks(shown, tracks);
+  const link = shown && followLiveTracks(shown, tracks, liveListUnread(trackState.live));
   const trackSummary = unlinked ? undefined : trackSummaryRead;
 
   // Playback: the track the slide-over already knows from `link.track`, played through the same
@@ -166,13 +166,21 @@ export function ChapterTrackPanel({
           {/* Whose tracks these are and when they were read, in the Engine panel's own one-line status with its read-again icon: the line never changes the panel's height. */}
           <LiveTracksLine live={trackState.live} />
           {/* The state's own sentence (chapter-track-link-control mocks 03-05). */}
-          {missing && (
-            <InsetCard as="p" role="alert" tone="danger">
-              <span style={{ color: 'var(--danger-text)' }}>
-                The linked {noun}
-                {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is not in the project now. It may have been deleted or the project saved
-                elsewhere. Link another {noun} below.
-              </span>
+          {state?.kind === 'missing' && (
+            <InsetCard as="p" role={state.cantTell ? undefined : 'alert'} tone={state.cantTell ? 'warn' : 'danger'}>
+              {state.cantTell ? (
+                <>
+                  {CANT_TELL} whether the linked {noun}
+                  {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}, and the saved project does not have
+                  it. Open the project in REAPER to check, or choose another {noun}.
+                </>
+              ) : (
+                <span style={{ color: 'var(--danger-text)' }}>
+                  The linked {noun}
+                  {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is not in the project now. It may have been deleted or the project
+                  saved elsewhere. Link another {noun} below.
+                </span>
+              )}
             </InsetCard>
           )}
           {state?.kind === 'suggested' && <p>Not linked yet. This {noun} looks like the chapter; link it to use it for checks and recorded time.</p>}
@@ -184,10 +192,11 @@ export function ChapterTrackPanel({
           {trackSummary && (
             <section aria-labelledby="chapter-track-facts" className="space-y-1.5">
               {/* A missing track's figures are what the project said before it went, never a healthy reading under the red box (R3PR1-1). */}
-              <SectionLabel as="h3" id="chapter-track-facts">
-                {missing ? 'Last known, as of save' : 'As of last save'} {formatWhen(savedAt)}
+              {/* A track the saved file does not have has nothing as of a save, and no items to count (#3416). */}
+              <SectionLabel as="h3" id="chapter-track-facts" className={link.notSaved ? 'sr-only' : undefined}>
+                {link.notSaved ? 'Link details' : `${missing ? 'Last known, as of save' : 'As of last save'} ${formatWhen(savedAt)}`}
               </SectionLabel>
-              <Fact label="Items" value={`${trackSummary.playableCount} playable of ${trackSummary.itemCount}`} />
+              {!link.notSaved && <Fact label="Items" value={`${trackSummary.playableCount} playable of ${trackSummary.itemCount}`} />}
               {trackSummary.missingSourceCount > 0 && <Fact label="Missing sources" value={String(trackSummary.missingSourceCount)} />}
               {trackSummary.span && <Fact label="Span" value={`${clock(trackSummary.span.start)} to ${clock(trackSummary.span.end)}`} />}
               {link.track && (
@@ -355,7 +364,7 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
     suggested: 'Suggested',
     // Several links to a chapter are "Several tracks", as the Engine says; only unconfirmed candidates are "Ambiguous".
     ambiguous: hasSeveralLinks(link) ? linkStateLabel('several', folders) : 'Ambiguous',
-    missing: linkStateLabel('missing', folders),
+    missing: state.kind === 'missing' && state.cantTell ? CANT_TELL : linkStateLabel('missing', folders),
     unlinked: linkStateLabel('unlinked', folders),
   };
   // The dot is always drawn, so the name starts at one x in every state (XPR1-22): the track's colour, or a hollow ring when there is no
@@ -373,7 +382,11 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
           <div className="font-['Barlow_Condensed',sans-serif] text-lg font-semibold uppercase">
             {link.track ? trackName(link.track.trackName, trackSummary?.index) : chapterTitle}
           </div>
-          {trackSummary && <div style={{ color: 'var(--text-muted)' }}>Track {trackSummary.index + 1}</div>}
+          {(trackSummary || link.notSaved) && (
+            <div style={{ color: 'var(--text-muted)' }}>
+              {[trackSummary && trackName('', trackSummary.index), link.notSaved && NOT_SAVED_YET].filter(Boolean).join(' · ')}
+            </div>
+          )}
         </div>
       </div>
       <SectionLabel>{STATE_LABEL[state.kind]}</SectionLabel>

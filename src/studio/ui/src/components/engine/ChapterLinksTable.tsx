@@ -25,7 +25,7 @@ import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackM
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import { childNames, destinationFor, tracksNotReadWhy } from './destination';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, liveListUnread, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -163,6 +163,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
                 provisional={provisional}
                 provisionalWhy={provisionalWhy}
+                listUnread={!!live && liveListUnread(live)}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
                   links.set(row.chapter.id, trackGuid);
@@ -272,6 +273,7 @@ function ChapterLinkRow({
   createLocked,
   provisional,
   provisionalWhy,
+  listUnread,
   onCreate,
   onConfirm,
   onRecheck,
@@ -290,6 +292,8 @@ function ChapterLinkRow({
   /** The tracks are an unconfirmed copy: Create waits for a read, as the Link dialog's does. */
   provisional: boolean;
   provisionalWhy: string;
+  /** `liveListUnread`: a missing link reads Can't tell. */
+  listUnread: boolean;
   onCreate: () => void;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
@@ -376,14 +380,21 @@ function ChapterLinkRow({
     ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.missingSourceCount + track.unsupportedCount > 0)
     : false;
   const destination = destinationFor(folders ? 'folders' : 'flat');
-  const badge = { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
+  const cantTell = row.state === 'missing' && listUnread;
+  const badge = cantTell
+    ? { ...STATE_BADGE[row.state], tone: 'warning' as const, label: CANT_TELL }
+    : { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
   // What the check will do with the pick, said before it is pressed: the track and what it is, what it replaces, and a chapter that loses it.
   const picked = tracks.find((track) => track.guid === pick);
   const heldBy = choices.find((choice) => choice.guid === pick)?.heldBy;
   // A track that is gone is not "unnamed": the sentence says it is missing.
   // A chapter with several links loses all of them, not only the one shown: the sentence says how many.
   const replaced =
-    row.state === 'several' ? `its ${row.linkCount} ${destination.noun}s` : row.state === 'missing' ? `the missing ${destination.noun}` : quoted(shownName);
+    row.state === 'several'
+      ? `its ${row.linkCount} ${destination.noun}s`
+      : row.state === 'missing'
+        ? `the ${cantTell ? 'linked' : 'missing'} ${destination.noun}`
+        : quoted(shownName);
   const preview = picked
     ? [
         `links ${quoted(picked.name, tracks.indexOf(picked))} (${kindInWords(picked, tracks, folders, setup.notVoiceGuids)})`,
@@ -456,6 +467,11 @@ function ChapterLinkRow({
             >
               <bdi>{linkedName}</bdi>
             </span>
+            {row.notSaved && (
+              <span className="flex-none text-xs" style={{ color: 'var(--text-muted)' }}>
+                {NOT_SAVED_YET}
+              </span>
+            )}
             {unplayable && (
               // A chapter is never silently linked to a track whose audio cannot play: a missing source file or an item that is not audio.
               <TooltipTarget text={UNPLAYABLE}>
@@ -471,8 +487,12 @@ function ChapterLinkRow({
             {destination.severalChip}
           </span>
         ) : (
-          <span className="line-clamp-2 leading-[1.125rem]" style={{ color: 'var(--danger-text)' }} title={destination.linkedMissing}>
-            {destination.linkedMissing}
+          <span
+            className="line-clamp-2 leading-[1.125rem]"
+            style={{ color: cantTell ? 'var(--warn-text)' : 'var(--danger-text)' }}
+            title={cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
+          >
+            {cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
           </span>
         )}
       </TableCell>
