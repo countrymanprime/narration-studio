@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useId, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { ignoreChordPress } from './chordKeys';
 import { useMenuContainer } from './menuContainer';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
@@ -173,8 +173,8 @@ export function Menu({
   pageMenu?: boolean;
   // Told when the menu opens or closes, for a caller that reads what the menu shows only once it is wanted (the DAW tools menu).
   onOpenChange?: (open: boolean) => void;
-  // Asked as the menu closes: false leaves focus alone, for a choice that takes the trigger away and puts focus somewhere of its own. Left out,
-  // or true, the trigger gets it back (Escape, a press outside).
+  // Asked as the menu closes: false leaves focus alone, for a choice that takes the trigger away and puts focus somewhere of its own. True
+  // gives it back to the trigger (Escape, a press on nothing), but never from another control the narrator has moved to.
   finalFocus?: () => boolean;
   // An accessible name for the trigger, for an icon-only trigger whose `children` carries no text of its own. Ignored
   // when `render` is given: that element owns its own accessible name (an `IconButton`'s `label`).
@@ -189,6 +189,12 @@ export function Menu({
   const { triggerRef, container, place } = useMenuContainer();
   // Its items take no press while it leaves (`useLeaving`).
   const [leaving, track] = useLeaving();
+  const popup = useRef<HTMLDivElement>(null);
+  // Base UI takes a function as a request to move focus, even off a control pressed meanwhile: so it is moved only from the menu or nowhere.
+  const handBack = () => {
+    const at = document.activeElement;
+    return finalFocus!() && (at === null || at === document.body || popup.current?.contains(at) === true);
+  };
   return (
     // Not modal unless it is a page menu: the page behind stays scrollable and clickable, as with the menu this replaced (a press outside closes it).
     <BaseMenu.Root
@@ -209,7 +215,8 @@ export function Menu({
       <BaseMenu.Portal container={container}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
           <BaseMenu.Popup
-            finalFocus={finalFocus}
+            ref={popup}
+            finalFocus={finalFocus && handBack}
             className={`max-h-[var(--available-height)] ${sections ? 'w-60' : 'w-44'} overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             {items.map((item) =>
