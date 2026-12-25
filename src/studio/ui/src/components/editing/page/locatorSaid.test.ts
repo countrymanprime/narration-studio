@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { HEADING_PARAGRAPH, type HeardWord } from '../../../ports/alignment';
+import { docFromHeard } from '../script/docFromHeard';
+import { locatorOf, type ChapterRead } from './chapterSource';
+
+// An added word is named to the DAW by its place among the alignment's added words; the heading's are not, since no cut record can name
+// the heading.
+describe('the locator names added words', () => {
+  it('gives a body paragraph’s added word its index, and the heading’s none', () => {
+    const at = (text: string, off0: number, extra: Partial<HeardWord>): HeardWord => ({ text, item: 0, off0, off1: off0 + 0.4, conf: 0.9, ...extra });
+    const doc = docFromHeard(
+      [
+        { id: HEADING_PARAGRAPH, text: 'Chapter one' },
+        { id: 'p-1', text: 'Alice sat' },
+      ],
+      {
+        heard: {
+          engine: { id: 'e', name: 'E' },
+          words: [
+            at('Chapter', 0, { paragraphId: HEADING_PARAGRAPH, ordinal: 0 }),
+            at('um', 1, { added: true, said: 0 }),
+            at('one', 2, { paragraphId: HEADING_PARAGRAPH, ordinal: 1 }),
+            at('Alice', 3, { paragraphId: 'p-1', ordinal: 0 }),
+            at('er', 4, { added: true, said: 1 }),
+            at('sat', 5, { paragraphId: 'p-1', ordinal: 1 }),
+          ],
+        },
+      },
+    );
+    const locator = locatorOf(doc, { workspace: { tokens: [], items: [] } } as unknown as ChapterRead);
+    expect(doc.items.filter((i) => i.kind === 'x').map((i) => [i.text, locator.said?.(i.key)])).toEqual([
+      ['um', undefined],
+      ['er', 1],
+    ]);
+  });
+});
