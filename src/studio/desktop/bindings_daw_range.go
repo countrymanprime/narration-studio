@@ -147,7 +147,7 @@ func (h *Host) DawTrimRange(chapterID string, itemID string, start float64, end 
 	run := h.runLog.Begin("trim_range", "chapter_id", chapterID)
 	live := h.stackSourcesIn(svc, resolver.Support(dawport.CapTrackState)).live
 	result, err := dawTrimRangeInFolder(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapCutRange), svc.rangeCutter, live,
-		chapterFolderTrack(svc, chapterID), chapterID, itemID, start, end, fadeMs)
+		h.gapMover(svc, resolver, chapterID), chapterFolderTrack(svc, chapterID), chapterID, itemID, start, end, fadeMs)
 	endStackRun(run, result, err)
 	return encodeBinding(result, err)
 }
@@ -156,12 +156,12 @@ func (h *Host) DawTrimRange(chapterID string, itemID string, start float64, end 
 // read given. name is the engine's name for the sentences.
 func dawTrimRangeIn(ctx context.Context, name string, support dawport.Support, cutter dawport.RangeCutter, live splitLive,
 	chapterID, itemID string, start, end float64, fadeMs int) (dawport.Result, error) {
-	return dawTrimRangeInFolder(ctx, name, support, cutter, live, "", chapterID, itemID, start, end, fadeMs)
+	return dawTrimRangeInFolder(ctx, name, support, cutter, live, nil, "", chapterID, itemID, start, end, fadeMs)
 }
 
 // dawTrimRangeInFolder is dawTrimRangeIn for a chapter whose linked track is the folder chapterTrack: the cut then moves the later audio of every
 // voice inside it. With several voices and no folder to name there is no safe cut, and it is refused.
-func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Support, cutter dawport.RangeCutter, live splitLive, chapterTrack,
+func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Support, cutter dawport.RangeCutter, live splitLive, moved gapMover, chapterTrack,
 	chapterID, itemID string, start, end float64, fadeMs int) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -186,6 +186,13 @@ func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Supp
 		return rippleRefusal(name, "Shortening a gap"), nil
 	}
 	// Items can share a GUID (a track copied in from another project), so the one the gap is in is taken, not the first (#4463).
+	if moved != nil {
+		from, to, refusal := moved(items, itemID, start, end)
+		if refusal != nil {
+			return *refusal, nil
+		}
+		start, end = from, to
+	}
 	wanted := splitGUID(itemID)
 	var item *dawport.TrackItem
 	found, holding := false, 0
