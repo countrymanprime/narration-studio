@@ -4,6 +4,7 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars, faFileLines, faGear, faHouse, faWaveSquare } from '@fortawesome/free-solid-svg-icons';
 import { iconFor } from '../../icons.catalog';
+import { Icon } from '../primitives/Icon';
 import { ContextMenuHost } from './ContextMenuHost';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { NavButton } from '../primitives/NavButton';
@@ -329,9 +330,13 @@ export function AppShell({
                 onClick={onSwitchProject}
                 // The name starts with the text the button draws: axe fails a name that does not.
                 aria-label={`${projectName}, switch project`}
-                className="min-w-0 cursor-pointer truncate rounded-[var(--radius-button)] px-1.5 py-1 text-left font-medium hover:bg-[var(--surface-2)]"
+                className="flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-button)] px-1.5 py-1 text-left font-medium hover:bg-[var(--surface-2)]"
               >
-                {projectName}
+                <span className="min-w-0 truncate">{projectName}</span>
+                {/* Says the name is a control that opens a list (#4099). */}
+                <span className="flex-none text-xs text-[var(--text-muted)]">
+                  <Icon name="openMenu" />
+                </span>
               </button>
             </TooltipTarget>
             <div className="flex-1" />

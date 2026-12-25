@@ -1,5 +1,6 @@
 import { describeApiError } from '../../api/errorMessage';
 import { isolatedIfRtl } from '../../visibleText';
+import { isSameProject } from '../../projectFolder';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBook, faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -40,6 +41,7 @@ export function ProjectPicker({
   onBack,
   onSwitched,
   currentName,
+  openFolder,
   onOpenSettings,
   focusSettings,
 }: {
@@ -49,6 +51,8 @@ export function ProjectPicker({
   /** A switch went through: the folder the narrator chose. */
   onSwitched?: (path: string) => void;
   currentName?: string;
+  /** The folder of the project that is open under the picker: its row says so, and its Open only closes the picker. */
+  openFolder?: string;
   onOpenSettings?: () => void;
   /** Focus the Settings button when the picker appears: the narrator is coming back from Settings. */
   focusSettings?: boolean;
@@ -131,7 +135,12 @@ export function ProjectPicker({
     }
   };
 
-  const openRecent = (entry: RecentProject) => runAction(async () => applyResult(await api.switchProject(entry.path, entry.name), entry.path));
+  // By the normalised folder: the host spells one folder two ways (#4099).
+  const isOpen = (path: string) => !!openFolder && isSameProject(path, openFolder);
+  const openRecent = async (entry: RecentProject) => {
+    if (isOpen(entry.path)) onBack?.();
+    else await runAction(async () => applyResult(await api.switchProject(entry.path, entry.name), entry.path));
+  };
 
   // Pinned projects first, each group in the host's most-recent-first order.
   const visible = [...recents.filter((entry) => entry.pinned), ...recents.filter((entry) => !entry.pinned)].filter((entry) => !hidden.includes(entry.path));
@@ -140,7 +149,7 @@ export function ProjectPicker({
   const recentRows = visible.filter((entry) => !entry.pinned);
   // The project the running REAPER has open is marked on its own row, whose Open is the one to press; the banner keeps an Open only
   // when that project is not in the list (XPJ-7).
-  const runningListed = running !== null && visible.some((entry) => entry.path === running.path);
+  const runningListed = running !== null && visible.some((entry) => isSameProject(entry.path, running.path));
   const togglePin = async (entry: RecentProject) => {
     try {
       setRecents(await api.setProjectPinned(entry.path, !entry.pinned));
@@ -327,54 +336,59 @@ export function ProjectPicker({
                             </SectionLabel>
                           )}
                           <ul aria-labelledby={pinnedRows.length > 0 ? `picker-${group.label}` : undefined}>
-                            {group.rows.map((entry) => (
-                              <li
-                                key={entry.path}
-                                data-just-changed={restored.changed === entry.path ? '' : undefined}
-                                aria-current={running?.path === entry.path ? 'true' : undefined}
-                                className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--border)] px-4 py-[0.8125rem] first:border-t-0 sm:flex-nowrap ${running?.path === entry.path ? 'bg-[var(--accent-soft)] shadow-[inset_3px_0_0_var(--accent)]' : ''} ${restored.changed === entry.path ? CHANGE_HIGHLIGHT_CLASSES : ''}`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className="flex size-9 flex-none items-center justify-center rounded-[var(--radius-button)] bg-[var(--surface-2)] text-[var(--text-muted)] max-sm:hidden"
+                            {group.rows.map((entry) => {
+                              const open = isOpen(entry.path);
+                              const inDaw = running !== null && isSameProject(running.path, entry.path);
+                              const mark = open ? (inDaw ? 'Open here and in REAPER now' : 'Open here now') : inDaw ? 'Open in REAPER now' : '';
+                              return (
+                                <li
+                                  key={entry.path}
+                                  data-just-changed={restored.changed === entry.path ? '' : undefined}
+                                  aria-current={mark ? 'true' : undefined}
+                                  className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--border)] px-4 py-[0.8125rem] first:border-t-0 sm:flex-nowrap ${mark ? 'bg-[var(--accent-soft)] shadow-[inset_3px_0_0_var(--accent)]' : ''} ${restored.changed === entry.path ? CHANGE_HIGHLIGHT_CLASSES : ''}`}
                                 >
-                                  <FontAwesomeIcon icon={faBook} />
-                                </span>
-                                {/* Below sm the name takes the whole first line and the date and buttons wrap under it, so the name is readable (XPJ-2). */}
-                                <div className="min-w-0 flex-1 max-sm:basis-full">
-                                  <div className="truncate font-semibold" title={entry.name}>
-                                    {entry.name}
+                                  <span
+                                    aria-hidden="true"
+                                    className="flex size-9 flex-none items-center justify-center rounded-[var(--radius-button)] bg-[var(--surface-2)] text-[var(--text-muted)] max-sm:hidden"
+                                  >
+                                    <FontAwesomeIcon icon={faBook} />
+                                  </span>
+                                  {/* Below sm the name takes the whole first line and the date and buttons wrap under it, so the name is readable (XPJ-2). */}
+                                  <div className="min-w-0 flex-1 max-sm:basis-full">
+                                    <div className="truncate font-semibold" title={entry.name}>
+                                      {entry.name}
+                                    </div>
+                                    {mark && <div className="text-xs text-[var(--accent-strong)]">{mark}</div>}
+                                    <div className="truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-sm text-[var(--text-muted)]" title={entry.path}>
+                                      {entry.path}
+                                    </div>
                                   </div>
-                                  {running?.path === entry.path && <div className="text-xs text-[var(--accent-strong)]">Open in REAPER now</div>}
-                                  <div className="truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-sm text-[var(--text-muted)]" title={entry.path}>
-                                    {entry.path}
-                                  </div>
-                                </div>
-                                <span className="flex-none text-sm text-[var(--text-muted)] max-sm:mr-auto">{recentWhen(entry.lastOpened, now)}</span>
-                                <Button variant="secondary" aria-label={`Open ${entry.name}`} onClick={() => void openRecent(entry)} disabled={busy}>
-                                  Open
-                                </Button>
-                                <IconButton
-                                  action={entry.pinned ? 'unpin' : 'pin'}
-                                  label={`${entry.pinned ? 'Unpin' : 'Pin'} ${entry.name}`}
-                                  aria-pressed={entry.pinned}
-                                  // Pinned reads louder than unpinned: the glyph takes the accent, not the muted grey on the accent tint (R4SM-16).
-                                  className="aria-pressed:text-[var(--accent-strong)]"
-                                  onClick={() => void togglePin(entry)}
-                                />
-                                <IconButton
-                                  ref={(node) => {
-                                    if (node) removeButtonRefs.current.set(entry.path, node);
-                                    else removeButtonRefs.current.delete(entry.path);
-                                  }}
-                                  label={`Remove ${entry.name} from recent projects`}
-                                  data-row-remove
-                                  onClick={(event) => removal.remove(event, () => removeRecent(entry))}
-                                >
-                                  <FontAwesomeIcon icon={faXmark} />
-                                </IconButton>
-                              </li>
-                            ))}
+                                  <span className="flex-none text-sm text-[var(--text-muted)] max-sm:mr-auto">{recentWhen(entry.lastOpened, now)}</span>
+                                  <Button variant="secondary" aria-label={`Open ${entry.name}`} onClick={() => void openRecent(entry)} disabled={busy}>
+                                    Open
+                                  </Button>
+                                  <IconButton
+                                    action={entry.pinned ? 'unpin' : 'pin'}
+                                    label={`${entry.pinned ? 'Unpin' : 'Pin'} ${entry.name}`}
+                                    aria-pressed={entry.pinned}
+                                    // Pinned reads louder than unpinned: the glyph takes the accent, not the muted grey on the accent tint (R4SM-16).
+                                    className="aria-pressed:text-[var(--accent-strong)]"
+                                    onClick={() => void togglePin(entry)}
+                                  />
+                                  <IconButton
+                                    ref={(node) => {
+                                      if (node) removeButtonRefs.current.set(entry.path, node);
+                                      else removeButtonRefs.current.delete(entry.path);
+                                    }}
+                                    label={`Remove ${entry.name} from recent projects`}
+                                    data-row-remove
+                                    onClick={(event) => removal.remove(event, () => removeRecent(entry))}
+                                  >
+                                    <FontAwesomeIcon icon={faXmark} />
+                                  </IconButton>
+                                </li>
+                              );
+                            })}
                           </ul>
                         </section>
                       ))}

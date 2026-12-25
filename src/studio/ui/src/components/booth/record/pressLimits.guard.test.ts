@@ -38,6 +38,7 @@ const OTHER_AWAITS: ReadonlyArray<{ head: string; why: string }> = [
   { head: 'control.toggle(', why: "the Record control's own waits are the limited ones in useRecordControl.ts" },
   { head: 'actionsRef.current.beginTake(', why: "the Booth's beginOnce, whose waits are limited" },
   { head: 'actionsRef.current.chooseVoice(', why: "the Booth's chooseVoice, whose host call is limited ('voiceChoice')" },
+  { head: 'text', why: "the chapter's text read (settleText): nothing is asked of the DAW yet, and a second press, a chapter change or leaving ends the wait" },
   { head: 'waiting', why: "the Booth's settleVoice, a voice choice still out, limited there ('voiceChoice')" },
   { head: 'lookUp(', why: 'the punch-target lookup, limited by LOOKUP_MS in useRoll.ts' },
   { head: 'latest.current.session.stopAndWait(', why: "a session stop in flight: the hook's own wait ends at STOP_WAIT_MS even if the host never says" },
