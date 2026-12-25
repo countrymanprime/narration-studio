@@ -565,6 +565,18 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
   }
   const editorOf = (id: string) => card(id).getByRole('textbox', { name: 'Edit message' }) as HTMLTextAreaElement;
 
+  it('keeps focus in the card after the last message of a note goes, on its reply box (#4466)', async () => {
+    const [first] = await api.manuscriptParagraphs('chapter-1');
+    const note = await api.marksAdd(first!.chapterId, first!.id, 0, 5, 'note', '');
+    await api.marksReply(note.id, 'you', 'r1');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /^Note/ });
+    card(note.id).getByRole('button', { name: 'Delete the message' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(card(note.id).queryByRole('button', { name: 'Delete the message' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(card(note.id).getByRole('textbox', { name: 'Add to this note' })));
+  });
+
   it('a clean editor keeps what is typed in it when a slow delete of an earlier message lands', async () => {
     const asked = await thread(4);
     const real = api.marksDeleteMessage.bind(api);

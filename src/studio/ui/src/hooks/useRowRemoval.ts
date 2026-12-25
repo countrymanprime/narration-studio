@@ -9,9 +9,12 @@ import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/ec
  *
  * Put `ref` on an element that holds the rows and the Add button, `data-row-remove` on each row's remove button (its confirm too),
  * `data-row-add` on Add (or a wrapper of it), and pass the press through `remove`. Leave `ref` off where the page places focus itself after a removal.
- * Nothing is drawn differently while a press is ignored.
+ * Nothing is drawn differently while a press is ignored. A list inside a row of another list names its own `group`, marked
+ * `data-row-remove={group}`, so focus never crosses from one to the other.
  */
-export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: RefObject<T | null>) {
+export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: RefObject<T | null>, group = 'true') {
+  // JSX writes a bare `data-row-remove` as "true".
+  const buttons = `[data-row-remove="${group}"]`;
   const own = useRef<T>(null);
   const ref = list ?? own;
   const removedAt = useRef(0);
@@ -28,7 +31,7 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: Ref
       pressed.current = null;
       return;
     }
-    const rows = list.querySelectorAll<HTMLElement>('[data-row-remove]');
+    const rows = list.querySelectorAll<HTMLElement>(buttons);
     // Add may be marked on a wrapper, where the control itself takes no attribute of ours.
     const add = list.querySelector<HTMLElement>('[data-row-add]');
     const target =
@@ -46,12 +49,12 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: Ref
       // A second click while the removal is still not drawn would send it again.
       if (pressIsClickThrough() || (event.detail > 1 && pressed.current?.button === event.currentTarget)) return;
       if (event.detail === 0 && Date.now() - removedAt.current < ECHO_WINDOW_MS) return;
-      const rows = [...(ref.current?.querySelectorAll('[data-row-remove]') ?? [])];
+      const rows = [...(ref.current?.querySelectorAll(buttons) ?? [])];
       pressed.current = { button: event.currentTarget, index: rows.indexOf(event.currentTarget) };
       removedAt.current = Date.now();
       act();
     },
-    [ref],
+    [ref, buttons],
   );
 
   return { ref, remove };

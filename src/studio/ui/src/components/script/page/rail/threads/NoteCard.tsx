@@ -1,5 +1,5 @@
 import { plural } from '../../../../../plural';
-import type { useRowRemoval } from '../../../../../hooks/useRowRemoval';
+import { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../../api/contracts/marks';
 import { withoutSent } from '../../../../../studio/drafts/withoutSent';
@@ -72,6 +72,8 @@ export function NoteCard({
   const [reply, setReply] = useState('');
   const [who, setWho] = useState<MarkThreadAuthor>(asks ? 'author' : 'you');
   const ref = useRef<HTMLElement>(null);
+  // The messages are a list of their own inside the card: after the last one, focus stays here, on the reply box (#4466).
+  const { remove: removeMessage } = useRowRemoval(ref, 'message');
   const type = types.find((row) => row.key === mark.type);
   const resolved = mark.status === 'resolved';
   const messages = markMessages(mark);
@@ -239,8 +241,8 @@ export function NoteCard({
                         action="deleteMessage"
                         size="sm"
                         variant="danger"
-                        data-row-remove
-                        onClick={(event) => remove(event, () => void actions.onDeleteMessage(mark.id, message.index))}
+                        data-row-remove="message"
+                        onClick={(event) => removeMessage(event, () => void actions.onDeleteMessage(mark.id, message.index))}
                       />
                     </span>
                   </span>
@@ -251,7 +253,7 @@ export function NoteCard({
         </ul>
       )}
       {asks && resolved ? (
-        <div className="flex">
+        <div data-row-add className="flex">
           <Button variant="secondary" size="sm" onClick={() => void actions.onReopen(mark.id)}>
             Reopen
           </Button>
@@ -271,6 +273,7 @@ export function NoteCard({
             />
           )}
           <NoteTextarea
+            data-row-add
             aria-label={asks ? 'Reply or note' : 'Add to this note'}
             placeholder={asks ? 'Paste the reply, or add a note' : messages.length ? 'Add to this note' : 'Write a note'}
             value={reply}
