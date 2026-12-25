@@ -63,6 +63,9 @@ export type EditCutsChange = EditCuts & {
 export interface EditCutsApi {
   /** A chapter's cuts in time order, each checked against the current manuscript. */
   editingCutsList(chapterId: string): Promise<EditCuts>;
+  /** The chapter's cuts when `cut` could be recorded; rejects with the sentence a record would be refused with. Saves nothing: asked
+   * before the DAW is asked to cut, so a refusal never follows a change to the audio. The DAW's result (`guid`, `undoSteps`) is not read. */
+  editingCutCheck(chapterId: string, cut: EditCutRequest): Promise<EditCuts>;
   /** Stores a cut the DAW made. Refused, with nothing saved, when a word is not in the paragraph's current text, the range
    * or options are not ones the app sends, the DAW's result is missing, or it overlaps a stored cut on the same take. */
   editingCutRecord(chapterId: string, cut: EditCutRequest): Promise<EditCutsChange>;

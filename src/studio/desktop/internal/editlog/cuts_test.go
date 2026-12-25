@@ -408,3 +408,29 @@ func TestAWordlessCutIsRecordedAsARange(t *testing.T) {
 		t.Fatalf("a stored paragraph with no words is not corrupt: %+v, %v", list, err)
 	}
 }
+
+// Cuts beside each other overlap by the few milliseconds their ends were snapped; CutCheck refuses what CutRecord would, before
+// the DAW is asked, and saves nothing (#4564).
+func TestCutCheckAnswersWhatCutRecordWould(t *testing.T) {
+	project := t.TempDir()
+	book := aliceBook()
+	service := newService(t, project, &book)
+	if _, err := service.CutRecord("c-0001", queenCut()); err != nil {
+		t.Fatal(err)
+	}
+	beside := silentCut()
+	beside.A, beside.B = queenCut().B-0.004, queenCut().B+1
+	if _, err := service.CutCheck("c-0001", beside); err != nil {
+		t.Fatalf("a range touching a cut = %v", err)
+	}
+	over := silentCut()
+	over.A, over.B = queenCut().B-0.1, queenCut().B+1
+	over.GUID, over.UndoSteps = "", nil
+	if _, err := service.CutCheck("c-0001", over); err == nil || !strings.Contains(err.Error(), "overlaps cut cut1") {
+		t.Fatalf("a range over a cut = %v", err)
+	}
+	list, err := service.CutsList("c-0001")
+	if err != nil || len(list.Cuts) != 1 {
+		t.Fatalf("a check saved something: %+v, %v", list, err)
+	}
+}

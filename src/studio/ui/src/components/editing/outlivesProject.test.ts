@@ -101,8 +101,10 @@ describe('a command that outlives its project', () => {
     calls = [];
     const result = await command().run(openFor(1));
     expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(/^daw\./);
+    // The cut's record check reads only, and comes before the DAW is asked (#4564).
+    const acted = calls.filter((c) => c !== 'log.editingCutCheck');
+    expect(acted).toHaveLength(1);
+    expect(acted[0]).toMatch(/^daw\./);
   });
 
   it.each<[string, () => Command<unknown>]>([
@@ -146,7 +148,7 @@ describe('a command that outlives its project', () => {
       // Only this step goes first, so the count below is the backup alone.
       const result = await command().run(openFor(1));
       expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
-      expect(calls).toEqual(['daw.backup']);
+      expect(calls.filter((c) => c !== 'log.editingCutCheck')).toEqual(['daw.backup']);
     } finally {
       lists.forEach((list) => list.pop());
     }

@@ -1,6 +1,6 @@
 import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
-import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
+import type { EditCut, EditCutRequest, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
 import type { Command, Result, StillOpen } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
@@ -78,7 +78,7 @@ export interface CutAsk {
 
 export interface CutDeps {
   daw: Pick<DawClient, 'deleteRange' | 'undoLast'>;
-  log: Pick<EditCutsApi, 'editingCutRecord' | 'editingCutRemove'>;
+  log: Pick<EditCutsApi, 'editingCutCheck' | 'editingCutRecord' | 'editingCutRemove'>;
   /** The chapter's cuts after each record or removal, so the page strikes the words and rebuilds its times. */
   onCuts: (cuts: EditCut[]) => void;
 }
@@ -120,7 +120,31 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
   const { chapterId, summary, options, mute, locator, span } = ask;
   const mode = mute ? 'gap' : options.mode;
   const label = cutLabel(summary.audible.length, summary.start, mute);
+  const recordOf = (r: Range, guid: string, undoSteps: number): EditCutRequest => ({
+    pid: r.pid,
+    ...(r.takeId ? { takeId: r.takeId } : {}),
+    keys: scriptKeys(r),
+    text: r.text,
+    a: r.a,
+    b: r.b,
+    off0: r.off0,
+    off1: r.off1,
+    mode,
+    fadeMs: options.fadeMs,
+    daw: plan.dawName,
+    guid,
+    undoSteps,
+  });
   async function cutRanges(stillOpen: StillOpen, made: Set<string>): Promise<Result<CutDone>> {
+    // Every rule a record is held to is asked before anything is changed, so a refusal never follows a cut (#4564).
+    for (const r of summary.ranges) {
+      try {
+        await deps.log.editingCutCheck(chapterId, recordOf(r, 'check', 0));
+      } catch (e) {
+        return refusal('host_refused', `Nothing was ${mute ? 'muted' : 'deleted'}: ${why(e)}.`);
+      }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
+    }
     if (plan.kind === 'backup-then-daw') {
       if (!beforeCut.length) return refusal('no_backup', NO_BACKUP);
       for (const step of beforeCut) {
@@ -167,21 +191,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
       if (!res.changed) continue;
       undoSteps += res.undoSteps;
       try {
-        const change = await deps.log.editingCutRecord(chapterId, {
-          pid: r.pid,
-          ...(r.takeId ? { takeId: r.takeId } : {}),
-          keys: scriptKeys(r),
-          text: r.text,
-          a: r.a,
-          b: r.b,
-          off0: r.off0,
-          off1: r.off1,
-          mode,
-          fadeMs: options.fadeMs,
-          daw: plan.dawName,
-          guid: `${chapterId}/${tokens.firstToken}-${tokens.lastToken}`,
-          undoSteps: res.undoSteps,
-        });
+        const change = await deps.log.editingCutRecord(chapterId, recordOf(r, `${chapterId}/${tokens.firstToken}-${tokens.lastToken}`, res.undoSteps));
         ids.push(...change.changed);
         for (const key of scriptKeys(r)) made.add(`${chapterId}/${key}`);
         deps.onCuts(change.cuts);

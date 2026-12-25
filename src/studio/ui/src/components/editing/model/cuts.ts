@@ -42,6 +42,18 @@ export function origTime(cuts: readonly CutSpan[], cur: number): number {
   return cur + added;
 }
 
+/** How far a zero-crossing snap may move an end (seconds), with a little over. */
+const SNAP = 0.0025;
+
+/**
+ * A range of seconds now, before any cut. Each end may have been snapped just across the point of an earlier closed cut, and converted
+ * as it stands it would land on the far side of the whole cut, overlapping it (#4564): a start counts as after such a point, an end as before.
+ */
+export const origRange = (cuts: readonly CutSpan[], start: number, end: number): { a: number; b: number } => ({
+  a: origTime(cuts, start + SNAP) - SNAP,
+  b: origTime(cuts, end - SNAP) + SNAP,
+});
+
 /** The total length the cuts took out of a chapter. */
 export const cutLength = (cuts: readonly CutSpan[]): number => closing(cuts).reduce((a, c) => a + (c.b - c.a), 0);
 

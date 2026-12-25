@@ -41,13 +41,10 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   const dawName = caps?.daw ?? '';
   return useMemo(() => {
     if (!caps) return undefined;
-    const trim = ({ chapterId, itemGuid, start, end }: RangeTrim): Promise<DawResult> =>
-      daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
-    const record = async ({ chapterId, itemGuid, start, end }: RangeTrim, result: DawResult): Promise<void> => {
-      if (!result.changed) return;
+    const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
       const a = r3(origTime(latest.current.cuts, start));
       const b = r3(a + (end - start));
-      const change = await log.editingCutRecord(chapterId, {
+      return {
         pid: '',
         keys: [],
         text: `A gap of ${Math.round((end - start) * 100) / 100} s`,
@@ -55,12 +52,27 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         b,
         off0: a,
         off1: b,
-        mode: 'close',
+        mode: 'close' as const,
         fadeMs: TRIM_FADE_MS,
         daw: dawName,
         guid: `${chapterId}/${itemGuid}@${start}`,
-        undoSteps: result.undoSteps,
-      });
+        undoSteps,
+      };
+    };
+    // The record's rules are asked before the DAW, so a trim is never made and then refused (#4564).
+    const trim = async (range: RangeTrim): Promise<DawResult> => {
+      try {
+        await log.editingCutCheck(range.chapterId, cutOf(range, 0));
+      } catch (e) {
+        const refused = `Nothing was trimmed: ${e instanceof Error ? e.message : String(e)}.`;
+        return { ok: false, changed: false, message: refused, undoSteps: 0, refused };
+      }
+      const { chapterId, itemGuid, start, end } = range;
+      return daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
+    };
+    const record = async (range: RangeTrim, result: DawResult): Promise<void> => {
+      if (!result.changed) return;
+      const change = await log.editingCutRecord(range.chapterId, cutOf(range, result.undoSteps));
       latest.current = { ...latest.current, cuts: change.cuts };
       latest.current.onCuts(change.cuts);
     };

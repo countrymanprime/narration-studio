@@ -4835,6 +4835,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'editingAccept',
       'editingUnaccept',
       'editingCutsList',
+      'editingCutCheck',
       'editingCutRecord',
       'editingCutRemove',
       'editingWordFxList',
@@ -5957,6 +5958,7 @@ describe('the cuts bindings', () => {
     const { api, chapterId, line } = await firstLine();
     expectMatches(editCutsSchema, await api.editingCutsList(chapterId), 'mock cuts list (empty)');
     expectMatches(editCutsChangeSchema, await api.editingCutRecord(chapterId, { ...request(line.id, 20, 21), keys: [`${line.id}:2`] }), 'mock record');
+    expectMatches(editCutsSchema, await api.editingCutCheck(chapterId, request(line.id, 12, 13.5)), 'mock check');
     const recorded = await api.editingCutRecord(chapterId, request(line.id, 12, 13.5));
     expectMatches(editCutsChangeSchema, recorded, 'mock record');
     expect(recorded.changed).toEqual(['cut2']);

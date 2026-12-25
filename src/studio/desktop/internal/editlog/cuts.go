@@ -29,6 +29,10 @@ const (
 // FadeChoices are the crossfades at a cut's join the Delete words dialog offers, in milliseconds (0 is none).
 var FadeChoices = []int{0, 6, 12, 25}
 
+// cutTouch is how far, in seconds, two cuts may overlap and still be beside each other: each end is snapped to a zero
+// crossing up to 2 ms away.
+const cutTouch = 0.005
+
 // MaxCutText is the longest a cut's shown words, its DAW name, guid, take or backup id may be, in characters.
 const MaxCutText = 10000
 
@@ -157,36 +161,12 @@ func (s *Service) CutsList(chapterID string) (Cuts, error) {
 // not overlap a cut already stored on the same take, or any cut of the chapter when either is wordless; otherwise nothing is saved
 // and the answer says why.
 func (s *Service) CutRecord(chapterID string, request CutRequest) (CutsChange, error) {
-	if s.config.Project == "" {
-		return CutsChange{}, errors.New("save the project first")
-	}
-	if err := checkCutRequest(request); err != nil {
-		return CutsChange{}, err
-	}
 	book := s.manuscript()
-	if !hasChapter(book, chapterID) {
-		return CutsChange{}, errors.New("that chapter is not in the manuscript")
-	}
-	cutWords := []CutWord{}
-	if request.ParagraphID != "" || len(request.Keys) > 0 {
-		var err error
-		if cutWords, err = wordsOfCut(book, chapterID, request); err != nil {
-			return CutsChange{}, err
-		}
-	}
-	wordless := len(cutWords) == 0
-	unlock := lockFile(CutsFile(s.config.Project))
-	defer unlock()
-	file, err := s.readCuts()
+	unlock, file, cutWords, err := s.checkedCut(book, chapterID, request)
 	if err != nil {
 		return CutsChange{}, err
 	}
-	for _, stored := range file.Cuts {
-		sameTake := stored.TakeID == request.TakeID || wordless || len(stored.Words) == 0
-		if stored.ChapterID == chapterID && sameTake && request.A < stored.B && stored.A < request.B {
-			return CutsChange{}, fmt.Errorf("that audio overlaps cut %s, which is recorded already", stored.ID)
-		}
-	}
+	defer unlock()
 	cut := StoredCut{
 		ID: nextCutID(file.Cuts), ChapterID: chapterID, ParagraphID: request.ParagraphID, TakeID: request.TakeID, Words: cutWords,
 		Text: request.Text, A: request.A, B: request.B, Off0: request.Off0, Off1: request.Off1, Mode: request.Mode,
@@ -198,6 +178,55 @@ func (s *Service) CutRecord(chapterID string, request CutRequest) (CutsChange, e
 		return CutsChange{}, err
 	}
 	return CutsChange{Cuts: Cuts{ChapterID: chapterID, Cuts: resolveCuts(file.Cuts, chapterID, book)}, Changed: []string{cut.ID}}, nil
+}
+
+// CutCheck answers whether a cut could be recorded, saving nothing: the page asks before the DAW is asked, so that a
+// refusal comes before the audio is changed and never after (#4564). The DAW's result is not known yet, so none is asked for.
+func (s *Service) CutCheck(chapterID string, request CutRequest) (Cuts, error) {
+	steps := 0
+	request.UndoSteps, request.GUID = &steps, "check"
+	book := s.manuscript()
+	unlock, file, _, err := s.checkedCut(book, chapterID, request)
+	if err != nil {
+		return Cuts{}, err
+	}
+	defer unlock()
+	return Cuts{ChapterID: chapterID, Cuts: resolveCuts(file.Cuts, chapterID, book)}, nil
+}
+
+// checkedCut is every rule a cut record is held to. On success the file stays locked and the caller unlocks it.
+func (s *Service) checkedCut(book Book, chapterID string, request CutRequest) (func(), cutsFile, []CutWord, error) {
+	if s.config.Project == "" {
+		return nil, cutsFile{}, nil, errors.New("save the project first")
+	}
+	if err := checkCutRequest(request); err != nil {
+		return nil, cutsFile{}, nil, err
+	}
+	if !hasChapter(book, chapterID) {
+		return nil, cutsFile{}, nil, errors.New("that chapter is not in the manuscript")
+	}
+	cutWords := []CutWord{}
+	if request.ParagraphID != "" || len(request.Keys) > 0 {
+		var err error
+		if cutWords, err = wordsOfCut(book, chapterID, request); err != nil {
+			return nil, cutsFile{}, nil, err
+		}
+	}
+	wordless := len(cutWords) == 0
+	unlock := lockFile(CutsFile(s.config.Project))
+	file, err := s.readCuts()
+	if err != nil {
+		unlock()
+		return nil, cutsFile{}, nil, err
+	}
+	for _, stored := range file.Cuts {
+		sameTake := stored.TakeID == request.TakeID || wordless || len(stored.Words) == 0
+		if stored.ChapterID == chapterID && sameTake && request.A < stored.B-cutTouch && stored.A < request.B-cutTouch {
+			unlock()
+			return nil, cutsFile{}, nil, fmt.Errorf("that audio overlaps cut %s, which is recorded already", stored.ID)
+		}
+	}
+	return unlock, file, cutWords, nil
 }
 
 // wordsOfCut is a cut's words, checked against the paragraph's current text, in ordinal order.

@@ -12,7 +12,7 @@ export const locator: RangeLocator = {
 };
 
 /** An in-memory Editing records log for the cuts: records what it is sent, in time order, and forgets by id. */
-export function fakeCutLog(): Pick<EditCutsApi, 'editingCutRecord' | 'editingCutRemove' | 'editingCutsList'> & { cuts: EditCut[] } {
+export function fakeCutLog(): Pick<EditCutsApi, 'editingCutCheck' | 'editingCutRecord' | 'editingCutRemove' | 'editingCutsList'> & { cuts: EditCut[] } {
   const self = {
     cuts: [] as EditCut[],
     next: 0,
@@ -21,6 +21,7 @@ export function fakeCutLog(): Pick<EditCutsApi, 'editingCutRecord' | 'editingCut
       return Promise.resolve({ chapterId, cuts: self.cuts.map((c) => ({ ...c })), changed });
     },
     editingCutsList: (chapterId: string) => Promise.resolve({ chapterId, cuts: self.cuts.map((c) => ({ ...c })) }),
+    editingCutCheck: (chapterId: string) => Promise.resolve({ chapterId, cuts: self.cuts.map((c) => ({ ...c })) }),
     editingCutRecord(chapterId: string, cut: EditCutRequest) {
       const id = `cut${++self.next}`;
       self.cuts.push({ ...cut, id, chapterId, words: cut.keys.map(() => ''), at: '2026-10-12T00:00:00Z', paragraph: 0, stale: false });
