@@ -224,6 +224,22 @@ test('with the built-in recorder the 10 s sentence claims nothing is recording (
   await expect(page.getByText(/still recording/)).toHaveCount(0);
 });
 
+test('Stop ends the wait on a hung listening start: Record is ready, nothing is said later, and a late session is stopped (#4589)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openWith(page, 'listeningAnswersAfterStop');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  // Ready at once: not "starting" until the listening's limit.
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  const before = (await calls(page)).hangs;
+  // The listening answers at 52 s, long after: that session is stopped, and nothing about the take is said.
+  await expect.poll(async () => (await calls(page)).hangs, { timeout: 60_000 }).toBeGreaterThan(before);
+  await expect(page.getByText(/could not follow your voice|not following|kept/)).toHaveCount(0);
+});
+
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
   await openWith(page, 'lookup');
   await arm(page);
