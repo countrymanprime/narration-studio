@@ -286,6 +286,23 @@ describe('CreditsSetupDialog', () => {
       await waitFor(() => expect(dismissed).toHaveBeenCalledWith('credits-setup-save-answer'));
     });
 
+    it('a refusal that lands after the limit is said in place of "did not finish"', async () => {
+      let refuse: (error: Error) => void = () => {};
+      const creditsSetupSave = vi.fn(() => new Promise<CreditsSetupState>((_resolve, reject) => (refuse = reject)));
+      const { notify } = renderDialog(STATE, { creditsSetupSave });
+      typeNarrator();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await act(async () => {});
+        await act(async () => void vi.advanceTimersByTime(15_001));
+      } finally {
+        vi.useRealTimers();
+      }
+      await act(async () => refuse(new Error('The disk is full.')));
+      expect(notify).toHaveBeenLastCalledWith('The disk is full.', 'error', undefined, undefined, undefined, 'credits-setup-save-answer');
+    });
+
     it('a setup save that never answers gives the dialog back at the limit with the typed values kept, and a second Save sends nothing (#3461 round 11 BR-D)', async () => {
       const creditsSetupSave = vi.fn(() => new Promise<CreditsSetupState>(() => {}));
       const { notify, onDone } = renderDialog(STATE, { creditsSetupSave });

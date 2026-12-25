@@ -36,6 +36,9 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/components/credits/CreditsSetupDialog.tsx#3': no(
+    'A Save refused after the limit, said beside the open dialog that still holds what was typed: its Save is the retry.',
+  ),
   'src/components/credits/CreditsSetupSaves.tsx#1': no(
     'Reading what is still missing failed after Open credits setup: the typed text is kept, and the credits banner on Production or Script opens the dialog with it.',
   ),

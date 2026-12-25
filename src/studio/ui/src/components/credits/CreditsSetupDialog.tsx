@@ -106,13 +106,20 @@ export function CreditsSetupDialog({
       outstanding.current = false;
       setSending(false);
     };
-    return call.then((next) => {
-      settled();
-      // The save did finish: what was said about it not finishing is no longer true.
-      if (lateAnswer.current) overlay.dismissTopic(SETUP_SAVE_TOPIC);
-      if (!lateAnswer.current || !mounted.current || JSON.stringify(valuesNow.current) !== sent.current) return;
-      onDone(next);
-    }, settled);
+    return call.then(
+      (next) => {
+        settled();
+        // The save did finish: what was said about it not finishing is no longer true.
+        if (lateAnswer.current) overlay.dismissTopic(SETUP_SAVE_TOPIC);
+        if (!lateAnswer.current || !mounted.current || JSON.stringify(valuesNow.current) !== sent.current) return;
+        onDone(next);
+      },
+      (error: unknown) => {
+        settled();
+        // Refused after the limit, under the open dialog: the reason takes the place of "did not finish".
+        if (lateAnswer.current && mounted.current) notify(apiErrorMessage(error), 'error', undefined, undefined, undefined, SETUP_SAVE_TOPIC);
+      },
+    );
   };
   // A save already past its limit when the dialog opens: the fields are free at once, with the save still out.
   const waitOn = (out: Promise<CreditsSetupState>) => {
