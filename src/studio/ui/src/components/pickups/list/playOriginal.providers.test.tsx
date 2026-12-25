@@ -581,3 +581,25 @@ describe('a-recording-daw-keeps-the-room-quiet', () => {
     expect(result.current.playingId).toBeNull();
   });
 });
+
+describe('a-late-recording-answer-stops-the-apps-original', () => {
+  it('stops the app at once and says why when the refusal comes after the app took over (#4117)', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    transport = vi.fn(() => new Promise<DawResult>((resolve) => (answer = resolve)));
+    const { result } = await mountRead(DAW_SETUPS.reaper);
+    await act(async () => {
+      void result.current.play(pickup(15));
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    });
+    expect(audio.play).toHaveBeenCalled();
+    expect(result.current.playingId).not.toBeNull();
+    audio.pause.mockClear();
+    await act(async () => {
+      answer({ ...ok, ok: false, message: 'REAPER is recording. Stop recording first.', refused: 'REAPER is recording.', code: 'recording' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(refused).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.']);
+  });
+});

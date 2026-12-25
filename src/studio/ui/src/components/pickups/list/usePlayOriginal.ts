@@ -215,6 +215,11 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
         keepQuiet: quietWhileRecording(() => daw.projectState(), name),
         // A click that plays is never silent for long: a DAW that has not answered passes the line to the app.
         deadlineMs: PLAY_DEADLINE_MS,
+        onLateRecording: (why) => {
+          if (!wanted() || live.current.playingId !== pickup.id) return;
+          stop();
+          live.current.onRefused(why);
+        },
       });
       setPendingId((id) => (id === pickup.id ? null : id));
       // This press ended in the app (the DAW refused, could not play or did not answer): it owns no DAW play, and an earlier press's play that landed while

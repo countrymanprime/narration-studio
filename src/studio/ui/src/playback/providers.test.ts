@@ -12,6 +12,7 @@ import {
   playReadiness,
   playThrough,
   recordingSentence,
+  stoppedForRecordingSentence,
   quietWhileRecording,
   type PlayAttempt,
   type PlaybackProvider,
@@ -244,5 +245,63 @@ describe('a-provider-that-never-answers-is-passed-over', () => {
     const pending = playThrough([fails.p, app.p], 0, { keepQuiet, deadlineMs: PLAY_DEADLINE_MS });
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toMatchObject({ by: APP });
+  });
+});
+
+// #4117 item 4 (the backlog's default, the owner's to change): a DAW passed over for being slow that then says it records stops the app's play.
+describe('a-late-recording-answer-stops-the-play-that-took-over', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const SAID = stoppedForRecordingSentence('REAPER');
+  /** A DAW whose play and state read are answered by the test, the app behind it, and what the page was told. */
+  const start = async () => {
+    const daw: { play?: (a: PlayAttempt) => void; read?: (why: string | null) => void } = {};
+    const slow: PlaybackProvider<number> = {
+      name: 'REAPER',
+      readiness: () => ({ ready: true }),
+      play: () => new Promise<PlayAttempt>((resolve) => (daw.play = resolve)),
+    };
+    const app = provider(APP, { ready: true }, { played: true });
+    const told = vi.fn();
+    const pending = playThrough([slow, app.p], 0, {
+      deadlineMs: PLAY_DEADLINE_MS,
+      keepQuiet: () => new Promise<string | null>((resolve) => (daw.read = resolve)),
+      onLateRecording: told,
+    });
+    return { daw, app, told, pending };
+  };
+
+  it('tells the page once, whether the refused play, the state read or both say it', async () => {
+    for (const answer of [['play'], ['read'], ['play', 'read']]) {
+      const { daw, told, pending } = await start();
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+      expect((await pending).by).toBe(APP);
+      expect(told).not.toHaveBeenCalled();
+      if (answer.includes('play')) daw.play!({ played: false, why: 'REAPER is recording.', final: true });
+      if (answer.includes('read')) daw.read!(recordingSentence('REAPER'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told.mock.calls).toEqual([[SAID]]);
+    }
+  });
+
+  it('says nothing for a late answer that is not recording', async () => {
+    const { daw, told, pending } = await start();
+    await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    await pending;
+    daw.play!({ played: false, why: 'REAPER could not play it.' });
+    daw.read!(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('plays nothing at all when the refusal comes while the state read is still asked', async () => {
+    const { daw, app, told, pending } = await start();
+    // The play's deadline and the read's budget are the same 3 s: the refusal lands between them.
+    await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS - 1);
+    daw.play!({ played: false, why: 'REAPER is recording.', final: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).by).toBeNull();
+    expect(app.play).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
   });
 });

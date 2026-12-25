@@ -520,3 +520,21 @@ describe('a-daw-that-does-not-answer-the-preview', () => {
     expect(toast).toHaveBeenLastCalledWith('REAPER would not stop. Stop it in REAPER.', { tone: 'error' });
   });
 });
+
+describe('a-late-recording-answer-stops-the-apps-take', () => {
+  it('stops the app at once and says why when the refusal comes after the app took over (#4117)', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>((resolve) => (answer = resolve)) });
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS + 1);
+    });
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    audio.pause.mockClear();
+    answer({ ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.', code: 'recording' });
+    await flush();
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
+  });
+});

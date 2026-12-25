@@ -36,6 +36,11 @@ export interface PlayRule {
   keepQuiet?: () => Promise<string | null>;
   /** How long a provider's play, or `keepQuiet`, may take before it counts as not answered: a click that plays is never silent for long (`PLAY_DEADLINE_MS`). Absent: no limit. */
   deadlineMs?: number;
+  /** As `deadlineMs`, for `keepQuiet` alone, when a provider's play has no limit of its own. */
+  keepQuietDeadlineMs?: number;
+  /** A DAW too slow to be waited for has now answered that it is recording, after a later provider started: stop that play at once and say `why`
+   * (the default on #4117, the owner's to change). Told at most once; the caller checks that the play it started is still the one playing. */
+  onLateRecording?: (why: string) => void;
 }
 
 /** Who played (null: nothing did), what to tell the narrator, if anything, and the reasons of the providers passed over before it. */
@@ -45,6 +50,8 @@ export const APP = 'the app';
 
 /** What a DAW that is recording says in place of a play: the one sentence every page shows for it. */
 export const recordingSentence = (name: string): string => `${capitalised(name)} is recording, so nothing plays. Stop recording first.`;
+/** The same, for a play that had already started when the DAW's answer came. */
+export const stoppedForRecordingSentence = (name: string): string => `${capitalised(name)} is recording, so the app stopped playing. Stop recording first.`;
 
 /** A page's read of the DAW's capabilities: whether the last one failed, and a read again. */
 export interface DawRead {
@@ -67,13 +74,30 @@ const join = (whys: readonly string[]): string => whys.map(reasonSentence).join(
 export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], request: R, rule: PlayRule = {}): Promise<PlayOutcome> {
   const tried = rule.dawSpecific ? providers.slice(0, 1) : providers;
   const whys: string[] = [];
+  // What a DAW passed over for being slow says later: recording. `stopLate` is set once a later provider has started.
+  let recording = false;
+  let stopLate: (() => void) | undefined;
+  const heardRecording = (): void => {
+    if (recording) return;
+    recording = true;
+    stopLate?.();
+  };
+  const quietMs = rule.keepQuietDeadlineMs ?? rule.deadlineMs;
+  const askQuiet = (): Promise<string | null> => {
+    const asked = rule.keepQuiet!();
+    void asked.then(
+      (why) => why && heardRecording(),
+      () => {},
+    );
+    return asked;
+  };
   // With a deadline, the DAW-is-recording read starts with the DAW's play and shares its one budget: a DAW that answers neither hands the note to the
   // app after 3 s in all, and the read still has the whole 3 s to answer, so a DAW that records is heard.
   const quietRead =
-    rule.keepQuiet && rule.deadlineMs !== undefined && tried.length > 1
+    rule.keepQuiet && quietMs !== undefined && tried.length > 1
       ? within(
-          rule.keepQuiet().catch(() => null),
-          rule.deadlineMs,
+          askQuiet().catch(() => null),
+          quietMs,
         )
       : undefined;
   for (const [index, provider] of tried.entries()) {
@@ -85,16 +109,23 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
     }
     if (index > 0 && rule.keepQuiet) {
       // A read of the DAW's state that never answers does not hold the app back (as one that fails does not).
-      const asked = quietRead ? await quietRead : { value: await rule.keepQuiet() };
-      const quiet = asked?.value ?? null;
+      const asked = quietRead ? await quietRead : { value: await askQuiet() };
+      const quiet = asked?.value ?? (recording ? recordingSentence(tried[0]!.name) : null);
       if (quiet) return { by: null, notice: quiet, passed: whys };
     }
     if (rule.stillWanted && !rule.stillWanted()) return { by: null, notice: null, passed: whys };
     let late = false;
     const playing = Promise.resolve(provider.play(request, { late: () => late }));
     const answered = rule.deadlineMs === undefined ? { value: await playing } : await within(playing, rule.deadlineMs);
-    if (!answered) late = true;
+    if (!answered) {
+      late = true;
+      void playing.then(
+        (answer) => !answer.played && answer.final && heardRecording(),
+        () => {},
+      );
+    }
     const attempt: PlayAttempt = answered ? answered.value : { played: false, why: noAnswerSentence(provider.name) };
+    if (attempt.played && index > 0 && rule.onLateRecording) stopLate = () => rule.onLateRecording!(stoppedForRecordingSentence(tried[0]!.name));
     if (attempt.played) return { by: provider.name, notice: whys.length ? `${join(whys)} Played in ${provider.name} instead.` : null, passed: whys };
     if (attempt.final) return { by: null, notice: attempt.why, passed: whys };
     whys.push(attempt.why);

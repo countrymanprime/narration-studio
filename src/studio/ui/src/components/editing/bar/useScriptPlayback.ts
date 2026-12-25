@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { capitalised } from '../../../studio/dawNames';
-import { within } from '../../../within';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
@@ -127,19 +126,23 @@ export function useScriptPlayback({
 
   /** The app's own audio plays the page's play: an `error` from the audio element ends only such a play. */
   const appPlays = useRef(false);
-  const halt = useCallback(() => {
+  /** Ends the page's play and the app's audio; the DAW is not asked anything. */
+  const quietApp = useCallback(() => {
     appPlays.current = false;
     fading.current?.();
     fading.current = null;
     stopReport.clear();
     halted.current = true;
     asks.current += 1;
-    remoteRef.current?.stop();
     audioRef.current?.pause();
     stopAt.current = null;
     window.clearTimeout(stopTimer.current);
     live.current.dispatch({ type: 'play', t: null });
   }, [stopReport]);
+  const halt = useCallback(() => {
+    remoteRef.current?.stop();
+    quietApp();
+  }, [quietApp]);
 
   // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
   useEffect(() => onSampleStart(halt), [halt]);
@@ -272,8 +275,16 @@ export function useScriptPlayback({
       // The "is the DAW recording" read is bounded: one that never answers does not hold the app's play back with no sound and no word (the DAW's own play keeps the
       // script's limits, `UNWATCHED_MS`).
       const quiet = now ? quietWhileRecording(() => daw.projectState(), name) : undefined;
-      const keepQuiet = quiet ? async () => (await within(quiet(), PLAY_DEADLINE_MS))?.value ?? null : undefined;
-      void playThrough(providers, t, { stillWanted: wanted, ...(keepQuiet ? { keepQuiet } : {}) }).then(({ by, notice }) => {
+      void playThrough(providers, t, {
+        stillWanted: wanted,
+        ...(quiet ? { keepQuiet: quiet, keepQuietDeadlineMs: PLAY_DEADLINE_MS } : {}),
+        // The app's audio alone is stopped: a stop asked of a DAW that records is refused, and would tell the narrator to stop it by hand.
+        onLateRecording: (why) => {
+          if (!wanted() || !appPlays.current) return;
+          quietApp();
+          say(why);
+        },
+      }).then(({ by, notice }) => {
         if (!wanted()) return;
         // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
         // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
@@ -286,7 +297,7 @@ export function useScriptPlayback({
         if (live.current.state.playT === t) halt();
       });
     },
-    [cue, covers, start, halt, daw, stopReport, newest],
+    [cue, covers, start, halt, quietApp, daw, stopReport, newest],
   );
 
   goAgain.current = (t, stopsAt, word) => {

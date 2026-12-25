@@ -202,6 +202,11 @@ export function useTakeAudition({
         stillWanted: () => asked.current === mine,
         deadlineMs: PLAY_DEADLINE_MS,
         ...(keepQuiet ? { keepQuiet } : {}),
+        onLateRecording: (why) => {
+          if (asked.current !== mine || shown.current.playing !== take.id) return;
+          stop();
+          live.current.notify(why);
+        },
       }).then(({ by, notice }) => {
         // This press ended in the app or nowhere: it owns no preview, and an earlier take's preview that landed meanwhile is stopped now.
         if (by !== name) previewPlayOwner.release(token);

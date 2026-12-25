@@ -825,6 +825,29 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(audio.play).toHaveBeenCalled();
     expect(notices.join(' ')).toContain(FELL_BACK);
   });
+  it('stops the app at once and says why when the state read answers recording after the app started (#4117)', async () => {
+    const api = createMockApi({}, { daw: {} });
+    let answer: (state: Awaited<ReturnType<typeof api.dawProjectState>>) => void = () => {};
+    api.dawProjectState = () => new Promise((resolve) => (answer = resolve));
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS['reaper-off']} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(PLAY_DEADLINE_MS);
+    expect(state().playing).toBe(true);
+    audio.pause.mockClear();
+    await act(async () => answer({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 }));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+    expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
+    expect(calls('stop')).toHaveLength(0);
+  });
   it('plays the app when the DAW has another project open, and says so', async () => {
     mount();
     daw.openProject('other');
