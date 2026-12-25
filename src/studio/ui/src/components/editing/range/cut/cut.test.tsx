@@ -714,28 +714,51 @@ describe('a cut or mute that waits for the DAW (#4486)', () => {
 });
 
 describe('a mute over a delete still waiting (#4509)', () => {
-  it('sends the words once, and says they are cut already', async () => {
-    let answer: (result: unknown) => void = () => undefined;
-    const deleteRange = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+  function setup() {
+    const answers: ((result: unknown) => void)[] = [];
+    const deleteRange = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
     const deps = {
       daw: { deleteRange, undoLast: vi.fn() },
       log: { editingCutRecord: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [], changed: ['cut1'] })), editingCutRemove: vi.fn() },
       onCuts: () => undefined,
     } as never;
-    const summary = summarize(marksDoc(), ['p-1:0', 'p-1:1'], [], (t) => t);
-    const ask = (mute: boolean) => ({
-      chapterId: 'chapter-1',
-      summary,
-      options: { mode: 'close', fadeMs: 12 },
-      mute,
-      locator: { token: (key: string) => Number(key.split(':')[1]) },
-    });
-    const plan = { kind: 'daw', dawName: 'REAPER' } as never;
-    const first = cutCommand(deps, plan, ask(false) as never).run();
-    const second = cutCommand(deps, plan, ask(true) as never).run();
-    answer({ ok: true, changed: true, message: 'Deleted 2 words and their audio in REAPER.', undoSteps: 1 });
+    const cut = (keys: string[], mute: boolean) =>
+      cutCommand(
+        deps,
+        { kind: 'daw', dawName: 'REAPER' } as never,
+        {
+          chapterId: 'chapter-1',
+          summary: summarize(marksDoc(), keys, [], (t) => t),
+          options: { mode: 'close', fadeMs: 12 },
+          mute,
+          locator: { token: (key: string) => Number(key.split(':')[1]) },
+        } as never,
+      ).run();
+    const done = { ok: true, changed: true, message: 'Deleted 2 words and their audio in REAPER.', undoSteps: 1 };
+    return { cut, deleteRange, answers, done };
+  }
+
+  it.each([
+    ['the same words', ['p-1:0', 'p-1:1']],
+    ['a word of them', ['p-1:1', 'p-1:2']],
+  ])('sends nothing for %s, and says they are cut already', async (_name, keys) => {
+    const { cut, deleteRange, answers, done } = setup();
+    const first = cut(['p-1:0', 'p-1:1'], false);
+    const second = cut(keys, true);
+    answers[0](done);
     expect((await first).ok).toBe(true);
     expect(await second).toMatchObject({ ok: false, refusal: { reason: CUT_ALREADY } });
     expect(deleteRange).toHaveBeenCalledOnce();
+  });
+
+  it('cuts them when the delete it waited for was refused', async () => {
+    const { cut, deleteRange, answers, done } = setup();
+    const first = cut(['p-1:0', 'p-1:1'], false);
+    const second = cut(['p-1:0', 'p-1:1'], true);
+    answers[0]({ ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' });
+    expect((await first).ok).toBe(false);
+    await vi.waitFor(() => expect(deleteRange).toHaveBeenCalledTimes(2));
+    answers[1](done);
+    expect((await second).ok).toBe(true);
   });
 });
