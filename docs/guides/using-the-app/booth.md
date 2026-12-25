@@ -57,7 +57,7 @@ available in Audacity yet.
 
 ## The page
 
-The top bar shows the book's name before its tools at the right (cut short when there is no room), so you can see which book is open. It holds the chapter stepper (previous chapter, the chapter menu with the opening and closing credits, next chapter; a double click on either arrow moves one chapter, and each further quick click moves one more),
+The top bar shows the book's name before its tools at the right (cut short when there is no room), so you can see which book is open. It holds the chapter stepper (previous chapter, next chapter, then the chapter menu with the opening and closing credits; a double click on either arrow moves one chapter, and each further quick click moves one more),
 where you are (`¶ 14 of 24 · 57% · ~5:53 of audio left`; `At ¶ 14 of 24` once the chapter is recorded to the end), and a chip naming the recording setup (the DAW, or the
 built-in recorder). In a window shorter than about 26 rem (416 px), or shorter than 30 rem (480 px) and no wider than 30 rem, the progress line and the key hints under Record are not drawn (a screen reader still has them), so the side panel has room to read. The chip opens the [audio engine panel](navigation.md#the-audio-engine-panel) over the Booth, as the engine chip does on every other page; the take keeps running. The built-in recorder's chip, like the header's **Built-in** chip, opens Settings > Recording & DAW instead, since it has no DAW to link. The chapter is named by its number and title
 (`Chapter 1: Down the Rabbit-Hole`). **Text settings** chooses the font, the same choice as the reader font on
