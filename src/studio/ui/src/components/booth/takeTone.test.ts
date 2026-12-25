@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDawRecording } from '../../playback/appAudio';
 import { playTakeTone, readStoredTakeTone, TAKE_TONE_MS, TAKE_TONE_STORAGE_KEY, writeStoredTakeTone } from './takeTone';
 
 const oscillator = { type: '', frequency: { value: 0 }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
@@ -46,6 +47,19 @@ describe('the tone before a take starts', () => {
   it('plays nothing and waits for nothing while it is off', async () => {
     await playTakeTone();
     expect(AudioContext).not.toHaveBeenCalled();
+  });
+
+  // #4477: the tone is part of starting a take, not audio a recording stops.
+  it('plays in full when the recording starts while it sounds', async () => {
+    writeStoredTakeTone(true);
+    let done = false;
+    void playTakeTone().then(() => (done = true));
+    setDawRecording('REAPER');
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TAKE_TONE_MS);
+    expect(done).toBe(true);
+    expect(oscillator.stop).toHaveBeenCalledTimes(1);
+    setDawRecording(null);
   });
 
   it('plays a short beep and resolves once it has finished, so the microphone opens after it', async () => {

@@ -65,7 +65,8 @@ test('a browser Back with a dialog open and nothing held leaves the dialog and t
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await page.evaluate(() => window.location.pathname)).toBe('/script');
+  // The stopped Back is put back by another history move, which the dialog does not wait for (#4504).
+  await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
 });
 
 // A save that never answers must not trap the narrator: after its limit the buttons come back and the text is still there.

@@ -268,7 +268,7 @@ or is fine as read. With a DAW that can loop a note (REAPER, Audacity), it loops
 you press the button again (it reads **Stop hearing it** while it plays) or select another note. Playing, stopping or recording from
 the app while it loops also puts back the time selection, loop points and repeat you had. When the DAW is not
 connected, cannot place the note or refuses, the app plays the note's recording itself, once. A message says
-where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a note with no time in its
+where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a recording that starts while the app plays stops it at once; a note with no time in its
 recording cannot be heard, and the button says why.
 
 ![Proof - Hear it on a note: Stop hearing it while it loops in REAPER with 3 s either side, and the note's paragraph in the script with the ones before and after](../../images/ui/proof-hear-it.webp)
