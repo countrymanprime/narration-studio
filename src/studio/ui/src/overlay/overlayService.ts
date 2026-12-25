@@ -91,7 +91,7 @@ export { TOAST_MAX_MS };
 const UNDONE_SENTENCES_KEPT = 200;
 
 /** The topic of an Undo's refusal: one at a time, and gone once anything is undone. */
-const UNDO_REFUSED_TOPIC = 'undo-refused';
+export const UNDO_REFUSED_TOPIC = 'undo-refused';
 
 /** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
 export const UNDO_FAILED = 'The change could not be undone. It is still there.';

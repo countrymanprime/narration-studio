@@ -694,3 +694,21 @@ describe('Delete words and audio', () => {
     });
   });
 });
+
+describe('a cut or mute that waits for the DAW (#4486)', () => {
+  const locator = () => ({ file: 'f', offset: 0 });
+  const command = (mute: boolean, keys: string[], kind: 'daw' | 'recorder' = 'daw') => {
+    const summary = summarize(marksDoc(), keys, [], (t) => t);
+    const ask = { chapterId: 'chapter-1', summary, options: { mode: 'close', fadeMs: 12 }, mute, locator } as never;
+    return cutCommand({} as never, { kind } as never, ask);
+  };
+
+  it('says what it is doing, and tells two different stretches apart', () => {
+    expect(command(false, ['p-1:0']).waiting).toBe('Deleting the words');
+    expect(command(true, ['p-1:0']).waiting).toBe('Muting the words');
+    expect(command(false, ['p-1:0'], 'recorder').waiting).toBeUndefined();
+    expect(command(false, ['p-1:0']).same).toBe(command(false, ['p-1:0']).same);
+    expect(command(false, ['p-1:0']).same).not.toBe(command(false, ['p-1:1']).same);
+    expect(command(false, ['p-1:0']).same).not.toBe(command(true, ['p-1:0']).same);
+  });
+});

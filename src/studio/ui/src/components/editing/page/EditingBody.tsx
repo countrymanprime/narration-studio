@@ -43,6 +43,7 @@ import { findingWords, flagged, type ChapterDoc, type FlagKind } from '../model'
 import type { RangeLocator } from '../range/common/locate';
 import { useCutWords } from '../range/cut/useCutWords';
 import { useFxWords } from '../range/fx/useFxWords';
+import { useFocusAfterFxRemoval } from '../effects/useFocusAfterFxRemoval';
 import { itemClocks } from '../ribbon/docClock';
 import { useChapterSound } from '../ribbon/useChapterSound';
 import { WaveDock } from '../ribbon/WaveDock';
@@ -320,7 +321,9 @@ export function EditingBody(props: EditingBodyProps) {
   const undoKeys = useMemo(() => (undoGesture ? gestureKeys(undoGesture) : undefined), [undoGesture]);
   const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
   const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
-  const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects });
+  const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
+  const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
+  const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoving });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
   // Replace words with another narrator's audio, the name after a replaced stretch and Put my audio back (#2251).
   const replacementMarks = useReplaceAudio({ journal, chapterId, locator });

@@ -54,6 +54,16 @@ describe('the voice control', () => {
     expect(screen.queryByRole('listbox', { name: 'Voices of this chapter' })).toBeNull();
   });
 
+  // #2878: `<bdi>` does not isolate an override, so the voice's name loses it.
+  it('draws a track name without its bidi override, on the button and in the list', async () => {
+    const odd: Voice = { ...voices[0], name: 'Nar\u202Erator' };
+    render(<Harness onChoose={vi.fn()} current={odd} extra={{ voices: [odd] }} />);
+    const trigger = screen.getByRole('button', { name: /^Voice:.*Narrator/ });
+    await userEvent.click(trigger);
+    const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    expect(list.textContent).not.toContain('\u202E');
+  });
+
   // #3380: a long track or character name is clipped to the list, so each carries its name as a title.
   it('gives each voice row its name as a title', async () => {
     render(<Harness onChoose={vi.fn()} />);

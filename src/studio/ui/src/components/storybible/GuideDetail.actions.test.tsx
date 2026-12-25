@@ -41,7 +41,7 @@ describe('Story Bible header actions by mode', () => {
     renderDetail(unlocked);
     expect(screen.getByRole('button', { name: 'Lock entry' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit this entry' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Delete entity' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete entry' })).toBeNull();
   });
 
   it('edit mode offers Save, Cancel and a red Delete, and no Lock', () => {
@@ -49,7 +49,7 @@ describe('Story Bible header actions by mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
     expect(screen.getByRole('button', { name: 'Save changes to this entry' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeTruthy();
-    const deleteButton = screen.getByRole('button', { name: 'Delete entity' });
+    const deleteButton = screen.getByRole('button', { name: 'Delete entry' });
     expect(deleteButton.className).toContain('border-[var(--danger)]');
     expect(deleteButton.className).toContain('text-[var(--danger-text)]');
     expect(screen.queryByRole('button', { name: 'Lock entry' })).toBeNull();
@@ -61,7 +61,7 @@ describe('Story Bible header actions by mode', () => {
     expect(screen.getByRole('button', { name: 'Unlock entry' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit this entry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete entity' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete entry' })).toBeNull();
   });
 
   it('cannot be locked mid-edit, so Lock then Unlock can no longer snap back into edit mode', () => {
@@ -162,7 +162,7 @@ describe('deleting an entry', () => {
     );
     await screen.findByRole('heading', { name: 'Alice' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete entity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
     fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete entry' })).getByRole('button', { name: 'Delete entry' }));
     await waitFor(() => expect(rowNames()).not.toContain('Alice'));
     expect(notify).toHaveBeenCalledWith('Deleted “Alice”.');

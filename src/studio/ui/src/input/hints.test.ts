@@ -100,6 +100,11 @@ describe('footerHints', () => {
     expect(footerHints('booth', keymap).filter((hint) => hint.off)).toEqual([]);
   });
 
+  it('the Narrator hint alone is struck when the Narrator track is marked as not a voice (#3581)', () => {
+    const struck = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'narratorOff' as const])).filter((hint) => hint.off);
+    expect(struck).toMatchObject([{ id: 'hint-booth.voice.0', offReason: 'The Narrator track is turned off as not a voice' }]);
+  });
+
   it('the voice hints are struck for a take REAPER started too, as their keys refuse it (#3666)', () => {
     const held = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'takeInDaw' as const]), 'REAPER');
     const voice = held.filter((hint) => hint.id?.startsWith('hint-booth.voice'));

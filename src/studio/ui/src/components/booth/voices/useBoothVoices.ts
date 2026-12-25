@@ -3,7 +3,7 @@ import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
 import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
-import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
+import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -16,10 +16,16 @@ import { useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
 import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
-import { withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { voiceName, withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
+
+/** A name in that message, cut so the two sentences stay within a toast's two lines. */
+const cut = (name: string) => shortName(name, 18);
+/** The topic of that message: the whole of it, when a take ends, takes the place of its first sentence at once rather than queue behind it. */
+const VOICE_GONE_TOPIC = 'booth-voice-gone';
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';
@@ -38,6 +44,8 @@ export type BoothVoices = {
   voices: Voice[];
   /** What the chapter's link points at, which says why no voice is listed. */
   linkKind: ChapterLinkKind;
+  /** The folder's Narrator track is marked as not a voice, so no voice is the Narrator (#3581). */
+  narratorOff: boolean;
   /** The voice the next take, or the take running now, records on. */
   current?: Voice;
   /** A choice the host is answering: the control shows it as busy, and a press meanwhile is sent once it answers (the last one wins). */
@@ -319,11 +327,52 @@ export function useBoothVoices({
     const children = folderChildren(tracks, link).filter((child) => !linkedTracks.includes(child.guid.toLowerCase()));
     return children.length > 0 && children.every((child) => setup.notVoiceGuids.includes(child.guid.toLowerCase())) ? 'marked' : 'empty';
   }, [link, tracks, trackState.reading, answered, chapterId, setup.notVoiceGuids, linkedTracks]);
+  const narratorOff =
+    !!link &&
+    !voices.some((voice) => voice.narrator) &&
+    folderChildren(tracks, link).some((child) => child.name.trim().toLowerCase() === 'narrator' && setup.notVoiceGuids.includes(child.guid.toLowerCase()));
   // Until the host's answer for this chapter arrives, the voice it records on with no choice made: the Narrator, else the first.
   const fromHost = hostVoice.chapterId === chapterId ? voices.find((voice) => voice.guid.toLowerCase() === hostVoice.guid.toLowerCase()) : undefined;
   const confirmed = fromHost ?? voices.find((voice) => voice.narrator) ?? voices[0];
   const asked = pressed?.chapterId === chapterId ? voices.find((voice) => voice.guid === pressed.guid) : undefined;
   const current = asked ?? confirmed;
+
+  // The voice the control showed was deleted in the DAW, so the Booth is on another one and says so (#3954). The one proof is a track that
+  // was in the DAW's live list and is not in a later one: a voice added and not yet read back, the saved file standing in for a DAW that does
+  // not answer, or a voice setup not loaded yet drop a voice from the list for a moment without it having gone.
+  // shortcut: only a deletion seen while the Booth is open is said; one made while another page shows would need the host to report it.
+  const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
+  const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
+  // A voice that went during a take: the whole message, with where the Booth is now, is said when the take ends.
+  const owed = useRef<{ chapterId: string; guid: string; gone: string }>(undefined);
+  useEffect(() => {
+    if (owed.current && !recording && current) {
+      // A deletion undone during the take leaves nothing to say.
+      const { guid } = owed.current;
+      if (owed.current.chapterId === chapterId && !voices.some((voice) => voice.guid === guid))
+        notify(`${owed.current.gone} The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
+      owed.current = undefined;
+    }
+    // Another chapter or another link is the narrator's own change.
+    const last = shown.current?.chapterId === chapterId && shown.current.link === link ? shown.current : undefined;
+    const has = (guid: string) => !!inDaw?.some((track) => track.guid.toLowerCase() === guid.toLowerCase());
+    const unlisted = last?.inDaw && !voices.some((voice) => voice.guid === last.guid);
+    // Not listed and the DAW has not answered: keep it, so a deletion proved by the next live read is still said.
+    if (unlisted && !inDaw) return;
+    if (!current) {
+      // The last voice went: the control already says there is none, so only the one that went is named.
+      if (unlisted && !has(last.guid)) {
+        notify(`“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`, 'error');
+        shown.current = undefined;
+      }
+      return;
+    }
+    shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
+    if (!unlisted || has(last.guid)) return;
+    const gone = `“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`;
+    if (recording) owed.current = { chapterId, guid: last.guid, gone };
+    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
+  }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and
   // only the last of several such presses is (a narrator who presses Num 1 then Num 2 means Num 2).
@@ -464,6 +513,8 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      // The Narrator track is there but turned off: the key says why, as its struck hint does, and asks nothing (#3581).
+      if (n === 0 && narratorOff) return notify(`${NARRATOR_OFF_REASON}.`, 'info');
       if (refusedForStart(true)) return;
       // Past the refusals the key acts: a popup still leaving (Escape on Record options a moment ago) must not give focus back to its trigger after it.
       claimFocusForPage();
@@ -498,7 +549,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart, narratorOff],
   );
 
   const addOne = useCallback(
@@ -727,6 +778,7 @@ export function useBoothVoices({
     folders: setup.layout === 'folders',
     voices,
     linkKind,
+    narratorOff,
     current,
     confirmed,
     takeQueued,
