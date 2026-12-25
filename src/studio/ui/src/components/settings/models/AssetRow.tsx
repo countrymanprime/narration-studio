@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useRowActionFocus } from '../../../hooks/useRowActionFocus';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
@@ -79,21 +79,8 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
     : status === 'installed'
       ? { ...pill, label: installedLabel(item.verifiedAt, view.unchecked) }
       : pill;
-  // A row's action takes the pressed button away (Download becomes Cancel, then Check the files; a check that finds damage, Repair):
-  // focus goes to the button that replaced it, not to the page body (#4468).
-  const actions = useRef<HTMLSpanElement>(null);
-  const pressed = useRef(false);
-  useEffect(() => {
-    if (!pressed.current) return;
-    const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
-    if (lost) actions.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    else if (!actions.current?.contains(document.activeElement)) pressed.current = false;
-    if (status !== 'downloading' && status !== 'verifying' && !checking) pressed.current = false;
-  }, [status, checking]);
-  const act = (action: () => void) => () => {
-    pressed.current = true;
-    action();
-  };
+  // A check that finds the files damaged takes the pressed button away too.
+  const { ref: actions, act } = useRowActionFocus(`${status} ${checking}`, status === 'downloading' || status === 'verifying' || checking);
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
