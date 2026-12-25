@@ -109,6 +109,13 @@ export async function clickNav(page: Page, name: AppPage): Promise<void> {
   // the item, and wait for the drawer to close so the page behind it is the one photographed. Only when the menu button
   // is what the layout shows, never on a timeout guess.
   const menuButton = page.getByRole('button', { name: 'Open navigation' });
+  const railItem = page
+    .locator('aside:visible')
+    .first()
+    .getByRole('button', { name: navItemName(name) });
+  // `isVisible` answers at once, and straight after `load` the app may not have drawn its shell: asked then, a narrow window reads as a wide one and the
+  // rail is waited for until the test times out (#4469, #3930). Wait for whichever of the two this layout draws.
+  await menuButton.or(railItem).first().waitFor();
   if (await menuButton.isVisible()) {
     await menuButton.click();
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
@@ -116,11 +123,7 @@ export async function clickNav(page: Page, name: AppPage): Promise<void> {
     await drawer.waitFor({ state: 'hidden' });
     return;
   }
-  await page
-    .locator('aside:visible')
-    .first()
-    .getByRole('button', { name: navItemName(name) })
-    .click();
+  await railItem.click();
   // Below 1360 px the rail opens over the page while the pointer is on it: leave it, so it does not cover the page it just opened.
   const viewport = page.viewportSize();
   if (viewport) await page.mouse.move(viewport.width - 1, viewport.height - 1);
