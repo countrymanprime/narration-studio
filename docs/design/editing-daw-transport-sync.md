@@ -22,7 +22,7 @@ That is why Play in the app sounds different from Play in REAPER and does not mo
 
 **Four commands, one stream.** `set_cursor`, `play_from` and `stop_play` act (a fifth, `play_range`, plays a stretch and stops itself, [design](play-a-range-in-the-daw.md)); `watch_transport` takes a lease on a `TRANSPORT` stream. A poll of an existing read was the alternative: `projectState` carries no cursor, and a `read_place` round trip is a command file, a defer cycle and an event for every sample. The lease costs REAPER three API reads per defer cycle and, while it plays, four small appends a second ([cost](../architecture/reaper-bridge.md#transport-sync-narration_transportlua)). Four a second is the rate at which a word (about 0.3 s) lights without lagging by more than one; the host and the page add no rate of their own. A stopped REAPER sends only changes.
 
-**The lease is the bound.** The host asks for 6 s and renews every 3 s while the page is open and visible. A page that closes, a hidden window, or a dead host stops the stream within 6 s; REAPER caps any lease at 10 s.
+**The lease is the bound.** The host asks for 6 s and renews every 3 s while the page is open and visible. A renewal is waited for as long as a change is, not taken back at 3 s: on a slow link that read to the page as a refused lease and ended the play it was following (#3752). A DAW gone quiet is still seen from the positions that stop. A page that closes, a hidden window, or a dead host stops the stream within 6 s; REAPER caps any lease at 10 s.
 
 ## The clock mapping
 
