@@ -164,7 +164,7 @@ func (s *Service) NarratorAdd(name string) (NarratorsChange, error) {
 	}
 	narrator := StoredNarrator{ID: nextNarratorID(file.Narrators), Name: name, AddedAt: s.now().UTC(), Files: []NarratorFile{}}
 	file.Narrators = append(file.Narrators, narrator)
-	if err := writeVersioned(NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
 		return NarratorsChange{}, err
 	}
 	return NarratorsChange{Narrators: viewNarrators(file.Narrators), Changed: []string{narrator.ID}}, nil
@@ -196,7 +196,7 @@ func (s *Service) NarratorRemove(id string) (NarratorsChange, error) {
 	}
 	if len(changed) > 0 {
 		file.Narrators = kept
-		if err := writeVersioned(NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
 			return NarratorsChange{}, err
 		}
 	}
@@ -229,7 +229,7 @@ func (s *Service) NarratorFileAdd(narratorID string, record NarratorFile) (Narra
 			return NarratorsChange{}, err
 		}
 		narrator.Files = append(narrator.Files, record)
-		if err := writeVersioned(NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, NarratorsFile(s.config.Project), narratorsWhat, file); err != nil {
 			return NarratorsChange{}, err
 		}
 		return NarratorsChange{Narrators: viewNarrators(file.Narrators), Changed: []string{record.ID}}, nil

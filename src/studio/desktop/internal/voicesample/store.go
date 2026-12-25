@@ -396,6 +396,7 @@ func (s *Service) writeStore(file storeFile) error {
 	if err := os.WriteFile(temporary, raw, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", what, err)
 	}
+	s.config.Reporter.KeepPrevious(path)
 	if err := s.renameFile(temporary, path); err != nil {
 		_ = os.Remove(temporary)
 		return fmt.Errorf("could not activate the %s file: %w", what, err)

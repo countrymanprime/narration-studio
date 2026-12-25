@@ -225,7 +225,7 @@ func (s *Service) StackRecord(chapterID string, request StackRecordRequest) (Sta
 	} else {
 		file.Stacks = append(file.Stacks, stack)
 	}
-	if err := writeVersioned(StacksFile(s.config.Project), stacksWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, StacksFile(s.config.Project), stacksWhat, file); err != nil {
 		return StackChange{}, err
 	}
 	sort.Strings(changed)
@@ -270,7 +270,7 @@ func (s *Service) StackRemove(chapterID, passageID string, takeIDs []string) (St
 	}
 	if len(changed) > 0 {
 		file.Stacks = kept
-		if err := writeVersioned(StacksFile(s.config.Project), stacksWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, StacksFile(s.config.Project), stacksWhat, file); err != nil {
 			return StackChange{}, err
 		}
 	}
@@ -345,7 +345,7 @@ func (s *Service) RetryModeSet(level, chapterID, passageID string, mode RetryMod
 		return RetryModeAnswer{}, errors.New("too many passages have their own retry mode")
 	}
 	file.Retry = retry
-	if err := writeVersioned(StacksFile(s.config.Project), stacksWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, StacksFile(s.config.Project), stacksWhat, file); err != nil {
 		return RetryModeAnswer{}, err
 	}
 	return resolveRetry(file.Retry, level, chapterID, passageID), nil

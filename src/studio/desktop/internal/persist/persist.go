@@ -3,6 +3,9 @@
 // beside the original as `<name>.corrupt-<timestamp>`, a fresh one is started, the log records it and the narrator is told; a file
 // written by a newer version of the app is refused with a message and never overwritten. Nothing here reads the file's content
 // into a log or a notice: manuscript text can be in it.
+//
+// A narrator's file also keeps the copy from before its last save (KeepPrevious), which a read uses when the current one cannot be
+// decoded, so a damaged file costs the last change rather than all of them.
 package persist
 
 import (
@@ -121,11 +124,15 @@ func (r *Reporter) read(path, what string, class Class, decode func([]byte) erro
 		r.log("persisted_corrupt", fmt.Sprintf("%s file %s is not valid JSON; it starts empty and the next save replaces it", what, filepath.Base(path)))
 		return Healed
 	}
+	if outcome, ok := r.fallBack(path, what, bytes, decode); ok {
+		return outcome
+	}
 	r.quarantine(path, what)
 	return Quarantined
 }
 
-func (r *Reporter) quarantine(path, what string) {
+// keptName is where a damaged file is kept: `<path>.corrupt-<timestamp>`, never one that is already there.
+func (r *Reporter) keptName(path string) string {
 	kept := path + ".corrupt-" + r.stamp()
 	// Two corrupt files in the same second must not overwrite each other's copy.
 	for attempt := 2; ; attempt++ {
@@ -133,6 +140,16 @@ func (r *Reporter) quarantine(path, what string) {
 			break
 		}
 		kept = fmt.Sprintf("%s.corrupt-%s-%d", path, r.stamp(), attempt)
+	}
+	return kept
+}
+
+func (r *Reporter) quarantine(path, what string) {
+	kept := r.keptName(path)
+	// The previous copy that was not used goes aside with the damaged file: left in place, the next save would take the missing
+	// file for a cleared one and remove it.
+	if err := Rename(path+PreviousSuffix, kept+PreviousSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.log("persisted_previous", fmt.Sprintf("the previous copy of %s could not be moved aside: %v", filepath.Base(path), err))
 	}
 	r.log("persisted_corrupt", fmt.Sprintf("%s file %s is not valid JSON; keeping it as %s and starting a fresh one", what, filepath.Base(path), filepath.Base(kept)))
 	move := Rename

@@ -176,6 +176,7 @@ func (s *Service) saveNotes(notes map[string]any) error {
 	if err != nil {
 		return err
 	}
+	s.persist.Load().KeepPrevious(path)
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write manuscript sidecar: %w", err)
 	}

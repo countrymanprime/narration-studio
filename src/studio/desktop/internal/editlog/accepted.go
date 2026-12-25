@@ -172,7 +172,7 @@ func (s *Service) Accept(chapterID string, keys []string) (AcceptedChange, error
 		changed = append(changed, key.key)
 	}
 	if len(changed) > 0 {
-		if err := writeVersioned(AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
 			return AcceptedChange{}, err
 		}
 	}
@@ -211,7 +211,7 @@ func (s *Service) Unaccept(chapterID string, keys []string) (AcceptedChange, err
 	}
 	if len(changed) > 0 {
 		file.Words = kept
-		if err := writeVersioned(AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
 			return AcceptedChange{}, err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"desktop/internal/brand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -659,7 +660,7 @@ func resetDerived(project string) error {
 		return fmt.Errorf("could not clear project data: %w", err)
 	}
 	for _, path := range append(paths, backups...) {
-		if err := os.RemoveAll(path); err != nil {
+		if err := errors.Join(os.RemoveAll(path), os.RemoveAll(path+persist.PreviousSuffix)); err != nil {
 			return fmt.Errorf("could not clear project data: %w", err)
 		}
 	}
@@ -682,7 +683,7 @@ func (s *Service) Clear() error {
 		return fmt.Errorf("could not clear project data: %w", err)
 	}
 	// The user dictionary is how the narrator decided to say words, which a new manuscript does not undo; Clear removes it.
-	if err := os.RemoveAll(userdictionary.File(project)); err != nil {
+	if err := errors.Join(os.RemoveAll(userdictionary.File(project)), os.RemoveAll(userdictionary.File(project)+persist.PreviousSuffix)); err != nil {
 		return fmt.Errorf("could not clear project data: %w", err)
 	}
 	// The old script markup file (prep/markup.json) is no longer read since marks replaced it; an explicit clear still

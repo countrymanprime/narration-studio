@@ -448,6 +448,7 @@ func (s *Store) writeLocked(file storeFile) error {
 	if err != nil {
 		return err
 	}
+	s.persist.Load().KeepPrevious(s.path)
 	if err := persist.WriteFile(s.path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write %s: %w", FileName, err)
 	}
