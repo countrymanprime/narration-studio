@@ -206,7 +206,9 @@ The Inspector shows:
   columns, each with its key, the decision taken outlined; an optional note with the decision (a box with a placeholder,
   up to 2,000 characters), and the check's confidence, or why it has none. All four work on any note, and the note
   reads as the one you pressed, whatever kind it is: **Fix in edit** on a misread takes it off the re-record list, and
-  **Needs pickup** on a repeat puts it on;
+  **Needs pickup** on a repeat puts it on. **Fix in edit** on a gap from the recording check takes its line off Pickups.
+  A decision saved by an earlier version did not keep which of the two you pressed: it still reads by its kind, so a
+  misread stays a pickup until you press **Fix in edit** again;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
 A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the
@@ -268,7 +270,7 @@ or is fine as read. With a DAW that can loop a note (REAPER, Audacity), it loops
 you press the button again (it reads **Stop hearing it** while it plays) or select another note. Playing, stopping or recording from
 the app while it loops also puts back the time selection, loop points and repeat you had. When the DAW is not
 connected, cannot place the note or refuses, the app plays the note's recording itself, once. A message says
-where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a note with no time in its
+where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a recording that starts while the app plays stops it at once; a note with no time in its
 recording cannot be heard, and the button says why.
 
 ![Proof - Hear it on a note: Stop hearing it while it loops in REAPER with 3 s either side, and the note's paragraph in the script with the ones before and after](../../images/ui/proof-hear-it.webp)

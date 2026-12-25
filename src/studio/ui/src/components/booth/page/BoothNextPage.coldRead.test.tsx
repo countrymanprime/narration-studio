@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
 // A voice choice not yet answered (`held.out`, #3657): the page's own hook otherwise.
-const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null }));
+const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null, punchStarting: undefined as (() => boolean) | undefined }));
 vi.mock('../voices/useBoothVoices', async (original) => {
   const actual = await original<typeof import('../voices/useBoothVoices')>();
   return {
     ...actual,
     useBoothVoices: (options: Parameters<typeof actual.useBoothVoices>[0]) => {
+      held.punchStarting = options.punchStarting;
       const voices = actual.useBoothVoices(options);
       return { ...voices, whenChosen: () => held.out ?? voices.whenChosen() };
     },
@@ -25,6 +26,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
+import { CHECK_OFFER, COLD_READ_CHAPTER_CHANGED, START_CALLED_OFF, START_CALLED_OFF_SENT } from '../toastSentences';
 import { COLD_SETTLED, MODE_SETTLED } from './useBoothPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -104,7 +106,8 @@ function fakeHost() {
   };
 }
 
-function renderPage(setup: Parameters<typeof dawFor>[0] = 'reaper', over: Partial<NarrationApi> = {}) {
+/** `search` is the address: the default arrives at a chapter (Record in Booth), '' is the nav item. */
+function renderPage(setup: Parameters<typeof dawFor>[0] = 'reaper', over: Partial<NarrationApi> = {}, search?: string) {
   const host = fakeHost();
   const daw = dawFor(setup);
   const recordStart = vi.spyOn(daw, 'recordStart');
@@ -113,7 +116,7 @@ function renderPage(setup: Parameters<typeof dawFor>[0] = 'reaper', over: Partia
   const api = pageApi({ passageMapRecordRun: async () => {}, ...host.api, ...over } as Partial<NarrationApi>);
   const journal = newJournal();
   const tree = (projectFolder: string) => (
-    <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
+    <BoothHost api={api} daw={daw} journal={journal} overlay={overlay} search={search}>
       <BoothNextPage hasManuscript navigate={navigate} projectFolder={projectFolder} />
     </BoothHost>
   );
@@ -259,18 +262,7 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     expect(page.recordStart).not.toHaveBeenCalled();
   });
 
-  it("the choice is the Booth visit's: a Booth opened again reads Record, so a lone Space records", async () => {
-    renderPage();
-    await ready();
-    await chooseCold();
-    expect(mainName()).toBe('Cold read');
-    cleanup();
-    renderPage();
-    await ready();
-    expect(mainName()).toBe('Record');
-  });
-
-  it('goes back to Record when another project is opened with the Booth on screen', async () => {
+  it('another project opened with the Booth on screen has its own choice: Record until picked there', async () => {
     const page = renderPage();
     await ready();
     await chooseCold();
@@ -554,6 +546,77 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
   });
 
+  it('Next chapter during a cold read says it ended and keeps the mode: the next press is a cold read, never a take (#4210)', async () => {
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(COLD_READ_CHAPTER_CHANGED);
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+    skipStartGuard();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(2);
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(screen.queryByText(CHECK_OFFER)).toBeNull();
+  });
+
+  it('coming back by the nav keeps Cold read from the first draw, and leaving says nothing (#4251)', async () => {
+    const first = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    first.view.unmount();
+    expect(first.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
+    renderPage('reaper', {}, '');
+    await waitFor(() => expect(main()).not.toBeNull());
+    expect(mainName()).toBe('Cold read');
+  });
+
+  it('a return to a chapter address (Back to Booth, history Back) keeps Cold read', async () => {
+    renderPage();
+    await ready();
+    await chooseCold();
+    cleanup();
+    renderPage();
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+  });
+
+  it('a chapter change after the narrator stopped the cold read says nothing, though the host is still ending it', async () => {
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    page.holdStops();
+    await act(async () => void fireEvent.click(main()));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
+  });
+
+  it('the footer says what Space does in the chosen mode', async () => {
+    renderPage();
+    await ready();
+    expect(document.getElementById('bkeys')!.textContent).toContain('Record / stop');
+    await chooseCold();
+    expect(document.getElementById('bkeys')!.textContent).toContain('Cold read / stop');
+  });
+
+  it('a chapter change with only the mode chosen says nothing', async () => {
+    const page = renderPage();
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
+  });
+
   it('the same press once the window has passed starts a cold read', async () => {
     const page = renderPage();
     await ready();
@@ -661,6 +724,40 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     held.out = null;
     await act(async () => answer(true));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  // #4355 with #4380: R's take in Cold read mode is called off by a later press of the main button, as in Record mode.
+  it('calls off an R take still starting in Cold read mode, from the main button more than a second later', async () => {
+    const page = renderPage();
+    page.recordStart.mockImplementation(() => new Promise(() => {}));
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    const later = Date.now() + 2000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    clock.mockRestore();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(START_CALLED_OFF_SENT('REAPER'));
+    expect(page.teleprompterStart).not.toHaveBeenCalledWith(expect.objectContaining({ coldRead: true }));
+  });
+
+  it('a punch called off while its passage voice is being set holds the voice no longer', async () => {
+    const page = renderPage('reaper', { ...punch, boothVoiceSet: () => new Promise<never>(() => {}) });
+    await ready();
+    skipStartGuard();
+    for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(held.punchStarting?.()).toBe(true);
+    const later = Date.now() + 2000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    clock.mockRestore();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(START_CALLED_OFF);
+    expect(held.punchStarting?.()).toBe(false);
   });
 
   it('says the Main button choices wait for the cold read while one runs', async () => {

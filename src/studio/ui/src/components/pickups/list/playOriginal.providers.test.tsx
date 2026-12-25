@@ -13,9 +13,10 @@ import type { DawClient } from '../../../ports/index';
 import { overlay } from '../../../overlay/overlayService';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { PortOverrides } from '../../../ports/usePort';
+import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
-import { usePlayOriginal } from './usePlayOriginal';
+import { usePlayOriginal, ORIGINAL_TOPIC } from './usePlayOriginal';
 
 // The Pickups list's Play original goes through the playback providers (playback/providers.ts): the DAW's transport first, the app's
 // range player when the DAW cannot play now or refuses, nothing while the DAW records.
@@ -578,6 +579,46 @@ describe('a-recording-daw-keeps-the-room-quiet', () => {
     await flush();
     expect(audio.play).not.toHaveBeenCalled();
     expect(refused).toEqual(['REAPER is recording, so nothing plays. Stop recording first.']);
+    expect(result.current.playingId).toBeNull();
+  });
+});
+
+describe('a-late-recording-answer-stops-the-apps-original', () => {
+  it('stops the app at once and says why when the refusal comes after the app took over (#4117)', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    transport = vi.fn(() => new Promise<DawResult>((resolve) => (answer = resolve)));
+    const { result } = await mountRead(DAW_SETUPS.reaper);
+    await act(async () => {
+      void result.current.play(pickup(15));
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    });
+    expect(audio.play).toHaveBeenCalled();
+    expect(result.current.playingId).not.toBeNull();
+    audio.pause.mockClear();
+    // The "Played in the app instead." message, on the list's topic, goes before the stop is said.
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    await act(async () => {
+      answer({ ...ok, ok: false, message: 'REAPER is recording. Stop recording first.', refused: 'REAPER is recording.', code: 'recording' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(dismiss).toHaveBeenCalledWith(ORIGINAL_TOPIC);
+    expect(refused).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.']);
+  });
+});
+
+describe('a-recording-stops-the-apps-original', () => {
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops at once when a recording starts while the app plays the line (#4477)', async () => {
+    const { result } = await mountRead(DAW_SETUPS['reaper-off']);
+    await act(() => result.current.play(pickup(15)));
+    await flush();
+    expect(result.current.playingId).not.toBeNull();
+    audio.pause.mockClear();
+    act(() => setDawRecording('REAPER'));
+    expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
   });
 });

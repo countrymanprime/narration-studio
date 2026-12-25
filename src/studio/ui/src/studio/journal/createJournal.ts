@@ -11,6 +11,9 @@ import { createLeaveGuard, type LeaveGuardStore } from './leaveGuard';
 /** Structural on purpose: the shared `Refusal` schema belongs to the contract kit, and the compositions unify the two. */
 type Refusal = { code: string; reason: string };
 
+/** Whether the project a change began in is still the open one; it waits, where needed, until the app has heard which project that is. */
+export type StillOpen = () => boolean | Promise<boolean>;
+
 export type Result<R> = { ok: true; value: R } | { ok: false; refusal: Refusal };
 
 export type Command<R> = {
@@ -25,9 +28,21 @@ export type Command<R> = {
    * the journal can ask the DAW whether the change is still its last action; without it the DAW cannot say and a DAW entry is refused (rule 4).
    */
   dawAction?(result: R): DawAction | undefined;
-  run(): Promise<Result<R>>;
-  /** The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. */
-  undo?(result: R): Promise<Result<unknown>>;
+  /**
+   * A command that writes a record, or asks the DAW again, after awaiting the DAW asks `stillOpen` first and answers `PROJECT_CHANGED` when it
+   * says no (#4069).
+   */
+  run(stillOpen?: StillOpen): Promise<Result<R>>;
+  /**
+   * The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. It asks `stillOpen`
+   * as `run` does.
+   */
+  undo?(result: R, stillOpen?: StillOpen): Promise<Result<unknown>>;
+  /** What the app says it is doing when `run` takes a while (a slow link to the DAW), such as `Adding the effect`. */
+  waiting?: string;
+  /** Exactly what `run` sends (ids, ranges, settings): a second act with the same one, while the first runs, joins it, so the change is
+   *  made once. A command with none never joins: a label alone does not tell two changes apart. */
+  same?: string;
   /** Why a command with no `undo` has none (rule 7); a default sentence is used when it is left out. */
   notUndoableReason?: string;
 };
@@ -44,8 +59,12 @@ export type JournalOptions = {
   dawLastAction: DawLastAction;
   /** Called when an Undo of a DAW change has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it has finished. */
   onDawWait?: (label: string, id: number) => () => void;
+  /** Called when a command with `waiting` has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it answers. */
+  onActWait?: (doing: string) => () => void;
   /** Called as an Undo begins, before anything is asked. */
   onUndoStart?: (id: number) => void;
+  /** Called as a change begins; what it returns says later whether the same project is still open. */
+  projectMark?: () => StillOpen;
 };
 
 /** One history row. `refusal` is the sentence Undo would give right now, or null when Undo would go ahead. */
@@ -61,7 +80,9 @@ type HistoryRow = {
 };
 
 export type Journal = LeaveGuardStore & {
-  /** Runs the command; a refusal is returned unchanged and journals nothing. */
+  /** A `StillOpen` for now, for a command run outside `act`. */
+  mark(): StillOpen;
+  /** Runs the command; a refusal is returned unchanged and journals nothing. Neither does one that finished after another project opened. */
   act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>>;
   /** `join`: a press that goes on to more work waits for an Undo of this entry already running, as a second press on a DAW change does (#3545). */
   undo(id: number, options?: { join?: boolean }): Promise<Result<unknown>>;
@@ -95,7 +116,7 @@ type Entry = {
   /** What the DAW's undo history holds for it, when the command said. */
   dawAction: DawAction | undefined;
   /** Runs the inverse with the value `run` returned; absent when the command has none. */
-  inverse: (() => Promise<Result<unknown>>) | null;
+  inverse: ((stillOpen: StillOpen) => Promise<Result<unknown>>) | null;
   notUndoableReason: string;
   /** Its undo went to the DAW and was not confirmed. */
   unconfirmed?: boolean;
@@ -105,6 +126,14 @@ const refusal = (code: string, reason: string): Result<never> => ({ ok: false, r
 
 /** An undo the DAW took and did not confirm: it may still land, so the journal does not send that entry's undo again. */
 const UNCONFIRMED = 'daw-unconfirmed';
+
+const stays: StillOpen = () => true;
+
+/** What a command answers when `stillOpen` said no; the journal words it. */
+export const PROJECT_CHANGED: Result<never> = refusal('project-changed', 'Another project opened before this change finished.');
+
+/** What the narrator is told when a DAW edit outlived its project; said by `act`, and by a command run outside it. */
+export const projectChangedInDaw = (name: string): string => `Another project opened before ${name} finished your edit. Check the earlier project in ${name}.`;
 
 /** How an inverse passes on the DAW's refusal of `undoLast`. */
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
@@ -122,7 +151,7 @@ function isResult(answer: unknown): answer is Result<unknown> {
 }
 
 export function createJournal(options: JournalOptions): Journal {
-  const { dawName, dawLastAction, onDawWait, onUndoStart } = options;
+  const { dawName, dawLastAction, onDawWait, onUndoStart, onActWait, projectMark = () => stays } = options;
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
@@ -194,8 +223,38 @@ export function createJournal(options: JournalOptions): Journal {
     return daw ?? staticRefusal(entry) ?? sameThing(entry);
   }
 
-  async function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
-    const result = await command.run();
+  // The commands with `same` that are running, by it.
+  const acting = new Map<string, Promise<Result<{ id: number; value: unknown }>>>();
+
+  function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+    const { waiting, same } = command;
+    const running = same === undefined ? undefined : (acting.get(same) as Promise<Result<{ id: number; value: R }>> | undefined);
+    if (running) return running;
+    let settle: (() => void) | undefined;
+    const timer = waiting && onActWait ? setTimeout(() => (settle = onActWait(waiting)), DAW_NOTICE_MS) : undefined;
+    const run = runAct(command).finally(() => {
+      clearTimeout(timer);
+      settle?.();
+      // Not a run a project switch has since forgotten.
+      if (same !== undefined && acting.get(same) === run) acting.delete(same);
+    });
+    if (same !== undefined) acting.set(same, run);
+    return run;
+  }
+
+  async function runAct<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+    const stillOpen = projectMark();
+    const result = await command.run(stillOpen);
+    const stopped = !result.ok && result.refusal.code === 'project-changed';
+    if (!result.ok && !stopped) return result;
+    // Another project is on screen: no entry, so no Undo there for a change that was not made in it (#4069).
+    const same = !stopped && stillOpen();
+    if (same !== true && !(await same)) {
+      return refusal(
+        'project-changed',
+        command.daw ? projectChangedInDaw(dawName()) : 'Another project opened. Your change was made, but it cannot be undone here.',
+      );
+    }
     if (!result.ok) return result;
     const { undo } = command;
     const entry: Entry = {
@@ -205,7 +264,7 @@ export function createJournal(options: JournalOptions): Journal {
       daw: command.daw === true,
       touches: [...command.touches],
       dawAction: command.dawAction?.(result.value),
-      inverse: undo ? () => undo.call(command, result.value) : null,
+      inverse: undo ? (still) => undo.call(command, result.value, still) : null,
       notUndoableReason: undo ? '' : notUndoableSentence(command),
     };
     entries = [...entries, entry].slice(-JOURNAL_LIMIT);
@@ -232,11 +291,15 @@ export function createJournal(options: JournalOptions): Journal {
       if (blocked) return { ok: false, refusal: blocked };
       let answer: unknown;
       try {
-        answer = await entry.inverse!();
+        answer = await entry.inverse!(projectMark());
       } catch {
         return refusal('undo-failed', 'That change could not be undone.');
       }
       if (!isResult(answer)) return refusal('undo-failed', 'That change could not be undone.');
+      if (!answer.ok && answer.refusal.code === 'project-changed') {
+        const name = dawName();
+        return refusal('project-changed', `Another project opened before ${name} finished the undo. Check the earlier project in ${name}.`);
+      }
       if (!answer.ok && answer.refusal.code === UNCONFIRMED) {
         entry.unconfirmed = true;
         emit();
@@ -254,6 +317,7 @@ export function createJournal(options: JournalOptions): Journal {
 
   return {
     ...leaveGuard,
+    mark: () => projectMark(),
     act,
     undo,
     undoLast: async () => {
@@ -285,6 +349,8 @@ export function createJournal(options: JournalOptions): Journal {
     has: (id) => entries.some((e) => e.id === id),
     clear: () => {
       entries = [];
+      // A change still running belongs to the project left: an identical one in the next project is its own.
+      acting.clear();
       emit();
     },
     subscribe: (listener) => {

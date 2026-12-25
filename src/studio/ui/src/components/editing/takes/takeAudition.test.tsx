@@ -10,6 +10,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import type { DawClient } from '../../../ports/index';
 import { PortOverrides } from '../../../ports/usePort';
 import { overlay } from '../../../overlay/overlayService';
+import { setDawRecording } from '../../../playback/appAudio';
 import { previewPlayOwner } from '../../../playback/dawPlayOwner';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
@@ -45,7 +46,7 @@ const stopChapter = vi.fn();
 /** The id of a take the passage no longer offers. */
 let hidden: string | null = null;
 
-function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, read?: DawRead) {
+function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, read?: DawRead, toasts = false) {
   const daw: DawClient = { ...createMockDawClient(DAW_SETUPS.reaper), ...client };
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={createMockApi()}>
@@ -60,10 +61,15 @@ function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, re
         mediaUrl: (f) => f,
         passageOf: (t) => (LINE.takes.some((x) => x.id === t.id && x.id !== hidden) ? { ...LINE, takes: LINE.takes.filter((x) => x.id !== hidden) } : null),
         stopChapter,
-        notify: (text, retry) => {
-          notices.push(text);
-          retries.push(retry);
-        },
+        // `toasts`: the hook's own notices, as the page has them.
+        ...(toasts
+          ? {}
+          : {
+              notify: (text: string, retry?: () => void) => {
+                notices.push(text);
+                retries.push(retry);
+              },
+            }),
       }),
     { wrapper },
   );
@@ -518,5 +524,73 @@ describe('a-daw-that-does-not-answer-the-preview', () => {
     act(() => result.current.stop());
     await flush();
     expect(toast).toHaveBeenLastCalledWith('REAPER would not stop. Stop it in REAPER.', { tone: 'error' });
+  });
+});
+
+describe('a-late-recording-answer-stops-the-apps-take', () => {
+  it('stops the app at once and says why when the refusal comes after the app took over (#4117)', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>((resolve) => (answer = resolve)) });
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS + 1);
+    });
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    audio.pause.mockClear();
+    const stops = result.current.stops;
+    answer({ ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.', code: 'recording' });
+    await flush();
+    // Counted as a stop from outside, which ends a comparison run (useTakeCompare).
+    expect(result.current.stops).toBe(stops + 1);
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
+  });
+  it('replaces the "Played in the app instead" message, as an error', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>((resolve) => (answer = resolve)) }, undefined, true);
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS + 1);
+    });
+    answer({ ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.', code: 'recording' });
+    await flush();
+    const [fellBack, stopped] = toast.mock.calls.slice(-2);
+    expect(fellBack).toEqual([expect.stringContaining(FELL_BACK), { topic: 'editing-take-retry' }]);
+    expect(stopped).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.', { topic: 'editing-take-retry', tone: 'error' }]);
+  });
+});
+
+describe('a-take-that-nothing-played-shows-play-again', () => {
+  it('does not stay on Stop when the DAW hangs and then the state read says recording', async () => {
+    let read: (state: { playState: string }) => void = () => {};
+    const projectState = () => new Promise<{ playState: string }>((resolve) => (read = resolve));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>(() => {}), projectState: projectState as never });
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS - 1);
+    });
+    read({ playState: 'recording' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2);
+    });
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+  });
+});
+
+describe('a-recording-stops-the-take-and-the-comparison-run', () => {
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops the app take, counted as a stop from outside, which ends a comparison run (#4477)', async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(audio.play).toHaveBeenCalled();
+    const stops = result.current.stops;
+    act(() => setDawRecording('REAPER'));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.stops).toBe(stops + 1);
   });
 });

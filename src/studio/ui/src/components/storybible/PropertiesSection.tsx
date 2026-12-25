@@ -8,6 +8,7 @@ import { TooltipTarget } from '../primitives/Tooltip';
 import { ENTRY_LABEL_COLUMN } from './Relationships';
 import { addDraftRow, moveDraftRow, removeDraftRow, updateDraftRow, type DraftProperty } from './propertyDraft';
 import { useErrorToast } from '../../hooks/useErrorToast';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // The narrator's labelled facts about an entry ("Codename", "Abilities", "Dossier"), in the order they keep. Read view: the saved list as
 // text. Edit mode: a row of two fields per property with move and remove buttons, and Add at the foot. The rows are the parent's draft
@@ -30,8 +31,9 @@ export function PropertiesSection({
 }) {
   useErrorToast(editing ? error : undefined);
   const shown = editing ? rows : saved;
+  const removal = useRowRemoval();
   return (
-    <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+    <div ref={removal.ref} className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
       <div className="mb-2 text-[0.82rem] font-medium text-[var(--text-muted)]">Properties</div>
       {shown.length === 0 ? (
         // No table and no column headers over nothing (R3SB1-9): one muted line, the same in read and edit view.
@@ -47,7 +49,9 @@ export function PropertiesSection({
           </TableHead>
           <TableBody>
             {editing
-              ? rows.map((row, index) => <EditRow key={row.id} row={row} index={index} count={rows.length} rows={rows} onChange={onChange} />)
+              ? rows.map((row, index) => (
+                  <EditRow key={row.id} row={row} index={index} count={rows.length} rows={rows} onChange={onChange} remove={removal.remove} />
+                ))
               : saved.map((property) => (
                   <TableRow key={property.key}>
                     <TableCell className="font-medium break-words">{property.key}</TableCell>
@@ -61,7 +65,7 @@ export function PropertiesSection({
         <>
           <div className="mt-3">
             <TooltipTarget text="Add a property">
-              <IconButton label="Add property" onClick={() => onChange(addDraftRow(rows))}>
+              <IconButton label="Add property" data-row-add onClick={() => onChange(addDraftRow(rows))}>
                 <FontAwesomeIcon icon={faPlus} />
               </IconButton>
             </TooltipTarget>
@@ -78,7 +82,9 @@ function EditRow({
   count,
   rows,
   onChange,
+  remove,
 }: {
+  remove: ReturnType<typeof useRowRemoval>['remove'];
   row: DraftProperty;
   index: number;
   count: number;
@@ -104,7 +110,7 @@ function EditRow({
           <IconButton label={`Move property ${name} down`} disabled={index === count - 1} onClick={() => onChange(moveDraftRow(rows, row.id, 1))}>
             <FontAwesomeIcon icon={faArrowDown} />
           </IconButton>
-          <IconButton label={`Remove property ${name}`} onClick={() => onChange(removeDraftRow(rows, row.id))}>
+          <IconButton label={`Remove property ${name}`} data-row-remove onClick={(event) => remove(event, () => onChange(removeDraftRow(rows, row.id)))}>
             <FontAwesomeIcon icon={faXmark} />
           </IconButton>
         </div>

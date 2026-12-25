@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../../types';
 import { buildPlaylist } from '../proof/playlist';
 import { clamp } from '../../clamp';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 
 const SKIP_SECONDS = 30;
 
@@ -107,7 +108,7 @@ export function useTrackPlayback(tracks: Track[], trackIndex: number, onTrackInd
   useEffect(() => () => audioRef.current?.pause(), []);
 
   const play = useCallback(() => {
-    if (!segment) return;
+    if (!segment || refusedForRecording()) return;
     startPlayback(audioRef.current!);
     setLoadError(false);
     setIsPlaying(true);
@@ -116,6 +117,15 @@ export function useTrackPlayback(tracks: Track[], trackIndex: number, onTrackInd
     audioRef.current!.pause();
     setIsPlaying(false);
   }, []);
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!isPlayingRef.current) return false;
+        pause();
+        return true;
+      }),
+    [pause],
+  );
   const togglePlay = useCallback(() => (isPlaying ? pause() : play()), [isPlaying, play, pause]);
 
   const skip = useCallback(

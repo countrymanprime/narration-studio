@@ -18,6 +18,7 @@ import { NewProjectDialog } from './NewProjectDialog';
 import { recentWhen } from './recentWhen';
 import { ExtensionBanner } from '../../appExtension';
 import type { ProjectSwitchResult, RecentProject, RunningDawProject } from '../../types';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // How long a removed recent project can be brought back. The host has no call that puts an entry back, so a removal is only sent to it when
 // this has passed (or the picker closes); until then the row is just hidden. Longer than the toast that offers the Undo, so the Undo is never
@@ -149,6 +150,7 @@ export function ProjectPicker({
   };
 
   const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const removal = useRowRemoval();
   const listRef = useRef<HTMLDivElement>(null);
   const pendingFocusRef = useRef<string | null | undefined>(undefined);
 
@@ -366,7 +368,8 @@ export function ProjectPicker({
                                     else removeButtonRefs.current.delete(entry.path);
                                   }}
                                   label={`Remove ${entry.name} from recent projects`}
-                                  onClick={() => removeRecent(entry)}
+                                  data-row-remove
+                                  onClick={(event) => removal.remove(event, () => removeRecent(entry))}
                                 >
                                   <FontAwesomeIcon icon={faXmark} />
                                 </IconButton>

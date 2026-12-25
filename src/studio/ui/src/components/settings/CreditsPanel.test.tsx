@@ -1065,3 +1065,28 @@ describe('CreditsPanel failed saves offer Retry', () => {
     expect(saveCreditsProjectValues.mock.calls[1]).toEqual(saveCreditsProjectValues.mock.calls[0]);
   });
 });
+
+// The second click of a double click lands on the same button, which by then acts on the next template.
+describe('CreditsPanel and a double click', () => {
+  it.each(['Delete', 'Duplicate'])('does one %s, not two', async (name) => {
+    const { api } = renderPanel();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
+    const before = (await api.creditsTemplates()).length;
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name }));
+    await new Promise((done) => setTimeout(done, 100));
+    expect((await api.creditsTemplates()).length).toBe(name === 'Delete' ? before - 1 : before + 1);
+  });
+});
+
+// A native button clicks on each repeat of a held Enter unless the repeat's default is stopped.
+describe('CreditsPanel and a held key', () => {
+  it.each(['Delete', 'Duplicate'])('stops the repeats on %s', async (name) => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
+    const button = screen.getByRole('button', { name });
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+  });
+});

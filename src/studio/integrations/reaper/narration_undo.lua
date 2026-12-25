@@ -20,7 +20,9 @@
 -- are REAPER's own ("Recorded media" in REAPER 7.82), so no label is fixed for it: narration_transport.lua keeps the change
 -- count, the top label and how many points the take left, read right after the stop. It is this while GetProjectStateChangeCount
 -- and the top label are both still those; undo_last undoes at most the take's points and then forgets the take, so a second
--- undo never reaches an older recording the narrator made. Seen in REAPER 7.82 on Linux, 2026-10-23 and 2026-10-24: one
+-- undo never reaches an older recording the narrator made. A pickup marked recorded or opened again over the take leaves a
+-- marker point on top of it: once every such mark is taken back, it is still this, and undo_last removes those points first
+-- (not counted); a mark not taken back makes it other. Seen in REAPER 7.82 on Linux, 2026-10-23 and 2026-10-24: one
 -- Undo_DoUndo2 took a stopped recording away and put an item it had split back whole, and a take with one roll left two
 -- points that two steps took away (docs/research/reaper-recording-undo-2026-10-23.md).
 --
@@ -66,14 +68,20 @@ end
 
 local RECORD_TAKE = 'record_take'
 
+-- Whether the next undo point is one of the pickup marker renames made over a take (narration_pickups.lua).
+local function pickup_on_top()
+  return on_top(core.brand.name .. ': resolve pickup') or on_top(core.brand.name .. ': reopen pickup')
+end
+
 -- What a kind may undo: { label, limit, take }, limit being the most points (nil: MAX_STEPS) and take whether it is the app's
 -- last recording, which is forgotten once undone. nil for a kind this bridge does not know. A record_take with no take to undo,
 -- or whose take is no longer REAPER's last action, has no label, so it is never on top.
 local function mark(registry, kind)
   if kind == RECORD_TAKE then
     local last = registry.transport_last_take and registry.transport_last_take()
-    if last and reaper.GetProjectStateChangeCount(0) == last.count then
-      return { label = last.label, limit = last.points, take = true }
+    -- A pickup still marked (or opened) over the take is a change of the narrator's own, so the take is not the last action.
+    if last and reaper.GetProjectStateChangeCount(0) == last.count and not (last.open and next(last.open)) then
+      return { label = last.label, limit = last.points, take = true, over = last.over, top = last.top }
     end
     return { label = false, limit = 0, take = true }
   end
@@ -87,7 +95,8 @@ local function last_action(session_dir, registry, run_id, kind)
     event(session_dir, 'ERROR', run_id, BAD_KIND)
     return
   end
-  event(session_dir, 'LAST_ACTION', run_id, kind, found.label and on_top(found.label) and 'this' or 'other')
+  local top = found.label and on_top(found.top or found.label)
+  event(session_dir, 'LAST_ACTION', run_id, kind, top and 'this' or 'other')
 end
 
 local function undo_last(session_dir, registry, run_id, kind, steps_text)
@@ -107,6 +116,12 @@ local function undo_last(session_dir, registry, run_id, kind, steps_text)
   end
   local label = found.label
   local most = math.min(steps, found.limit or steps)
+  -- The pickup marker points over a take come off first and are not counted as the take's.
+  for _ = 1, found.over or 0 do
+    if not pickup_on_top() or (reaper.Undo_DoUndo2(0) or 0) == 0 then
+      break
+    end
+  end
   local undone = 0
   while label and undone < most and on_top(label) do
     local done = reaper.Undo_DoUndo2(0)

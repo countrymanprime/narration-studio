@@ -76,6 +76,9 @@ export const LISTENING_NOT_READ_SENTENCE = 'The microphone is still being read, 
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
 
+/** Said when a chapter change ends a cold read. */
+export const COLD_READ_CHAPTER_CHANGED = 'The cold read ended because the chapter changed.';
+
 /** The offer to check a take against the script, with the Check recordings button. */
 export const CHECK_OFFER = 'Check this recording against the script?';
 
@@ -90,3 +93,16 @@ export const listeningFailedSentence = (reason: string, kept: boolean): string =
 /** Said once when a restore never got to the host; the host's own sentence for the other case (`soloLeftSentence` in bindings_daw_solo.go, the golden `daw-solo-restore-refused.json`) reads the same. */
 export const soloLeftSentence = (dawName: string): string =>
   `${dawName} could not unsolo the chapter's track, so others may stay silent. Unsolo it in ${dawName}.`;
+
+/** A record start that is taking long (a slow DAW link), said once, a few seconds in (#4355). */
+export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiting for ${recorderName(daw)} to start the take. Press again to call it off.`;
+/** The DAW records the take that was called off, and its stop is not yet answered. */
+export const startedCalledOffSentence = (daw: DawKind | undefined): string => `${recorderNameCapital(daw)} started the take you called off. Stopping it…`;
+/** A voice chosen while a take is starting: it changes nothing, calls nothing off and starts nothing (#4355, #4380). The host says the same. */
+export const VOICE_KEY_START_OUT = 'A take is starting. Choose the voice once it has started.';
+/** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
+export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
+/** The take key called off a start the DAW did not have yet: nothing will be recorded. */
+export const START_CALLED_OFF = 'Take called off.';
+/** The take key called off a start the DAW already has. */
+export const START_CALLED_OFF_SENT = (daw: DawKind | undefined): string => `Take called off. If ${recorderName(daw)} starts it, the Booth stops it.`;

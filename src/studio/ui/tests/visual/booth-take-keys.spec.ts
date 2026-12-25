@@ -45,6 +45,15 @@ type Surface = {
   notAPicker?: true;
 };
 
+/**
+ * Opens the chapter list with the pointer and waits for focus on the chapter shown. The list is visible a frame before it takes focus, and a key pressed in between
+ * goes to the button that opened it: Enter there chose nothing and left the list open (#4495).
+ */
+async function openChapterList(page: Page): Promise<void> {
+  await chapterButton(page).click();
+  await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+}
+
 const SURFACES: Surface[] = [
   {
     name: 'Record options',
@@ -70,8 +79,7 @@ const SURFACES: Surface[] = [
   {
     name: 'the chapter list',
     open: async (page) => {
-      await chapterButton(page).click();
-      await expect(page.getByRole('menu')).toBeVisible();
+      await openChapterList(page);
       return { trigger: chapterButton(page), inside: page.getByRole('menuitemradio').first() };
     },
   },
@@ -308,8 +316,7 @@ for (const name of ['Text settings', 'the speaker list', 'the voice list'] as co
 test('a held Enter with the chapter list open chooses once and starts no take', async ({ page }) => {
   await openBooth(page);
   const before = await chapterButton(page).getAttribute('aria-label');
-  await chapterButton(page).click();
-  await expect(page.getByRole('menu')).toBeVisible();
+  await openChapterList(page);
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
@@ -355,20 +362,22 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     expect(await dawRecording(page)).toBeFalsy();
   });
 
-  test('a question keeps Enter: "Roll again from ¶ N?" is not answered by the take key, and the take goes on', async ({ page }) => {
-    await openBooth(page, '?mockVoiceFolders=1&mockRollReplaces=1');
-    await page.getByRole('button', { name: /^Record$/ }).click();
-    await expect(stop(page)).toBeVisible();
-    await pastStartGuard(page);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.keyboard.press('r');
-    const question = page.getByRole('alertdialog', { name: /^Roll again from/ });
-    await expect(question).toBeVisible();
-    await page.keyboard.press('Enter');
-    await quiet(page);
-    await expect(question).toBeVisible();
-    expect(await dawRecording(page)).toBe(true);
-  });
+  for (const key of ['Enter', 'Space'])
+    test(`${key} answers "Roll again from ¶ N?" with Keep recording, so the take goes on (#4218)`, async ({ page }) => {
+      await openBooth(page, '?mockVoiceFolders=1&mockRollReplaces=1');
+      await page.getByRole('button', { name: /^Record$/ }).click();
+      await expect(stop(page)).toBeVisible();
+      await pastStartGuard(page);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('r');
+      const question = page.getByRole('alertdialog', { name: /^Roll again from/ });
+      await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(question).toBeHidden();
+      await quiet(page);
+      expect(await dawRecording(page)).toBe(true);
+      await expect(stop(page)).toBeVisible();
+    });
 
   // "Stop recording?" is answered by the take key (the owner's decision, #4175): focus opens on the question itself (no button), the key stops the take, and the question closes once nothing records. Keep recording is one Escape away.
   test('"Stop recording?" opens with no button focused; the take key stops the take and leaves no question behind', async ({ page }) => {
@@ -1100,6 +1109,14 @@ for (const via of ['a click on Record, then Escape', 'the leave-dialog driver (t
     for (let presses = 0; presses < 6; presses += 1) {
       await page.keyboard.press('Shift+Tab');
       expect(await inside(), `Shift+Tab ${presses + 1} left the question`).toBe(true);
+    }
+    // The walk can end on one of the dialog's focus guards (`inside` allows it), which hands focus on to a control a moment later. Sent away before that, focus came
+    // back to the question's text and the late hand-off then moved it to "Stop and leave", which Shift+Enter pressed. The hand-off runs in an animation frame, and focus
+    // being inside does not mean none is pending (a later Tab can leave the guard before it runs), so wait one frame, which runs after it, and then for focus to be
+    // inside. With the page's clock held the hand-off never runs, so there is none to wait for.
+    if (via === 'a click on Record, then Escape') {
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+      await expect.poll(() => question.evaluate((el) => el.contains(document.activeElement)), { message: 'focus rests in the question' }).toBe(true);
     }
     // Focus sent to the page behind (a script, a stray click) comes back, so Shift+Enter presses nothing there: no popover opens over the question and the take runs on.
     await page.evaluate(() => document.getElementById('blevels')?.focus());

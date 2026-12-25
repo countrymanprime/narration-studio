@@ -1,6 +1,7 @@
 import type { Finding, FindingReviewStatus, FindingsApi } from '../../api/contracts/findings';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { Command, Journal, Result } from '../journal/createJournal';
+import { fixKindOf, type FixKind } from '../../components/proof/resolution';
 
 export type ReviewPort = Pick<FindingsApi, 'findingsReview'>;
 
@@ -76,14 +77,20 @@ export async function decideLinked(
   port: ReviewPort,
   linked: readonly Finding[],
   status: FindingReviewStatus,
-  options: { stopAtRefusal?: boolean } = {},
+  options: { stopAtRefusal?: boolean; fix?: FixKind } = {},
 ): Promise<{ changed: LinkedChange[]; failed?: string }> {
   const changed: LinkedChange[] = [];
   let failed: string | undefined;
   for (const before of linked) {
-    if (before.review.status === status) continue;
+    if (before.review.status === status && (!options.fix || fixKindOf(before) === options.fix)) continue;
     try {
-      const after = await port.findingsReview({ id: before.id, evidenceVersion: before.evidence_version ?? '', status, note: before.review.note ?? '' });
+      const after = await port.findingsReview({
+        id: before.id,
+        evidenceVersion: before.evidence_version ?? '',
+        status,
+        note: before.review.note ?? '',
+        ...(options.fix ? { fix: options.fix } : {}),
+      });
       changed.push({ before, after });
     } catch (error) {
       failed ??= apiErrorMessage(error);

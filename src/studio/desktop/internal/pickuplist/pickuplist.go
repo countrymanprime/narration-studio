@@ -591,6 +591,8 @@ func (s *Service) build(file listFile) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
+	// A gap the narrator decided to fix in the edit is not recorded again, so its line leaves the list (#4445).
+	edited := map[string]bool{}
 	for _, finding := range found {
 		chapterID := ""
 		if finding.Manuscript != nil {
@@ -600,7 +602,20 @@ func (s *Service) build(file listFile) (List, error) {
 		if !known {
 			continue
 		}
-		if key, fromGap := gapKey(finding); fromGap && gapFinding[key] {
+		key, fromGap := gapKey(finding)
+		if FixKind(finding) != FixPickup {
+			// Only a recording-check gap's own decision: an edit on another note says nothing about a speech line.
+			if fromGap && gapFinding[key] {
+				id, _, _ := strings.Cut(key, "\x00")
+				edited[id] = true
+			}
+			continue
+		}
+		item := proofing.PickupItem{FindingID: finding.ID, Category: finding.Category, Status: finding.Review.Status, NotInLatestRun: finding.NotInLatestRun}
+		if !item.Open() {
+			continue
+		}
+		if fromGap && gapFinding[key] {
 			attachFinding(list.Pickups, key, finding.ID)
 			continue
 		}
@@ -611,6 +626,7 @@ func (s *Service) build(file listFile) (List, error) {
 			list.Pickups = append(list.Pickups, handPickup(chapter, entry))
 		}
 	}
+	list.Pickups = slices.DeleteFunc(list.Pickups, func(p Pickup) bool { return edited[p.ID] })
 	slices.SortStableFunc(list.Pickups, func(a, b Pickup) int {
 		if c := cmp.Compare(order[a.ChapterID], order[b.ChapterID]); c != 0 {
 			return c
@@ -640,24 +656,12 @@ func timeOrder(p Pickup) float64 {
 	return *p.Time
 }
 
-// acceptedFindings are the findings the narrator decided need a pickup, still open by the stage engine's own
-// definition (proofing.PickupItem.Open, DQ-16).
+// acceptedFindings are the findings the narrator accepted, whatever fix they ask for.
 func (s *Service) acceptedFindings() ([]findings.Finding, error) {
 	if s.config.Findings == nil {
 		return nil, nil
 	}
-	found, err := s.config.Findings.List(findings.Query{Status: findings.StatusAccepted})
-	if err != nil {
-		return nil, err
-	}
-	kept := found[:0]
-	for _, finding := range found {
-		item := proofing.PickupItem{FindingID: finding.ID, Category: finding.Category, Status: finding.Review.Status, NotInLatestRun: finding.NotInLatestRun}
-		if FixKind(finding) == FixPickup && item.Open() {
-			kept = append(kept, finding)
-		}
-	}
-	return kept, nil
+	return s.config.Findings.List(findings.Query{Status: findings.StatusAccepted})
 }
 
 func speechID(chapterID, gapID string) string { return "speech:" + chapterID + ":" + gapID }

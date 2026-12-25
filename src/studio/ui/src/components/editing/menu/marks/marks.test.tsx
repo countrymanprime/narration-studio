@@ -315,7 +315,13 @@ describe('mark-for-pickup-carries-the-finding', () => {
     select('p-1:1', 'p-1:2');
     const items = await itemsOn('p-1:1');
     await act(async () => item(items, 'mark-for-pickup').onSelect());
-    expect(api.findingsReview).toHaveBeenCalledWith({ id: 'linked', evidenceVersion: linked.evidence_version ?? '', status: 'accepted', note: '' });
+    expect(api.findingsReview).toHaveBeenCalledWith({
+      id: 'linked',
+      evidenceVersion: linked.evidence_version ?? '',
+      status: 'accepted',
+      note: '',
+      fix: 'pickup',
+    });
     expect(api.pickupsAdd).not.toHaveBeenCalled();
     expect(overlay.toastUndo).toHaveBeenCalledWith('Added to Pickups, with its note on Proof.', expect.any(Function), { entry: expect.any(Number) });
     const undo = vi.mocked(overlay.toastUndo).mock.calls[0][1];

@@ -358,6 +358,8 @@ export type ReadAloudRecordReason =
   | 'several_armed'
   | 'other_armed'
   | 'playing'
+  // A start the DAW took and never confirmed: whether a take runs is not known (#4355).
+  | 'unconfirmed'
   | 'already_recording'
   | 'did_not_start'
   | 'not_our_recording'

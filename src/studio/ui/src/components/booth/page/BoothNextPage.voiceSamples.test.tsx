@@ -19,6 +19,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { PortOverrides } from '../../../ports/usePort';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
 import { forgetAppTake } from '../record/useRecordControl';
+import { samplePlayerState } from '../../voicesamples/samplePlayerStore';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -147,6 +148,18 @@ describe('the Booth page and voice samples', () => {
     expect(control.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(control);
     expect(player()?.play.mock.calls.length ?? 0).toBe(0);
+  });
+
+  // #4477: the narrator's own take takes the room; the sample is stopped by the press, so the recording it starts has nothing to stop or to say.
+  it('pressing Record stops a sample that is playing, before the take starts', async () => {
+    renderPage([sample(QUEEN, 'Furious', true)]);
+    await ready();
+    const panel = await screen.findByRole('complementary', { name: 'Side panel' });
+    await userEvent.click(await within(panel).findByRole('button', { name: /Play primary voice sample for Queen/ }));
+    await waitFor(() => expect(samplePlayerState().status).not.toBe('idle'));
+    act(() => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await waitFor(() => expect(samplePlayerState().status).toBe('idle'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
   });
 });
 

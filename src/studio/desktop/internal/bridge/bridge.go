@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -77,7 +78,28 @@ func New(sessionDir string) (*Client, error) {
 	if err := restrictFolder(sessionDir); err != nil {
 		return nil, fmt.Errorf("could not secure the bridge folder: %w", err)
 	}
-	return &Client{sessionDir: sessionDir}, nil
+	return &Client{sessionDir: sessionDir, counter: nextCommandNumber(filepath.Join(sessionDir, "commands"))}, nil
+}
+
+// nextCommandNumber is the number after the highest command file still in the folder, 0 when it holds none. A command an earlier client
+// of this session left for REAPER to read (the record_stop behind an unconfirmed start, #4355) is then neither overwritten nor run after
+// a newer one: REAPER reads the files in name order.
+func nextCommandNumber(commands string) uint64 {
+	entries, err := os.ReadDir(commands)
+	if err != nil {
+		return 0
+	}
+	var next uint64
+	for _, entry := range entries {
+		number, found := strings.CutSuffix(entry.Name(), ".cmd")
+		if !found {
+			continue
+		}
+		if value, err := strconv.ParseUint(number, 10, 64); err == nil && value >= next {
+			next = value + 1
+		}
+	}
+	return next
 }
 
 func (c *Client) Send(action string, fields []string) (string, error) {

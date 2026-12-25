@@ -2985,7 +2985,8 @@ describe('enter-and-numpad-enter-record-and-stop-like-space', () => {
 describe('a start chosen by a move: the wait is shown, dropped on leaving, and spent by its take (#3284)', () => {
   const FOUND = { outcome: 'found' as const, start: 12, end: 20 };
   const START = '?chapter=c1&para=p3&at=28';
-  const recordButton = () => screen.getByRole('button', { name: /^Record$/ });
+  // Busy, the button's name says what a press does (#4355).
+  const recordButton = () => screen.getByRole('button', { name: /^Record($|, starting\. Press to call it off$)/ });
   /** A lookup the test answers by hand. */
   const slowLookup = () => {
     let answer!: (value: typeof FOUND) => void;

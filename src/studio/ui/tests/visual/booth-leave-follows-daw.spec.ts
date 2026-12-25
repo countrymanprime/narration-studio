@@ -81,3 +81,40 @@ test('a take ended in the DAW keeps "Stop recording?" and does not say the DAW m
   await running.getByRole('button', { name: 'Stop and leave' }).click();
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
 });
+
+/** A take left running by choice: the stop is refused, "Leave anyway". */
+async function leftRunning(page: Page): Promise<void> {
+  await recording(page);
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.refuseNextRecord('Disk full.', 'stop'));
+  await page.keyboard.press('Escape');
+  const running = page.getByRole('alertdialog', { name: 'Stop recording?' });
+  await enterHoldOver(running);
+  await running.getByRole('button', { name: 'Stop and leave' }).click();
+  const refused = page.getByRole('alertdialog', { name: 'Could not stop the take' });
+  await expect(refused).toBeVisible();
+  // "Leave anyway" ignores a press for its first moment.
+  await page.waitForTimeout(500);
+  await refused.getByRole('button', { name: 'Leave anyway' }).click();
+  await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
+}
+
+test('a take left running that ends in the DAW ends its listening too (#3452)', async ({ page }) => {
+  await leftRunning(page);
+  const listeningStops = () => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'teleprompterStop').length);
+  expect(await listeningStops()).toBe(0);
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.endTakeInDaw());
+  await expect.poll(listeningStops, { timeout: 10_000 }).toBe(1);
+});
+
+test("REAPER quiet mid own take, left, back idle, Record in REAPER, Booth reopened: the take is REAPER's and nothing stops it (#3770)", async ({ page }) => {
+  await leftRunning(page);
+  await daw(page).quiet();
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.endTakeInDaw());
+  await daw(page).heartbeat();
+  await page.waitForTimeout(500);
+  await daw(page).startInDaw();
+  const before = await stops(page);
+  await goToPage(page, 'Booth');
+  await expect(page.getByText('REC · REAPER').first()).toBeVisible();
+  expect(await stops(page)).toBe(before);
+});

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { QuietWindow } from '../../../quietWindow';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { useToastClearance } from '../../../hooks/useToastClearance';
 import { MAX_REVIEW_NOTE_LENGTH, shownFindingNoteType } from '../../../api/contracts/findings';
@@ -74,9 +75,6 @@ function Quote({ label, markup, which }: { label: string; markup: string; which:
   );
 }
 
-/** How long after a saved decision another one is ignored. The Inspector remounts for the next note, so the page holds the clock. */
-const DECISION_QUIET_MS = 350;
-
 /**
  * The rebuilt Inspector for one note: the time and type, the steps, the DAW and link actions, what the script says against what was heard,
  * the decision with its optional note, and the check's confidence. It reads no store and imports no router: the note, the host
@@ -97,7 +95,7 @@ export function Inspector({
   onOpenEditing,
   spot,
   typeControl,
-  decisionClock,
+  decisionGuard,
 }: {
   finding: Finding;
   api: InspectorHostApi;
@@ -113,8 +111,8 @@ export function Inspector({
   onOpenEditing?: (chapterId: string, findingId: string) => void;
   spot?: ReactNode;
   typeControl?: ReactNode;
-  /** The note the page last saved a decision for and when, so a press for another note just after is ignored (a double press, a held key); absent, nothing is ignored. */
-  decisionClock?: { current: { id: string; at: number } };
+  /** The note the page last saved a decision for and the quiet window since, so a press for another note just after is ignored (a double press, a held key). The page holds it: the Inspector remounts for the next note. Absent, nothing is ignored. */
+  decisionGuard?: { lastId: { current: string }; window: QuietWindow };
 }) {
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
@@ -135,12 +133,15 @@ export function Inspector({
   const decide = async (status: FindingReviewStatus, chosen?: FixKind) => {
     // A press right after a saved decision is the second half of a double press or a held key: the page has already moved to the next note, so it
     // would decide that one too (#3114).
-    if (decisionClock && decisionClock.current.id !== shown.id && Date.now() - decisionClock.current.at < DECISION_QUIET_MS) return;
+    if (decisionGuard && decisionGuard.lastId.current !== shown.id && decisionGuard.window.quiet()) return;
     setOutcome(undefined);
     setSaving({ status, fix: chosen });
     const result = await evidence.decide(status, chosen);
     setSaving(undefined);
-    if (result.ok && decisionClock) decisionClock.current = { id: shown.id, at: Date.now() };
+    if (result.ok && decisionGuard) {
+      decisionGuard.lastId.current = shown.id;
+      decisionGuard.window.start();
+    }
     setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : { message: result.message, failed: true });
   };
   // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
@@ -211,7 +212,7 @@ export function Inspector({
           </p>
         )}
         {spot}
-        {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted')} />}
+        {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted', 'edit')} />}
         {/* The decision is the note's main action, so it stays at the panel's bottom edge while the evidence and the takes above it scroll past (#3114), except when it (with the head, beside the list) would take over 40% of the window (a short window, or large text), where it scrolls with the panel so it never hides a focused control (#3158, #3231). The scroll part's margin keeps a control above the band, a focused one or one scrolled into view, clear of it, not under it. */}
         <div
           ref={band}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Notes tab over the browser mock host: every mark of the chapter as a thread, the thread of a card and what its buttons do.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { ApiProvider } from '../../../../../api/ApiContext';
@@ -512,6 +512,21 @@ describe('change-type-and-delete', () => {
     confirm.mockRestore();
   });
 
+  // #4466: the cards move up under the pointer.
+  it('a double click on the bin deletes one note', async () => {
+    await seed();
+    mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    const before = (await marks()).length;
+    const bins = () => screen.getAllByRole('button', { name: 'Delete the note' });
+    const shown = bins().length;
+    fireEvent.click(bins()[0]!, { detail: 1 });
+    await waitFor(() => expect(bins()).toHaveLength(shown - 1));
+    fireEvent.click(bins()[0]!, { detail: 2 });
+    await act(async () => {});
+    expect(await marks()).toHaveLength(before - 1);
+  });
+
   it('the trash deletes the mark and the toast Undo brings it back', async () => {
     const { note } = await seed();
     const { user } = mount();
@@ -549,6 +564,33 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     return asked;
   }
   const editorOf = (id: string) => card(id).getByRole('textbox', { name: 'Edit message' }) as HTMLTextAreaElement;
+
+  it('keeps focus in the card after the last message of a note goes, on its reply box (#4466)', async () => {
+    const [first] = await api.manuscriptParagraphs('chapter-1');
+    const note = await api.marksAdd(first!.chapterId, first!.id, 0, 5, 'note', '');
+    await api.marksReply(note.id, 'you', 'r1');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /^Note/ });
+    card(note.id).getByRole('button', { name: 'Delete the message' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(card(note.id).queryByRole('button', { name: 'Delete the message' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(card(note.id).getByRole('textbox', { name: 'Add to this note' })));
+  });
+
+  it('a double click on the last message’s bin does not send the reply that moved up under the pointer (#4466)', async () => {
+    const [first] = await api.manuscriptParagraphs('chapter-1');
+    const note = await api.marksAdd(first!.chapterId, first!.id, 0, 5, 'note', '');
+    await api.marksReply(note.id, 'you', 'r1');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /^Note/ });
+    await user.type(card(note.id).getByRole('textbox', { name: 'Add to this note' }), 'typed');
+    const reply = vi.spyOn(api, 'marksReply');
+    fireEvent.click(card(note.id).getByRole('button', { name: 'Delete the message' }), { detail: 1 });
+    await waitFor(() => expect(card(note.id).queryByRole('button', { name: 'Delete the message' })).toBeNull());
+    fireEvent.click(card(note.id).getByRole('button', { name: 'Reply' }), { detail: 2 });
+    await act(async () => {});
+    expect(reply).not.toHaveBeenCalled();
+  });
 
   it('a clean editor keeps what is typed in it when a slow delete of an earlier message lands', async () => {
     const asked = await thread(4);
@@ -658,12 +700,12 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
       mount();
       await act(async () => {});
       const del = () => card(asked.id).getAllByRole('button', { name: 'Delete the message' })[1]!;
-      await act(async () => void del().click());
-      await act(async () => void del().click());
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
       expect(api.marksDeleteMessage).toHaveBeenCalledTimes(1);
       expect(toast).toHaveBeenCalledWith('Wait until the message is deleted.');
       await act(async () => void vi.advanceTimersByTime(15_001));
-      await act(async () => void del().click());
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
       expect(api.marksDeleteMessage).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
