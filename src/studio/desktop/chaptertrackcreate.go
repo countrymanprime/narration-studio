@@ -48,13 +48,17 @@ const (
 // windows) add one track: the second runs after the first has linked the chapter and is refused as already_linked. made holds the
 // tracks this app added this session, by GUID key, with their names: they are the chapter's even before the project is saved, when
 // neither the saved file nor (with the engine not answering) the live list has them.
-var chapterTrackCreates = &chapterTrackCreateLock{made: map[string]string{}}
+var chapterTrackCreates = &chapterTrackCreateLock{made: map[string]string{}, pending: map[string]time.Time{}}
 
 // chapterTrackCreateLock is chapterTrackCreates' type: the lock every create holds, and the tracks made under it.
 type chapterTrackCreateLock struct {
 	mu sync.Mutex
 	// +checklocks:mu
 	made map[string]string
+	// pending holds, by project and chapter, when a create REAPER read and has not confirmed was sent (#3645): for pendingVoiceFor the
+	// next press looks for its track and sends nothing.
+	// +checklocks:mu
+	pending map[string]time.Time
 }
 
 // setChapterLink writes the new track's link; a seam so a test can make the write fail after the engine added the track.
@@ -251,14 +255,22 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 	if refusal, refused := alreadyLinked(name, noun, links, chapterTrackCreates.made, present, known); refused {
 		return refusal, nil
 	}
-	if taken, ok := trackNamed(present, title); ok {
+	key := svc.config.projectFolder + "\x00" + documentID + "\x00" + chapterID
+	var adopted *tracks.Track
+	if sent, waiting := chapterTrackCreates.pending[key]; waiting && time.Since(sent) < pendingVoiceFor {
+		taken, found := trackNamed(present, title)
+		if !found {
+			return trackCreateRefusedWith(refusedFailed, fmt.Sprintf("%s took an earlier request for a %s named “%s” and has not confirmed it. Look in %s: it may already be there. If it is not, try again in two minutes.", name, noun, title, name)), nil
+		}
+		adopted = &taken
+	} else if taken, ok := trackNamed(present, title); ok {
 		kind := "track"
 		if taken.IsFolder {
 			kind = "folder"
 		}
 		return trackCreateRefusedWith(trackCreateNameTaken, fmt.Sprintf("%s already has a %s named “%s”. Link that one with the picker instead of adding another.", name, kind, strings.TrimSpace(taken.Name))), nil
 	}
-	if creator == nil {
+	if creator == nil && adopted == nil {
 		return trackCreateUnavailable(name, title, support, noun), nil
 	}
 	children := []string{narratorVoice}
@@ -267,11 +279,29 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 			return nil, err
 		}
 	}
-	created, made, err := createChapterTrack(ctx, creator, title, folders, children)
-	svc.tracksCache.Invalidate() // a create that timed out may still have made the track: the next list is read again
-	if err != nil {
-		return trackCreateError(name, title, err, noun), nil
+	var created dawport.CreatedTrack
+	var made []createdTrack
+	if adopted != nil {
+		created, made = adoptedChapterTrack(present, *adopted)
+	} else {
+		created, made, err = createChapterTrack(ctx, creator, title, folders, children)
+		svc.tracksCache.Invalidate() // a create that timed out may still have made the track: the next list is read again
+		if errors.Is(err, bridge.ErrNoAnswer) || errors.Is(err, context.DeadlineExceeded) {
+			// No confirmation in time (#3645): read the tracks back and take the one of this name that was not there before. ctx may
+			// be spent, so the read has its own time.
+			after, read := projectTracksNow(context.Background(), svc)
+			if taken, found := newTrackNamed(present, after, title); known && read && found {
+				created, made = adoptedChapterTrack(after, taken)
+				err = nil
+			} else if errors.Is(err, bridge.ErrAnswerLate) {
+				chapterTrackCreates.pending[key] = time.Now()
+			}
+		}
+		if err != nil {
+			return trackCreateError(name, title, err, noun), nil
+		}
 	}
+	delete(chapterTrackCreates.pending, key)
 	chapterTrackCreates.made[guidKey(created.GUID)] = created.Name
 	var voice *createdTrack
 	var kids []createdChild
@@ -364,6 +394,33 @@ func trackNamed(present []tracks.Track, title string) (tracks.Track, bool) {
 		}
 	}
 	return tracks.Track{}, false
+}
+
+// newTrackNamed is trackNamed over the tracks of after that before did not have.
+func newTrackNamed(before, after []tracks.Track, title string) (tracks.Track, bool) {
+	had := map[string]bool{}
+	for _, track := range before {
+		had[guidKey(track.GUID)] = true
+	}
+	var added []tracks.Track
+	for _, track := range after {
+		if !had[guidKey(track.GUID)] {
+			added = append(added, track)
+		}
+	}
+	return trackNamed(added, title)
+}
+
+// adoptedChapterTrack is a track read back from present as createChapterTrack answers one it made: it, and a folder's direct children.
+func adoptedChapterTrack(present []tracks.Track, track tracks.Track) (dawport.CreatedTrack, []createdTrack) {
+	members, _ := tracks.Project{Tracks: present}.WithDescendants(track.GUID)
+	var made []createdTrack
+	for _, member := range members {
+		if member.Depth == track.Depth+1 {
+			made = append(made, createdTrack{GUID: member.GUID, Name: member.Name, Index: member.Index})
+		}
+	}
+	return dawport.CreatedTrack{GUID: track.GUID, Name: track.Name, Index: track.Index}, made
 }
 
 // oneLineName is a track name as track_create stores it: trimmed, with each run of line breaks and tabs as one space.
