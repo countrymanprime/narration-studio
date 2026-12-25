@@ -8,7 +8,7 @@ import type { CommandDescriptor } from '../../input/commands.catalog';
 import { commandsFor } from '../../input/surfaces';
 import { COMMAND_CATALOG } from '../../input/commands.catalog';
 import type { NarrationApi, ScopedSettingField } from '../../types';
-import type { Notify } from '../primitives/Toast';
+import { type Notify, TOAST_ACTION_MS } from '../primitives/Toast';
 import { KeyboardPanel } from './KeyboardPanel';
 
 afterEach(cleanup);
@@ -164,7 +164,14 @@ describe('KeyboardPanel', () => {
         overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }),
       }),
     );
-    expect(notify).toHaveBeenCalledWith('J now runs Record or stop. Space, Enter and Num Enter no longer run Record or stop.');
+    expect(notify).toHaveBeenCalledWith(
+      'J now runs Record or stop. Space, Enter and Num Enter no longer run Record or stop.',
+      'info',
+      expect.objectContaining({ label: 'Undo' }),
+      undefined,
+      TOAST_ACTION_MS,
+      'shortcuts',
+    );
     await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
     expect(await screen.findByText('Changed')).toBeTruthy();
   });
@@ -179,7 +186,8 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toMatch(/^→ already runs "Next word"\./);
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
-    expect(group.getByRole('status').textContent).toMatch(/Move it here takes it from "Next word".*are then left with no key\./);
+    expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Next word"');
+    expect(group.getByRole('status').textContent).toContain('left with no key.');
     expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Remove all keys' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
@@ -290,7 +298,7 @@ describe('KeyboardPanel', () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
     keydown({ code: 'KeyQ', shiftKey: true });
-    expect(group.getByRole('status').textContent).toMatch(/takes it from "[^"]+" and "[^"]+"\./);
+    expect(group.getByRole('status').textContent).toMatch(/takes it from "[^"]+" and "[^"]+"[,.]/);
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
@@ -527,7 +535,14 @@ describe('KeyboardPanel', () => {
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
 
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('the host refused it'), 'error', expect.objectContaining({ label: 'Retry' })),
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('the host refused it'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        'shortcuts',
+      ),
     );
     expect(screen.getByRole('group', { name: /Change/ })).toBeTruthy();
   });
@@ -543,11 +558,22 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' })));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts'),
+    );
     refuse = false;
     const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
     act(() => retry.onAction());
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('J now runs Record or stop.')));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('J now runs Record or stop.'),
+        'info',
+        expect.objectContaining({ label: 'Undo' }),
+        undefined,
+        TOAST_ACTION_MS,
+        'shortcuts',
+      ),
+    );
     expect(saveSettings.mock.calls[1]).toEqual(saveSettings.mock.calls[0]);
   });
 
@@ -563,7 +589,14 @@ describe('KeyboardPanel', () => {
     fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'Enter', 'NumpadEnter', 'KeyR'], 'booth.roll': [] });
-    expect(notify).toHaveBeenCalledWith('R now runs Record or stop. Roll again has no key.');
+    expect(notify).toHaveBeenCalledWith(
+      'R now runs Record or stop. Roll again has no key.',
+      'info',
+      expect.objectContaining({ label: 'Undo' }),
+      undefined,
+      TOAST_ACTION_MS,
+      'shortcuts',
+    );
   });
 
   it('Reset shows the clash and changes nothing until it is answered, and Replace then takes the key back', async () => {
@@ -584,7 +617,14 @@ describe('KeyboardPanel', () => {
     fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'NumpadEnter'] });
-    expect(notify).toHaveBeenCalledWith('Enter no longer runs Record or stop.');
+    expect(notify).toHaveBeenCalledWith(
+      'Enter no longer runs Record or stop.',
+      'info',
+      expect.objectContaining({ label: 'Undo' }),
+      undefined,
+      TOAST_ACTION_MS,
+      'shortcuts',
+    );
     expect(screen.getByRole('group', { name: 'Change "Record or stop"' })).toBeTruthy();
   });
 
@@ -603,10 +643,61 @@ describe('KeyboardPanel', () => {
     await screen.findByText('No key');
     const saveSettings = vi.spyOn(api, 'saveSettings');
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Shortcuts are back to their defaults.', 'info', expect.objectContaining({ label: 'Undo' })));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'Shortcuts are back to their defaults.',
+        'info',
+        expect.objectContaining({ label: 'Undo' }),
+        undefined,
+        TOAST_ACTION_MS,
+        'shortcuts',
+      ),
+    );
     const undo = notify.mock.calls.find((call) => call[0] === 'Shortcuts are back to their defaults.')![2] as { onAction: () => void };
     act(() => undo.onAction());
     await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
     expect(bindingsOf(saveSettings, 1)).toEqual({ 'reading.toggle': [] });
+  });
+
+  // One topic for the page's messages: the Undo that can be pressed is the latest change's, and takes back only that.
+  it('undoes only the latest of two changes', async () => {
+    const { api, notify } = renderPanel();
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    const group = await openRecorderFor('Record or stop');
+    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(group.queryByRole('button', { name: 'Remove Enter' })).toBeNull());
+    await waitFor(() => expect(group.getByRole('button', { name: 'Remove Space' }).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(group.getByRole('button', { name: 'Remove Space' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
+    expect(notify.mock.calls.map((call) => call[5])).toEqual(['shortcuts', 'shortcuts']);
+    act(() => (notify.mock.calls[1][2] as { onAction: () => void }).onAction());
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(3));
+    expect(bindingsOf(saveSettings, 2)).toEqual({ 'reading.toggle': ['Space', 'NumpadEnter'] });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Shortcuts restored.', 'info', undefined, undefined, undefined, 'shortcuts'));
+  });
+
+  it('Reset names every key it would take and every one of the row own it would drop', async () => {
+    const { saveSettings } = await renderWithOverrides({
+      'reading.toggle': ['KeyR', 'F9'],
+      'booth.roll': ['Space', 'F8'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Record or stop' }));
+    const group = within(await screen.findByRole('group', { name: 'Change "Record or stop"' }));
+    await waitFor(() => expect(group.getByRole('status').textContent).toContain('Replace: '));
+    const said = group.getByRole('status').textContent ?? '';
+    expect(said).toContain('R and F9 no longer run Record or stop.');
+    expect(said).toContain('Space no longer runs Roll again.');
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('a second Reset on the open row shows the clash again', async () => {
+    await renderWithOverrides({ 'reading.toggle': ['KeyR'], 'booth.roll': [] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Roll again' }));
+    const group = () => within(screen.getByRole('group', { name: 'Change "Roll again"' }));
+    fireEvent.click(group().getByRole('button', { name: 'Try another key' }));
+    fireEvent.click(group().getByRole('button', { name: 'Reset to default' }));
+    await waitFor(() => expect(group().getByRole('status').textContent).toContain('R already runs "Record or stop".'));
   });
 });

@@ -45,3 +45,22 @@ test('a click on blank space in the card leaves the recorder recording', async (
   await page.keyboard.press('F7');
   await expect(page.locator('[data-gesture-recorder]').getByRole('status')).toContainText('F7 pressed');
 });
+
+// #4421: the box grows and shrinks with its keys, and each change's message replaces the last, gone once a recorder opens.
+test('removing a key keeps the box in a 960x600 window, with one message that a new recorder takes down', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await page.goto('/');
+  await settlePage(page);
+  await openSettings(page, 'Appearance & keys');
+  await page.getByRole('button', { name: 'Change the shortcut for Record or stop' }).click();
+  const box = page.locator('[data-gesture-recorder]');
+  await box.getByRole('button', { name: 'Remove Num Enter' }).click();
+  await expect(box.getByRole('button', { name: 'Remove Num Enter' })).toHaveCount(0);
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await box.getByRole('button', { name: 'Remove Enter' }).click();
+  await expect(box.getByRole('button', { name: 'Remove Enter' })).toHaveCount(0);
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
+  await expect(page.locator('[data-toast-region]').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+});

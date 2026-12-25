@@ -2,6 +2,7 @@ import type { CommandDescriptor, CommandId } from './commands.catalog';
 import { findConflicts } from './findConflicts';
 import { serializeGesture, type Gesture } from './gestures';
 import { gestureKeys } from './hints';
+import { nameList } from '../plural';
 import type { Keymap } from './keymap';
 
 // Every change the shortcut recorder makes to the keymap, and how each is worded. No edit here leaves two commands that run
@@ -9,9 +10,8 @@ import type { Keymap } from './keymap';
 
 export const keyName = (gesture: Gesture): string => gestureKeys(gesture).join(' + ');
 
-/** "A", "A and B", "A, B and C". */
-export const listOf = (words: readonly string[]): string =>
-  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+/** Every one of them in a sentence, however many: a key that goes is always named. */
+export const listOf = (words: readonly string[]): string => nameList(words, 'key', words.length);
 
 const same = (a: Gesture, b: Gesture) => serializeGesture(a) === serializeGesture(b);
 export const has = (gestures: readonly Gesture[], gesture: Gesture): boolean => gestures.some((bound) => same(bound, gesture));
