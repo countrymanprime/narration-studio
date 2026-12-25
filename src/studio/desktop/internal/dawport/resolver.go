@@ -48,6 +48,16 @@ func (r *Resolver) All() map[Capability]Support {
 	return all
 }
 
+// SavedItemNamer is an adapter whose live reads name a track's items by the ids its saved project file does, so a place read
+// from the file can be found again in the DAW (#4516).
+type SavedItemNamer interface{ NamesSavedItems() }
+
+// NamesSavedItems reports whether the launch's adapter is a SavedItemNamer.
+func (r *Resolver) NamesSavedItems() bool {
+	_, ok := r.cfg.Adapter.(SavedItemNamer)
+	return ok
+}
+
 // Support is whether c can be used now and, when not, why. The checks run in a fixed order, so the narrator is told the first thing
 // to change: what the engine declares, then the declaration of each capability c requires (Requirer), then the runtime.
 func (r *Resolver) Support(c Capability) Support { return r.support(c, nil) }

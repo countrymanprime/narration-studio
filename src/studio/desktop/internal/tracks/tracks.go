@@ -49,6 +49,9 @@ type Item struct {
 	TakeGUID    string  `json:"takeGuid"`
 	SourceStart float64 `json:"sourceStart"`
 	PlayRate    float64 `json:"playRate"`
+	// SectionStart is where the active take's source SECTION starts in its file, 0 for a whole file. It is inside SourceStart and
+	// not inside the start offset REAPER reports for the take (D_STARTOFFS), so the two are compared with it taken off (#4516).
+	SectionStart float64 `json:"-"`
 	// Muted is the item's own mute flag (MUTE, distinct from a take's own
 	// state - REAPER has no per-take mute).
 	Muted bool `json:"-"`
