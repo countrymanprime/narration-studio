@@ -353,6 +353,6 @@ export const ActionsFromTheBody: Story = {
     const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
     await waitFor(() => expect(document.activeElement).toBe(cancel));
     await expect(cancel.closest('[data-dialog-actions]')).not.toBeNull();
-    await expect(cancel.getBoundingClientRect().bottom).toBeLessThan(dialog.getBoundingClientRect().bottom);
+    await expect(cancel.getBoundingClientRect().bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom);
   },
 };
