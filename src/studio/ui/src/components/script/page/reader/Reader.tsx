@@ -24,6 +24,7 @@ import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { tabIsMovingFocus } from '../../../primitives/echoGuard';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
 import { tabbables } from '../../../primitives/tabbables';
+import { openSelectionMenu, selectionToolbarButton } from '../tools/select/wordSelect';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
 import { Para, type FindRange } from './Para';
@@ -691,6 +692,9 @@ export function Reader(props: ReaderProps) {
     const root = event.currentTarget;
     const from = event.target as Element;
     const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    // With words selected, Tab goes to their tools first.
+    const tools = event.shiftKey ? null : selectionToolbarButton();
+    if (tools) return tabTo(event, tools);
     // Shift+Tab on the reader itself already leaves backwards.
     if (event.shiftKey && from === root) return;
     const all = onScreen();
@@ -739,7 +743,7 @@ export function Reader(props: ReaderProps) {
         ref={scroller}
         role="region"
         tabIndex={0}
-        aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view."
+        aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view. Shift and the arrows select words; Enter or Tab then reaches the selection tools."
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
         onScroll={onScroll}
         onWheel={takeOver}
@@ -754,6 +758,11 @@ export function Reader(props: ReaderProps) {
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab') return onTab(event);
+          if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && openSelectionMenu()) return event.preventDefault();
+          if (event.key === 'Enter' && (event.target === event.currentTarget || (event.target as Element).hasAttribute('data-para'))) {
+            const tools = selectionToolbarButton();
+            if (tools) return tabTo(event, tools);
+          }
           // With Shift the key extends a selection of the text, and with Alt or the Meta key it is the browser's or the system's: those are left alone.
           if ((event.key === 'Home' || event.key === 'End') && !event.shiftKey && !event.altKey && !event.metaKey) return onHomeEnd(event);
           if (event.target !== event.currentTarget || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '../../../../primitives/Button';
 import { IconButton } from '../../../../primitives/IconButton';
 import { useBookmarks } from '../../../bookmarks/model/useBookmarks';
+import { tabbables } from '../../../../primitives/tabbables';
 import { useShowInRail } from '../../data/useShowInRail';
 import { useMarks, useScriptCommands, useScriptView } from '../../data/useScriptData';
 import { useBibleKindChoices } from '../../rail/bible/kinds';
@@ -44,6 +45,8 @@ type Props = {
   onRecordHere?: (selection: ReaderSelection) => void;
   /** Looks the selection up in the side panel: the page's own, the same one the right-click menu runs. */
   onLookUp: (text: string, selection: ReaderSelection) => void;
+  /** Escape was pressed inside the toolbar: the keyboard goes back to the words. */
+  onLeave?: (selection: ReaderSelection) => void;
 };
 
 /**
@@ -52,7 +55,7 @@ type Props = {
  * button saying why. It follows the selection's rectangle, and Escape, a press elsewhere or an opening drawer dismisses it. A press on
  * it keeps the selection.
  */
-export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDefineMarks, onRecordHere, onLookUp }: Props) {
+export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDefineMarks, onRecordHere, onLookUp, onLeave }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const { types } = useMarks();
   const kinds = useBibleKindChoices();
@@ -118,6 +121,23 @@ export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDef
       role="toolbar"
       aria-label="Selection tools"
       onMouseDown={keep}
+      // Escape goes back to the words at once, and Left and Right go along the buttons.
+      onKeyDownCapture={(event) => {
+        // A menu or a popup of a button is drawn elsewhere on the page and keeps its own keys.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const buttons = tabbables(event.currentTarget);
+          const at = buttons.indexOf(document.activeElement as HTMLElement);
+          if (at < 0) return;
+          event.preventDefault();
+          buttons[(at + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length].focus();
+          return;
+        }
+        if (event.key !== 'Escape' || !place) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onLeave?.(place);
+      }}
       className="fixed isolate z-[var(--z-popover)] flex items-center gap-1 rounded-lg bg-[var(--text)] p-1 text-[var(--surface)] shadow-[var(--shadow-lg)]"
     >
       {place === null ? (
@@ -153,8 +173,10 @@ export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDef
             label="Bookmark here"
             size="sm"
             className={TOOL_BUTTON}
-            onClick={() => {
+            onClick={(event) => {
               onDismiss();
+              // Pressed from the keyboard: the words get it back, and the bookmark's editor closes onto their line.
+              if (event.detail === 0) onLeave?.(place);
               void bookmarks.add({ chapterId: place.chapterId, paragraphId: place.paragraphId, offset: place.start });
             }}
           />

@@ -11,13 +11,26 @@ type HintSpec = { id: CommandId; with?: readonly CommandId[]; label: string };
 /** The reader's own scrolling is the browser's, so no command holds these two caps. */
 const SCROLL_HINT: KeyHintItem = { keys: ['↑', '↓'], label: 'scroll' };
 
-/** The commands after the scroll hint, in the mock's order. */
+/** The commands after the scroll hint, in the mock's order. Stepping between bookmarks is left to the shortcuts list, so the footer stays one row at 960 wide. */
 export const SCRIPT_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'script.prep.prev', with: ['script.prep.next'], label: 'prep state' },
+  { id: 'script.select.shrink', with: ['script.select.extend'], label: 'select words' },
   { id: 'editing.chapter.prev', with: ['editing.chapter.next'], label: 'chapter' },
   { id: 'bookmark.here', label: 'bookmark' },
-  { id: 'bookmark.prev', with: ['bookmark.next'], label: 'bookmarks' },
   { id: 'jump.page', label: 'search' },
+];
+
+/** With words selected, what the keys do then: the prep state is out of their reach, and the chapter and bookmark steps make room. */
+const WORDS_FOOTER_SPEC: readonly HintSpec[] = [
+  { id: 'script.prep.prev', with: ['script.prep.next'], label: 'word' },
+  { id: 'script.select.shrink', with: ['script.select.extend'], label: 'select words' },
+  { id: 'bookmark.here', label: 'bookmark' },
+  { id: 'jump.page', label: 'search' },
+];
+/** The toolbar's own keys, which no command holds. */
+const TOOLBAR_HINTS: readonly KeyHintItem[] = [
+  { keys: ['Enter'], label: 'toolbar' },
+  { keys: ['Esc'], label: 'clear' },
 ];
 
 /** The caps of commands drawn as one chord: a key with the modifiers of the one before is drawn without them ("Alt [ ]"). Null when a command has no gesture. */
@@ -33,11 +46,12 @@ function chord(commandIds: readonly CommandId[], keymap: Keymap): string[] | nul
 }
 
 /** The footer's hints from the narrator's keymap. */
-export function scriptKeyHints(keymap: Keymap): KeyHintItem[] {
+export function scriptKeyHints(keymap: Keymap, words = false): KeyHintItem[] {
   const hints: KeyHintItem[] = [SCROLL_HINT];
-  for (const { id, with: more = [], label } of SCRIPT_FOOTER_SPEC) {
+  for (const { id, with: more = [], label } of words ? WORDS_FOOTER_SPEC : SCRIPT_FOOTER_SPEC) {
     const keys = chord([id, ...more], keymap);
     if (keys) hints.push({ keys, label, id: `hint-${id}` });
   }
+  if (words) hints.splice(3, 0, ...TOOLBAR_HINTS);
   return hints;
 }

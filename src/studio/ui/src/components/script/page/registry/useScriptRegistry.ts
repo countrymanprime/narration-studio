@@ -10,6 +10,10 @@ import type { ManuscriptSearchResult } from '../../../../api/contracts/manuscrip
 import type { Mark } from '../../../../api/contracts/marks';
 import { withoutCredits } from '../../../../chapterKinds';
 import { EDITABLE } from '../../../../input/targets';
+import { overlay } from '../../../../overlay/overlayService';
+import { getSelection } from '../tools/select/getSelection';
+import { selectWords, type WordStep, type Words } from '../tools/select/wordSelect';
+import { isolatedIfRtl } from '../../../../visibleText';
 import { usePageCommands, type PageItem } from '../../../../input/pageCommands';
 import { useCommand } from '../../../../input/useCommand';
 import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
@@ -35,6 +39,8 @@ export type ScriptRegistryOptions = MenuHandlers & {
   kinds: readonly string[];
   /** The chapter at the top of the reader. */
   currentChapterId: () => string | null;
+  /** The paragraph a new keyboard selection begins on: the line `B` would bookmark. */
+  startLine?: () => string | undefined;
   /** What Alt+Up and Alt+Down step through and Left and Right step the prep of, in reading order, when the page draws more than the
    * chapters (the credits); the chapters alone when omitted. */
   stops?: ReadonlyArray<ChapterNameInput & { id: string }>;
@@ -189,8 +195,33 @@ export function useScriptRegistry(options: ScriptRegistryOptions): void {
     const chapter = order.find((row) => row.id === currentChapterId()) ?? order[0];
     if (chapter) void commands.stepPrep(chapter, delta);
   };
-  useCommand('script.prep.prev', (e) => stepPrep(-1, e.target));
-  useCommand('script.prep.next', (e) => stepPrep(1, e.target));
+  // Words by keyboard (#4382): with words selected, Right and Left move the selection and no chapter's state changes.
+  /** The words Escape last dropped: the next Shift+arrow starts there again. */
+  const left = useRef<Words | null>(null);
+  const stepSelection = (step: WordStep, target: EventTarget | null): boolean => {
+    if (!isReader(target)) return false;
+    const scroller = document.querySelector<HTMLElement>('[data-reader]')?.parentElement;
+    // A line the keyboard is on (a link, a bookmark, a match), else the one B would bookmark.
+    const line = (target as Element).querySelector(':scope > p[data-pid]')?.getAttribute('data-pid') ?? latest.current.startLine?.();
+    const words = scroller && selectWords(step, scroller, line, left.current);
+    if (!words) return false;
+    left.current = null;
+    overlay.announce(`“${isolatedIfRtl(words.text)}” selected`);
+    return true;
+  };
+  useCommand('script.select.extend', (e) => stepSelection('extend', e.target));
+  useCommand('script.select.shrink', (e) => stepSelection('shrink', e.target));
+  useCommand('script.prep.prev', (e) => stepSelection('previous', e.target) || stepPrep(-1, e.target));
+  useCommand('script.prep.next', (e) => stepSelection('next', e.target) || stepPrep(1, e.target));
 
-  useCommand('script.escape', (e) => updateView(escapePatch(layerOpen(e.target))));
+  useCommand('script.escape', (e) => {
+    // Words selected are dropped first; the next Escape closes what is open.
+    const picked = isReader(e.target) ? getSelection() : null;
+    if (picked) {
+      left.current = picked.multi ? null : picked;
+      window.getSelection()?.removeAllRanges();
+      return overlay.announce('Selection cleared');
+    }
+    updateView(escapePatch(layerOpen(e.target)));
+  });
 }

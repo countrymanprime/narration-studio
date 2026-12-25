@@ -407,6 +407,8 @@ export function useScriptCommands() {
         const kind = data.getState().marks?.value?.types.find((row) => row.key === type);
         overlay.toast(
           kind?.asks ? 'Note saved. Track the reply in the Notes tab.' : `Marked “${isolatedIfRtl(range.quote)}” as ${isolatedIfRtl(kind?.name ?? type)}.`,
+          // One at a time: marking quickly would stack them over the lines being read.
+          { topic: 'mark-saved' },
         );
         return done.value;
       },

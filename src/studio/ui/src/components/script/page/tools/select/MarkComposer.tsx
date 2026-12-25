@@ -7,6 +7,7 @@ import { Dialog } from '../../../../primitives/Dialog';
 import { FIELD_LABEL_CLASSES, Field } from '../../../../primitives/Field';
 import { Select } from '../../../../primitives/Select';
 import type { ReaderSelection } from '../../registry/contextProvider';
+import { savesOnCtrlEnter } from '../../rail/threads/savesOnCtrlEnter';
 
 const TITLE_SHOWN = 60;
 export const QUERY_NEEDED = 'Write the question first.';
@@ -19,7 +20,18 @@ export const composerTitle = (quote: string): string => `Mark “${quote.length 
  * its question, and its mark starts open. The page mounts it while a mark is being made and unmounts it on `onClose`; focus
  * goes back to what opened it.
  */
-export function MarkComposer({ type, selection, onClose }: { type: string; selection: ReaderSelection; onClose: () => void }) {
+export function MarkComposer({
+  type,
+  selection,
+  onClose,
+  returnFocus,
+}: {
+  type: string;
+  selection: ReaderSelection;
+  onClose: () => void;
+  /** Where focus goes when the button that opened this has gone with the selection toolbar. */
+  returnFocus?: () => HTMLElement | null;
+}) {
   const { types } = useMarks();
   const commands = useScriptCommands();
   const showInRail = useShowInRail();
@@ -58,6 +70,7 @@ export function MarkComposer({ type, selection, onClose }: { type: string; selec
       title={composerTitle(selection.quote)}
       onClose={() => void leave()}
       actionsAlign="end"
+      returnFocus={returnFocus}
       actions={
         <>
           {/* A button that drops typed text says so; with nothing typed it only closes (#3400). */}
@@ -70,7 +83,7 @@ export function MarkComposer({ type, selection, onClose }: { type: string; selec
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3" onKeyDown={(event) => savesOnCtrlEnter(event, () => !saving && void save())}>
         <div>
           <label className={FIELD_LABEL_CLASSES} htmlFor="mark-type">
             Type

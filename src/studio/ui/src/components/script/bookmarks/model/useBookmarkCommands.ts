@@ -80,7 +80,8 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         const title = bookmarkListTitle(b, lineText, chapterName(b.chapterId));
         const words = bookmarkSnippet(b, lineText);
         const sub = [b.note.trim(), chapterName(b.chapterId)].filter(Boolean).join(' · ');
-        const haystack = `${title} ${b.note} ${words} ${chapterName(b.chapterId)}`.toLowerCase();
+        // "bookmark" itself finds every one, as it does in the whole jump menu (`Ctrl+K`).
+        const haystack = `bookmark ${title} ${b.note} ${words} ${chapterName(b.chapterId)}`.toLowerCase();
         return haystack.includes(needle) ? [{ group: BOOKMARKS_GROUP, title, sub: sub || undefined, run: () => onGoTo(b) }] : [];
       });
     },
