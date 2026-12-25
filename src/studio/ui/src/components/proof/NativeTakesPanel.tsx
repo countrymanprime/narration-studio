@@ -138,7 +138,10 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     setError(undefined);
     void action()
       .then(setState)
-      .catch((reason: unknown) => setError(apiErrorMessage(reason)))
+      .catch((reason: unknown) => {
+        assigning.current = null;
+        setError(apiErrorMessage(reason));
+      })
       .finally(() => setBusy(undefined));
   };
 

@@ -104,6 +104,7 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
       },
     });
     if (!done.ok) {
+      dismissedHere.current = false;
       overlay.toast(done.refusal.reason, { tone: 'error' });
       return;
     }

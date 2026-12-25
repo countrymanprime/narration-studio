@@ -213,6 +213,18 @@ test.describe('no press leaves focus on the page', () => {
     await kept(page);
   });
 
+  test('Proof: a comparison that finishes after the narrator has pressed elsewhere takes no focus', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page, proofDrivers['compare-open']);
+    const compare = page.getByRole('region', { name: 'Compare' });
+    await press(page, compare.getByRole('button', { name: 'Start comparison' }));
+    await compare.getByRole('button', { name: 'Cancel' }).waitFor();
+    await page.locator('h1').first().click();
+    await compare.getByRole('button', { name: 'New comparison' }).waitFor({ timeout: 60_000 });
+    await settlePage(page);
+    expect(await page.getByRole('region', { name: 'Compare', exact: true }).evaluate((panel) => panel.contains(document.activeElement))).toBe(false);
+  });
+
   test('Proof: Clear filters', async ({ page }) => {
     await start(page, proofDrivers['find-open']);
     const list = page.getByRole('region', { name: 'Notes', exact: true });

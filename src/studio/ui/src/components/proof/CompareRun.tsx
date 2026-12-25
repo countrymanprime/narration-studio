@@ -383,20 +383,23 @@ export function CompareRun({
   const exportBlocked = !canExportMarkers || pendingMarkers === 0;
   const gate = startCapability(dawFileLinked, reviewCapability, dawName === 'Audacity');
   const phase = showingResults ? 'results' : state.phase === 'need_chapter' ? 'chapter' : running ? 'running' : 'setup';
-  // A phase takes its buttons with it. Focus goes to the block that took their place, which holds its keys, so nothing is pressed or
-  // decided by the next one (#4513). Only after a press here: a comparison finishing elsewhere moves nothing.
+  // A phase takes its buttons with it. If the block being replaced still held focus, it goes to the block that took its place, which holds
+  // its keys, so nothing is pressed or decided by the next one (#4513). Once focus or a press has gone elsewhere, a comparison that finishes
+  // minutes later moves nothing.
   const phaseBlock = useRef<HTMLDivElement>(null);
-  const pressedHere = useRef(false);
+  const held = useRef(false);
   const shownPhase = useRef(phase);
   useEffect(() => {
     if (shownPhase.current === phase) return;
     shownPhase.current = phase;
-    if (pressedHere.current && focusIsLost()) phaseBlock.current?.focus({ preventScroll: true });
+    if (held.current && focusIsLost()) phaseBlock.current?.focus({ preventScroll: true });
   }, [phase]);
   useEffect(() => {
-    // Gone elsewhere: a comparison that finishes later moves nothing.
     const gone = (event: Event) => {
-      if (event.target instanceof Node && !phaseBlock.current?.contains(event.target)) pressedHere.current = false;
+      if (!(event.target instanceof Element)) return;
+      // A press on a button of the block stays with it; a press anywhere else, bare parts of the block included, leaves it.
+      if (phaseBlock.current?.contains(event.target) && (event.type === 'focusin' || event.target.closest('button'))) return;
+      held.current = false;
     };
     document.addEventListener('focusin', gone);
     document.addEventListener('pointerdown', gone, true);
@@ -409,10 +412,8 @@ export function CompareRun({
   const phaseProps = {
     ref: phaseBlock,
     tabIndex: -1,
-    onClickCapture: () => {
-      pressedHere.current = true;
-    },
     onFocus: (event: FocusEvent<HTMLDivElement>) => {
+      held.current = true;
       if (event.target === event.currentTarget) event.currentTarget.setAttribute('data-owns-keys', '');
     },
     onBlur: (event: FocusEvent<HTMLDivElement>) => event.currentTarget.removeAttribute('data-owns-keys'),
