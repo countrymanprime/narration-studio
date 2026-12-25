@@ -631,6 +631,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               type="button"
               disabled={!selected || busy}
               pending={busy}
+              aria-haspopup="dialog"
               onClick={() => !moved.quiet() && setConfirmingDelete(selected)}
               onKeyDown={ignoreKeyRepeat}
             >
