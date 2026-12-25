@@ -65,6 +65,15 @@ describe('Story Bible header: a double click presses one button once', () => {
     expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull();
   });
 
+  it('a second click on Save does not save again', () => {
+    const { api } = renderDetail();
+    const save = vi.spyOn(api, 'guideEdit');
+    press('Edit this entry');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Another name' } });
+    secondClick('Save changes to this entry');
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('Save, then nothing on the Find that took its place', async () => {
     renderDetail();
     press('Edit this entry');

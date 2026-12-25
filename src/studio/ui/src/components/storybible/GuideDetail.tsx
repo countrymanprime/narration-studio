@@ -59,7 +59,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
-import { isSecondClick } from '../primitives/echoGuard';
+import { holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -187,7 +187,9 @@ function EntryFrame({
           <div className={PANEL_SUBTITLE_CLASS}>{subtitle}</div>
         </div>
         {/* The negative margin lets the 36 px buttons sit in the 50 px header without growing it, as PanelHeader does. */}
-        <div className="-my-[0.3125rem] flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="-my-[0.3125rem] flex flex-wrap items-center gap-2" onMouseDown={holdFocusOnSecondClick}>
+          {actions}
+        </div>
       </div>
       <div className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`} tabIndex={0} role="group" aria-labelledby={titleId} aria-busy={busy || undefined}>
         {children}
@@ -891,7 +893,12 @@ export function GuideDetail({
                 </Button>
               </TooltipTarget>
             ) : (
-              <Button variant="secondary" pending={mutation.isPending('review')} disabledReason={busyReason('review')} onClick={() => void markReviewed()}>
+              <Button
+                variant="secondary"
+                pending={mutation.isPending('review')}
+                disabledReason={busyReason('review')}
+                onClick={firstClickOnly(() => void markReviewed())}
+              >
                 Mark reviewed
               </Button>
             ))}
