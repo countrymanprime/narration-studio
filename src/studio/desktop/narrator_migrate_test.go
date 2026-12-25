@@ -150,3 +150,21 @@ func TestASetupSaveThatCannotWriteTheNarratorNameSaysWhichWasNotSaved(t *testing
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A project switch during a setup save must not move the narrator name into the other book.
+func TestTheSettingsSnapshotWritesToTheProjectItWasTakenIn(t *testing.T) {
+	host := narratorHost(t, "", "", "")
+	store := host.settings.Snapshot()
+	other := t.TempDir()
+	host.settings.SetProject(other)
+	if err := saveProjectNarrator(store, "Ada"); err != nil {
+		t.Fatal(err)
+	}
+	if got := host.settings.Project("General")["narrator_name"]; got != "" {
+		t.Fatalf("the other project got %q", got)
+	}
+	host.settings.SetProject(host.config.projectFolder)
+	if got := host.settings.Project("General")["narrator_name"]; got != "Ada" {
+		t.Fatalf("its own project has %q", got)
+	}
+}

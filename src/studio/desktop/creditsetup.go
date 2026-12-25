@@ -159,6 +159,11 @@ func (h *Host) creditsSetupSave(fields map[string]string, useForAll bool) (credi
 	if folder == "" {
 		return creditsSetupState{}, errors.New("open a project before saving its credits values")
 	}
+	// The settings store follows a project switch; a snapshot keeps this save's writes in the project it started in.
+	var store *settings.Store
+	if svc.settings != nil {
+		store = svc.settings.Snapshot()
+	}
 	manifest, err := h.loadOrNewManifest(folder)
 	if err != nil {
 		return creditsSetupState{}, err
@@ -180,7 +185,7 @@ func (h *Host) creditsSetupSave(fields map[string]string, useForAll bool) (credi
 		}
 	}
 	if name := strings.TrimSpace(fields["narrator"]); name != "" {
-		if err := h.saveSetupNarrator(svc.settings, name, useForAll); err != nil {
+		if err := h.saveSetupNarrator(store, name, useForAll); err != nil {
 			return creditsSetupState{}, fmt.Errorf("the narrator name was not saved: %w", err)
 		}
 	}
