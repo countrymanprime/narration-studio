@@ -24,15 +24,17 @@ jobs:
       full: ${{ github.event.pull_request.draft != true }}
   # One job sums up the run, in both tiers (owner decision, #3065: one gate job). A ruleset requires its check (#544) instead of every
   # job by name: sharding, folding or renaming a job then changes nothing a ruleset lists, and a job skipped because Nx found nothing
-  # affected counts as passed. `always()` so it reports red, not skipped, when a job it needs fails. A documentation-only pull request
-  # does not run this workflow (paths-ignore above), so requiring this check also needs that trigger changed.
+  # affected counts as passed. `!cancelled()` so it reports red, not skipped, when a job it needs fails or reaches its time limit, but
+  # does not wait for a runner once its run is cancelled: with `always()` it did, and held the run that replaced it (#4378). GitHub marks
+  # a gate job that a cancel stopped as cancelled, never success or skipped (run 51706556813), so it cannot read as passed. A
+  # documentation-only pull request does not run this workflow (paths-ignore above), so requiring this check also needs that trigger changed.
   # Its check is named by the tier: `CI passed` for the full tier (a ready pull request, a manual run, main-health) and `CI light passed`
   # for a draft, so a draft never shows a `CI passed` that means less than the full gate (the merge conditions in agent-train/SKILL.md
   # require `CI passed`). These were two jobs, one per tier.
   ci-passed:
     name: ${{ github.event.pull_request.draft == true && 'CI light passed' || 'CI passed' }}
     needs: [quality]
-    if: always()
+    if: ${{ !cancelled() }}
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
