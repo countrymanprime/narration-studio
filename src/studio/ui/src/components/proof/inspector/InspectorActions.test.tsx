@@ -10,10 +10,18 @@ import { createMockDawClient } from '../../../ports/daw';
 import type { DawClient } from '../../../ports';
 import { PortOverrides } from '../../../ports/usePort';
 import type { Finding } from '../../../types';
+import { overlay } from '../../../overlay/overlayService';
+import { NOTE_ACTION_TOPIC } from './HearIt';
 import { InspectorActions, type InspectorActionsApi } from './InspectorActions';
 import { inspectorFinding } from './testFinding';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/** The row's toasts, as [text, options]. */
+const toasts = () => vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
 
 const placed = (overrides: Partial<Finding> = {}) =>
   inspectorFinding({
@@ -52,31 +60,35 @@ const button = (name: string) => screen.getByRole('button', { name });
 const enabled = (name: string) => button(name).getAttribute('aria-disabled') !== 'true' && !(button(name) as HTMLButtonElement).disabled;
 
 describe('hear-it-leads-the-row', () => {
-  it('puts Hear it first, loops the note in the DAW and says so in the row’s status line', async () => {
+  it('puts Hear it first, loops the note in the DAW and says so in a toast, with no line under the row', async () => {
+    const said = toasts();
     const t = setup(placed());
     const row = screen.getByRole('group', { name: 'Actions' });
     expect(row.querySelector('button')!.getAttribute('aria-label')).toBe('Hear it, 3 s either side');
     await userEvent.click(button('Hear it, 3 s either side'));
     expect(t.api.findingsLoop).toHaveBeenCalledWith('f1');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Playing in REAPER, 3 s either side/));
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Playing in REAPER, 3 s either side.', { topic: NOTE_ACTION_TOPIC }));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
 
 describe('actions-follow-the-daw-capability', () => {
   it('turns Show in REAPER on and calls findingsGoTo, then shows the result', async () => {
+    const said = toasts();
     const t = setup(placed());
     await waitFor(() => expect(enabled('Show in REAPER')).toBe(true));
     await userEvent.click(button('Show in REAPER'));
     expect(t.goTo).toHaveBeenCalledWith('f1');
-    expect((await screen.findByRole('status')).textContent).toBe('Moved to 00:00:12.400 in REAPER.');
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Moved to 00:00:12.400 in REAPER.', { topic: NOTE_ACTION_TOPIC }));
   });
 
   it('turns Add marker on for an accepted note and calls DawClient.addMarker', async () => {
+    const said = toasts();
     const t = setup(accepted());
     await waitFor(() => expect(enabled('Add marker in REAPER')).toBe(true));
     await userEvent.click(button('Add marker in REAPER'));
     expect(t.addMarker).toHaveBeenCalledWith('f1');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Marker added/));
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringMatching(/Marker added/), { topic: NOTE_ACTION_TOPIC }));
   });
 
   it('turns Add marker on for a note that is not accepted', async () => {
@@ -103,12 +115,13 @@ describe('actions-follow-the-daw-capability', () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 
-  it('shows a refusal from the DAW as an alert', async () => {
+  it('shows a refusal from the DAW as an error toast', async () => {
+    const said = toasts();
     const t = setup(placed());
     t.goTo.mockResolvedValue({ outcome: 'refused', reason: 'no_item', message: 'Nothing to go to.' });
     await waitFor(() => expect(enabled('Show in REAPER')).toBe(true));
     await userEvent.click(button('Show in REAPER'));
-    expect((await screen.findByRole('alert')).textContent).toBe('Nothing to go to.');
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Nothing to go to.', { tone: 'error', topic: NOTE_ACTION_TOPIC }));
   });
 });
 
@@ -128,7 +141,16 @@ describe('open-in-script-and-booth-are-links-not-moves', () => {
     await waitFor(() =>
       expect(button('Show in REAPER').getAttribute('aria-disabled') ?? String((button('Show in REAPER') as HTMLButtonElement).disabled)).toMatch(/true/),
     );
-    expect(screen.getByText('This note has no time in its audio to go to.')).toBeTruthy();
+    // Each control says its own reason in its hint; nothing is printed under the row (#4108).
+    expect(screen.queryByText(/no time in its audio/)).toBeNull();
+    for (const [name, sentence] of [
+      ['Hear it, 3 s either side', 'This note has no time in its audio to play.'],
+      ['Show in REAPER', 'This note has no time in its audio to go to.'],
+      ['Add marker in REAPER', 'This note has no time in its audio to put a marker at.'],
+    ]) {
+      expect(button(name!).getAttribute('aria-describedby')).toBeTruthy();
+      expect(document.getElementById(button(name!).getAttribute('aria-describedby')!.split(' ')[0]!)?.textContent).toBe(sentence);
+    }
     await userEvent.click(button('Show in REAPER'));
     expect(t.goTo).not.toHaveBeenCalled();
   });

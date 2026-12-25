@@ -78,8 +78,8 @@ function Quote({ label, markup, which }: { label: string; markup: string; which:
 const DECISION_QUIET_MS = 350;
 
 /**
- * The rebuilt Inspector for one note: the time and type, the steps, what the script says against what was heard, the DAW and link
- * actions, the decision with its optional note, and the check's confidence. It reads no store and imports no router: the note, the host
+ * The rebuilt Inspector for one note: the time and type, the steps, the DAW and link actions, what the script says against what was heard,
+ * the decision with its optional note, and the check's confidence. It reads no store and imports no router: the note, the host
  * reads and the handlers come in as props, and `useShownEvidence` keeps what the narrator was shown against the latest evidence, so a
  * decision made after a re-check is refused until they read what changed. `around` (the note's paragraph and its neighbours, research
  * note A5) and `spot` (the takes at this note's spot, SN-Q7) render after the quotes, and `typeControl` (SN-Q44) replaces the plain type
@@ -163,6 +163,16 @@ export function Inspector({
         <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
       </div>
       {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
+      {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
+      <InspectorActions
+        finding={shown}
+        api={api}
+        inert={inert}
+        onOpenScript={onOpenScript}
+        onOpenBooth={onOpenBooth}
+        onReopen={() => void decide('unreviewed')}
+        onNoteRead={(next) => onChanged(next, false)}
+      />
       {quotes && (
         <div className="flex flex-col gap-1">
           <Quote label="Script" markup={quotes.script} which="script" />
@@ -180,15 +190,6 @@ export function Inspector({
       )}
       {spot}
       {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted')} />}
-      <InspectorActions
-        finding={shown}
-        api={api}
-        inert={inert}
-        onOpenScript={onOpenScript}
-        onOpenBooth={onOpenBooth}
-        onReopen={() => void decide('unreviewed')}
-        onNoteRead={(next) => onChanged(next, false)}
-      />
       {/* The decision is the note's main action, so it stays at the panel's bottom edge while the evidence and the takes above it scroll past (#3114), except when it would take over 40% of the window (a window under about 360 px tall, or large text), where it scrolls with the panel so it never hides a focused control (#3158, #3231). The aside's scroll margin keeps a control above the band, a focused one or one scrolled into view, clear of it, not under it. */}
       <div
         ref={band}
