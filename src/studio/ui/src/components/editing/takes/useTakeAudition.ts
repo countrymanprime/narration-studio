@@ -215,7 +215,12 @@ export function useTakeAudition({
         if (by !== name) previewPlayOwner.release(token);
         if (asked.current === mine) {
           setAskingId(null);
-          if (by === null) setFailedId(take.id);
+          if (by === null) {
+            setFailedId(take.id);
+            // Nothing plays: a preview passed over for being slow had left the take showing Stop.
+            setPlaying(null);
+            setInDaw(false);
+          }
         }
         // Retry only when nothing played: a take that fell back to the app and plays is not offered a Retry, which would stop it.
         if (notice && asked.current === mine)

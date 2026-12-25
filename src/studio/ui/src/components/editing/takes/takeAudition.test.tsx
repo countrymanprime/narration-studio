@@ -559,3 +559,21 @@ describe('a-late-recording-answer-stops-the-apps-take', () => {
     expect(stopped).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.', { topic: 'editing-take-retry', tone: 'error' }]);
   });
 });
+
+describe('a-take-that-nothing-played-shows-play-again', () => {
+  it('does not stay on Stop when the DAW hangs and then the state read says recording', async () => {
+    let read: (state: { playState: string }) => void = () => {};
+    const projectState = () => new Promise<{ playState: string }>((resolve) => (read = resolve));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>(() => {}), projectState: projectState as never });
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS - 1);
+    });
+    read({ playState: 'recording' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2);
+    });
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+  });
+});
