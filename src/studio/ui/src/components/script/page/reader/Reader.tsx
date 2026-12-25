@@ -25,8 +25,10 @@ import { loadReaderPosition, saveReaderPosition } from './readerPosition';
 
 /** A Find match in a paragraph, in the order Find lists them. `chapterId` lets the reader go to a match in a chapter not read yet. */
 type FindMatch = { paragraphId: string; chapterId?: string; start: number; end: number };
+/** A paragraph to scroll to. `chapterId` lets the reader read a chapter it has not read yet. */
+type ParagraphSpot = { chapterId: string; paragraphId: string };
 /** A place in a paragraph: a bookmark's line. */
-type BookmarkSpot = { paragraphId: string; offset: number };
+type BookmarkSpot = ParagraphSpot & { offset: number };
 /** Which request the reader just honoured, so its owner clears it. */
 type HandledRequest = 'chapter' | 'paragraph' | 'bookmark';
 
@@ -45,7 +47,7 @@ export type ReaderProps = {
   onChapterInView?: (chapterId: string) => void;
   /** Requests to scroll, each honoured once and then cleared through `onHandled`. */
   pendingJump?: string | null;
-  pendingPid?: string | null;
+  pendingPid?: ParagraphSpot | null;
   pendingBm?: BookmarkSpot | null;
   onHandled?: (request: HandledRequest) => void;
   /** The paragraph holding the bookmark just jumped to. */
@@ -409,6 +411,27 @@ export function Reader(props: ReaderProps) {
     held.current = null;
     restoring.current = false;
   };
+  /** Ends a line or bookmark request still waiting for its chapter's text: the narrator has since gone somewhere else (#4405). */
+  const giveUp = (): void => {
+    if (pendingPid) onHandled?.('paragraph');
+    if (pendingBm) onHandled?.('bookmark');
+  };
+  /* One choice of a match moves the reader once: the key of the last one moved to. */
+  const findShown = useRef<string | null>(null);
+  const findAsked = useRef(find?.request);
+  /** The choice the narrator has since left, by its request, so it also covers a search that has not answered yet. */
+  const findDropped = useRef<number | null>(null);
+  /** Ends a Find match still waiting for its search or its chapter's text, as `giveUp` does for a line. */
+  const dropFind = (): void => {
+    if (find) findDropped.current = findState.request;
+  };
+  /** The narrator's own input at the reader. */
+  const takeOver = (): void => {
+    release();
+    giveUp();
+    dropFind();
+  };
+  const asked = useRef<readonly unknown[]>([]);
   const rowOf = (paragraphId: string): HTMLElement | null =>
     Array.from(scroller.current?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((row) => row.dataset.para === paragraphId) ?? null;
 
@@ -446,6 +469,14 @@ export function Reader(props: ReaderProps) {
     const root = scroller.current;
     if (!root) return;
     if (pendingJump || pendingPid || pendingBm) release();
+    // The newest request wins: one that arrives while an older one waits ends the older.
+    const now = [pendingJump, pendingPid, pendingBm] as const;
+    const fresh = now.map((request, i) => request !== null && request !== asked.current[i]);
+    asked.current = now;
+    const stale = fresh.includes(true) ? fresh.map((isFresh, i) => !isFresh && now[i] !== null) : [];
+    if (fresh.includes(true)) dropFind();
+    if (stale[1]) onHandled?.('paragraph');
+    if (stale[2]) onHandled?.('bookmark');
     let jumped = false;
     if (pendingJump) {
       const at = indexOf.get(pendingJump);
@@ -464,29 +495,29 @@ export function Reader(props: ReaderProps) {
         jumped = true;
       }
     }
-    if (pendingPid) {
-      const at = chapterOf(pendingPid);
-      if (at < 0) onHandled?.('paragraph');
-      else if (reach(at)) {
-        const row = rowOf(pendingPid);
-        if (row) root.scrollTop = row.offsetTop - 100;
-        onHandled?.('paragraph');
+    /** Draws and reads the spot's chapter, then moves to its row; the request waits until both are there. A chapter or line that is gone ends it. */
+    const honour = (spot: ParagraphSpot, request: HandledRequest, scroll: (row: HTMLElement) => void): void => {
+      const at = indexOf.get(spot.chapterId);
+      if (at !== undefined && (!reach(at) || !paragraphsOf(spot.chapterId))) return;
+      const row = rowOf(spot.paragraphId);
+      if (row) {
+        scroll(row);
+        // Held like a jump: text of the chapters above can arrive after the scroll and would push the line away.
+        const bound = root.querySelector<HTMLElement>(`[data-bound][data-ch="${spot.chapterId}"]`);
+        if (bound) held.current = { chapterId: spot.chapterId, offset: root.scrollTop - bound.offsetTop };
       }
-    }
-    if (pendingBm) {
-      const at = chapterOf(pendingBm.paragraphId);
-      if (at < 0) onHandled?.('bookmark');
-      else if (reach(at)) {
-        const row = rowOf(pendingBm.paragraphId);
-        const text = row?.querySelector<HTMLElement>('p[data-pid]');
-        if (row && text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
-        onHandled?.('bookmark');
-      }
-    }
+      onHandled?.(request);
+    };
+    if (pendingPid && !stale[1]) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - 100));
+    if (pendingBm && !stale[2])
+      honour(pendingBm, 'bookmark', (row) => {
+        const text = row.querySelector<HTMLElement>('p[data-pid]');
+        if (text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
+      });
     onSpy();
     if (jumped) announcePosition();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingJump, pendingPid, pendingBm, drawn]);
+  }, [pendingJump, pendingPid, pendingBm, drawn, paragraphsOf]);
 
   /* Text that arrives after a draw moves nothing, so the spy measures again: the header names the paragraph without waiting for a scroll. */
   useLayoutEffect(() => {
@@ -497,15 +528,19 @@ export function Reader(props: ReaderProps) {
 
   /* Find: bring the current match into view. A match in a chapter not drawn or not read yet draws and reads it first, then scrolls once its
      text arrives; each choice of a match (and each step) moves the reader once. */
-  const findShown = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = scroller.current;
+    // A match the narrator has just chosen or stepped to is newer than a line still waiting. Closing Find chooses nothing.
+    if (find && findAsked.current !== findState.request) {
+      findAsked.current = findState.request;
+      giveUp();
+    }
     if (!root || !findState.currentPid) {
       findShown.current = null;
       return;
     }
     const key = `${findState.currentPid}:${findState.currentLocal}:${findState.request}`;
-    if (findShown.current === key) return;
+    if (findShown.current === key || findDropped.current === findState.request) return;
     const at = findState.currentChapterId !== null ? (indexOf.get(findState.currentChapterId) ?? -1) : chapterOf(findState.currentPid);
     if (at < 0 || !reach(at)) return;
     const match = root.querySelector<HTMLElement>('.a-find-cur');
@@ -584,10 +619,10 @@ export function Reader(props: ReaderProps) {
         aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view."
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
         onScroll={onScroll}
-        onWheel={release}
-        onPointerDown={release}
-        onTouchStart={release}
-        onKeyDownCapture={release}
+        onWheel={takeOver}
+        onPointerDown={takeOver}
+        onTouchStart={takeOver}
+        onKeyDownCapture={takeOver}
         // Focus moving into the reader (Tab, a screen reader's browse mode) scrolls the focused control into view with no key, wheel or pointer at the reader:
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={() => ownFocus.current || release()}
