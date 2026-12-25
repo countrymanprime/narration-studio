@@ -27,6 +27,8 @@ export function useDeepLink(target: string | null, ready: boolean, done: () => v
     const pane = element.closest('#settings-pane');
     const follow = typeof ResizeObserver === 'undefined' || !pane ? undefined : new ResizeObserver(place);
     if (pane) follow?.observe(pane);
+    // A second row asked for while the first is still lit: the first fade would end the new light early, and would be left running.
+    stopFade.current?.();
     const fade = window.setTimeout(() => {
       follow?.disconnect();
       setLit(null);

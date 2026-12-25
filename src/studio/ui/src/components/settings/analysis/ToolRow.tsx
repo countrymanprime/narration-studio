@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import type { AssetInstallJob, AssetItem } from '../../../types';
 import { formatSize } from '../../assets/AssetFacts';
 import { IconButton } from '../../primitives/IconButton';
@@ -33,9 +35,11 @@ export function ToolRow({ tool, status, job, failure, failureDetail, download, c
   const name = tool.displayName;
   const busy = status === 'downloading' || status === 'verifying';
   useErrorToast(failure);
+  const actions = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(actions, { preventScroll: true });
   return (
     <li data-component={tool.id} data-status={status} className="flex min-w-0 flex-col gap-1 border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div ref={actions} className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="m-0 text-[0.9375rem] font-semibold">{name}</h3>
         <StatusBadge tone={tone} label={label} />
         <span className="flex-1" />

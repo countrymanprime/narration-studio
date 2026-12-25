@@ -306,7 +306,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-remove-refused',
     description:
-      'Settings, Models & downloads after Remove was confirmed on the only installed transcription model: an alert says it was not removed and names the setting that needs it',
+      'Settings, Models & downloads with the pointer on Remove of the only installed transcription model: it is off and its tooltip names the setting that needs it',
     ...REFLOW,
   },
   {
