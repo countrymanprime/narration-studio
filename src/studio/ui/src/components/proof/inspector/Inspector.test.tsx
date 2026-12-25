@@ -5,6 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { MAX_REVIEW_NOTE_LENGTH } from '../../../api/contracts/findings';
 import { createMockApi } from '../../../api/mockApi';
+import { DAW_SETUPS } from '../../../fixtures/daw';
+import { createMockDawClient } from '../../../ports/daw';
+import { PortOverrides } from '../../../ports/usePort';
+import { TRIM_LABEL } from './TrimGap';
 import type { Finding } from '../../../types';
 import { Inspector, type InspectorHostApi } from './Inspector';
 import { inspectorFinding } from './testFinding';
@@ -279,5 +283,52 @@ describe('a-note-said-twice-opens-in-editing', () => {
     cleanup();
     setup(said);
     expect(screen.queryByRole('button', { name: 'Open in Editing' })).toBeNull();
+  });
+});
+
+// #4445: trimming a gap is a fix in the edit, and is saved as one: it does not put the line on Pickups.
+describe('trim-the-gap-saves-fix-in-edit', () => {
+  it('decides the trimmed note Fix in edit', async () => {
+    const finding = inspectorFinding({
+      analyzer: 'pacing',
+      category: 'pacing',
+      source: { item_guid: 'g1' },
+      time_range: { start: 20, end: 23 },
+      manuscript: { chapter_id: 'chapter-1' },
+      evidence: { duration_seconds: 3 },
+    });
+    const daw = createMockDawClient(DAW_SETUPS.reaper, {
+      chapterIds: ['chapter-1'],
+      candidateIds: [],
+      findingIds: [],
+      trimItems: { g1: { start: 0, length: 60 } },
+    });
+    const findingsReview = vi.fn(async () => finding);
+    render(
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{ daw }}>
+          <Inspector
+            finding={finding}
+            api={
+              {
+                findingsReview,
+                findingsGet: vi.fn(async () => finding),
+                findingsThread: vi.fn(async () => finding),
+              } as unknown as InspectorHostApi
+            }
+            order={ORDER}
+            onSelect={vi.fn()}
+            onChanged={vi.fn()}
+            onOpenScript={vi.fn()}
+            onOpenBooth={vi.fn()}
+          />
+        </PortOverrides>
+      </ApiProvider>,
+    );
+    const trim = () => screen.getByRole('button', { name: TRIM_LABEL });
+    await waitFor(() => expect(trim().getAttribute('aria-disabled')).not.toBe('true'));
+    await waitFor(() => expect((trim() as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(trim());
+    await waitFor(() => expect(findingsReview).toHaveBeenCalledWith(expect.objectContaining({ status: 'accepted', fix: 'edit' })));
   });
 });
