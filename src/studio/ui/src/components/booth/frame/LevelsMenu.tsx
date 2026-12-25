@@ -542,8 +542,6 @@ export function LevelsMenu({
   onOpenChange,
 }: LevelsMenuProps) {
   const off = engine === 'daw' && !reachable;
-  // Only while the menu is open: a reason wraps the radio anew, and doing that in a menu that is closing swallows the voice key just pressed.
-  const reason = open ? mainButton?.reason : undefined;
   // With the built-in recorder recording, the menu's one input meter is the recorder's own (#2732).
   const ownMeter = engine === 'builtin' && recorderMeter;
   return (
@@ -571,8 +569,8 @@ export function LevelsMenu({
                 value={mainButton.cold ? 'cold' : 'record'}
                 onChange={(next) => mainButton.onChange(next === 'cold')}
                 options={[
-                  { value: 'record', label: 'Record', disabled: mainButton.locked, reason },
-                  { value: 'cold', label: 'Cold read', disabled: mainButton.locked, reason },
+                  { value: 'record', label: 'Record', disabled: mainButton.locked, reason: mainButton.reason ?? '' },
+                  { value: 'cold', label: 'Cold read', disabled: mainButton.locked, reason: mainButton.reason ?? '' },
                 ]}
               />
             </div>
