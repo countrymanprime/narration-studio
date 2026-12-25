@@ -213,10 +213,12 @@ jobs:
     # Each step runs even after a red one (`!cancelled()`), and the summary names every step's result.
     # 30 min, six shards: five shards each took 20 to 28.7 min on 2026-11-10 (ten full runs, #3327), the longest 27.6 to 28.7 against the
     # 30 min limit, from about 125 min of this work in total; a sixth is about 21 min plus about 1.5 of setup, which leaves room for a slow
-    # `setup-playwright` (up to 11 min seen once). The timeout stays 30.
+    # `setup-playwright` (up to 11 min seen once).
+    # 40 min since #4476: on 2026-12-25 six shards were cut off at 30 by network steps (a checkout that hung; a library download at 26 kB/s), one on main, and
+    # the longest green shard was 29.4 min. It is margin for the runner only: a sixth of the work is still meant to fit well under 30, and no test's own limit moved.
     name: Test (Linux ${{ matrix.shard }}/6)
     needs: lint
-    timeout-minutes: 30
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
