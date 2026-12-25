@@ -1,4 +1,7 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
+import { retryAction } from '../../../primitives/Toast';
+import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { EDITABLE } from '../../../../input/targets';
 import { useCommand } from '../../../../input/useCommand';
@@ -7,6 +10,7 @@ import { useSearchSource, type SearchHit, type SearchSource } from '../../../../
 import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
 
 const BOOKMARKS_GROUP = 'Bookmarks';
+const FAILURE_TOPIC = 'bookmarks-read';
 
 export type BookmarkCommandsOptions = {
   bookmarks: readonly Bookmark[];
@@ -18,6 +22,8 @@ export type BookmarkCommandsOptions = {
   onHere?: () => void;
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
+  /** The list could not be read: the keys and the jump menu say so, with Retry, in place of acting on an empty list. */
+  failure?: BookmarksFailure;
   /** Said when a step finds no bookmark. */
   onNone?: () => void;
   /** Said when a step went round the book: past the last bookmark to the first (`1`), or back from the first to the last (`-1`). */
@@ -30,22 +36,43 @@ export type BookmarkCommandsOptions = {
  * the handlers for them.
  */
 export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
-  const { bookmarks, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped } = options;
+  const { bookmarks, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
   const canStep = stepFrom !== undefined;
+  const sayFailure = useCallback(() => {
+    if (!failure) return;
+    // Retry takes the message away, and a read that fails again with the same words draws nothing new: it is said again with the press, and goes when
+    // the list is read (below), as `useErrorToast` does.
+    const raise = () =>
+      overlay.toast(failure.message, {
+        tone: 'error',
+        topic: FAILURE_TOPIC,
+        action: retryAction(() => {
+          void failure.retry();
+          raise();
+        }),
+      });
+    raise();
+  }, [failure]);
+  // The list was read: a message still up saying it could not be goes.
+  useEffect(() => {
+    if (!failure) overlay.dismissTopic(FAILURE_TOPIC);
+  }, [failure]);
 
   const step = useCallback(
     (dir: 1 | -1) => {
+      if (failure) return sayFailure();
       const found = stepBookmarksWrapped(bookmarks, chapters, dir, stepFrom?.() ?? null);
       if (!found) return onNone?.();
       onGoTo(found.bookmark);
       if (found.wrapped) onWrapped?.(dir);
     },
-    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped],
+    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped, failure, sayFailure],
   );
 
   // The router keeps a plain key out of a field; Alt+[ and Alt+] carry a modifier, so the check is repeated here.
   const typing = (target: EventTarget | null): boolean => target instanceof Element && target.closest(EDITABLE) !== null;
-  useCommand('bookmark.here', (e) => !typing(e.target) && onHere?.(), onHere !== undefined);
+  const here = useMemo(() => (onHere && failure ? sayFailure : onHere), [onHere, failure, sayFailure]);
+  useCommand('bookmark.here', (e) => !typing(e.target) && here?.(), onHere !== undefined);
   useCommand('bookmark.next', (e) => !typing(e.target) && step(1), canStep);
   useCommand('bookmark.prev', (e) => !typing(e.target) && step(-1), canStep);
 
@@ -60,7 +87,9 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         hint: `${b.note} ${chapterName(b.chapterId)}`.trim().toLowerCase(),
         run: () => onGoTo(b),
       }));
-      if (onHere) out.push({ id: 'bookmark.menu.here', group: BOOKMARKS_GROUP, label: 'Bookmark here', hint: 'add', run: onHere });
+      if (failure)
+        out.push({ id: 'bookmark.menu.retry', group: BOOKMARKS_GROUP, label: BOOKMARKS_UNREAD, sub: 'Retry', staysOpen: 'Reading…', run: failure.retry });
+      if (here) out.push({ id: 'bookmark.menu.here', group: BOOKMARKS_GROUP, label: 'Bookmark here', hint: 'add', run: here });
       if (canStep) {
         out.push(
           { id: 'bookmark.menu.next', group: BOOKMARKS_GROUP, label: 'Next bookmark', run: () => step(1) },
@@ -69,7 +98,7 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
       }
       return out;
     },
-    [bookmarks, lineText, chapterName, onGoTo, onHere, canStep, step],
+    [bookmarks, lineText, chapterName, onGoTo, here, canStep, step, failure],
   );
   useCommandProvider(provider);
 

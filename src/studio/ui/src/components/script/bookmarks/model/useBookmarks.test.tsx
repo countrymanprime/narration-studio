@@ -56,7 +56,7 @@ function setup(extra: Extra = {}) {
     () => {
       const model = useBookmarks();
       const chapters = [{ id: chapter.id, name: 'Down the Rabbit-Hole' }];
-      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
+      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
       return { model, journal: useJournal(), store: useStoreHandle() };
     },
     { wrapper },
@@ -284,5 +284,46 @@ describe('the store emptied while the bookmarks are shown (#4194)', () => {
     await api.bookmarksAdd(chapter.id, [...lines.keys()][0]!, 4);
     view.rerender(page(true));
     await waitFor(() => expect(view.container.textContent).toBe('1'));
+  });
+});
+
+describe('a bookmarks list that could not be read (#4608)', () => {
+  it('is said by B, the step keys and the jump menu, with Retry, and never as no bookmarks', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const toast = vi.spyOn(overlay, 'toast');
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    const onNone = vi.fn();
+    const onHere = vi.fn();
+    const { result } = setup({ onNone, onHere, stepFrom: () => null });
+    await waitFor(() => expect(result.current.model.failure).toBeDefined());
+    // The keys and the menu learn of it in an effect after that draw.
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    const sentence = 'The bookmarks could not be read: the project is locked';
+    for (const [key, modifiers] of [
+      ['KeyB', []],
+      ['BracketRight', ['Alt']],
+      ['BracketLeft', ['Alt']],
+    ] as const) {
+      toast.mockClear();
+      act(() => keys.press(key, [...modifiers]));
+      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: 'bookmarks-read' }));
+    }
+    expect(onNone).not.toHaveBeenCalled();
+    expect(onHere).not.toHaveBeenCalled();
+    const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
+    expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…' });
+    // Retry that fails again: the message is still said, so its going only ever means the list was read.
+    toast.mockClear();
+    act(() => keys.press('KeyB'));
+    const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
+    toast.mockClear();
+    await act(async () => action.onAction());
+    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: 'bookmarks-read' }));
+    read.mockRestore();
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    await act(async () => void (await row()!.run()));
+    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+    expect(row()).toBeUndefined();
+    expect(dismiss).toHaveBeenCalledWith('bookmarks-read');
   });
 });
