@@ -9,10 +9,12 @@ import (
 
 	"desktop/internal/brand"
 	"desktop/internal/coverage"
+	"desktop/internal/evidence"
 	"desktop/internal/manuscript"
 	"desktop/internal/passagemap"
 	"desktop/internal/recordedthrough"
 	"desktop/internal/teleprompter"
+	"desktop/internal/tracks"
 )
 
 // Two chapters of two ten-word paragraphs each, after a one-word title: 21 script words a chapter.
@@ -105,6 +107,7 @@ func TestAChapterHasNothingRecordedOnlyWhenTheHostIsSure(t *testing.T) {
 		{"a take followed, the project not saved", "c2", nil, map[string]manuscript.RecordedLength{"c2": empty}, false},
 		{"a check that heard words", "c1", []coverage.ParagraphLine{{ID: "p1", Tokens: 10, Present: 4}}, map[string]manuscript.RecordedLength{"c1": empty}, false},
 		{"a take marked but not followed", "c3", nil, map[string]manuscript.RecordedLength{"c3": empty}, false},
+		{"items that are muted or on a lane not playing", "c1", nil, map[string]manuscript.RecordedLength{"c1": {HasItems: true}}, false},
 		{"audio on the track", "c1", nil, map[string]manuscript.RecordedLength{"c1": {Seconds: 5}}, false},
 		{"a length that cannot be read", "c1", nil, map[string]manuscript.RecordedLength{"c1": {Unavailable: manuscript.RecordedMultipleTracks}}, false},
 		{"no length at all", "c1", nil, nil, false},
@@ -140,5 +143,25 @@ func TestTheProviderReadsTheManuscriptTheServiceHolds(t *testing.T) {
 	}
 	if got := manuscript.Parses() - parsed; got != 0 {
 		t.Fatalf("placing the chapters decoded the manuscript %d more times, want the service's one parse", got)
+	}
+}
+
+// A recorded length of 0 is not an empty track: muted takes, takes on a lane that does not play and a track marked as not a voice
+// still hold items (#3858).
+func TestATrackWithItemsNobodyHearsIsNotEmpty(t *testing.T) {
+	const guid = "{A}"
+	for name, track := range map[string]tracks.Track{
+		"muted":            {GUID: guid, Items: []tracks.Item{{Length: 600, Muted: true}}},
+		"lane not playing": {GUID: guid, FixedLanes: true, Items: []tracks.Item{{Length: 600, Lane: 3}}},
+	} {
+		project := tracks.Project{Tracks: []tracks.Track{track}}
+		got := recordedLengthsFor([]string{"c1"}, []evidence.TrackMapping{{ChapterID: "c1", TrackGUID: guid}}, project, true)["c1"]
+		if got.Seconds != 0 || !got.HasItems {
+			t.Errorf("%s: %+v, want 0 seconds and items", name, got)
+		}
+	}
+	folder := tracks.Project{Tracks: []tracks.Track{{GUID: guid, IsFolder: true}, {GUID: "{B}", Depth: 1, Items: []tracks.Item{{Length: 5}}}}}
+	if !folder.WithAudioSkip(func(id string) bool { return id == "{B}" }).ChapterHasItems(guid) {
+		t.Error("a track marked as not a voice still holds its items")
 	}
 }

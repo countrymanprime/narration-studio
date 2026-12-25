@@ -112,6 +112,8 @@ const (
 type RecordedLength struct {
 	Seconds     float64
 	Unavailable RecordedUnavailable
+	// HasItems is true when the track, or one inside it, holds any item, audible or not: Seconds 0 alone does not mean empty.
+	HasItems bool
 }
 
 // RecordedLengths supplies each chapter's recorded length from its confirmed track in the saved project, by chapter

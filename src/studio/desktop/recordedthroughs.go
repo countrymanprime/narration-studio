@@ -90,8 +90,8 @@ func recordedThroughsIn(book teleprompter.Book, chapters []string, proof map[str
 		}
 		if place := recordedthrough.Resolve(in); place != nil {
 			result.Through[id] = *place
-		} else if in.RecordedSeconds != nil && *in.RecordedSeconds <= 0 && !book.Followed(id) && !proofHeard(proof[id]) {
-			// The saved track is empty, and no take or check ever heard the chapter. A take followed while the DAW's project was
+		} else if in.RecordedSeconds != nil && *in.RecordedSeconds <= 0 && !lengths[id].HasItems && !book.Followed(id) && !proofHeard(proof[id]) {
+			// The saved track holds no item, and no take or check ever heard the chapter. A take followed while the DAW's project was
 			// not saved leaves the track reading empty, so that alone is not "nothing".
 			result.Nothing[id] = true
 		}

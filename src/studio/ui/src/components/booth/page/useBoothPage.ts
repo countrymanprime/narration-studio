@@ -1153,7 +1153,6 @@ export function useBoothPage(options: BoothPageOptions) {
     if (recording) {
       const take = ++adoptedTakes.current;
       overlay.dismissTopic(CHECK_OFFER_TOPIC);
-      noteTake(projectFolder, recordId);
       // A take the DAW started is not the app's to have saved: its toasts say it ended, not "Take saved".
       takeByDaw.current = !now.startedByApp;
       // The last take's "Take saved" and its Undo are about a take that is over: a take started in the DAW takes them away; the app's own press leaves them to expire.
@@ -1164,6 +1163,7 @@ export function useBoothPage(options: BoothPageOptions) {
       takeBegan.current = now.at.cur;
       // A take adopted from another chapter (opened with it still running) is that chapter's: it writes no run here (#3712).
       const takeOf = appTakeChapter();
+      if (takeOf === undefined || takeOf === recordIdNow.current) noteTake(projectFolder, recordId);
       // The same chapter opened again with its take still running does not start a second run: the page that was left already wrote this take's (#3720).
       if (place && (takeOf === undefined || takeOf === recordIdNow.current) && !appTakeRunIsWritten()) writer.begin(place, takeAt.current);
       // A take begun while a session runs (the DAW's own Record joins it, with no claim and no start) holds that session: a stop that failed before it is

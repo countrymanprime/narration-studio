@@ -525,8 +525,8 @@ Each chapter opens where you left off in it, in this order:
    project's own remembered chapter). A reading session that is running comes first, on its chapter. When none is kept, it opens on
    the chapter the DAW is on, else the chapter you last had open in the Script, else the first chapter with text.
 4. **The top of the chapter**, for a chapter with nothing recorded, wherever you last read to in it, and for one you have not
-   opened before. The app says nothing is recorded only when it is sure: the chapter's track is empty in the saved project and no
-   take or check ever heard the chapter. A chapter with no linked track, two tracks, a missing track or an unread project opens at
+   opened before. The app says nothing is recorded only when it is sure: the chapter's track (and every track inside it) holds no item in
+   the saved project, muted ones counted, and no take was ever marked or followed there and no check heard it. A chapter with no linked track, two tracks, a missing track or an unread project opens at
    step 3 instead, as does one you recorded in the Booth and have not yet saved in the DAW.
 
 A chapter edited since it was recorded loses the places that named its old words: the Booth then uses the track's length, or the
