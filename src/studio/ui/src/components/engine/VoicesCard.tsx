@@ -200,7 +200,7 @@ export function VoicesCard({
             </p>
           ) : (
             <div ref={card} className="max-h-[min(60vh,26rem)] overflow-auto">
-              <Table label={`Voices of ${current?.chapter.title ?? ''}`} columns={narrow ? ['auto', '7.25rem'] : ['2.75rem', 'auto', 'auto', '5rem', '6rem']}>
+              <Table label={`Voices of ${current?.chapter.title ?? ''}`} columns={narrow ? ['auto', '7.25rem'] : ['2.75rem', 'auto', 'auto', '5rem', '6.5rem']}>
                 <TableHead sticky>
                   <TableRow>
                     {!narrow && <TableHeader>Key</TableHeader>}
