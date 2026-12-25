@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { LoadErrorPanel } from '../../../layout/LoadError';
+import type { ChapterFailure } from '../layout/useLoadedParagraphs';
 import type { ManuscriptChapter, ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import { chapterHeading, headingName } from '../../../../chapterHeading';
 import { EDITABLE } from '../../../../input/targets';
@@ -45,7 +46,7 @@ export type ReaderProps = {
   /** A chapter's paragraphs, or undefined while they are not read yet. Keep the arrays the same until the text changes. */
   paragraphsOf: (chapterId: string) => readonly ManuscriptParagraph[] | undefined;
   /** Why a chapter's text is missing, when its read failed: the block drawn where the text would be, until it is there. */
-  failureOf?: (chapterId: string) => { message: string; retry: () => void } | undefined;
+  failureOf?: (chapterId: string) => ChapterFailure | undefined;
   /** Called when a chapter's paragraphs are wanted (its body is about to be drawn), so the owner can read them. */
   onNeedParagraphs?: (chapterId: string) => void;
   sources: LayerSources;
@@ -168,7 +169,7 @@ function StickyHeader({
 type SectionProps = {
   chapter: ManuscriptChapter;
   paragraphs: readonly ManuscriptParagraph[] | undefined;
-  failure?: { message: string; retry: () => void };
+  failure?: ChapterFailure;
   drawn: boolean;
   layersFor: (paragraph: ManuscriptParagraph) => readonly Layer[];
   findBy: ReadonlyMap<string, readonly FindRange[]>;

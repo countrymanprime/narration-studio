@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { BOOKMARKS_UNREAD } from './useBookmarks';
+import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
 import { retryAction } from '../../../primitives/Toast';
 import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
@@ -23,7 +23,7 @@ export type BookmarkCommandsOptions = {
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
   /** The list could not be read: the keys and the jump menu say so, with Retry, in place of acting on an empty list. */
-  failure?: { message: string; retry: () => Promise<void> };
+  failure?: BookmarksFailure;
   /** Said when a step finds no bookmark. */
   onNone?: () => void;
   /** Said when a step went round the book: past the last bookmark to the first (`1`), or back from the first to the last (`-1`). */

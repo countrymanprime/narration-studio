@@ -104,6 +104,8 @@ closes it, and focus returns to where it was. The menu is a list box: a screen r
 | Toggle dark theme                                    | none                                                             | never                                                                                                               |
 | Set zoom to N%, one for each zoom step               | none                                                             | already at that level                                                                                               |
 
+If the bookmarks cannot be read on Script or in the Booth, the menu shows **The bookmarks could not be read** with **Retry**; choosing it reads them again and leaves the menu open.
+
 ![The jump menu open over the page: type to find a page, a chapter or a command](../../images/ui/nav-jump-menu.webp)
 
 ### On this page
