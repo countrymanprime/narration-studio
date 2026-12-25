@@ -5988,7 +5988,7 @@ describe('the cuts bindings', () => {
     await expect(api.editingCutRecord(chapterId, { ...good, guid: '' })).rejects.toThrow('after the DAW made it');
     expect((await api.editingCutsList(chapterId)).cuts).toEqual([]);
     await api.editingCutRecord(chapterId, good);
-    await expect(api.editingCutRecord(chapterId, { ...good, a: 12.5, b: 14 })).rejects.toThrow('cut1');
+    await expect(api.editingCutRecord(chapterId, { ...good, a: 12.5, b: 14 })).rejects.toThrow('overlaps a cut made earlier');
   });
 
   it('the schemas read the goldens and refuse a negative time, an unknown key or a fade the host never sends', () => {
@@ -6035,7 +6035,7 @@ describe('the cuts bindings', () => {
     const recorded = await api.editingCutRecord(chapterId, request);
     expectMatches(editCutsChangeSchema, recorded, 'mock wordless record');
     expect(recorded.cuts[0]).toMatchObject({ pid: '', keys: [], words: [], paragraph: null, stale: false });
-    await expect(api.editingCutRecord(chapterId, { ...request, a: 31, b: 32 })).rejects.toThrow('cut1');
+    await expect(api.editingCutRecord(chapterId, { ...request, a: 31, b: 32 })).rejects.toThrow('overlaps a cut made earlier');
     await expect(api.editingCutRecord(chapterId, { ...request, a: 40, b: 41, pid: line.id })).rejects.toThrow('choose a word first');
     await expect(api.editingCutRecord(chapterId, { ...request, a: 40, b: 41, keys: [`${line.id}:0`] })).rejects.toThrow('not in this chapter');
   });
