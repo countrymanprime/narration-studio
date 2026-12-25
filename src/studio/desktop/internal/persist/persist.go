@@ -9,6 +9,7 @@
 package persist
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -55,6 +56,22 @@ type Reporter struct {
 	Notify func(text string)
 	now    func() time.Time
 	rename func(oldPath, newPath string) error
+	settle func() // the wait before a file that does not decode is looked at again; nil for settleDelay
+}
+
+// settleDelay is how long a save by another program gets to finish before its file is taken for damaged: an editor that empties the
+// file and then fills it is read in between now and then. Only a read that failed to decode waits.
+const settleDelay = 200 * time.Millisecond
+
+// settleLooks bounds the looks at a file that keeps changing and never decodes.
+const settleLooks = 5
+
+func (r *Reporter) wait() {
+	if r != nil && r.settle != nil {
+		r.settle()
+		return
+	}
+	time.Sleep(settleDelay)
 }
 
 func (r *Reporter) log(kind, message string) {
@@ -105,7 +122,7 @@ func (r *Reporter) read(path, what string, class Class, decode func([]byte) erro
 	// stale bytes must not move the fresh file a save wrote in between.
 	unlock := lockPath(path)
 	defer unlock()
-	bytes, err := ReadFile(path)
+	raw, err := ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Missing
 	}
@@ -113,7 +130,23 @@ func (r *Reporter) read(path, what string, class Class, decode func([]byte) erro
 		r.log("persisted_unreadable", fmt.Sprintf("%s file %s could not be read: %v", what, filepath.Base(path), err))
 		return Unreadable
 	}
-	decodeErr := decode(bytes)
+	decodeErr := decode(raw)
+	// The narrator's file may be half way through being saved by their editor: it is damaged only once it has stopped changing.
+	for look := 0; decodeErr != nil && class == NarratorData && look < settleLooks; look++ {
+		r.wait()
+		again, err := ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return Missing
+		}
+		if err != nil {
+			r.log("persisted_unreadable", fmt.Sprintf("%s file %s could not be read: %v", what, filepath.Base(path), err))
+			return Unreadable
+		}
+		if bytes.Equal(again, raw) {
+			break
+		}
+		raw, decodeErr = again, decode(again)
+	}
 	if decodeErr == nil {
 		return Loaded
 	}
@@ -124,7 +157,7 @@ func (r *Reporter) read(path, what string, class Class, decode func([]byte) erro
 		r.log("persisted_corrupt", fmt.Sprintf("%s file %s is not valid JSON; it starts empty and the next save replaces it", what, filepath.Base(path)))
 		return Healed
 	}
-	if outcome, ok := r.fallBack(path, what, bytes, decode); ok {
+	if outcome, ok := r.fallBack(path, what, raw, decode); ok {
 		return outcome
 	}
 	r.quarantine(path, what)
