@@ -297,7 +297,9 @@ export function useScriptPlayback({
         // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
         // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
         if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
-        else if (notice) say(notice, undefined, false);
+        // The app played in the DAW's place: the notice takes the play's topic, so a later "stopped playing" replaces it.
+        else if (notice && by !== null) say(notice, undefined, false);
+        else if (notice) say(notice);
         if (by !== null) return;
         // Nothing could play, and the DAW was never asked: what it was playing is not left running under the notice.
         if (notAsked) halt();
