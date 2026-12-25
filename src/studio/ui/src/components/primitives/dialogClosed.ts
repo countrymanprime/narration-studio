@@ -72,6 +72,11 @@ const heldAnswers = new Set<string>();
 // (#4468): the key that answered is not taken outside a dialog for a double press' length after the dialog closed. Another key is, at once.
 let answered: { key: string; at: number } | undefined;
 const echoed = new Set<string>();
+/** Forgets the keys seen so far: a test's last answer is not the echo of the next test's first press (as `forgetEchoClicks`). */
+export function forgetAnsweredKeys(): void {
+  answered = undefined;
+  echoed.clear();
+}
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'keydown',
