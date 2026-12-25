@@ -228,10 +228,8 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
       expect(claim(at('#x'), 'Enter')).toBeNull();
       mount('<main id="page" tabindex="-1"></main>');
       vi.advanceTimersByTime(PICK_HOLD_MS + 200);
-      return () => {
-        frames.splice(0).forEach((run) => run(0));
-        frames.splice(0).forEach((run) => run(0));
-      };
+      /** Draws one frame. */
+      return () => frames.splice(0).forEach((run) => run(0));
     };
     afterEach(() => {
       vi.useRealTimers();
@@ -247,10 +245,14 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
       expect(pressNow(true)).toBe('take');
     });
 
-    it('acts on a press made once the pick is drawn', () => {
-      const draw = picked();
-      draw();
+    it('acts on a press made once the pick is drawn, two frames after it', () => {
+      const frame = picked();
+      frame();
+      // One frame is not enough: the first runs before what was picked is painted.
       vi.advanceTimersByTime(1);
+      expect(pressNow(false)).toBe('swallow');
+      frame();
+      vi.advanceTimersByTime(PICK_HOLD_MS);
       expect(pressNow(false)).toBe('take');
     });
 

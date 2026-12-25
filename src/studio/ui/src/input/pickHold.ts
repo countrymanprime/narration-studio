@@ -48,6 +48,7 @@ const within = (times: Times, at: number): boolean => at - times.last < PICK_HOL
  * Whether the Enter pressed at `pressedAt` is the second of a double one. With a take running (Enter would stop it) only the time between the presses counts: a real second
  * press stops the take, however late the page handles them. With none (Enter would start one) a press the page handles just after the pick is held too (#4524), and so
  * is a press made before what was picked had been drawn, however long the draw took (#4536): the narrator had not seen the choice yet. Both are the designer's rules.
+ * "Drawn" is the frames after the pick: a chapter whose text is read afterwards is drawn without it (#4543).
  */
 export const pickHeld = (pressedAt: number, takeRunning: boolean): boolean =>
   within(pressed, pressedAt) || (!takeRunning && (pressedAt < drawnAt || within(handled, performance.now())));
