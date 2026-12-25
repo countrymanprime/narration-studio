@@ -296,6 +296,8 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     const onHere = vi.fn();
     const { result } = setup({ onNone, onHere, stepFrom: () => null });
     await waitFor(() => expect(result.current.model.failure).toBeDefined());
+    // The keys and the menu learn of it in an effect after that draw.
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
     const sentence = 'The bookmarks could not be read: the project is locked';
     for (const [key, modifiers] of [
       ['KeyB', []],
