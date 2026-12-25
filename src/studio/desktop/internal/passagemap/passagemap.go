@@ -175,17 +175,24 @@ func (s *Service) List(chapterID string) ([]Resolved, error) {
 	return resolveChapter(file.Marks, chapterID, s.manuscript()), nil
 }
 
-// TakenChapters is the ids of the chapters any take was marked in, whether or not the marks still fit the text.
-func (s *Service) TakenChapters() (map[string]bool, error) {
+// TakenChapters is the ids of the chapters any take was marked in, whether or not the marks still fit the text. It only looks:
+// a map that is damaged or from a newer version is an error and stays where it is, for List or RecordRun to deal with and say.
+// It takes no lock (the file is replaced by a rename), so it never waits behind a RecordRun that is asking the DAW.
+func TakenChapters(project string) (map[string]bool, error) {
 	chapters := map[string]bool{}
-	if s.config.Project == "" {
+	raw, err := persist.ReadFile(File(project))
+	if errors.Is(err, os.ErrNotExist) {
 		return chapters, nil
 	}
-	unlock := lockFile(File(s.config.Project))
-	defer unlock()
-	file, err := s.read()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("could not read the %s: %w", what, err)
+	}
+	var file passageMapFile
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return nil, fmt.Errorf("could not read the %s: %w", what, err)
+	}
+	if file.SchemaVersion > SchemaVersion {
+		return nil, fmt.Errorf("the %s is from a newer version", what)
 	}
 	for _, mark := range file.Marks {
 		chapters[mark.ChapterID] = true

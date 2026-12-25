@@ -59,7 +59,7 @@ func keepTaken(folder string, result manuscript.Recorded) {
 	if len(result.Nothing) == 0 {
 		return
 	}
-	taken, err := passagemap.New(passagemap.Config{Project: folder}).TakenChapters()
+	taken, err := passagemap.TakenChapters(folder)
 	if err != nil {
 		clear(result.Nothing)
 		return

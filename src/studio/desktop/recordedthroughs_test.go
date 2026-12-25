@@ -165,3 +165,20 @@ func TestATrackWithItemsNobodyHearsIsNotEmpty(t *testing.T) {
 		t.Error("a track marked as not a voice still holds its items")
 	}
 }
+
+// A passage map that cannot be read leaves no chapter called unrecorded, and the look never moves the narrator's file (#3858).
+func TestADamagedPassageMapSaysNothingAndStaysPut(t *testing.T) {
+	for name, body := range map[string]string{"cut short": `{"schemaVersion":1,"marks":[{"chapterId":"c1"`, "newer": `{"schemaVersion":99,"marks":[]}`} {
+		project := throughProject(t, throughManuscript)
+		if err := os.WriteFile(passagemap.File(project), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := recordedThroughsFor(project, []string{"c1"}, nil, map[string]manuscript.RecordedLength{"c1": {}})
+		if len(got.Nothing) != 0 {
+			t.Errorf("%s: nothing = %v, want no chapter named", name, got.Nothing)
+		}
+		if kept, err := os.ReadFile(passagemap.File(project)); err != nil || string(kept) != body {
+			t.Errorf("%s: the file was touched: %v %q", name, err, kept)
+		}
+	}
+}
