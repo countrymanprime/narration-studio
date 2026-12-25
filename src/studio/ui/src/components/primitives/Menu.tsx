@@ -161,6 +161,7 @@ export function Menu({
   triggerClassName,
   triggerStyle,
   render,
+  onClosed,
   children,
 }: {
   items?: MenuItem[];
@@ -180,6 +181,8 @@ export function Menu({
   // Renders the trigger as another component instead of a plain button, the same pattern as `TooltipTarget` - pass
   // `<IconButton label="..." />` for an icon-only trigger instead of pasting the icon-button look here.
   render?: ReactElement;
+  // Told once the menu has closed and given focus back, for a choice that removes the menu's own trigger.
+  onClosed?: () => void;
   children: ReactNode;
 }) {
   const { triggerRef, container, place } = useMenuContainer();
@@ -189,6 +192,10 @@ export function Menu({
     // Not modal unless it is a page menu: the page behind stays scrollable and clickable, as with the menu this replaced (a press outside closes it).
     <BaseMenu.Root
       modal={pageMenu}
+      onOpenChangeComplete={(isOpen) => {
+        // After the focus return Base UI queues as the popup unmounts.
+        if (!isOpen && onClosed) setTimeout(onClosed);
+      }}
       onOpenChange={(isOpen) => {
         if (isOpen) place();
         track(isOpen);
