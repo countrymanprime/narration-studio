@@ -134,8 +134,9 @@ test('Pickups / opening a line that makes the list long enough to window moves n
   await expect(page.locator('table[aria-rowcount]')).toHaveCount(1);
 });
 
-// What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line.
-test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast wheel and a click far from the open line', async ({ page }) => {
+// What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line. Two tests, one
+// for the keys and one for the pointer: as one it ran 23 s of its 30 and timed out on CI (#4436).
+async function openLongList(page: Page) {
   await page.setViewportSize({ width: 960, height: 640 });
   await longList(page);
   await page.goto('/');
@@ -148,6 +149,11 @@ test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast w
   };
   const open = page.locator('tr[data-pk="you:long-0"]');
   await open.locator('td').nth(1).click();
+  return { open, settle };
+}
+
+test('Pickups / a long list follows End, Home, Page Down and a held arrow', async ({ page }) => {
+  const { open, settle } = await openLongList(page);
   await page.keyboard.press('End');
   await settle();
   await expect(page.locator(`tr[data-pk="you:long-${LINES - 1}"]`)).toBeInViewport();
@@ -168,6 +174,10 @@ test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast w
   await settle();
   await expect(page.locator('tr[data-pk="you:long-60"]')).toBeFocused();
   await expect(page.locator('tr[data-pk="you:long-60"]')).toBeInViewport();
+});
+
+test('Pickups / a long list follows a fast wheel and a click far from the open line', async ({ page }) => {
+  const { settle } = await openLongList(page);
 
   // A fast spin only ever moves forward.
   await page.mouse.move(480, 400);
