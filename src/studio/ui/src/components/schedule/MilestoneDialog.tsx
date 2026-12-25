@@ -69,9 +69,9 @@ export function MilestoneDialog({ existing, profileId, reportedCapabilities, bou
   /** The field the alert last spoke for and was scrolled to, so a hand-over is told from the refusal that began it. */
   const lastSpoken = useRef<RefusedField | undefined>(undefined);
   const set = (patch: Partial<MilestoneDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  // Only what was typed counts: a date, a measure or the done box picked again takes one press.
+  // Only what was typed counts: a measure or the done box picked again takes one press.
   const typedText =
-    (['name', 'note'] as const).some((key) => draft[key] !== opened[key]) ||
+    (['name', 'date', 'note'] as const).some((key) => draft[key].trim() !== opened[key].trim()) ||
     // An N the measure filled in is not the narrator's typing.
     (['chapters', 'minutes'] as const).some((key) => typed.current[key] && draft[key] !== opened[key]);
   const leave = useExitGuard(exitGuard, typedText && !saving, existing ? 'your milestone edit' : 'the new milestone');

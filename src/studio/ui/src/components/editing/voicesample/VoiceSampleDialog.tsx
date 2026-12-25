@@ -7,6 +7,7 @@ import { HelpButton } from '../../primitives/HelpButton';
 import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Select } from '../../primitives/Select';
+import { overlay } from '../../../overlay/overlayService';
 import { useExitGuard, type ExitGuard } from '../../../studio/drafts/exitGuard';
 import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
@@ -133,6 +134,13 @@ export function VoiceSampleDialog({
     player.play({ sourceFile: audition.sourceFile, rangeStart: audition.start, rangeEnd: audition.end });
   };
 
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const submit = async (): Promise<void> => {
     if (busy.current || blocked) return;
     busy.current = true;
@@ -145,7 +153,11 @@ export function VoiceSampleDialog({
     }
     try {
       const answer = await onSave({ characterId, label: label.trim(), note: note.trim(), makePrimary });
-      if (!answer.ok) setFailure(answer.message);
+      // A refusal that lands after the dialog was closed has nowhere to show but a toast.
+      if (!answer.ok) {
+        if (alive.current) setFailure(answer.message);
+        else overlay.toast(answer.message, { tone: 'error' });
+      }
     } finally {
       busy.current = false;
       setSaving(false);

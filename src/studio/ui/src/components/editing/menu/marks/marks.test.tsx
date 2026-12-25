@@ -259,6 +259,13 @@ describe('add-note-writes-a-note-on-the-words', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await backOnScript();
     });
+    it('on Discard, after the question', async () => {
+      await openFromMenu();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      await backOnScript();
+    });
     it('on Save', async () => {
       await openFromMenu();
       fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });

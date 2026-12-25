@@ -282,6 +282,15 @@ describe('the milestone dialog', () => {
     expect(await entries()).toHaveLength(1);
   });
 
+  it('asks before Cancel drops a typed due date (#3495)', async () => {
+    await mount();
+    const d = await open('All chapters recorded');
+    fireEvent.change(dialog().querySelector('#milestone-due') as HTMLInputElement, { target: { value: '2027-01-10' } });
+    fireEvent.click(d.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('adds a milestone from the dialog as one entry, with an Undo', async () => {
     await mount();
     await screen.findByText('Retail sample');
