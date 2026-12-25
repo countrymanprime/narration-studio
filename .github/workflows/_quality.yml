@@ -17,6 +17,12 @@ on:
         type: boolean
         default: true
 permissions: { contents: read }
+
+# A fetch that moves less than 1000 bytes a second for 60 s is given up, so checkout's own retry runs. Without it a stalled `git-remote-https` held
+# three shards in their checkout step for the whole job limit (#4476).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
 # Every job runs its Nx targets through .github/actions/nx-run: on a pull request only the projects
 # the change affects (see each project's project.json and `implicitDependencies`), otherwise all of
 # them. The Playwright jobs keep their own `run:` steps (they pass a shard) and use .github/actions/nx-affected to
@@ -226,6 +232,8 @@ jobs:
         shard: ${{ fromJSON(needs.lint.outputs.test-shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # A backstop for a stall git's own low-speed rule (top of this file) does not see.
+        timeout-minutes: 5
         with: { fetch-depth: 0, persist-credentials: false }
       # Node only: the steps that need Go, Python and the GTK libraries are in Test (Linux quick).
       - uses: ./.github/actions/setup-toolchain
