@@ -185,12 +185,12 @@ local function rename_pickup(session_dir, run_id, position_arg, spec)
     return
   end
   local body = marker_body(best.name)
-  local before = reaper.GetProjectStateChangeCount(0)
+  local before = { count = reaper.GetProjectStateChangeCount(0), label = reaper.Undo_CanUndo2(0) }
   reaper.Undo_BeginBlock2(0)
   reaper.SetProjectMarker3(0, best.idnum, false, best.pos, best.rgnend or 0, spec.to .. ': ' .. body, 0)
   reaper.Undo_EndBlock2(0, spec.undo, -1)
   if spec.marked then
-    spec.marked(before)
+    spec.marked(before, best.idnum, spec.to == 'PICKUP_DONE' and 1 or -1)
   end
   reaper.UpdateArrange()
   local tag, note = split_pickup_body(body)

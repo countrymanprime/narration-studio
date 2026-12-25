@@ -254,7 +254,7 @@ def undo_take_over_pickup(env: Env) -> str:
     # The Booth's order: both marked recorded at the stop, then the toast's Undo opens both (same order) and takes the take.
     for start in ("6.500000", "7.000000"):
         env.ok("resolve_pickup", start, until="PICKUP_RESOLVED")
-    assert env.ok("last_action", "record_take", until="LAST_ACTION")[3] == "this", "the marks hid the take from last_action"
+    assert env.ok("last_action", "record_take", until="LAST_ACTION")[3] == "other", "a pickup left marked over the take is undone with it"
     for start in ("6.500000", "7.000000"):
         env.ok("reopen_pickup", start, until="PICKUP_REOPENED")
     assert env.ok("last_action", "record_take", until="LAST_ACTION")[3] == "this", "the reopened marks hid the take from last_action"

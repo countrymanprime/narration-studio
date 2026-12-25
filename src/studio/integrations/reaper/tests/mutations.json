@@ -2814,8 +2814,8 @@
   {
     "name": "record_take is REAPER's last action even after the change count moved",
     "file": "narration_undo.lua",
-    "find": "    if last and reaper.GetProjectStateChangeCount(0) == last.count then\n",
-    "replace": "    if last then\n"
+    "find": "reaper.GetProjectStateChangeCount(0) == last.count and ",
+    "replace": ""
   },
   {
     "name": "record_take undoes more points than the take left",
@@ -2850,8 +2850,8 @@
   {
     "name": "record_take is on top whatever label is there",
     "file": "narration_undo.lua",
-    "find": "      return { label = last.label, limit = last.points, take = true, over = last.over }\n",
-    "replace": "      return { label = reaper.Undo_CanUndo2(0), limit = last.points, take = true, over = last.over }\n"
+    "find": "      return { label = last.label, limit = last.points, take = true, over = last.over, top = last.top }\n",
+    "replace": "      return { label = reaper.Undo_CanUndo2(0), limit = last.points, take = true, over = last.over, top = last.top }\n"
   },
   {
     "name": "punch_preroll reads the play bit as the record bit",
@@ -4658,5 +4658,23 @@
     "file": "narration_navigation.lua",
     "find": "      restore(state.loop)\n      state.loop = nil\n    end\n  end\n  registry.register('navigate_item'",
     "replace": "      restore(state.loop)\n    end\n  end\n  registry.register('navigate_item'"
+  },
+  {
+    "name": "a pickup mark after a later edit makes the take the last action again",
+    "file": "narration_transport.lua",
+    "find": "last.count == before.count and ",
+    "replace": ""
+  },
+  {
+    "name": "a pickup left marked over the take is undone with it",
+    "file": "narration_undo.lua",
+    "find": " and not (last.open and next(last.open))",
+    "replace": ""
+  },
+  {
+    "name": "undo_last takes any point off as a pickup mark",
+    "file": "narration_undo.lua",
+    "find": "not pickup_on_top() or ",
+    "replace": ""
   }
 ]
