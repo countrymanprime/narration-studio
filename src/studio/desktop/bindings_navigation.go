@@ -231,6 +231,15 @@ func (n *findingNavigation) setLooping(id string) {
 	n.loopingID = id
 }
 
+// clearLooping forgets the loop of id, not one another finding started since.
+func (n *findingNavigation) clearLooping(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.loopingID == id {
+		n.loopingID = ""
+	}
+}
+
 // The connection states reaperStatus reads, and the refusal reasons FindingNavigation carries.
 const (
 	reaperStandalone = "standalone"
@@ -307,12 +316,27 @@ func goTo(navigation *findingNavigation, target bridge.Target) FindingNavigation
 func loopFor(id string) func(*findingNavigation, bridge.Target) FindingNavigation {
 	return func(navigation *findingNavigation, target bridge.Target) FindingNavigation {
 		loop, err := navigation.navigator.Loop(context.Background(), target)
+		if errors.Is(err, bridge.ErrAnswerLate) {
+			navigation.stopBehind(id)
+		}
 		if err != nil {
 			return navigation.refusal(err)
 		}
 		navigation.setLooping(id)
 		return FindingNavigation{Outcome: "looping", LoopStart: &loop.Start, LoopEnd: &loop.End}
 	}
+}
+
+// stopBehind sends a stop after a loop REAPER read and has not confirmed (#3752): the page takes the refusal and plays the note
+// itself, so a loop that starts late must not play beside it. The loop is remembered until the stop is taken, so one that is missed
+// can be stopped again. It does not hold the refusal up.
+func (n *findingNavigation) stopBehind(id string) {
+	n.setLooping(id)
+	go func() {
+		if _, err := n.navigator.StopLoop(context.Background()); err == nil {
+			n.clearLooping(id)
+		}
+	}()
 }
 
 // FindingsStopLoop stops the loop and puts back the time selection, loop points and repeat the narrator had, keeping
