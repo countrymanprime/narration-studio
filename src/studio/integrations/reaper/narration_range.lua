@@ -157,8 +157,7 @@ local event = core.event
 -- The cut's undo label is the cut_range kind's (narration_bridge_core.lua), the one undo_last may undo (narration_undo.lua).
 local UNDO_DELETE_WORDS = core.undo_label('cut_range')
 -- The Cuts track's key and name. The key is what the bridge looks for; the name is what the narrator sees.
-local CUTS_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'cuts'
-local CUTS_NAME = 'Cuts'
+local CUTS_KEY = core.CUTS_KEY
 local MAX_FADE_MS = 500
 -- How far outside an item's bounds a range may fall and still count as inside it, and how close to an edge a range end
 -- counts as that edge (float rounding of position maths), matching narration_navigation.lua.
@@ -201,26 +200,9 @@ local BAD_CHAIN = 'That FX chain is not in the FXChains folder REAPER lists.'
 local CHAIN_BAD_RANGE = 'The range for the chain is not a usable pair of times.'
 local CHAIN_OUTSIDE = 'The range for the chain is not inside that item.'
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function find_item(guid)
-  for index = 0, reaper.CountMediaItems(0) - 1 do
-    local item = reaper.GetMediaItem(0, index)
-    if item_guid(item) == guid then
-      return item
-    end
-  end
-  return nil
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
+local find_item = core.find_item
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
@@ -243,23 +225,7 @@ local function fade_from(text)
 end
 
 -- The Cuts track, and whether it carries the key: the keyed one first, then one named Cuts, or nil.
-local function find_cuts()
-  local named
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    local has_key, value = reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '', false)
-    if has_key and value ~= '' then
-      return track, true
-    end
-    if not named then
-      local _, name = reaper.GetTrackName(track)
-      if name == CUTS_NAME then
-        named = track
-      end
-    end
-  end
-  return named, false
-end
+local find_cuts = core.find_cuts
 
 local SHARED_GUID = 'Two items in the project share an id and both hold that range, so nothing was cut.'
 
@@ -291,20 +257,7 @@ local function find_item_holding(guid, from, to)
 end
 
 -- Inside the undo block: the Cuts track found, keyed and muted, or added.
-local function ensure_cuts(track, keyed)
-  if not track then
-    -- At the top level, never inside a folder left open at the end of the project (core.append_track).
-    track = core.append_track()
-    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)
-  end
-  if not keyed then
-    reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '1', true)
-  end
-  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then
-    reaper.SetMediaTrackInfo_Value(track, 'B_MUTE', 1)
-  end
-  return track
-end
+local ensure_cuts = core.ensure_cuts
 
 -- Another item on the track that overlaps first..last; touching is not overlapping.
 local function overlapping(track, item, first, last)
@@ -660,10 +613,7 @@ local function chain_path(parts)
   return core.file_exists(path) and path or nil
 end
 
-local function take_guid(take)
-  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local take_guid = core.take_guid
 local function take_ext(take, key)
   local _, value = reaper.GetSetMediaItemTakeInfo_String(take, key, '', false)
   return value or ''
@@ -1023,10 +973,7 @@ local GAIN_NEEDED = {
   'Envelope_SortPoints',
 }
 
-local function take_guid(take)
-  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local take_guid = core.take_guid
 
 -- A plain decimal number of seconds ('12', '12.5'), or nil: no sign, exponent, hex, nan or inf.
 local function plain_seconds(text)

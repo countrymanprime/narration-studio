@@ -45,16 +45,8 @@
 local core = ...
 local event = core.event
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function track_guid(track)
-  return normalize_guid(reaper.GetTrackGUID(track))
-end
+local normalize_guid = core.normalize_guid
+local track_guid = core.track_guid
 local function tracks()
   local out = {}
   for index = 0, reaper.CountTracks(0) - 1 do

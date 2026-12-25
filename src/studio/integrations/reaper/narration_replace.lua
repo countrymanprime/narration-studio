@@ -47,8 +47,7 @@ local UNDO_REPLACE = core.undo_label('replace_range')
 local SECTION_TOLERANCE = 0.00001
 local UNDO_RESTORE = core.undo_label('restore_replacement')
 local PREFIX = core.brand.identity.reaperExtPrefix
-local CUTS_KEY = 'P_EXT:' .. PREFIX .. 'cuts'
-local CUTS_NAME = 'Cuts'
+local CUTS_KEY = core.CUTS_KEY
 local REPLACEMENT_KEY = 'P_EXT:' .. PREFIX .. 'replacement'
 local REPLACEMENT_CUT_KEY = 'P_EXT:' .. PREFIX .. 'replacement_cut'
 local REPLACEMENT_SEAMS_KEY = 'P_EXT:' .. PREFIX .. 'replacement_seams'
@@ -72,17 +71,8 @@ local NEEDED = {
   'DeleteTrackMediaItem',
 }
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
 local function find_item(text)
   local wanted = normalize_guid(text)
   if wanted == '' then
@@ -136,39 +126,10 @@ local function end_of(item)
 end
 
 -- The Cuts track, and whether it carries the key (narration_range.lua's find_cuts).
-local function find_cuts()
-  local named
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    local has_key, value = reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '', false)
-    if has_key and value ~= '' then
-      return track, true
-    end
-    if not named then
-      local _, name = reaper.GetTrackName(track)
-      if name == CUTS_NAME then
-        named = track
-      end
-    end
-  end
-  return named, false
-end
+local find_cuts = core.find_cuts
 
 -- Inside the undo block: the Cuts track found, keyed and muted, or added (narration_range.lua's ensure_cuts).
-local function ensure_cuts(track, keyed)
-  if not track then
-    -- At the top level, never inside a folder left open at the end of the project (core.append_track).
-    track = core.append_track()
-    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)
-  end
-  if not keyed then
-    reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '1', true)
-  end
-  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then
-    reaper.SetMediaTrackInfo_Value(track, 'B_MUTE', 1)
-  end
-  return track
-end
+local ensure_cuts = core.ensure_cuts
 
 -- Another item on the track that overlaps first..last; touching is not overlapping.
 local function overlapping(track, item, first, last)
@@ -540,9 +501,7 @@ local function valid_path(text)
   return extension ~= nil and AUDIO_EXTENSIONS[extension:lower()] == true
 end
 
-local function track_guid(track)
-  return normalize_guid(reaper.GetTrackGUID(track))
-end
+local track_guid = core.track_guid
 
 -- import_audio_track(run, name, path) puts the file at path, which the narrator chose in the app, on a new track named for the
 -- other narrator, after the last track: one item from 0 for the file's whole length, the track muted (their file never plays in the
