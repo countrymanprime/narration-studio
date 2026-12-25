@@ -26,12 +26,18 @@ Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.
 - Full Size
 - With Footer
 - Headerless
+- Actions From The Body
 
 ## Used by
 
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/connection/ResolveShell.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
+- `src/components/editing/range/cut/CutDialog.tsx`
+- `src/components/editing/range/fx/FxDialog.tsx`
+- `src/components/editing/range/replace/ReplaceDialog.tsx`
+- `src/components/editing/stack/StackDialog.tsx`
+- `src/components/editing/voicesample/VoiceSampleDialog.tsx`
 - `src/components/engine/CapabilityReferenceButton.tsx`
 - `src/components/engine/ChapterSyncConsentDialog.tsx`
 - `src/components/engine/ChapterTagsDialog.tsx`
