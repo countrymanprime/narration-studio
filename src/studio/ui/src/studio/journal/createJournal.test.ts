@@ -560,6 +560,14 @@ describe('a change that waits for the DAW (#3752)', () => {
     h.finish();
   });
 
+  it('does not join a change still running from the project left behind', async () => {
+    const h = held();
+    void h.journal.act(h.command);
+    h.journal.clear();
+    void h.journal.act(h.command);
+    expect(h.run).toHaveBeenCalledTimes(2);
+  });
+
   it('says nothing when the answer is quick, and can then be made again', async () => {
     vi.useFakeTimers();
     const h = held();
