@@ -78,6 +78,7 @@ import { LoadError } from '../../layout/LoadError';
 import { BoothSkeleton } from './BoothSkeleton';
 import { BoothUnavailable } from './BoothUnavailable';
 import { BoothGutter, BoothMessage } from './BoothMessage';
+import { creditsFixAnchor } from '../../../creditsFix';
 import { CreditsWarning } from './CreditsWarning';
 import { bodyParagraphIndex, creditsParagraphs, entityAtWord, headingParagraphs, readingParagraphsOf } from './readingSource';
 import { useMoveTarget } from './useMoveTarget';
@@ -991,7 +992,10 @@ function BoothSession({
               pickupsOpen={pickups.active ? pickups.open : null}
               resume={
                 source.kind === 'credits' ? (
-                  <CreditsWarning tokens={source.preview.unresolved} onFix={() => void page.goTo(`${BOOTH_LINKS.settings}#credits`)} />
+                  <CreditsWarning
+                    tokens={source.preview.unresolved}
+                    onFix={() => void page.goTo(`${BOOTH_LINKS.settings}#${creditsFixAnchor(source.preview.unresolved)}`)}
+                  />
                 ) : (
                   <>{recordedLabel ? <RecordedThroughChip label={recordedLabel} /> : null}</>
                 )

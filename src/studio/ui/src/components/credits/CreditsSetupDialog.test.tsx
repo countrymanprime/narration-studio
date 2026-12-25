@@ -107,13 +107,13 @@ describe('CreditsSetupDialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ ...STATE, needed: false }));
   });
 
-  it('"Use for all my projects" is checked by default and saves the global narrator setting before Save', async () => {
-    const saveSettings = vi.fn().mockResolvedValue({});
+  // The host writes the narrator name (one save, so it is one answer): the dialog only says for whom.
+  it('"Use for all my projects" is checked by default and is sent with Save', async () => {
     const creditsSetupSave = vi.fn().mockResolvedValue(STATE);
-    renderDialog(STATE, { saveSettings, creditsSetupSave });
+    renderDialog(STATE, { creditsSetupSave });
     fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Ada Finch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('General', 'global', { narrator_name: 'Ada Finch' }));
+    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), true));
   });
 
   it('"Use for all my projects" sits a step below the narrator hint, not against it (XPR1-30)', () => {
@@ -131,15 +131,13 @@ describe('CreditsSetupDialog', () => {
     expect(screen.getByRole('checkbox', { name: /^Use for all my projects/ }).closest('label')!.textContent).toContain(`saved as your default in ${named}`);
   });
 
-  it('unchecking "Use for all my projects" saves only the project value, not the global default', async () => {
-    const saveSettings = vi.fn().mockResolvedValue({});
+  it('unchecking "Use for all my projects" saves the name for this project only', async () => {
     const creditsSetupSave = vi.fn().mockResolvedValue(STATE);
-    renderDialog(STATE, { saveSettings, creditsSetupSave });
+    renderDialog(STATE, { creditsSetupSave });
     fireEvent.click(screen.getByRole('checkbox', { name: /^Use for all my projects/ }));
     fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Ada Finch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalled());
-    expect(saveSettings).not.toHaveBeenCalled();
+    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), false));
   });
 
   it('"Not now" dismisses for the session and reports the new state, without writing any field', async () => {

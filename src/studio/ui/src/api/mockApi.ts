@@ -195,7 +195,7 @@ export function createMockApi(
     s.dialogueCues = placedInText(s.dialogueCues, s.paragraphs);
     if (initial.voiceFolders) s.dialogueCues = [...s.dialogueCues, ...aliceSpeaks(s.paragraphs)];
   });
-  const credits = createCreditsMock(s, initial, { settings: settings.settings, manuscriptReady });
+  const credits = createCreditsMock(s, initial, { settings: settings.settings, saveSettings: settings.bindings.saveSettings, manuscriptReady });
   // Every read of the chapter list holds the credits (a credits file is a chapter): the Production overview, the pages and the host agree.
   const listWithCredits = async () => {
     const list = await manuscript.bindings.manuscriptChapters();

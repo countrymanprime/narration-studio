@@ -13,9 +13,12 @@ export function useDeepLink(target: string | null, ready: boolean, done: () => v
     // A row taller than the window (the Shortcuts list) is shown from its top: centred, its middle would be what the narrator lands on.
     const place = () => element.scrollIntoView?.({ block: element.getBoundingClientRect().height > window.innerHeight ? 'start' : 'center' });
     place();
-    // The row's own control first; a row with a custom body has none by that id, so the first thing in its control column.
+    // The row's own control first, this project's when it has its own value (the one in use); a row with a custom body has none by that id,
+    // so the first thing in its control column.
     const control =
-      element.querySelector<HTMLElement>(`[id="set-${target}"]`) ?? element.querySelector<HTMLElement>('input, select, button, [role="radio"], [tabindex]');
+      element.querySelector<HTMLElement>(`[id="set-${target}-p"]`) ??
+      element.querySelector<HTMLElement>(`[id="set-${target}"]`) ??
+      element.querySelector<HTMLElement>('input, select, button, [role="radio"], [tabindex]');
     control?.focus({ preventScroll: true });
     setLit(target);
     done();

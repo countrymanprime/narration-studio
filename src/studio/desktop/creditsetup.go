@@ -3,11 +3,14 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 	"sync"
 	"time"
 
 	"desktop/internal/credits"
 	"desktop/internal/project"
+	"desktop/internal/settings"
 )
 
 // The credits setup prompt's host half:
@@ -69,10 +72,11 @@ func (h *Host) CreditsSetupDismiss(scope string) (string, error) {
 
 // CreditsSetupSave fills the project's empty credits values from the prompt's fields (Values JSON keys to values)
 // and never replaces one already set, so an empty or stale prompt field cannot clear or overwrite the narrator's
-// own value. It returns the new state. "Use for all my projects" saves the global narrator through the settings
-// binding instead, with no narrator field here.
-func (h *Host) CreditsSetupSave(fields map[string]string) (string, error) {
-	return encodeBinding(h.creditsSetupSave(fields))
+// own value. It returns the new state. The "narrator" field goes to the Narrator name setting, not to the project's
+// values: with useForAll as the all-projects name, which also drops this project's own one, else as this project's
+// name, and nothing when it is already the all-projects one.
+func (h *Host) CreditsSetupSave(fields map[string]string, useForAll bool) (string, error) {
+	return encodeBinding(h.creditsSetupSave(fields, useForAll))
 }
 
 func (h *Host) creditsSetupState() (creditsSetupState, error) {
@@ -149,8 +153,9 @@ func (h *Host) creditsSetupDismiss(scope string) (creditsSetupState, error) {
 	return h.creditsSetupState()
 }
 
-func (h *Host) creditsSetupSave(fields map[string]string) (creditsSetupState, error) {
-	folder := h.services().config.projectFolder
+func (h *Host) creditsSetupSave(fields map[string]string, useForAll bool) (creditsSetupState, error) {
+	svc := h.services()
+	folder := svc.config.projectFolder
 	if folder == "" {
 		return creditsSetupState{}, errors.New("open a project before saving its credits values")
 	}
@@ -162,7 +167,9 @@ func (h *Host) creditsSetupSave(fields map[string]string) (creditsSetupState, er
 	if manifest.Credits != nil {
 		values = *manifest.Credits
 	}
-	filled, changed, err := values.FillEmpty(fields)
+	others := maps.Clone(fields)
+	delete(others, "narrator")
+	filled, changed, err := values.FillEmpty(others)
 	if err != nil {
 		return creditsSetupState{}, err
 	}
@@ -172,7 +179,27 @@ func (h *Host) creditsSetupSave(fields map[string]string) (creditsSetupState, er
 			return creditsSetupState{}, fmt.Errorf("could not save the project's credits values: %w", err)
 		}
 	}
+	if name := strings.TrimSpace(fields["narrator"]); name != "" {
+		if err := h.saveSetupNarrator(svc.settings, name, useForAll); err != nil {
+			return creditsSetupState{}, fmt.Errorf("the narrator name was not saved: %w", err)
+		}
+	}
 	return h.creditsSetupState()
+}
+
+// saveSetupNarrator saves the prompt's narrator name to the Narrator name setting. It goes through saveSettings for the
+// all-projects name so it is validated as Settings validates it.
+func (h *Host) saveSetupNarrator(store *settings.Store, name string, useForAll bool) error {
+	if !useForAll {
+		return saveProjectNarrator(store, name)
+	}
+	if err := h.saveSettings("General", "global", map[string]*string{"narrator_name": &name}); err != nil {
+		return err
+	}
+	if err := clearProjectNarrator(store); err != nil {
+		return fmt.Errorf("it was saved for all projects, but this project still uses its own: %w", err)
+	}
+	return nil
 }
 
 // loadOrNewManifest reads folder's manifest, or starts one for a project that has none yet, as

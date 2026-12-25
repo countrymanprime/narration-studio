@@ -44,7 +44,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },
   {
     file: 'components/booth/UnresolvedCreditsWarning.tsx',
-    text: 'will show as written, in brackets. You can still start reading; fill them in under Settings &gt; Credits first so the recording says the right thing.',
+    text: 'will show as written, in brackets. You can still start reading; fill them in under Settings &gt; … first so the recording says the right thing.',
     class: 'state',
   },
   {
@@ -425,11 +425,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/settings/BackupsSection.tsx', text: 'The backups settings could not be read: ….', class: 'error' },
   { file: 'components/settings/BackupsSection.tsx', text: 'The change was not saved: ….', class: 'error' },
-  {
-    file: 'components/settings/CreditsPanel.tsx',
-    text: 'The global narrator default is …; a narrator override here applies only to this project.',
-    class: 'state',
-  },
   { file: 'components/settings/CreditsPanel.tsx', text: 'Detected from …: “…”….', class: 'state' },
   {
     file: 'components/settings/DeliveryProfileEditor.tsx',

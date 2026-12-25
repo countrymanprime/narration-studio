@@ -15,6 +15,7 @@ import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { Field } from '../primitives/Field';
 import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
+import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
 
@@ -40,8 +41,7 @@ const BODY_HINT: Record<string, string> = {
 const DEFAULT_BODY_HINT =
   'Bracketed tokens such as [Title], [Author] and [Narrator] are filled from the project values below. Wrap a part in { } to drop it when a token in it is empty.';
 
-/** The project's own credit token value fields: every one is optional and per-project except
- * `narrator`, which overrides the global narrator default only for this project. */
+/** The project's own credit token value fields: every one is optional and per-project. The narrator name is not one: it is the Narrator name row. */
 const VALUE_FIELDS: { key: keyof CreditValues; label: string }[] = [
   { key: 'title', label: 'Title' },
   { key: 'subtitle', label: 'Subtitle' },
@@ -52,16 +52,18 @@ const VALUE_FIELDS: { key: keyof CreditValues; label: string }[] = [
   { key: 'year', label: 'Year' },
   { key: 'copyrightHolder', label: 'Copyright holder' },
   { key: 'publisher', label: 'Publisher' },
-  { key: 'narrator', label: 'Narrator (override the global default)' },
 ];
 
 // A DetectedCandidate's token is a credits.Values Go field name ("Title", "CopyrightHolder"), not this panel's
 // lowerCamelCase key; every VALUE_FIELDS key maps to its token by capitalizing the first letter, with no
 // exceptions to keep track of as fields are added.
-/** What Clear credits removes, named in its confirmation: every project value field, the narrator as the override it is here. */
+/** What Clear credits removes, named in its confirmation: every project value field. */
 const CLEARED_FIELDS = `${VALUE_FIELDS.slice(0, -1)
   .map(({ label }) => label)
-  .join(', ')} and the Narrator override`;
+  .join(', ')} and ${VALUE_FIELDS[VALUE_FIELDS.length - 1]!.label}`;
+
+/** The narrator name the credits use (`''` when none), and whether it is this project's own rather than the all-projects one. */
+export type NarratorInUse = { name: string; own: boolean };
 
 const detectedToken = (key: keyof CreditValues): string => key.charAt(0).toUpperCase() + key.slice(1);
 
@@ -75,7 +77,7 @@ const detectedToken = (key: keyof CreditValues): string => key.charAt(0).toUpper
  * Saving values never blocks on an unresolved token; this panel only shows the count and chip. Clear credits empties every project
  * value at once, after a confirmation; the template library stays.
  */
-export function CreditsPanel({ notify }: { notify: Notify }) {
+export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: Notify; narrator?: NarratorInUse; onChangeNarrator: () => void }) {
   const api = useApi();
   const [templates, setTemplates] = useState<CreditTemplate[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -89,7 +91,6 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   // The first template list: the editor and the picker wait for it, since a list that lands later resets the editor to the first template and would drop what was typed (#3461 round 14 BR-I).
   const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const [valuesFailed, setValuesFailed] = useState(false);
-  const [narratorGlobal, setNarratorGlobal] = useState('');
   const [detected, setDetected] = useState<DetectedCandidate[]>([]);
   const [preview, setPreview] = useState<CreditsRenderResult>();
   // A chapter announcement previews for the first narration chapter: which one, out of how many, and why there
@@ -143,7 +144,6 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       setValues(projectValues.values);
       setValuesLoaded(true);
       setValuesFailed(false);
-      setNarratorGlobal(projectValues.narratorGlobal);
       setDetected(projectValues.detected);
     } catch (error) {
       if (mine !== valuesSeq.current) return;
@@ -255,7 +255,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     return () => {
       active = false;
     };
-  }, [api, draftBody, draftKind, values]);
+  }, [api, draftBody, draftKind, values, narrator?.name]);
 
   const saveTemplateNow = async (): Promise<boolean> => {
     if (hostTrim(editorNow.current.body) === '') return false;
@@ -587,10 +587,6 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         <h3 id="credits-values-heading" className={CREDITS_HEADING}>
           Project values
         </h3>
-        <p style={{ color: 'var(--text-muted)' }}>
-          The global narrator default is {narratorGlobal ? <strong>{narratorGlobal}</strong> : 'not set (see Settings > Project)'}; a narrator override here
-          applies only to this project.
-        </p>
         {!valuesLoaded && (
           <div role="status" className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
             {valuesFailed ? 'The values could not be read.' : <>Reading this project&rsquo;s values&hellip;</>}
@@ -620,6 +616,27 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               </div>
             );
           })}
+          {/* The narrator name has one place to type it, so here it is text and a way there. */}
+          <div className="min-w-0 text-[0.82rem] font-medium text-[var(--text-muted)]" data-credits-narrator>
+            Narrator
+            <p className="m-0 mt-1 flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 text-sm font-normal text-[var(--text)]">
+              {narrator === undefined ? (
+                <span className="text-[var(--text-muted)]">Reading your settings&hellip;</span>
+              ) : narrator.name ? (
+                <span className="flex max-w-full min-w-0 gap-1">
+                  <bdi className="truncate" title={narrator.name}>
+                    {narrator.name}
+                  </bdi>
+                  <span className="flex-none text-[var(--text-muted)]">· {narrator.own ? 'this project' : 'all projects'}</span>
+                </span>
+              ) : (
+                <StatusBadge tone="warning" label="Not set" />
+              )}
+              <Button variant="link" size="sm" type="button" className="flex-none" onClick={onChangeNarrator}>
+                {narrator?.name === '' ? 'Add narrator name' : 'Change narrator name'}
+              </Button>
+            </p>
+          </div>
         </div>
         <Button
           variant="danger"
@@ -635,7 +652,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       {confirmingClear && (
         <ConfirmDialog
           title="Clear this project's credits?"
-          body={`This removes the credit values saved for this project: ${CLEARED_FIELDS}. The credit templates in your library stay, and the credits show their [Tokens] to fill in again.`}
+          body={`This removes the credit values saved for this project: ${CLEARED_FIELDS}. The narrator name stays. The credit templates in your library stay, and the credits show their [Tokens] to fill in again.`}
           confirmLabel="Clear credits"
           confirmVariant="danger"
           pending={clearing}

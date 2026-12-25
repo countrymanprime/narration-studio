@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 174
+const hostAPIVersion = 175
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -766,6 +766,7 @@ func (h *Host) configureLocked(next config) {
 	// Asked at each run, so the narrator's setting as it stands then decides whether a model is asked at all.
 	h.guide.SetSpeakerFallbackProvider(speakerFallbackProvider(h.settings, h.speakerModel))
 	// An older project's Script page words move to their Story Bible names before anything reads either file (scriptwords_migrate.go).
+	migrateNarratorNameOnOpen(h.config.projectFolder, h.settings, h.persist, h.log)
 	migrateScriptWordsOnOpen(h.config.projectFolder, h.manuscript, h.guide, h.persist, h.log)
 	// The session directory is REAPER's file bridge (the launcher script makes it). An Audacity launch never opens it,
 	// even when one is passed, so nothing on that launch writes REAPER bridge commands.
@@ -1862,8 +1863,8 @@ type fieldSchema struct {
 }
 
 var fieldSchemas = map[string][]fieldSchema{
-	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project's own credits values may
-	// override it (project.Manifest.Credits.Narrator, credits.Values.Resolve). credits_room_tone_seconds is the room tone
+	// narrator_name is the global default for the [Narrator] credits token (a flat text setting); a project may
+	// override it here (narrator_migrate.go moves the older per-credits value into this setting). credits_room_tone_seconds is the room tone
 	// the estimate adds to each opening and closing credits file: the narrator's own figure,
 	// defaulting to 0, since published room-tone guidance disagrees.
 	// debug_logging turns on the run log's debug-level decision records: global only (saveSettings refuses it at project scope), a machine switch like NARRATION_DEBUG=1, not a

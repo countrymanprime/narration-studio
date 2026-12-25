@@ -1455,7 +1455,7 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     expectMatches(creditsSetupStateSchema, notNow, 'mock credits setup, not now');
     expect(notNow).toMatchObject({ needed: false, banner: true, dismissed: 'session' });
     await api.saveCreditsProjectValues({ title: 'My Own Title' });
-    const saved = await api.creditsSetupSave({ title: 'Alice', author: 'Lewis Carroll', narrator: 'Ada Finch' });
+    const saved = await api.creditsSetupSave({ title: 'Alice', author: 'Lewis Carroll', narrator: 'Ada Finch' }, true);
     expectMatches(creditsSetupStateSchema, saved, 'mock credits setup, saved');
     expect(saved).toMatchObject({ needed: false, banner: false, fields: [] });
     expect((await api.creditsProjectValues()).values.title).toBe('My Own Title');

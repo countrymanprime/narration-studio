@@ -678,11 +678,11 @@ export const wailsClient: NarrationApi = {
   creditsProjectValues: () => decode(creditsProjectValuesResultSchema, 'CreditsProjectValues', host.CreditsProjectValues()),
   creditsSetupState: () => decode(creditsSetupStateSchema, 'CreditsSetupState', host.CreditsSetupState()),
   creditsSetupDismiss: (scope) => decode(creditsSetupStateSchema, 'CreditsSetupDismiss', host.CreditsSetupDismiss(scope)),
-  creditsSetupSave: (values) =>
+  creditsSetupSave: (values, useForAll) =>
     decode(
       creditsSetupStateSchema,
       'CreditsSetupSave',
-      host.CreditsSetupSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))),
+      host.CreditsSetupSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), useForAll),
     ),
   saveCreditsProjectValues: (values) =>
     decode(
@@ -698,7 +698,6 @@ export const wailsClient: NarrationApi = {
         values.year ?? '',
         values.copyrightHolder ?? '',
         values.publisher ?? '',
-        values.narrator ?? '',
       ),
     ),
   creditsPreview: (body) => decode(creditsRenderResultSchema, 'CreditsPreview', host.CreditsPreview(body)),

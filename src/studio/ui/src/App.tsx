@@ -1813,7 +1813,7 @@ function AppRoutes() {
                                   data.manuscript ? (
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
-                                      onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
+                                      onFixCredits={(anchor) => guardedNavigate(addressPath({ page: 'settings', anchor }))}
                                     />
                                   ) : (
                                     <Navigate to="/" replace />

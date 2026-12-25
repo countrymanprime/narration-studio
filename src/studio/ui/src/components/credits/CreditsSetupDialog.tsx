@@ -74,7 +74,6 @@ export function CreditsSetupDialog({
   // checked by default so a first answer becomes every project's default.
   const [useForAllProjects, setUseForAllProjects] = useState(true);
   const [busy, setBusy] = useState(false);
-  const asksForNarrator = state.fields.some((field) => field.field === 'narrator');
   const askedTokens = new Set(state.fields.map((field) => field.token));
   const moreFields = state.candidates.filter((candidate) => !askedTokens.has(candidate.token));
 
@@ -125,14 +124,8 @@ export function CreditsSetupDialog({
     }
   };
 
-  const save = () =>
-    run(async () => {
-      const narrator = values.narrator?.trim();
-      if (asksForNarrator && useForAllProjects && narrator) {
-        await api.saveSettings('General', 'global', { narrator_name: narrator });
-      }
-      return api.creditsSetupSave(values);
-    });
+  // The host writes the narrator name to the Narrator name setting, for all projects or this one (CreditsSetupSave).
+  const save = () => run(() => api.creditsSetupSave(values, useForAllProjects));
   // Values the narrator changed from what was filled in: Escape, the close button, Not now and Don't ask would drop them, so each asks first. Save is the way to keep them (#3400).
   const typed = state.fields.some((field) => (values[field.field] ?? '') !== (field.candidate?.value ?? ''));
   // While Save runs every way out is off, Escape and the close button too (a Discard answered then would still be followed by the save that is already out): the buttons are disabled, and so is this (#3461 round 6 B3).
