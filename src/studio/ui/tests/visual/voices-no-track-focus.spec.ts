@@ -33,3 +33,18 @@ test('pressing Add with the track menu open ends on the new track, not back on t
   await page.waitForTimeout(300);
   await expect(pencil).toBeFocused();
 });
+
+test('a very long character name in the No track row stops before the row buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await openEnginePanel(page);
+  const row = page.getByRole('table', { name: /^Voices of / }).getByRole('row', { name: /No track/ });
+  const tag = row.locator('[data-speaker-tag]');
+  await expect(tag).toContainText('Alice');
+  await tag.evaluate((element) => (element.firstElementChild!.textContent = 'Maximiliana Featherstonehaugh '.repeat(3)));
+  await row.scrollIntoViewIfNeeded();
+  const right = (await tag.boundingBox())!;
+  const button = (await row.getByRole('button').first().boundingBox())!;
+  expect(right.x + right.width).toBeLessThanOrEqual(button.x);
+});

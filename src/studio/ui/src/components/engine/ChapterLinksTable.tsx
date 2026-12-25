@@ -77,8 +77,8 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
     [],
   );
   const nameOf = chapterNameLookup(chapters);
-  // The tracks shown are the copy of the last run and nothing has proved it current: a track created against it may not be what REAPER has (the dialog's same policy).
-  const provisional = !!live && live.readAt === null && !!live.copy && live.copy.confirmedAt === null;
+  // The tracks shown are the copy of the last run, or on a first launch the saved project, and nothing has proved them current: a track created against it may not be what REAPER has (the dialog's same policy).
+  const provisional = !!live && live.readAt === null && (!!live.savedOnly || (!!live.copy && live.copy.confirmedAt === null));
   // The same words the Link chapters dialog gives for tracks that are not read yet: why the read failed when it did, else that it is running.
   const provisionalWhy = tracksNotReadWhy(live);
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();

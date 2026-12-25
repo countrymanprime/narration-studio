@@ -38,6 +38,11 @@ export type Command<R> = {
    * as `run` does.
    */
   undo?(result: R, stillOpen?: StillOpen): Promise<Result<unknown>>;
+  /** What the app says it is doing when `run` takes a while (a slow link to the DAW), such as `Adding the effect`. */
+  waiting?: string;
+  /** Exactly what `run` sends (ids, ranges, settings): a second act with the same one, while the first runs, joins it, so the change is
+   *  made once. A command with none never joins: a label alone does not tell two changes apart. */
+  same?: string;
   /** Why a command with no `undo` has none (rule 7); a default sentence is used when it is left out. */
   notUndoableReason?: string;
 };
@@ -54,6 +59,8 @@ export type JournalOptions = {
   dawLastAction: DawLastAction;
   /** Called when an Undo of a DAW change has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it has finished. */
   onDawWait?: (label: string, id: number) => () => void;
+  /** Called when a command with `waiting` has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it answers. */
+  onActWait?: (doing: string) => () => void;
   /** Called as an Undo begins, before anything is asked. */
   onUndoStart?: (id: number) => void;
   /** Called as a change begins; what it returns says later whether the same project is still open. */
@@ -144,7 +151,7 @@ function isResult(answer: unknown): answer is Result<unknown> {
 }
 
 export function createJournal(options: JournalOptions): Journal {
-  const { dawName, dawLastAction, onDawWait, onUndoStart, projectMark = () => stays } = options;
+  const { dawName, dawLastAction, onDawWait, onUndoStart, onActWait, projectMark = () => stays } = options;
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
@@ -216,7 +223,26 @@ export function createJournal(options: JournalOptions): Journal {
     return daw ?? staticRefusal(entry) ?? sameThing(entry);
   }
 
-  async function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+  // The commands with `same` that are running, by it.
+  const acting = new Map<string, Promise<Result<{ id: number; value: unknown }>>>();
+
+  function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+    const { waiting, same } = command;
+    const running = same === undefined ? undefined : (acting.get(same) as Promise<Result<{ id: number; value: R }>> | undefined);
+    if (running) return running;
+    let settle: (() => void) | undefined;
+    const timer = waiting && onActWait ? setTimeout(() => (settle = onActWait(waiting)), DAW_NOTICE_MS) : undefined;
+    const run = runAct(command).finally(() => {
+      clearTimeout(timer);
+      settle?.();
+      // Not a run a project switch has since forgotten.
+      if (same !== undefined && acting.get(same) === run) acting.delete(same);
+    });
+    if (same !== undefined) acting.set(same, run);
+    return run;
+  }
+
+  async function runAct<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
     const stillOpen = projectMark();
     const result = await command.run(stillOpen);
     const stopped = !result.ok && result.refusal.code === 'project-changed';
@@ -323,6 +349,8 @@ export function createJournal(options: JournalOptions): Journal {
     has: (id) => entries.some((e) => e.id === id),
     clear: () => {
       entries = [];
+      // A change still running belongs to the project left: an identical one in the next project is its own.
+      acting.clear();
       emit();
     },
     subscribe: (listener) => {

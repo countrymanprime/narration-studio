@@ -227,6 +227,7 @@ describe('every var(--name) without a fallback names a property something define
   const RUNTIME: Record<string, string> = {
     '--available-height': "set by Base UI's positioner on a popup (the room left below its anchor)",
     '--anchor-width': "set by Base UI's positioner on a popup (the width of its anchor)",
+    '--available-width': "set by Base UI's positioner on a popup (the room left beside its anchor)",
   };
   const RUNTIME_PREFIXES = ['--tw-'];
 

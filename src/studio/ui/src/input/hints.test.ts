@@ -80,8 +80,10 @@ describe('footerHints', () => {
     expect(voice(folders).every((hint) => !hint.off)).toBe(true);
     expect(voice(cold).map((hint) => hint.label)).toEqual(['Narrator', 'Voice', 'Voices']);
     expect(voice(cold).every((hint) => hint.off === true && hint.offReason === COLD_READ_NO_VOICE_REASON)).toBe(true);
-    // The other hints stay as they were, and a cold read with no voice folders adds nothing.
-    expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(footerHints('booth', keymap));
+    // The take key is labelled for what it does there (#4210); the other hints stay as they were, and a cold read with no voice folders adds nothing.
+    expect(footerHints('booth', keymap, undefined, undefined, new Set(['coldRead' as const]))).toEqual(
+      footerHints('booth', keymap).map((hint) => (hint.id === 'hint-reading.toggle' ? { ...hint, label: 'Cold read / stop' } : hint)),
+    );
   });
 
   it('the-record-and-roll-hints-are-struck-for-a-take-the-DAW-started (#3666): Space and R cannot stop or roll it from here, and the tooltip says where', () => {
@@ -96,6 +98,11 @@ describe('footerHints', () => {
       offReason: 'This take was started in Audacity, so it stops and rolls there',
     });
     expect(footerHints('booth', keymap).filter((hint) => hint.off)).toEqual([]);
+  });
+
+  it('the Narrator hint alone is struck when the Narrator track is marked as not a voice (#3581)', () => {
+    const struck = footerHints('booth', keymap, undefined, undefined, new Set(['voiceFolders' as const, 'narratorOff' as const])).filter((hint) => hint.off);
+    expect(struck).toMatchObject([{ id: 'hint-booth.voice.0', offReason: 'The Narrator track is turned off as not a voice' }]);
   });
 
   it('the voice hints are struck for a take REAPER started too, as their keys refuse it (#3666)', () => {

@@ -31,7 +31,9 @@ Pressing Edit switches the entry to edit mode: the name in the header turns into
 side of the header, set apart from Save so it can't be mis-clicked. Lock only appears in the read
 view: an entry can never be locked while it is being edited, so unlocking always returns you to a
 read-only entry, never back into an edit in progress. Locked entries show only Unlock; a brand-new
-entry starts unlocked and can be locked once it has been saved.
+entry starts unlocked and can be locked once it has been saved. The buttons move as the mode changes, so the
+second click of a double click on them does nothing: press again to press what is now there. Edit puts you in the name, and Save and
+Discard changes put you back on Edit.
 
 Each entry also has **Properties**: a list of labelled facts, such as "Codename: Wren" or "Abilities: flight",
 that you keep in the order you give them. In edit mode each property is a row with a name and a value, buttons to
@@ -229,6 +231,8 @@ sounded. Each character's entry lists its samples under **Voice samples**, above
 star, and the one the Booth will play), then the newest. A row shows its label, its length, the chapter and the words it was marked on, and
 your note. Press the play button to hear it, **Stop** to stop it (so does **Esc**); one sample plays at a time, and playing another stops the
 first. **Open in Editing** goes to the sample's chapter.
+
+A sample or a pronunciation preview stops when your DAW starts recording, and the app says so; none plays while the recording lasts.
 
 ![Story Bible - the Queen of Hearts entry with four voice samples: the primary, one whose passage changed, one whose audio file is missing](../../images/ui/storybible-voice-samples.webp)
 

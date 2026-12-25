@@ -34,7 +34,8 @@ export const ACast: Story = {
 export const BoothSize: Story = {
   args: { label: 'March Hare', speakerId: 'march-hare', size: 'booth' },
   play: async ({ canvasElement }) => {
-    const { height } = within(canvasElement).getByText('March Hare').getBoundingClientRect();
+    // The text sits in an inner span (its ellipsis); the tag is what has the size.
+    const { height } = within(canvasElement).getByText('March Hare').closest('[data-speaker-tag]')!.getBoundingClientRect();
     // Measured in the atlas's browser; jsdom (stories.test.tsx) lays nothing out.
     if (height > 0) await expect(height).toBeCloseTo(26, 0);
   },
@@ -44,7 +45,8 @@ export const BoothSize: Story = {
 export const ScriptSize: Story = {
   args: { label: 'Queen', speakerId: 'queen' },
   play: async ({ canvasElement }) => {
-    const { height } = within(canvasElement).getByText('Queen').getBoundingClientRect();
+    // The text sits in an inner span (its ellipsis); the tag is what has the size.
+    const { height } = within(canvasElement).getByText('Queen').closest('[data-speaker-tag]')!.getBoundingClientRect();
     // Measured in the atlas's browser; jsdom (stories.test.tsx) lays nothing out.
     if (height > 0) await expect(height).toBeCloseTo(16, 0);
   },

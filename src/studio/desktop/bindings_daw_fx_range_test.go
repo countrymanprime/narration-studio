@@ -568,3 +568,19 @@ func TestDawFxRangeEditsContractGoldenIsCurrent(t *testing.T) {
 		t.Run(name, func(t *testing.T) { contractfile.Check(t, name, cases[name](t)) })
 	}
 }
+
+// #3752: on a slow link the chain list comes after the usual 3 s, and giving up there never sends the chain.
+func TestDawApplyFxToRangeReadsTheChainListPatiently(t *testing.T) {
+	role := &fakeRangeFX{answer: chainOnInREAPER()}
+	host := fxRangeHost(t, "REAPER", liveReachability(), role)
+	patient := false
+
+	applyFx(t, host, role, func(ctx context.Context) ([]string, bool, error) {
+		patient = bridge.IsPatientRead(ctx)
+		return []string{fxRangeChain}, false, nil
+	}, 0, 0, fxRangeChain, 10)
+
+	if !patient {
+		t.Fatal("the chain list was not a patient read")
+	}
+}

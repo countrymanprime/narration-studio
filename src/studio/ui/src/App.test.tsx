@@ -341,7 +341,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(guideCreate).toHaveBeenCalledWith(expect.stringMatching(/New entity/), 'Character', []);
     // Delete only exists in edit mode: the new entry opens read-only, like any other.
     fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
-    expect(await screen.findByRole('button', { name: 'Delete entity' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Delete entry' })).toBeTruthy();
   });
 
   it('shows a repeated message as a fresh toast, so a second click on the same action gives a new signal', async () => {

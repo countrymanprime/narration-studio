@@ -26,6 +26,8 @@ import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useDawStarting } from '../../daw/useDawSession';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { tracksUnreadable } from '../chapterTracks/chapterLink';
+import { READING_TRACKS } from './destination';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { TracksDiscovery, TracksProject } from '../../types';
 import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -113,7 +115,9 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // The list, the links and the tools need the tracks' names, nesting and counts: the outline, which a relaunch has from the copy of the last run before REAPER answers.
   // The dialog that stamps items asks for them itself.
   const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected, items: false });
-  const live = trackState.live;
+  // On a first launch the saved project's tracks stand in until the live read answers (#4327): the tools are off and Create waits. Linking is open, as on a stored copy.
+  const savedOnly = !trackState.outline && !!trackState.savedOutline;
+  const live = useMemo(() => (savedOnly ? { ...trackState.live, savedOnly: true as const } : trackState.live), [savedOnly, trackState.live]);
   // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
   const readKey = `${discovery?.selected ?? ''}|${toolKnown}|${link.checkedAt ?? ''}|${link.dawFileLinked}|${link.dawProjectMatches}`;
   const lastReadKey = useRef(readKey);
@@ -124,7 +128,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
     rereadTracks();
   }, [readKey, rereadTracks]);
   const audacityOutline = useMemo(() => audacityProject && { path: audacityProject.path, tracks: summarizeTracks(audacityProject.tracks) }, [audacityProject]);
-  const project = forAudacity ? audacityOutline : trackState.outline;
+  const project = forAudacity ? audacityOutline : (trackState.outline ?? trackState.savedOutline);
   const voices = useVoiceTracks(notify);
   // Chapter sync draws the layout switch as its Layout row while it is drawn at all; otherwise the Voices card does.
   const [layoutInSync, setLayoutInSync] = useState(false);
@@ -214,7 +218,16 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
         {hasTracks && !forAudacity && (
           <Panel title="REAPER tools">
             {/* The tools, their gates and their dialogs come from the DAW tools registry; Link chapters stays out while the book has no chapters (ENX-9: equal cells). */}
-            <DawToolsMenu label="REAPER tools" groups={DAW_TOOL_GROUPS} links={links} live={live} forAudacity={forAudacity} whenUnsupported="hide" />
+            <DawToolsMenu
+              label="REAPER tools"
+              groups={DAW_TOOL_GROUPS}
+              links={links}
+              live={live}
+              forAudacity={forAudacity}
+              whenUnsupported="hide"
+              // Drawn from the saved project alone: shown at once, off until REAPER answers, so no dialog writes against tracks nothing has confirmed.
+              dawOff={savedOnly ? (tracksUnreadable({ live }) ?? READING_TRACKS) : null}
+            />
           </Panel>
         )}
         <ChapterSyncPanel

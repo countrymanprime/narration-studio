@@ -1,7 +1,8 @@
 import type { DawCapabilities } from '../api/contracts/daw';
-import { capitalised, noAnswerSentence } from '../studio/dawNames';
+import { noAnswerSentence } from '../studio/dawNames';
 import { reasonSentence } from '../api/errorMessage';
 import { within } from '../within';
+import { recordingDaw, recordingSentence, stoppedForRecordingSentence, withdrawStoppedNotice } from './appAudio';
 
 // The playback port (docs/design/editing-daw-transport-sync.md, Who plays): every place that plays audio asks an ordered list of
 // providers, the linked DAW's first and the app's own player last, and `playThrough` takes the first that is ready and plays. A
@@ -48,10 +49,7 @@ export type PlayOutcome = { by: string | null; notice: string | null; passed: re
 
 export const APP = 'the app';
 
-/** What a DAW that is recording says in place of a play: the one sentence every page shows for it. */
-export const recordingSentence = (name: string): string => `${capitalised(name)} is recording, so nothing plays. Stop recording first.`;
-/** The same, for a play that had already started when the DAW's answer came. */
-export const stoppedForRecordingSentence = (name: string): string => `${capitalised(name)} is recording, so the app stopped playing. Stop recording first.`;
+export { recordingSentence, stoppedForRecordingSentence };
 
 /** A page's read of the DAW's capabilities: whether the last one failed, and a read again. */
 export interface DawRead {
@@ -119,9 +117,18 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
               quietMs,
             );
       const quiet = asked?.value ?? (recording ? recordingSentence(tried[0]!.name) : null);
-      if (quiet) return { by: null, notice: quiet, passed: whys };
+      if (quiet) {
+        withdrawStoppedNotice();
+        return { by: null, notice: quiet, passed: whys };
+      }
     }
     if (rule.stillWanted && !rule.stillWanted()) return { by: null, notice: null, passed: whys };
+    // The app never starts over a recording, whatever it was asked and however long the DAW took (#4477).
+    const records = provider.name === APP ? recordingDaw() : null;
+    if (records !== null) {
+      withdrawStoppedNotice();
+      return { by: null, notice: recordingSentence(records), passed: whys };
+    }
     let late = false;
     const playing = Promise.resolve(provider.play(request, { late: () => late }));
     const answered = rule.deadlineMs === undefined ? { value: await playing } : await within(playing, rule.deadlineMs);
@@ -139,7 +146,10 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
       if (recording) queueMicrotask(() => queueMicrotask(stopLate!));
     }
     if (attempt.played) return { by: provider.name, notice: whys.length ? `${join(whys)} Played in ${provider.name} instead.` : null, passed: whys };
-    if (attempt.final) return { by: null, notice: attempt.why, passed: whys };
+    if (attempt.final) {
+      withdrawStoppedNotice();
+      return { by: null, notice: attempt.why, passed: whys };
+    }
     whys.push(attempt.why);
     if (rule.stillWanted && !rule.stillWanted()) return { by: null, notice: null, passed: whys };
   }

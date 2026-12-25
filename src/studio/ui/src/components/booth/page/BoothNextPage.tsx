@@ -60,7 +60,7 @@ import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { heldInDawSentence, startWaitingSentence } from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -172,6 +172,8 @@ function chapterControlInUse(): string {
   return arrow === 'Previous chapter' || arrow === 'Next chapter' ? `[aria-label="${arrow}"]` : '';
 }
 
+const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
+
 function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: string) => void; exitTo: string; projectFolder: string }) {
   // Leaving the Booth puts back the input monitoring it turned on; stepping through chapters inside it does not.
   const overlay = useOverlay();
@@ -179,6 +181,14 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const dawHoldsTake = useRef(false);
   // Set by the session once the app's take has started or run, and kept for this visit to the Booth: the narrator has acted here, so a late answer from the DAW (even after the take) does not choose their chapter.
   const takeBusy = useRef(false);
+  // A chapter change ended a cold read (the session sets this as it unmounts): said here, which outlives the chapter, so it is said even when the
+  // next chapter has nothing to read (#4210). Leaving the Booth drops it.
+  const coldReadEnded = useRef(false);
+  useEffect(() => {
+    if (!coldReadEnded.current) return;
+    coldReadEnded.current = false;
+    overlay.toast(COLD_READ_CHAPTER_CHANGED, { topic: COLD_ENDED_TOPIC });
+  });
   useReleaseBoothMonitorOnLeave(
     (sentence) => sayDawArming(overlay, sentence),
     () => dawHoldsTake.current,
@@ -358,6 +368,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         measurements={measurements}
         holdsTake={dawHoldsTake}
         takeBusy={takeBusy}
+        coldReadEnded={coldReadEnded}
       />
     </>
   );
@@ -368,6 +379,7 @@ type SessionProps = {
   holdsTake: { current: boolean };
   /** Set by the session: the app's take is starting or running, or the DAW records. */
   takeBusy: { current: boolean };
+  coldReadEnded: { current: boolean };
   source: BoothSource;
   from?: BoothStart;
   /** What the address asks for now, and how the page takes it on. */
@@ -416,6 +428,7 @@ function BoothSession({
   measurements,
   holdsTake,
   takeBusy,
+  coldReadEnded,
 }: SessionProps) {
   const overlay = useOverlay();
   const journal = useJournal();
@@ -479,6 +492,7 @@ function BoothSession({
     dropOwedTake: () => dropOwedTake.current(),
     dropVoiceWait: () => dropVoiceWait.current(),
     chapterOpening,
+    coldReadEnded,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
     undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,
@@ -1206,6 +1220,7 @@ function BoothSession({
             pickupSession={pickups.active}
             coldRead={coldRead}
             voiceFolders={voices.voices.length > 0}
+            narratorOff={voices.narratorOff}
             takeInDaw={control.recording && !control.startedByApp}
             dawName={recorderName(control.capabilities?.daw)}
             voice={
@@ -1262,6 +1277,7 @@ function BoothSession({
             <WhoIsInDialog
               ask={whoAsk}
               voices={voices.voices}
+              narratorOff={voices.narratorOff}
               cast={cast}
               onAdd={voices.add}
               onUse={voices.use}

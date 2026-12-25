@@ -81,3 +81,17 @@ func TestEveryWriteBindingsDeadlineCoversTheLateWait(t *testing.T) {
 		}
 	}
 }
+
+// #3752: a patient read and then a command share one deadline, so it must cover both waits, or the command's wait is cut short and a
+// change that lands is reported as not confirmed.
+func TestEveryReadThenWriteDeadlineCoversBothWaits(t *testing.T) {
+	covers := 2 * (bridge.DefaultAnswerTimeout + bridge.LateAnswerWait)
+	for name, timeout := range map[string]interface{ Seconds() float64 }{
+		"fxRangeTimeout": fxRangeTimeout, "stackTakesTimeout": stackTakesTimeout, "splitTakeTimeout": splitTakeTimeout,
+		"reduceRangeGainTimeout": reduceRangeGainTimeout, "repairClickTimeout": repairClickTimeout, "trimRangeTimeout": trimRangeTimeout,
+	} {
+		if timeout.Seconds() < covers.Seconds() {
+			t.Errorf("%s is %v s, shorter than a patient read and the command's wait (%v)", name, timeout.Seconds(), covers)
+		}
+	}
+}

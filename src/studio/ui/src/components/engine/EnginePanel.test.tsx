@@ -4,7 +4,7 @@ import { QUIET_MS } from '../../quietWindow';
 import { TRACKS_READ_TOPIC } from './useLiveTracks';
 import { ChapterTrackStateProvider, useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { overlay } from '../../overlay/overlayService';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -568,6 +568,32 @@ describe("EnginePanel's live track list", () => {
     await waitFor(() => expect(within(table).getAllByRole('img', { name: 'Linked' }).length).toBeGreaterThanOrEqual(2));
   });
 
+  // #4327: a first launch draws the panel from the saved project; nothing there may write against tracks REAPER has not confirmed.
+  it('draws the tools at once on a first launch, off until the live read answers', async () => {
+    let answer: () => void = () => {};
+    const api = createMockApi({ tracksLive: () => new Promise((resolve) => (answer = () => resolve(live(WIRE_TRACKS_PROJECT.tracks)))) });
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={vi.fn()}>
+            <EnginePanel open onClose={() => {}} notify={vi.fn()} link={LINKED} onOpenRecordingSettings={() => {}} />
+          </ChapterTrackStateProvider>
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const tools = await screen.findByRole('region', { name: 'REAPER tools' });
+    const link = within(tools).getByRole('button', { name: /Link chapters/ });
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => answer());
+    await waitFor(() =>
+      expect(
+        within(tools)
+          .getByRole('button', { name: /Link chapters/ })
+          .getAttribute('aria-disabled'),
+      ).not.toBe('true'),
+    );
+  });
+
   // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh
   // and no Link chapters until a timer read answered.
   it('a first live read that fails still shows a retry', async () => {
@@ -588,9 +614,9 @@ describe("EnginePanel's live track list", () => {
         </ApiProvider>
       </MemoryRouter>,
     );
-    const links = await screen.findByRole('region', { name: 'Chapter links' });
-    expect(await within(links).findByText('Tracks not read yet')).toBeTruthy();
-    expect(await within(links).findByText(/^The tracks could not be read: .*REAPER did not answer in time\.$/)).toBeTruthy();
+    expect(await screen.findByText('Tracks not read yet')).toBeTruthy();
+    expect((await screen.findAllByText(/^The tracks could not be read: .*REAPER did not answer in time\.$/)).length).toBeGreaterThan(0);
+    const links = screen.getByRole('region', { name: 'Chapter links' });
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith(
