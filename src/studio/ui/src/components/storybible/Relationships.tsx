@@ -64,6 +64,7 @@ function EntryPicker({
   current?: string;
   onPick: (id: string) => void;
 }) {
+  const [active, setActive] = useState(0);
   const [query, setQuery] = useState('');
   const matches = (
     query.trim()
@@ -75,6 +76,8 @@ function EntryPicker({
         )
       : entries
   ).slice(0, PICKER_LIMIT);
+  // The row the pointer is on, else the first.
+  const chosen = matches[active] ?? matches[0];
   return (
     <div className="space-y-2">
       <TextField
@@ -82,16 +85,19 @@ function EntryPicker({
         role="combobox"
         aria-expanded
         aria-controls={PICKER_MATCHES_ID}
-        aria-activedescendant={matches[0] ? listboxOptionId(PICKER_MATCHES_ID, matches[0].id) : undefined}
+        aria-activedescendant={chosen ? listboxOptionId(PICKER_MATCHES_ID, chosen.id) : undefined}
         autoComplete="off"
         autoFocus
         placeholder="Search entries"
         value={query}
-        onChange={setQuery}
+        onChange={(value) => {
+          setActive(0);
+          setQuery(value);
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && matches[0]) {
+          if (event.key === 'Enter' && chosen) {
             event.preventDefault();
-            onPick(matches[0].id);
+            onPick(chosen.id);
           }
         }}
       />
@@ -105,7 +111,8 @@ function EntryPicker({
           description: kindLabel(match),
           leading: <Dot color={`var(${entryColour(types, match.category).line})`} />,
         }))}
-        activeIndex={0}
+        activeIndex={chosen ? matches.indexOf(chosen) : 0}
+        onActive={setActive}
         selectedId={current}
         onPick={onPick}
         empty="No entries match."

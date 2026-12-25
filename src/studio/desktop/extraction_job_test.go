@@ -23,6 +23,7 @@ import (
 	"desktop/internal/extraction/apply"
 	"desktop/internal/extraction/store"
 	"desktop/internal/extractionport"
+	"desktop/internal/guide"
 	"desktop/internal/port"
 	"desktop/internal/process"
 )
@@ -661,5 +662,133 @@ func TestExtractionScanShowsPartsReadAndCountsThoseThatFailed(t *testing.T) {
 		if strings.Contains(line, "read 1 of 4") {
 			t.Fatalf("a part's progress was logged: %q", line)
 		}
+	}
+}
+
+// cancellingBible presses Cancel while the scan is adding its first entry, and records what the job said then.
+type cancellingBible struct {
+	*apply.FakeBible
+	press func()
+}
+
+func (b *cancellingBible) Create(name, category string, aliases []string, description string) (string, error) {
+	if b.press != nil {
+		b.press()
+		b.press = nil
+	}
+	return b.FakeBible.Create(name, category, aliases, description)
+}
+
+// Adding what a source found is a stage of its own: it says where it is, and Cancel stops it (#3660).
+func TestExtractionScanSaysWhatItIsAddingAndCancelStopsIt(t *testing.T) {
+	ran := &scanLog{}
+	var raws []extractionport.Raw
+	for _, name := range []string{"Brook", "Cole", "Dara"} {
+		raws = append(raws, scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: name, Type: "Character"}, 0.9, "", ""))
+	}
+	host, fake, _ := scanHost(t, scanSource{name: extractionport.Gliner, runs: true, extract: offers(ran, "gliner", raws...)})
+	said := ""
+	host.extractionBible = &cancellingBible{FakeBible: fake, press: func() {
+		said = decodeScanJob(t)(host.ExtractionScanState()).Message
+		decodeScanJob(t)(host.ExtractionScanCancel())
+	}}
+	if _, err := host.ExtractionScan([]string{extractionport.Gliner}); err != nil {
+		t.Fatal(err)
+	}
+	job := waitScan(t, host)
+	if want := "Adding entries: 0 of 3"; said != want {
+		t.Fatalf("said %q, want %q", said, want)
+	}
+	if job.Phase != "cancelled" || job.Added != 3 || len(fake.Entities) != 4 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+	if cole := storedAbout(t, host, "Cole"); cole.Applied != nil || cole.Status != extraction.StatusNeedsVerification {
+		t.Fatalf("Cole is listed as %+v", cole)
+	}
+
+	// The next scan finds nothing new and still adds what was left.
+	if _, err := host.ExtractionScan([]string{extractionport.Gliner}); err != nil {
+		t.Fatal(err)
+	}
+	if job := waitScan(t, host); job.Phase != "success" || len(fake.Entities) != 6 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+}
+
+// Stopping a scan used to throw away what was already read: BookNLP's finished read waiting behind GLiNER, and the lines of
+// every entry the scan had added, which only the end of a full scan matched (#3742).
+func TestExtractionScanCancelKeepsWhatWasReadAndStillFindsTheQuotedLines(t *testing.T) {
+	gliner := newGate()
+	booknlpRead := make(chan struct{})
+	ran := &scanLog{}
+	host, _, events := scanHost(t,
+		scanSource{name: extractionport.Gliner, runs: true, extract: gliner.extract()},
+		scanSource{name: extractionport.BookNLP, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			defer close(booknlpRead)
+			return offers(ran, "booknlp", glinerHatter)(ctx, in)
+		}},
+		scanSource{name: extractionport.Rules, runs: true, extract: offers(ran, "rules", rulesDodo)})
+	refreshed := 0
+	host.refreshCues = func(ctx context.Context, _ ...string) (guide.CueCounts, error) {
+		refreshed++
+		return guide.CueCounts{Cues: 4, Attributed: 3}, ctx.Err()
+	}
+	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner, extractionport.BookNLP}))
+	waitGate(t, gliner.started, "GLiNER starting")
+	waitGate(t, booknlpRead, "BookNLP finishing")
+	decodeScanJob(t)(host.ExtractionScanCancel())
+	nextJobEnd(t, events)
+
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || job.Added != 2 || refreshed != 1 {
+		t.Fatalf("job = %+v, cues refreshed %d times", job, refreshed)
+	}
+	if hatter := storedAbout(t, host, "The Hatter"); hatter.Source != store.SourceBookNLP {
+		t.Fatalf("kept %+v", hatter)
+	}
+	if !slices.Contains(job.Logs, "Found 4 quoted lines; 3 with a speaker.") {
+		t.Fatalf("logs %q", job.Logs)
+	}
+}
+
+// A Cancel during the adding stops everything that adds: a read that had finished behind it is kept, and waits.
+func TestExtractionScanCancelWhileAddingAddsNothingMore(t *testing.T) {
+	ran := &scanLog{}
+	booknlpRead := make(chan struct{})
+	host, fake, _ := scanHost(t,
+		scanSource{name: extractionport.Gliner, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			<-booknlpRead
+			return offers(ran, "gliner", scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: "Brook", Type: "Character"}, 0.9, "", ""))(ctx, in)
+		}},
+		scanSource{name: extractionport.BookNLP, runs: true, extract: func(ctx context.Context, in extractionport.Input) ([]extractionport.Raw, error) {
+			defer close(booknlpRead)
+			return offers(ran, "booknlp", scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: "Cole", Type: "Character"}, 0.9, "", ""))(ctx, in)
+		}})
+	host.extractionBible = &cancellingBible{FakeBible: fake, press: func() { decodeScanJob(t)(host.ExtractionScanCancel()) }}
+	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner, extractionport.BookNLP}))
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || job.Added != 2 || len(fake.Entities) != 4 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+	if cole := storedAbout(t, host, "Cole"); cole.Applied != nil || cole.Reason != store.ReasonStopped {
+		t.Fatalf("Cole is %+v", cole)
+	}
+}
+
+// The quoted lines of a long book take a while to find, so Cancel stops that stage too.
+func TestExtractionScanCancelStopsTheFindingOfQuotedLines(t *testing.T) {
+	host, _, _ := scanHost(t, scanSource{name: extractionport.Rules, runs: true, extract: offers(&scanLog{}, "rules")})
+	finding := make(chan struct{})
+	host.refreshCues = func(ctx context.Context, _ ...string) (guide.CueCounts, error) {
+		close(finding)
+		<-ctx.Done()
+		return guide.CueCounts{}, ctx.Err()
+	}
+	decodeScanJob(t)(host.ExtractionScan(nil))
+	waitGate(t, finding, "the quoted lines")
+	decodeScanJob(t)(host.ExtractionScanCancel())
+	job := waitScan(t, host)
+	if job.Phase != "cancelled" || !slices.Contains(job.Logs, "Stopped before the quoted lines were found. The next scan finds them.") {
+		t.Fatalf("job %+v", job)
 	}
 }

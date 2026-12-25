@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PICK_HOLD_MS } from './pickHold';
 import type { ClaimEvent } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
 import { createKeyboardSource } from './KeyboardSource';
@@ -10,10 +11,13 @@ vi.mock('../api/uiLog', () => ({ logUi: vi.fn() }));
 // Each test gets its own copy of the module.
 type TakeKeys = typeof import('./takeKeys');
 let takeKeys: TakeKeys;
+// The copy `takeKeys` loaded, not this file's: each test gets its own.
+let resetPickHold: () => void;
 
 beforeEach(async () => {
   vi.resetModules();
   takeKeys = await import('./takeKeys');
+  ({ resetPickHold } = await import('./pickHold'));
 });
 
 afterEach(() => {
@@ -41,9 +45,6 @@ describe('takeKeyClaim: the take keys beat what has focus', () => {
     ['a select', '<select id="x"><option>A</option></select>'],
     ['a checkbox', '<input id="x" type="checkbox" />'],
     ['a link', '<a id="x" href="#top">Skip</a>'],
-    ['a menu item', '<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>'],
-    ['an option of a list', '<div role="listbox"><div id="x" role="option">Alice</div></div>'],
-    ['a button in an open popover', '<div role="dialog" data-popover-popup=""><button id="x">Pick</button></div>'],
     ['a button of the engine panel (the slide-over)', '<div role="dialog" data-slide-over=""><button id="x">Chapter sync</button></div>'],
     ['a toast button', '<div data-toast-region=""><button id="x">Retry</button></div>'],
   ])('takes Enter, NumpadEnter and Space on %s', (_name, html) => {
@@ -77,6 +78,133 @@ describe('takeKeyClaim: the take keys beat what has focus', () => {
   });
 });
 
+describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
+  const PICKERS = [
+    ['a menu item', '<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>'],
+    ['an option of a list', '<div role="listbox"><div id="x" role="option">Alice</div></div>'],
+    ['a button in an open popover that holds a list', '<div role="dialog" data-popover-popup=""><input role="combobox" /><button id="x">Pick</button></div>'],
+    ["a popover's search box", '<div role="dialog" data-popover-popup=""><input id="x" type="search" role="combobox" /></div>'],
+    ['a list opened inside the engine panel', '<div role="dialog" data-slide-over=""><div role="listbox"><div id="x" role="option">A</div></div></div>'],
+  ] as const;
+
+  it.each(PICKERS)('leaves Enter and NumpadEnter to %s, so they choose', (_name, html) => {
+    mount(html);
+    for (const code of ['Enter', 'NumpadEnter']) expect(claim(at('#x'), code), code).toBeNull();
+  });
+
+  it.each(PICKERS)('swallows Enter from outside %s: it neither takes nor presses the control behind', (_name, html) => {
+    mount(`<button id="behind">Next chapter</button>${html}`);
+    for (const code of ['Enter', 'NumpadEnter']) expect(claim(at('#behind'), code), code).toBe('swallow');
+  });
+
+  it('keeps Space the take with a picker open', () => {
+    mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Roll again</div></div>');
+    expect(claim(at('#x'), 'Space')).toBe('take');
+  });
+
+  it.each(['Enter', 'NumpadEnter'])('gives %s back to the take once the picker has begun to close', (code) => {
+    mount('<div role="dialog" data-popover-popup="" data-ending-style=""><input role="combobox" /><button id="x">Pick</button></div>');
+    expect(claim(at('#x'), code)).toBe('take');
+  });
+
+  it('swallows the second Enter of a double press once the pick has closed the picker, then gives Enter back (#4262)', () => {
+    vi.useFakeTimers();
+    mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    vi.advanceTimersByTime(PICK_HOLD_MS - 1);
+    expect(claim(at('#page'), 'Enter')).toBe('swallow');
+    expect(claim(at('#page'), 'NumpadEnter')).toBe('swallow');
+    expect(claim(at('#page'), 'Space')).toBe('take');
+    // Each swallowed press holds again: a burst is one.
+    vi.advanceTimersByTime(PICK_HOLD_MS);
+    expect(claim(at('#page'), 'Enter')).toBe('take');
+    vi.useRealTimers();
+  });
+
+  it('holds nothing after an Enter that left the picker open', () => {
+    vi.useFakeTimers();
+    mount('<div role="dialog" data-popover-popup=""><input role="combobox" /><button id="x">Pick</button></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    vi.advanceTimersByTime(0);
+    mount('<main id="page" tabindex="-1"></main>');
+    expect(claim(at('#page'), 'Enter')).toBe('take');
+    vi.useRealTimers();
+  });
+
+  it('holds through a burst, inside a dialog the pick opened too, and follows the monotonic clock', () => {
+    vi.useFakeTimers();
+    mount('<div role="listbox"><div id="x" role="option">Alice</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<div role="dialog"><button id="add">Add track</button></div>');
+    for (let press = 0; press < 2; press++) {
+      vi.advanceTimersByTime(PICK_HOLD_MS - 100);
+      expect(claim(at('#add'), 'Enter'), String(press)).toBe('swallow');
+    }
+    vi.setSystemTime(Date.now() - 3_600_000);
+    vi.advanceTimersByTime(PICK_HOLD_MS);
+    expect(claim(at('#add'), 'Enter')).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('holds after an Enter that answered a dialog and closed it (the jump menu), and not after one that left it open', () => {
+    vi.useFakeTimers();
+    mount('<div role="dialog"><input id="x" type="search" /></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    vi.advanceTimersByTime(0);
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    expect(claim(at('#page'), 'Enter')).toBe('swallow');
+    vi.useRealTimers();
+  });
+
+  it('does not hold the answer to "Stop recording?": the take key stops the take at once (#4175)', () => {
+    mount('<div role="dialog"><input id="x" type="search" /></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<div role="alertdialog" data-take-key="act"><div id="y" tabindex="-1">Stop recording?</div></div>');
+    expect(claim(at('#y'), 'Enter')).toBe('take');
+  });
+
+  it('a burst of Enter is heard again after at most PICK_HOLD_MAX_MS, so a running take can be stopped', () => {
+    vi.useFakeTimers();
+    mount('<div role="listbox"><div id="x" role="option">Alice</div></div>');
+    expect(claim(at('#x'), 'Enter')).toBeNull();
+    mount('<main id="page" tabindex="-1"></main>');
+    const answers = [300, 300, 300, 300].map((gap) => (vi.advanceTimersByTime(gap), claim(at('#page'), 'Enter')));
+    expect(answers).toEqual(['swallow', 'swallow', 'swallow', 'take']);
+    vi.useRealTimers();
+  });
+
+  it('tells the page when a press is ignored as the second of a double one, once per press that claims it', () => {
+    vi.useFakeTimers();
+    const held = vi.fn();
+    let claims!: (event: ClaimEvent) => unknown;
+    function Probe() {
+      claims = takeKeys.useTakeKey(() => {}, undefined, undefined, undefined, held).claims;
+      return null;
+    }
+    render(<Probe />);
+    const press = (target: Element) => claims({ target, code: 'Enter', repeat: false });
+    document.body.insertAdjacentHTML('beforeend', '<div role="listbox"><div id="x" role="option">Alice</div></div>');
+    press(at('#x'));
+    at('[role="listbox"]').remove();
+    expect(held).not.toHaveBeenCalled();
+    expect(press(document.body)).toBe('swallow');
+    expect(held).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('a popover of settings is no picker: Enter is the take there', () => {
+    mount('<div role="dialog" data-popover-popup=""><input type="radio" /><select id="x"><option>A</option></select></div>');
+    for (const code of ['Enter', 'NumpadEnter']) expect(claim(at('#x'), code), code).toBe('take');
+  });
+
+  it('a tooltip is no picker', () => {
+    mount('<button id="x">Record</button><div role="tooltip">Records the chapter</div>');
+    expect(claim(at('#x'))).toBe('take');
+  });
+});
+
 describe('takeKeyClaim: a field that takes typed text keeps only what would type', () => {
   it.each(['F8', 'PageDown', 'Enter', 'NumpadEnter', 'Tab'])(
     'a take key that types nothing (%s) is the take in a search field, a text area and an editable box',
@@ -106,7 +234,11 @@ describe('takeKeyClaim: what keeps the key', () => {
     ['a question opened over the engine panel', '<div role="dialog" data-slide-over=""></div><div role="dialog"><button id="x">Yes</button></div>'],
   ])('a question is answered with its keys: %s', (_name, html) => {
     mount(html);
-    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) {
+      expect(claim(at('#x'), code), code).toBeNull();
+      // Apart from a double press: the dialog stayed, which lets the hold go on the next tick.
+      resetPickHold();
+    }
   });
 
   it.each([
@@ -119,7 +251,11 @@ describe('takeKeyClaim: what keeps the key', () => {
 
   it('a question opened over the shortcut sheet keeps its keys', () => {
     mount('<div role="dialog" data-take-key="close"></div><div role="alertdialog"><button id="x">Keep recording</button></div>');
-    for (const code of ['Enter', 'NumpadEnter', 'Space']) expect(claim(at('#x'), code), code).toBeNull();
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) {
+      expect(claim(at('#x'), code), code).toBeNull();
+      // Apart from a double press: the dialog stayed, which lets the hold go on the next tick.
+      resetPickHold();
+    }
   });
 
   it('a question that has begun to close keeps nothing: the take key is the take again', () => {

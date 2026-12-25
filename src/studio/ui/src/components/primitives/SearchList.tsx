@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Listbox, listboxOptionId, type ListboxOption } from './Listbox';
-import { KeyHint } from './KeyHint';
 import { SearchField } from './SearchField';
 import { clamp } from '../../clamp';
 
@@ -24,7 +23,6 @@ export function SearchList({
   selectedId,
   empty,
   onKey,
-  pickKeys,
   listClassName = LIST_CAP,
 }: {
   /** The listbox's DOM id, unique on the page. */
@@ -41,8 +39,6 @@ export function SearchList({
   /** Shown instead of the list when no option matches. */
   empty?: string;
   onKey?: (event: KeyboardEvent<HTMLInputElement>, active: ListboxOption | undefined) => boolean;
-  /** The keys that pick the highlighted row, drawn in the header row beside the box with what they do: where Enter is taken (the Booth's take key) they are Shift and Enter, and the line says Enter starts a take there. */
-  pickKeys?: string[];
   /** Classes of the box around the list alone: by default it scrolls inside the room the popup has, so the search box stays in view however long the list is. */
   listClassName?: string;
 }) {
@@ -95,7 +91,6 @@ export function SearchList({
 
   return (
     <div className="flex max-h-[calc(var(--available-height,100vh)-2rem-2px)] flex-col gap-2 text-base">
-      {/* The header row: the box and, where Enter is not the pick, the key that is. Outside the scroll box, so it is on screen at any height; a hint too long for the row wraps under the box, and none of it is cut. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <div className="min-w-[7rem] flex-[2_1_8rem]">
           <SearchField
@@ -115,23 +110,25 @@ export function SearchList({
               'aria-controls': options.length > 0 ? id : undefined,
               'aria-expanded': options.length > 0,
               'aria-activedescendant': activeOption ? listboxOptionId(id, activeOption.id) : undefined,
-              // The key that picks, when it is not Enter, is said where the narrator is: on the box (the hint is drawn beside it).
-              'aria-describedby': pickKeys ? `${id}-pick-hint` : undefined,
             }}
           />
         </div>
-        {pickKeys ? (
-          <div className="min-w-0">
-            <KeyHint
-              id={`${id}-pick-hint`}
-              keys={pickKeys}
-              action={pickKeys.includes('Shift') ? 'Picks the highlighted one; Enter starts a take (Space types here)' : 'Picks the highlighted one'}
-            />
-          </div>
-        ) : null}
       </div>
       <div ref={listBox} className={listClassName} data-search-list-list tabIndex={-1}>
-        <Listbox id={id} label={label} options={options} activeIndex={activeIndex} selectedId={selectedId} flush onPick={pick} empty={empty} />
+        <Listbox
+          id={id}
+          label={label}
+          options={options}
+          activeIndex={activeIndex}
+          selectedId={selectedId}
+          flush
+          onPick={pick}
+          onActive={(index) => {
+            picked.current = false;
+            setActive(index);
+          }}
+          empty={empty}
+        />
       </div>
     </div>
   );

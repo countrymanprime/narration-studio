@@ -83,8 +83,8 @@ describe('the voice control', () => {
     expect(onChoose).toHaveBeenCalledWith(voices[1]);
   });
 
-  // In the Booth a plain Enter is the take key (`takeKeys.ts`, claimed before the box sees it), so Shift+Enter is how the keyboard picks the highlighted match; the list itself takes it as it takes Enter.
-  it('Shift+Enter picks the highlighted match, the way the guide says the keyboard picks a voice in the Booth', async () => {
+  // Enter picks (#4339); Shift+Enter picks too, as the list takes it as it takes Enter.
+  it('Shift+Enter picks the highlighted match too', async () => {
     const onChoose = vi.fn();
     render(<Harness onChoose={onChoose} />);
     await userEvent.click(screen.getByRole('button', { name: /^Voice:/ }));
