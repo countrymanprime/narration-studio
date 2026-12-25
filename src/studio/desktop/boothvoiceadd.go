@@ -87,7 +87,7 @@ func (h *Host) boothVoiceAddOne(ctx context.Context, svc hostServices, recorder 
 	// Under Flat a folder with a folder answer and no voices has every child turned off: a new track would be the only voice, so the narrator is
 	// told to turn one back on first, as Record says (#3828), not left to add a track beside the marked ones.
 	if len(voices) == 0 {
-		if setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get(); err == nil && setup.Layout != voicetracks.LayoutFolders {
+		if setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get(); err == nil && setup.Layout != voicetracks.LayoutFolders {
 			return boothVoiceAddRefused(boothVoiceNoVoices, "Every track in this chapter's folder is turned off as not a voice. Turn one back on in the Voices card, or link the chapter to a track of its own."), nil
 		}
 	}
@@ -159,7 +159,7 @@ func (h *Host) boothVoiceAddOne(ctx context.Context, svc hostServices, recorder 
 	}
 	svc.boothVoices.add(link, BoothVoiceTrack{GUID: created.GUID, Name: added})
 	svc.boothVoices.clearPending(link, name) // only now: a refusal after the lane was found (a take, no creator) leaves the mark for the next press
-	if _, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: h.persist}).AddTrackCharacters(added, characterIDs); err != nil {
+	if _, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).AddTrackCharacters(added, characterIDs); err != nil {
 		// The track is in the DAW: the narrator is told the assignment did not save, and the voice is still chosen.
 		armed := h.chooseAndArmAddedVoice(svc, recorder, engine, chapterID, before, created.GUID)
 		if armed.Message != "" {

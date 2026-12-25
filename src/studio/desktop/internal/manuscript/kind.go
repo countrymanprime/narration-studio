@@ -35,7 +35,7 @@ func (s *Service) SetChapterKind(chapterID, kind string, now time.Time) (KindCha
 	s.notesMu.Lock()
 	notes := s.loadNotes()
 	s.notesMu.Unlock()
-	return KindChange{Chapter: chapterPayload(found, notes, s.recordedFractions(), nil, false), PreviousKind: previous}, nil
+	return KindChange{Chapter: chapterPayload(found, notes, s.recordedFractions()), PreviousKind: previous}, nil
 }
 
 // rewriteChapterKind does SetChapterKind's check and write under s.mu, held through the rename so an import cannot

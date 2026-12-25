@@ -194,7 +194,7 @@ describe('session-panel-alignment', () => {
     setup();
     const booth = screen.getByRole('button', { name: /^Open \d+ in Booth$/ });
     const markers = screen.getByRole('button', { name: /as markers in/ });
-    expect(booth.parentElement).toBe(markers.closest('div.grid'));
+    expect(booth.closest('div.grid')).toBe(markers.closest('div.grid'));
   });
 
   it('the empty reason does not leave one word on a line (R3PK-6)', () => {

@@ -646,7 +646,7 @@ func TestExtractionScanShowsPartsReadAndCountsThoseThatFailed(t *testing.T) {
 	decodeScanJob(t)(host.ExtractionScan([]string{extractionport.Gliner}))
 	waitGate(t, step, "the first part")
 	job := decodeScanJob(t)(host.ExtractionScanState())
-	if job.Message != "Scanning with GLiNER (2 of 2): read 1 of 4 parts." || job.Percent != 62 {
+	if job.Message != "GLiNER: 1 of 4 parts" || job.Percent != 62 {
 		t.Fatalf("while reading: %d%% %q", job.Percent, job.Message)
 	}
 	close(release)
@@ -790,5 +790,23 @@ func TestExtractionScanCancelStopsTheFindingOfQuotedLines(t *testing.T) {
 	job := waitScan(t, host)
 	if job.Phase != "cancelled" || !slices.Contains(job.Logs, "Stopped before the quoted lines were found. The next scan finds them.") {
 		t.Fatalf("job %+v", job)
+	}
+}
+
+// The activity log says where a scan has been: a long stage's start once, a short one not at all (#3660).
+func TestExtractionScanLogsTheStartOfALongStage(t *testing.T) {
+	job := &extractionScanJob{phase: "running"}
+	job.counted(0, loggedStage, "Adding entries: 0 of 10")
+	job.counted(5, loggedStage, "Adding entries: 5 of 10")
+	job.counted(0, loggedStage-1, "Pronunciations: 0 of 9")
+	if want := []string{"Adding entries: 0 of 10"}; !slices.Equal(job.logs, want) || job.message != "Pronunciations: 0 of 9" {
+		t.Fatalf("logs %q, message %q", job.logs, job.message)
+	}
+
+	host, _, _ := scanHost(t, scanSource{name: extractionport.Rules, runs: true, extract: offers(&scanLog{}, "rules")})
+	cueSeam(host, guide.CueCounts{}, nil)
+	decodeScanJob(t)(host.ExtractionScan(nil))
+	if logs := waitScan(t, host).Logs; !slices.Contains(logs, "Finding the quoted lines") {
+		t.Fatalf("logs %q", logs)
 	}
 }

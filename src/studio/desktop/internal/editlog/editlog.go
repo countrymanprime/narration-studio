@@ -92,7 +92,7 @@ func readVersioned[T any](reporter *persist.Reporter, path, what string, version
 }
 
 // writeVersioned replaces a record file through a temporary file and a rename; the caller holds the file's lock.
-func writeVersioned(path, what string, value any) error {
+func writeVersioned(reporter *persist.Reporter, path, what string, value any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("could not create the project's editing folder: %w", err)
 	}
@@ -100,6 +100,7 @@ func writeVersioned(path, what string, value any) error {
 	if err != nil {
 		return err
 	}
+	reporter.KeepPrevious(path)
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", what, err)
 	}

@@ -1,6 +1,8 @@
 package manuscript
 
 import (
+	"desktop/internal/marks"
+	"desktop/internal/persist"
 	"os"
 	"path/filepath"
 	"testing"
@@ -103,5 +105,22 @@ func TestResetDerivedClearsTheChapterSyncSnapshot(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("resetDerived left the chapter sync snapshot behind: %v", err)
+	}
+}
+
+func TestResetDerivedClearsAPreviousCopy(t *testing.T) {
+	project := t.TempDir()
+	path := marks.File(project) + persist.PreviousSuffix
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := resetDerived(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("resetDerived left a previous copy behind: %v", err)
 	}
 }

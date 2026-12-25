@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines } from './contracts/manuscript';
 // Browser/mock demo contract. The source material is Lewis Carroll's 1865
 // public-domain Alice's Adventures in Wonderland. Multiple real-text
 // paragraphs per chapter make this a useful reader and proofing demo.
@@ -254,7 +255,7 @@ export function mockRecordedThrough(index: number, paragraphs: readonly Manuscri
   return undefined;
 }
 
-export const WIRE_CHAPTERS: ManuscriptChapter[] = aliceChapters.map((chapter, index) => ({
+export const WIRE_CHAPTERS: ChapterWithOptionalLines[] = aliceChapters.map((chapter, index) => ({
   id: 'chapter-' + (index + 1),
   title: chapter.title,
   subtitle: chapter.subtitle,

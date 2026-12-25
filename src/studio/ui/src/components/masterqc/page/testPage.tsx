@@ -22,7 +22,6 @@ const creditsChapter = (kind: 'opening' | 'closing'): ManuscriptChapter => ({
   status: 'not_started',
   contentKind: 'narration',
   isCredits: true,
-  paragraphIds: [],
 });
 
 /** The chapter list as the host gives it: the opening credits first, the closing credits last, around the manuscript's chapters. */

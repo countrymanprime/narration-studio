@@ -73,7 +73,7 @@ func TestTheFindingsSaveIsGivenOneBookOrNothing(t *testing.T) {
 // Every read binding the pages call, by what it takes. A binding added here is held to the same rule as the three above.
 var (
 	bookReadBindings = []string{
-		"ManuscriptChapters", "ManuscriptReaderState", "ChapterTrackMapList", "ChapterTrackLinks", "ChapterCreateOptions",
+		"ManuscriptChapters", "ManuscriptParagraphIDs", "ManuscriptReaderState", "ChapterTrackMapList", "ChapterTrackLinks", "ChapterCreateOptions",
 		"BookmarksList", "ChapterTagsPreview", "CoverageState", "FindingsSummary", "LineIdentityRead", "LineIdentityState",
 		"MarksList", "PickupsList", "PickupsOpenCount", "PickupsCount", "PickupsState", "PreviewCandidates", "PreviewPin",
 		"ProductionPlan", "ProductionOverview", "ScriptPrepList", "StageRecommendations", "VoiceSamplesList",

@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines } from './contracts/manuscript';
 // The browser mock's chapter stage recommendations (see docs/architecture/stage-recommendations.md).
 // It answers what the host answers with only the recording signal wired: a chapter in recording is judged by its recording check (from its
 // recordedFraction unless seeded: all read is met, part read is not met, never checked is unknown), a chapter in editing or
@@ -59,7 +60,7 @@ type Evaluation = { target?: ChapterStatus; verdict: StageVerdict; noneReason?: 
 type Deps = {
   ready: Promise<unknown>;
   /** The chapters as the host sends them (recordedFraction only from a current check). */
-  chapters: () => ManuscriptChapter[];
+  chapters: () => ChapterWithOptionalLines[];
   setStatus: (chapterId: string, status: ChapterStatus) => void;
   seed?: StagesSeed;
   /** The chapter's current editing source choice, read from the same
@@ -236,7 +237,7 @@ const scenarioState = (scenario: StageRecordingScenario) => (typeof scenario ===
 const keyFor = (chapterId: string, target: ChapterStatus, scenario: StageRecordingScenario) =>
   ['mock-basis', chapterId, target, scenarioState(scenario), typeof scenario === 'string' ? '' : scenario.unknown].join(':');
 
-function recordingSignal(chapter: ManuscriptChapter, scenario: StageRecordingScenario): StageSignal {
+function recordingSignal(chapter: ChapterWithOptionalLines, scenario: StageRecordingScenario): StageSignal {
   const base = { id: SIGNAL_ID, stage: 'recording' as const, computedAt: MOCK_TIME };
   if (typeof scenario !== 'string') {
     return {
@@ -283,7 +284,7 @@ export function createStagesMock(deps: Deps): StagesApi {
     recording.get(chapter.id) ?? (chapter.recordedFraction === undefined ? { unknown: 'never_analyzed' } : chapter.recordedFraction >= 1 ? 'met' : 'not_met');
 
   /** The engine's verdict for the chapter's stage now (stages/engine.go). */
-  const evaluate = (chapter: ManuscriptChapter, status: ChapterStatus): Evaluation => {
+  const evaluate = (chapter: ChapterWithOptionalLines, status: ChapterStatus): Evaluation => {
     const target = NEXT_STAGE[status];
     if (!target) return { verdict: 'none', noneReason: 'stage_not_evaluated', signals: [] };
     // Only a chapter with an explicit `editing` seed gets the real editing signals: every other editing-stage
@@ -328,7 +329,7 @@ export function createStagesMock(deps: Deps): StagesApi {
     return { target, verdict, basisKey, signals: [recordingSignal(chapter, scenario)] };
   };
 
-  const assess = (chapter: ManuscriptChapter): StageChapterRecommendation => {
+  const assess = (chapter: ChapterWithOptionalLines): StageChapterRecommendation => {
     const current = evaluate(chapter, chapter.status);
     const causes = current.signals.flatMap((signal) => (signal.cause ? [signal.cause] : []));
     const recommendation: StageChapterRecommendation = {
@@ -362,7 +363,7 @@ export function createStagesMock(deps: Deps): StagesApi {
   const refuse = (reason: StageRefusalReason): StageDecisionResult => ({ status: 'refused', reason, message: REFUSAL_MESSAGES[reason] });
   const ok = (chapterId: string) => find(chapterId).then((chapter): StageDecisionResult => ({ status: 'ok', chapter: assess(chapter) }));
   /** The host's check before Confirm or Dismiss: the suggestion the narrator acted on is still the one the evidence gives. */
-  const actable = (chapter: ManuscriptChapter, target: ChapterStatus, basisKey: string) => {
+  const actable = (chapter: ChapterWithOptionalLines, target: ChapterStatus, basisKey: string) => {
     const current = assess(chapter);
     if (current.target !== target || current.basisKey !== basisKey) return refuse('basis_changed');
     if (current.verdict !== 'recommended' && current.verdict !== 'dismissed') return refuse('not_recommended');

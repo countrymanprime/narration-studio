@@ -261,7 +261,7 @@ func chapterTrackLinksOver(svc hostServices, project tracks.Project, state links
 
 	linkedTracks := linkedTrackSet(mappings)
 	// A setup that cannot be read marks nothing here; chapterVoicesIn reports it as an error where a voice is needed.
-	setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	links := chapterTrackLinks{Tracks: []trackSummary{}, Chapters: make([]chapterTrackLink, 0, len(narration))}
 	links.Project, links.Message = state, message
 	if state == linksProjectReady {

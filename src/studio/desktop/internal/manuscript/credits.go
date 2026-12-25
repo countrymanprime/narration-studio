@@ -121,7 +121,7 @@ func (s *Service) withCredits(data map[string]any, chapters []map[string]any, me
 		if !validChapterStatus(status) {
 			status = "not_started"
 		}
-		payload := map[string]any{"id": id, "title": creditsid.Title(c.Kind), "index": -2, "wordCount": c.Words, "contentKind": "narration", "status": status, "isCredits": true, "paragraphIds": []map[string]any{}}
+		payload := map[string]any{"id": id, "title": creditsid.Title(c.Kind), "index": -2, "wordCount": c.Words, "contentKind": "narration", "status": status, "isCredits": true}
 		if fraction, ok := fractions[id]; ok {
 			payload["recordedFraction"] = fraction
 		}

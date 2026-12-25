@@ -7,7 +7,8 @@ import type { ChapterSyncApi } from '../api/contracts/chapterSync';
 import type { ManuscriptApi } from '../api/contracts/manuscript';
 import type { SystemApi } from '../api/contracts/system';
 import { bookmarksSchema } from '../api/schemas/bookmarks';
-import { chaptersSchema, paragraphsSchema } from '../api/schemas/manuscript';
+import { chaptersSchema, paragraphIdsSchema, paragraphsSchema } from '../api/schemas/manuscript';
+import { READ_GIVES_UP_MS } from './store/createStudioStore';
 import { bindStudio } from './store/react';
 
 /**
@@ -56,7 +57,7 @@ const CHAPTER_TEXT_BUDGET = 8_000_000;
  * manuscript) or a page publishes `MANUSCRIPT_CHANGED`, and emptied by a project switch. `useChapterText` reads it; the Script page, the Booth and Proof
  * each still keep a copy of their own until their readers move onto it (#3658).
  */
-export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs'>) {
+export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs' | 'manuscriptParagraphIds'>) {
   return {
     chapterText: {
       schema: paragraphsSchema,
@@ -65,8 +66,26 @@ export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs'
       events: ['job:ended'],
       topics: [MANUSCRIPT_CHANGED],
     },
+    // Every chapter's paragraph ids, one entry under `PARAGRAPH_IDS_KEY` (#3811): read only when a page that names a line asks, and stale with the text.
+    paragraphIds: {
+      schema: paragraphIdsSchema,
+      load: () => answeredInTime(api.manuscriptParagraphIds()),
+      events: ['job:ended'],
+      topics: [MANUSCRIPT_CHANGED],
+    },
   };
 }
+
+/** A keyed cache has no give-up of its own: the ids read, which pages wait on, gets the slots', so a host that never answers ends in their failure and Retry. */
+function answeredInTime<T>(read: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The host did not answer.')), READ_GIVES_UP_MS);
+    void read.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** The one key of the `paragraphIds` cache: the whole book's ids are one read. */
+export const PARAGRAPH_IDS_KEY = 'book';
 
 export type StudioRegistry = ReturnType<typeof createSlots>;
 

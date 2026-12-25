@@ -812,7 +812,7 @@ func TestABackupIsRefusedWhenTheTableIsFull(t *testing.T) {
 			ID: fmt.Sprintf("{11111111-1111-4111-8111-%012X}", i), GUID: "Chapter 1", ChapterID: "c", Start: 1, End: 2, CreatedAt: now,
 		})
 	}
-	if err := writeBackups(BackupsFile(project), table); err != nil {
+	if err := writeBackups(BackupsFile(project), table, nil); err != nil {
 		t.Fatal(err)
 	}
 	result, err := backups.BackupAround(context.Background(), dawport.BackupRequest{GUID: "Chapter 1", ChapterID: "c", Start: 5, End: 6})

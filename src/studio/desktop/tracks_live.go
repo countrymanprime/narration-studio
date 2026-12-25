@@ -309,5 +309,5 @@ func rememberVoiceTracks(svc hostServices, project tracks.Project) {
 	for _, track := range project.Tracks {
 		seen = append(seen, voicetracks.Seen{GUID: track.GUID, Name: track.Name})
 	}
-	_, _ = voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Learn(seen)
+	_, _ = voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Learn(seen)
 }

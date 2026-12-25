@@ -126,6 +126,7 @@ describe('withCoalescedReads', () => {
         'dawChoice',
         'findingsSummary',
         'manuscriptChapters',
+        'manuscriptParagraphIds',
         'measureState',
         'pickupsList',
         'productionOverview',

@@ -83,7 +83,7 @@ func chapterVoices(svc hostServices, link string) ([]tracks.Track, bool, error) 
 // chapterVoicesIn is chapterVoices over project, one read of the live list a caller shares between its steps so they see one snapshot;
 // nil reads it (liveSelectedTracks).
 func chapterVoicesIn(svc hostServices, link string, project *tracks.Project) ([]tracks.Track, bool, error) {
-	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	if err != nil {
 		return nil, false, err
 	}
@@ -229,7 +229,7 @@ func recordTargetIn(svc hostServices, chapterID, link string, project *tracks.Pr
 		return link, nil, nil
 	}
 	// A setup that cannot be read leaves the Narrator to be found by name, as before.
-	setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	if len(voices) == 0 {
 		refused, err := noVoicesRefusal(svc, chapterID, link, project, setup.Layout)
 		if err != nil {
@@ -267,7 +267,7 @@ func noVoicesFix(svc hostServices, link string, project *tracks.Project, layout 
 // is marked as not a voice, so the fix for a folder with no voices is to turn one back on, not to add a track. False when the folder or the setup
 // cannot be read.
 func markedChildren(svc hostServices, link string, project *tracks.Project) bool {
-	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	if err != nil {
 		return false
 	}
@@ -471,7 +471,7 @@ func (h *Host) boothVoiceSetIn(ctx context.Context, svc hostServices, recorder d
 	if len(voices) == 0 {
 		// A folder with no voice to choose from says why, as Record does, not that the track "is not a voice" (a punch over a recorded passage
 		// chooses the voice it was recorded on first).
-		setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+		setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 		refused, err := noVoicesRefusal(svc, chapterID, link, &project, setup.Layout)
 		if err != nil {
 			return BoothVoice{}, err

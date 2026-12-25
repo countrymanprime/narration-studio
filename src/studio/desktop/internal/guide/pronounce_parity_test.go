@@ -2,6 +2,7 @@ package guide
 
 import (
 	"bytes"
+	"desktop/internal/persist"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -233,7 +234,8 @@ func filesBeside(t *testing.T, path string) []string {
 	}
 	var out []string
 	for _, entry := range entries {
-		if entry.Name() != filepath.Base(path) && !strings.HasPrefix(entry.Name(), ".") {
+		// The host also keeps the file's previous copy (persist.KeepPrevious), which the sidecar did not.
+		if entry.Name() != filepath.Base(path) && entry.Name() != filepath.Base(path)+persist.PreviousSuffix && !strings.HasPrefix(entry.Name(), ".") {
 			out = append(out, entry.Name())
 		}
 	}

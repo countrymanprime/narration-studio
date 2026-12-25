@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
 import { CommandRouter } from '../../input/router';
 import { MAX_ADDRESS_TEXT } from '../../navigation/address';
 import type { AddressPage } from '../../navigation/address';
@@ -15,39 +18,57 @@ const Where = () => {
   return <span data-testid="where">{pathname + search + hash}</span>;
 };
 
-type Chapters = readonly { id: string; paragraphIds?: readonly { id: string }[] }[] | null;
+type Chapters = readonly { id: string }[] | null;
+/** Each chapter's line ids, as `manuscriptParagraphIds` answers them; `'fails'` is a read that does not. */
+type LineIds = Record<string, string[]> | 'fails';
 
-function mount(options: { at: string; page: AddressPage; chapters?: Chapters | null; reload?: () => Promise<void>; route?: string; param?: string }) {
+function mount(options: {
+  at: string;
+  page: AddressPage;
+  chapters?: Chapters | null;
+  lines?: LineIds;
+  reload?: () => Promise<void>;
+  route?: string;
+  param?: string;
+}) {
+  const lines = options.lines ?? { c1: ['p1'], c2: ['p1'] };
+  const manuscriptParagraphIds = vi.fn(async () => {
+    if (lines === 'fails') throw new Error('The host did not answer.');
+    return Object.fromEntries(Object.entries(lines).map(([chapter, ids]) => [chapter, ids.map((id, index) => ({ id, index }))]));
+  });
+  const api = createMockApi({ manuscriptParagraphIds });
   const reload = options.reload ?? vi.fn().mockResolvedValue(undefined);
   const ui = (chapters: Chapters) => (
-    <MemoryRouter initialEntries={[options.at]}>
-      <CommandRouter>
-        <Routes>
-          <Route
-            path={options.route ?? '/booth'}
-            element={
-              <AddressGate page={options.page} chapterParam={options.param} chapters={chapters} reloadChapters={reload}>
-                <p>the page</p>
-              </AddressGate>
-            }
-          />
-          <Route path="*" element={<Where />} />
-        </Routes>
-        <Where />
-      </CommandRouter>
-    </MemoryRouter>
+    <ApiProvider api={api}>
+      <MemoryRouter initialEntries={[options.at]}>
+        <CommandRouter>
+          <Routes>
+            <Route
+              path={options.route ?? '/booth'}
+              element={
+                <AddressGate page={options.page} chapterParam={options.param} chapters={chapters} reloadChapters={reload}>
+                  <p>the page</p>
+                </AddressGate>
+              }
+            />
+            <Route path="*" element={<Where />} />
+          </Routes>
+          <Where />
+        </CommandRouter>
+      </MemoryRouter>
+    </ApiProvider>
   );
   const view = render(ui('chapters' in options ? options.chapters! : [{ id: 'c1' }, { id: 'c2' }]));
   return { reload, rerender: (chapters: Chapters) => view.rerender(ui(chapters)) };
 }
 
 describe('AddressGate', () => {
-  it('opens the page for an address that names nothing, or a chapter the manuscript has', () => {
+  it('opens the page for an address that names nothing, or a chapter the manuscript has', async () => {
     mount({ at: '/booth', page: 'booth' });
     expect(screen.getByText('the page')).toBeTruthy();
     cleanup();
     mount({ at: '/booth?chapter=c2&para=p1&at=3', page: 'booth' });
-    expect(screen.getByText('the page')).toBeTruthy();
+    expect(await screen.findByText('the page')).toBeTruthy();
   });
 
   it('says what is wrong with a malformed address and offers the page and Production, rather than rendering nothing', async () => {
@@ -257,21 +278,56 @@ describe('AddressGate', () => {
   });
 
   it('says the line is not in the chapter when the chapter is there and the line is not, after one re-read', async () => {
-    const chapters = [
-      { id: 'c1', paragraphIds: [{ id: 'p1' }] },
-      { id: 'c2', paragraphIds: [{ id: 'p2' }] },
-    ];
-    const view = mount({ at: '/booth?chapter=c1&para=p2&at=0', page: 'booth', chapters });
+    const lines = { c1: ['p1'], c2: ['p2'] };
+    const view = mount({ at: '/booth?chapter=c1&para=p2&at=0', page: 'booth', lines });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('a line that is not in that chapter'));
     expect(view.reload).toHaveBeenCalledTimes(1);
     cleanup();
-    mount({ at: '/booth?chapter=c1&para=p1&at=0', page: 'booth', chapters });
-    expect(screen.getByText('the page')).toBeTruthy();
+    mount({ at: '/booth?chapter=c1&para=p1&at=0', page: 'booth', lines });
+    expect(await screen.findByText('the page')).toBeTruthy();
   });
 
-  it('does not judge a line when the chapter lists none', () => {
-    mount({ at: '/booth?chapter=c1&para=whatever', page: 'booth', chapters: [{ id: 'c1' }] });
-    expect(screen.getByText('the page')).toBeTruthy();
+  it('is still checking, not stale, while the lines are being read', () => {
+    mount({ at: '/booth?chapter=c1&para=p1&at=0', page: 'booth' });
+    expect(screen.queryByText('the page')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Checking this link');
+  });
+
+  it('says the line is not in the chapter when the chapter has none', async () => {
+    mount({ at: '/booth?chapter=c1&para=whatever', page: 'booth', lines: {} });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('a line that is not in that chapter'));
+  });
+
+  it('does not judge a line when the lines cannot be read', async () => {
+    mount({ at: '/booth?chapter=c1&para=whatever', page: 'booth', lines: 'fails' });
+    expect(await screen.findByText('the page')).toBeTruthy();
+  });
+
+  it('does not take away a page that is showing when an address gains a line before the lines are read', async () => {
+    let mounts = 0;
+    const Page = () => {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      const navigate = useNavigate();
+      return <button onClick={() => navigate('/booth?chapter=c2&para=p1&at=0')}>go to the bookmark</button>;
+    };
+    render(
+      <ApiProvider api={createMockApi({ manuscriptParagraphIds: () => new Promise(() => {}) })}>
+        <MemoryRouter initialEntries={['/booth?chapter=c1']}>
+          <CommandRouter>
+            <AddressGate page="booth" chapters={[{ id: 'c1' }, { id: 'c2' }]} reloadChapters={async () => {}}>
+              <Page />
+            </AddressGate>
+          </CommandRouter>
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'go to the bookmark' }));
+    expect(screen.getByRole('button', { name: 'go to the bookmark' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(mounts).toBe(1);
   });
 
   it('checks the Proof chapter too', async () => {

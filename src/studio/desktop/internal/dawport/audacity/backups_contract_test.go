@@ -23,7 +23,7 @@ func TestBackupsFileContract(t *testing.T) {
 	for name, table := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := BackupsFile(t.TempDir())
-			if err := writeBackups(path, table); err != nil {
+			if err := writeBackups(path, table, nil); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(path)
