@@ -359,8 +359,8 @@ func TestABackgroundPeaksReadStopsWhenTheHostStops(t *testing.T) {
 	}
 	life, stop := context.WithCancel(context.Background())
 	stop()
-	flights := &peaksFlights{running: map[string]*peaksFlight{}}
-	if _, err := flights.read(context.Background(), life, func(work func()) { go work() }, store, project, 1, identity, file); err == nil {
+	flights := &peaksFlights{running: map[string]*peaksFlight{}, left: map[string]uint64{}}
+	if _, err := flights.read(context.Background(), life, func(work func()) { go work() }, store, project, 0, 1, identity, file); err == nil {
 		t.Fatal("a read started after the host stopped should not finish")
 	}
 	_ = filepath.WalkDir(evidence.CacheDir(project), func(path string, d fs.DirEntry, err error) error {
@@ -555,6 +555,8 @@ func TestABackgroundPeaksReadStopsWhenItsProjectIsSwitchedAway(t *testing.T) {
 	sources := newPeaksSources(expired, context.Background(), evidence.NewCacheStore(old), old)
 	var reads sync.WaitGroup
 	sources.spawn = func(work func()) { reads.Go(work) }
+	late := newPeaksSources(expired, context.Background(), evidence.NewCacheStore(old), old) // still identifying its files at the switch
+	late.spawn = func(func()) { t.Error("a read started for a project already switched away from") }
 	if got := sources.whole(filepath.Join(old, "media", "take.wav")); !got.pending {
 		t.Fatalf("got %+v, want pending", got)
 	}
@@ -570,6 +572,9 @@ func TestABackgroundPeaksReadStopsWhenItsProjectIsSwitchedAway(t *testing.T) {
 		t.Fatal("the read went on after its project was switched away")
 	}
 	free()
+	if got := late.whole(filepath.Join(old, "media", "take.wav")); got.reason == "" {
+		t.Fatalf("got %+v, want no waveform", got)
+	}
 	emptyCache(t, old)
 }
 

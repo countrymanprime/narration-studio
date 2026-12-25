@@ -79,11 +79,16 @@ func (h *Host) WorkspacePeaks(chapterID string) (string, error) {
 
 	h.mu.RLock()
 	life := h.ctx
-	h.mu.RUnlock()
 	if life == nil {
 		life = context.Background()
 	}
+	// Made under the lock a switch takes, so a switch from here on refuses this call's reads (peaksFlights.leave).
+	open := h.config.projectFolder == svc.config.projectFolder
 	sources := newPeaksSources(ctx, life, store, svc.config.projectFolder)
+	h.mu.RUnlock()
+	if !open {
+		return "", errNoProject
+	}
 	sources.spawn = h.goBackground
 	sources.readAhead(project, view.Items)
 	items := make([]WorkspacePeaksItem, 0, len(view.Items))
@@ -114,10 +119,11 @@ type peaksSources struct {
 	peaks         map[string]sourcePeaks
 	flights       *peaksFlights
 	asked         uint64 // this call's place among the asks: the newest decodes first (decodeSlots)
+	left          uint64 // how often the project had been switched away from when this call began
 }
 
 func newPeaksSources(ctx, life context.Context, store *evidence.CacheStore, projectFolder string) *peaksSources {
-	return &peaksSources{ctx: ctx, life: life, store: store, projectFolder: projectFolder, identify: evidence.OncePerPass(projectFolder, evidence.Identify), peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, asked: peaksAsks.Add(1), spawn: func(work func()) { go work() }}
+	return &peaksSources{left: sharedPeaksFlights.timesLeft(projectFolder), ctx: ctx, life: life, store: store, projectFolder: projectFolder, identify: evidence.OncePerPass(projectFolder, evidence.Identify), peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, asked: peaksAsks.Add(1), spawn: func(work func()) { go work() }}
 }
 
 // readAhead starts the reads of every live item's source at once, a few at a time, so a chapter cut from several recordings waits for the longest
@@ -175,7 +181,7 @@ func (s *peaksSources) readSource(file string) sourcePeaks {
 	if err != nil {
 		return sourcePeaks{reason: "this item's source audio could not be read"}
 	}
-	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, s.projectFolder, s.asked, identity, file)
+	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, s.projectFolder, s.left, s.asked, identity, file)
 	switch {
 	case errors.Is(err, errPeaksPending):
 		return sourcePeaks{reason: stillReading, pending: true}
@@ -255,12 +261,21 @@ type peaksFlights struct {
 	// instead of decoding the whole file again (#4093).
 	// +checklocks:mu
 	running map[string]*peaksFlight
+	// +checklocks:mu
+	left map[string]uint64 // by project: how often it has been switched away from
 }
 
-// leave stops and forgets every read of a project.
+func (f *peaksFlights) timesLeft(project string) uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.left[project]
+}
+
+// leave stops and forgets every read of a project, and refuses the reads a call begun before now has yet to start.
 func (f *peaksFlights) leave(project string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.left[project]++
 	for key, flight := range f.running {
 		if flight.project == project {
 			flight.cancel()
@@ -279,12 +294,12 @@ func (f *peaksFlights) finish(key string, flight *peaksFlight, keep bool) {
 	close(flight.done)
 }
 
-var sharedPeaksFlights = &peaksFlights{running: map[string]*peaksFlight{}}
+var sharedPeaksFlights = &peaksFlights{running: map[string]*peaksFlight{}, left: map[string]uint64{}}
 
 // peaksAsks numbers the WorkspacePeaks calls (and any other decode that waits for a slot), so the newest ask can go first.
 var peaksAsks atomic.Uint64
 
-func (f *peaksFlights) read(ctx, life context.Context, spawn func(func()), store *evidence.CacheStore, project string, asked uint64, identity evidence.SourceIdentity, file string) (measure.Peaks, error) {
+func (f *peaksFlights) read(ctx, life context.Context, spawn func(func()), store *evidence.CacheStore, project string, left, asked uint64, identity evidence.SourceIdentity, file string) (measure.Peaks, error) {
 	// A recording the cache already holds is answered at once, even to a call whose time has run out: the probe reads the cache with a context that
 	// is already cancelled, so a miss costs nothing and starts no decode.
 	probe, stop := context.WithCancel(ctx)
@@ -297,6 +312,10 @@ func (f *peaksFlights) read(ctx, life context.Context, spawn func(func()), store
 	}
 	key := project + "\x00" + file + "\x00" + identity.ModTime.String() + "\x00" + identity.PartialHash
 	f.mu.Lock()
+	if f.left[project] != left { // the project was switched away while this call was getting here
+		f.mu.Unlock()
+		return measure.Peaks{}, context.Canceled
+	}
 	flight, joined := f.running[key]
 	if !joined {
 		flight = &peaksFlight{done: make(chan struct{}), project: project}
