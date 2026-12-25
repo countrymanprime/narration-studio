@@ -125,6 +125,7 @@ describe('the header mark for what still runs', () => {
     page.answers.stop = true;
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Stop the recording' })));
     await waitFor(() => expect(mark()).toBeNull());
+    expect(toasts(page)).not.toContain('REAPER did not stop. Stop it in REAPER.');
     const saved = page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Take saved');
     expect(saved?.action?.label).toBe('Undo');
   });
@@ -147,6 +148,16 @@ describe('the header mark for what still runs', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'REAPER is recording' })).toBeTruthy());
   });
 
+  it('takes its error down when what it could not stop ends by itself', async () => {
+    const page = mount();
+    await page.goTo('/script');
+    await act(async () => page.publish('running'));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Turn the microphone off' })));
+    await waitFor(() => expect(toasts(page)).toContain(LISTENING_STILL_OPEN));
+    await act(async () => page.publish('stopped'));
+    await waitFor(() => expect(toasts(page)).not.toContain(LISTENING_STILL_OPEN));
+  });
+
   it('does not claim a take started by hand in REAPER', async () => {
     const page = mount();
     await page.goTo('/script');
@@ -166,6 +177,7 @@ describe('the header mark for what still runs', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Turn the microphone off' })));
     await waitFor(() => expect(mark()).toBeNull());
     expect(page.teleprompterStop).toHaveBeenCalledTimes(2);
+    expect(toasts(page)).not.toContain(LISTENING_STILL_OPEN);
   });
 
   it('names the recording first when the take left behind also listens', async () => {

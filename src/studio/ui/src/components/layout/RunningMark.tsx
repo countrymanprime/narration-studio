@@ -21,6 +21,8 @@ import { isActivePath } from './railPages';
 
 /** How long the host is given to say the listening session ended: above its 8 s grace, as the Booth's own stop. */
 const MIC_STOP_MS = 12_000;
+/** The topic of the mark's own "did not stop" message: gone once a stop works, a new press goes out or nothing runs any more. */
+const STOP_FAILED_TOPIC = 'running-mark-stop-failed';
 
 /** Whether the host runs (or is starting) a listening session. */
 function useListening(): boolean {
@@ -73,11 +75,14 @@ export function RunningMark({
   // Set after the region is on the page, so a mark that is there as the header mounts is announced too.
   const [announcement, setAnnouncement] = useState('');
   useEffect(() => setAnnouncement(said), [said]);
+  useEffect(() => {
+    if (!running) overlay.dismissTopic(STOP_FAILED_TOPIC);
+  }, [overlay, running]);
 
   const stopRecording = async (chapterId: string | undefined): Promise<boolean> => {
     const result = await stopLeftTake(port);
     if (!result) {
-      overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error' });
+      overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
       return false;
     }
     const done = result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
@@ -98,13 +103,14 @@ export function RunningMark({
       MIC_STOP_MS,
     ).catch((reason: unknown) => void logUi('ui.record', `The host refused to stop the listening session: ${apiErrorMessage(reason)}`));
     off();
-    if (!answered) overlay.toast(LISTENING_STILL_OPEN, { tone: 'error' });
+    if (!answered) overlay.toast(LISTENING_STILL_OPEN, { tone: 'error', topic: STOP_FAILED_TOPIC });
     return Boolean(answered);
   };
   const stop = async (button: HTMLElement) => {
     if (stopping.current || !shown) return;
     stopping.current = true;
     setBusy(shown);
+    overlay.dismissTopic(STOP_FAILED_TOPIC);
     const focused = document.activeElement === button;
     const stopped = await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
     stopping.current = false;

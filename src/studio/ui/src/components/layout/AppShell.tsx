@@ -363,7 +363,8 @@ export function AppShell({
                 linkingDawFile={linkingDawFile}
               />
             </span>
-            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`}>
+            {/* flex-none: only the project name gives way in a full bar, never this box (#4533). */}
+            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`} className="flex-none">
               <button
                 type="button"
                 onClick={onOpenJump}

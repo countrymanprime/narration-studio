@@ -48,6 +48,22 @@ async function leaveTakeRecording(page: Page): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Script' }).waitFor({ timeout: 10_000 });
 }
 
+for (const [width, height] of [
+  [1200, 800],
+  [1440, 900],
+] as const) {
+  test(`the mark moves neither the DAW chip nor Search at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'light');
+    await goToPage(page, 'Script');
+    const before = await places(page);
+    await leaveTakeRecording(page);
+    await expect(page.locator('header').getByRole('button', { name: 'REAPER is recording' })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await places(page)).toEqual(before);
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`the mark shows a take left recording and moves neither the DAW chip nor Search (${theme})`, async ({ page }, info) => {
     await open(page, theme);
