@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
@@ -40,6 +40,8 @@ const subscribeStop = (listener: () => void): (() => void) => {
   return () => void stopListeners.delete(listener);
 };
 const readStop = (): Stop => stopState;
+// The project now open, outside the component too: a stop may answer after the header that sent it has gone to the picker and come back in another one.
+let openFolder = '';
 /** For tests that share the module. */
 export const forgetRunningStop = (): void => {
   stopState = { micStuck: false };
@@ -93,9 +95,9 @@ export function RunningMark({
   const dawRecords = useIsRecording();
   const { busy, micStuck } = useSyncExternalStore(subscribeStop, readStop);
   const listening = useListening(micStuck);
-  // Read when a stop answers, which may be after a project switch.
-  const book = useRef(projectFolder);
-  book.current = projectFolder;
+  useEffect(() => {
+    openFolder = projectFolder;
+  }, [projectFolder]);
   const owned = isActivePath(pathname, '/booth') || isActivePath(pathname, '/companion');
   const running = leftTake && dawRecords ? 'recording' : listening ? 'listening' : undefined;
   const shown = owned ? undefined : (busy ?? running);
@@ -109,7 +111,7 @@ export function RunningMark({
   const saved = async ({ result, project }: LeftTakeStopped, chapterId: string | undefined) => {
     overlay.dismissTopic(STOP_FAILED_TOPIC);
     // A take of another project has no place in this one's history: it is kept, with no Undo here.
-    const here = project === undefined || isSameProject(project, book.current);
+    const here = project === undefined || isSameProject(project, openFolder);
     const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
     if (entry === undefined) overlay.toast(TAKE_SAVED);

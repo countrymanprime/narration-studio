@@ -285,6 +285,20 @@ describe('the header mark for what still runs', () => {
     expect(page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Take saved')?.action).toBeUndefined();
   });
 
+  it('writes no history entry when the project is switched while the stop is out', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    const answer = heldStop(page);
+    await act(async () => void fireEvent.click(stopButton()));
+    await page.goTo('/picker');
+    page.shownProject.folder = 'C:\\books\\another';
+    await page.goTo('/script');
+    await answer();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(await page.journal.entries()).toHaveLength(0);
+  });
+
   it('keeps the take, and takes the error away, when the DAW stops it after the limit', async () => {
     const page = mount();
     await page.record();
