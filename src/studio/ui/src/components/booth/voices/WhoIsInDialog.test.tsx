@@ -199,6 +199,9 @@ describe('Who is in Num N?', () => {
     cleanup();
     show({ kind: 'key', key: 1 }, { voices: [voices[1]] });
     expect(screen.getByText('This chapter has no track named Narrator.')).toBeTruthy();
+    cleanup();
+    show({ kind: 'key', key: 1 }, { voices: [voices[1]], narratorOff: true });
+    expect(screen.getByText('The Narrator track is turned off as not a voice. Turn it on in the Voices card.')).toBeTruthy();
   });
 
   it('Cancel and Escape close it and send nothing', async () => {

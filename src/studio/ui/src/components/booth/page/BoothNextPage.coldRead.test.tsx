@@ -26,6 +26,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
+import { tookThisRun } from './lastPlace';
 import { CHECK_OFFER, COLD_READ_CHAPTER_CHANGED, START_CALLED_OFF, START_CALLED_OFF_SENT } from '../toastSentences';
 import { COLD_SETTLED, MODE_SETTLED } from './useBoothPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
@@ -278,6 +279,8 @@ describe('only-the-toggle-a-take-or-leaving-ends-it', () => {
     skipStartGuard();
     await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    // A take notes its chapter, so a stale "nothing recorded" cannot send it back to the top (#3858).
+    await waitFor(() => expect(tookThisRun('/books/one', 'c1')).toBe(true));
   });
 
   // QA round 5: a Record pressed during a cold read that is still ending, with the host start out, is a take for Escape: it asks, it does not just leave.

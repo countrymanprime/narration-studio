@@ -1078,6 +1078,211 @@ describe("the Booth's voices", () => {
     await waitFor(() => expect(hook.current.voices.some((voice) => voice.name === 'Rabbit (renamed in REAPER)')).toBe(true));
   });
 
+  // #3954: the voice the control shows leaves the chapter; the Booth is then on another and says so.
+  it("says so when the current voice's track leaves the list, and does not silently become another voice", async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => track.name !== 'White Rabbit') : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    expect(notify).not.toHaveBeenCalled();
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(notify.mock.calls[0]).toEqual([
+      '“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.',
+      'error',
+      undefined,
+      'booth-voice-gone',
+    ]);
+    // The control already shows the voice the message names.
+    expect(hook.current.current?.name).toBe('Narrator');
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a voice went when none is left', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => !['Narrator', 'White Rabbit', 'Extras'].includes(track.name)) : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(hook.current.current?.name).toBe('Narrator'));
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.voices).toEqual([]));
+    expect(notify.mock.calls).toEqual([['“Narrator” is no longer a voice of this chapter.', 'error']]);
+  });
+
+  it('during a take says only that the voice went, then where the Booth is when the take ends', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => track.name !== 'White Rabbit') : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify, rerender } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    await rerender({ recording: true } as never);
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(notify.mock.calls[0]).toEqual(['“White Rabbit” is no longer a voice of this chapter.', 'error', undefined, 'booth-voice-gone']);
+    await rerender({ recording: false } as never);
+    // The whole message on the same topic, so it takes the first one's place rather than wait behind it.
+    expect(notify.mock.calls[1]).toEqual([
+      '“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.',
+      'error',
+      undefined,
+      'booth-voice-gone',
+    ]);
+  });
+
+  it('says nothing more at take end when the deletion was undone during the take', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => track.name !== 'White Rabbit') : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify, rerender } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    await rerender({ recording: true } as never);
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(notify.mock.calls[0]).toEqual(['“White Rabbit” is no longer a voice of this chapter.', 'error', undefined, 'booth-voice-gone']);
+    removed = false;
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.voices.map((voice) => voice.name)).toContain('White Rabbit'));
+    await rerender({ recording: false } as never);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('a renamed voice is the same voice: no message', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let renamed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = answer.project.tracks.map((track) => (renamed && track.name === 'White Rabbit' ? { ...track, name: 'Rabbit' } : track));
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    renamed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.current?.name).toBe('Rabbit'));
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  // A voice drops from the list for a moment without having gone: no message.
+  it('says nothing when a voice just added is not in the track list yet', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    // As the real host answers once its live list has the track: `added` no longer carries it, and the page's own track read is still behind.
+    const hostVoice = api.boothVoiceGet.bind(api);
+    api.boothVoiceGet = async (...args) => ({ ...(await hostVoice(...args)), added: undefined });
+    let adding = false;
+    api.tracksLive = async () => {
+      if (!adding) return real();
+      await new Promise((r) => setTimeout(r, 40));
+      const answer = await real();
+      const added = { ...answer.project.tracks.at(-1)!, guid: guid!, name: 'March Hare' };
+      const at = answer.project.tracks.findIndex((track) => track.name === 'Extras');
+      const tracks = [
+        ...answer.project.tracks.slice(0, at + 1),
+        { ...added, depth: answer.project.tracks[at].depth, isFolder: false },
+        ...answer.project.tracks.slice(at + 1),
+      ];
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    let guid: string | undefined;
+    const add = api.boothVoiceAdd.bind(api);
+    api.boothVoiceAdd = async (...args) => {
+      const answer = await add(...args);
+      guid = answer.trackGuid;
+      adding = true;
+      return answer;
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => void (await hook.current.add('March Hare', [])));
+    await act(async () => new Promise((r) => setTimeout(r, 120)));
+    expect(hook.current.current?.name).toBe('March Hare');
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the saved file stands in for a DAW that does not answer', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let quiet = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      if (!quiet) return answer;
+      const tracks = answer.project.tracks.filter((track) => track.name !== 'White Rabbit');
+      return { ...answer, source: 'saved', reason: 'not_running', project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    quiet = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.current?.name).toBe('Narrator'));
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('a Narrator marked as not a voice is reported as marked, not missing', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const first = await mount({}, false, api);
+    await waitFor(() => expect(first.hook.current.voices.length).toBeGreaterThan(1));
+    expect(first.hook.current.narratorOff).toBe(false);
+    const narrator = first.hook.current.voices.find((voice) => voice.narrator)!;
+    cleanup();
+    await api.voiceTracksSetNotAVoice(narrator.guid, true);
+    const onNoTrack = vi.fn();
+    const { hook, notify } = await mount({}, false, api, { onNoTrack });
+    await waitFor(() => expect(hook.current.narratorOff).toBe(true));
+    await act(async () => hook.current.byKey(0));
+    expect(notify).toHaveBeenCalledWith('The Narrator track is turned off as not a voice.', 'info');
+    expect(onNoTrack).not.toHaveBeenCalled();
+  });
+
   describe('a key with no track during a take (#2839): stop first, then ask', () => {
     // A stop the test answers when it chooses, as the DAW does some time after the press.
     function heldStop() {

@@ -112,6 +112,8 @@ const (
 type RecordedLength struct {
 	Seconds     float64
 	Unavailable RecordedUnavailable
+	// HasItems is true when the track, or one inside it, holds any item, audible or not: Seconds 0 alone does not mean empty.
+	HasItems bool
 }
 
 // RecordedLengths supplies each chapter's recorded length from its confirmed track in the saved project, by chapter
@@ -136,31 +138,35 @@ func (s *Service) recordedLengths() map[string]RecordedLength {
 	return map[string]RecordedLength{}
 }
 
-// RecordedThroughs supplies how far each chapter is recorded, by chapter id (recordedthrough.Resolve): what fills a chapter
-// payload's recordedThrough. It is given the payload's chapter ids and the recorded lengths it carries, so the track is
-// read once. A chapter it leaves out carries none. The host wires it in, since it reads the coverage results and the
-// Booth's readings. Those results also hold the recorded fractions, so it may return them too and the chapter list reads
-// the results once (issue 3749); nil fractions mean the RecordedFractions provider is asked.
-type RecordedThroughs func(chapterIDs []string, lengths map[string]RecordedLength) (through map[string]recordedthrough.Through, fractions map[string]float64)
+// Recorded is what the recorded-through provider answers for a payload's chapters: Through by chapter id (a chapter left out
+// carries none), Nothing the chapters it is sure have no recording (absent means "cannot say"), and Fractions the recorded
+// fractions, which the same coverage results hold, so the chapter list reads them once (issue 3749); nil Fractions mean the
+// RecordedFractions provider is asked.
+type Recorded struct {
+	Through   map[string]recordedthrough.Through
+	Nothing   map[string]bool
+	Fractions map[string]float64
+}
+
+// RecordedThroughs supplies how far each chapter is recorded (recordedthrough.Resolve): what fills a chapter payload's
+// recordedThrough and nothingRecorded. It is given the payload's chapter ids and the recorded lengths it carries, so the
+// track is read once. The host wires it in, since it reads the coverage results and the Booth's readings.
+type RecordedThroughs func(chapterIDs []string, lengths map[string]RecordedLength) Recorded
 
 // SetRecordedThrough says where recorded-through places come from; nil means none are known.
 func (s *Service) SetRecordedThrough(fn RecordedThroughs) { s.through.Store(&fn) }
 
 // measured asks the recorded-through provider once for a whole payload, and the recorded-fractions provider only when the
-// first did not answer for it. Without providers both are empty.
-func (s *Service) measured(chapterIDs []string, lengths map[string]RecordedLength) (map[string]recordedthrough.Through, map[string]float64) {
-	var through map[string]recordedthrough.Through
-	var fractions map[string]float64
+// first did not answer for it. Without providers it is empty.
+func (s *Service) measured(chapterIDs []string, lengths map[string]RecordedLength) Recorded {
+	var result Recorded
 	if fn := s.through.Load(); fn != nil && *fn != nil {
-		through, fractions = (*fn)(chapterIDs, lengths)
+		result = (*fn)(chapterIDs, lengths)
 	}
-	if through == nil {
-		through = map[string]recordedthrough.Through{}
+	if result.Fractions == nil {
+		result.Fractions = s.recordedFractions()
 	}
-	if fractions == nil {
-		fractions = s.recordedFractions()
-	}
-	return through, fractions
+	return result
 }
 
 func New(project string) *Service            { return &Service{project: project, jobs: map[string]*ImportJob{}} }

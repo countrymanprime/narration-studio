@@ -483,6 +483,8 @@ type Host struct {
 	coverageRuns coverageWatch
 	// coverageLauncher is a seam for tests: nil means the recording check's sidecar starts under h.sidecars.
 	coverageLauncher coverage.Launcher
+	// rangeRead is a seam for tests: nil means a word range is followed with the live read every edit plans from (Host.rangeItems).
+	rangeRead splitLive
 	// coverageAligner is a seam for tests beside coverageLauncher: nil means the host's own aligner (recordingcoverage.Run).
 	coverageAligner func(recordingcoverage.Request) error
 	// installUpdate, quitApp, executable and pendingPath are seams for tests: nil or empty means the real thing.

@@ -17,6 +17,7 @@ type Args = {
   /** The Booth was opened at a target of its own (the address's `from`, a pickup line), placed by its own code. */
   explicit: boolean;
   recordedThrough: RecordedThrough | undefined;
+  nothingRecorded?: boolean;
   /** The reading's position now, kept as the last place once the chapter is placed. */
   position: { paragraphId: string; word: number } | undefined;
   /** A take is being listened to: when it ends, how far each chapter is recorded is read again. */
@@ -32,7 +33,7 @@ type Args = {
 
 /**
  * Where the chapter opens and where the Booth keeps the place (resume/resumeStart.ts, #2251): a target the narrator came with is placed by its own
- * code; otherwise the word after the last one recorded, else where they left this chapter, else its top. The place is kept as the reading moves
+ * code; otherwise the word after the last one recorded, else its top when nothing is recorded, else where they left this chapter. The place is kept as the reading moves
  * only once the chapter is placed (a save before then would overwrite it with the top).
  */
 export function useChapterResume({
@@ -43,6 +44,7 @@ export function useChapterResume({
   returnTo,
   explicit,
   recordedThrough,
+  nothingRecorded,
   position,
   listening,
   refreshRecorded,
@@ -59,7 +61,7 @@ export function useChapterResume({
     if (!chapter) return setBack(true);
     if (unitCount === 0) return;
     const kept = returnTo?.paragraphId ? returnTo : projectFolder ? loadChapterPlace(projectFolder, chapter.id) : null;
-    const start = resumeStart({ paragraphs, explicit, recorded: recordedThrough, kept });
+    const start = resumeStart({ paragraphs, explicit, recorded: recordedThrough, kept, nothingRecorded });
     const opened = openedResume(start);
     if (start.place && opened) {
       // The resume point (where the recording ends) is not a choice: the take continues from there. A place the chapter was left at is the narrator's own.
@@ -68,7 +70,7 @@ export function useChapterResume({
     }
     setBack(true);
     onReturned();
-  }, [back, returnTo, chapter, unitCount, paragraphs, projectFolder, explicit, recordedThrough, seek, place, setOpened, onReturned]);
+  }, [back, returnTo, chapter, unitCount, paragraphs, projectFolder, explicit, recordedThrough, nothingRecorded, seek, place, setOpened, onReturned]);
 
   // A take just ended (its listening session stopped): how far each chapter is recorded is read again, so a chapter the narrator comes
   // back to opens where this take ended.

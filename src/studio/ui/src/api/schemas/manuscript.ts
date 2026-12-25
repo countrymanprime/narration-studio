@@ -50,6 +50,7 @@ export const chapterSchema = z.object({
   recordedSeconds: z.number().nonnegative().optional(),
   recordedUnavailable: z.enum(['unlinked', 'multiple_tracks', 'track_missing', 'no_project']).optional(),
   recordedThrough: recordedThroughSchema.optional(),
+  nothingRecorded: z.literal(true).optional(),
   status: z.enum(['not_started', 'recording', 'editing', 'proofing', 'finalized']),
   contentKind: contentKindFromWire,
   kindChangedAt: z.string().optional(),

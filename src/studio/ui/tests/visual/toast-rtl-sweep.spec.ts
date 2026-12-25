@@ -144,7 +144,7 @@ const FLOWS: readonly Flow[] = [
       const unlock = page.getByRole('button', { name: 'Unlock entry' });
       if (await unlock.count()) await unlock.click();
       await clickVisible(page, 'button', 'Edit this entry');
-      await clickVisible(page, 'button', 'Delete entity');
+      await clickVisible(page, 'button', 'Delete entry');
       await confirmDialog(page, 'Delete entry')
         .getByRole('button', { name: /^Delete/ })
         .click();

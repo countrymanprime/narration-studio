@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
-import { Dialog, DIALOG_WIDTHS } from './Dialog';
+import { Dialog, DialogActions, DIALOG_WIDTHS } from './Dialog';
 import { Popover } from './Popover';
 import { SlideOver } from './SlideOver';
 import { tabInsideTrap } from './tabInsideTrap';
@@ -995,5 +995,42 @@ describe('a question the take key answers keeps focus inside it', () => {
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     act(() => document.getElementById('behind')?.focus());
     expect(document.activeElement?.id).toBe('behind');
+  });
+});
+
+// #4398: the overlay service's dialogs hold their buttons' state in the body, so they fill the action row from there.
+describe('DialogActions', () => {
+  it('draws its buttons in the action row, outside the scrolling body, and takes the row away with them', () => {
+    function Question({ answered }: { answered: boolean }) {
+      return (
+        <Dialog dismissOnOutsidePress={false} title="Ask" actions={null}>
+          <p>Body text</p>
+          {!answered && (
+            <DialogActions>
+              <Button autoFocus>Cancel</Button>
+            </DialogActions>
+          )}
+        </Dialog>
+      );
+    }
+    const view = render(<Question answered={false} />);
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    const row = document.querySelector('[data-dialog-actions]')!;
+    expect(row.contains(cancel)).toBe(true);
+    expect(document.querySelector('[data-dialog-content]')!.contains(cancel)).toBe(false);
+    expect(document.activeElement).toBe(cancel);
+    view.rerender(<Question answered />);
+    expect(document.querySelector('[data-dialog-actions]')).toBeNull();
+  });
+
+  it('leaves its buttons where they are written outside a dialog', () => {
+    render(
+      <div data-testid="here">
+        <DialogActions>
+          <Button>Go</Button>
+        </DialogActions>
+      </div>,
+    );
+    expect(screen.getByTestId('here').contains(screen.getByRole('button', { name: 'Go' }))).toBe(true);
   });
 });

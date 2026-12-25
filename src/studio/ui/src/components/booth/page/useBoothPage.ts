@@ -58,6 +58,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
+import { noteTake } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
 import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
@@ -1196,6 +1197,7 @@ export function useBoothPage(options: BoothPageOptions) {
       takeBegan.current = now.at.cur;
       // A take adopted from another chapter (opened with it still running) is that chapter's: it writes no run here (#3712).
       const takeOf = appTakeChapter();
+      if (takeOf === undefined || takeOf === recordIdNow.current) noteTake(projectFolder, recordId);
       // The same chapter opened again with its take still running does not start a second run: the page that was left already wrote this take's (#3720).
       if (place && (takeOf === undefined || takeOf === recordIdNow.current) && !appTakeRunIsWritten()) writer.begin(place, takeAt.current);
       // A take begun while a session runs (the DAW's own Record joins it, with no claim and no start) holds that session: a stop that failed before it is
@@ -1293,7 +1295,7 @@ export function useBoothPage(options: BoothPageOptions) {
       }
     });
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
-  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo]);
+  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo, projectFolder]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
   // session still starting or stopping is waited out: the effect runs again when it settles. A report about a take this page never shows is forgotten.
   const { active: sessionActive } = session;
@@ -1829,12 +1831,13 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   const keptTheTake = useCallback(() => notify(KEEP_HOLD_SENTENCE), [notify]);
   // One message per burst: the topic replaces its own.
+  const takeRunning = useCallback(() => Boolean(latest.current.recording || latest.current.coldRead), []);
   const pressHeld = useCallback(() => {
-    notify(latest.current.recording || latest.current.coldRead ? PICK_HOLD_SENTENCE : PICK_HOLD_IDLE_SENTENCE, PRESS_TOPIC);
-  }, [notify]);
-  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake, pressHeld);
+    notify(takeRunning() ? PICK_HOLD_SENTENCE : PICK_HOLD_IDLE_SENTENCE, PRESS_TOPIC);
+  }, [notify, takeRunning]);
+  const toggleKey = useTakeKey(pressMainByKey, closingPopup, undefined, keptTheTake, pressHeld, takeRunning);
   useCommand('reading.toggle', toggleKey.run, true, toggleKey.claims);
-  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake);
+  const switchKey = useTakeKey(switchMode, closingPopup, pressMainByKey, keptTheTake, undefined, takeRunning);
   useCommand('booth.mode.switch', switchKey.run, true, switchKey.claims);
   useCommand('booth.phrase.next', () => moveReading(nextPhrase(latest.current.units, latest.current.at)));
   useCommand('booth.phrase.prev', () => moveReading(backPhrase(latest.current.at)));

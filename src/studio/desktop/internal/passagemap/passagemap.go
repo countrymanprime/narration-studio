@@ -175,6 +175,31 @@ func (s *Service) List(chapterID string) ([]Resolved, error) {
 	return resolveChapter(file.Marks, chapterID, s.manuscript()), nil
 }
 
+// TakenChapters is the ids of the chapters any take was marked in, whether or not the marks still fit the text. It only looks:
+// a map that is damaged or from a newer version is an error and stays where it is, for List or RecordRun to deal with and say.
+// It takes no lock (the file is replaced by a rename), so it never waits behind a RecordRun that is asking the DAW.
+func TakenChapters(project string) (map[string]bool, error) {
+	chapters := map[string]bool{}
+	raw, err := persist.ReadFile(File(project))
+	if errors.Is(err, os.ErrNotExist) {
+		return chapters, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not read the %s: %w", what, err)
+	}
+	var file passageMapFile
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return nil, fmt.Errorf("could not read the %s: %w", what, err)
+	}
+	if file.SchemaVersion > SchemaVersion {
+		return nil, fmt.Errorf("the %s is from a newer version", what)
+	}
+	for _, mark := range file.Marks {
+		chapters[mark.ChapterID] = true
+	}
+	return chapters, nil
+}
+
 // RecordRun stores one run of a chapter: a start, any rolls, and a stop, in time order, each on a paragraph of that chapter.
 // The host stamps the DAW's ids onto the marks; a run that breaks a rule is refused with a sentence and nothing is saved.
 // It returns the run's marks as stored.

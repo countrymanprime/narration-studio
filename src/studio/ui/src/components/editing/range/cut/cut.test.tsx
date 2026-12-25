@@ -173,7 +173,7 @@ describe('Delete words and audio', () => {
     expect(words.closest('dd')).not.toBeNull();
     expect(words.closest('dl')!.className).toBe(range.closest('dl')!.className);
     expect(dialog().querySelectorAll('dt.pt-0\\.5')).toHaveLength(0);
-    const footer = dialog().querySelector('[data-dialog-footer]')!;
+    const footer = dialog().querySelector('[data-dialog-actions]')!;
     expect(footer.className).toContain('[&>:first-child:not(:only-child)]:mr-auto');
     expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Delete 2 words and audio']);
     const selects = within(dialog()).getAllByRole('combobox');
@@ -199,7 +199,7 @@ describe('Delete words and audio', () => {
     const menu = buildWordMenu({ doc, keys: ['p-1:0'], summary: summarize(doc, ['p-1:0'], [], (t) => t), play: vi.fn(), notify: vi.fn() });
     const items = menu.groups.flat();
     act(() => items.find((i) => i.key === 'cut-delete')!.onSelect());
-    expect(screen.getByRole('dialog', { name: 'Delete 1 word and their audio?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy();
     act(() => overlay.getSnapshot().dialogs.forEach((d) => d.kind !== 'confirm' && d.close()));
     act(() => flagDelete!(['p-2:0']));
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -356,6 +356,7 @@ describe('Delete words and audio', () => {
     expect(screen.getByRole('dialog', { name: 'Mute 2 words and keep their audio?' })).toBeTruthy();
     expect(within(dialog()).queryByRole('radio')).toBeNull();
     await confirm(/^Mute 2 words$/);
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Muted 2 words in REAPER. Their audio is kept.', expect.any(Function), expect.anything()));
     expect(calls[0].mode).toBe('gap');
     expect(log.cuts[0].mode).toBe('gap');
     expect(item('p-1:4').t0).toBe(before);
@@ -634,12 +635,12 @@ describe('Delete words and audio', () => {
     const um = doc.items.find((i) => i.kind === 'x')!.key;
     await select(um, 'p-1:6');
     act(() => cut.remove());
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and their audio?' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
     expect(dialogText('data-cut-stays')).toBe('“um” was only said and is not in the script, so its audio stays.');
     await confirm(/Delete 1 word and audio/);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ firstToken: 6, lastToken: 6 });
-    expect(toastUndo.mock.calls[0][0]).toBe('Deleted 1 word and their audio in REAPER.');
+    expect(toastUndo.mock.calls[0][0]).toBe('Deleted 1 word and its audio in REAPER.');
     expect(log.cuts.map((c) => c.keys)).toEqual([['p-1:6']]);
     expect(item(um).cut).toBeUndefined();
     expect(item('p-1:6').cut).toBeTruthy();
@@ -692,5 +693,80 @@ describe('Delete words and audio', () => {
       await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
       expect(dialog().querySelector('[data-cut-subword]')).toBeNull();
     });
+  });
+});
+
+describe('a cut or mute that waits for the DAW (#4486)', () => {
+  const locator = () => ({ file: 'f', offset: 0 });
+  const command = (mute: boolean, keys: string[], kind: 'daw' | 'recorder' = 'daw') => {
+    const summary = summarize(marksDoc(), keys, [], (t) => t);
+    const ask = { chapterId: 'chapter-1', summary, options: { mode: 'close', fadeMs: 12 }, mute, locator } as never;
+    return cutCommand({} as never, { kind } as never, ask);
+  };
+
+  it('says what it is doing, and tells two different stretches apart', () => {
+    expect(command(false, ['p-1:0']).waiting).toBe('Deleting the words');
+    expect(command(true, ['p-1:0']).waiting).toBe('Muting the words');
+    expect(command(false, ['p-1:0'], 'recorder').waiting).toBeUndefined();
+    expect(command(false, ['p-1:0']).same).toBe(command(false, ['p-1:0']).same);
+    expect(command(false, ['p-1:0']).same).not.toBe(command(false, ['p-1:1']).same);
+    expect(command(false, ['p-1:0']).same).not.toBe(command(true, ['p-1:0']).same);
+  });
+});
+
+describe('a mute over a delete still waiting (#4509)', () => {
+  function setup() {
+    const answers: ((result: unknown) => void)[] = [];
+    const deleteRange = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const deps = {
+      daw: { deleteRange, undoLast: vi.fn() },
+      log: { editingCutRecord: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [], changed: ['cut1'] })), editingCutRemove: vi.fn() },
+      onCuts: () => undefined,
+    } as never;
+    const cut = (keys: string[], mute: boolean) =>
+      cutCommand(
+        deps,
+        { kind: 'daw', dawName: 'REAPER' } as never,
+        {
+          chapterId: 'chapter-1',
+          summary: summarize(marksDoc(), keys, [], (t) => t),
+          options: { mode: 'close', fadeMs: 12 },
+          mute,
+          locator: { token: (key: string) => Number(key.split(':')[1]) },
+        } as never,
+      ).run();
+    const done = { ok: true, changed: true, message: 'Deleted 2 words and their audio in REAPER.', undoSteps: 1 };
+    return { cut, deleteRange, answers, done };
+  }
+
+  it.each([
+    ['the same words', ['p-1:0', 'p-1:1'], CUT_ALREADY],
+    ['some of them', ['p-1:1', 'p-1:3'], 'Some of these words are cut already, so nothing was muted. Select the others and try again.'],
+  ])('sends nothing for %s, and says so', async (_name, keys, reason) => {
+    const { cut, deleteRange, answers, done } = setup();
+    const first = cut(['p-1:0', 'p-1:1'], false);
+    const second = cut(keys, true);
+    answers[0](done);
+    expect((await first).ok).toBe(true);
+    expect(await second).toMatchObject({ ok: false, refusal: { reason } });
+    expect(deleteRange).toHaveBeenCalledOnce();
+  });
+
+  it('cuts them when the delete it waited for was refused', async () => {
+    const { cut, deleteRange, answers, done } = setup();
+    const first = cut(['p-1:0', 'p-1:1'], false);
+    const second = cut(['p-1:0', 'p-1:1'], true);
+    answers[0]({ ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' });
+    expect((await first).ok).toBe(false);
+    await vi.waitFor(() => expect(deleteRange).toHaveBeenCalledTimes(2));
+    answers[1](done);
+    expect(await second).toMatchObject({ ok: true, value: { message: 'Muted 2 words in REAPER. Their audio is kept.' } });
+  });
+
+  it('says one muted word kept its audio', async () => {
+    const { cut, answers, done } = setup();
+    const only = cut(['p-1:0'], true);
+    answers[0](done);
+    expect(await only).toMatchObject({ ok: true, value: { message: 'Muted 1 word in REAPER. Its audio is kept.' } });
   });
 });

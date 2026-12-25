@@ -14,6 +14,7 @@ const (
 	rangeNotHeardSentence       = "These words weren't heard in the recording, so there's no audio to cut. Run the check again if the chapter has changed."
 	rangeNoTimeSentence         = "These words have no time in their audio to cut."
 	rangeItemGoneSentence       = "These words' item is no longer in the REAPER project as it was checked, so nothing was changed. Run the check again to find it where it is now."
+	rangeItemSharedSentence     = "Two items in the project share an id, so which audio these words are in is not known, and nothing was changed. Change it in the DAW."
 	rangeItemMovedSentence      = "These words' item no longer covers where they were heard (it was trimmed or moved), so nothing was changed. Run the check again."
 )
 
@@ -69,6 +70,9 @@ func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int
 	item, ok := itemAt(view.Items, itemIndex)
 	if !ok || item.ItemGUID == "" || !item.Live {
 		return refuse(dawport.RefusedStale(rangeItemGoneSentence))
+	}
+	if item.Shared {
+		return refuse(dawport.Refused(rangeItemSharedSentence))
 	}
 	rate := item.PlayRate
 	if rate <= 0 {

@@ -46,7 +46,7 @@ export function errorToastSites(source: string, name: string): Site[] {
       const [, second, third] = node.arguments;
       let kind: Site['kind'] | undefined;
       let hasRetry = false;
-      if (called === 'notify' && isError(second)) [kind, hasRetry] = ['notify', third !== undefined];
+      if (called === 'notify' && isError(second)) [kind, hasRetry] = ['notify', third !== undefined && !(ts.isIdentifier(third) && third.text === 'undefined')];
       else if (called === 'toast' && toneIsError(second, file)) [kind, hasRetry] = ['toast', hasAction(second, file)];
       else if (called === 'useErrorToast') [kind, hasRetry] = ['hook', node.arguments.length > 1];
       if (kind) sites.push({ key: `${name}#${sites.length + 1}`, kind, hasRetry });
@@ -69,6 +69,7 @@ describe('the error toast scan', () => {
       notify('a', 'error');
       notify('b', 'info');
       notify('c', 'error', retryAction(go));
+      notify('g', 'error', undefined, 'topic');
       overlay.toast('d', { tone: 'error' });
       overlay.toast('e', { tone: 'error', action: retryAction(go) });
       overlay.toast('f');
@@ -77,10 +78,11 @@ describe('the error toast scan', () => {
     expect(errorToastSites(source, 'probe.tsx')).toEqual([
       { key: 'probe.tsx#1', kind: 'notify', hasRetry: false },
       { key: 'probe.tsx#2', kind: 'notify', hasRetry: true },
-      { key: 'probe.tsx#3', kind: 'toast', hasRetry: false },
-      { key: 'probe.tsx#4', kind: 'toast', hasRetry: true },
-      { key: 'probe.tsx#5', kind: 'hook', hasRetry: false },
-      { key: 'probe.tsx#6', kind: 'hook', hasRetry: true },
+      { key: 'probe.tsx#3', kind: 'notify', hasRetry: false },
+      { key: 'probe.tsx#4', kind: 'toast', hasRetry: false },
+      { key: 'probe.tsx#5', kind: 'toast', hasRetry: true },
+      { key: 'probe.tsx#6', kind: 'hook', hasRetry: false },
+      { key: 'probe.tsx#7', kind: 'hook', hasRetry: true },
     ]);
   });
 });

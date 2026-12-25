@@ -9,7 +9,7 @@ import { summarize, type ChapterDoc, type CutSpan, type SelSummary } from '../..
 import { snapText, type RangeLocator, type SnappedEnd } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { SubWordRow } from '../common/SubWordRow';
-import { DialogFooter } from '../common/DialogFooter';
+import { DialogActions } from '../../../primitives/Dialog';
 import { FACTS, Fact, FACT_VALUE_MONO } from '../common/Facts';
 import type { Span } from '../../ribbon/rangeMath';
 import { FxPieces } from './FxPieces';
@@ -141,14 +141,14 @@ export function FxDialog({
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-fx-plan>
         {fxPlanText(plan)}
       </p>
-      <DialogFooter>
+      <DialogActions>
         <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
           Cancel
         </Button>
         <Button type="button" variant="primary" disabled={!snapped || !r || !choice || n === 0} onClick={() => choice && onConfirm(sum, choice, over)}>
           {fxButton(over !== null, plan)}
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </div>
   );
 }
