@@ -16,7 +16,7 @@ const VOICE_SWITCH_TOPIC = 'voice-switch';
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, readError, replace, reload, beginSave } = useVoiceSetup();
+  const { setup, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
   useEffect(() => {
@@ -48,15 +48,17 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
 
   // Each change shows at once, built on the last one even before the host answers, so two quick ticks keep both (qa-breaker B3). A host
   // answer is taken only for the newest save on this setup (the provider counts them across every place that saves, and a project switch
-  // ends them all), so a slow answer to an older one never undoes a newer change (B4). A refusal re-reads; if that fails too, the value
-  // from before the save comes back, so the screen never keeps a layout that was not saved.
+  // ends them all), so a slow answer to an older one never undoes a newer change (B4). A refusal re-reads; if that fails too, the last state
+  // the host answered with comes back, so the screen never keeps a change that was not saved (#3582).
   const save = useCallback(
     (change: (current: VoiceTracksState) => VoiceTracksState, call: () => Promise<VoiceTracksState>) => {
-      const before = latest.current;
-      const newest = beginSave();
-      replace(change(before));
+      const { newest, confirm } = beginSave();
+      show(change(latest.current));
       void call()
-        .then((answer) => newest() && replace(answer))
+        .then((answer) => {
+          confirm(answer);
+          if (newest()) replace(answer);
+        })
         .catch((reason) => {
           notify(describeApiError(reason), 'error');
           if (newest())
@@ -64,12 +66,12 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
               (fresh) => newest() && replace(fresh),
               (again: unknown) => {
                 notify(describeApiError(again), 'error');
-                if (newest()) replace(before);
+                if (newest()) restore();
               },
             );
         });
     },
-    [notify, replace, beginSave, voiceTracks],
+    [notify, replace, show, restore, beginSave, voiceTracks],
   );
   const latest = useRef(setup);
   latest.current = setup;

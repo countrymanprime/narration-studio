@@ -213,3 +213,22 @@ describe('RadioGroup', () => {
     for (const radio of screen.getAllByRole('radio')) expect(radio.className).toContain('after:min-h-6');
   });
 });
+
+describe('RadioGroup, a reason that arrives', () => {
+  it('keeps the label that was on screen, so a press on it is not lost from the page', () => {
+    const group = (reason?: string) => (
+      <RadioGroup
+        label="Mode"
+        value="a"
+        onChange={() => undefined}
+        options={[{ value: 'a', label: 'Alpha', disabled: Boolean(reason), reason: reason ?? '' }]}
+      />
+    );
+    const { rerender } = render(group());
+    const label = screen.getByText('Alpha');
+    rerender(group('After this take.'));
+    expect(screen.getByText('Alpha')).toBe(label);
+    rerender(group());
+    expect(screen.getByText('Alpha')).toBe(label);
+  });
+});

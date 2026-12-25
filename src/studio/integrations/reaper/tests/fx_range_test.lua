@@ -994,6 +994,18 @@ local function heard(s, at)
   s:tick()
 end
 
+H.test('fx_range_compare while a finding loop is kept puts the narrator repeat back first', function()
+  local s, p = project()
+  s.fake.chain_fx_count = 2
+  local middle, take = applied_clean(s, p)
+  s:send('loop_context', 'l1', middle.guid, take.guid, tostring(take.startoffs), tostring(take.startoffs + 1))
+  H.eq(s.fake.repeat_on, 1)
+  s:send('fx_range_compare', 'c1', middle.guid, take.guid, CHAIN)
+  H.eq(s.fake.repeat_on, 0)
+  s:send('stop_loop', 's1')
+  H.eq(s.fake.play_state, 1, 'the late stop of the loop leaves the Compare playing')
+end)
+
 H.test('fx_range_compare plays the words with the chain on and then bypassed, and puts it back, adding no undo point', function()
   local s, p = project()
   s.fake.chain_fx_count = 2

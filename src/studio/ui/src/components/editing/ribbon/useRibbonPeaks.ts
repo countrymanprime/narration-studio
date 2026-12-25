@@ -20,7 +20,7 @@ export const PEAKS_ANSWER_MS = 45_000;
 function answered<T>(read: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The host did not answer.')), PEAKS_ANSWER_MS);
+    timer = setTimeout(() => reject(new Error('The app did not answer.')), PEAKS_ANSWER_MS);
   });
   return Promise.race([read, limit]).finally(() => clearTimeout(timer));
 }

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { gestureAriaShortcut, gestureKeys } from '../../input/hints';
+import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars, faFileLines, faGear, faHouse, faWaveSquare } from '@fortawesome/free-solid-svg-icons';
 import { iconFor } from '../../icons.catalog';
@@ -159,6 +161,9 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // The jump button names the key that opens the jump menu as it is bound now, and none when it has none (#4418).
+  const jumpGesture = useUserKeymap()['jump.open']?.[0];
+  const jumpKeys = jumpGesture && gestureKeys(jumpGesture);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const go = (next: string) => {
     viaDrawer.current = drawerOpen;
@@ -354,20 +359,22 @@ export function AppShell({
                 linkingDawFile={linkingDawFile}
               />
             </span>
-            <TooltipTarget text="Jump to a page or chapter, or run a command (Ctrl+K)">
+            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`}>
               <button
                 type="button"
                 onClick={onOpenJump}
                 // The name says the key the chord draws: axe fails a name that leaves out text the button draws.
-                aria-label="Jump to or run…, Ctrl K"
-                aria-keyshortcuts="Control+K"
+                aria-label={jumpKeys ? `Jump to or run…, ${jumpKeys.join(' ')}` : 'Jump to or run…'}
+                aria-keyshortcuts={jumpGesture && gestureAriaShortcut(jumpGesture)}
                 className={`${BAR_FIELD} flex h-8 min-w-0 flex-none cursor-pointer items-center gap-2 rounded-[var(--radius-button)] border px-2.5 text-[length:var(--font-size-sm)] max-lg:size-8 max-lg:justify-center max-lg:px-0`}
               >
                 <FontAwesomeIcon icon={iconFor('jumpTo')} />
                 <span className="max-lg:hidden">Jump to or run…</span>
-                <span className="max-xl:hidden">
-                  <KeyChord keys={['Ctrl', 'K']} />
-                </span>
+                {jumpKeys && (
+                  <span className="max-xl:hidden">
+                    <KeyChord keys={jumpKeys} />
+                  </span>
+                )}
               </button>
             </TooltipTarget>
             {/* A level change is announced once, politely, debounced by useZoom, not on every wheel notch. It stays mounted at 100% so the return to 100% is heard too. */}

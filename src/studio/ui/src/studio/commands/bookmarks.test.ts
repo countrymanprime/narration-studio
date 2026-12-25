@@ -234,7 +234,7 @@ describe('a-failed-read-after-a-change-is-asked-once-more', () => {
       const added = addBookmark(s.env, s.spot());
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
       await added;
-      expect(s.store.getState().errors.bookmarks?.message).toBe('The host did not answer.');
+      expect(s.store.getState().errors.bookmarks?.message).toBe('The app did not answer.');
       await s.held[0]!.answer();
       await vi.advanceTimersByTimeAsync(0);
       expect(slot(s)).toHaveLength(1);

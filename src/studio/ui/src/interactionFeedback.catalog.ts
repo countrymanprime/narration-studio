@@ -88,8 +88,6 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useChapters.ts#1':
     "A reader that mounts on a list whose read failed asks once more: the failure is recorded in the store's `errors` for the page that shows it.",
   'src/studio/useChapters.ts#2':
-    "The chapter list asked for by a page: the failure is recorded in the store's `errors` for the page that shows it (the callers keep the titles the host kept), so the rejection of the shared read has nobody left to tell.",
-  'src/studio/useChapters.ts#3':
     "The chapter list read again because the caller asked (a dialog's Check again): the failure is recorded in the store's `errors` for the page that shows it.",
   'src/components/production/ProductionPage.tsx#1':
     "Retry reads the shared chapter list again beside the overview: the failure is recorded in the store's `errors` and is the page's error card (with this Retry), so the rejection of the read has nobody left to tell.",
@@ -251,19 +249,17 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/components/proof/useChapterCompare.ts#1': 'Only offers to review the last compare run; without it the offer is absent (moved from the Proofing page).',
   'src/components/booth/companion/CompanionHost.tsx#1':
     'Keeps the suspected-line flags as the session ends; a failed save leaves them to be found again by the next check.',
-  'src/components/booth/companion/CompanionPage.tsx#1': 'The running session only picks the default chapter; the last-read chapter is used without it.',
-  'src/components/booth/companion/CompanionPage.tsx#2': 'The credits templates only decide whether the credits panel shows; with none, it stays absent.',
+  'src/components/booth/companion/CompanionPage.tsx#1': 'The credits templates only decide whether the credits panel shows; with none, it stays absent.',
   'src/components/booth/frame/useLevels.ts#1':
     'Releases the meter-only child on cleanup; nothing is left mounted to tell, and the next start works either way.',
   // The new Booth page (SN-O102): secondary reads that only add to a chapter that already reads.
   'src/components/booth/page/useBoothData.ts#1': 'The credits templates only decide whether the picker offers the credits; with none, it offers the chapters.',
   'src/components/booth/page/useBoothData.ts#2':
     'Reading again how far each chapter is recorded after a take only moves where a chapter the narrator comes back to opens; without it the value read when the Booth opened stands.',
-  'src/components/booth/page/useBoothData.ts#3': 'The running session only picks the default chapter; the next step of the opening order is used without it.',
-  'src/components/booth/page/useBoothData.ts#4': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
-  'src/components/booth/page/useBoothData.ts#5':
+  'src/components/booth/page/useBoothData.ts#3': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
+  'src/components/booth/page/useBoothData.ts#4':
     'The Story Bible types only colour the names and speakers; without them every entry keeps the fallback colour and the page still opens.',
-  'src/components/booth/page/useBoothData.ts#6': 'The dialogue cues only add speaker chips; without them every phrase reads as narration.',
+  'src/components/booth/page/useBoothData.ts#5': 'The dialogue cues only add speaker chips; without them every phrase reads as narration.',
   'src/components/booth/page/useBoothPage.ts#1':
     'The resume lookup only offers where the recording ends; a failure offers nothing and Record still starts at the end of the last item.',
 };

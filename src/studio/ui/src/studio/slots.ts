@@ -79,7 +79,7 @@ export function createKeyedSlots(api: Pick<ManuscriptApi, 'manuscriptParagraphs'
 /** A keyed cache has no give-up of its own: the ids read, which pages wait on, gets the slots', so a host that never answers ends in their failure and Retry. */
 function answeredInTime<T>(read: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The host did not answer.')), READ_GIVES_UP_MS);
+    const timer = setTimeout(() => reject(new Error('The app did not answer.')), READ_GIVES_UP_MS);
     void read.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Finding } from '../../api/contracts/findings';
+import type { FindingsSummary } from '../../api/contracts/findings';
 import type { ManuscriptChapter, MeasureFileResult, MeasureJob } from '../../types';
 import { usePort } from '../../ports/usePort';
 import { useOptionalStoreHandle } from '../../studio/StudioProvider';
@@ -15,17 +15,9 @@ type Proof = NonNullable<PipelineSources['proof']>;
 type Master = NonNullable<PipelineSources['master']>;
 type Prep = NonNullable<PipelineSources['prep']>;
 
-/** The notes of the latest run per chapter: all of them, and the cleared ones (dismissed, which includes waived: docs/guides/using-the-app/proof.md, as `proofProgress` counts). */
-function proofByChapter(findings: readonly Finding[]): Proof {
-  const byChapter: Record<string, { cleared: number; total: number }> = {};
-  for (const finding of findings) {
-    const id = finding.manuscript?.chapter_id;
-    if (!id || finding.not_in_latest_run) continue;
-    const entry = (byChapter[id] ??= { cleared: 0, total: 0 });
-    entry.total += 1;
-    if (finding.review.status === 'dismissed') entry.cleared += 1;
-  }
-  return byChapter;
+/** The notes of the latest run per chapter, all and cleared, as the host's summary counts them; a chapter with none has no entry. */
+function proofByChapter(chapters: FindingsSummary['chapters']): Proof {
+  return Object.fromEntries(chapters.filter((chapter) => chapter.total > 0).map(({ id, cleared, total }) => [id, { cleared, total }]));
 }
 
 /**
@@ -86,8 +78,8 @@ export function usePipelineSources(
     if (!active) return;
     let live = true;
     const read = () => {
-      findings.findingsList({}).then(
-        (page) => live && setProofRead({ value: proofByChapter(page.findings), generation }),
+      findings.findingsSummary().then(
+        (summary) => live && setProofRead({ value: proofByChapter(summary.chapters), generation }),
         () => live && setProofRead({ value: undefined, generation }),
       );
       scriptPrep.scriptPrepList().then(

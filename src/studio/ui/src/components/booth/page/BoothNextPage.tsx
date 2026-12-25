@@ -89,7 +89,7 @@ import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
-import { useBoothPage } from './useBoothPage';
+import { MODE_SETTLED, useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
 import { loadLastPlace, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
@@ -470,6 +470,7 @@ function BoothSession({
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
   // The voices are made below, from the page; the page asks them, at a press, whether a choice is still out.
   const voiceChoiceOut = useRef<() => Promise<boolean> | null>(() => null);
+  const voiceTakeQueued = useRef(false);
   const page = useBoothPage({
     chapterOpening,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
@@ -495,6 +496,7 @@ function BoothSession({
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
     voiceChoiceOut: () => voiceChoiceOut.current(),
+    voiceTakeQueued: () => voiceTakeQueued.current,
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
@@ -676,6 +678,7 @@ function BoothSession({
     chapterId: recordId,
     recording: control.recording,
     heldInDaw: control.recording && !control.startedByApp ? heldInDawSentence(control.capabilities?.daw, 'change the voice') : undefined,
+    punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,
     notify: voiceToast,
     stopTake: page.stopTake,
@@ -685,6 +688,9 @@ function BoothSession({
     asking: whoAsk !== null,
   });
   voiceChoiceOut.current = voices.whenChosen;
+  voiceTakeQueued.current = voices.takeQueued;
+  // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
+  const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
   const armNow = useArmBoothOnOpen({
     enabled: !coldMode && source.kind === 'chapter',
@@ -793,7 +799,7 @@ function BoothSession({
     pickups: { active: pickups.active, lines: pickups.lines.length, step: pickups.step },
     keymap,
     search: find.items,
-    coldRead: page.coldRead,
+    coldRead,
   });
 
   const words = paragraphs.reduce((sum, paragraph) => sum + wordCount(paragraph.text), 0);
@@ -1181,7 +1187,7 @@ function BoothSession({
             roomToneHint={roomTone.hint}
             keymap={keymap}
             pickupSession={pickups.active}
-            coldRead={page.coldRead}
+            coldRead={coldRead}
             voiceFolders={voices.voices.length > 0}
             takeInDaw={control.recording && !control.startedByApp}
             dawName={recorderName(control.capabilities?.daw)}
