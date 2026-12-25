@@ -290,7 +290,8 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
     LONG_MS,
   ),
   dawSaveProject: LATE_REFUSAL,
-  dawDeleteRange: afterTracks(answer(refused(TOOK_NOT_CONFIRMED)), LONG_MS),
+  // The track's items, the chapter folder's track list, then the command (#4516).
+  dawDeleteRange: { steps: [READ_THEN_WRITE.steps[0], TRACKS, READ_THEN_WRITE.steps[1]] },
   dawTrimRange: READ_THEN_WRITE,
   dawSplitTake: READ_THEN_WRITE,
   dawStackTakes: READ_THEN_WRITE,
@@ -302,7 +303,8 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
     deadline: 5_000,
     overrun: answer(refused(TOOK_NOT_CONFIRMED)),
   },
-  dawApplyFxToRange: READ_THEN_WRITE,
+  // The chain list and then the track's items are each waited for before the command (#4516).
+  dawApplyFxToRange: { steps: [READ_THEN_WRITE.steps[0], ...READ_THEN_WRITE.steps] },
   dawRemoveFxFromRange: LATE_REFUSAL,
   dawFxRangeParams: SHORT_REFUSAL,
   dawSetFxRangeParam: LATE_REFUSAL,
@@ -313,7 +315,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   dawChosenFxForRange: SHORT_REFUSAL,
   dawReduceRangeGain: READ_THEN_WRITE,
   dawRepairClick: READ_THEN_WRITE,
-  dawReplaceRange: LATE_REFUSAL,
+  dawReplaceRange: READ_THEN_WRITE,
   dawRestoreReplacement: LATE_REFUSAL,
   workspaceHideTakes: LATE_REFUSAL,
   masterPlayQuietest: LATE_REFUSAL,

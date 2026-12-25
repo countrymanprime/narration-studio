@@ -1,6 +1,9 @@
 package tracks
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // RecordedSeconds is how much audio the track holds as of the .rpp's last
 // save: the union of the project-time intervals of its unmuted items, on playing lanes only for a track in
@@ -20,6 +23,13 @@ func (p Project) ChapterRecordedSeconds(guid string) float64 {
 		spans = audibleSpans(spans, member)
 	}
 	return unionSeconds(spans)
+}
+
+// ChapterHasItems says whether the track guid names, or any track inside it, holds an item at all: muted, on a lane that does not
+// play or on a track WithAudioSkip names included. A length of 0 does not say that; this does.
+func (p Project) ChapterHasItems(guid string) bool {
+	members, _ := p.WithDescendants(guid)
+	return slices.ContainsFunc(members, func(track Track) bool { return len(track.Items) > 0 })
 }
 
 func audibleSpans(spans []Span, track Track) []Span {

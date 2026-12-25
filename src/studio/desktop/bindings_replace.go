@@ -31,7 +31,7 @@ import (
 
 const (
 	// replaceTimeout bounds one call that reaches the DAW or measures a stretch of their file (an MP3 is decoded first).
-	replaceTimeout = 60 * time.Second
+	replaceTimeout = 90 * time.Second
 	// maxTheirFileBytes is the largest file of theirs the app takes in: a whole chapter of 48 kHz 24-bit stereo WAV is under 1 GiB.
 	maxTheirFileBytes = 4 << 30
 	// maxReplaceSeconds is the longest stretch, of theirs or of the narrator's words, one replacement takes.
@@ -122,6 +122,8 @@ type replaceDeps struct {
 	newID   func() string
 	// tracksChanged is told after the DAW was asked to add a track (the other narrator's file gets its own): the live track list is read again. Nil is none.
 	tracksChanged func()
+	// items is the live read the words' range follows before it is sent; nil sends it as the saved project places it.
+	items splitLive
 }
 
 // chapterFolder is the chapter's folder GUID, or "" with no folder or no way to read one.
@@ -159,6 +161,7 @@ func (h *Host) replaceDeps(svc hostServices) replaceDeps {
 		target:        replaceTargetLUFS(svc.settings),
 		tracksChanged: svc.tracksCache.Invalidate,
 		newID:         newReplacementID,
+		items:         h.rangeItems(svc, resolver),
 	}
 	return deps
 }
@@ -342,10 +345,11 @@ func (h *Host) ReplacePlan(chapterID string, firstToken, lastToken int, fileID s
 
 // replacePlanned is a plan and what DawReplaceRange needs beside it.
 type replacePlanned struct {
-	view     ReplacePlanView
-	resolved passagetakes.CutRange
-	narrator editlog.StoredNarrator
-	file     editlog.NarratorFile
+	alignment coverage.AlignmentView
+	view      ReplacePlanView
+	resolved  passagetakes.CutRange
+	narrator  editlog.StoredNarrator
+	file      editlog.NarratorFile
 }
 
 func replacePlanIn(ctx context.Context, deps replaceDeps, chapterID string, firstToken, lastToken int, fileID string, sourceStart, sourceEnd float64) (ReplacePlanView, error) {
@@ -403,7 +407,7 @@ func planReplacement(ctx context.Context, deps replaceDeps, chapterID string, fi
 	if measureIt {
 		measureLoudness(ctx, deps, file, &plan)
 	}
-	return replacePlanned{view: plan, resolved: resolved, narrator: narrator, file: file}, nil
+	return replacePlanned{view: plan, alignment: view, resolved: resolved, narrator: narrator, file: file}, nil
 }
 
 // measureLoudness fills the plan's loudness: their stretch's integrated loudness and the level change to the target, held to ±24 dB.
@@ -485,8 +489,12 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	if refused != nil {
 		return answer(*refused, "")
 	}
+	words, moved, err := followItem(ctx, deps.daw, deps.items, planned.alignment, planned.resolved.Request)
+	if err != nil || moved != nil {
+		return answer(refusedOr(moved), "")
+	}
 	id := deps.newID()
-	request := dawport.ReplaceRangeRequest{RangeRequest: planned.resolved.Request, SourceItemGUID: planned.file.Item, SourceStart: from,
+	request := dawport.ReplaceRangeRequest{RangeRequest: words, SourceItemGUID: planned.file.Item, SourceStart: from,
 		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID)}
 	got, err := deps.replacer.ReplaceRange(ctx, request)
 	if err != nil {

@@ -22,7 +22,8 @@
     "contentKind": "narration",
     "id": "c-0002",
     "index": 1,
-    "recordedUnavailable": "unlinked",
+    "nothingRecorded": true,
+    "recordedSeconds": 0,
     "status": "not_started",
     "title": "Chapter Two",
     "wordCount": 7

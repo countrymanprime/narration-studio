@@ -204,7 +204,11 @@ type declaration struct{}
 func (declaration) Kind() dawport.Kind                             { return dawport.KindREAPER }
 func (declaration) Declares() map[dawport.Capability]dawport.Level { return maps.Clone(declares) }
 func (declaration) Role(dawport.Capability) any                    { return nil }
-func (declaration) Depth(c dawport.Capability) dawport.Depth       { return depthOf(c) }
+
+// NamesSavedItems is dawport.SavedItemNamer: REAPER's item GUIDs are the ones its project file holds. It is on the declaration,
+// which the host's resolvers are built over; the live *Adapter does not have it, so a resolver over that would not follow.
+func (declaration) NamesSavedItems()                         {}
+func (declaration) Depth(c dawport.Capability) dawport.Depth { return depthOf(c) }
 func (d declaration) Explain(c dawport.Capability, r dawport.Reason) string {
 	return (*Adapter)(nil).Explain(c, r)
 }

@@ -5,6 +5,7 @@ import (
 	"desktop/internal/brand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,6 +83,13 @@ func (b Book) Script(chapterID string) (ChapterScript, bool) { return b.doc.scri
 func (b Book) Reading(chapterID string) (*Reading, error) {
 	hash, ok := b.doc.hash(chapterID)
 	return loadReadingWith(b.project, chapterID, hash, ok)
+}
+
+// Followed says whether a reading of the chapter was ever written here, current or not: an edited chapter's is dropped by Reading
+// but still says takes were followed. A file that cannot be looked at counts as written.
+func (b Book) Followed(chapterID string) bool {
+	_, err := os.Stat(filepath.Join(ReadingDir(b.project), readingFileName(chapterID)))
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 // manuscriptDoc is the part of manuscript.json a chapter's script and its script hash are made of.
