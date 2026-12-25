@@ -87,6 +87,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const asking = useRef(false);
+  // The open question is about a press on this chapter: dropping the press closes it, so it never stands over another page (#3320).
+  const questionOver = useRef(new AbortController());
   const hold = useRef(createTakeHold({ pause: () => actionsRef.current.pause(), resume: () => actionsRef.current.resume() }));
 
   const ask = useCallback(
@@ -96,7 +98,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       const { recording } = sessionRef.current;
       const release = recording ? hold.current() : null;
       try {
-        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }));
+        questionOver.current = new AbortController();
+        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }), questionOver.current.signal);
       } finally {
         release?.();
         asking.current = false;
@@ -194,6 +197,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
     inFlight.current.clear();
     pressing.current = null;
     setLookingUp(false);
+    questionOver.current.abort();
   }, []);
   useEffect(() => {
     alive.current = true;
@@ -202,6 +206,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       alive.current = false;
       latestStart.current += 1;
       lookups.clear();
+      questionOver.current.abort();
     };
   }, []);
   /** Ends the wait of start `mine`, unless a newer start owns it now. */
@@ -312,7 +317,9 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (target.outcome !== 'found' || target.start === undefined) {
           actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN));
-          actionsRef.current.clearStart?.();
+          // The DAW could not be read: nothing can record until it can, so the chosen start stays and the next press tries the spot the text
+          // still shows (#3320). Any other refusal lets it go, or a lookup that keeps failing would keep Record from ever starting.
+          if (target.reason !== 'no_daw') actionsRef.current.clearStart?.();
           return;
         }
         const plan = rollPlan(s.capabilities);
