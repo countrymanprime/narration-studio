@@ -12,16 +12,18 @@ import type { NarrationApi, TeleprompterState } from '../../types';
 import { forgetListeningClaims } from '../booth/listening/listeningClaims';
 import { BoothNextPage } from '../booth/page/BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from '../booth/page/testPage';
+import { PRESS_LIMITS_MS } from '../booth/record/pressLimits';
 import { forgetAppTake } from '../booth/record/useRecordControl';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { forgetListeningStops } from '../booth/useTeleprompterSession';
-import { RunningMark } from './RunningMark';
+import { forgetRunningStop, RunningMark } from './RunningMark';
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   forgetAppTake();
   forgetListeningClaims();
   forgetListeningStops();
+  forgetRunningStop();
 });
 afterEach(() => {
   cleanup();
@@ -31,6 +33,8 @@ afterEach(() => {
 });
 
 const IDLE: TeleprompterState = { phase: 'idle', message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null };
+
+const BOOK = 'C:\\books\\alice';
 
 function mount() {
   let state: TeleprompterState = IDLE;
@@ -76,7 +80,7 @@ function mount() {
     subscribeDawTransport: listen,
     teleprompterSaveFlags: async () => [],
     passageMapRecordRun: async () => [],
-    bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+    bootstrap: async () => ({ ...(await pageApi().bootstrap()), projectFolder: BOOK, dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
     readAloudReaperState: async () => ({
       status: held ? ('recording_here' as const) : ('ready' as const),
       message: '',
@@ -87,10 +91,13 @@ function mount() {
   const overlay = createOverlayService();
   const journal = newJournal();
   const openBooth = vi.fn();
+  const shownProject = { folder: BOOK };
   const page = (where: string) => (
     <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
       {where === '/booth' && <BoothNextPage hasManuscript navigate={vi.fn()} />}
-      <RunningMark pathname={where} daw="REAPER" chapterTitle={() => 'Chapter One'} onOpenBooth={openBooth} />
+      {where !== '/picker' && (
+        <RunningMark pathname={where} projectFolder={shownProject.folder} daw="REAPER" chapterTitle={() => 'Chapter One'} onOpenBooth={openBooth} />
+      )}
     </BoothHost>
   );
   const view = render(page('/booth'));
@@ -103,7 +110,7 @@ function mount() {
     await waitFor(() => expect(main().textContent).toBe('Stop'));
     await reaper(true);
   };
-  return { goTo, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
+  return { goTo, shownProject, journal, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
 }
 
 const mark = () => document.querySelector('[data-running-mark]');
@@ -239,6 +246,86 @@ describe('the header mark for what still runs', () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
     expect(toasts(page)).not.toContain('REAPER did not stop. Stop it in REAPER.');
     chip.remove();
+  });
+
+  /** The DAW answers the stop only when the test says so. */
+  const heldStop = (page: ReturnType<typeof mount>) => {
+    let answer = () => {};
+    page.daw.recordStop = vi.fn(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return { ok: true, changed: true, message: '', undoSteps: 1 };
+    });
+    return () => act(async () => answer());
+  };
+  const stopButton = () => screen.getByRole('button', { name: 'Stop the recording' });
+
+  it('keeps a stop that is out busy across a remount of the header, and sends it once', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    const answer = heldStop(page);
+    await act(async () => void fireEvent.click(stopButton()));
+    await page.goTo('/picker');
+    await page.goTo('/script');
+    await act(async () => void fireEvent.click(stopButton()));
+    expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
+    await answer();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(await page.journal.entries()).toHaveLength(1);
+  });
+
+  it('writes no history entry into another project for the take it stops there', async () => {
+    const page = mount();
+    await page.record();
+    page.shownProject.folder = 'C:\\books\\another';
+    await page.goTo('/script');
+    page.answers.stop = true;
+    await act(async () => void fireEvent.click(stopButton()));
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Take saved')?.action).toBeUndefined();
+  });
+
+  it('keeps the take, and takes the error away, when the DAW stops it after the limit', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    const answer = heldStop(page);
+    await act(async () => void fireEvent.click(stopButton()));
+    await act(() => vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.recordStop + 50));
+    expect(toasts(page)).toContain('REAPER did not stop. Stop it in REAPER.');
+    await answer();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(toasts(page)).not.toContain('REAPER did not stop. Stop it in REAPER.');
+  });
+
+  it('says nothing is still open when the session ends though the stop call never answers', async () => {
+    const page = mount();
+    await page.goTo('/script');
+    await act(async () => page.publish('running'));
+    page.teleprompterStop.mockImplementationOnce(() => new Promise(() => {}));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Turn the microphone off' })));
+    await act(async () => page.publish('stopped'));
+    await act(() => vi.advanceTimersByTimeAsync(13_000));
+    expect(toasts(page)).toEqual([]);
+  });
+
+  it('keeps the mark for a session stuck stopping after its Stop', async () => {
+    const page = mount();
+    await page.goTo('/script');
+    await act(async () => page.publish('running'));
+    page.teleprompterStop.mockImplementationOnce(async () => page.publish('stopping'));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Turn the microphone off' })));
+    await act(() => vi.advanceTimersByTimeAsync(13_000));
+    expect(toasts(page)).toContain(LISTENING_STILL_OPEN);
+    expect(screen.getByRole('button', { name: 'Microphone on' })).toBeTruthy();
+  });
+
+  it('presses nothing with a held Enter once focus has moved to a header chip', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    const held = fireEvent.keyDown(screen.getByRole('button', { name: 'REAPER is recording' }), { key: 'Enter', repeat: true });
+    expect(held).toBe(false);
   });
 
   it('does not claim a take started by hand in REAPER', async () => {

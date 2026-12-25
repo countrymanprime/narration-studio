@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { HIT_AREA_32 } from './hitArea';
+import { ignoreKeyRepeat } from './keyRepeat';
 import { Dot } from './StatusBadge';
 
 /**
@@ -76,6 +77,8 @@ export function HeaderChip({
       <button
         type="button"
         onClick={onClick}
+        // A held Enter or Space presses a chip once, as it does an `IconButton`: focus moved here by a Stop that just worked must not open anything.
+        onKeyDown={ignoreKeyRepeat}
         title={title}
         aria-label={ariaLabel}
         aria-busy={ariaBusy || undefined}

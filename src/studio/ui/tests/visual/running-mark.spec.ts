@@ -49,6 +49,22 @@ async function leaveTakeRecording(page: Page): Promise<void> {
 }
 
 for (const [width, height] of [
+  [360, 500],
+  [320, 300],
+] as const) {
+  test(`the mark leaves the header whole and the project switcher pressable at ${width}x${height}`, async ({ page }) => {
+    await open(page, 'light');
+    await goToPage(page, 'Script');
+    await leaveTakeRecording(page);
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('header').getByRole('button', { name: 'REAPER is recording' })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.locator('header').evaluate((header) => header.scrollWidth - header.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await page.getByRole('button', { name: /switch project$/ }).boundingBox())!.width).toBeGreaterThanOrEqual(32);
+  });
+}
+
+for (const [width, height] of [
   [1200, 800],
   [1440, 900],
 ] as const) {

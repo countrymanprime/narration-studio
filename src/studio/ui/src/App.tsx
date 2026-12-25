@@ -1681,6 +1681,7 @@ function AppRoutes() {
                         <RunningMark
                           pathname={location.pathname}
                           daw={chipDaw}
+                          projectFolder={data.projectFolder}
                           chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
                           onOpenBooth={() => guardedNavigate('/booth')}
                         />

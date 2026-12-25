@@ -5,11 +5,12 @@ import { logUi } from '../../api/uiLog';
 import { useIsRecording } from '../../daw/useIsRecording';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { usePort } from '../../ports/usePort';
+import { isSameProject } from '../../projectFolder';
 import { recorderName, recorderNameCapital } from '../../studio/dawNames';
 import { useJournal } from '../../studio/StudioProvider';
 import type { TeleprompterState } from '../../types';
 import { within } from '../../within';
-import { appTakeChapter, stopLeftTake, useLeftTake } from '../booth/record/useRecordControl';
+import { appTakeChapter, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
 import { recordedTakeCommand } from '../booth/record/takeCommand';
 import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
@@ -24,8 +25,28 @@ const MIC_STOP_MS = 12_000;
 /** The topic of the mark's own "did not stop" message: gone once a stop works, a new press goes out or nothing runs any more. */
 const STOP_FAILED_TOPIC = 'running-mark-stop-failed';
 
-/** Whether the host runs (or is starting) a listening session. */
-function useListening(): boolean {
+type Running = 'recording' | 'listening';
+// The mark's own stop, held outside the component: the header unmounts for the Booth and the project picker while a stop is still out, and a
+// stop must not be forgotten or sent twice for it (#4533). `micStuck`: the mark's stop of the listening failed, so the session is shown whatever phase it is in.
+type Stop = { busy?: Running; micStuck: boolean };
+let stopState: Stop = { micStuck: false };
+const stopListeners = new Set<() => void>();
+const setStop = (next: Partial<Stop>): void => {
+  stopState = { ...stopState, ...next };
+  stopListeners.forEach((listener) => listener());
+};
+const subscribeStop = (listener: () => void): (() => void) => {
+  stopListeners.add(listener);
+  return () => void stopListeners.delete(listener);
+};
+const readStop = (): Stop => stopState;
+/** For tests that share the module. */
+export const forgetRunningStop = (): void => {
+  stopState = { micStuck: false };
+};
+
+/** Whether the host runs (or is starting) a listening session that no stop is out for. */
+function useListening(micStuck: boolean): boolean {
   const api = usePort('teleprompter');
   const [phase, setPhase] = useState<TeleprompterState['phase']>('idle');
   useEffect(() => {
@@ -33,6 +54,7 @@ function useListening(): boolean {
     const off = api.subscribeTeleprompterState((state) => {
       pushed = true;
       setPhase(state.phase);
+      if (!ACTIVE_PHASES.includes(state.phase)) setStop({ micStuck: false });
     });
     void api
       .teleprompterState()
@@ -42,6 +64,7 @@ function useListening(): boolean {
   }, [api]);
   // A Booth's stop that is still out has not failed yet, and 'stopping' is the host's side of the same thing: every ordinary way out passes through both.
   const beingStopped = useSyncExternalStore(subscribeListeningStops, listeningStopOut);
+  if (micStuck) return ACTIVE_PHASES.includes(phase);
   return !beingStopped && (phase === 'starting' || phase === 'running');
 }
 
@@ -52,11 +75,13 @@ function useListening(): boolean {
 export function RunningMark({
   pathname,
   daw,
+  projectFolder,
   chapterTitle,
   onOpenBooth,
 }: {
   pathname: string;
   daw: DawKind | undefined;
+  projectFolder: string;
   chapterTitle: (chapterId: string | undefined) => string;
   onOpenBooth: () => void;
 }) {
@@ -66,9 +91,11 @@ export function RunningMark({
   const overlay = useOverlay();
   const leftTake = useLeftTake();
   const dawRecords = useIsRecording();
-  const listening = useListening();
-  const [busy, setBusy] = useState<'recording' | 'listening'>();
-  const stopping = useRef(false);
+  const { busy, micStuck } = useSyncExternalStore(subscribeStop, readStop);
+  const listening = useListening(micStuck);
+  // Read when a stop answers, which may be after a project switch.
+  const book = useRef(projectFolder);
+  book.current = projectFolder;
   const owned = isActivePath(pathname, '/booth') || isActivePath(pathname, '/companion');
   const running = leftTake && dawRecords ? 'recording' : listening ? 'listening' : undefined;
   const shown = owned ? undefined : (busy ?? running);
@@ -77,18 +104,21 @@ export function RunningMark({
   const [announcement, setAnnouncement] = useState('');
   useEffect(() => setAnnouncement(said), [said]);
   // The message is about what ran when the stop failed: it goes when that changes.
-  useEffect(() => () => overlay.dismissTopic(STOP_FAILED_TOPIC), [overlay, running]);
+  useEffect(() => (running ? () => overlay.dismissTopic(STOP_FAILED_TOPIC) : undefined), [overlay, running]);
 
-  const stopRecording = async (chapterId: string | undefined): Promise<void> => {
-    const result = await stopLeftTake(port);
-    if (!result) {
-      overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
-      return;
-    }
-    const done = result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
+  const saved = async ({ result, project }: LeftTakeStopped, chapterId: string | undefined) => {
+    overlay.dismissTopic(STOP_FAILED_TOPIC);
+    // A take of another project has no place in this one's history: it is kept, with no Undo here.
+    const here = project === undefined || isSameProject(project, book.current);
+    const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
     else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
+  };
+  const stopRecording = async (chapterId: string | undefined): Promise<void> => {
+    const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));
+    if (stopped) await saved(stopped, chapterId);
+    else overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
   };
   const stopListening = async (): Promise<void> => {
     let off = () => {};
@@ -97,12 +127,14 @@ export function RunningMark({
         if (!ACTIVE_PHASES.includes(state.phase)) resolve();
       });
     });
-    const answered = await within(
-      api.teleprompterStop().then(() => ended),
-      MIC_STOP_MS,
-    ).catch((reason: unknown) => void logUi('ui.record', `The host refused to stop the listening session: ${apiErrorMessage(reason)}`));
+    // The session's end is the answer, whether or not the call has returned: only a refusal or a session still open counts.
+    const answered = await within(Promise.race([ended, api.teleprompterStop().then(() => ended)]), MIC_STOP_MS).catch(
+      (reason: unknown) => void logUi('ui.record', `The host refused to stop the listening session: ${apiErrorMessage(reason)}`),
+    );
     off();
-    if (!answered) overlay.toast(LISTENING_STILL_OPEN, { tone: 'error', topic: STOP_FAILED_TOPIC });
+    if (answered) return;
+    setStop({ micStuck: true });
+    overlay.toast(LISTENING_STILL_OPEN, { tone: 'error', topic: STOP_FAILED_TOPIC });
   };
   // The mark goes with its buttons, however it went: a keyboard user on one of them lands on the DAW chip beside it.
   const keepFocus = useCallback((node: HTMLDivElement) => {
@@ -111,13 +143,14 @@ export function RunningMark({
     };
   }, []);
   const stop = async () => {
-    if (stopping.current || !shown) return;
-    stopping.current = true;
-    setBusy(shown);
+    if (stopState.busy || !shown) return;
+    setStop({ busy: shown });
     overlay.dismissTopic(STOP_FAILED_TOPIC);
-    await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
-    stopping.current = false;
-    setBusy(undefined);
+    try {
+      await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
+    } finally {
+      setStop({ busy: undefined });
+    }
   };
 
   const name = shown === 'recording' ? `${recorderNameCapital(daw)} is recording` : 'Microphone on';
@@ -129,8 +162,15 @@ export function RunningMark({
       {shown && (
         <div ref={keepFocus} data-running-mark className="flex flex-none items-center gap-1.5">
           <TooltipTarget text="Open the Booth">
-            <HeaderChip tone={shown === 'recording' ? 'rec' : 'listening'} onClick={onOpenBooth}>
-              {name}
+            {/* Below `sm` the chip keeps its dot alone, so the project name keeps its place; the name stays on the button. */}
+            <HeaderChip
+              tone={shown === 'recording' ? 'rec' : 'listening'}
+              dot={shown === 'recording' ? 'var(--rec-text)' : 'var(--info)'}
+              short
+              aria-label={name}
+              onClick={onOpenBooth}
+            >
+              <span className="max-sm:hidden">{name}</span>
             </HeaderChip>
           </TooltipTarget>
           <TooltipTarget text={shown === 'recording' ? 'Stop the recording' : 'Turn the microphone off'}>
