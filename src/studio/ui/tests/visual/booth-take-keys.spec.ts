@@ -355,20 +355,22 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     expect(await dawRecording(page)).toBeFalsy();
   });
 
-  test('a question keeps Enter: "Roll again from ¶ N?" is not answered by the take key, and the take goes on', async ({ page }) => {
-    await openBooth(page, '?mockVoiceFolders=1&mockRollReplaces=1');
-    await page.getByRole('button', { name: /^Record$/ }).click();
-    await expect(stop(page)).toBeVisible();
-    await pastStartGuard(page);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.keyboard.press('r');
-    const question = page.getByRole('alertdialog', { name: /^Roll again from/ });
-    await expect(question).toBeVisible();
-    await page.keyboard.press('Enter');
-    await quiet(page);
-    await expect(question).toBeVisible();
-    expect(await dawRecording(page)).toBe(true);
-  });
+  for (const key of ['Enter', 'Space'])
+    test(`${key} answers "Roll again from ¶ N?" with Keep recording, so the take goes on (#4218)`, async ({ page }) => {
+      await openBooth(page, '?mockVoiceFolders=1&mockRollReplaces=1');
+      await page.getByRole('button', { name: /^Record$/ }).click();
+      await expect(stop(page)).toBeVisible();
+      await pastStartGuard(page);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('r');
+      const question = page.getByRole('alertdialog', { name: /^Roll again from/ });
+      await expect(question.getByRole('button', { name: 'Keep recording' })).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(question).toBeHidden();
+      await quiet(page);
+      expect(await dawRecording(page)).toBe(true);
+      await expect(stop(page)).toBeVisible();
+    });
 
   // "Stop recording?" is answered by the take key (the owner's decision, #4175): focus opens on the question itself (no button), the key stops the take, and the question closes once nothing records. Keep recording is one Escape away.
   test('"Stop recording?" opens with no button focused; the take key stops the take and leaves no question behind', async ({ page }) => {
