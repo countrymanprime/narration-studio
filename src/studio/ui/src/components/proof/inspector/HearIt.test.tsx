@@ -508,6 +508,17 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
+  it('answers a press at once while the DAW is known to record, however slow the link', async () => {
+    const t = setup(placed(), () => new Promise<never>(() => {}));
+    setDawRecording('REAPER');
+    await userEvent.click(hear());
+    // Well inside `PLAY_DEADLINE_MS`, which is what the old wait for the DAW's answer took.
+    await waitFor(() => expect(toasted()?.[0]).toBe('REAPER is recording, so nothing plays. Stop recording first.'), { timeout: 500 });
+    expect(t.api.findingsLoop).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    setDawRecording(null);
+  });
+
   it('a loop call that never answers hands the note to the app after the deadline', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let answerLoop: (value: FindingNavigation) => void = () => {};
