@@ -155,7 +155,7 @@ describe('accepting records the words and Undo puts the flag back', () => {
     render(<Harness journal={journal} chapterId="c1" keys={['p-1:7']} api={api} />);
     fireEvent.click(screen.getByText('go'));
     await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Not flagged any more.', expect.any(Function), { entry: expect.any(Number) }));
-    expect(accept).toHaveBeenCalledWith('c1', ['p-1:7']);
+    expect(accept).toHaveBeenCalledWith('c1', ['p-1:7'], []);
     expect((await journal.entries()).length).toBe(1);
     const undo = toastUndo.mock.calls[0][1];
     await act(async () => {
@@ -272,6 +272,15 @@ describe('actions another slice supplies', () => {
     const cut = marksDoc({ cuts: [{ id: 'c1', a: 0, b: 1, mode: 'close', keys: [um.key], off0: um.off0!, off1: um.off1! }] });
     card({ flag: um.key }, cut);
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  // #4559: "Keep this addition" failed for every added word and closed the card all the same.
+  it('keeps the card open when the words cannot be kept', async () => {
+    const accept = vi.fn(() => Promise.resolve(false));
+    const props = card({ flag: firstOf(doc, 'extra').key, accept });
+    await act(async () => void fireEvent.click(screen.getByText('Keep this addition')));
+    expect(accept).toHaveBeenCalledOnce();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it('Leave in place closes a doubled read and changes nothing', () => {

@@ -584,6 +584,7 @@ export function createMockApi(
       manuscriptReady,
       () => s.chapters,
       () => s.paragraphs,
+      (chapterId) => workspace.workspaceAlignment(chapterId),
     ),
     ...createMarksMock(
       manuscriptReady,

@@ -57,6 +57,8 @@ without the colour:
   misheard a correct read, and a word heard as something unlike it scores high;
 - **Low confidence**: a word the recogniser was unsure of, with a thin amber underline.
 
+A flagged word's card can keep it as read: **It is right, accept** for a script word, **Keep this addition** for words that are not in the script. The flag goes, **Undo** brings it back, and it stays gone after you reopen the project. A kept addition is remembered as that word at that place in the recording, so after a new check or take a different word there is flagged again. Words added inside the chapter's spoken title cannot be kept; a message says they were not.
+
 Red means the words are wrong, amber means the recording or the recogniser is in doubt. The same colours mark the matching
 spans on the waveform, the kind chip on a word's card, the rows of the drawer's found list and, in a take's line, the words
 the take left out (as not read) and added (as extra). A cut word is struck through, and a selected or playing word keeps its own fill;

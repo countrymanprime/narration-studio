@@ -77,6 +77,8 @@ export interface ChapterInput {
   effects: WordEffect[];
   /** Keys of words the narrator said are right: no longer flagged. */
   accepted: string[];
+  /** Whether an added word is one the narrator kept: by where it was heard, since its key is only this check's N. */
+  isKept?: (item: DocItem) => boolean;
   /** How much of the script is recorded, 0 to 100, for paragraphs with no take (default 100). */
   recordedPercent?: number;
 }
@@ -188,7 +190,7 @@ interface Seg {
 }
 
 export function buildDoc(input: ChapterInput): ChapterDoc {
-  const { paragraphs: paras, aligner: eng, cuts, effects, accepted } = input;
+  const { paragraphs: paras, aligner: eng, cuts, effects, accepted, isKept } = input;
   const total = paras.reduce((a, p) => a + tokenCount(p.text), 0);
   const recordedWords = (total * (input.recordedPercent ?? 100)) / 100;
   const probe = paras.length ? eng.heard({ id: paras[0].id, text: paras[0].text }) : null;
@@ -377,7 +379,7 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
           const k = cuts.find((c) => c.keys.includes(it.key) && (it.off0 as number) < c.off1 && (it.off1 as number) > c.off0)?.id;
           if (k) it.cut = k;
           it.fx = fxOf(it.key);
-          if (accepted.includes(it.key)) it.accepted = true;
+          if (accepted.includes(it.key) || isKept?.(it)) it.accepted = true;
           push(it, lastU);
           prevEnd = it.t1 ?? prevEnd;
           return;

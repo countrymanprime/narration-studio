@@ -690,7 +690,7 @@ export function EditingBody(props: EditingBodyProps) {
                 flag={state.flag}
                 score={scoreOf(read, state.flag)}
                 hear={playlist.length ? (start, end) => playback.playFrom(start, end) : null}
-                accept={(keys) => void accept(keys)}
+                accept={accept}
                 onClose={() => dispatch({ type: 'closeFlag' })}
               />
             ) : null}

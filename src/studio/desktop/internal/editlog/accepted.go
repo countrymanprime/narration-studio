@@ -5,16 +5,19 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"desktop/internal/persist"
 )
 
-// AcceptedVersion is the only accepted.json version this package reads or writes.
-const AcceptedVersion = 1
+// AcceptedVersion is the newest accepted.json version this package reads or writes. A file is written as version 2 only while
+// it keeps a word said and not in the script, so an older app refuses that file instead of keeping it aside.
+const AcceptedVersion = 2
 
 // acceptedWhat names the file for the narrator in a persist notice or an error.
 const acceptedWhat = "accepted words"
@@ -55,6 +58,9 @@ type Accepted struct {
 	Ordinal     int       `json:"ordinal"`
 	Text        string    `json:"text"`
 	AcceptedAt  time.Time `json:"acceptedAt"`
+	// At is where an added word (key `paragraphId:xN`) was heard, which is what keeps it: the page matches it on this and the
+	// text, never on N. Nil for a word of the script.
+	At *SaidAt `json:"at,omitempty"`
 	// Paragraph is the line's index in the manuscript, or nil when the line is gone.
 	Paragraph   *int   `json:"paragraph"`
 	Stale       bool   `json:"stale"`
@@ -87,6 +93,15 @@ type Config struct {
 type acceptedFile struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	Words         []AcceptedWord `json:"words"`
+	Said          []acceptedSaid `json:"said,omitempty"`
+}
+
+// acceptedSaid is an added word kept as read, as stored: what was heard and where. Ordinal is the N its key had.
+type acceptedSaid struct {
+	ChapterID   string `json:"chapterId"`
+	ParagraphID string `json:"paragraphId"`
+	SaidCut
+	AcceptedAt time.Time `json:"acceptedAt"`
 }
 
 // Service reads and writes a project's Editing records. It holds no state of its own, so the host builds one per call; the
@@ -113,19 +128,22 @@ func (s *Service) List(chapterID string) (AcceptedWords, error) {
 	if err != nil {
 		return result, err
 	}
-	result.Words = resolveChapter(file.Words, chapterID, s.manuscript())
+	result.Words = resolveChapter(file, chapterID, s.manuscript())
 	return result, nil
 }
 
-// Accept records words of a chapter as accepted. Every key must name a word of the chapter's current text, or nothing is
-// saved. A key already accepted (with the same text) is not recorded twice; Changed lists only the new ones.
-func (s *Service) Accept(chapterID string, keys []string) (AcceptedChange, error) {
+// Accept records words of a chapter as accepted. Every key must name a word of the chapter's current text, and every said
+// word a paragraph of the chapter and a place in its audio, or nothing is saved. A key already accepted (with the same text) is not recorded twice; Changed lists only the new ones.
+func (s *Service) Accept(chapterID string, keys []string, said ...SaidWord) (AcceptedChange, error) {
 	if s.config.Project == "" {
 		return AcceptedChange{}, errors.New("save the project first")
 	}
-	parsed, err := parseKeys(keys)
-	if err != nil {
-		return AcceptedChange{}, err
+	var parsed []wordKey
+	var err error
+	if len(keys) > 0 || len(said) == 0 {
+		if parsed, err = parseKeys(keys); err != nil {
+			return AcceptedChange{}, err
+		}
 	}
 	book := s.manuscript()
 	if !hasChapter(book, chapterID) {
@@ -142,6 +160,10 @@ func (s *Service) Accept(chapterID string, keys []string) (AcceptedChange, error
 			return AcceptedChange{}, errors.New("that word is past the end of its line")
 		}
 		texts[index] = words[key.ordinal]
+	}
+	added, err := keptSaid(book, chapterID, said)
+	if err != nil {
+		return AcceptedChange{}, err
 	}
 	unlock := lockFile(AcceptedFile(s.config.Project))
 	defer unlock()
@@ -171,12 +193,22 @@ func (s *Service) Accept(chapterID string, keys []string) (AcceptedChange, error
 		}
 		changed = append(changed, key.key)
 	}
+	for _, word := range added {
+		word.AcceptedAt = now
+		same := slices.IndexFunc(file.Said, word.sameWord)
+		if same >= 0 {
+			continue
+		}
+		// An older record under the same key is another word by now: it gives way, so one key is one record.
+		file.Said = append(slices.DeleteFunc(file.Said, func(other acceptedSaid) bool { return other.ChapterID == chapterID && other.key() == word.key() }), word)
+		changed = append(changed, word.key())
+	}
 	if len(changed) > 0 {
-		if err := writeVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
+		if err := s.writeAccepted(file); err != nil {
 			return AcceptedChange{}, err
 		}
 	}
-	return AcceptedChange{AcceptedWords: AcceptedWords{ChapterID: chapterID, Words: resolveChapter(file.Words, chapterID, book)}, Changed: changed}, nil
+	return AcceptedChange{AcceptedWords: AcceptedWords{ChapterID: chapterID, Words: resolveChapter(file, chapterID, book)}, Changed: changed}, nil
 }
 
 // Unaccept removes words of a chapter from the accepted list, stale ones included, so their flags show again. A key that is
@@ -185,9 +217,21 @@ func (s *Service) Unaccept(chapterID string, keys []string) (AcceptedChange, err
 	if s.config.Project == "" {
 		return AcceptedChange{}, errors.New("save the project first")
 	}
-	parsed, err := parseKeys(keys)
-	if err != nil {
-		return AcceptedChange{}, err
+	remove := make(map[string]bool, len(keys))
+	scriptKeys := []string{}
+	for _, key := range keys {
+		if addedKey(key) {
+			remove[key] = true
+		} else {
+			scriptKeys = append(scriptKeys, key)
+		}
+	}
+	var parsed []wordKey
+	if len(scriptKeys) > 0 || len(remove) == 0 {
+		var err error
+		if parsed, err = parseKeys(scriptKeys); err != nil {
+			return AcceptedChange{}, err
+		}
 	}
 	unlock := lockFile(AcceptedFile(s.config.Project))
 	defer unlock()
@@ -195,7 +239,6 @@ func (s *Service) Unaccept(chapterID string, keys []string) (AcceptedChange, err
 	if err != nil {
 		return AcceptedChange{}, err
 	}
-	remove := make(map[string]bool, len(parsed))
 	for _, key := range parsed {
 		remove[key.key] = true
 	}
@@ -209,13 +252,20 @@ func (s *Service) Unaccept(chapterID string, keys []string) (AcceptedChange, err
 		}
 		kept = append(kept, word)
 	}
+	file.Words = kept
+	file.Said = slices.DeleteFunc(file.Said, func(word acceptedSaid) bool {
+		if word.ChapterID != chapterID || !remove[word.key()] {
+			return false
+		}
+		changed = append(changed, word.key())
+		return true
+	})
 	if len(changed) > 0 {
-		file.Words = kept
-		if err := writeVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, file); err != nil {
+		if err := s.writeAccepted(file); err != nil {
 			return AcceptedChange{}, err
 		}
 	}
-	return AcceptedChange{AcceptedWords: AcceptedWords{ChapterID: chapterID, Words: resolveChapter(kept, chapterID, s.manuscript())}, Changed: changed}, nil
+	return AcceptedChange{AcceptedWords: AcceptedWords{ChapterID: chapterID, Words: resolveChapter(file, chapterID, s.manuscript())}, Changed: changed}, nil
 }
 
 type wordKey struct {
@@ -309,14 +359,69 @@ func resolve(word AcceptedWord, book Book) Accepted {
 	return result
 }
 
+// addedKey reports whether key names a word said and not in the script (`paragraphId:xN`).
+func addedKey(key string) bool {
+	_, digits, ok := strings.Cut(key, ":x")
+	ordinal, err := strconv.Atoi(digits)
+	return ok && err == nil && ordinal >= 0 && digits == strconv.Itoa(ordinal)
+}
+
+func (w acceptedSaid) key() string { return w.ParagraphID + ":x" + strconv.Itoa(w.Ordinal) }
+
+// sameWord reports whether other is this word at this place, whatever N the page gives it now.
+func (w acceptedSaid) sameWord(other acceptedSaid) bool {
+	return other.ChapterID == w.ChapterID && other.ParagraphID == w.ParagraphID && other.Text == w.Text && other.ItemGUID == w.ItemGUID && math.Abs(other.Start-w.Start) < 0.05
+}
+
+// keptSaid checks the added words an accept names: each in a paragraph of the chapter, with what was heard and where.
+func keptSaid(book Book, chapterID string, said []SaidWord) ([]acceptedSaid, error) {
+	if len(said) > MaxKeys {
+		return nil, fmt.Errorf("at most %d words can be changed at once", MaxKeys)
+	}
+	kept := make([]acceptedSaid, 0, len(said))
+	for _, word := range said {
+		paragraphID, _, _ := strings.Cut(word.Key, ":")
+		_, found := findLine(book, chapterID, paragraphID)
+		if !addedKey(word.Key) || !found || strings.TrimSpace(word.Text) == "" || utf8.RuneCountInString(word.Text) > MaxCutText || word.At.ItemGUID == "" {
+			return nil, errors.New("The added words were not kept: where they are in the recording is not known.")
+		}
+		ordinal, _ := strconv.Atoi(word.Key[strings.LastIndexByte(word.Key, 'x')+1:])
+		kept = append(kept, acceptedSaid{ChapterID: chapterID, ParagraphID: paragraphID, SaidCut: SaidCut{Ordinal: ordinal, Text: word.Text, SaidAt: word.At}})
+	}
+	return kept, nil
+}
+
+// writeAccepted writes accepted.json at the version its words need; the caller holds the file's lock.
+func (s *Service) writeAccepted(file acceptedFile) error {
+	file.SchemaVersion = 1
+	if len(file.Said) > 0 {
+		file.SchemaVersion = AcceptedVersion
+	}
+	return writeVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, file)
+}
+
 // resolveChapter resolves a chapter's stored words and puts them in reading order: by line, then ordinal; a word whose line
 // is gone goes last.
-func resolveChapter(stored []AcceptedWord, chapterID string, book Book) []Accepted {
+func resolveChapter(stored acceptedFile, chapterID string, book Book) []Accepted {
 	result := []Accepted{}
-	for _, word := range stored {
+	for _, word := range stored.Words {
 		if word.ChapterID == chapterID {
 			result = append(result, resolve(word, book))
 		}
+	}
+	for _, word := range stored.Said {
+		if word.ChapterID != chapterID {
+			continue
+		}
+		at := word.SaidAt
+		entry := Accepted{Key: word.key(), ParagraphID: word.ParagraphID, Ordinal: word.Ordinal, Text: word.Text, At: &at, AcceptedAt: word.AcceptedAt}
+		if line, ok := findLine(book, chapterID, word.ParagraphID); ok {
+			index := line.Index
+			entry.Paragraph = &index
+		} else {
+			entry.Stale, entry.StaleReason = true, StaleParagraphMissing
+		}
+		result = append(result, entry)
 	}
 	at := func(word Accepted) int {
 		if word.Paragraph != nil {
@@ -350,12 +455,17 @@ func validAccepted(file acceptedFile) error {
 		}
 		seen[key] = true
 	}
+	for _, word := range file.Said {
+		if word.ChapterID == "" || word.ParagraphID == "" || strings.ContainsRune(word.ParagraphID, ':') || word.Ordinal < 0 || word.Text == "" || word.ItemGUID == "" {
+			return errors.New("an accepted word breaks the file's rules")
+		}
+	}
 	return nil
 }
 
 // readAccepted reads accepted.json; the caller holds the file's lock.
 func (s *Service) readAccepted() (acceptedFile, error) {
-	file := acceptedFile{SchemaVersion: AcceptedVersion, Words: []AcceptedWord{}}
+	file := acceptedFile{SchemaVersion: 1, Words: []AcceptedWord{}}
 	var decoded acceptedFile
 	found, err := readVersioned(s.config.Reporter, AcceptedFile(s.config.Project), acceptedWhat, AcceptedVersion, &decoded, validAccepted)
 	if err != nil {
@@ -364,5 +474,6 @@ func (s *Service) readAccepted() (acceptedFile, error) {
 	if found && decoded.Words != nil {
 		file.Words = decoded.Words
 	}
+	file.Said = decoded.Said
 	return file, nil
 }

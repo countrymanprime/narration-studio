@@ -1,0 +1,22 @@
+{
+  "changed": [
+    "p-000001:x0"
+  ],
+  "chapterId": "c-0001",
+  "words": [
+    {
+      "acceptedAt": "2026-09-21T10:00:00Z",
+      "at": {
+        "end": 2.3,
+        "itemGuid": "{ITEM-1}",
+        "start": 2
+      },
+      "key": "p-000001:x0",
+      "ordinal": 0,
+      "paragraph": 0,
+      "paragraphId": "p-000001",
+      "stale": false,
+      "text": "um"
+    }
+  ]
+}

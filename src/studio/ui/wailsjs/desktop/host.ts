@@ -1308,8 +1308,8 @@ export function DiagnosticsState(): $CancellablePromise<string> {
  * EditingAccept records words of a chapter as accepted, so they are no longer flagged. Every key must name a word of the
  * chapter's current text, or nothing is saved; a word already accepted is not recorded twice.
  */
-export function EditingAccept(chapterID: string, keys: string[]): $CancellablePromise<string> {
-    return $Call.ByID(2697825286, chapterID, keys);
+export function EditingAccept(chapterID: string, keys: string[], said: editlog$0.SaidWord[]): $CancellablePromise<string> {
+    return $Call.ByID(2697825286, chapterID, keys, said);
 }
 
 /**

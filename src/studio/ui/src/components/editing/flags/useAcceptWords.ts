@@ -34,7 +34,7 @@ function acceptedMessage({ changed, failed }: Accepted): string {
  * accept is the host's own sentence in a toast and nothing is journalled; a note the host does not change (the check ran again since)
  * leaves the accept made, and the toast says so.
  */
-export function useAcceptWords({ journal, chapterId, doc, onChange }: AcceptOptions): (keys: string[]) => Promise<void> {
+export function useAcceptWords({ journal, chapterId, doc, onChange }: AcceptOptions): (keys: string[]) => Promise<boolean> {
   const log = usePort('editLog');
   const findings = usePort('findings');
   const latest = useRef(doc);
@@ -42,12 +42,20 @@ export function useAcceptWords({ journal, chapterId, doc, onChange }: AcceptOpti
   return useCallback(
     async (keys: string[]) => {
       const now = latest.current;
+      // A word said and not in the script is named by what was heard and where, never by its `xN` alone (#4559).
+      const added = keys.flatMap((key) => {
+        const item = now.items[now.index.get(key) ?? -1];
+        if (item?.kind !== 'x') return [];
+        const { said, token } = item.src ?? {};
+        return [{ key, text: item.text, ...(said !== undefined ? { index: said } : token !== undefined ? { token } : {}) }];
+      });
+      const script = keys.filter((key) => !added.some((word) => word.key === key));
       const result = await journal.act<Accepted>({
         label: keys.length === 1 ? 'Accepted a word' : `Accepted ${plural(keys.length, 'word')}`,
         touches: [`editing/${chapterId}/accepted`, 'pickups'],
         run: async () => {
           try {
-            await log.editingAccept(chapterId, keys);
+            await log.editingAccept(chapterId, script, added);
           } catch (e) {
             return { ok: false as const, refusal: { code: 'host_refused', reason: e instanceof Error ? e.message : String(e) } };
           }
@@ -70,7 +78,7 @@ export function useAcceptWords({ journal, chapterId, doc, onChange }: AcceptOpti
       });
       if (!result.ok) {
         overlay.toast(result.refusal.reason, { tone: 'error' });
-        return;
+        return false;
       }
       const { id, value } = result.value;
       onChange?.();
@@ -87,6 +95,7 @@ export function useAcceptWords({ journal, chapterId, doc, onChange }: AcceptOpti
         },
         { entry: id },
       );
+      return true;
     },
     [journal, chapterId, log, findings, onChange],
   );

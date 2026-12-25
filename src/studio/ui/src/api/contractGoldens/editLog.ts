@@ -7,4 +7,5 @@ export const editLogGoldens: Record<string, z.ZodType> = {
   'edit-accepted-list.json': acceptedWordsSchema,
   'edit-accepted-accept.json': acceptedWordsChangeSchema,
   'edit-accepted-unaccept.json': acceptedWordsChangeSchema,
+  'edit-accepted-said.json': acceptedWordsChangeSchema,
 };

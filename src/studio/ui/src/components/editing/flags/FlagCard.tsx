@@ -32,7 +32,7 @@ export interface FlagCardProps {
   /** Plays the seconds from `start` to `end` of the chapter; null while there is no audio. */
   hear: ((start: number, end: number) => void) | null;
   /** Records words as read (see `useAcceptWords`). */
-  accept: (keys: string[]) => void;
+  accept: (keys: string[]) => void | Promise<boolean>;
   onClose: () => void;
 }
 
@@ -124,8 +124,10 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
     close();
   };
   const accepted = (): void => {
-    accept(keys);
-    onClose();
+    const taken = accept(keys);
+    // A refused keep leaves the card open, with the focus on its button.
+    if (taken) void taken.then((ok) => ok && onClose());
+    else onClose();
   };
   const hearIt = (): void => {
     if (!hear || !it || it.t0 == null) return;
