@@ -91,3 +91,15 @@ export const Pending: Story = {
     await expect(canvas.getByRole('button', { name: 'Record' })).toHaveAttribute('aria-busy', 'true');
   },
 };
+
+/** Busy and still pressable: a second press calls the action off, as the Booth's Record does while a take is starting. */
+export const PendingPressable: Story = {
+  render: () => (
+    <SplitButton label="Recording">
+      <SplitMain pending pressableWhilePending aria-label="Record, starting. Press to call it off">
+        Record
+      </SplitMain>
+      <SplitSide label="Record options" aria-haspopup="dialog" />
+    </SplitButton>
+  ),
+};

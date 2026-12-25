@@ -654,8 +654,8 @@ export type WordTimes = {
 /** daw_record_ended: the undo points the DAW's history gained for a take the narrator stopped in the DAW (0 from an older script). */
 export type DawRecordEnded = { undoSteps: number };
 
-/** daw_project_edited: REAPER's change counter, which rises on every edit, saved or not. */
-export type DawProjectEdited = { changeCount: number };
+/** daw_project_edited: REAPER's change counter, which rises on every edit, saved or not, and whether another project is open (the counts of two can match). */
+export type DawProjectEdited = { changeCount: number; projectChanged: boolean };
 
 /** The actions `dawTransportSync` takes: put the DAW's cursor at `seconds`, play from `seconds`, play the stretch `seconds` to `until` and have the DAW
  * stop itself at `until` (`playRange`), stop, and take or renew the lease on the position stream (`seconds` is ignored by the last two, `until` by all

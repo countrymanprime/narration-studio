@@ -4,10 +4,11 @@ import { overlay, TOAST_MAX_MS } from '../overlay/overlayService';
 import type { DawKind } from '../api/contracts/daw';
 import { useDawKind } from '../useDawKind';
 import { DAW_ACTION_KINDS } from '../api/contracts/daw';
-import { createJournal, type Journal } from './journal/createJournal';
+import { createJournal, type Journal, type StillOpen } from './journal/createJournal';
 import { createHostEvents, createKeyedSlots, createSlots, StudioStoreProvider, useStudio, type StudioRegistry } from './slots';
-import { createStudioStore, type StudioStore } from './store/createStudioStore';
+import { createStudioStore, READ_GIVES_UP_MS, type StudioStore } from './store/createStudioStore';
 import { bindProjectGate } from '../sharedChapter';
+import { folderKey } from '../projectFolder';
 
 export { useStudio };
 
@@ -18,6 +19,24 @@ export function dawShortName(daw: DawKind): string {
 
 const StudioContext = createContext<Journal | null>(null);
 const StoreContext = createContext<StudioStore<StudioRegistry> | null>(null);
+
+/** A `StillOpen` for the project the store is on now. After an attach it waits to hear which project that was: a second launch may attach this one again. */
+function markProject(store: StudioStore<StudioRegistry>): StillOpen {
+  const on = store.project();
+  const same = () => on === undefined || folderKey(store.project() ?? '') === folderKey(on);
+  return () => {
+    if (!store.unheard()) return same();
+    return new Promise<boolean>((resolve) => {
+      const answer = (still: boolean) => {
+        clearTimeout(timer);
+        stop();
+        resolve(still);
+      };
+      const stop = store.subscribe(() => !store.unheard() && answer(same()));
+      const timer = setTimeout(() => answer(false), READ_GIVES_UP_MS);
+    });
+  };
+}
 
 /**
  * The composition root of the command journal and the read-model store for the shell. It creates the one journal
@@ -46,6 +65,7 @@ export function StudioProvider({
   const dawRef = useRef(dawPort);
   dawRef.current = dawPort;
   const waits = useRef(0);
+  const storeRef = useRef<StudioStore<StudioRegistry> | null>(null);
   const [created] = useState(() =>
     createJournal({
       dawName: () => nameRef.current,
@@ -61,6 +81,7 @@ export function StudioProvider({
         return () => overlay.dismissTopic(topic);
       },
       onUndoStart: (id) => overlay.undoStarting(id),
+      projectMark: () => markProject(storeRef.current!),
       // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
       onDawWait: (_label, id) => {
         overlay.undoWaiting(id);
@@ -85,6 +106,7 @@ export function StudioProvider({
   );
   const journal = provided ?? created;
   const store = providedStore ?? createdStore;
+  storeRef.current = store;
   useEffect(() => store.start(), [store]);
   // The last chapter's writes wait while the store has not heard which project the host attached (see `sharedChapter.ts`).
   useEffect(

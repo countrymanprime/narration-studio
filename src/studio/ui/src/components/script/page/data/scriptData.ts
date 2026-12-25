@@ -1,6 +1,6 @@
 // The Script page's read cache: the chapter list, each chapter's paragraphs and dialogue cues, the marks, the prep record and the Story
 // Bible's entries and types, each read once through its port and kept until something says it changed. The cues are read for the
-// chapters the reader draws, never for the whole book. A failed read is
+// chapters the reader draws and those holding a bookmark (its words name it), never for the whole book. A failed read is
 // a state holding the host's sentence, never a throw, and a reload keeps the last value on show while it runs. Of two reads of the
 // same thing only the one started last is kept, whichever answers last. When a job ends
 // (an import, a Story Bible build) everything loaded is read again; a project switch drops the old answers and reads the same

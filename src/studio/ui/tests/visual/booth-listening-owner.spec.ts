@@ -10,7 +10,8 @@ test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(90_000);
 
 type Calls = { stops: number; listeningStops: number; listeningStarts: number };
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 // Records the text of everything added to the page from now on, with the time since this call: a toast a press raised and that has gone by the time a failed wait is read is still there.
 const watchAddedText = (page: Page): Promise<void> =>
   page.evaluate(() => {

@@ -87,6 +87,17 @@
     "kept": 0,
     "undoPoints": 0
   },
+  "unconfirmed.start": {
+    "outcome": "refused",
+    "reason": "unconfirmed",
+    "message": "The app cannot tell whether REAPER started the take, so it asked REAPER to stop it."
+  },
+  "unconfirmed.stop": {
+    "outcome": "stopped",
+    "restored": 0,
+    "kept": 0,
+    "undoPoints": 0
+  },
   "unsupported.start": {
     "outcome": "refused",
     "reason": "unsupported",

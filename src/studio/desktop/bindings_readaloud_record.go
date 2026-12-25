@@ -42,10 +42,13 @@ const writeCommandTimeout = 2*bridge.DefaultAnswerTimeout + bridge.LateAnswerWai
 // change. With less, a slow read leaves the command too little, and a change that then lands is reported as not confirmed (#3752).
 const readThenWriteTimeout = 2 * (bridge.DefaultAnswerTimeout + bridge.LateAnswerWait)
 
-// readAloudVoiceStartTimeout is readAloudRecordStartTimeout plus the wait for REAPER's live track list (tracksLiveTimeout) that a call
-// resolving the chapter's voice makes first, so a slow list read does not eat the arm's own budget (a list answering in 2.5 s must
-// still leave the arm its 3 s).
-const readAloudVoiceStartTimeout = readAloudRecordStartTimeout + tracksLiveTimeout
+// readAloudVoiceStartTimeout bounds a whole record start: the live track list read that resolves the chapter's voice (tracksLiveTimeout),
+// then the arm, the punch's cursor move and the start, each with the bridge's usual wait and its late wait for a command REAPER has read
+// (bridge.LateAnswerWait, #3752). A shorter bound gave up on a slow link while REAPER went on to record (#4355).
+const readAloudVoiceStartTimeout = tracksLiveTimeout + 3*(bridge.DefaultAnswerTimeout+bridge.LateAnswerWait)
+
+// readAloudUnconfirmed is the reason of a start REAPER took and never confirmed: the app cannot know whether a take runs.
+const readAloudUnconfirmed = "unconfirmed"
 
 // ReadAloudRecording is what a record start or a record stop did, in the shape the control bar reads. Outcome
 // is "started", "stopped" or "refused" (Reason and Message say why; nothing in REAPER changed for a refusal).
@@ -152,7 +155,7 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 		// REAPER took the command and had not confirmed it when the wait ended (#3645): it may have done it, so this is neither "not answering" nor "nothing started".
 		return readAloudRefused("timeout", lateAnswerSentence(name))
 	case errors.Is(err, context.DeadlineExceeded):
-		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm within 3 seconds. Nothing started.", name))
+		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so nothing started.", name))
 	case errors.Is(err, bridge.ErrNoTrackArmed):
 		return readAloudRefused("not_armed", fmt.Sprintf("No track is armed in %s.", name))
 	case errors.Is(err, bridge.ErrSeveralTracksArmed):
@@ -258,6 +261,11 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	}
 	armed, err := recorder.ArmOnly(ctx, guid)
 	timeline.Mark("armed")
+	if errors.Is(err, bridge.ErrAnswerLate) {
+		// No record command was sent, so no take started; the arms may still have moved.
+		stopBehind(recorder)
+		return readAloudNotStarted(name), nil
+	}
 	if err != nil {
 		return readAloudRecordRefusal(name, err), nil
 	}
@@ -271,6 +279,12 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		_, err := puncher.PunchTo(ctx, *at, 0)
 		timeline.Mark("punched")
 		if err != nil {
+			if errors.Is(err, bridge.ErrAnswerLate) {
+				if armed.Changed {
+					stopBehind(recorder)
+				}
+				return readAloudNotStarted(name), nil
+			}
 			if armed.Changed {
 				putArmsBack(recorder)
 			}
@@ -278,9 +292,20 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		}
 		opts, message = dawport.RecordOptions{Start: bridge.StartHere}, readAloudRecordingFrom(*at)
 	}
+	// The app is closing (ServiceShutdown cancels the starts that are out): no record command goes to the DAW behind the stop it sent.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return readAloudNotStarted(name), nil
+	}
 	started, err := recorder.RecordStart(ctx, guid, opts)
 	// RecordStart answers once REAPER reports recording, which with its pre-roll on record is when the pre-roll begins.
 	timeline.Mark("recording")
+	if errors.Is(err, bridge.ErrAnswerLate) {
+		// REAPER has the command and may start the take at any moment. record_stop goes behind it, whether or not the arms changed, so a
+		// late start is stopped and keeps what it recorded rather than running with nothing showing it (#4355). It stays in the DAW's
+		// folder until the DAW reads it (stopBehind): a stop taken back after 3 seconds would leave the late start recording.
+		stopBehind(recorder)
+		return readAloudRefused(readAloudUnconfirmed, fmt.Sprintf("The app cannot tell whether %s started the take, so it asked %s to stop it.", name, name)), nil
+	}
 	if err != nil {
 		if armed.Changed {
 			putArmsBack(recorder)
@@ -291,9 +316,25 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	return ReadAloudRecording{Outcome: "started", Message: message, TrackGUID: started.TrackGUID, Position: &position}, nil
 }
 
+// readAloudNotStarted is the refusal of a start whose arm or cursor move REAPER did not confirm: the record command was never sent.
+func readAloudNotStarted(name string) ReadAloudRecording {
+	return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so no take was started.", name))
+}
+
 // readAloudRecordingFrom is the sentence a start at a punch answers with, so the narrator sees where the take begins.
 func readAloudRecordingFrom(at float64) string {
 	return fmt.Sprintf("Recording from %.1f seconds.", at)
+}
+
+// stopBehind sends the stop that follows a command the DAW has read and not confirmed. A recorder that can leave a stop for a busy DAW
+// does (dawport.StopQueuer); one that cannot is asked as putArmsBack asks.
+func stopBehind(recorder dawport.Recorder) {
+	if queuer, ok := recorder.(dawport.StopQueuer); ok {
+		// A send that fails (the folder is gone) is logged by the bridge; there is no other way to reach the DAW.
+		_ = queuer.QueueRecordStop()
+		return
+	}
+	putArmsBack(recorder)
 }
 
 // putArmsBack asks the recorder to give the narrator's arms back after a start that failed once the arms had changed,
@@ -316,7 +357,7 @@ func (h *Host) ReadAloudRecordStart(chapterID string) (string, error) {
 	recorder := recorderFrom(svc)
 	ctx, cancel := context.WithTimeout(presstimeline.With(context.Background(), h.timeline), readAloudVoiceStartTimeout)
 	defer cancel()
-	defer h.startingRecording()()
+	defer h.startingRecording(cancel, recorder)()
 	result, err := readAloudRecordStartIn(ctx, h.services(), recorder, trackStateReaderFrom(svc), chapterID)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
@@ -324,14 +365,31 @@ func (h *Host) ReadAloudRecordStart(chapterID string) (string, error) {
 	return encodeBinding(result, err)
 }
 
-// startingRecording marks a record start in flight until the returned func runs, so BoothVoiceSet does not arm a lane under it.
-func (h *Host) startingRecording() func() {
+// readAloudStartOut is a DAW record start that has not answered: how to end its wait, and the recorder it was asked of. The recorder is
+// kept because a DAW too busy to answer may not be resolved afresh.
+type readAloudStartOut struct {
+	cancel   context.CancelFunc
+	recorder dawport.Recorder
+}
+
+// startingRecording marks a record start in flight until the returned func runs, so BoothVoiceSet does not arm a lane under it. cancel,
+// and recorder, when there are, let a closing app end that start's wait and send the stop behind it (stopReadAloudRecordingOnShutdown).
+func (h *Host) startingRecording(cancel context.CancelFunc, recorder dawport.Recorder) func() {
 	h.mu.Lock()
 	h.readAloudStarting++
+	h.readAloudStartSeq++
+	seq := h.readAloudStartSeq
+	if cancel != nil && recorder != nil {
+		if h.readAloudStartsOut == nil {
+			h.readAloudStartsOut = map[uint64]readAloudStartOut{}
+		}
+		h.readAloudStartsOut[seq] = readAloudStartOut{cancel: cancel, recorder: recorder}
+	}
 	h.mu.Unlock()
 	return func() {
 		h.mu.Lock()
 		h.readAloudStarting--
+		delete(h.readAloudStartsOut, seq)
 		h.mu.Unlock()
 	}
 }
@@ -365,7 +423,7 @@ func (h *Host) ReadAloudRecordStartAt(chapterID string, at float64) (string, err
 	recorder := recorderFrom(svc)
 	ctx, cancel := context.WithTimeout(presstimeline.With(context.Background(), h.timeline), readAloudVoiceStartTimeout)
 	defer cancel()
-	defer h.startingRecording()()
+	defer h.startingRecording(cancel, recorder)()
 	result, err := readAloudRecordStartAtIn(ctx, h.services(), recorder, puncherFrom(svc), trackStateReaderFrom(svc), chapterID, at)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
@@ -381,6 +439,10 @@ func readAloudRecordStopIn(ctx context.Context, name string, recorder dawport.Re
 		return readAloudUnsupportedRefusal(name), nil
 	}
 	stopped, err := recorder.RecordStop(ctx)
+	if errors.Is(err, bridge.ErrNoAnswer) && !errors.Is(err, bridge.ErrAnswerLate) {
+		// A frozen DAW never read it, so the wait took it back. A stop of our own take is never withdrawn (#4355): it is left for the DAW.
+		stopBehind(recorder)
+	}
 	if err != nil {
 		return readAloudRecordRefusal(name, err), nil
 	}
@@ -393,7 +455,12 @@ func (h *Host) ReadAloudRecordStop() (string, error) {
 	if h.recordsInApp(svc) {
 		return encodeBinding(builtinRecordStop(svc), nil)
 	}
-	result, err := readAloudRecordStopIn(context.Background(), readAloudAdapterName(svc), recorderFrom(svc))
+	recorder := recorderFrom(svc)
+	if recorder == nil {
+		// A frozen DAW can stop resolving as a recorder; the take this app started is still stopped through the one that started it.
+		recorder = h.recordingWith()
+	}
+	result, err := readAloudRecordStopIn(context.Background(), readAloudAdapterName(svc), recorder)
 	h.clearReadAloudRecording()
 	return encodeBinding(result, err)
 }
@@ -404,6 +471,7 @@ func (h *Host) ReadAloudRecordStop() (string, error) {
 func (h *Host) setReadAloudRecording(chapterID string, recorder dawport.Recorder) {
 	h.mu.Lock()
 	h.readAloudRecordingChapter = chapterID
+	h.readAloudRecorder = recorder
 	h.mu.Unlock()
 	recorder.OnRecordEnded(func(ended bridge.RecordEnded) {
 		h.clearReadAloudRecording()
@@ -424,22 +492,47 @@ func (h *Host) clearReadAloudRecording() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.readAloudRecordingChapter = ""
+	h.readAloudRecorder = nil
+}
+
+// recordingWith is the recorder that started the take this app holds, nil when it holds none.
+func (h *Host) recordingWith() dawport.Recorder {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.readAloudRecorder
 }
 
 // stopReadAloudRecordingOnShutdown is ServiceShutdown's best-effort recording stop (threat-model row 5k: the host
 // stops a recording it started when the app shuts down, rather than leaving REAPER recording with no app open to
-// stop it). It never blocks shutdown on REAPER answering.
+// stop it). It never blocks shutdown on REAPER answering. A start still out, and a stop REAPER did not take in time,
+// leave record_stop in REAPER's folder for when it can read it (#4355); one already waiting there stays as it is.
 func (h *Host) stopReadAloudRecordingOnShutdown() {
 	h.mu.Lock()
 	chapterID := h.readAloudRecordingChapter
+	var out []readAloudStartOut
+	for _, start := range h.readAloudStartsOut {
+		out = append(out, start)
+	}
 	h.mu.Unlock()
+	for _, start := range out {
+		start.cancel()
+		stopBehind(start.recorder)
+	}
 	if chapterID == "" {
 		return
 	}
-	if recorder := recorderFrom(h.services()); recorder != nil {
+	recorder := recorderFrom(h.services())
+	if recorder == nil {
+		// As ReadAloudRecordStop: a frozen DAW can stop resolving as a recorder, and its stop must still be left for it (#4355).
+		recorder = h.recordingWith()
+	}
+	if recorder != nil && len(out) == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), readAloudRecordStartTimeout)
 		defer cancel()
-		_, _ = recorder.RecordStop(ctx)
+		_, err := recorder.RecordStop(ctx)
+		if !errors.Is(err, bridge.ErrAnswerLate) && (errors.Is(err, bridge.ErrNoAnswer) || errors.Is(err, context.DeadlineExceeded)) {
+			stopBehind(recorder)
+		}
 	}
 	h.clearReadAloudRecording()
 }

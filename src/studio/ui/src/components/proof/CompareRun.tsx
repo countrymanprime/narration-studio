@@ -315,6 +315,8 @@ export function CompareRun({
     // edit already heard and is stale. A count below the baseline is not: the counter was reset (the project was reopened) or another project is open, which
     // "may have changed" says.
     let highest = -1;
+    // Once another project was opened, a count that equals the baseline says nothing (#3583): the note stays.
+    let elsewhere = false;
     // The counter is compared with the baseline wherever it was heard: in a read's answer, or in an edit the host announced. The newest comparison asked is the one that counts.
     const compare = (count: number) => {
       if (!active || (count < highest && count >= compareBaseline)) return;
@@ -323,7 +325,7 @@ export function CompareRun({
       void api
         .projectStateChangedSince(count, compareBaseline)
         .then(({ changed }) => {
-          if (active && mine === latest) setProjectMayHaveChanged(changed);
+          if (active && mine === latest) setProjectMayHaveChanged(changed || elsewhere);
         })
         .catch(() => {});
     };
@@ -355,7 +357,11 @@ export function CompareRun({
       attempt = 0;
       compare(update.changeCount);
     });
-    const unsubscribeEdits = api.subscribeDawProjectEdited((edit) => compare(edit.changeCount));
+    const unsubscribeEdits = api.subscribeDawProjectEdited((edit) => {
+      if (!edit.projectChanged) return compare(edit.changeCount);
+      elsewhere = true;
+      setProjectMayHaveChanged(true);
+    });
     check();
     const backstop = window.setInterval(check, PROJECT_STATE_BACKSTOP_MS);
     return () => {

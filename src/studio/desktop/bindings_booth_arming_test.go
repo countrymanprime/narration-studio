@@ -86,7 +86,7 @@ func TestEnteringTheBoothNeverArmsDuringATakeThisAppRunsOrStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.clearReadAloudRecording()
-	defer host.startingRecording()()
+	defer host.startingRecording(nil, nil)()
 	if _, err := host.DawArmBoothVoice(ids[0]); err != nil {
 		t.Fatal(err)
 	}

@@ -29,8 +29,12 @@ export const PRESS_LIMITS_MS = {
    * for the sidecar's first event, so its worst case is about 30 s before the model loads; this is above that with a margin.
    */
   listening: 45_000,
-  /** The start of the take by a DAW engine: the host's own limit is `readAloudVoiceStartTimeout`, 10 s (7 s for the track list, 3 s for the DAW to report recording). */
-  recordStart: 14_000,
+  /**
+   * The start of the take by a DAW engine: the host's own limit is `readAloudVoiceStartTimeout`, 76 s (7 s for the track list, then the arm, the cursor
+   * move and the start, each 3 s and 20 s more once the DAW has read it), and after it a stop behind a start it never confirmed. A slow link is waited
+   * out here, never reported as a failure (#4355).
+   */
+  recordStart: 90_000,
   /** The start of the take by the app's own recorder: the host runs it under `recorderDevicesTimeout`, 20 s, so the limit is above that. */
   recordStartInApp: 25_000,
   /**
@@ -45,6 +49,9 @@ export const PRESS_LIMITS_MS = {
   /** Making the voice a passage was recorded on the take's track (a punch). */
   voiceChoice: 45_000,
 } as const;
+
+/** How long after a start, or a press for one, that a further press is not taken: a double click or a key repeat changes nothing. */
+export const START_GUARD_MS = 1000;
 
 /**
  * The topic of every message that ends a Record press without a take (a refusal, a limit, a failure): a newer one replaces the one before it, so a
@@ -66,7 +73,7 @@ export const PRESS_LIMIT_BASIS: Record<PressStage, string> = {
     'catalog bytes (5.3 GB, read once by the host) at a 100 MB/s disk floor; measured 1.0-1.3 GB/s on real files here, 4.46 s for the catalog (state_bench_test.go)',
   projectCheck: 'measured: Host.Bootstrap takes 6-85 µs (local reads and cached DAW facts, no wait on the DAW); 8 s only bounds a host that never answers',
   listening: 'host limit: defaultGrace + 2 s + listeningWait (read from the Go source by the guard)',
-  recordStart: 'host limit: readAloudRecordStartTimeout + tracksLiveTimeout (read from the Go source by the guard)',
+  recordStart: 'host limit: readAloudVoiceStartTimeout and the stop behind an unconfirmed start (read from the Go source by the guard)',
   recordStartInApp: 'host limit: recorderDevicesTimeout (read from the Go source by the guard)',
   recordStop: "host limit: the bridge's DefaultAnswerTimeout plus LateAnswerWait for a stop the DAW has read (read from the Go source by the guard)",
   undoLast: 'host limit: undoLastTimeout, which is writeCommandTimeout (read from the Go source by the guard)',

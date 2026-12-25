@@ -1,4 +1,4 @@
-import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -120,12 +120,13 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     // names no action and the journal refuses its undo with the DAW's own sentence.
     dawAction: ({ undoSteps }) =>
       plan.kind !== 'recorder' && undoSteps >= 1 && undoSteps <= DAW_RESULT_MAX_UNDO_STEPS ? { kind: CUT_KIND, steps: undoSteps } : undefined,
-    async run() {
+    async run(stillOpen = () => true) {
       if (plan.kind === 'backup-then-daw') {
         if (!beforeCut.length) return refusal('no_backup', NO_BACKUP);
         for (const step of beforeCut) {
           const done = await step.run({ chapterId, ranges: summary.ranges, label });
           if (!done.ok) return done;
+          if (!(await stillOpen())) return PROJECT_CHANGED;
         }
       }
       const ids: string[] = [];
@@ -152,12 +153,15 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
             .catch(failed);
         let res = await ask(roomTone);
         if (roomTone && !res.ok && res.code !== 'stale') {
+          if (!(await stillOpen())) return PROJECT_CHANGED;
           // Nothing was cut: say why there is no room tone and cut again, leaving silence. Any other refusal comes back the same.
           const reason = res.refused ?? res.message;
           roomTone = false;
           res = await ask(false);
           if (res.ok) silent = silentGap(reason);
         }
+        // The chapter id may name another book's chapter by now: nothing more is recorded or cut.
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!res.ok) return ids.length ? partly(res.refused ?? res.message) : refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
         message ||= silent ? `${res.message} ${silent}` : res.message;
         if (!res.changed) continue;
@@ -189,7 +193,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         ? { ok: true, value: { ids, message: note ? `${message} ${note}` : message, undoSteps } }
         : refusal('nothing_cut', message || CUT_ALREADY);
     },
-    async undo({ ids, undoSteps }) {
+    async undo({ ids, undoSteps }, stillOpen = () => true) {
       // A cut the DAW made is taken back there first, and only if its history still ends with these cuts (the journal asked, and the DAW checks again);
       // the app's records are forgotten once the DAW has put the audio back, so the words never read as restored over audio that is still cut.
       if (plan.kind !== 'recorder' && !dawUndone) {
@@ -198,6 +202,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         if (!res.ok) return dawUndoRefusal(res);
         dawUndone = true;
       }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       for (const id of [...ids].reverse()) {
         try {
           deps.onCuts((await deps.log.editingCutRemove(chapterId, id)).cuts);
