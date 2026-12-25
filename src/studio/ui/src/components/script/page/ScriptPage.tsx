@@ -56,7 +56,7 @@ import { NeedManuscript } from '../../layout/NeedManuscript';
 import { FirstUseTip } from '../../../tips/FirstUseTip';
 import { RAIL_LABEL, RailPanel, type RailTab } from './layout/RailPanel';
 import { ScriptColumns } from './layout/ScriptColumns';
-import { CREDITS_ID } from '../../credits/creditsEntries';
+import { chapterIdOfPrepId, CREDITS_ID, creditsKindOfId } from '../../credits/creditsEntries';
 import { CREDITS_STOP } from '../../credits/creditsRows';
 import { CreditsSetupBanner } from '../../credits/CreditsSetupBanner';
 import { CreditsSection } from './chapters/CreditsSection';
@@ -185,7 +185,7 @@ function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect })
   return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
 }
 
-/** Long enough after the reader first names a line for its restored place to be drawn. */
+/** Long enough after the page draws for the reader's restored place to be on screen. */
 const ARRIVAL_FOCUS_MS = 300;
 
 /** The paragraph a selection is in and its row, made focusable by script: where the keyboard goes back to. */
@@ -349,8 +349,7 @@ function ScriptWorkspace({
   const bookmarkAt = useCallback(
     async (spot: { chapterId: string; paragraphId: string; offset: number }) => {
       // The credits' text is a template, with no line the host can keep a bookmark on.
-      if (Object.values(CREDITS_STOP).includes(spot.chapterId) || Object.values(CREDITS_ID).includes(spot.chapterId))
-        return void overlay.toast('The credits cannot be bookmarked.');
+      if (creditsKindOfId(chapterIdOfPrepId(spot.chapterId))) return void overlay.toast('The credits cannot be bookmarked.');
       // The editor opens on the new bookmark, so its toast carries no Undo (a later Undo would undo what was typed in the editor).
       const added = await addBookmark(spot, { undo: false });
       if (added) setEditAfterAdd(added.id);
