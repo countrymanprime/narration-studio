@@ -95,6 +95,8 @@ type recorder struct {
 	states []map[string]any
 	// scriptDelay holds back the delivery of the `script` event, as a slow UI emit would (set before the service starts).
 	scriptDelay time.Duration
+	// stoppedDelay does the same for `meter_stopped`: what a caller sees once a stop has returned must not depend on how fast the event goes out.
+	stoppedDelay time.Duration
 }
 
 func (r *recorder) emit(raw json.RawMessage) {
@@ -104,6 +106,9 @@ func (r *recorder) emit(raw json.RawMessage) {
 	}
 	if event["type"] == "script" && r.scriptDelay > 0 {
 		time.Sleep(r.scriptDelay)
+	}
+	if event["type"] == "meter_stopped" && r.stoppedDelay > 0 {
+		time.Sleep(r.stoppedDelay)
 	}
 	r.mu.Lock()
 	r.events = append(r.events, event)
