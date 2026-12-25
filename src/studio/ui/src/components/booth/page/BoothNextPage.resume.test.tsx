@@ -58,8 +58,11 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 describe('switching chapters and coming back', () => {
   it('opens a chapter where the narrator left it after switching chapters, leaving the Booth and coming back on another chapter', async () => {
     const user = userEvent.setup();
+    // Both chapters are recorded to their end, so each opens where the narrator left it.
+    const done = through({ paragraphId: 'end', percent: 100, complete: true });
+    const api = pageApi({ manuscriptChapters: async () => chaptersOf(withRecorded({ c1: done, c2: done })) });
     // In chapter one, the narrator reads to "walked" (paragraph three) and moves to chapter two.
-    const first = renderPage();
+    const first = renderPage({ api });
     await waitFor(() => expect(document.body.textContent).toContain('She turned and walked away.'));
     act(() => void screen.getByText('walked').click());
     await waitFor(() => expect(reading()).toBe('walked'));
@@ -69,7 +72,7 @@ describe('switching chapters and coming back', () => {
     await settle();
     // They leave the Booth, come back in on chapter two, and change to chapter one.
     first.unmount();
-    renderPage({ search: '?chapter=c2' });
+    renderPage({ search: '?chapter=c2', api });
     await waitFor(() => expect(reading()).toBe('day'));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     await waitFor(() => expect(document.body.textContent).toContain('She turned and walked away.'));

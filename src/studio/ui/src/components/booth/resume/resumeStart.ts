@@ -33,9 +33,9 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
 /**
  * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then the
  * word after the last one the recording reaches (`recordedThrough`, the host's one value), so a half-recorded chapter reopens at the
- * half; then the place the narrator last read to in this chapter (kept per project and chapter); then the top. A complete chapter has
- * nothing left to record, so it opens where the narrator left it, else at the top. A recorded or kept paragraph the text no longer has
- * (the script was edited) is passed over rather than guessed at.
+ * half; a chapter with nothing recorded opens at its top (#3858). A complete chapter has nothing left to record, so it opens where the
+ * narrator left it (kept per project and chapter), else at the top; so does one whose recorded paragraph the text no longer has (the
+ * script was edited): a recorded or kept paragraph that is gone is passed over rather than guessed at.
  */
 export function resumeStart(args: {
   paragraphs: readonly ReadingParagraph[];
@@ -49,7 +49,8 @@ export function resumeStart(args: {
     const last = within(paragraphs, recorded);
     if (last) return { place: after(paragraphs, last), reason: 'recorded' };
   }
-  const left = kept ? within(paragraphs, kept) : null;
+  // With nothing recorded the chapter starts at its beginning, wherever it was last read (#3858).
+  const left = recorded && kept ? within(paragraphs, kept) : null;
   if (left) return { place: left, reason: 'kept' };
   return { place: null, reason: 'start' };
 }

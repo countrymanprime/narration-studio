@@ -519,12 +519,12 @@ Each chapter opens where you left off in it, in this order:
    length of the chapter's track against its words, which is an estimate. Takes that skipped ahead (a pickup half way through)
    do not count: it is how far the chapter is recorded from its top. A chapter recorded to the end has nothing left to record and
    opens at the next step instead.
-3. **The word you last read to in that chapter**, per project, on this computer: switching chapters, leaving the Booth and
-   restarting the app keep it for every chapter, not only the last one. Open the Booth from the sidebar and it returns to the
-   project's last chapter ([switching project](navigation.md#the-header-and-the-footer) opens it on that
-   project's own remembered chapter). A reading session that is running comes first, on its chapter. When none is kept, it opens on
-   the chapter the DAW is on, else the chapter you last had open in the Script, else the first chapter with text.
-4. **The top of the chapter**, for a chapter with nothing recorded that you have not opened before.
+3. **The word you last read to in that chapter**, for a chapter recorded to its end (or one whose recorded words the script no
+   longer has), per project, on this computer: switching chapters, leaving the Booth and restarting the app keep it. Open the Booth
+   from the sidebar and it returns to the project's last chapter ([switching project](navigation.md#the-header-and-the-footer) opens
+   it on that project's own remembered chapter). A reading session that is running comes first, on its chapter. When none is kept,
+   it opens on the chapter the DAW is on, else the chapter you last had open in the Script, else the first chapter with text.
+4. **The top of the chapter**, for a chapter with nothing recorded, wherever you last read to in it.
 
 A chapter edited since it was recorded loses the places that named its old words: the Booth then uses the track's length, or the
 word you last read to, or the top. If the browser's storage is blocked, step 3 is skipped.

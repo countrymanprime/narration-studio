@@ -34,10 +34,23 @@ function Address() {
   return null;
 }
 
+/** Every chapter recorded to its end: the chapters that open where the narrator left them (one with nothing recorded opens at its top, #3858). */
+const recordedToTheEnd = async () => {
+  const list = await pageApi().manuscriptChapters();
+  const recordedThrough = { paragraphId: 'end', word: 0, percent: 100, complete: true, source: 'booth', confident: true } as const;
+  return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedThrough })) };
+};
+
 function renderPage({ search = '', projectFolder = '/proj', api = {} }: { search?: string; projectFolder?: string; api?: Partial<NarrationApi> } = {}) {
   // BoothHost defaults to ?chapter=c1; an empty search is the Booth opened with no chapter named.
   return render(
-    <BoothHost api={pageApi(api as never)} daw={dawFor('reaper')} journal={newJournal()} overlay={createOverlayService()} search={search}>
+    <BoothHost
+      api={pageApi({ manuscriptChapters: recordedToTheEnd, ...api } as never)}
+      daw={dawFor('reaper')}
+      journal={newJournal()}
+      overlay={createOverlayService()}
+      search={search}
+    >
       <BoothNextPage hasManuscript navigate={vi.fn()} projectFolder={projectFolder} />
       <Address />
     </BoothHost>,
@@ -52,6 +65,13 @@ describe('the Booth returns to where the narrator left it', () => {
     renderPage();
     await waitFor(() => expect(reading()).toBe('walked'));
     await waitFor(() => expect(address).toContain('chapter=c1'));
+  });
+
+  it('a-chapter-with-nothing-recorded-opens-at-its-top-whatever-was-last-read', async () => {
+    keep({ chapterId: 'c1', paragraphId: 'p3', word: 3 });
+    renderPage({ api: { manuscriptChapters: () => pageApi().manuscriptChapters() } });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    expect(address).toContain('chapter=c1');
   });
 
   it('opens-on-another-chapter-than-the-first', async () => {
