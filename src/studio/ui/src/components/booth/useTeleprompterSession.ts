@@ -330,17 +330,30 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     };
   }, [api, migrateLegacyDevice]);
 
+  // The chapter whose text could not be read, with why; `retryText` asks again.
+  const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
+  const [textAttempt, setTextAttempt] = useState(0);
+  const retryText = useCallback(() => {
+    setUnread(undefined);
+    setError('');
+    setTextAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     if (!chapterId) return;
     let live = true;
     void api
       .manuscriptParagraphs(chapterId)
       .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
-      .catch((reason) => live && setError(errorText(reason)));
+      .catch((reason) => {
+        if (!live) return;
+        setError(errorText(reason));
+        setUnread({ chapterId, message: errorText(reason) });
+      });
     return () => {
       live = false;
     };
-  }, [api, chapterId]);
+  }, [api, chapterId, textAttempt]);
+  const textError = unread && unread.chapterId === chapterId ? unread.message : undefined;
 
   const paragraphs = loaded?.chapterId === chapterId ? loaded.paragraphs : undefined;
   const creditsKind = credits?.kind;
@@ -765,6 +778,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     engines,
     changeEngine,
     paragraphs,
+    textError,
+    retryText,
     rows,
     cursor,
     active,

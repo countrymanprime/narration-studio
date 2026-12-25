@@ -39,6 +39,16 @@ describe('review-finding-is-one-journal-entry', () => {
     expect(s.calls[1]).toEqual({ id: 'f1', evidenceVersion: 'v2', status: 'unreviewed', note: 'earlier' });
   });
 
+  // #4445: the fix is part of the decision, so Undo sends the earlier one back with it.
+  it('Undo of a change of fix puts the earlier fix back', async () => {
+    const s = setup();
+    const before = { ...finding('accepted'), review: { status: 'accepted', note: '', fix: 'edit' } } as unknown as Finding;
+    await reviewFinding(s.journal, s.port, before, { id: 'f1', evidenceVersion: 'v1', status: 'accepted', note: '', fix: 'pickup' }, { label: 'Pickup' });
+    const [row] = await s.journal.entries();
+    expect((await s.journal.undo(row!.id)).ok).toBe(true);
+    expect(s.calls[1]).toMatchObject({ status: 'accepted', fix: 'edit' });
+  });
+
   it('a refusal journals nothing and carries the host sentence', async () => {
     const s = setup(true);
     const seen: unknown[] = [];

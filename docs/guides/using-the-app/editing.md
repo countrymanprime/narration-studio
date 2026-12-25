@@ -156,7 +156,7 @@ With a screen reader, the script is one read-only text box. Each time the cursor
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
-(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save**, focus is back on the text
+(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
@@ -169,7 +169,8 @@ leaves Pickups.
 
 **Mark for pickup** on a word that Proof has a note about decides that note **Needs pickup**, so the line on Pickups is the
 note's own and Pickups can take you back to it; the message says "Added to Pickups, with its note on Proof." A word with no
-such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own.
+such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own. A
+note you had marked **Fix in edit** on Proof becomes **Needs pickup** the same way, and **Undo** gives Fix in edit back.
 
 The flag card's last button, an icon with the flag, is **Add marker in** your DAW: it puts one marker in the DAW on the note Proof has about the flagged words, the same button, label and gate as on [Proof](proof.md#going-to-a-note-in-the-daw) and [Pickups](pickups.md). A word with no note on Proof has nothing to put a marker on, so the button is off and its hint says so; it is off too, with the DAW's reason, while the DAW cannot add markers.
 
@@ -260,7 +261,7 @@ edge of the cut, and whether the cut audio is kept on a muted track named Cuts. 
 touched. The message that says what was cut has **Undo** with your Undo key beside it (`Ctrl+Z` unless you changed it), which takes the cut back from wherever you are; `F6` moves focus to the message. **Mute** keeps the audio and silences the words. The DAW names words by the script's words, so a word that was only said (in italics, not in the script) at the edge of your selection is left out: the question says so ("“um” was only said and is not in the script, so its audio stays.") and counts only the words that will be cut. A word that was only said between two script words is cut with them. If another project opens before the DAW has finished a change, the app does not finish recording it and offers no Undo; a message says to check the earlier project in the DAW, where **Edit > Undo** takes the edit back if the DAW made it.
 
 Every question on this page keeps **Cancel** at the bottom left and its action at the bottom right, in view however far the
-question scrolls; when more of it is below them, a shadow over that row says so.
+question scrolls; while more of the question is below them, a shade just above them says so.
 
 ![Editing - Delete on four selected words: the question names the words, the cut and what the DAW will do](../../images/ui/editing-delete-dialog.webp)
 
@@ -323,7 +324,7 @@ words and choose **Replace with another narrator's audio** on the toolbar, or **
 word menu. It needs REAPER linked and answering; with another DAW the action is off and says why.
 
 The first time in a project, the dialog asks for the other narrator's name. You name each one once for the project; their name
-is what the script shows on the words their audio replaces. **Add a file of theirs…** opens a file dialog for their recording
+is what the script shows on the words their audio replaces. To add a name, type it in **Name another narrator** and press **Add** or Enter. **Add a file of theirs…** opens a file dialog for their recording
 (WAV, FLAC, MP3, OGG or AIFF). REAPER puts it on a muted track of its own, named for them, and plays it from where it is: the
 file is not copied into the project folder, so keep it where it was. A file that was moved or changed since is marked in the
 list, and Replace stays off until you put it back or add it again.
@@ -367,7 +368,7 @@ saves from the note, and **Esc** closes. So with the right character already cho
 
 ![Editing - Voice sample on four selected words: the character, the words with Play range, the label and note, and Save sample](../../images/ui/editing-voice-sample-dialog.webp)
 
-Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
+With a label or note typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**). Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
 
 Saving copies the raw recording of those words, as it was before editing, with a short margin either side cut at a quiet point,
 into <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/voice-samples in the project folder. Nothing leaves your computer, and the clip does not change if you

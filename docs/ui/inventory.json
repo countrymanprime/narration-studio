@@ -1016,12 +1016,18 @@
         "Auto Focus Child Wins",
         "Full Size",
         "With Footer",
-        "Headerless"
+        "Headerless",
+        "Actions From The Body"
       ],
       "consumers": [
         "src/components/booth/voices/WhoIsInDialog.tsx",
         "src/components/connection/ResolveShell.tsx",
         "src/components/credits/CreditsSetupDialog.tsx",
+        "src/components/editing/range/cut/CutDialog.tsx",
+        "src/components/editing/range/fx/FxDialog.tsx",
+        "src/components/editing/range/replace/ReplaceDialog.tsx",
+        "src/components/editing/stack/StackDialog.tsx",
+        "src/components/editing/voicesample/VoiceSampleDialog.tsx",
         "src/components/engine/CapabilityReferenceButton.tsx",
         "src/components/engine/ChapterSyncConsentDialog.tsx",
         "src/components/engine/ChapterTagsDialog.tsx",
@@ -1556,6 +1562,7 @@
         "src/components/editing/voicesample/VoiceSampleDialog.tsx",
         "src/components/engine/AudacityLinkCard.tsx",
         "src/components/engine/ChapterLinksTable.tsx",
+        "src/components/layout/AppShell.tsx",
         "src/components/layout/Brand.tsx",
         "src/components/layout/JumpMenu.tsx",
         "src/components/primitives/ChapterStepper.tsx",

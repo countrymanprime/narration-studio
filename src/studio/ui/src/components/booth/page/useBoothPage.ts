@@ -107,6 +107,10 @@ type Punch = { paragraph: number; seconds: number };
 export type BoothPageOptions = {
   /** The address asks for a chapter other than the one this session draws: a take key is refused (the chapter is opening) and starts nothing, in the chapter being left or the one arriving. */
   chapterOpening?: () => boolean;
+  /** Null once the chapter's text is drawn; else the wait for it, answering whether it came (#4543). */
+  textRead?: () => Promise<boolean> | null;
+  /** The press that waited was dropped: its wait and its message go with it. */
+  dropTextWait?: () => void;
   /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
   leavingBooth?: () => boolean;
   /** Kept by the page across chapters: set when a chapter change ends a cold read, for the page to say. */
@@ -210,6 +214,8 @@ export function useBoothPage(options: BoothPageOptions) {
     onRecordBlocked: options.onRecordBlocked,
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
+    textRead: options.textRead,
+    dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
     voiceTakeQueued: options.voiceTakeQueued,
   });
@@ -220,6 +226,8 @@ export function useBoothPage(options: BoothPageOptions) {
     onRecordBlocked: options.onRecordBlocked,
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
+    textRead: options.textRead,
+    dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
     voiceTakeQueued: options.voiceTakeQueued,
   };
@@ -534,7 +542,8 @@ export function useBoothPage(options: BoothPageOptions) {
   // Record from here: the place the Script named is where the reading starts and the next take begins.
   const startedFrom = useRef(false);
   useEffect(() => {
-    if (startedFrom.current || !from || units.length === 0) return;
+    // With no paragraphs yet the units are a placeholder's: the start waits for the text.
+    if (startedFrom.current || !from || paragraphs.length === 0) return;
     const target = positionAtOffset(paragraphs, from.paragraphId, from.offset);
     const unit = target && unitAtPosition(paragraphs, units, target);
     startedFrom.current = true;
@@ -997,6 +1006,8 @@ export function useBoothPage(options: BoothPageOptions) {
       releaseVoice: () => {
         passageVoiceHeld.current = null;
       },
+      settleText: () => extras.current.textRead?.() ?? null,
+      dropTextWait: () => extras.current.dropTextWait?.(),
       settleVoice: () => {
         const out = extras.current.voiceChoiceOut?.();
         if (!out) return null;

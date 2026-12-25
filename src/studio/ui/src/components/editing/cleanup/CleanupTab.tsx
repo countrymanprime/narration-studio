@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { describeApiError } from '../../../api/errorMessage';
 import type { Finding } from '../../../api/contracts/findings';
 import { overlay } from '../../../overlay/overlayService';
@@ -15,6 +15,8 @@ import { CleanupList } from './CleanupList';
 import { NO_PLAYBACK, usePreviewPlay, windowOf, type PreviewPlayback } from './usePreviewPlay';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { RepairInReaperButton } from '../../engine/RepairInReaperButton';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { focusDrawerTab } from '../drawer/focusDrawerTab';
 
 const NO_TRIM = 'The DAW cannot trim ranges here yet.';
 
@@ -90,8 +92,18 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     setPreview(null);
   }, []);
 
+  // Once everything chosen is applied, Apply has nothing left and switches off: focus goes to the drawer's tab (#4513). The findings are read
+  // again after the answer, so this waits for the selection to empty; a failure keeps it, and focus stays on Apply.
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!applied.current || busy || on.length > 0) return;
+    applied.current = false;
+    if (focusIsLost() || document.activeElement?.matches(':disabled')) focusDrawerTab();
+  }, [busy, on.length]);
+
   const apply = async () => {
     if (!deps) return;
+    applied.current = false;
     setBusy(true);
     const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName));
     setBusy(false);
@@ -100,6 +112,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       overlay.toast(result.refusal.reason, { tone: 'error' });
       return;
     }
+    applied.current = true;
     const outcome = result.value.value;
     overlay.toast(outcomeSentence(op, outcome, params[op]), outcome.refused ? { tone: 'error' } : undefined);
     setVersion((v) => v + 1);

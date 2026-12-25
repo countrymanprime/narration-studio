@@ -108,6 +108,7 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
+import { TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
@@ -1413,7 +1414,7 @@ function AppRoutes() {
       setTimeout(() => guardedPickerRef.current(true), SETTLE_MS);
       return;
     }
-    const verdict = journal.checkLeave('');
+    const verdict = journal.checkLeave(TO_PROJECT_PICKER);
     if (verdict === 'allow') {
       openPickerPastSettings();
       return;
@@ -1638,6 +1639,7 @@ function AppRoutes() {
           onBack={data.projectFolder ? () => setProjectPickerOpen(false) : undefined}
           onSwitched={(path) => data.projectFolder && isSameProject(path, data.projectFolder) && setProjectPickerOpen(false)}
           currentName={data.projectFolder ? data.projectName : undefined}
+          openFolder={data.projectFolder || undefined}
           onOpenSettings={data.projectFolder ? undefined : openSettings}
           focusSettings={cameFromSettings.current}
         />
@@ -1821,6 +1823,7 @@ function AppRoutes() {
                                     navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
+                                    projectName={data.projectName}
                                   />,
                                 )}
                               />
@@ -1830,6 +1833,7 @@ function AppRoutes() {
                                   data.manuscript ? (
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
+                                      projectName={data.projectName}
                                       onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
                                     />
                                   ) : (

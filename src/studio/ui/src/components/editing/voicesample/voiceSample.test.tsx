@@ -256,7 +256,7 @@ describe('marking a voice sample', () => {
     await select('p-1:0', 'p-1:1');
     await openDialog();
     // XED-19: the same action row as the other Editing dialogs.
-    expect([...dialog().querySelectorAll('[data-dialog-footer] button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save sample']);
+    expect([...dialog().querySelectorAll('[data-dialog-actions] button')].map((b) => b.textContent)).toEqual(['Cancel', 'Save sample']);
     expect(dialog().querySelector('[data-voice-sample-words]')?.textContent).toBe('Alice was');
     // The first word is in the Queen's quote, so she is the one chosen.
     expect(characterSelect().value).toBe('e-queen');
@@ -323,6 +323,19 @@ describe('marking a voice sample', () => {
     expect(mark).not.toHaveBeenCalled();
   });
 
+  it('asks before Cancel drops a typed label or note (#3495)', async () => {
+    mount();
+    await select('p-1:0', 'p-1:1');
+    await openDialog();
+    fireEvent.change(within(dialog()).getByRole('textbox', { name: /^Note/ }), { target: { value: 'Pitch up' } });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('words that were not heard, and a stale check, are refused before asking', async () => {
     mount();
     await select('p-1:2', 'p-1:2');
@@ -372,6 +385,20 @@ describe('marking a voice sample', () => {
     fireEvent.click(saveButton());
     await flush();
     expect(within(dialog()).getByRole('alert').textContent).toBe('The project folder is read-only.');
+  });
+
+  it('a save refused after the dialog was closed is said in a toast (#3495)', async () => {
+    let fail!: (error: Error) => void;
+    mark.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    mount();
+    await select('p-1:0', 'p-1:1');
+    await openDialog();
+    fireEvent.click(saveButton());
+    await flush();
+    closeOverlays();
+    await act(async () => fail(new Error('The project folder is read-only.')));
+    expect(await screen.findByText('The project folder is read-only.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Save is busy while the host answers and a second press does nothing', async () => {

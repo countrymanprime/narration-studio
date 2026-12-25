@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { VOICE_SAMPLE_LABEL_MAX, VOICE_SAMPLE_NOTE_MAX, type VoiceSampleStorage } from '../../../api/contracts/voiceSamples';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -7,11 +7,13 @@ import { HelpButton } from '../../primitives/HelpButton';
 import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Select } from '../../primitives/Select';
+import { overlay } from '../../../overlay/overlayService';
+import { useExitGuard, type ExitGuard } from '../../../studio/drafts/exitGuard';
 import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
 import type { CharacterChoice } from './voiceSampleCharacters';
-import { DialogFooter } from '../range/common/DialogFooter';
+import { DialogActions } from '../../primitives/Dialog';
 
 /** The part of the words the narrator can hear before saving: a stretch of one item's source file. */
 export type Audition = {
@@ -46,6 +48,7 @@ export type VoiceSampleDialogProps = {
   /** Saves the sample; a refusal or a failure comes back as its sentence and the dialog stays. */
   onSave: (values: VoiceSampleValues) => Promise<{ ok: true } | { ok: false; message: string }>;
   onCancel: () => void;
+  exitGuard?: ExitGuard;
 };
 
 const COULD_NOT_PLAY = "That stretch couldn't be played. Check that its audio file is still where the project expects it.";
@@ -84,6 +87,7 @@ export function VoiceSampleDialog({
   initialCharacterId,
   onSave,
   onCancel,
+  exitGuard,
 }: VoiceSampleDialogProps) {
   const [characterId, setCharacterId] = useState(initialCharacterId);
   const [label, setLabel] = useState('');
@@ -92,12 +96,16 @@ export function VoiceSampleDialog({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState('');
   const busy = useRef(false);
+  // The action row is outside the form's element, so Save names the form it submits.
+  const formId = useId();
   const player = useRangePlayer(audition?.mediaUrl ?? ((file) => file), { pre: 0, post: 0 });
   // Through the DAW the dialog hears no end, so it shows the words playing for their length; the page's toast says when the DAW cannot.
   const [inDaw, setInDaw] = useState(false);
   const dawTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(dawTimer.current), []);
   const playing = player.isPlaying || inDaw;
+  // While Save runs what was typed is on its way, so closing drops nothing and asks nothing.
+  const leave = useExitGuard(exitGuard, (label.trim() !== '' || note.trim() !== '') && !saving, 'your label and note');
 
   const character = choices.find((c) => c.id === characterId);
   const name = character?.name ?? 'this character';
@@ -128,6 +136,13 @@ export function VoiceSampleDialog({
     player.play({ sourceFile: audition.sourceFile, rangeStart: audition.start, rangeEnd: audition.end });
   };
 
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const submit = async (): Promise<void> => {
     if (busy.current || blocked) return;
     busy.current = true;
@@ -140,7 +155,11 @@ export function VoiceSampleDialog({
     }
     try {
       const answer = await onSave({ characterId, label: label.trim(), note: note.trim(), makePrimary });
-      if (!answer.ok) setFailure(answer.message);
+      // A refusal that lands after the dialog was closed has nowhere to show but a toast.
+      if (!answer.ok) {
+        if (alive.current) setFailure(answer.message);
+        else overlay.toast(answer.message, { tone: 'error' });
+      }
     } finally {
       busy.current = false;
       setSaving(false);
@@ -163,7 +182,7 @@ export function VoiceSampleDialog({
 
   const countText = full ? `${name} has ${limit} samples. Delete one first.` : `${count} of ${limit} samples`;
   return (
-    <form className="flex flex-col gap-3" onSubmit={onSubmit} onKeyDown={onKeyDown} data-voice-sample-dialog>
+    <form id={formId} className="flex flex-col gap-3" onSubmit={onSubmit} onKeyDown={onKeyDown} data-voice-sample-dialog>
       {refusal ? (
         <p className={alert} role="alert" data-voice-sample-refusal>
           {refusal}
@@ -256,14 +275,14 @@ export function VoiceSampleDialog({
           {failure}
         </p>
       ) : null}
-      <DialogFooter>
-        <Button type="button" variant="secondary" onClick={onCancel}>
+      <DialogActions>
+        <Button type="button" variant="secondary" onClick={() => leave(onCancel)}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" pending={saving} disabled={blocked}>
+        <Button type="submit" form={formId} variant="primary" pending={saving} disabled={blocked}>
           Save sample
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </form>
   );
 }

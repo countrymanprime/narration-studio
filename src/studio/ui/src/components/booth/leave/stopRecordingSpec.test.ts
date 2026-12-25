@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHAPTER_OPEN_ANYWAY, CHAPTER_STOP_LABEL, TAKE_KEY_LINE, stopRecordingSpec } from './stopRecordingSpec';
+import { CHAPTER_OPEN_ANYWAY, CHAPTER_STOP_LABEL, SWITCH_PROJECT, TAKE_KEY_LINE, stopRecordingSpec } from './stopRecordingSpec';
 
 // #3555 / #3550: the words of the question a narrator reads when leaving the Booth during a take.
 describe('stopRecordingSpec', () => {
@@ -157,5 +157,17 @@ describe('stopRecordingSpec', () => {
   it('the guide quotes the keys line exactly as the question draws it', () => {
     const guide = readFileSync(join(process.cwd(), '../../../docs/guides/using-the-app/booth.md'), 'utf8');
     expect(guide).toContain(`"${TAKE_KEY_LINE}"`);
+  });
+});
+
+// #4099: "Switch project" is not leaving the Booth for a page, and the question says what the narrator asked for.
+describe('stopRecordingSpec for a switch of project', () => {
+  it('says switching project stops the take', () => {
+    expect(stopRecordingSpec('REAPER', true, false, SWITCH_PROJECT).body).toBe('REAPER is recording. Switching project stops it and saves the take.');
+    expect(stopRecordingSpec('REAPER', true, true, SWITCH_PROJECT).body).toBe('REAPER is starting a take. Switching project stops it once it has started.');
+    expect(stopRecordingSpec('REAPER', true, false, SWITCH_PROJECT, true)).toMatchObject({
+      title: 'Switch project?',
+      body: 'REAPER may still be recording. Switching project tries to stop the take.',
+    });
   });
 });

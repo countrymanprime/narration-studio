@@ -1,4 +1,5 @@
 import { Button } from '../../primitives/Button';
+import { DialogActions } from '../../primitives/Dialog';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { clock } from '../../../clock';
 import type { StackPlan } from '../model/stacking';
@@ -73,14 +74,14 @@ export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }
         </>
       ) : null}
       {how.kind === 'recorder' ? <p className="m-0 text-sm text-[var(--text-muted)]">No DAW is asked: the built-in recorder keeps the takes itself.</p> : null}
-      <div className="sticky bottom-[-1.1rem] mx-[-1.1rem] mb-[-1.1rem] flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-[1.1rem] py-3">
+      <DialogActions>
         <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
           Cancel
         </Button>
         <Button type="button" variant="primary" disabled={!plan.groups.length} onClick={onConfirm}>
           {stack ? STACK_TEXT.stackGo : STACK_TEXT.unstackGo}
         </Button>
-      </div>
+      </DialogActions>
     </div>
   );
 }

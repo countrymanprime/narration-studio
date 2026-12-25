@@ -1,6 +1,9 @@
 package wordtimes
 
 import (
+	"path/filepath"
+	"strings"
+
 	"desktop/internal/bridge"
 	"desktop/internal/coverage"
 	"desktop/internal/tracks"
@@ -57,14 +60,51 @@ func TableOf(view coverage.AlignmentView, saved tracks.Project, state bridge.Tra
 		}
 		words = append(words, w)
 	}
+	section := sectionStarts(saved)
 	live := make([]Live, 0, len(state.Items))
 	for _, it := range state.Items {
 		live = append(live, Live{
 			GUID: it.ItemGUID, SourceFile: it.SourceFile, Position: it.Position, Length: it.Length,
-			SourceStart: it.SourceOffset, PlayRate: it.PlayRate, Muted: it.Muted != nil && *it.Muted,
+			SourceStart: section(it.TakeGUID, it.SourceFile) + it.SourceOffset, PlayRate: it.PlayRate, Muted: it.Muted != nil && *it.Muted,
 		})
 	}
 	return Compute(Input{Words: words, Items: items, Live: live, ChangeCount: state.ChangeCount, RecordID: view.RecordID})
+}
+
+// sectionStarts answers where a live take's source SECTION starts in its file, as the saved project has it: REAPER's start
+// offset counts from there, a word's times from the start of the file (#4521). The take is looked up by its GUID; one the saved
+// project does not have (the new piece of a split) takes the start every saved take of its file shares, or 0 when they differ.
+func sectionStarts(saved tracks.Project) func(takeGUID, sourceFile string) float64 {
+	name := func(file string) string { return strings.ToLower(filepath.Base(strings.ReplaceAll(file, `\`, "/"))) }
+	guid := func(id string) string { return strings.ToUpper(strings.Trim(id, "{}")) }
+	byTake, byFile, mixed := map[string]float64{}, map[string]float64{}, map[string]bool{}
+	for _, track := range saved.Tracks {
+		for _, item := range track.Items {
+			for _, take := range item.Takes {
+				start := 0.0
+				if take.Section != nil {
+					start = take.Section.StartPos
+				}
+				if take.GUID != "" {
+					byTake[guid(take.GUID)] = start
+				}
+				file := name(take.SourceFile)
+				if seen, ok := byFile[file]; ok && seen != start {
+					mixed[file] = true
+				}
+				byFile[file] = start
+			}
+		}
+	}
+	return func(takeGUID, sourceFile string) float64 {
+		if start, ok := byTake[guid(takeGUID)]; ok {
+			return start
+		}
+		if file := name(sourceFile); !mixed[file] {
+			return byFile[file]
+		}
+		return 0
+	}
 }
 
 func wireOf(table Table) WireView {
