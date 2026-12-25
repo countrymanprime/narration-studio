@@ -15,7 +15,6 @@ import { Kbd } from '../primitives/Kbd';
 import { InsetCard } from '../primitives/InsetCard';
 import { StatusBadge, type StatusTone } from '../primitives/StatusBadge';
 import { Toolbar, ToolbarButton } from '../primitives/Toolbar';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { ReadAlongView } from './ReadAlongView';
 import type { ReaderMark } from './readerModel';
 import type { FollowCursor } from './useFollowCursor';
@@ -211,7 +210,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
             {t.active && (
               <ToolbarButton
                 render={
-                  <Button aria-label="Follow" onKeyDown={ignoreKeyRepeat} onClick={follow.resume} disabled={follow.following} size="sm">
+                  <Button aria-label="Follow" onClick={follow.resume} disabled={follow.following} size="sm">
                     Follow
                   </Button>
                 }

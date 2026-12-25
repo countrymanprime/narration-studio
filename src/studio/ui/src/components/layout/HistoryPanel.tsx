@@ -6,7 +6,6 @@ import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
@@ -108,7 +107,6 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                         pending={row.running}
                         aria-describedby={row.refusal !== null ? sentenceId : undefined}
                         onClick={() => void undo(row)}
-                        onKeyDown={ignoreKeyRepeat}
                       >
                         Undo
                       </Button>

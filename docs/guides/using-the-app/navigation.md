@@ -39,6 +39,13 @@ Off only decides what the rail offers. A page you reach another way (a typed add
 If the manuscript goes while you are on one of these pages, the page stays and asks for it, its rail item turns off where it is, and the
 rail shows no note counts, since the notes and pickups the project still holds belong to an earlier manuscript.
 
+## One press, one action
+
+Holding **Enter** or **Space** on a button presses it once; let go and press again to repeat. Arrows that step, zoom or scroll
+keep going while held, and take every quick click (the chapter arrows move one chapter for a double click). A double click acts once where the first click changed what is under the pointer: it chose an item in a
+menu, or the button went away or now says something else (**Mark recorded** turning into **Mark open again**). The second click
+then does nothing, and a separate click a moment later works as usual.
+
 ## Skipping the sidebar and changing page
 
 The first `Tab` on any page lands on **Skip to content**, a link that is hidden until it has focus and then shows at the top left. Press `Enter` on it and focus moves into the page, past the sidebar and the header.

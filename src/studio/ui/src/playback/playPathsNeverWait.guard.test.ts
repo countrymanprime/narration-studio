@@ -81,14 +81,14 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
     expect(text).toMatch(/stopTake:\s*\(\)\s*=>\s*auditionRef\.current\?\.stop\(\)/);
     expect(text).toMatch(/auditionRef\.current\s*=\s*audition/);
   });
-  it.each(['components/primitives/IconButton.tsx'])('%s ignores a repeated Enter or Space keydown', (file) => {
+  it.each(['components/primitives/Button.tsx', 'components/primitives/IconButton.tsx'])('%s ignores a repeated Enter or Space keydown', (file) => {
     expect(all.find((s) => s.file === file)!.text).toMatch(/\bignoreKeyRepeat\(event\)/);
   });
-  // A `Button` (or native `button`) with an `onClick` whose element draws a play, stop or pause icon, or says Play, Stop, Hear, Preview, Compare or A then B,
-  // passes `ignoreKeyRepeat` as its `onKeyDown`: a held Enter would otherwise press it again with every repeat (`IconButton` does it itself). The walk reads every
+  // A native `button` with an `onClick` whose element draws a play, stop or pause icon, or says Play, Stop, Hear, Preview, Compare or A then B,
+  // passes `ignoreKeyRepeat` as its `onKeyDown`: a held Enter would otherwise press it again with every repeat (`Button` and `IconButton` do it themselves). The walk reads every
   // component's JSX by label and icon, so a play control with an unusual label, or a label held in a variable, is not seen (named in the PR). A dialog's own
   // buttons keep `holdEnter`'s rule (none of them says Play).
-  it('every Button that plays passes ignoreKeyRepeat', () => {
+  it('every native button that plays passes ignoreKeyRepeat', () => {
     const PLAYS = /name="(play|stop|pause)"|\bfa(Play|Stop|Pause)\b|\b(Play|Hear|Preview|Compare|A then B)\b|Stop (voice|hearing|take|preview)|'Stop'|'Play'/;
     const missing: string[] = [];
     for (const { file, text } of all) {
@@ -96,7 +96,7 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
       const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       const visit = (node: ts.Node): void => {
         const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
-        if (opening && ['Button', 'button'].includes(opening.tagName.getText())) {
+        if (opening && opening.tagName.getText() === 'button') {
           const attr = (name: string) => opening.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText() === name);
           if (attr('onClick') && PLAYS.test(node.getText()) && !attr('onKeyDown')?.getText().includes('ignoreKeyRepeat')) {
             missing.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
