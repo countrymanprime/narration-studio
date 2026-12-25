@@ -96,6 +96,13 @@ describe('the second click of a double click that closed a dialog', () => {
     }
   });
 
+  it('lets a double click through after a press by key closed the dialog', async () => {
+    const { viewport, dialog } = open();
+    click(dialog, 0);
+    await close(viewport);
+    expect(click(outside, 2)).toBe(false);
+  });
+
   it('lets a separate click, a double click inside a dialog and one begun outside through', async () => {
     const first = open();
     click(first.dialog, 1);

@@ -71,7 +71,8 @@ if (typeof window !== 'undefined') {
     const inDialog = !!target?.closest(DIALOG_SELECTOR);
     if (event.detail <= 1) {
       // The dim area around a dialog is the dialog's too: a press there may be the one that closes it.
-      begunInDialog = inDialog || !!target?.closest('[data-dialog-viewport], [data-dialog-backdrop]');
+      // `detail` 0 is a press by key: no double click of the mouse begins with it.
+      begunInDialog = event.detail === 1 && (inDialog || !!target?.closest('[data-dialog-viewport], [data-dialog-backdrop]'));
       return;
     }
     // The system has counted it as a double click: the limit only rules out an old close. Longer than `GRACE_MS`, which a slow double click
