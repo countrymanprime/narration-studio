@@ -11,7 +11,7 @@ import { pastStartGuard } from './helpers/startGuard';
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(120_000);
 
-type Hung = 'lookup' | 'modelCheck' | 'listening' | 'voiceChoice' | 'recordStart' | 'recordStartLate';
+type Hung = 'lookup' | 'modelCheck' | 'listening' | 'voiceChoice' | 'recordStart' | 'recordStartLate' | 'listeningFailsLate';
 type Calls = { stops: number; starts: number; hangs: number };
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
@@ -49,6 +49,8 @@ async function openWith(page: Page, hung: Hung): Promise<void> {
       };
     }
     if (which === 'lookup') overrides.boothPunchTarget = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ outcome: 'found', start: 12, end: 20 }));
+    if (which === 'listeningFailsLate')
+      overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 14_000));
     if (which === 'listening') overrides.teleprompterStart = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ status: 'started' }));
     if (which === 'voiceChoice') {
       overrides.boothPunchTarget = async () => ({ outcome: 'found', start: 12, end: 20, trackGuid: 'g1', trackName: 'Hero' });
@@ -124,16 +126,27 @@ test('a DAW start that answers after its limit is stopped, never left running', 
   await expect(stop(page)).toHaveCount(0);
 });
 
-test('a listening start that never answers ends the press with a sentence, and no take is left recording', async ({ page }) => {
+test('a listening start that never answers keeps the take: said at 10 s and again at the limit (#3389)', async ({ page }) => {
   await openWith(page, 'listening');
   await arm(page);
   await page.keyboard.press('Space');
-  // The DAW starts meanwhile (Record reads Stop); the take is dropped when the listening gives up.
-  await expect(page.getByText(/The take was taken back because the text could not follow your voice in time/).first()).toBeVisible({ timeout: 52_000 });
-  expect(await timesSaid(page, /The take was taken back because the text could not follow your voice in time/)).toBe(1);
-  await expect(record(page)).toBeVisible();
-  await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
-  expect(await dawRecording(page)).toBe(false);
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(/The text is not following yet\. REAPER is still recording\./).first()).toBeVisible({ timeout: 13_000 });
+  await expect(page.getByText(/The take is kept, but the text will not follow it\./).first()).toBeVisible({ timeout: 42_000 });
+  // Nothing recorded is taken back or stopped: the take runs until the narrator stops it.
+  await expect(stop(page)).toBeVisible();
+  expect((await calls(page)).stops).toBe(0);
+  expect(await dawRecording(page)).toBe(true);
+});
+
+test('a listening start that fails after it was said to be slow keeps the take too (#3389)', async ({ page }) => {
+  await openWith(page, 'listeningFailsLate');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByText(/The take is kept, but the text will not follow it\./).first()).toBeVisible({ timeout: 17_000 });
+  await expect(stop(page)).toBeVisible();
+  expect((await calls(page)).stops).toBe(0);
+  expect(await dawRecording(page)).toBe(true);
 });
 
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {

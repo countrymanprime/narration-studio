@@ -76,6 +76,11 @@ export const LISTENING_NOT_READ_SENTENCE = 'The microphone is still being read, 
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
 
+/** Said when the listening has not answered about 10 s into a press (#3389); `recorder` names what records meanwhile, null when nothing does yet. */
+export const notFollowingYet = (recorder: string | null): string => `The text is not following yet.${recorder ? ` ${recorder} is still recording.` : ''}`;
+/** Said when the listening is given up on while the take runs: the take stays. */
+export const KEPT_UNFOLLOWED = 'The take is kept, but the text will not follow it.';
+
 /** Said about a second into a take's wait for the chapter's text (#4543). */
 export const WAITING_FOR_TEXT = 'Waiting for the chapter’s text.';
 /** Said when the text a take waited for could not be read. */
