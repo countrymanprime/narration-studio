@@ -138,7 +138,9 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const [chaptersFailed, setChaptersFailed] = useState(false);
   const [typesFailed, setTypesFailed] = useState(false);
   const [readNonce, setReadNonce] = useState(0);
-  const [pendingNewEntity, setPendingNewEntity] = useState<{ name: string }>();
+  const [pendingNewEntity, setPendingNewEntity] = useState<{ name: string; n: number }>();
+  // Each new entry gets its own panel, so a late answer for the one before finds it gone (#4522).
+  const drafts = useRef(0);
   // Memoized so the object identity only changes when a draft opens/closes,
   // not on every Guide re-render - GuideDetail resets its local form state
   // whenever the `entity` prop identity changes, so a fresh object per
@@ -284,7 +286,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       let next = 2;
       while (taken(`${base} ${next}`)) next += 1;
       const name = taken(base) ? `${base} ${next}` : base;
-      setPendingNewEntity({ name });
+      setPendingNewEntity({ name, n: (drafts.current += 1) });
     });
   // Another row replaces the entry being edited (or the new one being named), so it asks first when that holds text.
   // `after` runs only once the move goes ahead (a command for the entry it opens): a Cancel must not leave it queued for the next time the entry is opened (#3457).
@@ -301,9 +303,31 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       after?.();
     });
   };
-  // For a message that outlives the panel that raised it: the row is chosen as it stands when pressed, not as it stood then.
+  // Open on a message that outlives the panel that raised it (#4522): the row is chosen as the page stands when pressed, not as it stood then,
+  // and focus goes to the row as a press on it would put it. Pressed after the narrator has left the page, it goes there by the entry's address.
   const selectRowNow = useRef(selectRow);
   selectRowNow.current = selectRow;
+  const pageOpen = useRef(true);
+  useEffect(() => {
+    pageOpen.current = true;
+    return () => {
+      pageOpen.current = false;
+    };
+  }, []);
+  const [rowToFocus, setRowToFocus] = useState(() => (location.state as { focusRow?: string } | null)?.focusRow);
+  useEffect(() => {
+    if (!rowToFocus || !rows.some((row) => row.id === rowToFocus)) return;
+    // After the message has gone and handed focus back.
+    const timer = window.setTimeout(() => {
+      tableRef.current?.focusRow(rowToFocus);
+      setRowToFocus(undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [rowToFocus, rows]);
+  const openFromMessage = (id: string) => {
+    if (pageOpen.current) selectRowNow.current(id, () => setRowToFocus(id));
+    else routerNavigate(addressPath({ page: 'story-bible', entity: id }), { state: { focusRow: id } });
+  };
   // The list's Hear: the host's preview of an entry's name, as the entry's own play button plays it. One plays at a time; a voice that
   // is not installed opens the entry, whose own play asks again and shows the install prompt.
   const listHear = useHearEntry({
@@ -526,13 +550,13 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             ) : (
               <GuideDetail
                 // One detail per entry, so what an action left pending on one entry never shows on the next.
-                key={newEntityDraft ? 'new-draft' : (selected?.id ?? 'none')}
+                key={newEntityDraft ? `new-draft-${pendingNewEntity?.n}` : (selected?.id ?? 'none')}
                 entity={newEntityDraft ?? selected}
                 isNewDraft={Boolean(newEntityDraft)}
                 command={command}
                 onCommandTaken={() => setCommand(undefined)}
                 onDiscardNewDraft={() => setPendingNewEntity(undefined)}
-                onOpenEntry={(id) => selectRowNow.current(id)}
+                onOpenEntry={openFromMessage}
                 onCreatedNewDraft={(id) => {
                   setPendingNewEntity(undefined);
                   void load(id);

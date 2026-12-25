@@ -2,7 +2,7 @@
 // An answer that lands after the narrator has opened another entry refreshes the list and nothing else: it does not change which entry is open
 // or what is being typed there (#4522).
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -27,17 +27,31 @@ function held<K extends 'guideEdit' | 'guideSetLocked'>(api: ReturnType<typeof c
   return (failure?: Error) => act(async () => settle(failure));
 }
 
+/** The way off the page and back that the shell's nav is. */
+function Nav() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate('/script')}>
+      Leave
+    </button>
+  );
+}
+
 async function renderGuide() {
   window.localStorage.clear();
   const api = createMockApi();
   const notify = vi.fn();
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/story-bible']}>
       <ApiProvider api={api}>
         <StudioProvider>
           <OverlayProvider>
             <CommandRouter>
-              <Guide notify={notify} goToManuscript={vi.fn()} />
+              <Nav />
+              <Routes>
+                <Route path="/story-bible" element={<Guide notify={notify} goToManuscript={vi.fn()} />} />
+                <Route path="/script" element={<p>Script page</p>} />
+              </Routes>
             </CommandRouter>
           </OverlayProvider>
         </StudioProvider>
@@ -100,6 +114,61 @@ describe('a late answer for another entry', () => {
     expectLeftAlone(box);
     const offered = notify.mock.calls.find((call) => call[1] === 'error')![2] as { label: string; onAction: () => void };
     expect(offered.label).toBe('Open');
+    await act(async () => offered.onAction());
+    // Text is typed in Caterpillar, so it asks first.
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' }).catch(() => null);
+    if (question) fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest('[data-entry-id]')?.getAttribute('data-entry-id')).toBe('alice'));
+  });
+
+  it('Open after the narrator has left the Story Bible goes back to the entry, with focus on its row', async () => {
+    const { api, notify } = await renderGuide();
+    const answer = held(api, 'guideSetLocked');
+    await openEntry('Alice');
+    press('Lock entry');
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await screen.findByText('Script page');
+    await answer(new Error('The file is in use.'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not locked: /), 'error', expect.anything()));
+    const offered = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
+    await act(async () => offered.onAction());
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest('[data-entry-id]')?.getAttribute('data-entry-id')).toBe('alice'));
+  });
+
+  it('a Save that failed says the entry was not saved', async () => {
+    const { api, notify } = await renderGuide();
+    const answer = held(api, 'guideEdit');
+    await openEntry('Alice');
+    press('Edit this entry');
+    press('Save changes to this entry');
+    await typeElsewhere();
+    await answer(new Error('The file is in use.'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not saved: /), 'error', expect.anything()));
+  });
+
+  it('a new entry still being made leaves a second new entry and its typed name alone', async () => {
+    const { api } = await renderGuide();
+    let finish: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    const real = api.guideCreate.bind(api);
+    vi.spyOn(api, 'guideCreate').mockImplementation(async (...args) => {
+      await gate;
+      return real(...args);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose category' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    const discard = await screen.findByRole('button', { name: /Discard/, hidden: false }).catch(() => null);
+    if (discard && screen.queryByRole('alertdialog')) fireEvent.click(discard);
+    const box = (await screen.findByDisplayValue(/New entity/)) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'The second one' } });
+    await act(async () => finish());
+    await act(async () => {});
+    expect(box.isConnected).toBe(true);
+    expect(box.value).toBe('The second one');
   });
 
   // The class: a reload after an action that names an entry selects it, whatever the narrator has opened since.
