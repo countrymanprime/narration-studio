@@ -459,4 +459,22 @@ describe('the screen shows recording without the message', () => {
     await pass(200);
     expect(page.recordStart).toHaveBeenCalledTimes(2);
   });
+
+  it('R ignored while a called-off take is stopped guards the next press too, as Space does', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    await pass(1500);
+    await page.records();
+    await page.press('r', 'KeyR'); // ignored: the take is being stopped
+    await page.answer(OK);
+    await page.press('r', 'KeyR');
+    await pass(200);
+    expect(page.recordStart).toHaveBeenCalledTimes(1);
+    await pass(1000);
+    await page.press('r', 'KeyR');
+    await pass(200);
+    expect(page.recordStart).toHaveBeenCalledTimes(2);
+  });
 });
