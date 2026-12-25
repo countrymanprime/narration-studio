@@ -870,3 +870,32 @@ describe('ColourField free', () => {
     expect(hexBox().disabled).toBe(true);
   });
 });
+
+// #4197: a swatch is a radio, which presses on Space's keyup whatever is held.
+describe('ColourField and a chord', () => {
+  it('keeps the colour when Space or Enter is pressed with Ctrl held', () => {
+    const onChange = vi.fn();
+    render(<Palette start={null} onChange={onChange} />);
+    const swatch = screen.getAllByRole('radio')[1]!;
+    swatch.focus();
+    onChange.mockClear();
+    for (const key of [' ', 'Enter']) {
+      fireEvent.keyDown(swatch, { key, ctrlKey: true });
+      fireEvent.keyUp(swatch, { key, ctrlKey: true });
+    }
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('ColourField and a chord let go early', () => {
+  it('keeps the colour when Ctrl is up before Space', () => {
+    const onChange = vi.fn();
+    render(<Palette start={null} onChange={onChange} />);
+    const swatch = screen.getAllByRole('radio')[1]!;
+    swatch.focus();
+    onChange.mockClear();
+    fireEvent.keyDown(swatch, { key: ' ', ctrlKey: true });
+    fireEvent.keyUp(swatch, { key: ' ' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

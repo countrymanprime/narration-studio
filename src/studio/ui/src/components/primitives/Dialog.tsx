@@ -8,7 +8,7 @@ function focusFirst(targets: readonly (HTMLElement | null | undefined)[]): void 
 }
 
 import { countDialogOpen, markDialogClosed, recentDialogTarget, rememberClosedTarget } from './dialogClosed';
-import { ECHO_WINDOW_MS } from './echoGuard';
+import { ECHO_WINDOW_MS, keyJustPressed, pressIsClickThrough } from './echoGuard';
 import { pageTookFocusFrom } from './focusReturn';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
@@ -180,6 +180,8 @@ export function Dialog({
     return () => window.removeEventListener('blur', forget);
   }, []);
   const openedAt = useRef(Date.now());
+  // The Enter and Space pressed down here.
+  const pressedHere = useRef(new Set<string>());
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // The body element once it is in the DOM: the popup mounts after this component does, so a ref read in a mount effect would find nothing.
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
@@ -201,6 +203,8 @@ export function Dialog({
   }, [bodyEl]);
   // What had focus when the dialog mounted: the button that opened it.
   const [opener] = useState(() => openerAtMount(title));
+  // The key the control that raised this dialog was pressed with, until another key is pressed here.
+  const raisedBy = useRef(keyJustPressed(opener));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
   const [openedFromDialog] = useState(() => Boolean(opener?.closest('[role=dialog], [role=alertdialog]')));
   const dismiss = escapeCloses ? (onClose ?? onEscape) : undefined;
@@ -394,6 +398,13 @@ export function Dialog({
         >
           <Parts.Popup
             ref={popupRef}
+            // The second click of a double click on the control that raised this dialog lands on whatever of it opened under the pointer: it presses nothing (#4027).
+            onClickCapture={(event) => {
+              // A popover or a dialog raised from inside this one is portaled out of its element but still bubbles here: not this dialog's to judge.
+              if (!event.currentTarget.contains(event.target as Node) || !pressIsClickThrough(event.currentTarget)) return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey}
@@ -407,7 +418,21 @@ export function Dialog({
                 if (holdEnter) begunInHold.current.add(event.key);
                 else if (!event.repeat) begunInHold.current.delete(event.key);
                 if (holdEnter || (openedHolding && event.repeat)) event.preventDefault();
-              }
+                // The keys' half of the second click (#4027): a key still held from the control that raised the dialog, or pressed on it twice, presses
+                // nothing here. A fresh press a moment later, or after any other key, is the narrator's own.
+                const doubled =
+                  !event.repeat &&
+                  raisedBy.current === event.key &&
+                  Date.now() - openedAt.current < ECHO_WINDOW_MS &&
+                  event.target instanceof HTMLButtonElement;
+                // A refused press is not one begun here, so its own repeats stay refused however long it is held.
+                if (!event.repeat) pressedHere.current[doubled ? 'delete' : 'add'](event.key);
+                const held = event.repeat && !pressedHere.current.has(event.key);
+                if (held || doubled) {
+                  event.preventDefault();
+                  begunInHold.current.add(event.key);
+                }
+              } else raisedBy.current = undefined;
               routeTabAcrossToasts(event, popupRef.current);
             }}
             onKeyUp={(event) => {
