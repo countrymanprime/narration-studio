@@ -119,3 +119,35 @@ describe('Story Bible header: where focus goes', () => {
     await waitFor(() => expect(document.activeElement).toBe(button('Edit this entry')));
   });
 });
+
+describe('Story Bible header while a save is out, and after Mark reviewed (#4523)', () => {
+  it('Discard is off with its reason until the save answers', () => {
+    const { api } = renderDetail();
+    vi.spyOn(api, 'guideEdit').mockImplementation(() => new Promise<undefined>(() => undefined));
+    press('Edit this entry');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Another name' } });
+    press('Save changes to this entry');
+    const discard = button('Discard changes');
+    expect(discard.getAttribute('aria-disabled')).toBe('true');
+    expect(discard.getAttribute('aria-description')).toBe('Saving. Wait for it to finish.');
+    fireEvent.click(discard);
+    expect(button('Save changes to this entry')).toBeTruthy();
+  });
+
+  it('Mark reviewed leaves focus on Edit when it goes', async () => {
+    const api = createMockApi();
+    const flagged = { ...unlocked, review: { entry: true, aliases: [] } } as GuideEntity;
+    const draw = (entity: GuideEntity) => (
+      <ApiProvider api={api}>
+        <GuideDetail entity={entity} entities={WIRE_ENTITIES} reload={vi.fn().mockResolvedValue(undefined)} notify={vi.fn()} goToManuscript={vi.fn()} />
+      </ApiProvider>
+    );
+    vi.spyOn(api, 'guideMarkReviewed').mockResolvedValue(undefined as never);
+    const view = render(draw(flagged));
+    button('Mark reviewed').focus();
+    fireEvent.click(button('Mark reviewed'));
+    await waitFor(() => expect(api.guideMarkReviewed).toHaveBeenCalled());
+    view.rerender(draw(unlocked));
+    await waitFor(() => expect(document.activeElement).toBe(button('Edit this entry')));
+  });
+});

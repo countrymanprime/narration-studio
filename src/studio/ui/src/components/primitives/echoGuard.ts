@@ -70,6 +70,29 @@ const DOUBLE_CLICK_MAX_MS = 1000;
 const SAME_GESTURE_MS = 80;
 
 /**
+ * Puts focus on a button or text box because the pressed one has gone, and holds off Enter and Space there for a double press' length: the second Enter of
+ * a double press would press a button the narrator never chose (#4523).
+ */
+export function handFocusAfterPress(target: HTMLElement): void {
+  const at = Date.now();
+  // In a text box a space is typing, and an Enter after an edit is the narrator's own.
+  const text = target instanceof HTMLInputElement ? target.value : undefined;
+  const hold = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (text !== undefined && (event.key === ' ' || (target as HTMLInputElement).value !== text)) return;
+    // A held key's repeats are the press that was already made, however long it is held.
+    if (event.repeat) return event.preventDefault();
+    if (Date.now() - at < ECHO_WINDOW_MS) return event.preventDefault();
+    target.removeEventListener('keydown', hold);
+    target.removeEventListener('keyup', hold);
+  };
+  target.addEventListener('keydown', hold);
+  // Space presses a button on the way up.
+  target.addEventListener('keyup', hold);
+  target.focus();
+}
+
+/**
  * Whether this click is the second (or a later) one of a double click, as the system counts it. A key press has none. For a row whose buttons
  * move under the pointer as they are pressed, or a press that must not be made twice: two separate clicks are two presses.
  */
@@ -81,6 +104,14 @@ export const isSecondClick = (event: { detail: number }): boolean => event.detai
  */
 export const holdFocusOnSecondClick = (event: { detail: number; preventDefault: () => void }) => {
   if (isSecondClick(event)) event.preventDefault();
+};
+
+/** Whether what was pressed is a button: a guard over a whole panel leaves its text alone, where a double click selects a word. */
+export const onButton = (event: { target: EventTarget | null }): boolean => event.target instanceof Element && event.target.closest('button') !== null;
+
+/** `holdFocusOnSecondClick` for what holds buttons and text alike. */
+export const holdFocusOnSecondButtonClick = (event: { detail: number; target: EventTarget | null; preventDefault: () => void }) => {
+  if (onButton(event)) holdFocusOnSecondClick(event);
 };
 
 /**
