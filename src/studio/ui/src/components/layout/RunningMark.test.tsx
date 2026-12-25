@@ -14,12 +14,14 @@ import { BoothNextPage } from '../booth/page/BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from '../booth/page/testPage';
 import { forgetAppTake } from '../booth/record/useRecordControl';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
+import { forgetListeningStops } from '../booth/useTeleprompterSession';
 import { RunningMark } from './RunningMark';
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   forgetAppTake();
   forgetListeningClaims();
+  forgetListeningStops();
 });
 afterEach(() => {
   cleanup();
@@ -58,7 +60,9 @@ function mount() {
       ? { ok: true, changed: true, message: '', undoSteps: 1 }
       : { ok: false, changed: false, message: 'REAPER is busy', refused: 'REAPER is busy', undoSteps: 0 },
   );
+  const slow = { ms: 0 };
   const teleprompterStop = vi.fn(async () => {
+    if (slow.ms) await new Promise((resolve) => setTimeout(resolve, slow.ms));
     if (!answers.stop) throw new Error('the host is busy');
     publish('stopped');
   });
@@ -72,6 +76,13 @@ function mount() {
     subscribeDawTransport: listen,
     teleprompterSaveFlags: async () => [],
     passageMapRecordRun: async () => [],
+    bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+    readAloudReaperState: async () => ({
+      status: held ? ('recording_here' as const) : ('ready' as const),
+      message: '',
+      playing: held,
+      recording: held,
+    }),
   } as Partial<NarrationApi>);
   const overlay = createOverlayService();
   const journal = newJournal();
@@ -92,7 +103,7 @@ function mount() {
     await waitFor(() => expect(main().textContent).toBe('Stop'));
     await reaper(true);
   };
-  return { goTo, record, reaper, publish, answers, openBooth, overlay, daw, teleprompterStop };
+  return { goTo, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
 }
 
 const mark = () => document.querySelector('[data-running-mark]');
@@ -156,6 +167,60 @@ describe('the header mark for what still runs', () => {
     await waitFor(() => expect(toasts(page)).toContain(LISTENING_STILL_OPEN));
     await act(async () => page.publish('stopped'));
     await waitFor(() => expect(toasts(page)).not.toContain(LISTENING_STILL_OPEN));
+  });
+
+  it.each([
+    ['taken', true],
+    ['refused twice', false],
+  ])("leaves out a session the Booth's own slow stop is still out for, %s", async (_name, taken) => {
+    const page = mount();
+    await page.record();
+    page.answers.stop = true;
+    page.slow.ms = 2000;
+    await act(async () => page.publish('running'));
+    const said: string[] = [];
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
+    await waitFor(() => expect(page.overlay.getSnapshot().dialogs.length).toBeGreaterThan(0));
+    if (!taken) {
+      // The take's stop is accepted; every listening stop after it is refused.
+      const stopTake = page.daw.recordStop;
+      page.daw.recordStop = vi.fn(async () => {
+        const answer = await stopTake();
+        page.answers.stop = false;
+        return answer;
+      });
+    }
+    await act(async () => {
+      const [dialog] = page.overlay.getSnapshot().dialogs;
+      if (dialog.kind === 'confirm') dialog.answer(true);
+    });
+    await page.reaper(false);
+    await waitFor(() => expect(page.teleprompterStop).toHaveBeenCalled());
+    await page.goTo('/script');
+    for (let passed = 0; passed < 8000; passed += 250) {
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      if (mark()) said.push(mark()!.textContent ?? '');
+    }
+    if (taken) expect(said).toEqual([]);
+    else expect(screen.getByRole('button', { name: 'Microphone on' })).toBeTruthy();
+  });
+
+  it('says one thing about a take stopped from the mark while the Booth is opened', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    let answer = () => {};
+    page.daw.recordStop = vi.fn(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return { ok: true, changed: true, message: '', undoSteps: 1 };
+    });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Stop the recording' })));
+    await page.goTo('/booth');
+    await waitFor(() => expect(document.getElementById('brec')!.textContent).toBe('Stop'));
+    await act(async () => answer());
+    await page.reaper(false);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(toasts(page).filter((text) => /Take saved|stopped recording/.test(text))).toEqual(['Take saved']);
   });
 
   it('does not claim a take started by hand in REAPER', async () => {

@@ -205,11 +205,24 @@ const subscribeClaim = (listener: () => void): (() => void) => {
 /** A take this app started, not known to be over, with no Booth open: it may still be recording and no page says so (#4533). */
 const takeLeft = (): boolean => appTakeRunning && mountedBooths === 0;
 export const useLeftTake = (): boolean => useSyncExternalStore(subscribeClaim, takeLeft);
+// The header's stop of a take no page owns, from its call until the DAW's own word of it has had time to arrive: a Booth opened meanwhile hears the take
+// end and must not say the DAW stopped it, since the header already says it was saved.
+let leftStop: Promise<boolean> | null = null;
 /** Stops the take no page owns (the header's Stop). A stop the DAW takes ends the claim and lets go of what was held for the take. */
 export const stopLeftTake = async (daw: DawClient): Promise<DawResult | null> => {
   const chapterId = appTakeChapterId;
-  const asked = await limited('recordStop', daw.recordStop()).catch(() => null);
-  if (!asked || asked.timedOut || !asked.value.ok) return null;
+  const call = limited('recordStop', daw.recordStop()).catch(() => null);
+  const mine = call.then((answer) => Boolean(answer && !answer.timedOut && answer.value.ok));
+  leftStop = mine;
+  const asked = await call;
+  const forget = () => {
+    if (leftStop === mine) leftStop = null;
+  };
+  if (!asked || asked.timedOut || !asked.value.ok) {
+    forget();
+    return null;
+  }
+  setTimeout(forget, POLL_MS);
   // A Booth opened while the stop was out follows the take itself.
   if (mountedBooths === 0 && appTakeChapterId === chapterId) {
     dropClaim();
@@ -773,8 +786,9 @@ export function useRecordControl({
       });
     // Whether the end is believed is asked at once, held or not: the leave guard reads it (`endUnconfirmed`).
     markEnd(read);
+    const byHeader = leftStop;
     const say = () =>
-      void read.then(() => {
+      void read.then(async () => {
         if (reachableRef.current === false) lostTake.current = byDaw ? 'daw' : 'app';
         if (reachableRef.current === false) notifyRef.current(lostInDaw(daw_), TAKE_TOPIC);
         else {
@@ -785,7 +799,7 @@ export function useRecordControl({
             if (alive.current) dropClaim();
             else void dropClaimIfIdle(daw);
           }
-          announceEnd(daw_, byDaw);
+          if (!(await byHeader)) announceEnd(daw_, byDaw);
         }
       });
     // A stop the app is sending: the take ended all the same, but saying so waits until it answers (`appStop`).

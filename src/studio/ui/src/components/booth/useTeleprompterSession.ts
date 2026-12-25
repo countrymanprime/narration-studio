@@ -66,6 +66,24 @@ let sessionEpoch = 0;
 /** Changes whenever any hook starts or joins a session, so a later stop can tell the session it meant from another. */
 export const listeningSessionEpoch = (): number => sessionEpoch;
 
+// Stops a Booth has out, from the call to its last retry: a session being stopped is still that stop's, so the header's mark leaves it out until the stop has
+// failed (#4533). Held outside any page, since a leave's stop outlives the Booth that sent it.
+let stopsOut = 0;
+const stopListeners = new Set<() => void>();
+const countStops = (by: 1 | -1): void => {
+  stopsOut += by;
+  stopListeners.forEach((listener) => listener());
+};
+export const subscribeListeningStops = (listener: () => void): (() => void) => {
+  stopListeners.add(listener);
+  return () => void stopListeners.delete(listener);
+};
+export const listeningStopOut = (): boolean => stopsOut > 0;
+/** For tests that share the module: a stop left out when a test's timers are dropped. */
+export const forgetListeningStops = (): void => {
+  stopsOut = 0;
+};
+
 function sessionReducer(session: Session, action: SessionAction): Session {
   switch (action.kind) {
     case 'event':
@@ -438,6 +456,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
             },
           );
         });
+      countStops(1);
       try {
         // A stop asked for by leaving looks at the host first too: a session that already ended, or that is not running, has nothing to stop, and neither has one
         // that ended (and may have been replaced) while this was asking.
@@ -476,6 +495,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         return false;
       } finally {
         off();
+        countStops(-1);
       }
     },
     [api],

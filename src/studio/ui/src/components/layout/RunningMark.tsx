@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
@@ -13,7 +13,7 @@ import { appTakeChapter, stopLeftTake, useLeftTake } from '../booth/record/useRe
 import { recordedTakeCommand } from '../booth/record/takeCommand';
 import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
-import { ACTIVE_PHASES } from '../booth/useTeleprompterSession';
+import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
 import { HeaderChip } from '../primitives/HeaderChip';
 import { IconButton } from '../primitives/IconButton';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -40,8 +40,9 @@ function useListening(): boolean {
       .catch(() => {});
     return off;
   }, [api]);
-  // 'stopping' is not shown on its own: every ordinary way out of the Booth passes through it.
-  return phase === 'starting' || phase === 'running';
+  // A Booth's stop that is still out has not failed yet, and 'stopping' is the host's side of the same thing: every ordinary way out passes through both.
+  const beingStopped = useSyncExternalStore(subscribeListeningStops, listeningStopOut);
+  return !beingStopped && (phase === 'starting' || phase === 'running');
 }
 
 /**
