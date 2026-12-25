@@ -59,7 +59,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
-import { holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
+import { handFocusAfterPress, holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -217,8 +217,12 @@ function FindInManuscript({ name }: { name: string }) {
  */
 const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
   if (isSecondClick(event)) return;
+  // Nor the second press of a double Enter or Space, where the button stays and changes its meaning (Lock becomes Unlock).
+  if (event.detail === 0) handFocusAfterPress(event.currentTarget as HTMLElement);
   act();
 };
+
+const DISCARD_WAITS = 'Saving. Wait for it to finish.';
 
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
@@ -355,13 +359,27 @@ export function GuideDetail({
   // The pressed button goes with the mode it changes, so focus is given where the narrator carries on (#4467): the name field on Edit, Edit
   // on Save and Discard. Only when the press left focus nowhere.
   const editButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useRef<'field' | 'edit'>(undefined);
+  const focusAfter = useRef<'field' | 'edit' | 'reviewed'>(undefined);
+  // Focus waiting on Edit for another panel's lock: when the lock lands Edit goes, and Unlock is what stands in its place (#4523).
+  const lockButton = useRef<HTMLButtonElement>(null);
+  const onHeldEdit = useRef(false);
   useEffect(() => {
     const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
     if (!target) return;
     focusAfter.current = undefined;
-    if (!document.activeElement || document.activeElement === document.body) target.focus();
+    // Held: the second Enter of a double press on Save or Discard must not open the editor again.
+    if (!document.activeElement || document.activeElement === document.body) handFocusAfterPress(target);
   }, [editing]);
+  useEffect(() => {
+    if (focusAfter.current !== 'reviewed') return;
+    focusAfter.current = undefined;
+    if (editButton.current && (!document.activeElement || document.activeElement === document.body)) handFocusAfterPress(editButton.current);
+  }, [entity]);
+  useEffect(() => {
+    if (!onHeldEdit.current || !entity?.locked) return;
+    onHeldEdit.current = false;
+    if (!document.activeElement || document.activeElement === document.body) lockButton.current?.focus();
+  }, [entity?.locked]);
   // What was half done for one entry (an offer to merge, a relationship being written) is not carried to the next.
   useEffect(() => {
     setNameNote(undefined);
@@ -599,7 +617,8 @@ export function GuideDetail({
     return mutation.run('create', async () => {
       try {
         const id = await api.guideCreate(draft.name.trim(), category, []);
-        notify('Entity created.');
+        // Left behind, it is named: the narrator is looking at something else (#4522).
+        notify(open.current ? 'Entity created.' : `Created “${isolatedIfRtl(draft.name.trim())}”.`);
         // A draft the narrator has left is not opened over what they are on now.
         if (open.current) onCreatedNewDraft?.(id);
         else await reload();
@@ -685,6 +704,8 @@ export function GuideDetail({
         notify(done.refusal.reason, 'error');
         return;
       }
+      // Mark reviewed, the entry's or a name's, goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
+      focusAfter.current = 'reviewed';
       const entry = done.value.id;
       overlay.toastUndo(
         `“${isolatedIfRtl(named ?? entity.canonical_name)}” reviewed.`,
@@ -934,6 +955,7 @@ export function GuideDetail({
           {!isNewDraft && !editing && (
             <TooltipTarget text={busyReason('lock') || (locked ? 'Unlock entry' : 'Lock entry')}>
               <IconButton
+                ref={lockButton}
                 label={locked ? 'Unlock entry' : 'Lock entry'}
                 pending={mutation.isPending('lock') || locking.pending}
                 disabledReason={busyReason('lock')}
@@ -947,6 +969,10 @@ export function GuideDetail({
             <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
               <IconButton
                 ref={editButton}
+                onFocus={() => (onHeldEdit.current = locking.pending)}
+                onBlur={(event) => {
+                  if (event.relatedTarget) onHeldEdit.current = false;
+                }}
                 label="Edit this entry"
                 disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
                 onClick={firstClickOnly(startEditing)}
@@ -973,8 +999,13 @@ export function GuideDetail({
                   <FontAwesomeIcon icon={faFloppyDisk} />
                 </IconButton>
               </TooltipTarget>
-              <TooltipTarget text="Discard changes and stop editing">
-                <IconButton label="Discard changes" onClick={firstClickOnly(stopEditing)}>
+              <TooltipTarget text={mutation.isPending('save') ? DISCARD_WAITS : 'Discard changes and stop editing'}>
+                <IconButton
+                  label="Discard changes"
+                  // The save has already gone: Discard cannot call it back, so it waits (#4523).
+                  disabledReason={mutation.isPending('save') ? DISCARD_WAITS : ''}
+                  onClick={firstClickOnly(stopEditing)}
+                >
                   <FontAwesomeIcon icon={faXmark} />
                 </IconButton>
               </TooltipTarget>

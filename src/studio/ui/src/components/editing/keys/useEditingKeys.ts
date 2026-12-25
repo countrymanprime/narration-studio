@@ -8,6 +8,7 @@ import { useCommand } from '../../../input/useCommand';
 import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc, type DocItem } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import type { PageAction, PageState } from '../script/scriptState';
+import { openContextMenu } from '../../primitives/openContextMenu';
 
 /**
  * What the Editing page supplies for the keys whose work a later slice does (SN-E33 and after): delete, mute, FX, takes, the timeline, the drawer
@@ -76,7 +77,7 @@ function openWordMenu(key: string): void {
   const el = document.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`);
   if (!el) return;
   const box = el.getBoundingClientRect();
-  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: box.bottom }));
+  openContextMenu(el, box);
 }
 
 /**

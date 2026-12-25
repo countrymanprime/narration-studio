@@ -146,7 +146,7 @@ describe('a late answer for another entry', () => {
   });
 
   it('a new entry still being made leaves a second new entry and its typed name alone', async () => {
-    const { api } = await renderGuide();
+    const { api, notify } = await renderGuide();
     let finish: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (finish = resolve));
     const real = api.guideCreate.bind(api);
@@ -166,6 +166,8 @@ describe('a late answer for another entry', () => {
     await act(async () => {});
     expect(box.isConnected).toBe(true);
     expect(box.value).toBe('The second one');
+    // The one left behind is named.
+    expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^Created “New entity.*”\.$/));
   });
 
   it('back on the entry before its Lock answers, Edit and Lock wait for it, so nothing typed is closed over', async () => {
@@ -195,6 +197,18 @@ describe('a late answer for another entry', () => {
     expect(screen.getByRole('button', { name: 'Edit this entry' }).getAttribute('aria-disabled')).toBe('true');
     await read();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlock entry' })).not.toBeNull());
+  });
+
+  it('focus waiting on Edit for a lock goes to Unlock when the lock lands', async () => {
+    const { api } = await renderGuide();
+    const answer = held(api, 'guideSetLocked');
+    await openEntry('Alice');
+    press('Lock entry');
+    await openEntry('Caterpillar');
+    await openEntry('Alice');
+    screen.getByRole('button', { name: 'Edit this entry' }).focus();
+    await answer();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unlock entry' })));
   });
 
   // The class: a reload after an action that names an entry selects it, whatever the narrator has opened since.

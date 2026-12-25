@@ -16,9 +16,21 @@ describe('the key hints under the Script reader', () => {
     expect(scriptKeyHints(keymap).map((hint) => [hint.keys, hint.label])).toEqual([
       [['↑', '↓'], 'scroll'],
       [['←', '→'], 'prep state'],
+      [['Shift', '←', '→'], 'select words'],
       [['Alt', '↑', '↓'], 'chapter'],
       [['B'], 'bookmark'],
-      [['Alt', '[', ']'], 'bookmarks'],
+      [['Ctrl', 'F'], 'search'],
+    ]);
+  });
+
+  it('with words selected, say what the keys do then and leave the prep state out', () => {
+    expect(scriptKeyHints(keymap, true).map((hint) => [hint.keys, hint.label])).toEqual([
+      [['↑', '↓'], 'scroll'],
+      [['←', '→'], 'word'],
+      [['Shift', '←', '→'], 'select words'],
+      [['Enter'], 'toolbar'],
+      [['Esc'], 'clear'],
+      [['B'], 'bookmark'],
       [['Ctrl', 'F'], 'search'],
     ]);
   });

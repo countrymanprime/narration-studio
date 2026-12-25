@@ -10,6 +10,7 @@ import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
 import { useApi } from '../../api/ApiContext';
+import { handFocusAfterPress, holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
 import { Button } from '../primitives/Button';
 import { Heading } from '../primitives/Heading';
 import { Panel } from '../primitives/Panel';
@@ -303,6 +304,15 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       after?.();
     });
   };
+  // With the last loose suggestion decided, its panel goes and the entry's takes its place: focus to its Edit, not to the page (#4523).
+  const looseWas = useRef(false);
+  useEffect(() => {
+    const gone = looseWas.current && !looseChosen;
+    looseWas.current = Boolean(looseChosen);
+    if (!gone || (document.activeElement && document.activeElement !== document.body)) return;
+    const edit = detailRef.current?.querySelector<HTMLElement>('button[aria-label="Edit this entry"]');
+    if (edit) handFocusAfterPress(edit);
+  }, [looseChosen]);
   // Open on a message that outlives the panel that raised it (#4522): the row is chosen as the page stands when pressed, not as it stood then,
   // and focus goes to the row as a press on it would put it. Pressed after the narrator has left the page, it goes there by the entry's address.
   const selectRowNow = useRef(selectRow);
@@ -538,7 +548,18 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             )}
           </section>
           {bulk.dialog}
-          <div ref={detailRef} className="flex min-h-0 min-w-0">
+          {/* A suggestion decided here gives way to an entry: the second click of that double click presses nothing on it (#4523). */}
+          <div
+            ref={detailRef}
+            className="flex min-h-0 min-w-0"
+            onClickCapture={(event) => {
+              if (!pressIsClickThrough()) return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            // Nor moves focus there. Buttons only: a double click on text still selects the word.
+            onMouseDown={holdFocusOnSecondButtonClick}
+          >
             {!entriesRead ? (
               <GuideDetailSkeleton />
             ) : looseChosen ? (

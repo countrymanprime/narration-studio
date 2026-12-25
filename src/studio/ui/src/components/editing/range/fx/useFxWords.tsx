@@ -30,6 +30,7 @@ import { createHostFxChains } from '../../../../ports/fxchains';
 import { returnToScript } from '../../script/returnToScript';
 import { useChooseInDaw, type FxChooser } from './useChooseInDaw';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
+import { openContextMenu } from '../../../primitives/openContextMenu';
 
 export interface FxWordsOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
@@ -248,8 +249,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
   const openMenu = useCallback((el: HTMLElement) => {
     const box = el.getBoundingClientRect();
     const target = anchor.current ?? el;
-    const at = (y: number) =>
-      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: y }));
+    const at = (y: number) => openContextMenu(target, { left: box.left, bottom: y });
     if (!el.closest('[role="toolbar"][aria-label="Playback and selection"]')) return void at(box.bottom);
     at(box.top);
     requestAnimationFrame(() => {

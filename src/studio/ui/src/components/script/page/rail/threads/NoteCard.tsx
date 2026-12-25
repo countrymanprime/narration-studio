@@ -288,6 +288,7 @@ export function NoteCard({
             placeholder={asks ? 'Paste the reply, or add a note' : messages.length ? 'Add to this note' : 'Write a note'}
             value={reply}
             onChange={(event) => setReply(event.target.value)}
+            save={addReply}
           />
           <div className="flex gap-1.5">
             <Button variant="secondary" size="sm" onClick={pressReply}>
