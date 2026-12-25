@@ -99,12 +99,18 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   const [previewScope, setPreviewScope] = useState<{ chapter: string; count: number }>();
   const [previewProblem, setPreviewProblem] = useState('');
   const [templatesFailed, setTemplatesFailed] = useState(false);
-  // Guards a second click while a template action or a value save is in flight: every button below that
-  // starts one of these disables until it ends, and the field being saved disables too.
+  // Guards a second click while a template action is in flight: every button below that starts one disables until it ends.
   const [busy, setBusy] = useState(false);
   // A Duplicate or a Delete is out: the editor is about to move onto another template, so what is typed now would be lost, and it is off until the list lands (#3461 round 15 BR-L).
   const [switching, setSwitching] = useState(false);
-  const [savingKey, setSavingKey] = useState<keyof CreditValues>();
+  const [savingValues, setSavingValues] = useState(false);
+  // The values as typed, ahead of the last render, and the one save of them that may be out: the fields stay on while it runs, and it sends what was typed meanwhile when it ends (#3522).
+  const latestValues = useRef<CreditValues>({});
+  const valuesSave = useRef<Promise<void> | null>(null);
+  const showValues = useCallback((next: CreditValues) => {
+    latestValues.current = next;
+    setValues(next);
+  }, []);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -140,9 +146,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   const readValues = useCallback(async () => {
     const mine = ++valuesSeq.current;
     try {
+      // A read sent before a save has landed could answer with the old values.
+      await valuesSave.current;
       const projectValues = await withinSaveLimit(api.creditsProjectValues());
       if (mine !== valuesSeq.current) return;
-      setValues(projectValues.values);
+      showValues(projectValues.values);
       setValuesLoaded(true);
       setValuesFailed(false);
       setNarratorGlobal(projectValues.narratorGlobal);
@@ -157,7 +165,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         retryAction(() => void readValues()),
       );
     }
-  }, [api]);
+  }, [api, showValues]);
   // The template list alone, bounded by the save limit: a Retry or a late answer's read only refreshes the list and never moves the editor (`load` would put a New draft onto the first
   // template and drop what was typed in it) (#3461 round 10 C-3, C-5). The first read, or one that `reselect` asks for (after a Duplicate or a Delete), also puts the editor on a template
   // that is in the list. A read that fails or never answers says so with a Retry, and the editor stays off until a read lands (#3461 round 15 BR-K1).
@@ -259,6 +267,12 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     };
   }, [api, draftBody, draftKind, values]);
 
+  // The template the host just answered with goes into the list at once: the read that follows can fail, and the picker and the editor must not stay on the text from before (#3488).
+  const keepTemplate = (template: CreditTemplate) =>
+    setTemplates((list) =>
+      list.some((item) => item.id === template.id) ? list.map((item) => (item.id === template.id ? template : item)) : [...list, template],
+    );
+
   const saveTemplateNow = async (): Promise<boolean> => {
     if (hostTrim(editorNow.current.body) === '') return false;
     const seq = draftSeq.current;
@@ -312,11 +326,16 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       const typed = editorNow.current;
       const stillHere = typed.id === sent.id;
       const typedSince = stillHere && (typed.name !== sent.name || typed.kind !== sent.kind || typed.body !== sent.body);
-      lastSent.current = sent;
-      if (stillHere) setTemplateDirty(typedSince);
+      lastSent.current = { ...sent, id: saved.id };
+      if (stillHere) {
+        setTemplateDirty(typedSince);
+        // A New template moves onto what was sent, so text typed while it saved is kept as an edit of it.
+        if (sent.id === '') baseline.current = { ...sent, id: saved.id };
+        setSelectedId(saved.id);
+      }
+      keepTemplate(saved);
       projectDataChanged();
       await load();
-      if (stillHere) setSelectedId(saved.id);
       return true;
     } catch (error) {
       // Saving the same template again writes the same body, so it is safe to repeat.
@@ -386,8 +405,9 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       // The Name field shows this name left to right (an input with no direction of its own), so the toast does too: first-strong would turn a name that starts with a right-to-left letter round and put the added "copy" on the other side (#4129).
       notify(`Duplicated as "${isolatedIfRtl(duplicate.name, 'ltr')}".`);
       projectDataChanged();
-      // The copy is only selected once the list that shows it has landed.
-      if (await load()) setSelectedId(duplicate.id);
+      keepTemplate(duplicate);
+      setSelectedId(duplicate.id);
+      await load();
     } catch (error) {
       notify(apiErrorMessage(error), 'error');
     } finally {
@@ -421,26 +441,37 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     }
   };
 
-  const saveValue = async (key: keyof CreditValues, value: string) => {
+  // Sends the latest values, and again for as long as more was typed while a send was out: one save at a time, so an older one never lands last.
+  const sendValues = () => {
+    if (valuesSave.current) return;
+    setSavingValues(true);
+    valuesSave.current = (async () => {
+      try {
+        let sent: CreditValues;
+        do {
+          sent = latestValues.current;
+          await withinSaveLimit(api.saveCreditsProjectValues(sent));
+          projectDataChanged();
+        } while (latestValues.current !== sent);
+      } catch (error) {
+        // Retry sends what the fields hold by then, never an older copy.
+        notify(
+          error instanceof SaveTimeout ? 'The project values were not saved: the host did not answer' : apiErrorMessage(error),
+          'error',
+          retryAction(sendValues),
+        );
+      } finally {
+        valuesSave.current = null;
+        setSavingValues(false);
+      }
+    })();
+  };
+  const saveValue = (key: keyof CreditValues, value: string) => {
     if (!valuesLoaded) return;
     // A read of the values that was started before this edit would put the old value back when it lands: it is out of date from here (#3461 round 12 BR-E2).
     valuesSeq.current += 1;
-    const next = { ...values, [key]: value };
-    setValues(next);
-    setSavingKey(key);
-    try {
-      await api.saveCreditsProjectValues(next);
-      projectDataChanged();
-    } catch (error) {
-      // The same save again writes the same values.
-      notify(
-        apiErrorMessage(error),
-        'error',
-        retryAction(() => void saveValue(key, value)),
-      );
-    } finally {
-      setSavingKey((current) => (current === key ? undefined : current));
-    }
+    showValues({ ...latestValues.current, [key]: value });
+    sendValues();
   };
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
@@ -448,7 +479,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     valuesSeq.current += 1;
     setClearing(true);
     try {
-      setValues(await api.saveCreditsProjectValues({}));
+      showValues(await api.saveCreditsProjectValues({}));
       projectDataChanged();
       notify('Credits cleared for this project.');
       setConfirmingClear(false);
@@ -464,7 +495,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     }
   };
   const acceptDetected = (key: keyof CreditValues, candidate: DetectedCandidate) => {
-    void saveValue(key, candidate.value);
+    saveValue(key, candidate.value);
   };
 
   const parts = useMemo(() => (preview ? previewParts(preview) : []), [preview]);
@@ -624,7 +655,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
             const currentValue = values[key] ?? '';
             return (
               <div key={key}>
-                <Field label={label} value={currentValue} disabled={savingKey === key || !valuesLoaded} onChange={(value) => void saveValue(key, value)} />
+                <Field label={label} value={currentValue} disabled={!valuesLoaded} onChange={(value) => saveValue(key, value)} />
                 {candidate && !currentValue && (
                   <p className="mt-1 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
@@ -641,7 +672,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           variant="danger"
           className="self-start"
           type="button"
-          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingKey !== undefined}
+          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
           onClick={() => setConfirmingClear(true)}
         >
           Clear credits

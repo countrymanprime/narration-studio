@@ -1090,3 +1090,118 @@ describe('CreditsPanel and a held key', () => {
     expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
   });
 });
+
+describe('CreditsPanel: the editor shows what was saved when the list read fails (#3488)', () => {
+  const setup = async () => {
+    const rendered = renderPanel();
+    const select = (await screen.findByRole('combobox', { name: 'Template' })) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThanOrEqual(3));
+    return { ...rendered, select };
+  };
+  const failLists = (api: ReturnType<typeof createMockApi>) => vi.spyOn(api, 'creditsTemplates').mockRejectedValue(new Error('no list'));
+  const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+  const body = () => screen.getByLabelText('Body') as HTMLTextAreaElement;
+  const pick = (select: HTMLSelectElement, value: string) => act(async () => void fireEvent.change(select, { target: { value } }));
+
+  it('switching away and back shows the saved text', async () => {
+    const { api, select } = await setup();
+    const first = select.value;
+    failLists(api);
+    fireEvent.change(body(), { target: { value: 'Saved text.' } });
+    await click('Save template');
+    await pick(select, select.options[1]!.value);
+    await pick(select, first);
+    expect(body().value).toBe('Saved text.');
+  });
+
+  it('a New template is in the picker and selected, and a second Save writes to it', async () => {
+    const { api, select } = await setup();
+    const before = (await api.creditsTemplates()).length;
+    const lists = failLists(api);
+    await click('New');
+    fireEvent.change(body(), { target: { value: 'One.' } });
+    await click('Save template');
+    const created = select.value;
+    fireEvent.change(body(), { target: { value: 'Two.' } });
+    await click('Save template');
+    lists.mockRestore();
+    const after = await api.creditsTemplates();
+    expect(after).toHaveLength(before + 1);
+    expect(after.find((template) => template.id === created)?.body).toBe('Two.');
+  });
+
+  it('text typed while a New template saves stays, as an edit of it', async () => {
+    const { api, select } = await setup();
+    const real = api.saveCreditsTemplate.bind(api);
+    let release: () => void = () => {};
+    vi.spyOn(api, 'saveCreditsTemplate').mockImplementationOnce((...args) => new Promise((resolve) => (release = () => void real(...args).then(resolve))));
+    await click('New');
+    fireEvent.change(body(), { target: { value: 'One.' } });
+    await click('Save template');
+    fireEvent.change(body(), { target: { value: 'One. More.' } });
+    await act(async () => release());
+    await waitFor(() => expect(select.value).not.toBe(''));
+    expect(body().value).toBe('One. More.');
+    expect(registry.heldNow()).toHaveLength(1);
+  });
+
+  it('Duplicate moves the editor onto the copy', async () => {
+    const { api, select } = await setup();
+    const first = select.value;
+    const text = body().value;
+    failLists(api);
+    await click('Duplicate');
+    expect(select.value).not.toBe(first);
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toMatch(/copy/i);
+    expect(body().value).toBe(text);
+  });
+});
+
+describe('CreditsPanel: project values on a slow host (#3522)', () => {
+  const slowHost = async () => {
+    const rendered = renderPanel();
+    const real = rendered.api.saveCreditsProjectValues.bind(rendered.api);
+    const calls: Array<{ title?: string; author?: string; land: () => Promise<void>; fail: () => Promise<void> }> = [];
+    vi.spyOn(rendered.api, 'saveCreditsProjectValues').mockImplementation(
+      (values) =>
+        new Promise((resolve, reject) => {
+          calls.push({
+            ...values,
+            land: () => act(async () => resolve(await real(values))),
+            fail: () => act(async () => reject(new Error('disk full'))),
+          });
+        }),
+    );
+    await waitFor(() => expect(field('Title').disabled).toBe(false));
+    return { ...rendered, calls };
+  };
+  const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+  const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+
+  it('keeps the field on while it saves, sends one save at a time and then what was typed meanwhile', async () => {
+    const { api, calls } = await slowHost();
+    type('Title', 'T');
+    expect(field('Title').disabled).toBe(false);
+    type('Title', 'Ty');
+    type('Author', 'Ann');
+    expect(calls).toHaveLength(1);
+    await calls[0]!.land();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ title: 'Ty', author: 'Ann' });
+    await calls[1]!.land();
+    expect(calls).toHaveLength(2);
+    expect(field('Title').value).toBe('Ty');
+    expect((await api.creditsProjectValues()).values).toMatchObject({ title: 'Ty', author: 'Ann' });
+  });
+
+  it('Retry after a failed save sends what the fields hold now', async () => {
+    const { calls, notify } = await slowHost();
+    type('Title', 'Old');
+    await calls[0]!.fail();
+    type('Title', 'New');
+    await calls[1]!.fail();
+    const retry = notify.mock.calls[0]![2] as { onAction: () => void };
+    await act(async () => retry.onAction());
+    expect(calls[2]).toMatchObject({ title: 'New' });
+  });
+});
