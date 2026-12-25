@@ -68,6 +68,7 @@ func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role da
 	}
 	host.reachability, host.rangeCutter = reach, role
 	host.mu.Unlock()
+	readAsSaved(t, host, "c-0001", nil)
 	return host
 }
 
@@ -127,7 +128,7 @@ func TestDawDeleteRangeAnswersAnEnginesOwnCutRangeReason(t *testing.T) {
 	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
 	support := dawport.Support{Message: "Turn on backups before cutting audio in Audacity."}
 	role := &fakeRangeCutter{answer: cutInREAPER()}
-	got, err := dawDeleteRangeIn(t.Context(), host.services(), support, role, host.editLog(), "c-0001", 0, 0, "close", 0, 0, false)
+	got, err := dawDeleteRangeIn(t.Context(), host.services(), support, role, host.rangeRead, host.editLog(), "c-0001", 0, 0, "close", 0, 0, false)
 	if err != nil || !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
 		t.Fatalf("got %+v, %v; sent %v", got, err, role.cut)
 	}

@@ -15,7 +15,7 @@ import (
 )
 
 // deleteRangeTimeout bounds one delete_range request: a single undo block in REAPER, like hide_takes.
-const deleteRangeTimeout = takeRequestTimeout
+const deleteRangeTimeout = readThenWriteTimeout
 
 // trimRangeTimeout bounds DawTrimRange: the patient read of the track's items, then delete_range.
 const trimRangeTimeout = readThenWriteTimeout
@@ -48,7 +48,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 	ctx, cancel := context.WithTimeout(context.Background(), deleteRangeTimeout)
 	defer cancel()
 	run := h.runLog.Begin("delete_range", "chapter_id", chapterID)
-	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone)
+	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.rangeItems(svc, resolver), h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone)
 	switch {
 	case err != nil:
 		run.End("error")
@@ -62,7 +62,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 
 // dawDeleteRangeIn is DawDeleteRange with the launch's cut_range support, role and edit log given. cutter is nil with no
 // live adapter.
-func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, cuts *editlog.Service,
+func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, live splitLive, cuts *editlog.Service,
 	chapterID string, firstToken, lastToken int, mode string, fadeMs, padMs int, roomTone bool) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -102,7 +102,11 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	if cutter == nil {
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
-	request := dawport.DeleteRangeRequest{RangeRequest: resolved.Request, Mode: cutMode, FadeMs: fadeMs, PadMs: padMs, RoomTone: roomTone}
+	now, moved, err := followItem(ctx, name, live, view, resolved.Request)
+	if err != nil || moved != nil {
+		return refusedOr(moved), err
+	}
+	request := dawport.DeleteRangeRequest{RangeRequest: now, Mode: cutMode, FadeMs: fadeMs, PadMs: padMs, RoomTone: roomTone}
 	if cutMode == dawport.CutClose {
 		// The later audio of every voice inside the chapter's folder moves up with it (narration_range.lua).
 		request.ChapterTrack = chapterFolderTrack(svc, chapterID)
