@@ -72,7 +72,7 @@ export const WithDangerAction: Story = {
   },
 };
 
-// The unsaved-drafts question when everything held can be saved: the way to stay (Cancel) has the focus and draws its ring whenever it is focused, since script focus
+// The unsaved-drafts question when everything held can be saved: the way to stay (Keep editing) has the focus and draws its ring whenever it is focused, since script focus
 // is not always :focus-visible and a keyboard user must see which button Enter presses (`data-stay-button`, #3400).
 export const StayButtonHasTheFocusAndItsRing: Story = {
   args: {
@@ -81,10 +81,11 @@ export const StayButtonHasTheFocusAndItsRing: Story = {
     confirmLabel: 'Save & continue',
     dangerLabel: 'Discard & continue',
     danger: fn(),
+    cancelLabel: 'Keep editing',
     focusCancel: true,
   },
   play: async () => {
-    const stay = await screen.findByRole('button', { name: 'Cancel' });
+    const stay = await screen.findByRole('button', { name: 'Keep editing' });
     await expect(stay).toHaveAttribute('data-stay-button');
     await expect(stay).toHaveFocus();
   },
