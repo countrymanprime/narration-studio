@@ -13,24 +13,31 @@ const enabled = (el: HTMLElement) => !(el as HTMLButtonElement).disabled && el.g
  * group, and only when the narrator did not move focus away themselves (a control that is still there and on - or one nobody
  * pressed - is never touched). The Inspector lives under the panel's own `key`, so this watches the panel, not the Inspector. The panel
  * is not drawn while the page loads, so it is looked up when something happens, never once at mount.
+ *
+ * A row of actions that replace one another is such a panel too (a model's Download becomes Cancel, then Check the files, #4468): there,
+ * `preventScroll` keeps a download that ends later from pulling the page back to the row.
  */
-export function useKeepFocusInside(panel: RefObject<HTMLElement | null>): void {
+export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preventScroll = false } = {}): void {
   useEffect(() => {
     let held: Held | null = null;
     let lost = false;
+    // A dialog the panel raised (a consent, a question) is not elsewhere: focus comes back from it.
+    const elsewhere = (el: Element) => !panel.current?.contains(el) && !el.closest('[role="dialog"], [role="alertdialog"]');
     const onFocusIn = (event: FocusEvent) => {
-      if (!(event.target instanceof HTMLElement) || !panel.current?.contains(event.target)) return;
-      held = { el: event.target, group: event.target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(event.target) };
+      const target = event.target as HTMLElement;
+      if (!panel.current?.contains(target)) {
+        if (elsewhere(target)) held = null;
+        return;
+      }
+      held = { el: target, group: target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(target) };
       lost = false;
     };
     const settle = () => {
       const root = panel.current;
       if (!held || !root) return;
       const active = document.activeElement;
-      if (active && active !== document.body) {
-        if (!root.contains(active)) held = null; // the narrator went elsewhere
-        return;
-      }
+      // Focus is somewhere: nothing was lost (a move outside the panel has already dropped the hold, in `onFocusIn`).
+      if (active && active !== document.body) return;
       const gone = !held.el.isConnected;
       if (!gone && enabled(held.el) && !lost) return; // still there and on: the narrator blurred it themselves
       if (!gone && !enabled(held.el)) {
@@ -42,14 +49,20 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>): void {
       const next = (gone ? undefined : held.el) ?? candidates.find((b) => nameOf(b) === held?.name) ?? candidates[0];
       if (!next || !next.isConnected) return;
       lost = false;
-      next.focus();
+      next.focus({ preventScroll });
     };
+    // A press on empty page takes focus nowhere and says the narrator has gone on: a change that comes later does not call them back.
+    const onPointerDown = (event: Event) => {
+      if (event.target instanceof Element && elsewhere(event.target)) held = null;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('focusin', onFocusIn);
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('focusin', onFocusIn);
       watch.disconnect();
     };
-  }, [panel]);
+  }, [panel, preventScroll]);
 }

@@ -122,6 +122,7 @@ export function AppShell({
   onOpenJump,
   onOpenZoomMenu,
   onSwitchProject,
+  runningMark,
   theme,
   contextMenu,
   children,
@@ -155,6 +156,8 @@ export function AppShell({
   onOpenZoomMenu: () => void;
   /** Opens the project picker: the project name in the header. */
   onSwitchProject: () => void;
+  /** What still runs that no page owns (`RunningMark`): drawn left of the DAW chip, and nothing when nothing does. */
+  runningMark?: ReactNode;
   /** The foot's Theme item (the mock's rail): absent draws none. */
   theme?: { dark: boolean; toggle: () => void };
   /** The menu on empty space in `<main>`, then the items every menu ends with (docs/architecture/studio-shell-and-registries.md#command-providers-and-go-to). */
@@ -350,6 +353,7 @@ export function AppShell({
                 </HeaderChip>
               </TooltipTarget>
             )}
+            {runningMark}
             {/* Just left of Jump to or run…: the chip grows and shrinks with the DAW's state ("REAPER", "REAPER: Not running"), and the controls on its right keep their place (#4060). */}
             {/* `contents`: no box of its own. The DAW connection dialog hands focus back to this chip when the notice that opened it is gone (#4060). */}
             <span data-engine-chip className="contents">
@@ -364,7 +368,8 @@ export function AppShell({
                 linkingDawFile={linkingDawFile}
               />
             </span>
-            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`}>
+            {/* flex-none: only the project name gives way in a full bar, never this box (#4533). */}
+            <TooltipTarget text={`Jump to a page or chapter, or run a command${jumpKeys ? ` (${jumpKeys.join('+')})` : ''}`} className="flex-none">
               <button
                 type="button"
                 onClick={onOpenJump}

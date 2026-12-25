@@ -76,13 +76,7 @@ local function clean_name(text)
   return (name:gsub('^%s+', ''):gsub('%s+$', ''))
 end
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 
 -- The track the GUID names and its 0-based index, with the folder depth each track sits at, or nil.
 local function locate(guid)
