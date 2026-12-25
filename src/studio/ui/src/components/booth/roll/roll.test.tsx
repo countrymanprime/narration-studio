@@ -106,6 +106,7 @@ describe('useRoll', () => {
       body: 'Audacity will record over the audio from here, and what it replaces is not kept as a take.',
       confirmLabel: 'Roll again',
       cancelLabel: 'Keep recording',
+      safeDefault: true,
     });
     expect(actions.pause).toHaveBeenCalledTimes(1);
     act(() => dialog()!.answer(false));
@@ -486,6 +487,10 @@ describe('the-confirm-names-the-daw-from-the-capability', () => {
   ])('%s', (dawName, body) => {
     expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName, recording: true }).body).toBe(body);
   });
+  it('declares Cancel the safe answer, so the question opens on it and the first Enter answers it (#4218)', () => {
+    for (const recording of [true, false]) expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName: 'Audacity', recording }).safeDefault).toBe(true);
+  });
+
   it('cancel is Cancel when no take runs', () => {
     expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName: 'Audacity', recording: false }).cancelLabel).toBe('Cancel');
   });
