@@ -112,7 +112,7 @@ describe('KeyboardPanel', () => {
     renderPanel();
     const group = await openRecorderFor('Next word');
     keydown({ code: 'KeyQ' });
-    expect(group.getByRole('status').textContent).toBe("Q captured. No other command uses it on this command's page.");
+    expect(group.getByRole('status').textContent).toBe("Q pressed. No other command uses it on this command's page.Replace all keys removes →.");
   });
 
   // The line is about the command's own page: another page's row may hold the same key (ArrowRight moves a word here and a chapter on Proof).
@@ -136,15 +136,16 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'Space' });
     const text = group.getByRole('status').textContent ?? '';
-    expect(text).toMatch(/^Space already runs "Record or stop"\./);
+    expect(text).toMatch(/^"Record or stop" already has Space\./);
     // Add would save a second Space: it is off, with its reason, and nothing changes.
-    expect(group.getByRole('button', { name: 'Add as another key' }).getAttribute('aria-disabled')).toBe('true');
+    expect(group.getByRole('button', { name: 'Add' }).getAttribute('aria-disabled')).toBe('true');
+    expect(group.getByRole('button', { name: 'Replace all keys' }).getAttribute('aria-disabled')).toBe('true');
     expect(text).not.toMatch(/No other command uses it/);
     expect(text).toMatch(/Also used by .*\(Page\)/);
     expect(text).not.toMatch(/Also used by[^.]*"Record or stop"/);
   });
 
-  it('captures a key, announces it in the live region, and saves it on Replace', async () => {
+  it('captures a key, announces it in the live region, and saves it on Replace all keys', async () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
@@ -152,18 +153,18 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'KeyJ' });
     // J is also Editing's "Next note" key, a row of another scope: named, not a clash.
     expect(group.getByRole('status').textContent).toBe(
-      'J captured. No other command uses it where reading happens. Also used by "Next note" (Page); they never run together.',
+      'J pressed. No other command uses it where reading happens. Also used by "Next note" (Page); they never run together.Replace all keys removes Space, Enter and Num Enter.',
     );
-    expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
-    expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Add' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Remove all keys' })).toBeTruthy();
 
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() =>
       expect(saveSettings).toHaveBeenCalledWith('Keymap', 'global', {
         overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }),
       }),
     );
-    expect(notify).toHaveBeenCalledWith('Keyboard shortcut saved.');
+    expect(notify).toHaveBeenCalledWith('J now runs Record or stop. Space, Enter and Num Enter no longer run Record or stop.');
     await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
     expect(await screen.findByText('Changed')).toBeTruthy();
   });
@@ -178,9 +179,9 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toMatch(/^→ already runs "Next word"\./);
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
-    expect(group.getByRole('status').textContent).toContain('Replace takes it from "Next word" and 2 other commands, which are then left with no key.');
-    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
-    expect(group.queryByRole('button', { name: 'Unbind' })).toBeNull();
+    expect(group.getByRole('status').textContent).toMatch(/Move it here takes it from "Next word".*are then left with no key\./);
+    expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
+    expect(group.queryByRole('button', { name: 'Remove all keys' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
   });
 
@@ -192,10 +193,7 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toBe('Shift + Enter already runs "Press the focused control".');
     // The status says what runs the key; there is no Replace and no promise to take it from the row.
     expect(group.queryByRole('alert')).toBeNull();
-    expect(
-      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
-        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
-    ).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Move it here' }).getAttribute('aria-disabled')).toBe('true');
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
   });
 
@@ -210,11 +208,8 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor(label);
     keydown(press);
     expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
-    expect(
-      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
-        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
-    ).toBeTruthy();
-    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Move it here' }).getAttribute('aria-disabled')).toBe('true');
+    expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(saveSettings).not.toHaveBeenCalled();
@@ -270,11 +265,8 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor(label);
     keydown(press);
     expect(group.getByRole('status').textContent).toMatch(/already runs "Press the focused control"/);
-    expect(
-      group.getByRole('button', { name: 'Replace' }).getAttribute('aria-disabled') ??
-        (group.getByRole('button', { name: 'Replace' }) as HTMLButtonElement).disabled,
-    ).toBeTruthy();
-    expect(group.queryByRole('button', { name: 'Add as another key' })).toBeNull();
+    expect(group.getByRole('button', { name: 'Move it here' }).getAttribute('aria-disabled')).toBe('true');
+    expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(saveSettings).not.toHaveBeenCalled();
@@ -289,17 +281,17 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor(label);
     keydown({ code: 'KeyJ', altKey: true, ctrlKey: true });
     expect(group.getByRole('status').textContent).toMatch(/No other command uses it/);
-    expect(group.getByRole('button', { name: 'Replace' })).toBeTruthy();
-    expect(group.getByRole('button', { name: 'Add as another key' })).toBeTruthy();
-    expect(group.getByRole('button', { name: 'Unbind' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Replace all keys' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Add' })).toBeTruthy();
+    expect(group.getByRole('button', { name: 'Remove all keys' })).toBeTruthy();
   });
 
   it('when every row that holds the key is replaceable, Replace takes it from all of them', async () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
     keydown({ code: 'KeyQ', shiftKey: true });
-    expect(group.getByRole('status').textContent).toMatch(/"Needs pickup" and 1 other command|"Roll again" and 1 other command/);
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    expect(group.getByRole('status').textContent).toMatch(/takes it from "[^"]+" and "[^"]+"\./);
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
     const bindings = JSON.parse(values.overrides).bindings as Record<string, string[]>;
@@ -308,13 +300,13 @@ describe('KeyboardPanel', () => {
     expect(bindings['booth.roll']).toEqual([]);
   });
 
-  it('Replace during a conflict also removes the gesture from the command it steals it from', async () => {
+  it('Replace all keys during a conflict also removes the gesture from the command it steals it from', async () => {
     const { api } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Next paragraph');
     keydown({ code: 'ArrowRight' });
 
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
     const saved = JSON.parse(values.overrides);
@@ -339,23 +331,23 @@ describe('KeyboardPanel', () => {
   it('records Enter on the button that opened the recorder, and lets it press any other control', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
-    const other = screen.getAllByRole('button', { name: 'Change the shortcut for Next phrase' })[0];
+    const other = screen.getAllByRole('button', { name: /^Change the shortcut for Next phrase,/ })[0];
     expect(fireEvent.keyDown(other, { code: 'Enter' })).toBe(true);
     expect(group.getByRole('status').textContent).toBe('Press a key or a pedal for "Record or stop"…');
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Change the shortcut for Record or stop' }), { code: 'Enter' });
-    expect(group.getByRole('status').textContent).toContain('Enter already runs');
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Change the shortcut for Record or stop,/ }), { code: 'Enter' });
+    expect(group.getByRole('status').textContent).toContain('already has Enter');
   });
 
   it('records nothing while the focus is on another control, and again when it comes back', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
     const prompt = group.getByRole('status').textContent;
-    const other = screen.getAllByRole('button', { name: 'Change the shortcut for Next phrase' })[0];
+    const other = screen.getAllByRole('button', { name: /^Change the shortcut for Next phrase,/ })[0];
     expect(fireEvent.keyDown(other, { code: 'KeyK', ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(other, { code: 'Escape' })).toBe(true);
     expect(group.getByRole('status').textContent).toBe(prompt);
     fireEvent.keyDown(group.getByRole('button', { name: 'Cancel' }), { code: 'KeyK' });
-    expect(group.getByRole('status').textContent).toContain('K captured');
+    expect(group.getByRole('status').textContent).toContain('K pressed');
   });
 
   it('still records with the focus on a container that only a script can focus', async () => {
@@ -364,7 +356,7 @@ describe('KeyboardPanel', () => {
     const row = document.body.appendChild(document.createElement('div'));
     row.tabIndex = -1;
     fireEvent.keyDown(row, { code: 'F7' });
-    expect(group.getByRole('status').textContent).toContain('F7 captured');
+    expect(group.getByRole('status').textContent).toContain('F7 pressed');
     row.remove();
   });
 
@@ -372,7 +364,7 @@ describe('KeyboardPanel', () => {
     renderPanel();
     await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
-    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replace all keys' }));
     const resetAll = () => screen.getByRole('button', { name: 'Reset all to defaults' });
     await waitFor(() => expect(resetAll().getAttribute('aria-disabled')).toBeNull());
     const button = resetAll();
@@ -392,7 +384,7 @@ describe('KeyboardPanel', () => {
     });
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     const elsewhere = document.body.appendChild(document.createElement('input'));
     elsewhere.focus();
     finish();
@@ -426,7 +418,7 @@ describe('KeyboardPanel', () => {
     expect(document.activeElement?.hasAttribute('data-gesture-recorder')).toBe(true);
   });
 
-  it.each(['Replace', 'Cancel'])('gives focus back to the Change button after %s, not to the page body', async (name) => {
+  it.each(['Replace all keys', 'Cancel'])('gives focus back to the Change button after %s, not to the page body', async (name) => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
@@ -434,7 +426,7 @@ describe('KeyboardPanel', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change the shortcut for Record or stop' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Change the shortcut for Record or stop,/ }));
   });
 
   it('says a command keeps its other keys when Replace takes only one of them', async () => {
@@ -442,7 +434,7 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Roll again');
     // Space is one of "Record or stop"'s three keys.
     keydown({ code: 'Space' });
-    expect(group.getByRole('status').textContent).toContain('Its other keys stay.');
+    expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Record or stop".');
     expect(group.getByRole('status').textContent).not.toContain('left with no key');
   });
 
@@ -475,13 +467,13 @@ describe('KeyboardPanel', () => {
     await waitFor(() => expect(screen.queryByRole('group', { name: /Change/ })).toBeNull());
   });
 
-  it('Add as another key keeps the existing gestures and appends the captured one', async () => {
+  it('Add keeps the existing gestures and appends the captured one', async () => {
     const { api } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Back');
     keydown({ code: 'F13' });
 
-    fireEvent.click(group.getByRole('button', { name: 'Add as another key' }));
+    fireEvent.click(group.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
     const saved = JSON.parse(values.overrides).bindings['nav.back'] as string[];
@@ -489,22 +481,22 @@ describe('KeyboardPanel', () => {
     expect(saved).toHaveLength(4);
   });
 
-  it('Unbind removes every gesture and shows Unbound', async () => {
+  it('Remove all keys leaves no key', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Unbind' }));
-    expect(await screen.findByText('Unbound')).toBeTruthy();
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    expect(await screen.findByText('No key')).toBeTruthy();
     expect(screen.getByText('Changed')).toBeTruthy();
   });
 
   it('the row Reset button restores the catalog default', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Unbind' }));
-    await screen.findByText('Unbound');
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    await screen.findByText('No key');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-    await waitFor(() => expect(screen.queryByText('Unbound')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Record or stop' }));
+    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
     expect(screen.queryByText('Changed')).toBeNull();
   });
 
@@ -515,12 +507,12 @@ describe('KeyboardPanel', () => {
     expect(resetAll.getAttribute('aria-disabled')).toBe('true');
 
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Unbind' }));
-    await screen.findByText('Unbound');
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    await screen.findByText('No key');
 
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
-    await waitFor(() => expect(screen.queryByText('Unbound')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -532,7 +524,7 @@ describe('KeyboardPanel', () => {
     });
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
 
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith(expect.stringContaining('the host refused it'), 'error', expect.objectContaining({ label: 'Retry' })),
@@ -550,12 +542,71 @@ describe('KeyboardPanel', () => {
     const { notify } = renderPanel({ saveSettings });
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' })));
     refuse = false;
     const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
     act(() => retry.onAction());
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Keyboard shortcut saved.'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('J now runs Record or stop.')));
     expect(saveSettings.mock.calls[1]).toEqual(saveSettings.mock.calls[0]);
+  });
+
+  // #4421: the routes that left two commands on one key, or took a key without naming it.
+  const bindingsOf = (saveSettings: { mock: { calls: unknown[][] } }, call = 0) =>
+    JSON.parse((saveSettings.mock.calls[call][2] as { overrides: string }).overrides).bindings as Record<string, string[]>;
+
+  it('Move it here takes the key off the other command and keeps this command own keys', async () => {
+    const { api, notify } = renderPanel();
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyR' });
+    fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'Enter', 'NumpadEnter', 'KeyR'], 'booth.roll': [] });
+    expect(notify).toHaveBeenCalledWith('R now runs Record or stop. Roll again has no key.');
+  });
+
+  it('Reset shows the clash and changes nothing until it is answered, and Replace then takes the key back', async () => {
+    const { saveSettings } = await renderWithOverrides({ 'reading.toggle': ['KeyR'], 'booth.roll': [] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Roll again' }));
+    const group = within(await screen.findByRole('group', { name: 'Change "Roll again"' }));
+    await waitFor(() => expect(group.getByRole('status').textContent).toContain('R already runs "Record or stop".'));
+    expect(saveSettings).not.toHaveBeenCalled();
+    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': [] });
+  });
+
+  it('removes one key by its own button and keeps the recorder open', async () => {
+    const { api, notify } = renderPanel();
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    const group = await openRecorderFor('Record or stop');
+    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'NumpadEnter'] });
+    expect(notify).toHaveBeenCalledWith('Enter no longer runs Record or stop.');
+    expect(screen.getByRole('group', { name: 'Change "Record or stop"' })).toBeTruthy();
+  });
+
+  it('refuses a key Windows keeps', async () => {
+    renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'F4', altKey: true });
+    expect(group.getByRole('status').textContent).toBe('Windows uses Alt + F4.');
+    expect(group.getByRole('button', { name: 'Add' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('offers Undo after Reset all, which puts the keys back', async () => {
+    const { api, notify } = renderPanel();
+    const group = await openRecorderFor('Record or stop');
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    await screen.findByText('No key');
+    const saveSettings = vi.spyOn(api, 'saveSettings');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Shortcuts are back to their defaults.', 'info', expect.objectContaining({ label: 'Undo' })));
+    const undo = notify.mock.calls.find((call) => call[0] === 'Shortcuts are back to their defaults.')![2] as { onAction: () => void };
+    act(() => undo.onAction());
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(bindingsOf(saveSettings, 1)).toEqual({ 'reading.toggle': [] });
   });
 });

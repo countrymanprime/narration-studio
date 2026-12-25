@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { bindingsFromKeymap } from '../../../input/keymap';
+import { keymapFromOverridesText } from '../../../input/useUserKeymap';
 import { useBrowserSettingsVersion } from '../../../browserSettings';
 import { usePort } from '../../../ports/usePort';
 import type { PortOf } from '../../../ports';
@@ -44,6 +46,10 @@ const panelChosen = (settings: ReadSettings, { tool, wanted }: PanelFields): boo
  * A row with a host field needs no entry; a row kept by this window is in `BROWSER_CHANGED`. `changedCoverage.test.ts` fails for a row that
  * is in none of the three and not in `CHANGED_EXEMPT`.
  */
+const keymapText = (settings: ReadSettings): string | undefined => settings.global?.Keymap?.find((field) => field.key === 'overrides')?.effectiveValue;
+// A saved document that leaves every key at its default (after a Reset) changes nothing (#4421).
+const keysChanged = (text: string | undefined): boolean => Object.keys(bindingsFromKeymap(keymapFromOverridesText(text))).length > 0;
+
 export const CUSTOM_CHANGED: Readonly<Record<string, (context: ProbeContext) => Promise<boolean> | boolean>> = {
   // This project: a voice or Extras is left out of what a new chapter folder is made with (every voice and Extras is the default).
   'daw.newChapter': async ({ api }) => {
@@ -53,7 +59,7 @@ export const CUSTOM_CHANGED: Readonly<Record<string, (context: ProbeContext) => 
   // This computer: the window zoom is not 100%.
   'look.zoom': async ({ api }) => (await api.windowZoom()).level !== 1,
   // This computer: some command's keys were changed from the default.
-  'keys.map': ({ settings }) => settings.global?.Keymap?.some((field) => field.isSet) === true,
+  'keys.map': ({ settings }) => keysChanged(keymapText(settings)),
   // This computer: the downloads were moved out of the default folder.
   'models.folder': async ({ api }) => (await api.assetsList()).custom,
   // This project: the schedule uses the narrator's own pace instead of the standard.
@@ -176,7 +182,7 @@ export function useCustomChanged(settings: ReadSettings): ReadonlySet<string> {
   const version = useBrowserSettingsVersion();
   // The probes read the page's fields only for the one fact they use (a command's keys changed), so the effect below runs again when that fact moves, not on
   // every read of a scope: each scope's answer used to start a whole pass of host reads again (#3658).
-  const keymapSet = settings.global?.Keymap?.some((field) => field.isSet) === true;
+  const keymapChanged = keysChanged(keymapText(settings));
   // Likewise the panel rows: which of them hold a value the narrator chose is the one fact their probes read, so a save through a panel starts a pass.
   const panelsChosen = Object.entries(PANEL_ROWS)
     .filter(([, panel]) => panelChosen(settings, panel))
@@ -232,7 +238,7 @@ export function useCustomChanged(settings: ReadSettings): ReadonlySet<string> {
     return () => {
       current = false;
     };
-  }, [api, keymapSet, panelsChosen, version, again, hasProject]);
+  }, [api, keymapChanged, panelsChosen, version, again, hasProject]);
 
   // A new read of the settings while the last pass has not answered every probe asks the probes again (a pass that answered leaves nothing to ask).
   useEffect(() => {

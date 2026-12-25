@@ -58,7 +58,8 @@ describe('a scope being read does not start the probes again (#3658)', () => {
     useCustomChanged(value);
     return null;
   }
-  const keymap = (isSet: boolean) => ({ global: { Keymap: [{ key: 'save', isSet }] } }) as unknown as ReadSettings;
+  const keymap = (bindings: Record<string, string[]>) =>
+    ({ global: { Keymap: [{ key: 'overrides', isSet: true, effectiveValue: JSON.stringify({ version: 1, bindings }) }] } }) as unknown as ReadSettings;
 
   it("runs once for the global scope arriving and then the project scope, and again only when a command's keys changed", async () => {
     const api = createMockApi();
@@ -74,7 +75,7 @@ describe('a scope being read does not start the probes again (#3658)', () => {
     rerender(view({ global: {}, project: {} }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(zoom).toHaveBeenCalledTimes(1);
-    rerender(view(keymap(true)));
+    rerender(view(keymap({ 'reading.toggle': ['KeyJ'] })));
     await waitFor(() => expect(zoom).toHaveBeenCalledTimes(2));
   });
   it("asks a probe that failed again when the settings are read next (the page's Retry)", async () => {
@@ -182,9 +183,12 @@ describe('each probe says changed for a changed value and not for the default', 
     expect(await run('daw.engine', ctx({ dawChoice: async () => ({ chosen: 'Audacity' }) }))).toBe(true);
   });
   it('keys.map', async () => {
-    const keymap = (isSet: boolean) => ({ global: { Keymap: [{ key: 'overrides', isSet }] } }) as never;
-    expect(await run('keys.map', ctx({}, { settings: keymap(false) }))).toBe(false);
-    expect(await run('keys.map', ctx({}, { settings: keymap(true) }))).toBe(true);
+    const keymap = (bindings?: Record<string, string[]>) =>
+      ({ global: { Keymap: [{ key: 'overrides', effectiveValue: bindings && JSON.stringify({ version: 1, bindings }) }] } }) as never;
+    expect(await run('keys.map', ctx({}, { settings: keymap() }))).toBe(false);
+    // A saved document that leaves every key at its default is not a change (#4421).
+    expect(await run('keys.map', ctx({}, { settings: keymap({}) }))).toBe(false);
+    expect(await run('keys.map', ctx({}, { settings: keymap({ 'reading.toggle': ['KeyJ'] }) }))).toBe(true);
   });
   it('delivery.default', async () => {
     const acx = { id: 'acx', version: '2026-09' };

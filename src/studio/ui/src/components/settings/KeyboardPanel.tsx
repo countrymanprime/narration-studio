@@ -12,13 +12,13 @@ import { SectionLabel } from '../primitives/SectionLabel';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
 import type { CommandDescriptor, CommandId } from '../../input/commands.catalog';
-import { findConflicts, type Conflict } from '../../input/findConflicts';
 import { serializeGesture, type Gesture } from '../../input/gestures';
 import { gestureKeys } from '../../input/hints';
+import { addKey, describeChange, has, holdersOf, isWindowsKey, keyName, listOf, removeKey, setKeys } from '../../input/keymapEdits';
 import { bindingsFromKeymap, defaultKeymap, type Keymap } from '../../input/keymap';
 import { type Scope } from '../../input/scopes';
 import { allCommands, commandsFor } from '../../input/surfaces';
-import { GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
+import { isRecorderFocus, GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
 
 // Grouping and copy mirror the "?" sheet (ShortcutSheet.tsx), which lists the same catalogue rows by the same scopes; the
@@ -55,32 +55,6 @@ function groupByScope(catalog: readonly CommandDescriptor[]): Partial<Record<Sco
   return groups;
 }
 
-function gestureLabel(gesture: Gesture): string {
-  return gestureKeys(gesture).join(' + ');
-}
-
-/** What Replace does to the commands that hold the key: only one with no other key is left without any. */
-function replaceWarning(others: readonly CommandDescriptor[], keymap: Keymap): string {
-  const from = `"${others[0].label}"${others.length > 1 ? ` and ${plural(others.length - 1, 'other command')}` : ''}`;
-  const emptied = others.filter((entry) => (keymap[entry.id] ?? []).length <= 1);
-  if (emptied.length === others.length) return `Replace takes it from ${from}, which ${pluralWord(others.length, 'is', 'are')} then left with no key.`;
-  if (emptied.length === 0) return `Replace takes it from ${from}. ${pluralWord(others.length, 'Its other keys stay.', 'Their other keys stay.')}`;
-  return `Replace takes it from ${from}. ${emptied.map((entry) => `"${entry.label}"`).join(' and ')} ${pluralWord(emptied.length, 'is', 'are')} then left with no key.`;
-}
-
-/** Every command another command's own gesture list would collide with, if `gesture` were added to `commandId`
- * (Solution Detail: "Conflict messages come from findConflicts"). Built as a hypothetical keymap rather than a
- * bespoke lookup, so a remap is checked by the same pure function the catalog's own zero-conflicts test uses. */
-function conflictsFor(catalog: readonly CommandDescriptor[], keymap: Keymap, commandId: CommandId, gesture: Gesture): Conflict[] {
-  const candidate: Keymap = { ...keymap, [commandId]: [...(keymap[commandId] ?? []), gesture] };
-  // Only the captured key's own collisions: a clash on a key the row already had (an older override) is not a clash for the key being tried.
-  return findConflicts(catalog, candidate).filter((conflict) => conflict.gesture === serializeGesture(gesture) && conflict.commands.includes(commandId));
-}
-
-function otherCommandId(conflict: Conflict, commandId: CommandId): CommandId {
-  return conflict.commands[0] === commandId ? conflict.commands[1] : conflict.commands[0];
-}
-
 function isChanged(keymap: Keymap, defaults: Keymap, commandId: CommandId): boolean {
   const current = (keymap[commandId] ?? []).map(serializeGesture).sort();
   const base = (defaults[commandId] ?? []).map(serializeGesture).sort();
@@ -90,18 +64,30 @@ function isChanged(keymap: Keymap, defaults: Keymap, commandId: CommandId): bool
 // The "Changed" badge is THE pill's warn
 // outline (StatusBadge), the dark sets' "CHANGED".
 
-function GestureChips({ gestures }: { gestures: Gesture[] }) {
+// With `onRemove`, each key has its own remove button (#4421): one key can go and the others stay.
+function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRemove?: (gesture: Gesture) => void; busy?: boolean }) {
   if (gestures.length === 0) {
     return (
       <span className="text-[0.8rem]" style={{ color: 'var(--text-muted)' }}>
-        Unbound
+        No key
       </span>
     );
   }
   return (
     <span className="flex flex-wrap items-center gap-2">
       {gestures.map((gesture, index) => (
-        <Kbd key={index} keys={gestureKeys(gesture)} />
+        <span key={index} className="inline-flex items-center gap-1">
+          <Kbd keys={gestureKeys(gesture)} />
+          {onRemove && (
+            <IconButton
+              action="remove"
+              size="sm"
+              label={`Remove ${keyName(gesture)}`}
+              disabledReason={busy ? 'Saving the shortcut' : ''}
+              onClick={() => onRemove(gesture)}
+            />
+          )}
+        </span>
       ))}
     </span>
   );
@@ -113,50 +99,71 @@ type RecorderProps = {
   catalog: readonly CommandDescriptor[];
   keymap: Keymap;
   busy: boolean;
+  /** The row is being put back to its default and another command holds a key of it: the clash is shown before anything moves. */
+  resetClash?: Gesture;
   onCancel: () => void;
-  onReplace: (gesture: Gesture, stolenFrom: CommandId[]) => void;
-  onAdd: (gesture: Gesture) => void;
-  onUnbind: () => void;
+  onSave: (next: Keymap) => void;
+  onRemove: (gesture: Gesture) => void;
   onResetOne: () => void;
+  onResetAnyway: () => void;
 };
 
-// The recorder opens inline under its row, not in a dialog: capturing, then a captured or a conflict
-// state. One live region holds the status line and the clash warning, so a screen reader hears the result of a press once,
-// without moving focus.
-function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCancel, onReplace, onAdd, onUnbind, onResetOne }: RecorderProps) {
-  const [captured, setCaptured] = useState<Gesture>();
-  useGestureCapture(!busy, setCaptured, onCancel);
-  // A live region that is inserted already filled is often not announced, so the prompt goes in once it exists. The box also
-  // opens under its row, which can be below the window.
+// The recorder opens inline under its row, not in a dialog: waiting, then a pressed key that is free, the command's own, or
+// another's. One live region holds the status line and what the buttons would take away, so a screen reader hears the result
+// of a press once, without moving focus.
+function Recorder({
+  command,
+  currentGestures,
+  scope,
+  catalog,
+  keymap,
+  busy,
+  resetClash,
+  onCancel,
+  onSave,
+  onRemove,
+  onResetOne,
+  onResetAnyway,
+}: RecorderProps) {
+  const [captured, setCaptured] = useState<Gesture | undefined>(resetClash);
+  // False once another key is pressed or asked for: the reset is off and this is the ordinary recorder again.
+  const [resetting, setResetting] = useState(resetClash !== undefined);
+  const capture = useCallback((gesture: Gesture | undefined) => {
+    setResetting(false);
+    setCaptured(gesture);
+  }, []);
+  useGestureCapture(!busy, capture, onCancel);
+  // A live region that is inserted already filled is often not announced, so the prompt goes in once it exists.
   const [announcing, setAnnouncing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setAnnouncing(true), []);
-  // After the prompt is in, and again as the box grows with what was captured.
+  // After the prompt is in, and again as the box grows with what was pressed.
   useEffect(() => {
     if (announcing) box.current?.scrollIntoView?.({ block: 'nearest' });
   }, [announcing, captured]);
 
-  const conflicts = captured ? conflictsFor(catalog, keymap, command.id, captured) : [];
-  const others = conflicts.flatMap((conflict) => catalog.find((entry) => entry.id === otherCommandId(conflict, command.id)) ?? []);
-  // A row Settings does not list (a sheet-only row such as "Press the focused control") describes what the page does with the key: it is not a binding, so Replace cannot take its key. Any one of them
-  // among the rows that hold the key makes the key not replaceable, and it is the one the status names.
+  const others = captured ? holdersOf(catalog, keymap, command.id, captured) : [];
+  // A row Settings does not list (a sheet-only row such as "Press the focused control") describes what the page does with the key: it is not a binding, so the key cannot be taken from it. Any one of them
+  // among the rows that hold the key makes the key not takeable, and it is the one the status names.
   const fixedRow = others.find((entry) => !entry.surfaces?.includes('settings'));
   const fixed = fixedRow !== undefined;
   const conflictCommand = fixedRow ?? others[0];
   const conflict = conflictCommand !== undefined;
+  const windows = captured !== undefined && isWindowsKey(captured);
+  // The key is the row's own already (Space on "Record or stop"): there is nothing to add.
+  const held = captured !== undefined && !conflict && has(currentGestures, captured);
 
-  // A new capture swaps the buttons, and saving turns them off. Where that took the focused one, the box takes the focus, so
+  // A new key swaps the buttons, and saving turns them off. Where that took the focused one, the box takes the focus, so
   // Tab still goes on to its buttons and Enter and Space are recorded again.
-  const shown = useRef({ captured, conflict, busy });
+  const shown = useRef({ captured, conflict, busy, count: currentGestures.length });
   useLayoutEffect(() => {
     const before = shown.current;
-    shown.current = { captured, conflict, busy };
-    const swapped = before.captured !== captured || before.conflict !== conflict || (before.busy && !busy);
+    shown.current = { captured, conflict, busy, count: currentGestures.length };
+    const swapped = before.captured !== captured || before.conflict !== conflict || before.count !== currentGestures.length || (before.busy && !busy);
     if (swapped && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  }, [captured, conflict, busy]);
+  }, [captured, conflict, busy, currentGestures.length]);
 
-  // The key may be the row's own already (Space on "Record or stop"), and a command of another scope may use it too (Editing's Space): neither is a clash, and the line says both.
-  const held = captured !== undefined && currentGestures.some((gesture) => serializeGesture(gesture) === serializeGesture(captured));
+  // A command of another scope may use the key too (Editing's Space): that is no clash, and the line says so.
   const elsewhere = captured
     ? catalog.filter(
         (entry) =>
@@ -172,11 +179,39 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
 
   const status = !captured
     ? `Press a key or a pedal for "${command.label}"…`
-    : conflict && conflictCommand
-      ? `${gestureLabel(captured)} already runs "${conflictCommand.label}".`
-      : held
-        ? `${gestureLabel(captured)} already runs "${command.label}".`
-        : `${gestureLabel(captured)} captured. No other command uses it ${SCOPE_ACTIVE[scope]}.`;
+    : windows
+      ? `Windows uses ${keyName(captured)}.`
+      : conflictCommand
+        ? `${keyName(captured)} already runs "${conflictCommand.label}".`
+        : held
+          ? `"${command.label}" already has ${keyName(captured)}.`
+          : `${keyName(captured)} pressed. No other command uses it ${SCOPE_ACTIVE[scope]}.`;
+
+  // What "Replace all keys" takes from this command, named before it is pressed.
+  const replaced = captured ? currentGestures.filter((gesture) => serializeGesture(gesture) !== serializeGesture(captured)) : [];
+  const emptied = others.filter((entry) => (keymap[entry.id] ?? []).length <= 1);
+  const takes =
+    captured && conflict && !fixed && !windows
+      ? `${resetting ? 'Replace' : 'Move it here'} takes it from ${listOf(others.map((entry) => `"${entry.label}"`))}.${
+          emptied.length > 0
+            ? ` ${listOf(emptied.map((entry) => `"${entry.label}"`))} ${pluralWord(emptied.length, 'is then left with no key.', 'are then left with no key.')}`
+            : ''
+        }`
+      : '';
+  const removes =
+    captured && !held && !windows && !fixed && !resetting && replaced.length > 0 ? `Replace all keys removes ${listOf(replaced.map(keyName))}.` : '';
+
+  const off = !captured
+    ? 'Press a key or a pedal first'
+    : windows
+      ? 'Windows uses this key'
+      : fixed
+        ? `The page keeps this key for "${conflictCommand?.label}"`
+        : held
+          ? 'The command already has this key'
+          : '';
+  const save = (next: (gesture: Gesture) => Keymap) => () => captured && !off && onSave(next(captured));
+  const hasKeys = currentGestures.length > 0;
 
   return (
     <div
@@ -189,10 +224,10 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
         <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium">
           <span>Change "{command.label}"</span>
           <span style={{ color: 'var(--text-muted)' }}>now</span>
-          <GestureChips gestures={currentGestures} />
+          <GestureChips gestures={currentGestures} onRemove={onRemove} busy={busy} />
         </div>
         <InsetCard dashed className="text-center">
-          <SectionLabel as="div">Captured</SectionLabel>
+          <SectionLabel as="div">Key pressed</SectionLabel>
           <div className="my-2 flex justify-center">{captured ? <Kbd keys={gestureKeys(captured)} /> : <span aria-hidden="true">—</span>}</div>
           <p className="text-[0.75rem]" style={{ color: 'var(--text-muted)' }}>
             {captured ? 'Press another key or pedal to try again. Esc cancels.' : 'Esc cancels.'}
@@ -202,55 +237,49 @@ function Recorder({ command, currentGestures, scope, catalog, keymap, busy, onCa
           {announcing && (
             <p className="m-0 text-sm">
               {status}
-              {captured && !conflict ? alsoUsedBy : null}
+              {captured && !conflict && !windows ? alsoUsedBy : null}
             </p>
           )}
-          {conflict && conflictCommand && !fixed && (
+          {(takes || removes) && (
             <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{replaceWarning(others, keymap)}</span>
+              <span style={{ color: 'var(--warn-text)' }}>{[takes, removes].filter(Boolean).join(' ')}</span>
             </InsetCard>
           )}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {
-            <Button
-              disabled={busy || fixed}
-              disabledReason={
-                fixed ? `The page keeps this key for "${conflictCommand?.label}", so Replace cannot take it` : !captured ? 'Press a key or a pedal first' : ''
-              }
-              onClick={() =>
-                captured &&
-                onReplace(
-                  captured,
-                  others.map((entry) => entry.id),
-                )
-              }
-            >
+          {resetting && conflict ? (
+            <Button disabledReason={busy ? 'Saving the shortcut' : fixed ? off : ''} onClick={onResetAnyway}>
               Replace
             </Button>
-          }
-          {!conflict && (
+          ) : (
+            <Button disabledReason={busy ? 'Saving the shortcut' : off} onClick={save((gesture) => addKey(catalog, keymap, command.id, gesture))}>
+              {conflict ? 'Move it here' : 'Add'}
+            </Button>
+          )}
+          {!resetting && hasKeys && (
+            <Button
+              variant="secondary"
+              disabledReason={busy ? 'Saving the shortcut' : off}
+              onClick={save((gesture) => setKeys(catalog, keymap, command.id, [gesture]))}
+            >
+              Replace all keys
+            </Button>
+          )}
+          {conflict || windows ? (
+            <Button variant="secondary" disabled={busy} onClick={() => capture(undefined)}>
+              Try another key
+            </Button>
+          ) : (
             <>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                disabledReason={!captured ? 'Press a key or a pedal first' : held ? 'The command already has this key' : ''}
-                onClick={() => captured && onAdd(captured)}
-              >
-                Add as another key
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={onUnbind}>
-                Unbind
-              </Button>
+              {hasKeys && (
+                <Button variant="secondary" disabled={busy} onClick={() => onSave({ ...keymap, [command.id]: [] })}>
+                  Remove all keys
+                </Button>
+              )}
               <Button variant="secondary" disabled={busy} onClick={onResetOne}>
                 Reset to default
               </Button>
             </>
-          )}
-          {conflict && (
-            <Button variant="secondary" disabled={busy} onClick={() => setCaptured(undefined)}>
-              Try another key
-            </Button>
           )}
           <Button variant="secondary" disabled={busy} onClick={onCancel}>
             Cancel
@@ -284,16 +313,16 @@ export function KeyboardPanel({
   find?: string;
 }) {
   const api = useApi();
-  const [recordingId, setRecordingId] = useState<CommandId>();
+  const [recording, setRecording] = useState<{ id: CommandId; resetClash?: Gesture }>();
+  const recordingId = recording?.id;
   const [busy, setBusy] = useState(false);
   // The recorder goes with its own focused button, so closing it hands focus back to the row's Change button.
   const changeButtons = useRef(new Map<CommandId, HTMLButtonElement>());
   const closeRecorder = useCallback((id: CommandId | undefined) => {
     const button = id ? changeButtons.current.get(id) : undefined;
-    const at = document.activeElement;
     // A slow save can finish after the narrator has moved on: take the focus only from the recorder, or from nothing.
-    if (at === document.body || at === button || at?.closest(`[${GESTURE_RECORDER_ATTRIBUTE}]`)) button?.focus();
-    setRecordingId(undefined);
+    if (isRecorderFocus(document.activeElement)) button?.focus();
+    setRecording(undefined);
   }, []);
 
   // Settings has already loaded the setting, so its text is handed to the shared hook rather than fetched again.
@@ -308,9 +337,7 @@ export function KeyboardPanel({
       query === ''
         ? commands
         : commands.filter((command) =>
-            [command.label, ...(SEARCH_TERMS[command.id] ?? []), ...(keymap[command.id] ?? []).map(gestureLabel)].some((text) =>
-              text.toLowerCase().includes(query),
-            ),
+            [command.label, ...(SEARCH_TERMS[command.id] ?? []), ...(keymap[command.id] ?? []).map(keyName)].some((text) => text.toLowerCase().includes(query)),
           ),
     [commands, keymap, query],
   );
@@ -318,14 +345,17 @@ export function KeyboardPanel({
   // Over every row, not only the listed ones: an override saved for a row Settings does not list (a stray one) can still be cleared.
   const anyChanged = everyCommand.some((command) => isChanged(keymap, defaults, command.id));
 
+  // `message` is what changed, in words; `undoTo` puts it back from the same message.
   const persist = useCallback(
-    async (nextKeymap: Keymap) => {
+    async (nextKeymap: Keymap, { message, undoTo, keepOpen }: { message?: string; undoTo?: Keymap; keepOpen?: boolean } = {}) => {
       setBusy(true);
       try {
         const bindings = bindingsFromKeymap(nextKeymap, catalog);
         await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1 as const, bindings }) });
-        closeRecorder(recordingId);
-        notify('Keyboard shortcut saved.');
+        if (!keepOpen) closeRecorder(recordingId);
+        const said = message ?? describeChange(everyCommand, keymap, nextKeymap);
+        if (undoTo) notify(said, 'info', { label: 'Undo', onAction: () => void persist(undoTo, { message: 'Shortcuts restored.' }) });
+        else notify(said);
         refreshUserKeymap();
         await reload();
       } catch (error) {
@@ -333,14 +363,26 @@ export function KeyboardPanel({
         notify(
           describeApiError(error),
           'error',
-          retryAction(() => void persist(nextKeymap)),
+          retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })),
         );
       } finally {
         setBusy(false);
       }
     },
-    [api, catalog, closeRecorder, notify, recordingId, reload],
+    [api, catalog, closeRecorder, everyCommand, keymap, notify, recordingId, reload],
   );
+
+  // Putting a row back to its default follows the recorder's own clash rule: where another command holds a key of it, the
+  // recorder opens on that key instead, and nothing changes until the narrator says so.
+  const resetRow = (command: CommandDescriptor) => {
+    const back = defaults[command.id] ?? [];
+    const clash = back.find((gesture) => holdersOf(everyCommand, keymap, command.id, gesture).length > 0);
+    if (clash) {
+      setRecording({ id: command.id, resetClash: clash });
+      return;
+    }
+    void persist({ ...keymap, [command.id]: back }, { message: `"${command.label}" is back to its default.`, undoTo: keymap });
+  };
 
   return (
     <div className="space-y-4 text-sm">
@@ -353,7 +395,7 @@ export function KeyboardPanel({
         <Button
           variant="secondary"
           disabledReason={busy ? 'Saving the shortcut' : !anyChanged ? 'Every shortcut is at its default' : ''}
-          onClick={() => void persist(defaults)}
+          onClick={() => void persist(defaults, { message: 'Shortcuts are back to their defaults.', undoTo: keymap })}
         >
           Reset all to defaults
         </Button>
@@ -396,10 +438,11 @@ export function KeyboardPanel({
                         <Button
                           variant="secondary"
                           disabled={busy}
+                          aria-label={`Reset ${command.label}`}
                           onClick={() => {
                             // The button goes once the key is the default again.
                             changeButtons.current.get(command.id)?.focus();
-                            void persist({ ...keymap, [command.id]: defaults[command.id] ?? [] });
+                            resetRow(command);
                           }}
                         >
                           Reset
@@ -411,29 +454,27 @@ export function KeyboardPanel({
                         }}
                         {...{ [GESTURE_OPENER_ATTRIBUTE]: recordingId === command.id ? '' : undefined }}
                         action="changeShortcut"
-                        label={`Change the shortcut for ${command.label}`}
+                        label={`Change the shortcut for ${command.label}, now ${gestures.length > 0 ? gestures.map(keyName).join(', ') : 'no key'}`}
                         disabledReason={busy ? 'Saving the shortcut' : undefined}
-                        onClick={() => setRecordingId(recordingId === command.id ? undefined : command.id)}
+                        onClick={() => setRecording(recordingId === command.id ? undefined : { id: command.id })}
                       />
                     </span>
                   </div>
                   {recordingId === command.id && (
                     <Recorder
+                      key={recording?.resetClash ? 'reset' : 'change'}
                       command={command}
                       currentGestures={gestures}
                       scope={scope}
                       catalog={everyCommand}
                       keymap={keymap}
                       busy={busy}
+                      resetClash={recording?.resetClash}
                       onCancel={() => closeRecorder(command.id)}
-                      onReplace={(gesture, stolenFrom) => {
-                        const next: Keymap = { ...keymap, [command.id]: [gesture] };
-                        for (const id of stolenFrom) next[id] = (keymap[id] ?? []).filter((bound) => serializeGesture(bound) !== serializeGesture(gesture));
-                        void persist(next);
-                      }}
-                      onAdd={(gesture) => void persist({ ...keymap, [command.id]: [...gestures, gesture] })}
-                      onUnbind={() => void persist({ ...keymap, [command.id]: [] })}
-                      onResetOne={() => void persist({ ...keymap, [command.id]: defaults[command.id] ?? [] })}
+                      onSave={(next) => void persist(next)}
+                      onRemove={(gesture) => void persist(removeKey(keymap, command.id, gesture), { keepOpen: true })}
+                      onResetOne={() => resetRow(command)}
+                      onResetAnyway={() => void persist(setKeys(everyCommand, keymap, command.id, defaults[command.id] ?? []), { undoTo: keymap })}
                     />
                   )}
                 </div>
