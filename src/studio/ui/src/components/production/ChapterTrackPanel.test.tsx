@@ -161,6 +161,20 @@ describe('ChapterTrackPanel states (alignment audit)', () => {
     expect(screen.queryByText(/As of last save/)).toBeNull();
   });
 
+  it('says Can’t tell, not Track missing, while REAPER did not answer and the saved file lacks the linked track (#3416)', async () => {
+    const api = createMockApi({}, { liveTracks: 'saved' });
+    const { link, track } = await confirmedFixture(api);
+    const live = await api.tracksLive();
+    vi.spyOn(api, 'tracksLive').mockResolvedValue({
+      ...live,
+      project: { ...live.project, tracks: live.project.tracks.filter((t) => t.guid !== link.track!.trackGuid) },
+    });
+    renderPanel(api, link, track);
+    expect(await screen.findByText(/whether the linked track .* is still there: REAPER did not answer/)).toBeTruthy();
+    expect(screen.queryByText(/is not in the project now/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   // #3363: a chapter with several confirmed links is "Several tracks", as the Engine row says, and Show in REAPER says why it is off.
   it('says a chapter linked to several tracks is that, and why Show in REAPER is off', async () => {
     const api = createMockApi();

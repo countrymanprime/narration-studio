@@ -166,20 +166,21 @@ export function ChapterTrackPanel({
           {/* Whose tracks these are and when they were read, in the Engine panel's own one-line status with its read-again icon: the line never changes the panel's height. */}
           <LiveTracksLine live={trackState.live} />
           {/* The state's own sentence (chapter-track-link-control mocks 03-05). */}
-          {state?.kind === 'missing' && state.cantTell && (
-            <InsetCard as="p" tone="warn">
-              {CANT_TELL} whether the linked {noun}
-              {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}, and the saved project does not have it.
-              Open the project in REAPER to check, or choose another {noun}.
-            </InsetCard>
-          )}
-          {state?.kind === 'missing' && !state.cantTell && (
-            <InsetCard as="p" role="alert" tone="danger">
-              <span style={{ color: 'var(--danger-text)' }}>
-                The linked {noun}
-                {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is not in the project now. It may have been deleted or the project saved
-                elsewhere. Link another {noun} below.
-              </span>
+          {state?.kind === 'missing' && (
+            <InsetCard as="p" role={state.cantTell ? undefined : 'alert'} tone={state.cantTell ? 'warn' : 'danger'}>
+              {state.cantTell ? (
+                <>
+                  {CANT_TELL} whether the linked {noun}
+                  {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}, and the saved project does not have
+                  it. Open the project in REAPER to check, or choose another {noun}.
+                </>
+              ) : (
+                <span style={{ color: 'var(--danger-text)' }}>
+                  The linked {noun}
+                  {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is not in the project now. It may have been deleted or the project
+                  saved elsewhere. Link another {noun} below.
+                </span>
+              )}
             </InsetCard>
           )}
           {state?.kind === 'suggested' && <p>Not linked yet. This {noun} looks like the chapter; link it to use it for checks and recorded time.</p>}
@@ -383,7 +384,7 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
           </div>
           {(trackSummary || link.notSaved) && (
             <div style={{ color: 'var(--text-muted)' }}>
-              {[trackSummary && `Track ${trackSummary.index + 1}`, link.notSaved && NOT_SAVED_YET].filter(Boolean).join(' · ')}
+              {[trackSummary && trackName('', trackSummary.index), link.notSaved && NOT_SAVED_YET].filter(Boolean).join(' · ')}
             </div>
           )}
         </div>
