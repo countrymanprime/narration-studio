@@ -15,6 +15,8 @@ import type { ReplaceAsk } from './replaceCommand';
 import { plural } from '../../../../plural';
 import { hasVisibleText } from '../../../../visibleText';
 import { clamp } from '../../../../clamp';
+import { focusIsLost } from '../../../../hooks/focusIsLost';
+import { ignoreKeyRepeat } from '../../../primitives/keyRepeat';
 
 /** The fades at each seam the dialog offers, in milliseconds (the host takes 0 to 500); 10 ms is the cut's default seam. */
 const REPLACE_FADES = [0, 5, 10, 25, 50] as const;
@@ -73,7 +75,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
   const [fileId, setFileId] = useState('');
   const [newName, setNewName] = useState('');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'narrator' | 'file' | false>(false);
   const [peaks, setPeaks] = useState<ReplaceFilePeaks | null>(null);
   const [from, setFrom] = useState(0);
   const [to, setTo] = useState(0);
@@ -160,11 +162,13 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
 
   const addNarrator = async () => {
     const name = newName.trim();
-    if (!hasVisibleText(name)) return;
-    setBusy(true);
+    if (!hasVisibleText(name) || busy) return;
+    setBusy('narrator');
     try {
       const change = await api.replaceNarratorAdd(name);
       const added = change.narrators.find((n) => n.name.toLowerCase() === name.toLowerCase());
+      // The name box empties and Add switches off, so focus goes to the list the new name is in, unless it has moved elsewhere (#4513).
+      focusAfterRemove.current = focusIsLost() || (nameBox.current?.parentElement?.contains(document.activeElement) ?? false);
       take(change.narrators, { narrator: added?.id });
       setNewName('');
       setNote('');
@@ -210,7 +214,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
   };
   const addFile = async () => {
     if (!narrator) return;
-    setBusy(true);
+    setBusy('file');
     try {
       const answer = await api.replaceAddFile(narrator.id);
       if (answer.fileId) take(answer.narrators.narrators, { narrator: narrator.id, file: answer.fileId });
@@ -286,16 +290,38 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                 }))}
               />
             </Captioned>
-            <Button type="button" variant="secondary" disabled={busy || !narrator} onClick={() => void addFile()}>
+            <Button
+              type="button"
+              variant="secondary"
+              pending={busy === 'file'}
+              disabled={!!busy || !narrator}
+              onClick={() => void addFile()}
+              onKeyDown={ignoreKeyRepeat}
+            >
               Add a file of theirs…
             </Button>
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[14rem] flex-1" ref={nameBox}>
+          <div
+            className="min-w-[14rem] flex-1"
+            ref={nameBox}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.repeat || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              void addNarrator();
+            }}
+          >
             <Field label="Name another narrator" value={newName} onChange={setNewName} placeholder="Their name as the credits give it" />
           </div>
-          <Button type="button" variant="secondary" disabled={busy || !hasVisibleText(newName)} onClick={() => void addNarrator()}>
+          <Button
+            type="button"
+            variant="secondary"
+            pending={busy === 'narrator'}
+            disabled={!!busy || !hasVisibleText(newName)}
+            onClick={() => void addNarrator()}
+            onKeyDown={ignoreKeyRepeat}
+          >
             Add
           </Button>
         </div>
@@ -410,7 +436,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
         <Button
           type="button"
           variant="primary"
-          disabled={!ready || busy}
+          disabled={!ready || !!busy}
           onClick={() =>
             file &&
             narrator &&
