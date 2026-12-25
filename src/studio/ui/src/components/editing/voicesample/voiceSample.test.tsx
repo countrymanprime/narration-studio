@@ -387,6 +387,20 @@ describe('marking a voice sample', () => {
     expect(within(dialog()).getByRole('alert').textContent).toBe('The project folder is read-only.');
   });
 
+  it('a save refused after the dialog was closed is said in a toast (#3495)', async () => {
+    let fail!: (error: Error) => void;
+    mark.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    mount();
+    await select('p-1:0', 'p-1:1');
+    await openDialog();
+    fireEvent.click(saveButton());
+    await flush();
+    closeOverlays();
+    await act(async () => fail(new Error('The project folder is read-only.')));
+    expect(await screen.findByText('The project folder is read-only.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('Save is busy while the host answers and a second press does nothing', async () => {
     let finish: (a: VoiceSampleAnswer) => void = () => {};
     mark.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));

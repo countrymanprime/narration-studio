@@ -191,6 +191,17 @@ describe('add-note-writes-a-note-on-the-words', () => {
     return screen.findByRole('dialog', { name: 'Add a note' });
   };
 
+  it('closes without asking while the typed note is being saved', async () => {
+    vi.mocked(api.marksAdd).mockReturnValueOnce(new Promise(() => {}));
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(api.marksAdd).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('refuses empty text, then saves one note on the words and closes', async () => {
     const dialog = await open();
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
