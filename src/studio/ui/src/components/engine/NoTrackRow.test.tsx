@@ -47,6 +47,7 @@ function show(props: Partial<Parameters<typeof NoTrackRow>[0]> = {}, arrange: (a
 }
 
 const press = async (name: RegExp) => userEvent.click(await screen.findByRole('button', { name }));
+const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('menuitem', { name }));
 
 describe('the Voices card\'s "No track" row', () => {
   it('adds a track for each missing speaker, puts the voice back and says what was made', async () => {
@@ -67,7 +68,7 @@ describe('the Voices card\'s "No track" row', () => {
     const { api, notify, onAssigned } = show();
     const set = vi.spyOn(api, 'voiceTracksSetCharacters');
     await press(/existing track$/);
-    await press(/^Extras$/);
+    await pick(/^Extras$/);
     await waitFor(() => expect(onAssigned).toHaveBeenCalledWith('{Extras}'));
     expect(set.mock.calls[0][0]).toBe('Extras');
     expect(set.mock.calls[0][1].length).toBeGreaterThan(0);
@@ -109,9 +110,9 @@ describe('the Voices card\'s "No track" row', () => {
     const { api } = show();
     api.voiceTracksSetCharacters = vi.fn(() => new Promise<never>(() => {}));
     await press(/existing track$/);
-    await press(/^Extras$/);
+    await pick(/^Extras$/);
     await press(/existing track$/);
-    expect(screen.queryByRole('button', { name: /^Extras$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Extras$/ })).toBeNull();
     expect(api.voiceTracksSetCharacters).toHaveBeenCalledTimes(1);
   });
 
@@ -121,7 +122,7 @@ describe('the Voices card\'s "No track" row', () => {
     const { api } = show({ choices: [court] });
     const set = vi.spyOn(api, 'voiceTracksSetCharacters');
     await press(/existing track$/);
-    await press(/^Court$/);
+    await pick(/^Court$/);
     await waitFor(() => expect(set).toHaveBeenCalled());
     expect(set.mock.calls[0]![1]).toContain('kept');
   });
@@ -134,7 +135,7 @@ describe('the Voices card\'s "No track" row', () => {
     const use = screen.getByRole('button', { name: /existing track$/ });
     expect(use.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(use);
-    expect(screen.queryByRole('button', { name: /^Extras$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Extras$/ })).toBeNull();
     expect(set).not.toHaveBeenCalled();
   });
 
@@ -143,7 +144,7 @@ describe('the Voices card\'s "No track" row', () => {
     api.voiceTracksSetCharacters = () => new Promise(() => {});
     const add = vi.spyOn(api, 'boothVoiceAdd');
     await press(/existing track$/);
-    await press(/^Extras$/);
+    await pick(/^Extras$/);
     await press(/^Add .*track/);
     expect(add).not.toHaveBeenCalled();
   });

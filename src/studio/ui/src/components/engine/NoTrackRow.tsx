@@ -7,10 +7,9 @@ import { shortName } from '../../studio/drafts/draftSentence';
 import { isolatedIfRtl } from '../../visibleText';
 import { addMissingTracks } from '../booth/voices/addMissingTracks';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
-import { Button } from '../primitives/Button';
 import { Icon } from '../primitives/Icon';
 import { IconButton } from '../primitives/IconButton';
-import { Popover } from '../primitives/Popover';
+import { Menu } from '../primitives/Menu';
 import { SpeakerTag } from '../primitives/SpeakerTag';
 import { TableCell, TableRow } from '../primitives/Table';
 import type { Notify } from '../primitives/Toast';
@@ -29,7 +28,7 @@ const SAVING = 'Saving the track’s characters…';
 const NAMED = 5;
 
 /** The character names as a title says them: both of two, a count from three on. */
-const titleNames = (names: readonly string[]) => (names.length > 2 ? `these ${names.length} characters` : nameList(names));
+const titleNames = (names: readonly string[]) => (names.length > 2 ? `these ${plural(names.length, 'character')}` : nameList(names));
 
 /**
  * The Voices card's "No track" row (docs/research/mockups/booth-voices/, #engine): the chapter's speakers no voice records, with a press that
@@ -65,13 +64,12 @@ export function NoTrackRow({
   const trackState = useChapterTrackState({ items: false });
   const missing = useMissingSpeakers(chapterId, voices, notify);
   const [busy, setBusy] = useState<'adding' | 'assigning'>();
-  const [open, setOpen] = useState(false);
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
 
   const names = missing.map((character) => character.name);
   const off = recording ? RECORDING : trackState.live.source === 'saved' ? NO_DAW : undefined;
-  const addLabel = missing.length === 1 ? `Add a track for ${names[0]}` : `Add ${missing.length} tracks, one for each`;
+  const addLabel = missing.length === 1 ? `Add a track for ${names[0]}` : `Add ${plural(missing.length, 'track')}, one for each`;
   const useLabel = missing.length === 1 ? `Record ${names[0]} on an existing track` : `Record these ${missing.length} on an existing track`;
 
   const add = async () => {
@@ -128,7 +126,6 @@ export function NoTrackRow({
   };
 
   const assign = async (voice: Voice) => {
-    setOpen(false);
     if (busy) return;
     setBusy('assigning');
     try {
@@ -186,24 +183,18 @@ export function NoTrackRow({
               disabledReason={off ?? (busy === 'adding' ? ADDING : choices.length === 0 ? NO_CHOICE : undefined)}
             />
           ) : (
-            <Popover
-              side="bottom"
-              align="end"
-              fitToWindow
-              label={title}
-              open={open}
-              onOpenChange={setOpen}
-              trigger={<IconButton action="useExistingTrack" size="sm" label={useLabel} aria-haspopup="dialog" />}
+            <Menu
+              render={<IconButton action="useExistingTrack" size="sm" label={useLabel} />}
+              sections={[
+                {
+                  key: 'tracks',
+                  label: title,
+                  items: choices.map((voice) => ({ key: voice.guid, label: trackName(voice.name), onSelect: () => void assign(voice) })),
+                },
+              ]}
             >
-              <div className="flex max-h-[18rem] min-w-[14rem] flex-col gap-1 overflow-auto p-2">
-                <p className="text-sm font-semibold">{title}</p>
-                {choices.map((voice) => (
-                  <Button key={voice.guid} variant="ghost" size="sm" className="w-full justify-start normal-case" onClick={() => void assign(voice)}>
-                    <span className="min-w-0 truncate normal-case">{trackName(voice.name)}</span>
-                  </Button>
-                ))}
-              </div>
-            </Popover>
+              {null}
+            </Menu>
           )}
         </span>
       </TableCell>
