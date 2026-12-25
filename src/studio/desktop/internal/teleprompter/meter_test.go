@@ -21,7 +21,9 @@ func runFakeMeter(mode string) bool {
 	}
 	stopFile := flagValue(args, "--stop-file")
 	encoded, _ := json.Marshal(args)
-	_ = os.WriteFile(stopFile+".args", encoded, 0o600)
+	// Written aside and renamed: meterArgs reads the file as soon as it sees it, and must never see half of it.
+	_ = os.WriteFile(stopFile+".writing", encoded, 0o600)
+	_ = os.Rename(stopFile+".writing", stopFile+".args")
 	if mode == "meter-crash" {
 		fmt.Fprintln(os.Stderr, "Could not open the microphone: device not found")
 		os.Exit(3)
