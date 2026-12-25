@@ -174,7 +174,7 @@ record it in the Booth or set its prep state (**My prep** opens the states besid
   **Look up** on selected words with no entry shows them as a card instead, with their definition from where **Definitions from** says, **Create an entry**
   (the kinds are the Story Bible's own types) and the **Definition**, **Forvo** and **YouGlish** pages.
 - **Notes** lists the chapter's marks, each a thread you can reply to, resolve or reopen, with the note and the replies; one goes to its
-  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Cancel**).
+  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Keep editing**).
 
 While a reply or an edit is typed, the list stays on the chapter it was typed in even when the text scrolls into the next one, and says so in a line above the cards (*Showing the chapter you are typing in.*, in a line that is always there so the list does not move) until it is added, saved or discarded. The open edit stays on its own message when an earlier message is deleted or its deletion is undone, and the **Type** of a note cannot be changed while a reply under it is being added. One jump does not ask: a note in another chapter chosen in the jump menu (`Ctrl+K`) while a reply is held opens that note in the reader, the list stays on the held chapter, and the note shows once the reply is added or discarded.
 
@@ -182,7 +182,7 @@ While a reply or an edit is typed, the list stays on the chapter it was typed in
 
 ![Script - Delete the note with a reply typed under it asks first: the reply is not added yet and goes with the note](../../images/ui/script-note-delete-confirm.webp)
 
-![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Cancel](../../images/ui/script-rail-leave-confirm.webp)
+![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/script-rail-leave-confirm.webp)
 
 ![Script - the rail's Story Bible tab: the entries met in this chapter](../../images/ui/script-rail-story-bible.webp)
 

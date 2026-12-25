@@ -307,6 +307,9 @@ export const settingsStates: StateEntry[] = [
     state: 'models-remove-refused',
     description:
       'Settings, Models & downloads with the pointer on Remove of the only installed transcription model: it is off and its tooltip names the setting that needs it',
+    // The tooltip is the capture: the pointer stays on the button, hovered afresh at each width.
+    pointer: 'keep',
+    reloadPerViewport: true,
     ...REFLOW,
   },
   {

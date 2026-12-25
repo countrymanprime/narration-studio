@@ -28,7 +28,7 @@ test('Alt+Left over a typed pronunciation asks Unsaved changes, and Cancel keeps
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard your “tired” pronunciation before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
 
@@ -36,8 +36,8 @@ test('switching the Script rail tab over a typed pronunciation asks Unsaved chan
   const rail = await typePronunciation(page, 'tired', 'TY-erd');
   await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('Save or discard your “tired” pronunciation before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('Save or discard your “tired” pronunciation before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
   await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
@@ -60,7 +60,7 @@ test('the arrow keys move along the rail tabs without selecting, and Enter selec
   await page.keyboard.press('Enter');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(question).toHaveCount(0);
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
@@ -70,8 +70,8 @@ test('looking up another word in the Script text over a typed pronunciation asks
   await selectReaderWord(page, 'sister');
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
 
@@ -95,7 +95,7 @@ test('a reply typed under a note asks before the nav leaves, and Discard & conti
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(card.getByRole('textbox', { name: /^(Add to this note|Reply or note)$/ })).toHaveValue('Typed reply keep me');
   await page.keyboard.press('Alt+ArrowLeft');
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();

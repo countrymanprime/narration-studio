@@ -84,11 +84,11 @@ const moves: Record<string, () => void> = {
 describe('a dirty Settings source against every in-page move (#3456)', () => {
   for (const source of sources) {
     for (const [moveName, move] of Object.entries(moves)) {
-      it(`${moveName} over ${source.name} asks, and Cancel keeps it`, async () => {
+      it(`${moveName} over ${source.name} asks, and Keep editing keeps it`, async () => {
         await openSettings();
         await source.hold();
         move();
-        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
         expect((source.kept() as HTMLInputElement).value).toBe(source.expected);
       });

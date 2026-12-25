@@ -4,7 +4,7 @@ import type { DraftLabel, HeldDraft } from './draftSentence';
 
 // The registry of drafts: text a page holds that is not saved yet and that leaving the page, or switching what the editor shows, would drop (#3400). A
 // holder joins with `useUnsavedDraft`; the app shell asks `useUnsavedDrafts` whether anything is held before every exit (the nav, Back and Forward, the
-// jump menu, Switch project) and puts one question to the narrator ("Save & continue", "Discard & continue", "Cancel"). A move inside a page that
+// jump menu, Switch project) and puts one question to the narrator ("Save & continue", "Discard & continue", "Keep editing"). A move inside a page that
 // would unmount or replace a holder (another Settings category, another entry, Close on the credits editor) goes through `useGuardedAction`, and a
 // link that leaves the page through `useGuardedNavigate`, so both ask the same question. Settings' own fields keep their separate registry
 // (`SettingsFormsProvider`), because they save as a form; this one is for every other editor with a Save of its own.
@@ -113,7 +113,7 @@ export type AskOptions = {
   settled?: boolean;
   /** What the change is, for the question's "before …?" when the narrator is not leaving. */
   before?: string;
-  /** Runs when the narrator answers Cancel (or Keep editing): the change did not happen, so whatever showed it should show what it was. */
+  /** Runs when the narrator answers Keep editing: the change did not happen, so whatever showed it should show what it was. */
   onCancel?: () => void;
 };
 type Shell = {
