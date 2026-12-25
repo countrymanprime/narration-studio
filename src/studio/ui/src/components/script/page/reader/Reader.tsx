@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -21,6 +22,7 @@ import { measureLineTop } from '../../bookmarks/ui/ribbonTops';
 import { useJustChanged } from '../../../primitives/changeHighlight';
 import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
+import { tabbables } from '../../../primitives/tabbables';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
 import { Para, type FindRange } from './Para';
@@ -666,6 +668,67 @@ export function Reader(props: ReaderProps) {
     }
   };
 
+  /* Tab never moves the reading place: it stops only on the text's controls that are on screen, and from the last of them goes on past the reader. A control
+     further down is reached by scrolling to it with the reading keys first. */
+  const onScreen = (): HTMLElement[] => {
+    const root = scroller.current as HTMLDivElement;
+    const view = root.getBoundingClientRect();
+    return tabbables(root).filter((el) => {
+      const box = el.getBoundingClientRect();
+      // A box of no size is one not measured.
+      return !box.height || (box.bottom > view.top && box.top < view.bottom);
+    });
+  };
+  const tabTo = (event: KeyboardEvent, el: HTMLElement | undefined): void => {
+    if (!el) return;
+    event.preventDefault();
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'nearest' });
+  };
+  const onTab = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const root = event.currentTarget;
+    const from = event.target as Element;
+    const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    // Shift+Tab on the reader itself already leaves backwards.
+    if (event.shiftKey && from === root) return;
+    const all = onScreen();
+    if (event.shiftKey) all.reverse();
+    // A control inside `from` follows it in the document but is not before it.
+    const next = all.find((el) => el !== from && from.compareDocumentPosition(el) & side);
+    if (next) return tabTo(event, next);
+    if (event.shiftKey) return tabTo(event, root);
+    tabTo(
+      event,
+      tabbables(document.body).find((el) => !root.contains(el) && root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+    );
+  };
+  /** Where the text was as Shift+Tab went down, while it is down: coming back into the reader, the browser scrolls to the book's last control first. */
+  const shiftTabFrom = useRef<number | null>(null);
+  useEffect(() => {
+    const down = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Tab' && event.shiftKey) shiftTabFrom.current = scroller.current?.scrollTop ?? null;
+    };
+    const up = (): void => {
+      shiftTabFrom.current = null;
+    };
+    document.addEventListener('keydown', down, true);
+    document.addEventListener('keyup', up, true);
+    return () => {
+      document.removeEventListener('keydown', down, true);
+      document.removeEventListener('keyup', up, true);
+    };
+  }, []);
+  const onFocusFromAfter = (event: FocusEvent<HTMLDivElement>): void => {
+    const root = event.currentTarget;
+    const at = shiftTabFrom.current;
+    const from = event.relatedTarget;
+    if (at === null || !(from instanceof Node) || root.contains(from) || !(root.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    shiftTabFrom.current = null;
+    // The browser scrolls after this handler, and not at all when focus has moved on.
+    root.scrollTop = at;
+    (onScreen().pop() ?? root).focus({ preventScroll: true });
+  };
+
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     const target = event.target as Element;
     if (!target.closest('[data-bm]')) onTextClick?.();
@@ -694,8 +757,12 @@ export function Reader(props: ReaderProps) {
         onKeyDownCapture={takeOver}
         // Focus moving into the reader (Tab, a screen reader's browse mode) scrolls the focused control into view with no key, wheel or pointer at the reader:
         // the narrator is moving it, so the held place is let go and what follows is saved.
-        onFocus={() => ownFocus.current || release()}
+        onFocus={(event) => {
+          if (!ownFocus.current) release();
+          onFocusFromAfter(event);
+        }}
         onKeyDown={(event) => {
+          if (event.key === 'Tab') return onTab(event);
           // With Shift the key extends a selection of the text, and with Alt or the Meta key it is the browser's or the system's: those are left alone.
           if ((event.key === 'Home' || event.key === 'End') && !event.shiftKey && !event.altKey && !event.metaKey) return onHomeEnd(event);
           if (event.target !== event.currentTarget || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;

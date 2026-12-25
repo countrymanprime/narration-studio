@@ -23,7 +23,10 @@ export function useDrawerFocus(drawer: ScriptViewState['drawer'], chapters: RefO
     }
     if (!opener.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
     const panel = (drawer === 'ch' ? chapters : rail).current;
-    const timer = setTimeout(() => panel?.querySelector<HTMLElement>(FIRST[drawer])?.focus(), DRAWER_FOCUS_DELAY_MS);
+    // Unless the keyboard is in the drawer already (a look-up put it on its heading).
+    const timer = setTimeout(() => {
+      if (!panel?.contains(document.activeElement)) panel?.querySelector<HTMLElement>(FIRST[drawer])?.focus();
+    }, DRAWER_FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [drawer, chapters, rail]);
 }

@@ -1,0 +1,6 @@
+// The controls Tab stops on under an element, in document order: the list the dialogs' toast routing, the Script's drawers and its reader share.
+const TABBABLE = 'button, input:not([type="hidden"]), select, textarea, a[href], [tabindex]';
+
+// shortcut: radio groups count as one stop per radio, so a wrap may land on a radio the browser would skip; upgrade when a trap's last control is a radio group.
+export const tabbables = (root: ParentNode): HTMLElement[] =>
+  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]'));

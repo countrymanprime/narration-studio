@@ -79,7 +79,7 @@ import { useScriptRegistry } from './registry/useScriptRegistry';
 import { openFind } from './tools/find/findState';
 import { useBookFind } from './tools/find/useBookFind';
 import { findWhere, type FindCount } from './registry/useScriptRegistry';
-import { getSelection, type ToolSelection } from './tools/select/getSelection';
+import { getSelection, selectPlace, type ToolSelection } from './tools/select/getSelection';
 import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
@@ -454,15 +454,40 @@ function ScriptWorkspace({
 
   /* ---------- Registrations ---------- */
 
+  /** The words last looked up, while the panel that shows them is open: Escape or Close goes back to them. */
+  const lookedUp = useRef<ReaderSelection | null>(null);
+  const backToText = useCallback(() => {
+    const spot = lookedUp.current;
+    lookedUp.current = null;
+    // Only from the panel: a press on the text, or a jump it asked for, has already put the narrator somewhere.
+    const at = document.activeElement;
+    if (!spot || (at && at !== document.body && !at.closest('[data-panel]'))) return;
+    const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === spot.paragraphId);
+    const row = paragraph?.closest<HTMLElement>('[data-para]');
+    if (!paragraph || !row) return;
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    selectPlace(paragraph, spot.start, spot.end);
+  }, []);
+  const wasDrawer = useRef(drawer);
+  useEffect(() => {
+    if (wasDrawer.current === 'rail' && !drawer) backToText();
+    wasDrawer.current = drawer;
+  }, [drawer, backToText]);
   const lookUp = useCallback(
     (text: string, picked: ReaderSelection) => {
+      lookedUp.current = picked;
+      const ask = () => {
+        openRailIfDrawer();
+        update((state) => ({ headingAsked: state.headingAsked + 1 }));
+      };
       const target = lookupTarget(text, entries.entries);
       // A single word opens its card on the Words tab, with what the dictionaries say (#2595).
-      if (target.tab === 'pron') showInRail({ tab: 'pron', word: target.word, missSel: picked });
-      else if ('entryId' in target) showInRail({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null });
-      else showInRail({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked });
+      if (target.tab === 'pron') showInRailNow({ tab: 'pron', word: target.word, missSel: picked }, ask);
+      else if ('entryId' in target) showInRailNow({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null }, ask);
+      else showInRailNow({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked }, ask);
     },
-    [entries.entries, showInRail],
+    [entries.entries, showInRailNow, openRailIfDrawer, update],
   );
   // The registry reads the match count when the menu opens or F3 is pressed, so it is a ref, not a dependency that registers the page again.
   const findCountRef = useRef<FindCount>({ steps: 0, total: 0, searching: false });
@@ -730,6 +755,7 @@ function ScriptWorkspace({
             <KeyHints id="skeys" hints={hints} />
           </div>
         }
+        onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
       <SelectionTool
@@ -738,6 +764,7 @@ function ScriptWorkspace({
         onCompose={(type, picked) => setComposing({ type, selection: picked })}
         onDefineMarks={() => setDefiningMarks(true)}
         onRecordHere={recordFromHere}
+        onLookUp={lookUp}
       />
       {composing && <MarkComposer type={composing.type} selection={composing.selection} onClose={() => setComposing(null)} />}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}
