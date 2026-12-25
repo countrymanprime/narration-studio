@@ -267,7 +267,7 @@ function VoiceCharacters({ voice }: { voice: Voice }) {
       {voice.narrator && <span style={{ color: 'var(--text-muted)' }}>Narration, and as</span>}
       {voice.characters.map((character) => (
         // A chip is one unit: at a narrow width the chips wrap onto lines of their own, never in the middle of a name.
-        <span key={character.id} className="whitespace-nowrap">
+        <span key={character.id} className="inline-flex max-w-full min-w-0 whitespace-nowrap">
           <SpeakerTag label={character.name} speakerId={character.id} />
         </span>
       ))}

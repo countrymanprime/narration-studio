@@ -67,6 +67,7 @@ import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
 import { useCurrentProjectTool } from '../../engine/useProjectTool';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
+import type { SuspectedFlag } from '../suspected/suspectedLinesModel';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
 import { comingUpWords } from '../side/nearby';
@@ -172,6 +173,8 @@ function chapterControlInUse(): string {
   return arrow === 'Previous chapter' || arrow === 'Next chapter' ? `[aria-label="${arrow}"]` : '';
 }
 
+/** The credits are no manuscript chapter, so nothing read in them is a suspected line to save (#3320). */
+const NO_FLAGS: readonly SuspectedFlag[] = [];
 const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
 
 function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: string) => void; exitTo: string; projectFolder: string }) {
@@ -542,7 +545,7 @@ function BoothSession({
     whileRecording,
   });
   // A take that read over a suspected line puts it on the shared pickup list; the pickup session's toast, when it had one, said it was saved.
-  const suspected = useSuspectedPickups({ chapterId: recordId, flags: page.flags });
+  const suspected = useSuspectedPickups({ chapterId: recordId, flags: source.kind === 'credits' ? NO_FLAGS : page.flags });
   parts.current.takeStopped = async (take) => {
     const marked = await pickups.takeStopped(take);
     const read = units.slice(Math.min(take.began, take.stopped), Math.max(take.began, take.stopped) + 1);
@@ -1220,6 +1223,7 @@ function BoothSession({
             pickupSession={pickups.active}
             coldRead={coldRead}
             voiceFolders={voices.voices.length > 0}
+            narratorOff={voices.narratorOff}
             takeInDaw={control.recording && !control.startedByApp}
             dawName={recorderName(control.capabilities?.daw)}
             voice={
@@ -1276,6 +1280,7 @@ function BoothSession({
             <WhoIsInDialog
               ask={whoAsk}
               voices={voices.voices}
+              narratorOff={voices.narratorOff}
               cast={cast}
               onAdd={voices.add}
               onUse={voices.use}

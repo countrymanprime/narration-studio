@@ -86,7 +86,7 @@ export function takeKeyChords(keymap: Keymap): string[][] {
 }
 
 /** A fact about the screen that decides whether a conditional hint shows. */
-type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take';
+type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldRead' | 'takeInDaw' | 'take' | 'narratorOff';
 
 /**
  * One footer's hints: the command whose first gesture is drawn, any `with` commands whose caps follow it in one chord
@@ -128,6 +128,10 @@ const COLD_READ = { when: 'coldRead', reason: COLD_READ_NO_VOICE_REASON } as con
 /** Why the voice keys do nothing to a take the DAW started: the tooltip of their struck hints. */
 const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This take was started in ${dawName}, so the voice is changed there` } as const;
 
+/** Why Num 0 chooses no Narrator (#3581): the struck hint's tooltip and the "Who is in" dialog say it. */
+export const NARRATOR_OFF_REASON = 'The Narrator track is turned off as not a voice';
+const NARRATOR_OFF = { when: 'narratorOff', reason: NARRATOR_OFF_REASON } as const;
+
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
     { id: 'reading.toggle', label: 'Record / stop', coldLabel: 'Cold read / stop', every: true, off: [TAKE_IN_DAW] },
@@ -138,7 +142,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'bookmark.prev', with: ['bookmark.next'], label: 'Bookmarks' },
     { id: 'booth.pickup.next', label: 'Next pickup', when: 'pickupSession' },
     // A chapter linked to a folder of voices (docs/prds/booth-voice-tracks.prd.md): the keys 1 to 9 are on the voice list.
-    { id: 'booth.voice.0', label: 'Narrator', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW] },
+    { id: 'booth.voice.0', label: 'Narrator', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW, NARRATOR_OFF] },
     { id: 'booth.voice.prev', with: ['booth.voice.next'], label: 'Voice', when: 'voiceFolders', off: [COLD_READ, VOICE_IN_DAW] },
     { id: 'booth.voice.list', label: 'Voices', when: 'voiceFolders', off: [COLD_READ] },
     { id: 'booth.fullscreen', label: 'Full screen' },

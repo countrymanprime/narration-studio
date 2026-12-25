@@ -142,7 +142,7 @@ describe('Story Bible actions acknowledge within 100 ms and cannot be fired twic
     const guideDelete = neverAnswers<void>();
     renderDetail({ guideDelete });
     edit();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete entity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Delete entry' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete entry' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete entry' }));
