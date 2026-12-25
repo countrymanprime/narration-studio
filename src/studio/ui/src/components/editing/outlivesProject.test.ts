@@ -1,14 +1,14 @@
 // A change that finishes after another project opened writes no record and asks the DAW nothing more (#4069): every command that writes or
 // asks again after awaiting the DAW, run with a mark that goes false once the DAW has been asked.
 import { describe, expect, it } from 'vitest';
-import { applyCleanupCommand } from '../../components/editing/cleanup/cleanupApply';
-import { bypassCommand, compareCommand } from '../../components/editing/effects/EffectSettings';
-import { beforeCut, cutCommand, DEFAULT_CUT } from '../../components/editing/range/cut/cutCommand';
-import { applyFxCommand, beforeFx, removeFxCommand } from '../../components/editing/range/fx/fxCommand';
-import { replaceCommand } from '../../components/editing/range/replace/replaceCommand';
-import { beforeStack, stackCommand, unstackCommand } from '../../components/editing/stack/stackCommand';
-import { trimCommand } from '../../components/editing/takes/prep/prepSteps';
-import { createJournal, PROJECT_CHANGED, type Command } from './createJournal';
+import { applyCleanupCommand } from './cleanup/cleanupApply';
+import { bypassCommand, compareCommand } from './effects/EffectSettings';
+import { beforeCut, cutCommand, DEFAULT_CUT } from './range/cut/cutCommand';
+import { applyFxCommand, beforeFx, removeFxCommand } from './range/fx/fxCommand';
+import { replaceCommand } from './range/replace/replaceCommand';
+import { beforeStack, stackCommand, unstackCommand } from './stack/stackCommand';
+import { trimCommand } from './takes/prep/prepSteps';
+import { createJournal, PROJECT_CHANGED, type Command } from '../../studio/journal/createJournal';
 
 /** Every call made to the DAW or the records, in order. */
 let calls: string[] = [];
