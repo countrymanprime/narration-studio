@@ -12,9 +12,9 @@ const DECISIONS: ReadonlyArray<{ label: string; key: string; status: FindingRevi
 
 /**
  * The rebuilt Inspector's decision group: Needs pickup, Fix in edit, Fine as read and Defer, each with its key cap. The stored status is
- * the finding's own review status: both of the first two are `accepted` and the fix the note asks for (`fix`, from
- * `fixKindOf`) says which one is pressed. Any of the four can be pressed on any note (the mock's group is a two-column grid of equal
- * buttons); the fix is still the note kind's, so Fix in edit on a pickup-kind note saves the decision and the note stays a pickup.
+ * the finding's own review status: both of the first two are `accepted`, and the one pressed is saved beside it as the fix (#4445), so
+ * any of the four can be pressed on any note (the mock's group is a two-column grid of equal buttons). `fix` (from `fixKindOf`) says which
+ * of the two is shown pressed.
  * Fine as read (the mock's Waive, research note A6) is `dismissed`: the narrator heard it and it is right. The keys themselves are registered by the page.
  */
 export function DecisionButtons({
@@ -22,6 +22,7 @@ export function DecisionButtons({
   fix,
   disabled = false,
   pendingStatus,
+  pendingFix,
   onDecide,
 }: {
   status: FindingReviewStatus;
@@ -30,7 +31,8 @@ export function DecisionButtons({
   disabled?: boolean;
   /** The status being saved, if any. */
   pendingStatus?: FindingReviewStatus;
-  onDecide: (status: FindingReviewStatus) => void;
+  pendingFix?: FixKind;
+  onDecide: (status: FindingReviewStatus, fix?: FixKind) => void;
 }) {
   return (
     <div role="group" aria-label="Resolution" className="grid grid-cols-2 gap-2">
@@ -44,8 +46,8 @@ export function DecisionButtons({
             className={`justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
             aria-pressed={pressed}
             disabled={disabled}
-            pending={pendingStatus === decision.status}
-            onClick={() => onDecide(decision.status)}
+            pending={pendingStatus === decision.status && (decision.fix === undefined || decision.fix === pendingFix)}
+            onClick={() => onDecide(decision.status, decision.fix)}
           >
             {decision.label}
             <KeyCap k={decision.key} />

@@ -191,8 +191,24 @@ func DefaultNoteType(f Finding) NoteType {
 	return NoteMisread
 }
 
+// Fix is what an accepted note asks for, as the narrator pressed it: record it again, or fix it in the edit.
+type Fix string
+
+const (
+	FixPickup Fix = "pickup"
+	FixEdit   Fix = "edit"
+)
+
+// validFix reports whether fix can be stored beside status: nothing, or a kind of fix on an accepted note.
+func validFix(status Status, fix Fix) bool {
+	return fix == "" || status == StatusAccepted && (fix == FixPickup || fix == FixEdit)
+}
+
 type ReviewState struct {
-	Status    Status `json:"status"`
+	Status Status `json:"status"`
+	// Fix is the fix the narrator chose for an accepted note; absent on a decision made before it was stored, or by
+	// something other than the four decisions, and then the note's kind says (pickuplist.FixKind).
+	Fix       Fix    `json:"fix,omitempty"`
 	Note      string `json:"note,omitempty"`
 	Timestamp string `json:"timestamp,omitempty"`
 	// Type is the narrator's chosen kind; absent until chosen, then the analyzer's own word applies.
@@ -254,6 +270,8 @@ func (f Finding) Validate() error {
 		return fmt.Errorf("confidence_reason is required so the score is explainable")
 	case !validStatus(f.Review.Status):
 		return fmt.Errorf("review status %q is not recognised", f.Review.Status)
+	case !validFix(f.Review.Status, f.Review.Fix):
+		return fmt.Errorf("review fix %q does not go with status %q", f.Review.Fix, f.Review.Status)
 	case f.TimeRange != nil && !validRange(*f.TimeRange):
 		return fmt.Errorf("time_range %v to %v is not a forward, non-negative range", f.TimeRange.Start, f.TimeRange.End)
 	}

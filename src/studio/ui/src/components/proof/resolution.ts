@@ -1,8 +1,8 @@
 // Proof's resolution vocabulary (D85 #7 on #509: the approved mocks win, so mock 04's Pickup / Edit / Waived). The
 // stored decision is still the finding's own review status (docs/architecture/findings-contract.md): accepted, dismissed,
 // deferred or unreviewed. Only the words change. An accepted note reads Pickup or Edit by what it asks for, a
-// re-record or a fix in the edit, and that comes from the note itself (its category, or Transcript Compare's evidence
-// kind), never stored as a second field. docs/guides/using-the-app/proof.md#a-note-and-your-decision records the mapping.
+// re-record or a fix in the edit: the one the narrator pressed (`review.fix`, #4445), else what the note itself
+// suggests (its category, or Transcript Compare's evidence kind). docs/guides/using-the-app/proof.md#a-note-and-your-decision records the mapping.
 import type { Finding, FindingReviewStatus } from '../../types';
 import type { FlagKind } from './flags';
 
@@ -21,8 +21,9 @@ const EDIT_CATEGORIES: ReadonlySet<string> = new Set([
   'delivery_qc',
 ]);
 
-/** Whether a note asks for a pickup or an edit. Extra words heard (Transcript Compare's EXTRA) are cut in the edit. */
+/** Whether a note asks for a pickup or an edit: as the narrator decided it, else by its kind (extra words heard, Transcript Compare's EXTRA, are cut in the edit). */
 export function fixKindOf(finding: Finding): FixKind {
+  if (finding.review.fix) return finding.review.fix;
   if (finding.evidence?.kind === 'EXTRA') return 'edit';
   return EDIT_CATEGORIES.has(finding.category) ? 'edit' : 'pickup';
 }

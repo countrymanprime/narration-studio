@@ -143,8 +143,14 @@ export type FindingThreadMessage = {
 export type FindingThreadChange =
   { op: 'add'; who: FindingThreadAuthor; text: string } | { op: 'edit'; messageId: string; text: string } | { op: 'delete' | 'restore'; messageId: string };
 
+/** What an accepted note asks for, as the narrator pressed it: record it again, or fix it in the edit. */
+export const FINDING_FIXES = ['pickup', 'edit'] as const;
+export type FindingFix = (typeof FINDING_FIXES)[number];
+
 export type FindingReviewState = {
   status: FindingReviewStatus;
+  /** The fix the narrator chose for an accepted note; absent on an older decision, and then the note's kind says (`fixKindOf`). */
+  fix?: FindingFix;
   note?: string;
   timestamp?: string;
   /** The kind the narrator chose; absent until chosen, then the analyzer's own word applies. Not a decision. */
@@ -230,6 +236,8 @@ export type FindingReviewRequest = {
   evidenceVersion: string;
   status: FindingReviewStatus;
   note: string;
+  /** The fix pressed, with `accepted` only; absent leaves it to the note's kind. */
+  fix?: FindingFix;
 };
 
 /**

@@ -137,6 +137,10 @@ var editCategories = map[findings.Category]bool{
 // FixKind is the Proof page's fixKindOf in Go: extra words heard (Transcript Compare's EXTRA) and the edit categories
 // are edits; everything else is a pickup. An accepted pickup is the decision "Needs pickup".
 func FixKind(finding findings.Finding) FixKindValue {
+	// What the narrator pressed wins; the note's kind answers for a decision with no stored fix.
+	if finding.Review.Fix != "" {
+		return FixKindValue(finding.Review.Fix)
+	}
 	if kind, _ := finding.Evidence["kind"].(string); kind == "EXTRA" {
 		return FixEdit
 	}

@@ -12,6 +12,7 @@ export const reviewGoldens: Record<string, z.ZodType> = {
   'findings-review.json': findingSchema,
   'findings-retype.json': findingSchema,
   'findings-thread.json': findingSchema,
+  'findings-review-fix.json': findingSchema,
   'findings-summary.json': findingsSummarySchema,
   'findings-go-to.json': findingNavigationSchema,
   'findings-loop.json': findingNavigationSchema,

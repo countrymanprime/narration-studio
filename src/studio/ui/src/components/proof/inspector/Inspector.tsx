@@ -7,7 +7,7 @@ import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { categoryLabel, noteTime, repeatOf } from '../findingFormat';
-import { fixKindOf, savedMessage } from '../resolution';
+import { fixKindOf, savedMessage, type FixKind } from '../resolution';
 import { DecisionButtons } from './DecisionButtons';
 import { DIFF_CLASS, quoteClass } from './quoteStyle';
 import { EvidenceChangedBanner } from './EvidenceChangedBanner';
@@ -118,7 +118,7 @@ export function Inspector({
 }) {
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
-  const [saving, setSaving] = useState<FindingReviewStatus>();
+  const [saving, setSaving] = useState<{ status: FindingReviewStatus; fix?: FixKind }>();
   // Side by side with the list (1180 px and up) the card stands still and the note scrolls inside it, under the head and the icon row, which
   // stay (#4108); stacked under the list, the page scrolls and the decision band is a bar along its bottom that the toasts stand above.
   const band = useRef<HTMLDivElement>(null);
@@ -132,16 +132,16 @@ export function Inspector({
   const quotes = evidenceQuotes(shown);
   const noteLength = [...evidence.note].length;
 
-  const decide = async (status: FindingReviewStatus) => {
+  const decide = async (status: FindingReviewStatus, chosen?: FixKind) => {
     // A press right after a saved decision is the second half of a double press or a held key: the page has already moved to the next note, so it
     // would decide that one too (#3114).
     if (decisionClock && decisionClock.current.id !== shown.id && Date.now() - decisionClock.current.at < DECISION_QUIET_MS) return;
     setOutcome(undefined);
-    setSaving(status);
-    const result = await evidence.decide(status);
+    setSaving({ status, fix: chosen });
+    const result = await evidence.decide(status, chosen);
     setSaving(undefined);
     if (result.ok && decisionClock) decisionClock.current = { id: shown.id, at: Date.now() };
-    setOutcome(result.ok ? { message: savedMessage(status, fix), failed: false } : { message: result.message, failed: true });
+    setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : { message: result.message, failed: true });
   };
   // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
   const note = useRef<HTMLDivElement>(null);
@@ -219,7 +219,14 @@ export function Inspector({
           className={`z-[1] -mb-3 flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] py-3 ${pinned ? (sideBySide ? 'sticky bottom-0' : 'sticky bottom-[calc(var(--page-gutter)*-1)] shadow-[-1rem_0_0_var(--surface),1rem_0_0_var(--surface)]') : ''}`}
         >
           <SectionLabel>Decision</SectionLabel>
-          <DecisionButtons status={shown.review.status} fix={fix} disabled={inert} pendingStatus={saving} onDecide={(status) => void decide(status)} />
+          <DecisionButtons
+            status={shown.review.status}
+            fix={fix}
+            disabled={inert}
+            pendingStatus={saving?.status}
+            pendingFix={saving?.fix}
+            onDecide={(status, chosen) => void decide(status, chosen)}
+          />
         </div>
         <Field
           label="Note with the decision (optional)"

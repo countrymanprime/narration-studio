@@ -4,8 +4,8 @@
 //   - speech: the gaps of a chapter's current recording check (coverage.ClassifyGaps). The unread start and
 //     end are unfinished recording, not pickups, and a stale or absent check adds nothing (its gaps no longer describe
 //     the recording); the answer names those chapters and why.
-//   - proof: findings the narrator decided "Needs pickup": status accepted and a fix that is a pickup (fixKindOf, the
-//     Proof page's own rule).
+//   - proof: findings the narrator decided "Needs pickup": status accepted and a fix that is a pickup (FixKind: the one
+//     they pressed, else the note's kind; the Proof page's fixKindOf).
 //   - audio: the same decision on a finding whose kind is a sound (mouth, plosive, noise or breath).
 //   - you: lines the narrator added by hand.
 //

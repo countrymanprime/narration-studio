@@ -39,7 +39,7 @@ hurried".
 2. **Listen.** **Hear it** (or Space) plays the spot with 3 seconds either side.
 3. **Decide**, with a button or its key:
    - **Needs pickup** (P): you will record the line again. It goes on the [Pickups](pickups.md) list.
-   - **Fix in edit** (E): the audio can be fixed in the edit. A misread or a skipped word still counts as a pickup.
+   - **Fix in edit** (E): the audio can be fixed in the edit. It stays off the Pickups list.
    - **Fine as read** (W): you heard it and the line stays as it was read.
    - **Defer** (D): decide later.
 
@@ -204,9 +204,9 @@ The Inspector shows:
 - **Trim the gap to 1.2 s**, on a gap note not decided yet (see [Trimming a gap](#trimming-a-gap));
 - the decisions, **Needs pickup**, **Fix in edit**, **Fine as read** and **Defer** (keys P, E, W and D) as four equal buttons in two
   columns, each with its key, the decision taken outlined; an optional note with the decision (a box with a placeholder,
-  up to 2,000 characters), and the check's confidence, or why it has none. All four work on any note. Whether a note
-  counts as a pickup or a fix in the edit comes from its kind: a misread or a skipped word is re-recorded, a repeat or a gap
-  is fixed in the edit, so **Fix in edit** on a misread saves your decision and the note still reads **Needs pickup**;
+  up to 2,000 characters), and the check's confidence, or why it has none. All four work on any note, and the note
+  reads as the one you pressed, whatever kind it is: **Fix in edit** on a misread takes it off the re-record list, and
+  **Needs pickup** on a repeat puts it on;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
 A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the

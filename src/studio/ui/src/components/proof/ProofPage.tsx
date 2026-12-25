@@ -350,10 +350,12 @@ export function ProofPage({
   const journalledReview = useCallback(
     async (request: Parameters<typeof findingsApi.findingsReview>[0]): Promise<Finding> => {
       const before = listRef.current.find((f) => f.id === request.id);
-      if (!before || (before.review.status === request.status && (before.review.note ?? '') === request.note)) return findingsApi.findingsReview(request);
+      const sameFix = !request.fix || (before !== undefined && request.fix === fixKindOf(before));
+      if (!before || (before.review.status === request.status && sameFix && (before.review.note ?? '') === request.note))
+        return findingsApi.findingsReview(request);
       let failure: unknown;
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', fixKindOf(before))}” at ${noteRow(before).time}`,
+        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” at ${noteRow(before).time}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;

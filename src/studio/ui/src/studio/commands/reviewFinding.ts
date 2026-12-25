@@ -19,6 +19,9 @@ export type ReviewOptions = {
   onFailure?: (error: unknown) => void;
 };
 
+/** The fix a finding held, to send back with its earlier decision; nothing when it held none. */
+const chosenFix = ({ review }: Finding) => (review.fix ? { fix: review.fix } : {});
+
 /**
  * The one command that decides a finding (audit cluster 17, docs/research/ui-function-audit.md). Proof's Inspector and Pickups' "Fine"
  * run through it, so each decision is one journal entry that Undo reverses; Undo puts the earlier status and note back against the
@@ -46,6 +49,7 @@ function reviewFindingCommand(port: ReviewPort, before: Finding, request: Review
           evidenceVersion: decided.evidence_version ?? '',
           status: before.review.status,
           note: before.review.note ?? '',
+          ...chosenFix(before),
         });
         await options.afterUndo?.(back);
         return { ok: true, value: back };
@@ -92,7 +96,8 @@ export async function decideLinked(
 /** Undo of `decideLinked`: each finding back to the status and note it had, against the version the change answered. */
 export async function restoreLinked(port: ReviewPort, changed: readonly LinkedChange[]): Promise<void> {
   for (const { before, after } of changed) {
-    await port.findingsReview({ id: before.id, evidenceVersion: after.evidence_version ?? '', status: before.review.status, note: before.review.note ?? '' });
+    const earlier = { status: before.review.status, note: before.review.note ?? '', ...chosenFix(before) };
+    await port.findingsReview({ id: before.id, evidenceVersion: after.evidence_version ?? '', ...earlier });
   }
 }
 
