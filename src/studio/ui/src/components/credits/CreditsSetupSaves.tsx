@@ -30,7 +30,10 @@ export function CreditsSetupReopened({ folder, name, notify, go }: { folder: str
     api.creditsSetupState().then(
       (next) => {
         if (!live) return;
-        if (next.documentId === draft.documentId && next.fields.length > 0) return setState(next);
+        if (next.documentId === draft.documentId && next.fields.length > 0) {
+          if (draft.failed) notify(draft.failed, 'error');
+          return setState(next);
+        }
         // The values are filled in since, or the manuscript was replaced: there is nothing to reopen.
         saves.drop(draft.documentId);
         saves.closeReopened();

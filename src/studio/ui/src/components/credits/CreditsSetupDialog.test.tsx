@@ -277,9 +277,13 @@ describe('CreditsSetupDialog', () => {
     it('text typed after a save that did not finish asks, and Discard leaves with the save still out (#4497 E6)', async () => {
       const { onDone } = await saveGivenUp();
       vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+      const dismissed = vi.spyOn(overlay, 'dismissTopic');
       fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Corrected Reader' } });
       fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
       await waitFor(() => expect(onDone).toHaveBeenCalledWith({ ...STATE, needed: false }));
+      // The page drops the dialog, and the "did not finish" message goes with it.
+      cleanup();
+      expect(dismissed).toHaveBeenCalledWith('credits-setup-unfinished');
     });
 
     it('a setup save that never answers gives the dialog back at the limit with the typed values kept, and a second Save sends nothing (#3461 round 11 BR-D)', async () => {
@@ -295,7 +299,14 @@ describe('CreditsSetupDialog', () => {
       } finally {
         vi.useRealTimers();
       }
-      expect(notify).toHaveBeenCalledWith('The save did not finish. What you typed is still here.', 'error');
+      expect(notify).toHaveBeenCalledWith(
+        'The save did not finish. What you typed is still here.',
+        'error',
+        undefined,
+        undefined,
+        undefined,
+        'credits-setup-unfinished',
+      );
       expect(screen.getByRole('button', { name: 'Not now' })).toHaveProperty('disabled', false);
       expect(screen.getByLabelText('Narrator')).toHaveProperty('value', 'Sam Reader');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));

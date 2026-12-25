@@ -28,12 +28,14 @@ const STATE: CreditsSetupState = {
   candidates: [],
 };
 
+const said = vi.fn();
+
 /** A page that shows the dialog until it is done with, and a button that shows it again, under the app's holder. */
 function Page({ folder }: { folder: string }) {
   const [open, setOpen] = useState(true);
   return (
     <>
-      <CreditsSetupReopened folder={folder} name="Alice" notify={() => {}} go={() => {}} />
+      <CreditsSetupReopened folder={folder} name="Alice" notify={said} go={() => {}} />
       <button type="button" onClick={() => setOpen(true)}>
         Fill in
       </button>
@@ -105,9 +107,10 @@ describe('a setup save left while it is out (#4497)', () => {
     const { fail } = setup();
     await saveAndLeave();
     await fail();
-    expect(notices()).toEqual(['The credits of “Alice” were not saved: The disk is full.']);
+    expect(notices()).toEqual(['The credits of “Alice” were not saved.']);
     await press('Open credits setup');
     await waitFor(() => expect(title().value).toBe('My Book'));
+    expect(said).toHaveBeenCalledWith('The disk is full.', 'error');
     expect(notices()).toEqual([]);
   });
 
@@ -136,7 +139,7 @@ describe('a setup save left while it is out (#4497)', () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(notices()).toEqual(['The credits of “Alice” were not saved: the host did not answer']);
+    expect(notices()).toEqual(['The credits of “Alice” were not saved.']);
     await succeed();
     expect(notices()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));

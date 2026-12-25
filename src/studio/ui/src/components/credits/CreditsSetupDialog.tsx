@@ -8,6 +8,7 @@ import { Dialog } from '../primitives/Dialog';
 import { Field } from '../primitives/Field';
 import type { Notify } from '../primitives/Toast';
 import { plural } from '../../plural';
+import { useOverlay } from '../../overlay/OverlayProvider';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
 import { createSetupSaves, SetupSavesContext, type SetupValues } from './setupSaves';
@@ -46,6 +47,8 @@ function candidateCaption(candidate: DetectedCandidate): string {
   return caption;
 }
 
+const UNFINISHED_TOPIC = 'credits-setup-unfinished';
+
 /**
  * "Set up the credits": a
  * dialog shown once per project when `CreditsSetupState.needed` is true. Every field is prefilled from its detected
@@ -73,6 +76,7 @@ export function CreditsSetupDialog({
   const shared = useContext(SetupSavesContext);
   const own = useMemo(() => createSetupSaves({ toast: () => {}, release: () => {} }, () => false), []);
   const saves = shared ?? own;
+  const overlay = useOverlay();
   const [kept] = useState(() => saves.draft(state.documentId));
   const [values, setValues] = useState<Partial<Record<keyof CreditValues, string>>>(
     () => kept?.values ?? Object.fromEntries(state.fields.map((field) => [field.field, field.candidate?.value ?? ''])),
@@ -126,7 +130,7 @@ export function CreditsSetupDialog({
       if (!mounted.current) return;
       if (error instanceof SaveTimeout) {
         lateAnswer.current = true;
-        notify('The save did not finish. What you typed is still here.', 'error');
+        notify('The save did not finish. What you typed is still here.', 'error', undefined, undefined, undefined, UNFINISHED_TOPIC);
       } else notify(apiErrorMessage(error), 'error');
     } finally {
       setBusy(false);
@@ -146,6 +150,8 @@ export function CreditsSetupDialog({
     return () => {
       mounted.current = false;
       detach();
+      // It is about this dialog: it goes with it.
+      overlay.dismissTopic(UNFINISHED_TOPIC);
     };
     // Once per dialog: `run` is the first render's, and reads only refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -39,6 +39,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/credits/CreditsSetupSaves.tsx#1': no(
     'Reading what is still missing failed after Open credits setup: the typed text is kept, and the credits banner on Production or Script opens the dialog with it.',
   ),
+  'src/components/credits/CreditsSetupSaves.tsx#2': no(
+    'Says why the earlier setup save failed, beside the dialog that has just opened with the typed text: its Save is the retry.',
+  ),
   'src/components/credits/setupSaves.ts#1': no(
     'A setup save that failed (#4497): its button is Open credits setup, which gives back the typed text and the Save that tries again, on the book it belongs to.',
   ),

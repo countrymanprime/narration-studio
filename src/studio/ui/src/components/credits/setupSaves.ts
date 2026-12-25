@@ -23,6 +23,8 @@ export type SetupDraft = {
   failed?: string;
 };
 
+const TITLE_SHOWN = 40;
+
 /** `isUp` is whether a notice on `topic` is still there: one the narrator dismissed is not raised again. */
 export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 'toast' | 'release'>, isUp: (topic: string) => boolean) {
   const drafts = new Map<string, SetupDraft>();
@@ -36,16 +38,25 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
     reopening = next;
     for (const listener of [...listeners]) listener();
   };
-  const named = (draft: SetupDraft) => (draft.project.name ? `“${isolatedIfRtl(draft.project.name)}”` : 'another book');
+  // A long title is cut, so the end of the sentence always shows in the notice.
+  const named = (draft: SetupDraft) => {
+    const chars = [...draft.project.name];
+    if (chars.length === 0) return 'another book';
+    const title = chars.length > TITLE_SHOWN ? `${chars.slice(0, TITLE_SHOWN).join('').trimEnd()}…` : draft.project.name;
+    return `“${isolatedIfRtl(title)}”`;
+  };
   // The notice stays until it is answered. Its button is there only while its own book is open, so nothing is opened or written in another.
   const hold = (key: string) => {
     const draft = drafts.get(key);
     if (!draft?.failed || shown.has(key)) return;
-    held.toast(`The credits of ${named(draft)} were not saved: ${draft.failed}`, {
+    const what = `The credits of ${named(draft)} were not saved`;
+    const here = isSameProject(draft.project.folder, current.folder);
+    // With the button the sentence stays short and the reason comes as the dialog opens; with no button there is room for it.
+    held.toast(here ? `${what}.` : `${what}: ${draft.failed}`, {
       topic: topicOf(key),
       returns: true,
       tone: 'error',
-      ...(isSameProject(draft.project.folder, current.folder) ? { action: { label: 'Open credits setup', onAction: () => reopen(draft) } } : {}),
+      ...(here ? { action: { label: 'Open credits setup', onAction: () => reopen(draft) } } : {}),
     });
   };
   const drop = (documentId: string) => {
