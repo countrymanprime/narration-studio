@@ -4,6 +4,7 @@ import (
 	"context"
 	"desktop/internal/brand"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -167,6 +168,7 @@ func TestDawUndoLastContractGoldenIsCurrent(t *testing.T) {
 		"daw-undo-last-partial":            {available(), undonePartlyInREAPER()},
 		"daw-undo-last-refused-not-last":   {available(), notLastInREAPER()},
 		"daw-undo-last-refused-capability": {refusedCapability, undoneInREAPER()},
+		"daw-undo-last-unconfirmed":        {available(), unconfirmed(fmt.Sprintf(undoLastLateSentence, "REAPER"))},
 	}
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
 		c := cases[name]
