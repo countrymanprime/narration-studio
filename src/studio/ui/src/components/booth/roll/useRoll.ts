@@ -1,4 +1,5 @@
-import { isolatedIfRtl } from '../../../visibleText';
+import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import { trackName as readable } from '../../tracks/trackName';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
@@ -329,7 +330,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (outdated(mine)) return;
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
-          `Recording over ¶ ${s.paragraphOf(at) + 1}${target.trackName ? ` on ${isolatedIfRtl(readable(target.trackName))}` : ''}.`,
+          `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
           PRESS_NOTE_TOPIC,
         );
         return await actionsRef.current.beginTake(target.start);
