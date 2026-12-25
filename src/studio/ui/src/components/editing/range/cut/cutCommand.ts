@@ -24,6 +24,11 @@ export const FADE_CHOICES = [0, 6, 12, 25] as const;
 export const PAD_CHOICES = [0, 50, 100] as const;
 
 export const CUT_ALREADY = 'These words are cut already.';
+/** A cut asked for while another of some of its words was running: nothing of it is sent (#4509). */
+const someCut = (mute: boolean): string =>
+  `Some of these words are cut already, so nothing was ${mute ? 'muted' : 'deleted'}. Select the others and try again.`;
+/** A mute keeps the audio, which the DAW's answer to a gap cut does not say (#4509). */
+const mutedSentence = (n: number, dawName: string): string => `Muted ${plural(n, 'word', 'words')} in ${dawName}. ${n === 1 ? 'Its' : 'Their'} audio is kept.`;
 export const NO_AUDIO = 'There is no audio for these words.';
 export const ONLY_SAID = 'Only words of the script can be cut: these were said and are not in it.';
 /** Said when a selection spans paragraphs and one of them holds only said words: the script words were cut, those were not (keyboard walkthrough of #4253). */
@@ -45,7 +50,7 @@ export const beforeCut: BeforeCutStep[] = [];
 
 /** The history entry's name: "Deleted 3 words and their audio at 0:12", or "Muted 3 words at 0:12". */
 function cutLabel(n: number, start: number, mute: boolean): string {
-  return `${mute ? 'Muted' : 'Deleted'} ${plural(n, 'word', 'words')}${mute ? '' : ' and their audio'} at ${clock(start, { full: true })}`;
+  return `${mute ? 'Muted' : 'Deleted'} ${plural(n, 'word', 'words')}${mute ? '' : ` and ${n === 1 ? 'its' : 'their'} audio`} at ${clock(start, { full: true })}`;
 }
 
 /** Why these words cannot be cut, in words; '' when they can. */
@@ -180,6 +185,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         ids.push(...change.changed);
         for (const key of scriptKeys(r)) made.add(`${chapterId}/${key}`);
         deps.onCuts(change.cuts);
+        if (mute) message = mutedSentence(made.size, plan.dawName);
       } catch (e) {
         return partly(`${why(e)} ${plan.dawName} made the cut: undo it there (Edit > Undo).`);
       }
@@ -217,7 +223,8 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
         if (earlier.length) {
           const cut = await Promise.all(earlier.map((other) => other.done));
           if (!(await stillOpen())) return PROJECT_CHANGED;
-          if (cut.some((words) => [...asked].some((word) => words.has(word)))) return refusal('nothing_cut', CUT_ALREADY);
+          const already = [...asked].filter((word) => cut.some((words) => words.has(word))).length;
+          if (already) return refusal('nothing_cut', already === asked.size ? CUT_ALREADY : someCut(mute));
         }
         return await cutRanges(stillOpen, made);
       } finally {
