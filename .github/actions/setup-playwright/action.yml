@@ -20,7 +20,7 @@ runs:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.value }}
     # The system libraries' .deb files are cached too (keyed by runner image and Playwright version): a later run installs them from the cached files, so a
-    # DNS blip on archive.ubuntu.com cannot fail it as long as the files cover the set (a dependency they lack is fetched). The first run for a key, or one whose cached install fails, takes the network path below, as before.
+    # DNS blip on archive.ubuntu.com cannot fail it as long as the files cover the set (a set they do not cover takes the network path). The first run for a key, or one whose cached install fails, takes the network path below, as before.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/playwright-debs
