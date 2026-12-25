@@ -143,8 +143,9 @@ export function BoothTop({
       {resume}
       {project ? (
         // After the chapter controls, so none of them moves when REC takes room. It takes what the row has left, up to its own width: whole where
-        // there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row.
-        <span className="max-w-max min-w-0 flex-[1_1_3rem]" title={project}>
+        // there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row. In a short window it gives way to the
+        // side panel, as the progress line does.
+        <span className={`max-w-max min-w-0 flex-[1_1_0] ${GIVES_WAY_IN_A_SHORT_WINDOW}`} title={project}>
           <span className="block truncate text-sm text-[var(--text-muted)]">
             <span className="sr-only">Project: </span>
             {isolatedIfRtl(project)}
