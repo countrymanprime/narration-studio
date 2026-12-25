@@ -1,7 +1,7 @@
 import type { Finding, FindingReviewStatus, FindingsApi } from '../../api/contracts/findings';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { Command, Journal, Result } from '../journal/createJournal';
-import { fixKindOf, type FixKind } from '../../components/proof/resolution';
+import { fixKindOf, type FixKind } from '../fixKind';
 
 export type ReviewPort = Pick<FindingsApi, 'findingsReview'>;
 
