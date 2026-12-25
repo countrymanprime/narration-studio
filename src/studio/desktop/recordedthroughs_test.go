@@ -10,6 +10,7 @@ import (
 	"desktop/internal/brand"
 	"desktop/internal/coverage"
 	"desktop/internal/manuscript"
+	"desktop/internal/passagemap"
 	"desktop/internal/recordedthrough"
 	"desktop/internal/teleprompter"
 )
@@ -86,6 +87,11 @@ func TestAChapterHasNothingRecordedOnlyWhenTheHostIsSure(t *testing.T) {
 	if err := teleprompter.WriteReadingFrom(project, "c2", 0, 9, 20, "listening", time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	// c3 has a take the Booth marked but could not follow.
+	mark := `{"schemaVersion":1,"marks":[{"id":"m1","run":"r1","chapterId":"c3","pid":"p5","word":0,"sec":0,"kind":"start","itemGuid":"","takeGuid":""}]}`
+	if err := os.WriteFile(passagemap.File(project), []byte(mark), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	empty := manuscript.RecordedLength{}
 	for _, c := range []struct {
 		name    string
@@ -98,6 +104,7 @@ func TestAChapterHasNothingRecordedOnlyWhenTheHostIsSure(t *testing.T) {
 		{"a check that heard nothing", "c1", []coverage.ParagraphLine{{ID: "p1", Tokens: 10}}, map[string]manuscript.RecordedLength{"c1": empty}, true},
 		{"a take followed, the project not saved", "c2", nil, map[string]manuscript.RecordedLength{"c2": empty}, false},
 		{"a check that heard words", "c1", []coverage.ParagraphLine{{ID: "p1", Tokens: 10, Present: 4}}, map[string]manuscript.RecordedLength{"c1": empty}, false},
+		{"a take marked but not followed", "c3", nil, map[string]manuscript.RecordedLength{"c3": empty}, false},
 		{"audio on the track", "c1", nil, map[string]manuscript.RecordedLength{"c1": {Seconds: 5}}, false},
 		{"a length that cannot be read", "c1", nil, map[string]manuscript.RecordedLength{"c1": {Unavailable: manuscript.RecordedMultipleTracks}}, false},
 		{"no length at all", "c1", nil, nil, false},

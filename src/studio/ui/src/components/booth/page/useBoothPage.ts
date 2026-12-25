@@ -57,6 +57,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
+import { noteTake } from './lastPlace';
 import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
@@ -1152,6 +1153,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (recording) {
       const take = ++adoptedTakes.current;
       overlay.dismissTopic(CHECK_OFFER_TOPIC);
+      noteTake(projectFolder, recordId);
       // A take the DAW started is not the app's to have saved: its toasts say it ended, not "Take saved".
       takeByDaw.current = !now.startedByApp;
       // The last take's "Take saved" and its Undo are about a take that is over: a take started in the DAW takes them away; the app's own press leaves them to expire.
@@ -1249,7 +1251,7 @@ export function useBoothPage(options: BoothPageOptions) {
       }
     });
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
-  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo]);
+  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo, projectFolder]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
   // session still starting or stopping is waited out: the effect runs again when it settles. A report about a take this page never shows is forgotten.
   const { active: sessionActive } = session;

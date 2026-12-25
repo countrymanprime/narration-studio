@@ -6,7 +6,7 @@
 // position and the project's last chapter). Storage can be missing, full or blocked, so every access is guarded and the Booth then opens as it
 // would have without it.
 
-import { readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
+import { projectStorageKey, readProjectStorage, writeProjectStorage, type LegacyEntry } from '../../../projectFolder';
 import { loadSharedChapter } from '../../../sharedChapter';
 
 export type LastPlace = { chapterId: string; paragraphId: string; word: number };
@@ -35,6 +35,25 @@ function mergedChapterPlaces(entries: LegacyEntry[]): string {
     }
   }
   return Object.keys(merged).length > 0 ? JSON.stringify(merged) : entries[0]!.value;
+}
+
+const tookKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.took.${chapterId}`, projectFolder);
+
+/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one. */
+export function noteTake(projectFolder: string, chapterId: string): void {
+  try {
+    window.sessionStorage.setItem(tookKey(projectFolder, chapterId), '1');
+  } catch {
+    // Blocked storage keeps no place either, so there is none to hold on to.
+  }
+}
+
+export function tookThisRun(projectFolder: string, chapterId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(tookKey(projectFolder, chapterId)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Where the narrator was last, in the project's last chapter: null when no chapter is kept. The paragraph is the one kept for that chapter, empty when none is. */

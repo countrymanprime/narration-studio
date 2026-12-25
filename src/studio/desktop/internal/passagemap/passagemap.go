@@ -175,6 +175,24 @@ func (s *Service) List(chapterID string) ([]Resolved, error) {
 	return resolveChapter(file.Marks, chapterID, s.manuscript()), nil
 }
 
+// TakenChapters is the ids of the chapters any take was marked in, whether or not the marks still fit the text.
+func (s *Service) TakenChapters() (map[string]bool, error) {
+	chapters := map[string]bool{}
+	if s.config.Project == "" {
+		return chapters, nil
+	}
+	unlock := lockFile(File(s.config.Project))
+	defer unlock()
+	file, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	for _, mark := range file.Marks {
+		chapters[mark.ChapterID] = true
+	}
+	return chapters, nil
+}
+
 // RecordRun stores one run of a chapter: a start, any rolls, and a stop, in time order, each on a paragraph of that chapter.
 // The host stamps the DAW's ids onto the marks; a run that breaks a rule is refused with a sentence and nothing is saved.
 // It returns the run's marks as stored.

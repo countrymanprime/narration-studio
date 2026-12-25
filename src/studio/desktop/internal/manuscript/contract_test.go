@@ -115,6 +115,10 @@ func TestContractImportJobsAndReaderPayloads(t *testing.T) {
 	}
 	pin(t, "manuscript-chapters-recorded", recorded)
 
+	// The second chapter's track is linked and empty from here on, so the host can be sure nothing is recorded on it.
+	service.SetRecordedLengths(func() map[string]RecordedLength {
+		return map[string]RecordedLength{first: {Seconds: 2520.5}, text(chapters[1], "id"): {}}
+	})
 	// A chapter the recording reaches part way carries recordedThrough, given the lengths the same payload carries; one with nothing recorded carries none.
 	var given map[string]RecordedLength
 	var asked []string

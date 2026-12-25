@@ -6,6 +6,7 @@ import (
 	"desktop/internal/coverage"
 	"desktop/internal/credits"
 	"desktop/internal/manuscript"
+	"desktop/internal/passagemap"
 	"desktop/internal/recordedthrough"
 	"desktop/internal/settings"
 	"desktop/internal/teleprompter"
@@ -30,6 +31,7 @@ func recordedThroughs(folder string, service *coverage.Service, store *settings.
 		if text != nil {
 			if data, err := text.Load(); err == nil {
 				result := recordedThroughsIn(teleprompter.BookOf(folder, data), chapters, proof, lengths)
+				keepTaken(folder, result)
 				result.Fractions = fractions
 				return result
 			}
@@ -46,7 +48,25 @@ func recordedThroughsFor(folder string, chapters []string, proof map[string][]co
 	if !ok {
 		return manuscript.Recorded{Through: map[string]recordedthrough.Through{}}
 	}
-	return recordedThroughsIn(book, chapters, proof, lengths)
+	result := recordedThroughsIn(book, chapters, proof, lengths)
+	keepTaken(folder, result)
+	return result
+}
+
+// keepTaken takes a chapter a take was marked in out of the "nothing recorded" ones: the Booth marks every take it keeps,
+// also one whose listening it could not follow. A passage map that cannot be read leaves no chapter named.
+func keepTaken(folder string, result manuscript.Recorded) {
+	if len(result.Nothing) == 0 {
+		return
+	}
+	taken, err := passagemap.New(passagemap.Config{Project: folder}).TakenChapters()
+	if err != nil {
+		clear(result.Nothing)
+		return
+	}
+	for id := range taken {
+		delete(result.Nothing, id)
+	}
 }
 
 // recordedThroughsIn is recordedThroughsFor over a manuscript already read.

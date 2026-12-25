@@ -209,6 +209,7 @@ export const SILENT_CATCHES: Record<string, string> = {
     "Reading the Words tab's old per-viewer definition source from localStorage, once, to move it to the host setting; with storage blocked there is nothing to move and the host's setting is used.",
   'src/components/script/scriptPageHost.ts#4':
     "Reading Script.definition_source for the Words tab's source menu (or moving the old localStorage choice into it); a failed read keeps the source the menu shows, and the next window focus reads again. A choice the narrator makes has its own toast on failure.",
+  'src/components/booth/page/lastPlace.ts#1': 'Blocked storage keeps no place either, so there is none for the take note to hold on to.',
   'src/components/booth/page/boothSize.ts#1':
     "Remembering the Booth's text size in localStorage; with storage blocked or full the size lasts for this visit and the next one opens at 40 px.",
   'src/components/script/page/tools/text/readerText.ts#1':
