@@ -83,8 +83,8 @@ describe('the browser mock findings store follows the host rules', () => {
       analyzers: ['story-bible', 'transcript-compare'],
       categories: ['entity', 'pronunciation', 'transcript_discrepancy'],
       chapters: [
-        { id: 'chapter-1', title: 'Chapter 1', total: expect.any(Number), cleared: expect.any(Number) },
-        { id: 'chapter-2', title: 'Chapter 2', total: expect.any(Number), cleared: expect.any(Number) },
+        { id: 'chapter-1', title: 'Chapter 1', total: 3, cleared: 0 },
+        { id: 'chapter-2', title: 'Chapter 2', total: 1, cleared: 1 },
       ],
     });
     expect(await createFindingsMock([]).findingsSummary()).toMatchObject({ total: 0, analyzers: [], chapters: [] });
