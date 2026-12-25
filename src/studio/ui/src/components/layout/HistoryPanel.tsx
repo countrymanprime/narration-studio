@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { OverlayService } from '../../overlay/overlayService';
@@ -29,8 +29,13 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   const rows = useJournalEntries(journal);
   const listId = useId();
 
+  // The rows whose Undo is still running: it can wait on the DAW.
+  const [running, setRunning] = useState<ReadonlySet<number>>(new Set());
+
   const undo = async (row: JournalRow) => {
+    setRunning((was) => new Set(was).add(row.id));
     const result = await journal.undo(row.id);
+    setRunning((was) => new Set([...was].filter((id) => id !== row.id)));
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
   };
@@ -47,21 +52,25 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
             const sentenceId = `${listId}-${row.id}`;
             return (
               <li key={row.id}>
-                <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1">{row.label}</span>
+                {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
+                <p>{row.label}</p>
+                <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}
                   </time>
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={row.refusal !== null}
-                    aria-describedby={row.refusal !== null ? sentenceId : undefined}
-                    onClick={() => void undo(row)}
-                  >
-                    Undo
-                  </Button>
+                  <span className="ml-auto">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={row.refusal !== null}
+                      pending={running.has(row.id)}
+                      aria-describedby={row.refusal !== null ? sentenceId : undefined}
+                      onClick={() => void undo(row)}
+                    >
+                      Undo
+                    </Button>
+                  </span>
                 </div>
                 {row.refusal !== null ? (
                   <p id={sentenceId} className="mt-1 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
