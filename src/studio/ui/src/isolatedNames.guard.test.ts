@@ -183,6 +183,7 @@ const APP_DEFINED: Record<string, string> = {
   'components/engine/chapterSyncText.ts: readable(item.best.trackName, item.best.trackIndex)':
     'a false positive: the statement holds `item.reason`, but this is panel and dialog text, never a toast',
   'components/primitives/ChapterStepper.tsx: name': 'the name in a tooltip, not a toast',
+  'components/settings/KeyboardPanel.tsx: command.label': "the label of a command, the app's own wording",
   'components/settings/row/SettingRowView.tsx: row.label': "the label of a setting, the app's own wording",
   'components/proof/ProofPage.tsx: noteRow(next).resolution.label': 'the label of a resolution kind the app defines ("Fine as read")',
   'components/proof/CompareRun.tsx: modelLabel(value)': 'the name of a model the app ships',
