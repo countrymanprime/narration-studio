@@ -34,7 +34,7 @@ type Props = {
   /** "Full app" and the double Escape: the Booth on the same chapter or credits. */
   onFullApp: () => void;
   /** The credits' unresolved-token warning's "Fill them in Settings". */
-  onFixCredits?: () => void;
+  onFixCredits?: (anchor: 'narrator' | 'credits') => void;
 };
 
 /**

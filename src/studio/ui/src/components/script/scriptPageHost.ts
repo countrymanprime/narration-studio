@@ -3,6 +3,7 @@
 // the Define marks dialog's save. No file under `page/` names a port (`page/data/noHostCalls.test.ts`), and `page/data/` is the earlier
 // slices', so these hooks sit beside the page as `usePronunciationSources` sits beside the Story Bible tab.
 
+import { onProjectDataChanged } from '../settings/data/projectDataSignal';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CreditsRenderResult, CreditsSetupState, CreditTemplate, RetailSample } from '../../api/contracts/credits';
 import type { MarkType } from '../../api/contracts/marks';
@@ -44,12 +45,21 @@ export function useScriptCredits(): ScriptCredits {
       (answer) => live && setRetailSample(answer.sample),
       () => live && setRetailSample(null),
     );
-    credits.creditsSetupState().then(
-      (state) => live && setSetupState(state),
-      () => live && setSetupState(undefined),
-    );
+    const readSetup = () =>
+      void credits.creditsSetupState().then(
+        (state) => {
+          if (!live) return;
+          setSetupState(state);
+          setRound((n) => n + 1);
+        },
+        () => live && setSetupState(undefined),
+      );
+    readSetup();
+    // A save that ends after its dialog was left changes what is missing, and what the cards read (#4497).
+    const stop = onProjectDataChanged(readSetup);
     return () => {
       live = false;
+      stop();
     };
   }, [credits]);
 

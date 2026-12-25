@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
-import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/echoGuard';
+import { ECHO_WINDOW_MS, handFocusAfterPress, pressIsClickThrough } from '../components/primitives/echoGuard';
 
 /**
  * The one rule for a remove button on each row of a list (#4466): the rows move up, so the second click of a double click lands on the next
@@ -41,15 +41,17 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
     const rows = list.querySelectorAll<HTMLElement>(buttons);
     // Add may be marked on a wrapper, where the control itself takes no attribute of ours.
     const add = list.querySelector<HTMLElement>('[data-row-add]');
-    const target =
+    const inList =
       rows[press.index] ??
       rows[press.index - 1] ??
-      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea')) ??
-      fallback?.(list);
+      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea'));
+    const target = inList ?? fallback?.(list);
     // A row's button that is off while the removal is saved cannot take focus yet: keep the press for the draw that switches it on.
     if (target?.matches(':disabled')) return;
     pressed.current = null;
-    if (target) take(target);
+    // A control outside the rows is one the narrator was not pressing: it does not take the second press of the same key.
+    if (target && !inList) handFocusAfterPress(target);
+    else if (target) take(target);
   });
 
   const remove = useCallback(
