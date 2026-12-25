@@ -268,6 +268,45 @@ test('Record again right after such a Stop asks for no second start until the fi
   await expect(page.getByText(/did not start|taken back|already running/)).toHaveCount(0);
 });
 
+test('a cold read pressed right after such a Stop waits for the first start too, and then runs (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Record options' }).click();
+  await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
+  await page.keyboard.press('Escape');
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: 'Cold read', exact: true }).click();
+  await page.waitForTimeout(1000);
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await expect(page.getByText(/did not start|already running/)).toHaveCount(0);
+});
+
+test('a take started in the DAW right after such a Stop gets its listening once the first start has answered (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.record('start'));
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await page.waitForTimeout(1000);
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  expect(await dawRecording(page)).toBe(true);
+  await expect(page.getByText(/could not follow|did not start|already running/)).toHaveCount(0);
+});
+
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
   await openWith(page, 'lookup');
   await arm(page);

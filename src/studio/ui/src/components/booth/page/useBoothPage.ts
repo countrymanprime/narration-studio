@@ -555,6 +555,15 @@ export function useBoothPage(options: BoothPageOptions) {
     return true;
   }, [endColdClaim]);
 
+  /**
+   * Waits for a start a stopped press left unanswered (#4589), then ends whatever it brought up. Every start this page asks for goes after it: two starts
+   * out at once leave the second refused, or a session nobody stops.
+   */
+  const settleAbandonedStart = useCallback(async (owed: Promise<unknown>): Promise<void> => {
+    await limited('listening', owed);
+    await latest.current.session.stopAndWait();
+  }, []);
+
   // Record from here: the place the Script named is where the reading starts and the next take begins.
   const startedFrom = useRef(false);
   useEffect(() => {
@@ -785,10 +794,7 @@ export function useBoothPage(options: BoothPageOptions) {
       ? (() => {
           const startOwn = async () => {
             await ended;
-            if (owed) {
-              await limited('listening', owed);
-              await latest.current.session.stopAndWait();
-            }
+            if (owed) await settleAbandonedStart(owed);
             // Stopped before it was asked (a cold read, or an earlier start, still ending): nothing is started.
             if (stoppedEarly) {
               unclaimListening(claim);
@@ -1313,9 +1319,11 @@ export function useBoothPage(options: BoothPageOptions) {
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
           return latest.current.session.canStart ? latest.current.session.start({ startWord: from }) /* adopted take */ : null;
         });
-      } else if (now.session.active && leftOver) {
+      } else if (abandonedStart() || (now.session.active && leftOver)) {
+        const owed = abandonedStart();
         followAdoptedTake(take, async () => {
-          await latest.current.session.stopAndWait();
+          if (owed) await settleAbandonedStart(owed);
+          else await latest.current.session.stopAndWait();
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
           return latest.current.session.canStart ? latest.current.session.start() /* adopted take */ : null;
         });
@@ -1387,7 +1395,22 @@ export function useBoothPage(options: BoothPageOptions) {
       }
     });
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
-  }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, sayStillOpen, recorderLabel, setMovedTo, projectFolder]);
+  }, [
+    recording,
+    writer,
+    tellStopped,
+    notify,
+    overlay,
+    realWord,
+    endColdRead,
+    endTakeClaim,
+    recordId,
+    sayStillOpen,
+    recorderLabel,
+    setMovedTo,
+    projectFolder,
+    settleAbandonedStart,
+  ]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
   // session still starting or stopping is waited out: the effect runs again when it settles. A report about a take this page never shows is forgotten.
   const { active: sessionActive } = session;
@@ -1704,6 +1727,11 @@ export function useBoothPage(options: BoothPageOptions) {
       // Said only where the narrator still is: a Booth left or a chapter changed meanwhile ends the cold read quietly.
       if (gone()) return;
       if (!modelChecked.timedOut && !modelChecked.value) return;
+      const owed = abandonedStart();
+      if (owed) {
+        await settleAbandonedStart(owed);
+        if (gone()) return;
+      }
       // As Record does, an empty microphone is the host's to refuse: its sentence is the message.
       const mine = claimListening();
       const letGo = () => {
@@ -1738,7 +1766,7 @@ export function useBoothPage(options: BoothPageOptions) {
       coldReadStarting.current = false;
       setColdStarting(false);
     }
-  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop, startRefused]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop, startRefused, settleAbandonedStart]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   // A cold read that ends by any road (a chapter change, another project, the host ending it) is a stop too: the next press must not start a take or a cold read (#3633).
   const coldWasOn = useRef(false);
