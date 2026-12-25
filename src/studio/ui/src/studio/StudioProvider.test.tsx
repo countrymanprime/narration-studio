@@ -7,9 +7,11 @@ import { ApiProvider } from '../api/ApiContext';
 import { createMockApi } from '../api/mockApi';
 import type { ManuscriptChapter } from '../api/contracts/manuscript';
 import type { ProjectAttachState } from '../api/contracts/system';
+import type { Journal } from './journal/createJournal';
+import type { StudioRegistry } from './slots';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './StudioProvider';
 import { createHostEvents, createSlots } from './slots';
-import { createStudioStore } from './store/createStudioStore';
+import { createStudioStore, type StudioStore } from './store/createStudioStore';
 import { overlay, TOAST_MAX_MS } from '../overlay/overlayService';
 import { chaptersOf } from '../api/chaptersOf';
 
@@ -201,5 +203,43 @@ describe('an Undo that asks for the DAW (#3752)', () => {
     const undoing = result.current.undo(made.value.id);
     expect(overlay.getSnapshot().toasts.map((t) => t.text)).toEqual(['Take saved.']);
     await act(async () => void (await undoing));
+  });
+});
+
+describe('a change that outlives its project (#4069)', () => {
+  function mounted() {
+    let attach: (state: ProjectAttachState) => void = () => undefined;
+    const api = createMockApi({ subscribeProjectAttach: (cb) => ((attach = cb), () => undefined) });
+    let journal!: Journal;
+    let store!: StudioStore<StudioRegistry>;
+    function Probe() {
+      journal = useJournal();
+      store = useStoreHandle();
+      return null;
+    }
+    render(
+      <ApiProvider api={api}>
+        <StudioProvider>
+          <Probe />
+        </StudioProvider>
+      </ApiProvider>,
+    );
+    act(() => store.setProject('/books/a'));
+    return { journal, store, attach: () => act(() => attach({ attached: true })) };
+  }
+
+  it('waits to hear which project an attach opened: the same one keeps the change, another does not', async () => {
+    for (const [next, still] of [
+      ['/books/a', true],
+      ['/books/b', false],
+    ] as const) {
+      const { journal, store, attach } = mounted();
+      const stillOpen = journal.mark();
+      attach();
+      const answer = stillOpen();
+      act(() => store.setProject(next));
+      expect(await answer).toBe(still);
+      cleanup();
+    }
   });
 });

@@ -112,6 +112,44 @@ func TestPickupsOpenCountReadsTheListsChaptersAndCountsItsOpenLines(t *testing.T
 	}
 }
 
+// The count is asked on every page change and reuses what has not changed (#4352). An edit of the saved project that keeps the file's size and
+// time, and a re-recorded source, each make the check stale, and its gap leaves the count.
+func TestPickupsOpenCountFollowsTheSavedProjectAndTheRecording(t *testing.T) {
+	for name, edit := range map[string]struct{ file, from, to string }{
+		"the saved project": {"book.rpp", "POSITION 0", "POSITION 9"},
+		"the recording":     {"media/take.wav", "RIFF audio", "RIFF audio, read again"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newGapFixture(t)
+			open := func() float64 {
+				got, _ := decodeAnswer(t)(f.host.PickupsOpenCount())["open"].(float64)
+				return got
+			}
+			if first, again := open(), open(); first != 1 || again != 1 {
+				t.Fatalf("open = %v then %v, want the check's one gap", first, again)
+			}
+			path := filepath.Join(f.project, filepath.FromSlash(edit.file))
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil || !strings.Contains(string(raw), edit.from) {
+				t.Fatalf("%s: %v %q", edit.file, err, raw)
+			}
+			if err := os.WriteFile(path, []byte(strings.Replace(string(raw), edit.from, edit.to, 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+			if got := open(); got != 0 {
+				t.Fatalf("open = %v after %s changed", got, name)
+			}
+		})
+	}
+}
+
 func TestPickupListBindingsRefuseAPathAndAnUnknownID(t *testing.T) {
 	f := newGapFixture(t)
 	outside := filepath.Join(t.TempDir(), "outside.txt")

@@ -78,6 +78,7 @@ The capabilities, each role interface, what a conforming engine returns and the 
 - **Construction.** In `configureLocked`, the host picks the review session by the launch's `--daw`: `reaper.ReviewFor(client)` (nil for a standalone launch, since there is no bridge to wrap) unless the launch is Audacity, which gets `audacity.UnavailableReview()` regardless. `transcript.NewWithReview` builds the service over whichever session that is; `internal/transcript/adapter_test.go` runs the whole review loop against a fake `dawport.ReviewSession`.
 - **Take management** (take creation, pickups, line identity, render setup) has no Audacity equivalent (see "Audacity boundary" above); rather than being absent from the port, those roles are simply `NotYetAvailable` on the Audacity adapter, like every other capability it does not implement yet.
 - **Not yet in the interface.** Marking a finding reviewed and exporting the reviewed set have no DAW command ([#1477](https://github.com/countrymanprime/narration-studio/issues/1477)).
+- **Leaving a stop for a busy engine.** A `Recorder` may also implement `StopQueuer` (`QueueRecordStop`): the stop is sent, not waited for and never taken back, so a start the engine has not confirmed cannot run with no stop behind it (#4355). The REAPER adapter has it; a recorder without it is asked to stop as usual.
 
 ## The DAW catalog and "Get it" flow
 

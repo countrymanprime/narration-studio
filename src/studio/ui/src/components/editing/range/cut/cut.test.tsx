@@ -293,6 +293,45 @@ describe('Delete words and audio', () => {
     expect(toastUndo).toHaveBeenCalledWith('Deleted 2 words and their audio in REAPER.', expect.any(Function), { entry: expect.any(Number) });
   });
 
+  it('a cut whose DAW answer arrives after another project opened records nothing and offers no Undo (#4069)', async () => {
+    let open = true;
+    journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last, projectMark: () => () => open });
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    act(() => cut.remove());
+    const push = calls.push.bind(calls);
+    calls.push = (r) => ((open = false), push(r));
+    await confirm(/Delete 2 words and audio/);
+    expect(calls).toHaveLength(1);
+    expect(log.cuts).toEqual([]);
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Another project opened before REAPER finished your edit/), { tone: 'error' });
+    expect(journal.newest()).toBeNull();
+  });
+
+  it('Restore over two cuts stops at another project and offers to forget neither (#4069)', async () => {
+    let open = true;
+    last = 'this';
+    journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last, projectMark: () => () => open });
+    mount();
+    await flush();
+    for (const key of ['p-1:0', 'p-1:4']) {
+      await select(key, key);
+      act(() => cut.remove());
+      await confirm(/Delete 1 word and audio/);
+    }
+    expect(log.cuts).toHaveLength(2);
+    const push = undoCalls.push.bind(undoCalls);
+    undoCalls.push = (c) => ((open = false), push(c));
+    toast.mockClear();
+    // Newest first: the journal takes back only the DAW's last change.
+    await act(() => cut.restore(['p-1:4', 'p-1:0']));
+    expect(log.cuts).toHaveLength(2);
+    expect(undoCalls).toHaveLength(1);
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('finished the undo'), { tone: 'error' });
+  });
+
   it('leaving-a-gap-moves-nothing', async () => {
     mount();
     await flush();

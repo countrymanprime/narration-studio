@@ -11,7 +11,8 @@ import { pastStartGuard } from './helpers/startGuard';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const LOOKUP_DELAY_MS = 2500;
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 const lookups = (page: Page) => page.evaluate(() => (window as unknown as { __lookups: number }).__lookups);

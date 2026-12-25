@@ -116,7 +116,7 @@ describe('journal.undo', () => {
     const { id } = result.value;
 
     expect(await journal.undo(id)).toEqual({ ok: true, value: undefined });
-    expect(undo).toHaveBeenCalledExactlyOnceWith({ id: 12 });
+    expect(undo).toHaveBeenCalledExactlyOnceWith({ id: 12 }, expect.any(Function));
     expect(await journal.entries()).toEqual([]);
 
     expect(await journal.undo(id)).toEqual({ ok: false, refusal: { code: 'already-undone', reason: 'Already undone.' } });

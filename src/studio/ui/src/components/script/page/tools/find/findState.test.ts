@@ -29,6 +29,11 @@ describe('search state changes', () => {
     const state = apply(initial(), openFind('queen', 9));
     expect(apply(state, stepFind(1, 3)).find.i).toBe(0);
   });
+
+  it('counts a step as a new choice, so it ends a line still waiting (#4405)', () => {
+    const state = apply(initial(), openFind('queen'));
+    expect(apply(state, stepFind(1, 3)).find.asked).toBeGreaterThan(state.find.asked!);
+  });
 });
 
 describe('escapeClosesFind', () => {

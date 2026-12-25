@@ -400,14 +400,14 @@ describe('CompareRun "may have changed since comparison"', () => {
 
   describe('hears the edits instead of asking every 30 s', () => {
     const quietApi = () => {
-      let emit: (edit: { changeCount: number }) => void = () => {};
+      let emit: (edit: { changeCount: number; projectChanged?: boolean }) => void = () => {};
       const off = vi.fn();
       const subscribeDawProjectEdited = vi.fn((listener: typeof emit) => ((emit = listener), off));
       const projectStateCheck = vi.fn().mockResolvedValue({ status: 'started' as const });
       const projectStateChangedSince = vi.fn(async (current: number, baseline: number) => ({ changed: current !== baseline }));
       return {
         api: createMockApi({ subscribeDawProjectEdited, projectStateCheck, projectStateChangedSince } as never),
-        emit: (edit: { changeCount: number }) => emit(edit),
+        emit: (edit: { changeCount: number; projectChanged?: boolean }) => emit(edit),
         off,
         projectStateCheck,
         projectStateChangedSince,
@@ -443,6 +443,21 @@ describe('CompareRun "may have changed since comparison"', () => {
       expect(screen.queryByText(/may have changed/)).toBeNull();
       act(() => emit({ changeCount: 42 }));
       await waitFor(() => expect(screen.getByText(/may have changed/)).toBeTruthy());
+    });
+
+    it('another project at the comparison’s own count shows the label (#3583)', async () => {
+      const { api, emit } = quietApi();
+      render(
+        <ApiProvider api={api}>
+          <CompareRun {...resultsProps()} />
+        </ApiProvider>,
+      );
+      await screen.findByText(/2 discrepancies/);
+      act(() => emit({ changeCount: 41, projectChanged: true }));
+      await waitFor(() => expect(screen.getByText(/may have changed/)).toBeTruthy());
+      // A later check that reads the baseline count does not clear it: that count is another project's.
+      await act(async () => emit({ changeCount: 41, projectChanged: false }));
+      expect(screen.getByText(/may have changed/)).toBeTruthy();
     });
 
     it('listens only while results are shown: when they close, an edit is not compared and no note shows', async () => {

@@ -81,6 +81,11 @@ export const shellDrivers: Record<string, Driver> = {
     // Below `md` the navigation is the drawer; the item is in it. The pointer stays where the press left it, so the note is what is shown.
     const menuButton = page.getByRole('button', { name: 'Open navigation' });
     let scope = page.locator('aside:visible').first();
+    // As `clickNav`: `isVisible` answers at once, so wait for whichever of the two this layout draws (#4469).
+    await menuButton
+      .or(scope.getByRole('button', { name: 'Proof' }))
+      .first()
+      .waitFor();
     if (await menuButton.isVisible()) {
       await menuButton.click();
       scope = page.getByRole('dialog', { name: 'Navigation' });

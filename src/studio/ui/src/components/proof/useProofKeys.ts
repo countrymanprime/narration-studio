@@ -11,7 +11,8 @@ export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: '
 const layerOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 
 /**
- * Presses the Inspector's control whose text or label starts with one of `names` ("Show in " for "Show in REAPER"), unless it is off.
+ * Presses the Inspector's control whose text or label starts with one of `names` ("Show in " for "Show in REAPER"), unless it is disabled. A control
+ * off with a reason (`aria-disabled`) takes the press and does nothing but say why, as a click does.
  * Several names find a toggle under whichever label it has now (Hear it, or Stop hearing it).
  */
 export function press(...names: string[]): void {
@@ -19,7 +20,7 @@ export function press(...names: string[]): void {
   const button = [...(inspector?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
     names.some((name) => b.getAttribute('aria-label')?.startsWith(name) || b.textContent?.startsWith(name)),
   );
-  if (button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') button.click();
+  if (button && !button.disabled) button.click();
 }
 
 /** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
