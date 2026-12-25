@@ -36,6 +36,7 @@ const ROLL_TIMEOUT_TOPIC = 'booth-roll-timeout';
 const ROLL_LANDED_TOPIC = 'booth-roll-landed';
 import {
   appTakeChapter,
+  appTakeClaimed,
   appTakeRunIsWritten,
   holdLeftTake,
   clearAppTakeRunWritten,
@@ -162,6 +163,8 @@ export type BoothPageOptions = {
    * DAW first, and goes when the history entry does.
    */
   onTakeStopped?: (take: StoppedTake) => void | Promise<number>;
+  /** The page is going with the app's take still recording: the words it read up to now. */
+  onTakeLeft?: (take: { began: number; stopped: number }) => void;
   /**
    * More right-click items for this target, put first (the bookmark items). When the target is a bookmark ribbon
    * (`[data-bm]`), they are the whole menu.
@@ -234,6 +237,7 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [options.undoKeys, options.undoShortcut]);
   const extras = useRef({
     onTakeStopped: options.onTakeStopped,
+    onTakeLeft: options.onTakeLeft,
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
@@ -246,6 +250,7 @@ export function useBoothPage(options: BoothPageOptions) {
   });
   extras.current = {
     onTakeStopped: options.onTakeStopped,
+    onTakeLeft: options.onTakeLeft,
     menuItems: options.menuItems,
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
@@ -1597,6 +1602,9 @@ export function useBoothPage(options: BoothPageOptions) {
       // `decide` already answered for the take the narrator was asked about: stopped once, or left running by their choice ("Leave anyway"). A take
       // started since (the page was still here while the map's run was written) is a new one, and the narrator who said yes to leaving gets it stopped.
       if (!latest.current.recording) return;
+      // The app's take, still out as the page goes: what it flagged waits for whatever ends it (#4560).
+      if (takeBegan.current !== null && latest.current.startedByApp && appTakeClaimed())
+        extras.current.onTakeLeft?.({ began: takeBegan.current, stopped: latest.current.at.cur });
       // Its listening is held for the take, however the page goes: let go when the take is known to be over, wherever the narrator is then (#3452).
       const { active, stopForLeave } = latest.current.session;
       if (active) {

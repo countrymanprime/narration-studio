@@ -8,12 +8,14 @@ vi.mock('../booth/takeTone', async (original) => ({ ...(await original<typeof im
 
 import { createOverlayService } from '../../overlay/overlayService';
 import type { DawTransport } from '../../api/contracts/daw';
+import type { TeleprompterEvent, TeleprompterFlagFinding, TeleprompterFlagSave } from '../../api/contracts/teleprompter';
 import type { NarrationApi, TeleprompterState } from '../../types';
 import { forgetListeningClaims } from '../booth/listening/listeningClaims';
 import { BoothNextPage } from '../booth/page/BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from '../booth/page/testPage';
 import { PRESS_LIMITS_MS } from '../booth/record/pressLimits';
-import { forgetAppTake } from '../booth/record/useRecordControl';
+import { forgetAppTake, skipStartGuard } from '../booth/record/useRecordControl';
+import { forgetLeftLines } from '../booth/suspected/leftTakeLines';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { forgetListeningStops } from '../booth/useTeleprompterSession';
 import { forgetRunningStop, RunningMark } from './RunningMark';
@@ -24,6 +26,7 @@ beforeEach(() => {
   forgetListeningClaims();
   forgetListeningStops();
   forgetRunningStop();
+  forgetLeftLines();
 });
 afterEach(() => {
   cleanup();
@@ -35,8 +38,19 @@ afterEach(() => {
 const IDLE: TeleprompterState = { phase: 'idle', message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null };
 
 const BOOK = 'C:\\books\\alice';
+const SCRIPT: TeleprompterEvent = {
+  type: 'script',
+  chapter: { id: 'c1', title: 'Chapter One' },
+  tokens: 36,
+  spans: [
+    { kind: 'title', id: 'c1', index: null, start: 0, count: 2 },
+    { kind: 'paragraph', id: 'p1', index: 0, start: 2, count: 11 },
+    { kind: 'paragraph', id: 'p2', index: 1, start: 13, count: 13 },
+    { kind: 'paragraph', id: 'p3', index: 2, start: 26, count: 10 },
+  ],
+};
 
-function mount() {
+function mount({ listens = false } = {}) {
   let state: TeleprompterState = IDLE;
   const states = new Set<(next: TeleprompterState) => void>();
   const publish = (phase: TeleprompterState['phase']) => {
@@ -59,18 +73,48 @@ function mount() {
   daw.projectState = async () => ({ ...(await projectState()), ...(held ? { playState: 'recording' as const } : {}) });
   daw.subscribeTransport = listen;
   const answers = { stop: false };
-  daw.recordStop = vi.fn(async () =>
-    answers.stop
-      ? { ok: true, changed: true, message: '', undoSteps: 1 }
-      : { ok: false, changed: false, message: 'REAPER is busy', refused: 'REAPER is busy', undoSteps: 0 },
-  );
+  daw.recordStop = vi.fn(async () => {
+    if (!answers.stop) return { ok: false, changed: false, message: 'REAPER is busy', refused: 'REAPER is busy', undoSteps: 0 };
+    // A stop the DAW takes ends its recording.
+    held = false;
+    return { ok: true, changed: true, message: '', undoSteps: 1 };
+  });
   const slow = { ms: 0 };
   const teleprompterStop = vi.fn(async () => {
     if (slow.ms) await new Promise((resolve) => setTimeout(resolve, slow.ms));
     if (!answers.stop) throw new Error('the host is busy');
     publish('stopped');
   });
+  // What the listening hears, for the tests of the take's suspected lines.
+  const events = new Set<(event: TeleprompterEvent) => void>();
+  const hear = (event: TeleprompterEvent) => act(async () => events.forEach((listener) => listener(event)));
+  // The findings of the flagged lines, kept by place as `TeleprompterSaveFlags` keeps them.
+  const decisions = new Map<string, string>();
+  const finding = (id: string) => ({ id, evidence_version: 'v1', review: { status: decisions.get(id) ?? 'unreviewed' } }) as unknown as TeleprompterFlagFinding;
   const api = pageApi({
+    teleprompterSaveFlags: async (chapterId: string, flags: TeleprompterFlagSave[]) =>
+      flags.map((flag) => {
+        const id = `${chapterId}:${flag.paragraphId}:${flag.kind}:${flag.wordStart}`;
+        decisions.set(id, flag.dismissed ? 'dismissed' : (decisions.get(id) ?? 'unreviewed'));
+        return finding(id);
+      }),
+    findingsReview: async ({ id, status }) => {
+      decisions.set(id, status);
+      return finding(id);
+    },
+    teleprompterStart: async () => {
+      // Opt in: a session that runs also shows the mark's "Microphone on" once the take is over.
+      if (listens) {
+        publish('starting');
+        publish('running');
+        events.forEach((listener) => listener(SCRIPT));
+      }
+      return { status: 'started' as const };
+    },
+    subscribeTeleprompterEvent: (listener: (event: TeleprompterEvent) => void) => {
+      events.add(listener);
+      return () => void events.delete(listener);
+    },
     teleprompterStop,
     teleprompterState: async () => state,
     subscribeTeleprompterState: (listener: (next: TeleprompterState) => void) => {
@@ -78,7 +122,6 @@ function mount() {
       return () => void states.delete(listener);
     },
     subscribeDawTransport: listen,
-    teleprompterSaveFlags: async () => [],
     passageMapRecordRun: async () => [],
     bootstrap: async () => ({ ...(await pageApi().bootstrap()), projectFolder: BOOK, dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
     readAloudReaperState: async () => ({
@@ -94,7 +137,7 @@ function mount() {
   const shownProject = { folder: BOOK };
   const page = (where: string) => (
     <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
-      {where === '/booth' && <BoothNextPage hasManuscript navigate={vi.fn()} />}
+      {where === '/booth' && <BoothNextPage hasManuscript navigate={vi.fn()} projectFolder={BOOK} />}
       {where !== '/picker' && (
         <RunningMark pathname={where} projectFolder={shownProject.folder} daw="REAPER" chapterTitle={() => 'Chapter One'} onOpenBooth={openBooth} />
       )}
@@ -110,7 +153,7 @@ function mount() {
     await waitFor(() => expect(main().textContent).toBe('Stop'));
     await reaper(true);
   };
-  return { goTo, shownProject, journal, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
+  return { api, decisions, hear, goTo, shownProject, journal, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
 }
 
 const mark = () => document.querySelector('[data-running-mark]');
@@ -371,5 +414,117 @@ describe('the header mark for what still runs', () => {
     await page.goTo('/script');
     await waitFor(() => expect(screen.getByRole('button', { name: 'REAPER is recording' })).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Microphone on' })).toBeNull();
+  });
+});
+
+// #4560: a take left recording after a refused Stop still gets its suspected lines onto Pickups, when something later ends it.
+describe('the suspected lines of a take the Booth was left with', () => {
+  const NOT_ADDED = 'Take saved, but the suspected lines were not added to Pickups. They are on Proof.';
+  const ADDED = 'Take saved · 2 suspected lines added to Pickups';
+
+  /** A take with two flagged lines, its Stop refused, and the Booth left with "Leave anyway"'s effect: the page gone, the take still recording. */
+  async function leave() {
+    const page = mount({ listens: true });
+    await page.record();
+    await page.hear({ type: 'flag', id: 1, kind: 'skipped', start: 3, end: 6, heard: '' });
+    await page.hear({ type: 'flag', id: 2, kind: 'misread', start: 8, end: 9, heard: 'won' });
+    // The voice has read on into the second paragraph: the take read the first.
+    await page.hear({ type: 'position', read: 15, committed: 15, status: 'listening', jump: null, skipped: null });
+    await waitFor(() => expect(page.decisions.size).toBe(2));
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and leave' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Leave anyway' })));
+    await page.goTo('/script');
+    await waitFor(() => expect(mark()).toBeTruthy());
+    // Nothing on leaving itself: the take is not over.
+    expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']);
+    page.answers.stop = true;
+    return page;
+  }
+  const statuses = (page: ReturnType<typeof mount>) => [...page.decisions.values()].sort();
+  const dismiss = (page: ReturnType<typeof mount>, id: string) => page.api.findingsReview({ id, evidenceVersion: 'v1', status: 'dismissed', note: '' });
+  const stopOnMark = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Stop the recording' })));
+  const undo = (page: ReturnType<typeof mount>, text: string) =>
+    act(
+      async () =>
+        void page.overlay
+          .getSnapshot()
+          .toasts.find((toast) => toast.text === text)!
+          .action!.onAction(),
+    );
+
+  it('go on Pickups when the mark stops it, in one message whose Undo takes them off', async () => {
+    const page = await leave();
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain(ADDED), { timeout: 3000 });
+    expect(toasts(page)).not.toContain('Take saved');
+    expect(statuses(page)).toEqual(['accepted', 'accepted']);
+    await undo(page, ADDED);
+    await waitFor(() => expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']));
+  });
+
+  it('go on Pickups when the Booth is opened again and stops it', async () => {
+    const page = await leave();
+    await page.goTo('/booth');
+    await waitFor(() => expect(document.getElementById('brec')!.textContent).toBe('Stop'), { timeout: 5000 });
+    skipStartGuard();
+    await act(async () => void fireEvent.click(document.getElementById('brec')!));
+    await waitFor(() => expect(toasts(page)).toContain(ADDED), { timeout: 3000 });
+    expect(toasts(page)).not.toContain('Take saved');
+    expect(statuses(page)).toEqual(['accepted', 'accepted']);
+  });
+
+  it('go on Pickups when REAPER stops it and the app hears that', async () => {
+    const page = await leave();
+    await page.reaper(false);
+    await waitFor(() => expect(toasts(page)).toContain(ADDED), { timeout: 3000 });
+    expect(statuses(page)).toEqual(['accepted', 'accepted']);
+  });
+
+  it('leave a dismissed line dismissed', async () => {
+    const page = await leave();
+    await dismiss(page, [...page.decisions.keys()][0]);
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved · 1 suspected line added to Pickups'));
+    expect(statuses(page)).toEqual(['accepted', 'dismissed']);
+  });
+
+  it('say only "Take saved" when every line was dismissed', async () => {
+    const page = await leave();
+    for (const id of [...page.decisions.keys()]) await dismiss(page, id);
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(toasts(page).filter((text) => text.includes('suspected'))).toEqual([]);
+  });
+
+  it('say in one message that they could not be added, with the take still undoable', async () => {
+    const page = await leave();
+    page.api.teleprompterSaveFlags = async () => Promise.reject(new Error('disk full'));
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain(NOT_ADDED));
+    expect(toasts(page)).not.toContain('Take saved');
+    const said = page.overlay.getSnapshot().toasts.find((toast) => toast.text === NOT_ADDED);
+    expect(said?.action?.label).toBe('Undo');
+    expect(said?.tone).toBe('error');
+  });
+
+  it('wait while REAPER still records, though on a track the Booth does not follow', async () => {
+    const page = await leave();
+    page.api.readAloudReaperState = async () => ({ status: 'recording_elsewhere' as const, message: '', playing: true, recording: true });
+    await page.goTo('/booth');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']);
+    expect(toasts(page).filter((text) => text.includes('Take saved'))).toEqual([]);
+    await page.reaper(false);
+    await waitFor(() => expect(toasts(page)).toContain(ADDED), { timeout: 3000 });
+  });
+
+  it('are not added to another project', async () => {
+    const page = await leave();
+    page.shownProject.folder = 'C:\\books\\emma';
+    await page.goTo('/script');
+    await stopOnMark();
+    await waitFor(() => expect(mark()).toBeNull());
+    expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']);
   });
 });

@@ -59,7 +59,7 @@ If something is still running that the page you are on does not show, the header
 - **REAPER is recording** (or your DAW's name): a take the app started is still recording, for example after **Leave anyway** in the Booth.
 - **Microphone on**: a listening session is still open. A recording is named first when both run.
 
-Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. If the stop is refused or not answered, the mark stays and a message says so.
+Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. Suspected lines flagged before you left the Booth are added to Pickups when the take ends, however it ends while the app can hear it, and one **Undo** covers them; see [the Booth](booth.md). If the stop is refused or not answered, the mark stays and a message says so.
 
 The mark is not shown in the Booth or the Companion, which show this themselves, nor for a take you started by hand in the DAW. It goes when the recording or the listening ends.
 

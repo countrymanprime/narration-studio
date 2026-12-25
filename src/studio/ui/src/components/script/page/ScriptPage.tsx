@@ -56,7 +56,7 @@ import { NeedManuscript } from '../../layout/NeedManuscript';
 import { FirstUseTip } from '../../../tips/FirstUseTip';
 import { RAIL_LABEL, RailPanel, type RailTab } from './layout/RailPanel';
 import { ScriptColumns } from './layout/ScriptColumns';
-import { CREDITS_ID } from '../../credits/creditsEntries';
+import { chapterIdOfPrepId, CREDITS_ID, creditsKindOfId } from '../../credits/creditsEntries';
 import { CREDITS_STOP } from '../../credits/creditsRows';
 import { CreditsSetupBanner } from '../../credits/CreditsSetupBanner';
 import { CreditsSection } from './chapters/CreditsSection';
@@ -184,6 +184,9 @@ function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect })
   // A reader of no height is one not measured.
   return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
 }
+
+/** Long enough after the page draws for the reader's restored place to be on screen. */
+const ARRIVAL_FOCUS_MS = 300;
 
 /** The paragraph a selection is in and its row, made focusable by script: where the keyboard goes back to. */
 function lineOfWords({ paragraphId }: { paragraphId: string }): { paragraph: HTMLElement; row: HTMLElement } | null {
@@ -345,6 +348,8 @@ function ScriptWorkspace({
   const { add: addBookmark } = bookmarks;
   const bookmarkAt = useCallback(
     async (spot: { chapterId: string; paragraphId: string; offset: number }) => {
+      // The credits' text is a template, with no line the host can keep a bookmark on.
+      if (creditsKindOfId(chapterIdOfPrepId(spot.chapterId))) return void overlay.toast('The credits cannot be bookmarked.');
       // The editor opens on the new bookmark, so its toast carries no Undo (a later Undo would undo what was typed in the editor).
       const added = await addBookmark(spot, { undo: false });
       if (added) setEditAfterAdd(added.id);
@@ -353,6 +358,16 @@ function ScriptWorkspace({
   );
   /** The line the reader's header names. */
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
+  // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (document.activeElement?.tagName !== 'MAIN') return;
+      const line = lineInView.current && lineOfWords(lineInView.current)?.row;
+      (line || document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]'))?.focus({ preventScroll: true });
+    }, ARRIVAL_FOCUS_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
     lineInView.current = line;
   }, []);
@@ -610,10 +625,27 @@ function ScriptWorkspace({
     [order, firstId, chapters, openingRow, openingWords, goToBooth, sample],
   );
   const onFillIn = credits.setup ? () => setFillingIn(true) : undefined;
+  // "Not now" and Save take away the banner whose button opened the dialog, which leaves the keyboard on the page as a whole (#4625): it goes to the
+  // Fill in that is left, or to the reader.
+  const backFromFillIn = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at.tagName !== 'MAIN') return;
+    const reader = document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]');
+    const fill = Array.from(reader?.querySelectorAll('button') ?? []).find((button) => button.textContent === 'Fill in');
+    (fill ?? reader)?.focus({ preventScroll: true });
+  };
   const banner = credits.setup?.banner && !fillingIn && (
     // The reader's 8 px top padding and this 4 px put the banner 12 px under the header, the gap the card keeps under it (XSC-15).
     <div className="pt-1 font-sans">
-      <CreditsSetupBanner state={credits.setup} notify={notify} onDone={credits.setSetup} onFillIn={() => setFillingIn(true)} />
+      <CreditsSetupBanner
+        state={credits.setup}
+        notify={notify}
+        onDone={(next) => {
+          credits.setSetup(next);
+          window.setTimeout(backFromFillIn, ARRIVAL_FOCUS_MS);
+        }}
+        onFillIn={() => setFillingIn(true)}
+      />
     </div>
   );
   const openingSection = (
@@ -773,6 +805,7 @@ function ScriptWorkspace({
                   }
                 }}
                 onLineInView={onLineInView}
+                chapterListBeside={!layout.narrow}
                 find={readerFind}
                 activeMarkId={selectedMark}
                 renderGutter={renderGutter}
@@ -847,6 +880,7 @@ function ScriptWorkspace({
           onDone={(next) => {
             credits.setSetup(next);
             setFillingIn(false);
+            window.setTimeout(backFromFillIn, ARRIVAL_FOCUS_MS);
           }}
           onMoreFields={() => leave('/settings#credits')}
         />

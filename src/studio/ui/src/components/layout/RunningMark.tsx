@@ -12,6 +12,9 @@ import type { TeleprompterState } from '../../types';
 import { within } from '../../within';
 import { appTakeChapter, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
 import { recordedTakeCommand } from '../booth/record/takeCommand';
+import { takeLeftLines, useLeftLinesAfterTake } from '../booth/suspected/leftTakeLines';
+import type { SuspectedFlag } from '../booth/suspected/suspectedLinesModel';
+import { useSuspectedPickups, type SuspectedTake } from '../booth/suspected/useSuspectedPickups';
 import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
@@ -26,6 +29,7 @@ const MIC_STOP_MS = 12_000;
 const STOP_FAILED_TOPIC = 'running-mark-stop-failed';
 
 type Running = 'recording' | 'listening';
+const NO_FLAGS: readonly SuspectedFlag[] = [];
 // The mark's own stop, held outside the component: the header unmounts for the Booth and the project picker while a stop is still out, and a
 // stop must not be forgotten or sent twice for it (#4533). `micStuck`: the mark's stop of the listening failed, so the session is shown whatever phase it is in.
 type Stop = { busy?: Running; micStuck: boolean };
@@ -108,12 +112,23 @@ export function RunningMark({
   // The message is about what ran when the stop failed: it goes when that changes.
   useEffect(() => (running ? () => overlay.dismissTopic(STOP_FAILED_TOPIC) : undefined), [overlay, running]);
 
+  // The lines flagged before the Booth was left go on Pickups as after a plain Stop (#4560): the chapter and flags of this hook are unused for held lines.
+  const suspected = useSuspectedPickups({ chapterId: '', flags: NO_FLAGS });
+  const addLeft = (left: readonly SuspectedFlag[], take: Partial<SuspectedTake> = {}) =>
+    suspected.takeStopped({ paragraphIds: new Set(), left, survivesMoves: 1, ...take });
+  useLeftLinesAfterTake(projectFolder, busy === 'recording' || isActivePath(pathname, '/booth'), (left) => void addLeft(left));
+
   const saved = async ({ result, project }: LeftTakeStopped, chapterId: string | undefined) => {
+    // Taken before any wait: this stop is the one that says them.
+    const left = takeLeftLines(openFolder);
     overlay.dismissTopic(STOP_FAILED_TOPIC);
     // A take of another project has no place in this one's history: it is kept, with no Undo here.
     const here = project === undefined || isSameProject(project, openFolder);
     const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
+    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry) };
+    // One message for the take and its lines; with none to add, the take's own.
+    if (left.length > 0 && (await addLeft(left, undo)) > 0) return;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
     else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
   };
