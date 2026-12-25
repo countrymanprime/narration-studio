@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterTrackLink, ManuscriptChapter, Track, TrackMapping } from '../../types';
 import { chapterTrackRows } from '../engine/chapterTrackRows';
+import { liveListUnread } from '../chapterTracks/chapterLink';
 import { chapterTrackButtonLabel, chapterTrackButtonState, followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 
 const base: ChapterTrackLink = {
@@ -209,5 +210,34 @@ describe('a track the DAW has and the saved file does not (#3416)', () => {
   it('is missing once the live list has no such track', () => {
     const link: ChapterTrackLink = { ...base, status: 'confirmed', track, links };
     expect(chapterTrackButtonState(followLiveTracks(link, [])).kind).toBe('missing');
+  });
+});
+
+describe('the DAW list not read (#3416)', () => {
+  const link: ChapterTrackLink = {
+    ...base,
+    status: 'confirmed',
+    track,
+    links: [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }],
+  };
+
+  it("says can't tell, not missing, and claims neither", () => {
+    const followed = chapterTrackButtonState(followLiveTracks(link, [], true));
+    expect(followed).toEqual({ kind: 'missing', cantTell: true });
+    expect(noShowableTrackReason(followLiveTracks(link, [], true), 'flat')).toBe('Can’t tell whether the linked track is still there: REAPER did not answer');
+  });
+
+  it('leaves a track the saved file has as linked', () => {
+    expect(chapterTrackButtonState(followLiveTracks(link, [{ guid: '{T}', name: 'CHAPTER SIX' }], true)).kind).toBe('linked');
+  });
+
+  it('is unread only for a DAW that did not answer or could not list', () => {
+    const live = { reason: '', error: '', readAt: 1 };
+    expect(liveListUnread(live)).toBe(false);
+    expect(liveListUnread({ ...live, reason: 'not_running' })).toBe(true);
+    expect(liveListUnread({ ...live, reason: 'failed' })).toBe(true);
+    expect(liveListUnread({ ...live, reason: 'standalone' })).toBe(false);
+    expect(liveListUnread({ ...live, error: 'x' })).toBe(false);
+    expect(liveListUnread({ ...live, error: 'x', readAt: null })).toBe(true);
   });
 });

@@ -383,3 +383,10 @@ describe('a chapter linked to a track not saved yet (#3416)', () => {
     expect(rowsOf([missing], { notSaved: new Set(['c1']) })[0]!.recorded).toMatchObject({ kind: 'none', text: 'Not saved yet' });
   });
 });
+
+describe('a missing track while REAPER did not answer (#3416)', () => {
+  it('says Can’t tell in the Rec. column', () => {
+    const missing = chapter('c1', { recordedSeconds: null, recordedUnavailable: 'track_missing' });
+    expect(rowsOf([missing], { checks: { c1: { kind: 'missing', cantTell: true } } })[0]!.recorded).toMatchObject({ kind: 'none', text: 'Can’t tell' });
+  });
+});

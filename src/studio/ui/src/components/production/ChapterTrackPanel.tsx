@@ -3,7 +3,7 @@ import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksLine } from '../engine/LiveTracksStatus';
-import { linkStateLabel, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, liveListUnread, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { ShowInDawButton } from '../engine/ShowInDaw';
@@ -96,7 +96,7 @@ export function ChapterTrackPanel({
   const unlinked = unlinkedFrom !== undefined && unlinkedFrom === linkRead;
   const shown = unlinked ? { ...linkRead, status: 'none' as const, track: null, candidates: [], warnings: [], links: [] } : linkRead;
   // The saved read says which track the chapter is linked to; the shared state's tracks say whether it is still there and what it is called now.
-  const link = shown && followLiveTracks(shown, tracks);
+  const link = shown && followLiveTracks(shown, tracks, liveListUnread(trackState.live));
   const trackSummary = unlinked ? undefined : trackSummaryRead;
 
   // Playback: the track the slide-over already knows from `link.track`, played through the same
@@ -166,7 +166,13 @@ export function ChapterTrackPanel({
           {/* Whose tracks these are and when they were read, in the Engine panel's own one-line status with its read-again icon: the line never changes the panel's height. */}
           <LiveTracksLine live={trackState.live} />
           {/* The state's own sentence (chapter-track-link-control mocks 03-05). */}
-          {missing && (
+          {state?.kind === 'missing' && state.cantTell && (
+            <InsetCard as="p" tone="warn">
+              {CANT_TELL} whether the linked {noun}
+              {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}. It is not in the saved project.
+            </InsetCard>
+          )}
+          {state?.kind === 'missing' && !state.cantTell && (
             <InsetCard as="p" role="alert" tone="danger">
               <span style={{ color: 'var(--danger-text)' }}>
                 The linked {noun}
@@ -356,7 +362,7 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
     suggested: 'Suggested',
     // Several links to a chapter are "Several tracks", as the Engine says; only unconfirmed candidates are "Ambiguous".
     ambiguous: hasSeveralLinks(link) ? linkStateLabel('several', folders) : 'Ambiguous',
-    missing: linkStateLabel('missing', folders),
+    missing: state.kind === 'missing' && state.cantTell ? CANT_TELL : linkStateLabel('missing', folders),
     unlinked: linkStateLabel('unlinked', folders),
   };
   // The dot is always drawn, so the name starts at one x in every state (XPR1-22): the track's colour, or a hollow ring when there is no

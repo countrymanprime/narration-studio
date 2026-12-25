@@ -9,7 +9,7 @@ import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { linkStateLabel, NOT_SAVED_YET } from '../../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, NOT_SAVED_YET } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
@@ -153,13 +153,27 @@ function throughWords(chapter: { recordedThrough?: RecordedThrough; recordedSeco
   };
 }
 
-function recordedFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout, notSaved: boolean): RecordedFigure {
+function recordedFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: VoiceTracksLayout,
+  notSaved: boolean,
+  cantTell: boolean,
+): RecordedFigure {
   const words = throughWords(chapter);
-  const figure = measuredFigure(name, chapter, estimate, layout, notSaved);
+  const figure = measuredFigure(name, chapter, estimate, layout, notSaved, cantTell);
   return words ? { ...figure, label: `${figure.label}, ${words.label}`, tip: `${figure.tip} · ${words.tip}` } : figure;
 }
 
-function measuredFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout, notSaved: boolean): RecordedFigure {
+function measuredFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: VoiceTracksLayout,
+  notSaved: boolean,
+  cantTell: boolean,
+): RecordedFigure {
   if (notSaved) {
     const { noun } = destinationFor(layout);
     return {
@@ -180,14 +194,17 @@ function measuredFigure(name: string, chapter: ProductionChapter, estimate: stri
       tip: `${text} recorded${of} · on the linked ${destinationFor(layout).noun} in the saved project, before editing`,
     };
   }
-  const state =
-    seconds === 0
+  const state = cantTell
+    ? { text: CANT_TELL, tip: `${CANT_TELL} whether the linked ${destinationFor(layout).noun} is still there: ${CANT_TELL_WHY}` }
+    : seconds === 0
       ? { text: 'None yet', tip: `Linked to its ${destinationFor(layout).noun}, with nothing recorded on it yet` }
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
   return { kind: 'none', text: state.text, label: `${name}: recorded ${state.text.toLowerCase()}`, tip: state.tip };
 }
+
+const cantTellTrack = (check: ChapterCheckStatus | undefined): boolean => check?.kind === 'missing' && !!check.cantTell;
 
 function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
   const status = check ? chapterCheckStatusText(chapterName(chapter), check, undefined, layout) : undefined;
@@ -324,7 +341,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id)),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), cantTellTrack(sources.checks?.[chapter.id])),
       estimate,
       current: currentColumn(chapter.status, open),
       cells,
