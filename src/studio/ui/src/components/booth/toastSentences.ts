@@ -76,6 +76,11 @@ export const LISTENING_NOT_READ_SENTENCE = 'The microphone is still being read, 
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
 
+/** Said about a second into a take's wait for the chapter's text (#4543). */
+export const WAITING_FOR_TEXT = 'Waiting for the chapter’s text.';
+/** Said when the text a take waited for could not be read. */
+export const TEXT_NOT_READ = 'The chapter’s text could not be read, so no take was started.';
+
 /** Said when a chapter change ends a cold read. */
 export const COLD_READ_CHAPTER_CHANGED = 'The cold read ended because the chapter changed.';
 
