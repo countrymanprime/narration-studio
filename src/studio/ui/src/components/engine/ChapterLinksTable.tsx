@@ -490,9 +490,9 @@ function ChapterLinkRow({
           <span
             className="line-clamp-2 leading-[1.125rem]"
             style={{ color: cantTell ? 'var(--warn-text)' : 'var(--danger-text)' }}
-            title={cantTell ? CANT_TELL_WHY : destination.linkedMissing}
+            title={cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
           >
-            {cantTell ? CANT_TELL_WHY : destination.linkedMissing}
+            {cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
           </span>
         )}
       </TableCell>

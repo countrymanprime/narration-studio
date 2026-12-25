@@ -154,7 +154,9 @@ describe('ChapterTrackPanel states (alignment audit)', () => {
       project: { ...live.project, tracks: live.project.tracks.map((t) => (t.guid === link.track!.trackGuid ? { ...t, notSaved: true } : t)) },
     });
     renderPanel(api, { ...link, status: 'none', track: null, warnings: ['confirmed-track-missing'] }, track);
-    expect(await screen.findByText('Linked · Not saved yet')).toBeTruthy();
+    expect(await screen.findByText(/^Track \d+ · Not saved yet$/)).toBeTruthy();
+    // The header's state word and the Linked fact.
+    expect(screen.getAllByText('Linked')).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/As of last save/)).toBeNull();
   });

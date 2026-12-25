@@ -201,7 +201,8 @@ function measuredFigure(
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
-  return { kind: 'none', text: state.text, label: `${name}: recorded ${state.text.toLowerCase()}`, tip: state.tip };
+  const label = cantTell ? `${name}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` : `${name}: recorded ${state.text.toLowerCase()}`;
+  return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 
 const cantTellTrack = (check: ChapterCheckStatus | undefined): boolean => check?.kind === 'missing' && !!check.cantTell;

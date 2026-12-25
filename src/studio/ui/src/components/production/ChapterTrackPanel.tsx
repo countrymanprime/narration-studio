@@ -169,7 +169,8 @@ export function ChapterTrackPanel({
           {state?.kind === 'missing' && state.cantTell && (
             <InsetCard as="p" tone="warn">
               {CANT_TELL} whether the linked {noun}
-              {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}. It is not in the saved project.
+              {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}, and the saved project does not have it.
+              Open the project in REAPER to check, or choose another {noun}.
             </InsetCard>
           )}
           {state?.kind === 'missing' && !state.cantTell && (
@@ -380,13 +381,14 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
           <div className="font-['Barlow_Condensed',sans-serif] text-lg font-semibold uppercase">
             {link.track ? trackName(link.track.trackName, trackSummary?.index) : chapterTitle}
           </div>
-          {trackSummary && <div style={{ color: 'var(--text-muted)' }}>Track {trackSummary.index + 1}</div>}
+          {(trackSummary || link.notSaved) && (
+            <div style={{ color: 'var(--text-muted)' }}>
+              {[trackSummary && `Track ${trackSummary.index + 1}`, link.notSaved && NOT_SAVED_YET].filter(Boolean).join(' · ')}
+            </div>
+          )}
         </div>
       </div>
-      <SectionLabel>
-        {STATE_LABEL[state.kind]}
-        {(state.kind === 'linked' || state.kind === 'renamed') && state.notSaved && ` · ${NOT_SAVED_YET}`}
-      </SectionLabel>
+      <SectionLabel>{STATE_LABEL[state.kind]}</SectionLabel>
     </div>
   );
 }
