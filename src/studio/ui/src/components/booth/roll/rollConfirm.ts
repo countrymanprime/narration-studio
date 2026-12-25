@@ -21,6 +21,7 @@ export function rollConfirmSpec({
     title,
     confirmLabel,
     cancelLabel: recording ? 'Keep recording' : 'Cancel',
+    safeDefault: true,
     body: `${subject} will record over the audio from here, and what it replaces is not kept as a take.`,
   };
 }

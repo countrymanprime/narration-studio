@@ -2,6 +2,7 @@
 // focused from there (so that Remove is where focus came from). The first Enter dismisses the toast and focus goes back to that Remove at once; a second, fresh Enter within ACTION_FOCUS_MS (250 ms) of the key coming up
 // is consumed (it would take a second milestone away), and so are Space (a button is clicked by Space's keyup) and NumpadEnter. Tab and Shift+Tab are not consumed, and the grace ends.
 import { expect, test, type Page } from '@playwright/test';
+import { ECHO_WINDOW_MS } from '../../src/components/primitives/echoGuard';
 import { boothDrivers } from './drivers/booth';
 import { editingDrivers } from './drivers/editing';
 import { addMilestone } from './drivers/schedule';
@@ -21,6 +22,9 @@ async function removedWithDismissFocused(page: Page): Promise<void> {
   await expect(page.locator('[data-toast-text]', { hasText: 'Removed M one.' })).toBeVisible();
   // The page moved focus to the next row's Remove; the toast's Dismiss takes it from there.
   await expect(page.getByRole('button', { name: 'Remove M two' })).toBeFocused();
+  // The list ignores a second key press within ECHO_WINDOW_MS of a removal (`useRowRemoval`, #4466), a longer guard than the toast's grace that these tests are about.
+  // Wait it out: inside it a press on Remove is ignored whatever the toast does, so "leaves the next milestone" held without the grace and "still removes it" failed (#4517).
+  await page.waitForTimeout(ECHO_WINDOW_MS + 20);
   await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss message' }).focus();
 }
 

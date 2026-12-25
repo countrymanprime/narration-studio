@@ -15,6 +15,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
+import { setDawRecording } from '../../../playback/appAudio';
 
 afterEach(cleanup);
 
@@ -633,5 +634,37 @@ describe('hear-it-while-the-evidence-is-changed', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Stop hearing it' }));
     expect(api.findingsStopLoop).toHaveBeenCalled();
     await waitFor(() => expect((screen.getByRole('button', { name: /^Hear it/ }) as HTMLButtonElement).disabled).toBe(true));
+  });
+});
+
+describe('a-recording-daw-stops-the-clip', () => {
+  const STOPPED = 'REAPER is recording, so the app stopped playing. Stop recording first.';
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops at once and says why when a recording starts while the app plays the note (#4477)', async () => {
+    setup(placed(), refusedAs('not_running'));
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: /^Stop hearing it/ });
+    act(() => setDawRecording('REAPER'));
+    await waitFor(() => expect(hear()).toBeTruthy());
+    expect(toasted()).toEqual([STOPPED, expect.objectContaining({ tone: 'error' })]);
+  });
+
+  it('stops at once when the loop refusal saying so comes after the app took over (#4117)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let answer: (a: FindingNavigation) => void = () => {};
+      setup(placed(), () => new Promise<FindingNavigation>((resolve) => (answer = resolve)));
+      fireEvent.click(hear());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+      });
+      expect(play).toHaveBeenCalledTimes(1);
+      await act(async () => answer(refusedAs('recording')));
+      await waitFor(() => expect(hear()).toBeTruthy());
+      expect(toasted()[0]).toBe(STOPPED);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

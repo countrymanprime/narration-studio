@@ -179,3 +179,22 @@ function T() {
     ])('%s', (_name, text) => expect(unguardedButtons(text)).not.toEqual([]));
   });
 });
+
+// A tab and a radio are composite items as well (#4197): a radio presses on Space's keyup, so it takes the rule on both.
+describe('every Base UI tab and radio leaves a Ctrl, Alt or Meta press to the page', () => {
+  const PARTS = [
+    { from: 'tabs', family: /^<BaseTabs\.\w+/, part: /\.Tab$/, handlers: ['onKeyDown'] },
+    { from: 'radio', family: /^<BaseRadio\.\w+/, part: /\.Root$/, handlers: ['onKeyDown', 'onKeyUp'] },
+  ];
+
+  it.each(PARTS)('guards every $from', ({ from, family, part, handlers }) => {
+    const drawing = sources.filter((source) => source.text.includes(`from '@base-ui/react/${from}'`));
+    expect(drawing.length).toBeGreaterThan(0);
+    for (const source of drawing) {
+      const tags = tagsOf(withoutComments(source.text), part, family);
+      expect(tags.length, source.path).toBeGreaterThan(0);
+      for (const tag of tags)
+        for (const handler of handlers) expect(tag, source.path).toMatch(new RegExp(`${handler}=\\{(ignoreChordPress\\}|[^}]*ignoreChordPress\\(event\\))`));
+    }
+  });
+});

@@ -66,6 +66,7 @@ export function AssetInstallPrompt({
         confirmLabel={ask.confirmLabel}
         confirm={() => void install.begin()}
         cancel={dismiss}
+        focusCancel
         {...secondaryChoice}
       >
         {children}
