@@ -6,7 +6,7 @@ import { cutRefusal } from '../cut/cutCommand';
 import { locator } from '../cut/cutFixtures';
 import { fxPlanFor } from '../fx/fxCommand';
 import { replaceRefusal } from '../replace/useReplaceAudio';
-import { IN_TITLE } from './locate';
+import { inTitleReason } from './locate';
 
 // The chapter title is no manuscript paragraph, so no record of an edit to it can be kept: nothing that edits its audio is offered (#4561).
 describe('the chapter title’s words', () => {
@@ -38,8 +38,8 @@ describe('the chapter title’s words', () => {
     ['the title and the body', [`${HEADING_PARAGRAPH}:1`, 'p-1:0']],
   ])('refuses Delete, Mute, Add FX and Replace over %s', (_name, keys) => {
     const sum = summarize(doc, keys, [], (t) => t);
-    expect(cutRefusal(plan, sum, locator)).toBe(IN_TITLE);
-    expect(fxPlanFor({ plan, summary: sum, locator, effects: [] }).refusal).toBe(IN_TITLE);
-    expect(replaceRefusal({ ok: true }, sum, locator, new Set())).toBe(IN_TITLE);
+    expect(cutRefusal(plan, sum, locator)).toBe(inTitleReason('REAPER'));
+    expect(fxPlanFor({ plan, summary: sum, locator, effects: [] }).refusal).toBe(inTitleReason('REAPER'));
+    expect(replaceRefusal({ ok: true }, sum, locator, new Set())).toBe(inTitleReason('REAPER'));
   });
 });

@@ -17,7 +17,8 @@ export interface RangeLocator {
 }
 
 /** Said for Delete, Mute, Add FX and Replace over the chapter title's words: no record names the title, so the host refuses them (#4561). */
-export const IN_TITLE = 'The chapter title’s words cannot be changed here: the app cannot keep a record of an edit to them.';
+export const inTitleReason = (dawName: string | null): string =>
+  `The chapter title’s words cannot be changed here. Leave them out of the selection${dawName ? `, or change them in ${dawName}` : ''}.`;
 export const inTitle = (sum: Pick<SelSummary, 'items'>): boolean => sum.items.some((i) => i.pid === HEADING_PARAGRAPH);
 
 /** The first and last alignment tokens of a range's script words, or null when it has none (only words said and not in the script). */
