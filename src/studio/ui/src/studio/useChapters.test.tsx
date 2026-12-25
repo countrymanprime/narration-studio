@@ -224,3 +224,37 @@ describe('useReadChapters when the host is on a project the window has not heard
     expect(read).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useChapters when the store gives up on its read (#4219, #4189)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('says the host did not answer for a read that never answers, and takes the list a later one brings', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(result.current.list.error?.message).toBe('The host did not answer.');
+    api.manuscriptChapters = real;
+    await act(async () => void result.current.store.load('chapters'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(result.current.list.chapters).toBeDefined();
+    expect(result.current.list.error).toBeUndefined();
+  });
+
+  it('asks again for the project the store is reset for, with the old refusal gone', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(result.current.list.error).toBeDefined();
+    api.manuscriptChapters = real;
+    act(() => result.current.store.reset());
+    expect(result.current.list.error).toBeUndefined();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(result.current.list.chapters).toBeDefined();
+  });
+});

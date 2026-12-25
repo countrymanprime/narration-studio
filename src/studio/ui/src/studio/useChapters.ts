@@ -8,7 +8,8 @@ const noSubscribe = () => () => undefined;
 /**
  * The chapter list every page reads, from the store's `chapters` slot (#3658): loaded once, shared by whoever mounts, and read again when what it holds
  * changes (a job ends, a chapter's status or kind, a track link, a layout, a DAW, a sync, a record end, or the window gaining focus). Mounting a page
- * does not read it again. `undefined` until the first read answers; a failed read keeps the last list and sets `error`.
+ * does not read it again. `undefined` until the first read answers; a failed read keeps the last list and sets `error`. A read this hook asked for that
+ * the store gave up on (no answer, or the project never named) is `error` too while nothing is held, so no reader is left waiting for ever.
  *
  * A caller that asks for the list again (a dialog's Check again) bumps `refreshKey`: the slot is read now, not served.
  *
@@ -42,10 +43,13 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
     () => store?.generation() ?? 0,
     () => 0,
   );
+  // The store records a failed read, not a reader it gave up on. That refusal is this hook's, until a reset (a project switch) asks again.
+  const [refused, setRefused] = useState<{ generation: number; error: Error }>();
   useEffect(() => {
     if (!store || !enabled || held !== undefined || error !== undefined) return;
-    void store.ensure('chapters').catch(() => undefined);
+    void store.ensure('chapters').catch((e: Error) => setRefused({ generation, error: e }));
   }, [store, enabled, held, error, generation]);
+  const gaveUp = held === undefined && refused?.generation === generation ? refused.error : undefined;
   useEffect(() => {
     if (store && enabled && refreshKey > 0) void store.load('chapters').catch(() => undefined);
   }, [store, enabled, refreshKey]);
@@ -60,7 +64,7 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
       live = false;
     };
   }, [store, manuscript, enabled, refreshKey]);
-  return { chapters: store ? held : own, error: store ? error : ownError };
+  return { chapters: store ? held : own, error: store ? (error ?? gaveUp) : ownError };
 }
 
 /**
