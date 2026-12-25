@@ -50,6 +50,9 @@ export const PRESS_LIMITS_MS = {
   voiceChoice: 45_000,
 } as const;
 
+/** How long after a start, or a press for one, that a further press is not taken: a double click or a key repeat changes nothing. */
+export const START_GUARD_MS = 1000;
+
 /**
  * The topic of every message that ends a Record press without a take (a refusal, a limit, a failure): a newer one replaces the one before it, so a
  * repeated press shows its reason once and never stacks it (#3322).

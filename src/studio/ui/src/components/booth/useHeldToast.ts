@@ -1,59 +1,86 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { OverlayService } from '../../overlay/overlayService';
 import { TOAST_MAX_MS } from '../primitives/Toast';
-import { PRESS_NOTE_TOPIC } from './record/pressLimits';
+import { PRESS_NOTE_TOPIC, START_GUARD_MS } from './record/pressLimits';
+import { VOICE_KEY_START_OUT } from './toastSentences';
 
 /** How often a held message is raised again, inside the longest any toast stays (`TOAST_MAX_MS`). */
-export const HELD_TOAST_RENEW_MS = 45_000;
-/** How long a start is out before the Booth says it is waiting for the DAW. */
-export const START_WAITING_AFTER_MS = 3_000;
+const HELD_TOAST_RENEW_MS = 45_000;
+/** How long a start is out before the Booth says it is waiting for the DAW: from the moment a second press calls it off. */
+const START_WAITING_AFTER_MS = START_GUARD_MS;
 
-type Overlay = Pick<OverlayService, 'toast' | 'dismissTopic' | 'getSnapshot'>;
-type Options = NonNullable<Parameters<OverlayService['toast']>[1]> & { topic: string };
+export type HeldOverlay = Pick<OverlayService, 'toast' | 'dismissTopic' | 'getSnapshot' | 'subscribe'>;
+type Options = NonNullable<Parameters<OverlayService['toast']>[1]> & {
+  topic: string;
+  /** Comes back once a message that replaced it on its topic has gone: what it says still applies. */
+  returns?: boolean;
+  /** A message already on the topic that is left to be read first; this one follows it. Only with `returns`. */
+  after?: string;
+};
 
 /**
  * Messages that stay until what they say stops being true (#4355): a start the DAW has not answered can outlast any toast. A held message
- * is raised again while it is still there; one the narrator dismissed, or another message of its topic replaced, is not brought back.
+ * is raised again while it is still there; one the narrator dismissed is not brought back.
  */
-export function useHeldToast(overlay: Overlay) {
-  const timers = useRef(new Map<string, ReturnType<typeof setInterval>>());
-  const forget = useCallback((topic: string) => {
-    clearInterval(timers.current.get(topic));
-    return timers.current.delete(topic);
-  }, []);
-  const toast = useCallback(
-    (text: string, options: Options) => {
+export function createHeldToast(overlay: HeldOverlay) {
+  const entries = new Map<string, { text: string; stop: () => void }>();
+  const onTopic = (topic: string) => overlay.getSnapshot().toasts.find((message) => message.topic === topic)?.text;
+  const forget = (topic: string) => {
+    const entry = entries.get(topic);
+    entry?.stop();
+    entries.delete(topic);
+    return entry;
+  };
+  return {
+    toast(text: string, { returns, after, ...options }: Options) {
+      const { topic } = options;
       const raise = () => overlay.toast(text, { ...options, durationMs: TOAST_MAX_MS });
-      forget(options.topic);
-      raise();
-      timers.current.set(
-        options.topic,
-        setInterval(() => {
-          if (overlay.getSnapshot().toasts.some((message) => message.topic === options.topic && message.text === text)) raise();
-          else forget(options.topic);
-        }, HELD_TOAST_RENEW_MS),
-      );
+      forget(topic);
+      let covered = after !== undefined && onTopic(topic) === after;
+      if (!covered) raise();
+      const renew = setInterval(() => {
+        const shown = onTopic(topic);
+        if (shown === text) raise();
+        else if (!(returns && shown !== undefined)) forget(topic);
+      }, HELD_TOAST_RENEW_MS);
+      const off = returns
+        ? overlay.subscribe(() => {
+            const shown = onTopic(topic);
+            if (shown !== undefined) covered = shown !== text;
+            else if (covered) {
+              covered = false;
+              raise();
+            } else forget(topic);
+          })
+        : undefined;
+      entries.set(topic, {
+        text,
+        stop: () => {
+          clearInterval(renew);
+          off?.();
+        },
+      });
     },
-    [overlay, forget],
-  );
-  /** Takes away the message held on `topic`, if one is. */
-  const release = useCallback(
-    (topic: string) => {
-      if (forget(topic)) overlay.dismissTopic(topic);
+    /** Takes away the message held on `topic`, if it is the one shown, and any of `also` shown there. */
+    release(topic: string, also: readonly string[] = []) {
+      const entry = forget(topic);
+      const shown = onTopic(topic);
+      if (shown !== undefined && (shown === entry?.text || also.includes(shown))) overlay.dismissTopic(topic);
     },
-    [overlay, forget],
-  );
-  useEffect(() => {
-    const held = timers.current;
-    return () => {
-      for (const timer of held.values()) clearInterval(timer);
-      held.clear();
-    };
-  }, []);
-  return useMemo(() => ({ toast, release }), [toast, release]);
+    /** Stops holding everything, leaving what is shown to its own time. */
+    drop() {
+      for (const topic of [...entries.keys()]) forget(topic);
+    },
+  };
 }
 
-/** While `waiting`, says `sentence()` once a few seconds in and holds it until the wait ends; no sentence says nothing. */
+export function useHeldToast(overlay: HeldOverlay) {
+  const held = useMemo(() => createHeldToast(overlay), [overlay]);
+  useEffect(() => () => held.drop(), [held]);
+  return held;
+}
+
+/** While `waiting`, says `sentence()` once the wait is long enough to call off and holds it until the wait ends; no sentence says nothing. */
 export function useWaitingNote(held: ReturnType<typeof useHeldToast>, waiting: boolean, sentence: () => string | null) {
   const latest = useRef(sentence);
   latest.current = sentence;
@@ -61,11 +88,11 @@ export function useWaitingNote(held: ReturnType<typeof useHeldToast>, waiting: b
     if (!waiting) return;
     const slow = setTimeout(() => {
       const text = latest.current();
-      if (text) held.toast(text, { topic: PRESS_NOTE_TOPIC });
+      if (text) held.toast(text, { topic: PRESS_NOTE_TOPIC, returns: true, after: VOICE_KEY_START_OUT });
     }, START_WAITING_AFTER_MS);
     return () => {
       clearTimeout(slow);
-      held.release(PRESS_NOTE_TOPIC);
+      held.release(PRESS_NOTE_TOPIC, [VOICE_KEY_START_OUT]);
     };
   }, [waiting, held]);
 }

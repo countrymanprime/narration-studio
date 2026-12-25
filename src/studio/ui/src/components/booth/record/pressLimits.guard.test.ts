@@ -43,6 +43,7 @@ const OTHER_AWAITS: ReadonlyArray<{ head: string; why: string }> = [
   { head: 'latest.current.session.stopAndWait(', why: "a session stop in flight: the hook's own wait ends at STOP_WAIT_MS even if the host never says" },
   { head: 'ask(', why: "the narrator's own answer to a question, not a host wait" },
   { head: 'playTakeTone(', why: 'a fixed timer (TAKE_TONE_MS), not a host call' },
+  { head: 'stopUnseenTake(', why: "the stop of a take nobody can see; its recordStop is limited there ('recordStop')" },
   { head: 'stoppedRef.current', why: "the Booth's own bookkeeping callback after a stop, local work" },
   { head: 'dropUnheardTake(', why: "the Booth's stop of a take whose listening failed; its recordStop and undoLast are limited ('recordStop', 'undoLast')" },
 ];

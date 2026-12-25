@@ -1,7 +1,8 @@
 import { isolatedIfRtl } from '../../../visibleText';
 import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
 import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
-import { PRESS_TOPIC } from '../record/pressLimits';
+import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
+import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
 import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
@@ -334,7 +335,9 @@ export function useBoothVoices({
   const refusedForStart = useCallback(() => {
     // A press still waiting for a voice has sent nothing: a key then only chooses the voice it will record on (#3657).
     if (!startOutNow.current?.() || waiting.current.length > 0) return false;
-    notify(VOICE_KEY_START_OUT, 'info', undefined, PRESS_TOPIC);
+    // A called-off start keeps its own message: nothing else takes its place while it is out.
+    if (calledOffOut()) sayCalledOffAgain();
+    else notify(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
     return true;
   }, [notify]);
   const haveVoices = useRef(false);

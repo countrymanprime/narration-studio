@@ -403,8 +403,11 @@ test('the take key calls off a start on a 5 s link: the DAW is stopped when it s
 });
 
 test('a start the DAW never confirms is said to be unknown with Check again, and the DAW is left stopped', async ({ page }) => {
+  // The window where a second footer line pushed Record down.
+  await page.setViewportSize({ width: 960, height: 600 });
   await boothOnLink(page, '5s');
   const began = await readingAt(page);
+  const button = await main(page).boundingBox();
   await page.keyboard.press('Space');
   // The arm is on its way; the start command meets a link slower than the host waits.
   await page.waitForTimeout(3_000);
@@ -412,10 +415,12 @@ test('a start the DAW never confirms is said to be unknown with Check again, and
   const unknown = said(page, /cannot tell whether REAPER started the take/);
   await expect(unknown).toBeVisible({ timeout: 40_000 });
   expect(await readingAt(page)).toBe(began);
+  // The sentence adds no line to the footer: Record does not move under the next press.
+  expect(await main(page).boundingBox()).toEqual(button);
   await expect(page.getByText(/did not confirm|not answering/)).toHaveCount(0);
   await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('0ms'));
   await page.getByRole('button', { name: 'Check again' }).click();
-  await expect(said(page, /is not recording, so no take is running\./)).toBeVisible();
+  await expect(said(page, /^REAPER is not recording now\.$/)).toBeVisible();
   await expect.poll(() => dawRecording(page), { timeout: 30_000 }).toBe(false);
 });
 
@@ -448,7 +453,43 @@ test('a click on the busy Record button calls off a take a voice key asked for, 
   await page.waitForTimeout(1_500);
   await page.getByRole('button', { name: 'Record, starting. Press to call it off' }).click();
   await expect(said(page, /^Take called off\./)).toBeVisible();
+  // The second tap of a double tap starts nothing.
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Space');
   await page.waitForTimeout(12_000);
+  expect(await dawRecording(page)).toBe(false);
+  await expect(record(page)).toBeVisible();
+  expect(await errorToasts(page)).toEqual([]);
+});
+
+test('a voice key and then the take key: the message says the take is called off, not that one is starting', async ({ page }) => {
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await expect(voiceButton(page)).toContainText('Narrator');
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW_LATENCY__?.('10s'));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(2_000);
+  await page.keyboard.press('Numpad2');
+  await expect(said(page, /^A take is already starting, so the voice stays as it is\.$/)).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(said(page, /^Take called off\./)).toBeVisible({ timeout: 1_000 });
+});
+
+test('Stop and leave on a 10 s link: the called-off start is said until it is answered, and Record stays busy', async ({ page }) => {
+  await collectErrorToasts(page);
+  await boothOnLink(page, '10s');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(2_000);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Stop and leave/ }).click();
+  await expect(said(page, /^Take called off\. If REAPER starts it, the Booth stops it\.$/)).toBeVisible({ timeout: 15_000 });
+  // Not goToPage: it waits for a button named Record, which this one is not until the start is answered.
+  await clickNav(page, 'Booth');
+  await expect(main(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(main(page)).toHaveAccessibleName('Record, called off');
+  await expect(said(page, /so the Booth stopped it\. What was recorded is kept\./)).toBeVisible({ timeout: 60_000 });
   expect(await dawRecording(page)).toBe(false);
   await expect(record(page)).toBeVisible();
   expect(await errorToasts(page)).toEqual([]);

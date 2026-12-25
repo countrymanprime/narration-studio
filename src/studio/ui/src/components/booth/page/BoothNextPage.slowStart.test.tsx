@@ -13,7 +13,9 @@ import type { NarrationApi } from '../../../types';
 import { forgetListeningClaims } from '../listening/listeningClaims';
 import { CALLED_OFF_STOPPED, forgetAppTake } from '../record/useRecordControl';
 import { LEAVE_WAIT_MS } from '../leave/useBoothLeaveGuard';
-import { START_CALLED_OFF, START_CALLED_OFF_SENT, startWaitingSentence } from '../toastSentences';
+import { START_CALLED_OFF, START_CALLED_OFF_SENT, startedCalledOffSentence, startWaitingSentence } from '../toastSentences';
+import type { DawTransport } from '../../../api/contracts/daw';
+import type { TeleprompterEvent, TeleprompterState } from '../../../types';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -31,6 +33,18 @@ afterEach(() => {
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+const SCRIPT: TeleprompterEvent = {
+  type: 'script',
+  chapter: { id: 'c1', title: 'Chapter One' },
+  tokens: 36,
+  spans: [
+    { kind: 'title', id: 'c1', index: null, start: 0, count: 2 },
+    { kind: 'paragraph', id: 'p1', index: 0, start: 2, count: 11 },
+    { kind: 'paragraph', id: 'p2', index: 1, start: 13, count: 13 },
+    { kind: 'paragraph', id: 'p3', index: 2, start: 26, count: 10 },
+  ],
+};
+
 async function mount() {
   let answer: (result: DawRecordStart) => void = () => {};
   const recordStart = vi.fn(() => new Promise<DawRecordStart>((resolve) => (answer = resolve)));
@@ -39,19 +53,45 @@ async function mount() {
   const overlay = createOverlayService();
   // A project check that is slow to answer, so a start is not yet with the DAW.
   const check = { ms: 0 };
+  const transports = new Set<(transport: DawTransport) => void>();
+  const events = new Set<(event: TeleprompterEvent) => void>();
+  // The one listening session: a start publishes it with the chapter's script, a stop ends it.
+  let state: TeleprompterState = { phase: 'idle', message: '', engine: null, chapter: null, paused: false, coldRead: false, script: null, position: null };
+  const states = new Set<(state: TeleprompterState) => void>();
+  const publish = (phase: TeleprompterState['phase']) => {
+    state = { ...state, phase, chapter: 'c1', engine: 'whisper' };
+    states.forEach((on) => on(state));
+  };
+  teleprompterStop.mockImplementation(async () => publish('stopped'));
   const api = pageApi({
-    teleprompterStart: vi.fn(async () => ({ status: 'started' as const })),
+    teleprompterState: async () => state,
+    subscribeTeleprompterState: (on: (next: TeleprompterState) => void) => (states.add(on), () => void states.delete(on)),
+    subscribeTeleprompterEvent: (on: (event: TeleprompterEvent) => void) => (events.add(on), () => void events.delete(on)),
+    teleprompterStart: vi.fn(async () => {
+      publish('running');
+      events.forEach((on) => on(SCRIPT));
+      return { status: 'started' as const };
+    }),
     teleprompterStop,
     bootstrap: async () => {
       if (check.ms) await new Promise((done) => setTimeout(done, check.ms));
       return { ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true };
     },
   } as Partial<NarrationApi>);
-  const view = render(
-    <BoothHost api={api} daw={{ ...dawFor('reaper'), recordStart, recordStop }} journal={newJournal()} overlay={overlay}>
-      <BoothNextPage hasManuscript navigate={vi.fn()} />
-    </BoothHost>,
-  );
+  const daw = {
+    ...dawFor('reaper'),
+    recordStart,
+    recordStop,
+    subscribeTransport: (on: (transport: DawTransport) => void) => (transports.add(on), () => void transports.delete(on)),
+  };
+  const journal = newJournal();
+  const show = () =>
+    render(
+      <BoothHost api={api} daw={daw} journal={journal} overlay={overlay}>
+        <BoothNextPage hasManuscript navigate={vi.fn()} />
+      </BoothHost>,
+    );
+  const view = show();
   await screen.findByRole('button', { name: /^Record$/ });
   await pass(1000);
   const takeKey = async () => {
@@ -64,6 +104,16 @@ async function mount() {
     takeKey,
     overlay,
     view,
+    show,
+    teleprompterStop,
+    records: async () => {
+      await act(async () => transports.forEach((on) => on({ playing: true, recording: true, position: 3 })));
+      await pass(50);
+    },
+    hear: async (event: TeleprompterEvent) => {
+      await act(async () => events.forEach((on) => on(event)));
+      await pass(50);
+    },
     check,
     press: async (key: string, code: string) => {
       await act(async () => void fireEvent.keyDown(document.body, { key, code }));
@@ -205,5 +255,129 @@ describe('leaving, clicking and pressing again while a start is out', () => {
     if (gone) page.view.unmount();
     await page.answer(OK);
     expect(page.recordStop).toHaveBeenCalledTimes(1);
+  });
+});
+
+const brec = () => document.getElementById('brec')!;
+const leaveDuringStart = async (page: Awaited<ReturnType<typeof mount>>) => {
+  await page.takeKey();
+  // Past the moment the Booth says it is waiting.
+  await pass(3500);
+  await page.press('Escape', 'Escape');
+  await pass(500);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Stop and leave/ })));
+  await pass(100);
+};
+
+describe('what a slow start says', () => {
+  it('says it is waiting from the moment a second press calls it off, and nothing for a start answered at the usual speed', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(800);
+    expect(page.toasts()).toEqual([]);
+    await pass(300);
+    expect(page.toasts()).toContain('Waiting for REAPER to start the take. Press again to call it off.');
+    await page.answer(OK);
+    cleanup();
+    const quick = await mount();
+    const said: string[] = [];
+    quick.overlay.subscribe(() => said.push(...quick.toasts()));
+    await quick.takeKey();
+    await quick.answer(OK);
+    await pass(2000);
+    expect(said.filter((text) => text.startsWith('Waiting'))).toEqual([]);
+  });
+
+  it('a double tap that calls off a start the DAW did not have yet starts nothing', async () => {
+    const page = await mount();
+    page.check.ms = 6000;
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    await pass(100);
+    await page.takeKey();
+    expect(page.toasts()).toContain(START_CALLED_OFF);
+    await pass(10_000);
+    expect(page.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('says the DAW started the called-off take once it records, holds that to the outcome, and a press does nothing then', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    expect(brec().getAttribute('aria-label')).toBe('Record, called off. Press to start the take after all');
+    await pass(75_000);
+    expect(page.toasts()).toEqual([START_CALLED_OFF_SENT('REAPER')]);
+    await page.records();
+    expect(page.toasts()).toEqual([startedCalledOffSentence('REAPER')]);
+    expect(brec().getAttribute('aria-busy')).toBe('true');
+    expect(brec().getAttribute('aria-label')).toBe('Record, called off. Stopping the take');
+    await pass(1500);
+    await page.takeKey();
+    expect(page.toasts()).toEqual([startedCalledOffSentence('REAPER')]);
+    await page.answer(OK);
+    expect(page.recordStop).toHaveBeenCalledTimes(1);
+    expect(page.toasts()).toEqual([CALLED_OFF_STOPPED('REAPER')]);
+  });
+
+  it('Stop and leave takes the waiting message away, so "Stopping the take…" is not behind it', async () => {
+    const page = await mount();
+    await leaveDuringStart(page);
+    expect(page.toasts()).toEqual(['Stopping the take…']);
+  });
+
+  it('after Stop and leave the message stays to the answer, listening has ended, and a Booth opened again keeps Record busy', async () => {
+    const page = await mount();
+    await leaveDuringStart(page);
+    await pass(LEAVE_WAIT_MS + 1000);
+    // No take was made, so nothing heard from here may move the reading.
+    expect(page.teleprompterStop).toHaveBeenCalled();
+    page.view.unmount();
+    await pass(20_000);
+    expect(page.toasts()).toEqual([START_CALLED_OFF_SENT('REAPER')]);
+    page.show();
+    await screen.findByRole('button', { name: 'Record, called off' });
+    expect(brec().getAttribute('aria-busy')).toBe('true');
+    await pass(1500);
+    await page.takeKey();
+    expect(page.recordStart).toHaveBeenCalledTimes(1);
+    await page.records();
+    expect(page.toasts()).toEqual([startedCalledOffSentence('REAPER')]);
+    await page.answer(OK);
+    expect(page.recordStop).toHaveBeenCalledTimes(1);
+    expect(page.toasts()).toContain(CALLED_OFF_STOPPED('REAPER'));
+    expect(page.toasts()).not.toContain(startedCalledOffSentence('REAPER'));
+    await waitFor(() => expect(brec().getAttribute('aria-busy')).toBeNull());
+  });
+
+  it('suspected lines heard before the take exists are dropped; one heard during it stays', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(500);
+    await page.hear({ type: 'flag', id: 1, kind: 'skipped', start: 3, end: 6, heard: '' });
+    await page.answer(OK);
+    expect(document.querySelectorAll('[data-flag]').length).toBe(0);
+    await page.hear({ type: 'flag', id: 2, kind: 'skipped', start: 8, end: 9, heard: '' });
+    expect(document.querySelectorAll('[data-flag]').length).toBe(1);
+  });
+
+  it('Stop is busy from the press to the answer, and pressing it again starts nothing', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await page.answer(OK);
+    let stopped = () => {};
+    page.recordStop.mockImplementationOnce(() => new Promise((done) => (stopped = () => done({ ok: true, changed: true, message: '', undoSteps: 1 }))));
+    await pass(2000);
+    await page.takeKey();
+    expect(brec().getAttribute('aria-busy')).toBe('true');
+    expect(brec().getAttribute('aria-label')).toBe('Stop, waiting for the take to stop');
+    await pass(1500);
+    await page.takeKey();
+    await page.click();
+    await act(async () => stopped());
+    await pass(200);
+    expect(page.recordStop).toHaveBeenCalledTimes(1);
+    expect(page.recordStart).toHaveBeenCalledTimes(1);
   });
 });

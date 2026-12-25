@@ -179,29 +179,35 @@ REAPER not confirming in time) is a message with **Check again** too.
 ### A slow connection to REAPER
 
 On a slow connection to REAPER a take can take a while to start. **Record** shows it is busy from the press, and after a
-few seconds a message reads **Waiting for REAPER to start the take. Press again to call it off.** The message stays until the
-take starts or the start ends, the take timer counts from then, and the highlight stays where the take begins until then. One
-press starts one take.
+second a message reads **Waiting for REAPER to start the take. Press again to call it off.** The message stays until the
+take starts or the start ends, the take timer counts from then, and the highlight stays where the take begins until then. What
+is heard before the take exists adds no suspected lines. One press starts one take. **Stop** shows it is busy the same way until
+REAPER answers, and another press does nothing meanwhile.
 
 ![Booth - a take on a slow connection to REAPER: Record is busy and a message says the Booth is waiting for REAPER to start the take](../../images/ui/booth-start-waiting.webp)
 
 - **Calling a start off.** The first press starts a take. A further press more than a second later calls the start off,
   whatever it is still waiting on (a voice still changing, the checks before the start, or REAPER): a take key (Space, Enter, the numpad's Enter or a foot pedal) or the busy **Record**
-  button, which a screen reader names "Record, starting. Press to call it off". A message says so, and pressed again before
-  REAPER has answered, the start stands. If REAPER starts a take you called off, the Booth stops it and keeps what it
-  recorded. Called off before REAPER had the start, nothing is recorded, and the next press starts a take.
+  button, which a screen reader names "Record, starting. Press to call it off". A message says so and stays until REAPER answers;
+  the button is then named "Record, called off. Press to start the take after all", and pressed again before REAPER is seen
+  recording, the start stands. Once REAPER records a take you called off, the message reads **REAPER started the take you
+  called off. Stopping it…**, and the Booth stops it and keeps what it recorded. Called off before REAPER had the start, nothing
+  is recorded, and the next press more than a second later starts a take.
 - **Leaving during a start.** **Stop and leave** waits up to 8 seconds for the start. Past that the take is called off, you
-  leave, a message says so, and the Booth stops the take if REAPER starts it.
+  leave, and the Booth stops the take if REAPER starts it. The message says so on every page until REAPER answers. Open the
+  Booth again meanwhile and **Record** stays busy, and a press starts nothing.
 - **When the Booth cannot tell.** If REAPER takes the start and never confirms it, a message says the app cannot tell
-  whether the take started, and the footer keeps saying so. The app has left a stop for REAPER to read, however long that
-  takes, and **Check again** reads what REAPER is doing. If REAPER is recording, the Booth shows the take with **Stop** and
+  whether the take started. The message stays until you press **Check again** or start again. The app has left a stop for
+  REAPER to read, however long that takes, and **Check again** reads what REAPER is doing: when it is not recording, the
+  message reads **REAPER is not recording now.** If REAPER is recording, the Booth shows the take with **Stop** and
   stops nothing by itself, because it may be a take you started in REAPER. **Stop** asks REAPER to stop it; REAPER stops
   only a take the app started, and otherwise the Booth says to stop it in REAPER.
 - **Stopping a frozen REAPER.** A stop REAPER has not read in time is left for it, so the take stops when REAPER answers
   again. Closing the app with a start or a take out leaves the same stop.
 - **A voice key.** A take that a voice key asked for waits for the voice. A further press calls it off, and no take starts
   if REAPER did not confirm the voice in time. A voice key pressed while a take is already starting changes nothing, and
-  the message says **A take is already starting, so the voice stays as it is.**
+  the message says **A take is already starting, so the voice stays as it is.** (With a start called off, the called-off
+  message stays instead.)
 
 Words you have read are dimmed one at a time, not by line or sentence: as the caret moves, every word before it turns grey, in the
 sentence you are reading as well as in the ones behind it. The word you are on and everything after it stay in full colour, so the

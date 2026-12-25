@@ -11,7 +11,11 @@ import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
-import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
+import { NO_TAKE_UNCONFIRMED_VOICE, START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
+import { createOverlayService } from '../../../overlay/overlayService';
+import type { DawClient } from '../../../ports/daw';
+import { callOffSentStart, endCalledOff } from '../record/calledOffStart';
+import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { START_GUARD_MS } from '../record/useRecordControl';
 
 afterEach(cleanup);
@@ -520,6 +524,23 @@ describe("the Booth's voices", () => {
     expect(hook.current.takeQueued).toBe(false);
     expect(hook.current.dropOwedTake()).toBe('none');
     expect(notify.mock.calls.filter(([text]) => text === VOICE_KEY_START_OUT)).toHaveLength(3);
+    // One topic with everything else said about the start, so the newest answer is the one shown.
+    expect(notify).toHaveBeenCalledWith(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
+  });
+
+  // #4355: a called-off start looks like a starting one, so no other note takes its message's place.
+  it('a voice key while a called-off start is out leaves its message up', async () => {
+    const overlay = createOverlayService();
+    const daw = { projectState: async () => ({ playState: 'stopped' }) } as unknown as DawClient;
+    callOffSentStart(overlay, daw, 'REAPER');
+    const { notify, hook } = await mount({ voiceFolders: true }, false, createMockApi({}, { voiceFolders: true }), {
+      startTake: vi.fn(),
+      startOut: () => true,
+    });
+    await act(async () => hook.current.byKey(1));
+    expect(notify).not.toHaveBeenCalled();
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([START_CALLED_OFF_SENT('REAPER')]);
+    endCalledOff();
   });
 
   // #3657: on a slow DAW link a choice waits the whole delay before the host answers.

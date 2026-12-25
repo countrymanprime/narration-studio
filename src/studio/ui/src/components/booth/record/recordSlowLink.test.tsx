@@ -15,7 +15,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { dawClientFor } from './fixtures';
 import { heldInDawSentence, START_GUARD_SENTENCE } from '../toastSentences';
 import { PRESS_LIMITS_MS } from './pressLimits';
-import { CALLED_OFF_NOT_STARTED, CALLED_OFF_STOPPED, forgetAppTake, NOT_RECORDING_AFTER_ALL, useRecordControl } from './useRecordControl';
+import { CALLED_OFF_NOT_STARTED, CALLED_OFF_STOPPED, forgetAppTake, useRecordControl } from './useRecordControl';
 
 vi.mock('../../../api/uiLog', () => ({ logUi: vi.fn() }));
 
@@ -240,8 +240,18 @@ describe('a start whose outcome is not known', () => {
   it('Check again with no take running says so', async () => {
     const { view, checkAgain } = await unknown();
     await checkAgain();
-    await waitFor(() => expect(view.toasts()).toContain(NOT_RECORDING_AFTER_ALL('REAPER')));
+    // The start may still be on the link, so it says what is true now and no more.
+    await waitFor(() => expect(view.toasts()).toContain('REAPER is not recording now.'));
     expect(view.result.current.recording).toBe(false);
+  });
+
+  it('a new start takes the sentence and its message away', async () => {
+    const { view } = await unknown();
+    await view.press();
+    expect(view.result.current.starting).toBe(true);
+    expect(view.result.current.reason).toBe('');
+    expect(view.toasts()).not.toContain(UNKNOWN);
+    await view.answer(OK);
   });
 
   // The app claims only what it can tell it asked for: a take seen now may be the narrator's own, started in the DAW, and the host's stop is
@@ -276,11 +286,11 @@ describe('a start whose outcome is not known', () => {
     expect(view.stops).toHaveBeenCalledTimes(1);
   });
 
-  it('the footer keeps the unknown sentence, and the message and its Check again stay until answered', async () => {
+  it('the unknown sentence stays for screen readers without a footer line, and the message and its Check again stay until answered', async () => {
     const { view, checkAgain } = await unknown();
     await act(() => vi.advanceTimersByTimeAsync(200_000));
     expect(view.result.current.reason).toBe(UNKNOWN);
-    expect(view.result.current.told).toBe(false);
+    expect(view.result.current.told).toBe(true);
     await checkAgain();
     expect(view.result.current.reason).toBe('');
   });

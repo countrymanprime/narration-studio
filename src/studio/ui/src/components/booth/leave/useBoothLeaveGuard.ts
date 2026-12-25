@@ -4,7 +4,7 @@ import type { LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import type { OverlayService } from '../../../overlay/overlayService';
 import { pageNameFor } from '../../layout/railPages';
 import { noAnswerSentence } from '../../../studio/dawNames';
-import { PRESS_LIMITS_MS } from '../record/pressLimits';
+import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec } from './stopRecordingSpec';
 import { within } from '../../../within';
 
@@ -30,6 +30,8 @@ export type BoothLeaveSession = {
   settle?: () => Promise<boolean>;
   /** Calls off the start that is out, for a leave that cannot wait for it: the take is stopped if the DAW starts it, after the page is gone too. */
   callOffStart?: () => void;
+  /** The narrator said to stop and leave: what the page holds up about the start goes, so "Stopping the take…" is not behind it. */
+  quiet?: () => void;
   /** Writes what the take left behind (the passage map's run); called once the stop is confirmed and before `go`. Must not reject. */
   flush?: () => Promise<void>;
   /** Called when an attempt to stop and leave ends (the stop confirmed and the run written, just before `go`; or the DAW's end, a refusal, no answer): raises what `stopRecording({ deferTell })` held back and lets a later answer raise at once. */
@@ -111,6 +113,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   // narrator who closed it and pressed another exit would otherwise be ignored with nothing on screen (#3349).
   const waiting = useRef(false);
   const sayStopping = useCallback(() => {
+    sessionRef.current.quiet?.();
+    overlay.dismissTopic(PRESS_NOTE_TOPIC);
     overlay.toast('Stopping the take…', { topic: STOPPING_TOPIC, durationMs: STOPPING_TOAST_MS });
   }, [overlay]);
   const wakeOnEnd = useRef<(() => void) | null>(null);
