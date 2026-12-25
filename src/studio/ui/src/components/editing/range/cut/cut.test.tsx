@@ -293,6 +293,23 @@ describe('Delete words and audio', () => {
     expect(toastUndo).toHaveBeenCalledWith('Deleted 2 words and their audio in REAPER.', expect.any(Function), { entry: expect.any(Number) });
   });
 
+  it('a cut whose DAW answer arrives after another project opened records nothing and offers no Undo (#4069)', async () => {
+    let open = true;
+    journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last, projectMark: () => () => open });
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    act(() => cut.remove());
+    const push = calls.push.bind(calls);
+    calls.push = (r) => ((open = false), push(r));
+    await confirm(/Delete 2 words and audio/);
+    expect(calls).toHaveLength(1);
+    expect(log.cuts).toEqual([]);
+    expect(toastUndo).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Another project opened before REAPER finished/), { tone: 'error' });
+    expect(journal.newest()).toBeNull();
+  });
+
   it('leaving-a-gap-moves-nothing', async () => {
     mount();
     await flush();

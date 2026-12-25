@@ -1,5 +1,5 @@
 import type { DawResult } from '../../../api/contracts/daw';
-import type { Command } from '../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type Command } from '../../../studio/journal/createJournal';
 import type { ClickRepairRequest, RangeGainRequest } from '../../../ports/daw';
 import { actionText, appliedLabel, measureText, type CleanupKind, type CleanupParams } from './cleanupOps';
 import { trimRange, type CleanupRow, type TrimmedCheck } from './cleanupRows';
@@ -115,13 +115,14 @@ export function applyCleanupCommand(
     touches: kind === 'gaps' ? ['cuts'] : [],
     daw: true,
     notUndoableReason: `Use Edit > Undo in ${dawName}.`,
-    async run() {
+    async run(stillOpen = () => true) {
       const outcome: ApplyOutcome = { applied: [], stale: [], undoSteps: 0 };
       if (!todo.length) return { ok: false, refusal: { code: 'nothing_selected', reason: 'Nothing is selected.' } };
       const calls = kind === 'gaps' ? trimCalls(todo, params, chapterId, deps, outcome) : takeCalls(kind, todo, params, chapterId, deps, outcome);
       if (!calls) return { ok: false, refusal: { code: 'no_daw_command', reason: 'No DAW command for this yet.' } };
       for (const call of calls) {
         const result = await call.send();
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!result.ok) {
           if (result.code === 'stale') {
             outcome.stale.push(...call.keys);

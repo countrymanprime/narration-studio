@@ -1,4 +1,4 @@
-import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
+import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -120,12 +120,13 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     // names no action and the journal refuses its undo with the DAW's own sentence.
     dawAction: ({ undoSteps }) =>
       plan.kind !== 'recorder' && undoSteps >= 1 && undoSteps <= DAW_RESULT_MAX_UNDO_STEPS ? { kind: CUT_KIND, steps: undoSteps } : undefined,
-    async run() {
+    async run(stillOpen = () => true) {
       if (plan.kind === 'backup-then-daw') {
         if (!beforeCut.length) return refusal('no_backup', NO_BACKUP);
         for (const step of beforeCut) {
           const done = await step.run({ chapterId, ranges: summary.ranges, label });
           if (!done.ok) return done;
+          if (!(await stillOpen())) return PROJECT_CHANGED;
         }
       }
       const ids: string[] = [];
@@ -158,6 +159,8 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
           res = await ask(false);
           if (res.ok) silent = silentGap(reason);
         }
+        // The chapter id may name another book's chapter by now: nothing more is recorded or cut.
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!res.ok) return ids.length ? partly(res.refused ?? res.message) : refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
         message ||= silent ? `${res.message} ${silent}` : res.message;
         if (!res.changed) continue;

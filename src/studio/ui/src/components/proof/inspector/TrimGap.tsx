@@ -9,6 +9,7 @@ import { applyCleanupCommand, outcomeSentence } from '../../editing/cleanup/clea
 import { DEAD_AIR_LIMIT } from '../../editing/cleanup/cleanupOps';
 import { cleanupRows } from '../../editing/cleanup/cleanupRows';
 import { useCleanupDeps } from '../../editing/cleanup/useCleanupDeps';
+import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import { IconButton } from '../../primitives/IconButton';
 import { dawNameOf } from './InspectorActions';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -36,6 +37,7 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
   const caps = useDawCapabilities().caps ?? undefined;
   const [cuts, setCuts] = useState<EditCut[]>();
   const [result, setResult] = useState<{ message: string; failed: boolean }>();
+  const journal = useJournalOrOwn();
   const deps = useCleanupDeps({ cuts: cuts ?? [], onCuts: setCuts });
 
   useEffect(() => {
@@ -70,7 +72,7 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
       setResult(undefined);
       const dawName = dawNameOf(caps);
       try {
-        const done = await applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName).run();
+        const done = await applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName).run(journal.mark());
         if (!done.ok) {
           setResult({ message: done.refusal.reason, failed: true });
           return;
