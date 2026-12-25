@@ -1495,3 +1495,21 @@ describe('CreditsPanel: a host that answers after the panel is gone (#4497, #450
     expect(notify).toHaveBeenLastCalledWith('The credits were not cleared: no disk', 'error', undefined);
   });
 });
+
+describe('CreditsPanel: Retry on a failed template save after moving on (#4502)', () => {
+  it('saves nothing over the template the narrator is on now, and says so', async () => {
+    const { api, notify } = renderPanel();
+    const picker = () => screen.getByRole('combobox', { name: 'Template' }) as HTMLSelectElement;
+    await waitFor(() => expect(picker().options.length).toBeGreaterThanOrEqual(3));
+    const save = vi.spyOn(api, 'saveCreditsTemplate').mockRejectedValueOnce(new Error('disk full'));
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'A text' } });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save template' })));
+    const retry = notify.mock.calls.find((made) => made[1] === 'error')![2] as { onAction: () => void };
+    await act(async () => void fireEvent.change(picker(), { target: { value: picker().options[1]!.value } }));
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'B half' } });
+    await act(async () => retry.onAction());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenLastCalledWith('Nothing was saved: you have left that template.');
+    expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('B half');
+  });
+});

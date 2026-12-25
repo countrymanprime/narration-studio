@@ -371,7 +371,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       notify(
         `The template was not saved: ${apiErrorMessage(error)}`,
         'error',
-        retryAction(() => void saveTemplate()),
+        // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
+        retryAction(() => {
+          if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
+          else notify('Nothing was saved: you have left that template.');
+        }),
       );
       return false;
     } finally {
