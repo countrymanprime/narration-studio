@@ -77,6 +77,9 @@ export const START_BUSY_MOVE = 'A take is already starting, so the reading stays
 
 const ROLL_PAUSE_MS = 700;
 
+/** Said by the press after a refused lookup, which records from the end of the audio though a word is still marked. */
+export const FROM_THE_END = 'Recording from the end of the chapter’s audio, not from the marked word.';
+
 /**
  * Roll again and a punch-in over the DAW's roll. One plan (`rollPlan`) decides every path: a roll the DAW keeps as a
  * take just runs, a destructive one asks once with the take held, a refused one
@@ -88,6 +91,13 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const asking = useRef(false);
+  // The open question is about a press on this chapter: dropping the press closes it, so it never stands over another page (#3320).
+  const questionOver = useRef(new AbortController());
+  // A refused lookup let the chosen start go while its word stays marked: the press that then records from the end says so (#3320).
+  const startLetGo = useRef(false);
+  useEffect(() => {
+    if (session.recording) startLetGo.current = false;
+  }, [session.recording]);
   const hold = useRef(createTakeHold({ pause: () => actionsRef.current.pause(), resume: () => actionsRef.current.resume() }));
 
   const ask = useCallback(
@@ -97,7 +107,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       const { recording } = sessionRef.current;
       const release = recording ? hold.current() : null;
       try {
-        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }));
+        questionOver.current = new AbortController();
+        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }), questionOver.current.signal);
       } finally {
         release?.();
         asking.current = false;
@@ -195,6 +206,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
     inFlight.current.clear();
     pressing.current = null;
     setLookingUp(false);
+    questionOver.current.abort();
   }, []);
   useEffect(() => {
     alive.current = true;
@@ -203,6 +215,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       alive.current = false;
       latestStart.current += 1;
       lookups.clear();
+      questionOver.current.abort();
     };
   }, []);
   /** Ends the wait of start `mine`, unless a newer start owns it now. */
@@ -272,7 +285,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (!go || outdated(wait)) return;
       }
+      // Another chosen start is a new choice; a plain press says it each time until a take runs, since a press can be refused.
+      if (at != null) startLetGo.current = false;
       if (at == null || at >= s.phraseCount) {
+        if (startLetGo.current && !s.recording) actionsRef.current.notify(FROM_THE_END, PRESS_NOTE_TOPIC);
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.
         if (s.recording) return actionsRef.current.beginTake();
         if (pressing.current) {
@@ -314,6 +330,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (target.outcome !== 'found' || target.start === undefined) {
           actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN));
           actionsRef.current.clearStart?.();
+          startLetGo.current = true;
           return;
         }
         const plan = rollPlan(s.capabilities);

@@ -11,7 +11,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { loadLastPlace } from './lastPlace';
+import { loadLastPlace, noteTake } from './lastPlace';
 import type { NarrationApi } from '../../../types';
 import { seedLastPlace } from './testLastPlace';
 
@@ -23,6 +23,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 let address = '';
@@ -52,6 +53,27 @@ describe('the Booth returns to where the narrator left it', () => {
     renderPage();
     await waitFor(() => expect(reading()).toBe('walked'));
     await waitFor(() => expect(address).toContain('chapter=c1'));
+  });
+
+  it('a-chapter-the-host-is-sure-has-nothing-recorded-opens-at-its-top', async () => {
+    keep({ chapterId: 'c1', paragraphId: 'p3', word: 3 });
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, nothingRecorded: true as const })) };
+    };
+    renderPage({ api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+  });
+
+  it('a-chapter-a-take-was-made-in-this-run-keeps-the-place-though-the-list-still-says-nothing-is-recorded', async () => {
+    keep({ chapterId: 'c1', paragraphId: 'p3', word: 3 });
+    noteTake('/proj', 'c1');
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, nothingRecorded: true as const })) };
+    };
+    renderPage({ api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).toBe('walked'));
   });
 
   it('opens-on-another-chapter-than-the-first', async () => {

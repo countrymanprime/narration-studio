@@ -32,6 +32,8 @@ type AlignmentItem struct {
 	PlayRate    float64 `json:"playRate,omitempty"`
 	Position    float64 `json:"position,omitempty"`
 	Length      float64 `json:"length,omitempty"`
+	// SectionStart is tracks.Item.SectionStart, for the host's own use; the page works in SourceStart, which already holds it.
+	SectionStart float64 `json:"-"`
 }
 
 // MarshalJSON sends Position and Length whenever the item is live. A zero is a real answer there (an item at the very start of the project),
@@ -306,6 +308,7 @@ func alignmentItems(items []ItemLine, project tracks.Project) []AlignmentItem {
 			view.Live = true
 			view.TakeGUID, view.SourceStart, view.PlayRate = item.TakeGUID, item.SourceStart, item.PlayRate
 			view.Position, view.Length = item.Position, item.Length
+			view.SectionStart = item.SectionStart
 		}
 		out = append(out, view)
 	}
