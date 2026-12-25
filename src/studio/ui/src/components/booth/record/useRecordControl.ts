@@ -969,7 +969,8 @@ export function useRecordControl({
   }, [daw, recording, reads, projectAsk]);
 
   // An answer is shown unless a newer read's already was: on a slow DAW link the timer asks again before the read out has answered, and dropping it
-  // then would leave the control with no answer for as long as the link stays slow (#3647). Another chapter or setup drops the reads out.
+  // then would leave the control with no answer for as long as the link stays slow (#3647). Another chapter or setup, or a take starting or ending, drops
+  // the reads out: what was asked before says nothing of now (#4365).
   const shownRead = useRef(0);
   const readScope = useRef(0);
   // How many reads the DAW has answered, to tell a slow read the DAW has answered others since from a DAW that has gone quiet.
@@ -978,7 +979,7 @@ export function useRecordControl({
     () => () => {
       readScope.current += 1;
     },
-    [teleprompter, chapterId, readsTracks],
+    [teleprompter, chapterId, readsTracks, recording],
   );
   useEffect(() => {
     if (!readsTracks) {
