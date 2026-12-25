@@ -200,6 +200,14 @@ describe('confidence-line-is-a-number-or-a-reason', () => {
 });
 
 describe('note-steps-and-banner-are-the-merged-ones', () => {
+  it('takes the note back to its top when the evidence changes, so the banner is seen', () => {
+    const t = setup();
+    const note = document.querySelector('[data-inspector-scroll]')!;
+    note.scrollTop = 200;
+    t.recheck(inspectorFinding({ version: 'v2', heard: 'I could not help it' }));
+    expect(note.scrollTop).toBe(0);
+  });
+
   it('raises the banner above the quotes and makes every decision and step inert', async () => {
     const t = setup();
     t.recheck(inspectorFinding({ version: 'v2', heard: 'I could not help it' }));

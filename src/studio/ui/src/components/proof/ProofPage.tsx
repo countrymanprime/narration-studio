@@ -7,7 +7,7 @@ import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { usePageAreaHeight } from './usePageAreaHeight';
+import { usePageAreaHeight } from '../../hooks/usePageAreaHeight';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { reviewFinding } from '../../studio/commands/reviewFinding';

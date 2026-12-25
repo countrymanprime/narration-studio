@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePageAreaHeight } from '../../hooks/usePageAreaHeight';
 import { SavedProjectChip } from '../chapterTracks/SavedProjectChip';
 import type { PickupItem, PickupList } from '../../api/contracts/pickups';
 import type { Measured } from '../../api/schemas/base';
@@ -73,6 +74,8 @@ export function PickupsPage({
   const measurements = usePort('measurements');
   const daw = usePort('daw');
   const overlay = useOverlay();
+  const [sessionColumn, setSessionColumn] = useState<HTMLDivElement | null>(null);
+  const sessionHeight = usePageAreaHeight(sessionColumn);
   const original = usePlayOriginal(
     (sentence, retry) => overlay.toast(sentence, { tone: 'error', ...(retry ? { action: retryAction(retry), topic: ORIGINAL_TOPIC } : {}) }),
     (sentence) => overlay.toast(sentence, { topic: ORIGINAL_TOPIC }),
@@ -348,7 +351,11 @@ export function PickupsPage({
           sharing the list's bottom edge while the list is short (XPK-6, R4TB-7). */}
       <div className={`${PAGE_COLUMN_CLASS} flex min-h-full flex-col`}>
         <div className="grid flex-1 content-start gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_19rem] min-[1180px]:grid-rows-[minmax(0,1fr)]">
-          <div className="min-w-0 min-[1180px]:col-start-2 min-[1180px]:row-start-1">
+          <div
+            ref={setSessionColumn}
+            className="min-w-0 min-[1180px]:col-start-2 min-[1180px]:row-start-1"
+            style={{ '--page-area-height': sessionHeight === undefined ? undefined : `${sessionHeight}px` } as CSSProperties}
+          >
             <SessionPanel
               pickups={inView}
               chapters={chapters}

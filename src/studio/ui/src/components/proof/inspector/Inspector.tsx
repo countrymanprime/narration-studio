@@ -143,6 +143,15 @@ export function Inspector({
     if (result.ok && decisionClock) decisionClock.current = { id: shown.id, at: Date.now() };
     setOutcome(result.ok ? { message: savedMessage(status, fix), failed: false } : { message: result.message, failed: true });
   };
+  // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
+  const note = useRef<HTMLDivElement>(null);
+  const changed = evidence.change !== null;
+  useEffect(() => {
+    const scroller = note.current;
+    if (!changed || !scroller) return;
+    scroller.scrollTop = 0;
+    if (scroller.parentElement) scroller.parentElement.scrollTop = 0;
+  }, [changed]);
   const step = (delta: -1 | 1) => {
     const result = evidence.step(delta);
     setOutcome(result.ok ? undefined : { message: result.message, failed: true });
@@ -180,6 +189,7 @@ export function Inspector({
         />
       </div>
       <div
+        ref={note}
         data-inspector-scroll
         className={`flex flex-col gap-3 ${sideBySide && pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1' : 'flex-none'} ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
       >

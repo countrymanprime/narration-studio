@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 
 /**
- * How tall the page's scroll area leaves a panel that stays in view beside a scrolling list: the area's height less its padding (the page
- * gutter). Undefined until measured. `card` is the panel itself, held in state so it is measured when it first draws.
+ * How tall the page's scroll area leaves a panel that stays in view beside a scrolling list (Proof's Inspector, the Pickups session): the area's
+ * height less its padding (the page gutter), whatever stands above and below it in the window. Undefined until measured. `card` is the panel or
+ * its wrapper, held in state so it is measured when it first draws.
  */
 export function usePageAreaHeight(card: HTMLElement | null): number | undefined {
   const [height, setHeight] = useState<number>();
