@@ -189,7 +189,8 @@ func (n *Navigator) Loop(ctx context.Context, target Target) (LoopStarted, error
 
 // leaveStop writes a stop_loop behind a loop REAPER read and has not confirmed (#3752): the app has taken the play over by then, so
 // a loop that starts late must not play beside it. It is not waited for and never taken back, since REAPER is likely stalled; it
-// reads commands in order, so the stop runs after that loop and before any sent later, and with no loop held it changes nothing.
+// reads commands in order, so the stop runs after that loop, and with no loop held it changes nothing. A loop sent during the wait
+// is ahead of the stop too and is stopped with it; only an answer lost while REAPER still reads commands leaves room for one.
 func (n *Navigator) leaveStop() {
 	runID, _, _, _ := n.open()
 	n.close(runID)

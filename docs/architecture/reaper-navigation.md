@@ -36,7 +36,7 @@ Transcript Compare records the item, take and track GUIDs of each item when it p
 
 `loop_context` takes the item and take GUIDs and a source window. The host pads the finding's source range by `ContextPaddingSeconds` (3 s) on each side (never below 0); REAPER keeps the window inside the item. Then, in this order: stop the transport if it is playing, set the time selection and the loop points to the window, turn repeat on, move the edit cursor to the window start and press Play. Both ranges are set because repeat loops the loop points and REAPER only links them to the time selection by preference (on by default in REAPER 7.80).
 
-A `loop_context` REAPER read and did not confirm (`ErrAnswerLate`) is refused, and the navigator writes a `stop_loop` behind it that it neither waits for nor takes back (#3752): the app has taken the play over by then, and a late loop must not play beside it. REAPER reads commands in order, so the stop runs after that loop and before any sent later.
+A `loop_context` REAPER read and did not confirm (`ErrAnswerLate`) is refused, and the navigator writes a `stop_loop` behind it that it neither waits for nor takes back (#3752): the app has taken the play over by then, and a late loop must not play beside it. REAPER reads commands in order, so the stop runs after that loop (and after any loop sent during the wait, which it stops too).
 
 The first `loop_context` remembers the narrator's time selection, loop points and repeat. A second one (Loop on another finding) re-targets the loop and keeps that memory, so Stop always returns to what the narrator had before any loop.
 

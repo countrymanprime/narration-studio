@@ -14,7 +14,17 @@ func TestALoopREAPERHasNotConfirmedHasAStopLeftBehindIt(t *testing.T) {
 		navigator, client, dir := newNavigatorSession(t)
 		navigator.SetTimeout(30 * time.Millisecond)
 		navigator.SetLateWait(noLateAnswerWithin)
-		fake := startFakeReaper(t, client, dir, func([]string) [][]string { return nil })
+		// REAPER reads the loop and then stalls well past both waits: a stop that could be taken back would be gone by then.
+		var fake *fakeReaper
+		ready := make(chan struct{})
+		fake = startFakeReaper(t, client, dir, func(command []string) [][]string {
+			if command[1] == "loop_context" {
+				<-ready
+				fake.stall(10 * (30*time.Millisecond + noLateAnswerWithin))
+			}
+			return nil
+		})
+		close(ready)
 		_, err := navigator.Loop(context.Background(), Target{ItemGUID: testItem, SourceStart: seconds(3)})
 		if !errors.Is(err, ErrAnswerLate) {
 			t.Fatalf("got %v, want ErrAnswerLate", err)
