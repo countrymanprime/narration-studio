@@ -479,6 +479,12 @@ function BoothSession({
     const waiting = setTimeout(() => overlay.toast(WAITING_FOR_TEXT, { topic: TEXT_WAIT_TOPIC }), TEXT_WAIT_SAYS_MS);
     return new Promise<boolean>((resolve) => textWaiters.current.push(resolve)).finally(() => clearTimeout(waiting));
   };
+  const dropTextWait = () => {
+    overlay.dismissTopic(TEXT_WAIT_TOPIC);
+    textWaiters.current.splice(0).forEach((resolve) => resolve(false));
+  };
+  // Leaving the chapter drops a press that still waits for its text.
+  useEffect(() => dropTextWait, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!textReady && !textFailed) return;
     overlay.dismissTopic(TEXT_WAIT_TOPIC);
@@ -486,8 +492,8 @@ function BoothSession({
     if (waiting.length === 0) return;
     if (textFailed) sayTextNotRead();
     // A turn later, so the chapter has opened at its place before the take reads where it is.
-    const answer = setTimeout(() => waiting.forEach((resolve) => resolve(textReady)), 0);
-    return () => clearTimeout(answer);
+    // Not cancelled by a cleanup: the waiters are already taken, and a dropped press is refused by its own number.
+    setTimeout(() => waiting.forEach((resolve) => resolve(textReady)), 0);
   }, [textReady, textFailed]); // eslint-disable-line react-hooks/exhaustive-deps
   // The pickup session and the bookmarks need the page's reading position, and the page tells them of takes and right-clicks.
   const parts = useRef<{
@@ -526,6 +532,7 @@ function BoothSession({
     dropVoiceWait: () => dropVoiceWait.current(),
     chapterOpening,
     textRead,
+    dropTextWait,
     coldReadEnded,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,

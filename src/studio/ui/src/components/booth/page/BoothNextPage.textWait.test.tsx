@@ -11,6 +11,8 @@ import type { ManuscriptParagraph, NarrationApi } from '../../../types';
 import { forgetAppTake } from '../record/useRecordControl';
 import { TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
 import { BoothNextPage } from './BoothNextPage';
+import { loadChapterPlace } from './lastPlace';
+import { seedLastPlace } from './testLastPlace';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
 beforeEach(() => {
@@ -26,7 +28,8 @@ afterEach(() => {
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-async function mount() {
+/** `recorded` says the chapter is recorded part way, into its second paragraph. */
+async function mount(search?: string, recorded = false) {
   let answer: (read: boolean) => void = () => {};
   const base = pageApi();
   const manuscriptParagraphs = (chapterId: string) =>
@@ -36,9 +39,22 @@ async function mount() {
   const daw = dawFor('reaper');
   const recordStart = vi.spyOn(daw, 'recordStart');
   const overlay = createOverlayService();
+  const manuscriptChapters = async () => {
+    const list = await base.manuscriptChapters();
+    if (!recorded) return list;
+    const recordedThrough = { paragraphId: 'p2', word: 3, percent: 45, complete: false, source: 'booth', confident: true } as const;
+    return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedThrough })) };
+  };
+  const lookups = vi.fn(async () => ({ outcome: 'never_recorded' as const }));
   render(
-    <BoothHost api={pageApi({ manuscriptParagraphs } as Partial<NarrationApi>)} daw={daw} journal={newJournal()} overlay={overlay}>
-      <BoothNextPage hasManuscript navigate={vi.fn()} />
+    <BoothHost
+      api={pageApi({ manuscriptParagraphs, manuscriptChapters, boothPunchTarget: lookups } as Partial<NarrationApi>)}
+      daw={daw}
+      journal={newJournal()}
+      overlay={overlay}
+      search={search}
+    >
+      <BoothNextPage hasManuscript navigate={vi.fn()} projectFolder="/proj" />
     </BoothHost>,
   );
   await pass(1000);
@@ -51,7 +67,7 @@ async function mount() {
     await pass(200);
   };
   const toasts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
-  return { recordStart, space, answerText, toasts };
+  return { lookups, recordStart, space, answerText, toasts };
 }
 
 describe('a take pressed while the chapter’s text is being read', () => {
@@ -66,6 +82,40 @@ describe('a take pressed while the chapter’s text is being read', () => {
     await page.answerText(true);
     expect(page.recordStart).toHaveBeenCalledTimes(1);
     expect(page.toasts()).not.toContain(WAITING_FOR_TEXT);
+  });
+
+  it.each([
+    ['nothing chosen', '?chapter=c1', '', false],
+    ['a line in the address', '?chapter=c1&para=p3&at=0', '', false],
+    ['a place kept from the last visit', '?chapter=c1', 'p3', false],
+    ['a chapter recorded part way', '?chapter=c1', '', true],
+  ] as const)('%s: a press during the wait does what a press after the text does', async (_name, search, kept, recorded) => {
+    const run = async (during: boolean) => {
+      if (kept) seedLastPlace('/proj', { chapterId: 'c1', paragraphId: kept, word: 2 });
+      const page = await mount(search, recorded);
+      if (during) await page.space();
+      await page.answerText(true);
+      if (!during) await page.space();
+      await pass(500);
+      const made = { lookups: page.lookups.mock.calls, starts: page.recordStart.mock.calls, place: loadChapterPlace('/proj', 'c1') };
+      cleanup();
+      window.localStorage.clear();
+      forgetAppTake();
+      return made;
+    };
+    const after = await run(false);
+    expect(await run(true)).toEqual(after);
+  });
+
+  it('a call-off takes the waiting message with it, and a read that then fails says nothing', async () => {
+    const page = await mount();
+    await page.space();
+    await pass(1100);
+    await page.space();
+    await pass(1100);
+    expect(page.toasts()).not.toContain(WAITING_FOR_TEXT);
+    await page.answerText(false);
+    expect(page.toasts()).not.toContain(TEXT_NOT_READ);
   });
 
   it('a second press calls it off', async () => {

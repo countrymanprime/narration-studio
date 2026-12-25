@@ -51,6 +51,10 @@ export type RollActions = TakeControls & {
   /** Null when no voice choice is out. Otherwise whether the press may go on once it is answered: false when it was refused or never answered (said
    * already), or the Booth was left. A press waits for it before anything is looked up, so a take is never on a voice the narrator was leaving. */
   settleVoice?: () => Promise<boolean> | null;
+  /** Null once the chapter's text is drawn; else whether the press may go on once it is (#4543). What is chosen is only known then. */
+  settleText?: () => Promise<boolean> | null;
+  /** The press waiting for the text was dropped: its wait and message go. */
+  dropTextWait?: () => void;
   /** The press that had `chooseVoice` set the passage's voice has ended, started or not: the narrator may choose a voice again. */
   releaseVoice?: () => void;
   /** Lets go of the phrase the narrator chose. */
@@ -95,6 +99,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const questionOver = useRef(new AbortController());
   // A refused lookup let the chosen start go while its word stays marked: the press that then records from the end says so (#3320).
   const startLetGo = useRef(false);
+  // The press waiting for the chapter's text, by its number; a dropped one no longer matches `latestStart`.
+  const textWait = useRef<number | null>(null);
   useEffect(() => {
     if (session.recording) startLetGo.current = false;
   }, [session.recording]);
@@ -207,6 +213,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
     pressing.current = null;
     setLookingUp(false);
     questionOver.current.abort();
+    actionsRef.current.dropTextWait?.();
   }, []);
   useEffect(() => {
     alive.current = true;
@@ -267,8 +274,24 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
    */
   const startTake = useCallback(
     async (from?: number) => {
+      if (!sessionRef.current.recording && actionsRef.current.echoesStop?.()) return;
+      const text = sessionRef.current.recording ? null : actionsRef.current.settleText?.();
+      if (text) {
+        if (pressing.current || textWait.current === latestStart.current) return;
+        // Not `pressing`: nothing is chosen yet, so the chapter's own placement must still move the reading (`pressUnderway`).
+        const wait = (textWait.current = ++latestStart.current);
+        setLookingUp(true);
+        let read: boolean;
+        try {
+          read = await text;
+        } finally {
+          if (textWait.current === wait) textWait.current = null;
+          endWait(wait);
+        }
+        if (!read || outdated(wait)) return;
+      }
+      // Read after the wait for the text: the chapter opens at its place only then.
       const s = sessionRef.current;
-      if (!s.recording && actionsRef.current.echoesStop?.()) return;
       const at = from ?? (s.chosen ? s.chosen() : s.punchAt);
       const waiting = s.recording ? null : actionsRef.current.settleVoice?.();
       if (waiting) {

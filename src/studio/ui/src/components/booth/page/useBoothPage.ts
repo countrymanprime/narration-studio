@@ -109,6 +109,8 @@ export type BoothPageOptions = {
   chapterOpening?: () => boolean;
   /** Null once the chapter's text is drawn; else the wait for it, answering whether it came (#4543). */
   textRead?: () => Promise<boolean> | null;
+  /** The press that waited was dropped: its wait and its message go with it. */
+  dropTextWait?: () => void;
   /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
   leavingBooth?: () => boolean;
   /** Kept by the page across chapters: set when a chapter change ends a cold read, for the page to say. */
@@ -213,6 +215,7 @@ export function useBoothPage(options: BoothPageOptions) {
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
     textRead: options.textRead,
+    dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
     voiceTakeQueued: options.voiceTakeQueued,
   });
@@ -224,6 +227,7 @@ export function useBoothPage(options: BoothPageOptions) {
     dropOwedTake: options.dropOwedTake,
     voiceChoiceOut: options.voiceChoiceOut,
     textRead: options.textRead,
+    dropTextWait: options.dropTextWait,
     dropVoiceWait: options.dropVoiceWait,
     voiceTakeQueued: options.voiceTakeQueued,
   };
@@ -1001,23 +1005,18 @@ export function useBoothPage(options: BoothPageOptions) {
       releaseVoice: () => {
         passageVoiceHeld.current = null;
       },
+      settleText: () => extras.current.textRead?.() ?? null,
+      dropTextWait: () => extras.current.dropTextWait?.(),
       settleVoice: () => {
+        const out = extras.current.voiceChoiceOut?.();
+        if (!out) return null;
         const token = pressToken.current;
-        // A take with nothing to read waits for the chapter's text, on the same waiting start a voice choice uses (#4543).
-        const text = extras.current.textRead?.() ?? null;
-        const voice = () => {
-          const out = extras.current.voiceChoiceOut?.();
-          if (!out) return null;
-          overlay.dismissTopic(PRESS_TOPIC);
-          return limited('voiceChoice', out).then((chosen) => {
-            if (token !== pressToken.current) return false;
-            if (chosen.timedOut) pressRefusal('The voice could not be set in time, so no take was started.');
-            return !chosen.timedOut && chosen.value;
-          });
-        };
-        if (!text) return voice();
         overlay.dismissTopic(PRESS_TOPIC);
-        return text.then((read) => (read && token === pressToken.current ? (voice() ?? true) : false));
+        return limited('voiceChoice', out).then((chosen) => {
+          if (token !== pressToken.current) return false;
+          if (chosen.timedOut) pressRefusal('The voice could not be set in time, so no take was started.');
+          return !chosen.timedOut && chosen.value;
+        });
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;
