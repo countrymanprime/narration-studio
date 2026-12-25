@@ -115,7 +115,8 @@ type HostCall = { steps: Step[]; deadline?: number; overrun?: Fail };
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
 // something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the Booth's state read, the last action an Undo checks and the reads
-// before Add FX and Stack (`bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the host's own slow link.
+// before Add FX, Stack, Split and the audio repairs
+// (`bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the host's own slow link.
 const ANSWER_MS = 3_000;
 const LONG_MS = ANSWER_MS + 20_000;
 const TRACKS_LIVE_MS = 7_000;
@@ -279,8 +280,8 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   ),
   dawSaveProject: LATE_REFUSAL,
   dawDeleteRange: afterTracks(answer(refused(TOOK_NOT_CONFIRMED)), LONG_MS),
-  dawTrimRange: LATE_REFUSAL,
-  dawSplitTake: LATE_REFUSAL,
+  dawTrimRange: READ_THEN_WRITE,
+  dawSplitTake: READ_THEN_WRITE,
   dawStackTakes: READ_THEN_WRITE,
   dawUnstackTakes: READ_THEN_WRITE,
   // The roll keeps its 5 s (`rollTimeout`): past it a roll REAPER has read is said as taken, not waited for. A play-position read that fails
@@ -299,8 +300,8 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   dawStopFxCompare: LATE_REFUSAL,
   dawChooseFxForRange: LATE_REFUSAL,
   dawChosenFxForRange: SHORT_REFUSAL,
-  dawReduceRangeGain: LATE_REFUSAL,
-  dawRepairClick: LATE_REFUSAL,
+  dawReduceRangeGain: READ_THEN_WRITE,
+  dawRepairClick: READ_THEN_WRITE,
   dawReplaceRange: LATE_REFUSAL,
   dawRestoreReplacement: LATE_REFUSAL,
   workspaceHideTakes: LATE_REFUSAL,

@@ -18,7 +18,7 @@ import (
 
 // fxRangeTimeout bounds one apply_fx_range or remove_fx_range request, with the list_fx_chains read before an apply: each is
 // a single undo block in REAPER, like delete_range.
-const fxRangeTimeout = deleteRangeTimeout
+const fxRangeTimeout = readThenWriteTimeout
 
 const (
 	// fxRangeBadChainSentence is apply_fx_range's and remove_fx_range's own answer for a chain REAPER does not list

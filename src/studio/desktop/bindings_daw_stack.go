@@ -14,7 +14,7 @@ import (
 
 // stackTakesTimeout bounds one stack_takes or unstack_takes request with the chapter_track_state read before it: each is a
 // single undo block in REAPER, like delete_range.
-const stackTakesTimeout = deleteRangeTimeout
+const stackTakesTimeout = readThenWriteTimeout
 
 const (
 	stackTooManySentence     = "Stack at most %d passages at a time."
