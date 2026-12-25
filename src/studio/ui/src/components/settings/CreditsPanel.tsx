@@ -369,7 +369,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     } catch (error) {
       // Saving the same template again writes the same body, so it is safe to repeat.
       notify(
-        apiErrorMessage(error),
+        `The template was not saved: ${apiErrorMessage(error)}`,
         'error',
         retryAction(() => void saveTemplate()),
       );
@@ -412,7 +412,17 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   // Spaces only. An empty name is fine: the host names the template by its kind, and New starts that way.
   const blankName = draftName !== '' && hostTrim(draftName) === '';
   // Why Save template is off, on the button itself: a line under a field would move everything below it.
-  const saveBlocked = !templateDirty || busy ? '' : blankName ? 'Give the template a name.' : blankTemplate ? 'Type the template’s text.' : '';
+  // A button off with a reason keeps the focus that pressed it, so a second Enter does nothing rather than landing in the text (#4502).
+  const saveBlocked =
+    !templatesLoaded || busy
+      ? ''
+      : !templateDirty
+        ? 'No changes to save.'
+        : blankName
+          ? 'Give the template a name.'
+          : blankTemplate
+            ? 'Type the template’s text.'
+            : '';
   useUnsavedDraft('credits-template', {
     dirty: draftHeld,
     label: 'your credit template edit',
@@ -588,7 +598,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               label="Template"
               value={selectedId}
               disabled={busy || !templatesLoaded}
-              onChange={(id) => id !== selectedId && guarded(() => setSelectedId(id))}
+              onChange={(id) => id !== selectedId && guarded(() => setSelectedId(id), { settle: false })}
               fullWidth
               options={[
                 // A New draft is in no list yet, and the picker must not go on showing the template it came from.
@@ -661,22 +671,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         />
         {/* The reason's wrapper takes the column's width otherwise. */}
         <div className="self-start">
-          <Button
-            variant="primary"
-            type="button"
-            disabled={!saveBlocked && (!templateDirty || busy || blankTemplate)}
-            disabledReason={saveBlocked}
-            pending={busy}
-            onClick={async () => {
-              const button = document.activeElement;
-              if (!(await saveTemplate())) return;
-              // The button goes off once all is saved, which drops focus: the template's text is the next place, unless the narrator has moved.
-              setTimeout(() => {
-                if (document.activeElement === document.body || (document.activeElement === button && (button as HTMLButtonElement).disabled))
-                  editor.current?.parentElement?.querySelector('textarea')?.focus();
-              });
-            }}
-          >
+          <Button variant="primary" type="button" disabled={!templatesLoaded} disabledReason={saveBlocked} pending={busy} onClick={() => void saveTemplate()}>
             Save template
           </Button>
         </div>

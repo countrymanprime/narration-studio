@@ -5,7 +5,8 @@
 // (`notify(_, 'error')`, `overlay.toast(_, { tone: 'error' })` and `useErrorToast(_)`). Adding or removing one renumbers the ones after it.
 //
 // Retry belongs on a failure whose repeat is safe (a save of the same value, a read) and whose trigger the narrator cannot press again.
-// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal.
+// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal. The exception is a failed credits template
+// delete or duplicate (#4502, the designer's direction): the narrator already chose it, nothing was done, and the Retry acts on that template by its id.
 
 type RetryVerdict = 'yes' | 'no' | 'n/a';
 export type RetryJudgment = { retry: RetryVerdict; reason: string };

@@ -81,7 +81,7 @@ describe('CreditsPanel', () => {
     const { api } = renderPanel();
     await screen.findByRole('combobox', { name: 'Template' });
     const saveButton = screen.getByRole('button', { name: 'Save template' });
-    expect(saveButton).toHaveProperty('disabled', true);
+    expect(saveButton.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     const body = screen.getByLabelText('Body') as HTMLTextAreaElement;
     fireEvent.change(body, { target: { value: '[Title], read by [Narrator].' } });
@@ -235,7 +235,7 @@ describe('CreditsPanel', () => {
     // list#2 fails.
     lists[1]!.fail();
     await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(screen.getByRole('button', { name: 'Save template' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Save template' }).getAttribute('aria-disabled')).toBe('true');
     expect(registry.heldNow()).toHaveLength(0);
   });
 
@@ -1448,14 +1448,18 @@ describe('CreditsPanel: a Retry after a failed Delete or Duplicate, and where fo
     expect(nameBox().value).toBe('Typed since');
   });
 
-  it('Save template leaves focus on the text', async () => {
-    renderPanel();
+  it('Save template keeps focus once it has nothing to save, and says so', async () => {
+    const { api } = renderPanel();
     await ready();
     fireEvent.change(nameBox(), { target: { value: 'Renamed' } });
     const save = screen.getByRole('button', { name: 'Save template' });
     save.focus();
+    const sent = vi.spyOn(api, 'saveCreditsTemplate');
     await click('Save template');
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Body')));
+    await waitFor(() => expect(save.getAttribute('aria-description')).toBe('No changes to save.'));
+    expect(document.activeElement).toBe(save);
+    await click('Save template');
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 
   it('Use this suggestion leaves focus on its field, and Clear credits on the first', async () => {
