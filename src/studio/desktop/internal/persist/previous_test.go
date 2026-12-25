@@ -159,6 +159,52 @@ func TestACrashBetweenTheTwoWritesLosesNothing(t *testing.T) {
 	}
 }
 
+func TestASaveThatLandsDuringARestoreIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	save(t, nil, path, `{"text":"one"}`)
+	save(t, nil, path, `{"text":"two"}`)
+	put(t, path, `{`)
+	var got doc
+	outcome := (*Reporter)(nil).ReadJSON(path, "notes", NarratorData, func(raw []byte) error {
+		if string(raw) == `{` {
+			if err := WriteFile(path, []byte(`{"text":"new work"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return json.Unmarshal(raw, &got)
+	})
+
+	if outcome != Loaded || got.Text != "new work" || contentOf(t, path) != `{"text":"new work"}` {
+		t.Fatalf("outcome %v, text %q, file %q", outcome, got.Text, contentOf(t, path))
+	}
+}
+
+func TestAnUnusedCopySurvivesTheSaveAfterAQuarantine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	put(t, path, `{"schemaVersion":3,"text":7}`)
+	put(t, path+PreviousSuffix, `{"schemaVersion":2,"text":"notes"}`)
+	if _, outcome := readDoc(nil, path, NarratorData); outcome != Quarantined {
+		t.Fatalf("outcome %v", outcome)
+	}
+	save(t, nil, path, `{"text":"fresh"}`)
+
+	kept, err := filepath.Glob(path + ".corrupt-*" + PreviousSuffix)
+	if err != nil || len(kept) != 1 || contentOf(t, kept[0]) != `{"schemaVersion":2,"text":"notes"}` {
+		t.Fatalf("the copy is gone: %v %v", kept, err)
+	}
+}
+
+func TestAnUnreadableCopyLeavesBothFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	put(t, path, `{`)
+	if err := os.Mkdir(path+PreviousSuffix, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome := readDoc(nil, path, NarratorData); outcome != Unreadable || contentOf(t, path) != `{` {
+		t.Fatalf("outcome %v", outcome)
+	}
+}
+
 // Every writer of a narrator's file keeps the previous copy: a package that reads one as NarratorData calls KeepPrevious.
 func TestEveryNarratorDataPackageKeepsAPreviousCopy(t *testing.T) {
 	reads, keeps := map[string]bool{}, map[string]bool{}
@@ -212,6 +258,9 @@ func TestARestoreThatFailsLeavesTheDamagedFile(t *testing.T) {
 
 	if _, outcome := readDoc(nil, path, NarratorData); outcome != Unreadable {
 		t.Fatalf("outcome %v", outcome)
+	}
+	if kept, _ := filepath.Glob(path + ".corrupt-*"); len(kept) != 0 {
+		t.Fatalf("a failed restore left %v", kept)
 	}
 	if contentOf(t, path) != `{` || contentOf(t, path+PreviousSuffix) != `{"text":"one"}` {
 		t.Fatal("a file changed")

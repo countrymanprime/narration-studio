@@ -364,6 +364,9 @@ func (s *Service) read() (voiceFile, error) {
 	if newer > 0 {
 		return voiceFile{}, ErrNewer
 	}
+	if outcome == persist.Unreadable {
+		return voiceFile{}, fmt.Errorf("your %s file could not be read, so nothing was changed", what)
+	}
 	if outcome == persist.Loaded {
 		if decoded.Tracks == nil {
 			decoded.Tracks = map[string]trackEntry{}

@@ -186,7 +186,7 @@ func readBackups(path string, reporter *persist.Reporter) (backupsTable, error) 
 }
 
 // writeBackups replaces the table through a temporary file and a rename; the caller holds its lock.
-func writeBackups(path string, table backupsTable) error {
+func writeBackups(path string, table backupsTable, reporter *persist.Reporter) error {
 	table.SchemaVersion = BackupsSchemaVersion
 	if table.Backups == nil {
 		table.Backups = []Backup{}
@@ -201,7 +201,7 @@ func writeBackups(path string, table backupsTable) error {
 	if err != nil {
 		return err
 	}
-	(*persist.Reporter)(nil).KeepPrevious(path)
+	reporter.KeepPrevious(path)
 	if err := persist.WriteFile(path, raw, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", backupsWhat, err)
 	}

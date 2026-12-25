@@ -278,13 +278,13 @@ func chapterTrackCreateIn(ctx context.Context, svc hostServices, creator dawport
 	var notes []string
 	if len(made) > 0 {
 		voice = &made[0]
-		setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+		setup, _ := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 		extrasVoice := extrasIsVoice(setup)
 		for position, child := range made {
 			isExtras := position > 0 && strings.EqualFold(oneLineName(child.Name), extrasName) && !extrasVoice
 			kids = append(kids, createdChild{createdTrack: child, NotVoice: isExtras})
 			if isExtras {
-				if _, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).SetNotVoice(child.GUID, true); err != nil {
+				if _, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).SetNotVoice(child.GUID, true); err != nil {
 					notes = append(notes, fmt.Sprintf("“%s” was added but could not be marked as not a voice: %s. Mark it in the Engine panel.", child.Name, strings.TrimRight(strings.TrimSpace(err.Error()), ".")))
 				}
 				continue
@@ -373,7 +373,7 @@ func oneLineName(text string) string {
 
 // voiceFoldersLayout says whether the open project's chapters are folders of voices (voice-tracks.json); a project with no file is flat.
 func voiceFoldersLayout(svc hostServices) (bool, error) {
-	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	if err != nil {
 		return false, err
 	}

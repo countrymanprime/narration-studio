@@ -146,6 +146,11 @@ func (r *Reporter) keptName(path string) string {
 
 func (r *Reporter) quarantine(path, what string) {
 	kept := r.keptName(path)
+	// The previous copy that was not used goes aside with the damaged file: left in place, the next save would take the missing
+	// file for a cleared one and remove it.
+	if err := Rename(path+PreviousSuffix, kept+PreviousSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.log("persisted_previous", fmt.Sprintf("the previous copy of %s could not be moved aside: %v", filepath.Base(path), err))
+	}
 	r.log("persisted_corrupt", fmt.Sprintf("%s file %s is not valid JSON; keeping it as %s and starting a fresh one", what, filepath.Base(path), filepath.Base(kept)))
 	move := Rename
 	if r != nil && r.rename != nil {

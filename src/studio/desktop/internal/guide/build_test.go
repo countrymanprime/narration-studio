@@ -3,6 +3,7 @@ package guide
 import (
 	"context"
 	"crypto/sha256"
+	"desktop/internal/persist"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -562,5 +563,26 @@ func TestALongerNameOfOneTitleWordTakesTheShorterOne(t *testing.T) {
 	entries := entitiesIn(document)
 	if len(entries) != 1 || entries[0]["canonical_name"] != "Lord" || entries[0]["occurrence_count"] != 5.0 || entries[0]["aliases"].([]any)[0].(map[string]any)["text"] != "Ord" {
 		t.Fatalf("entries %v", entries)
+	}
+}
+
+// A build over a damaged Story Bible starts from its previous copy, so a locked entry is not lost (persist.KeepPrevious).
+func TestBuildOverADamagedFileKeepsTheNarratorsEntries(t *testing.T) {
+	s := book(t, `{"schema_version": 2, "entities": [{"id": "mine", "canonical_name": "Zebulon Quill", "category": "PERSON", "locked": true}]}`, "Ada nodded.")
+	raw, err := os.ReadFile(s.guidePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.guidePath()+persist.PreviousSuffix, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.guidePath(), []byte(`{"entit`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	document, _ := buildWith(t, s, nil)
+
+	if byName(document)["Zebulon Quill"] == nil {
+		t.Fatalf("the locked entry is gone: %v", builtNames(document))
 	}
 }

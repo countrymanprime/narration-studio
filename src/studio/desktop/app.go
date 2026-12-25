@@ -871,6 +871,7 @@ func (h *Host) configureLocked(next config) {
 		Choices: editing.NewChoiceStore(h.config.projectFolder),
 	}, nil)
 	h.character = character.New(character.Config{
+		Reporter:    h.persist,
 		Project:     h.config.projectFolder,
 		ProjectFile: func() (string, error) { return selectedProjectFile(projectFolder, settingsStore) },
 		// Reads the saved .rpp through the DAW port's offline role instead of tracks.Parse directly.
