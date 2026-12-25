@@ -11,7 +11,7 @@ import { PortOverrides } from '../../../ports/usePort';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
 import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
-import { POLL_MS, READY_FOLLOWING_POLL_MS, READY_POLL_MS, TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
+import { POLL_MS, READY_FOLLOWING_POLL_MS, READY_POLL_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, skipStartGuard } from './useRecordControl';
 
 // A take one test leaves running is not the next test's.
 beforeEach(() => forgetAppTake());
@@ -257,7 +257,7 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
     expect(daw.result.current.recording).toBe(true);
     state = 'stopped';
-    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 2 + 50));
     await waitFor(() => expect(daw.result.current.recording).toBe(false));
     expect(daw.notify).toHaveBeenCalledWith(expect.stringMatching(/stopped recording/), TAKE_TOPIC);
   });
@@ -271,10 +271,37 @@ describe('a lost transport event does not leave the REC pill wrong', () => {
     await act(() => daw.result.current.toggle());
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
     state = 'stopped';
-    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 2 + 50));
     await waitFor(() => expect(daw.result.current.recording).toBe(false));
     expect(daw.result.current.echoesStop()).toBe(false);
     expect(daw.result.current.resting).toBe(false);
+  });
+
+  it('one false stopped read between recording reads keeps the take, and the next press stops it instead of starting another (#4266)', async () => {
+    let state: 'recording' | 'stopped' = 'recording';
+    const daw = mount(CONNECTED);
+    const recordStart = vi.fn(async () => ({ ok: true, changed: false, message: '', undoSteps: 0 }));
+    const recordStop = vi.fn(async () => ({ ok: true, changed: false, message: '', undoSteps: 0 }));
+    daw.client.recordStart = recordStart;
+    daw.client.recordStop = recordStop;
+    daw.client.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: state, playPosition: 3 });
+    await waitFor(() => expect(daw.result.current.disabled).toBe(false));
+    await act(() => daw.result.current.toggle());
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 50));
+    // Twice over, apart: the count of stopped reads starts again at each recording one.
+    for (let n = 0; n < 2; n += 1) {
+      state = 'stopped';
+      await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+      state = 'recording';
+      await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    }
+    expect(daw.result.current.recording).toBe(true);
+    expect(daw.result.current.startedByApp).toBe(true);
+    expect(daw.notify).not.toHaveBeenCalledWith(expect.anything(), TAKE_TOPIC);
+    skipStartGuard();
+    await act(() => daw.result.current.toggle());
+    expect(recordStart).toHaveBeenCalledTimes(1);
+    expect(recordStop).toHaveBeenCalledTimes(1);
   });
 
   it('a take whose start and stop were both missed (never heard recording) ends after three quiet reads, not at the first', async () => {

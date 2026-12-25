@@ -1,4 +1,6 @@
 import { plural } from '../../../../../plural';
+import { pressIsClickThrough } from '../../../../primitives/echoGuard';
+import { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../../api/contracts/marks';
 import { withoutSent } from '../../../../../studio/drafts/withoutSent';
@@ -52,6 +54,7 @@ export function NoteCard({
   active,
   editing,
   actions,
+  remove,
 }: {
   mark: Mark;
   types: readonly MarkType[];
@@ -64,10 +67,14 @@ export function NoteCard({
    * stood when it was asked for: the card holds the open editor by the message's own key and ignores the index after that (#3458, round 3). */
   editing: string | null;
   actions: NoteActions;
+  /** The list's one remove rule (`useRowRemoval`). */
+  remove: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [reply, setReply] = useState('');
   const [who, setWho] = useState<MarkThreadAuthor>(asks ? 'author' : 'you');
   const ref = useRef<HTMLElement>(null);
+  // The messages are a list of their own inside the card: after the last one, focus stays here, on the reply box (#4466).
+  const { remove: removeMessage } = useRowRemoval(ref, 'message');
   const type = types.find((row) => row.key === mark.type);
   const resolved = mark.status === 'resolved';
   const messages = markMessages(mark);
@@ -170,6 +177,15 @@ export function NoteCard({
     }
     void actions.onDelete(mark.id);
   };
+  // A message's bin going moves Reply and Mark resolved up under the pointer: the second click of that double click sends nothing (#4466).
+  const pressReply = () => {
+    if (pressIsClickThrough()) return;
+    addReply();
+  };
+  const pressResolve = () => {
+    if (pressIsClickThrough()) return;
+    void send(actions.onResolve);
+  };
   const addReply = () => {
     if (!reply.trim()) {
       overlay.toast('Write the reply or note first.');
@@ -204,7 +220,7 @@ export function NoteCard({
         {asks && <StatusBadge tone={resolved ? 'success' : 'warning'} label={resolved ? 'Resolved' : 'Open'} />}
         <IconButton action="locate" size="sm" onClick={() => actions.onShow(mark.id)} />
         {asks && <IconButton action="copyQuery" size="sm" onClick={() => void actions.onCopy(mark)} />}
-        <IconButton action="deleteNote" size="sm" variant="danger" onClick={() => void deleteNote()} />
+        <IconButton action="deleteNote" size="sm" variant="danger" data-row-remove onClick={(event) => remove(event, () => void deleteNote())} />
       </div>
       <blockquote className="m-0 font-serif text-[0.88rem] text-[var(--text)]">{quote ? `“${quote}”` : null}</blockquote>
       <div className="text-[0.8rem] text-[var(--text-muted)]">{line}</div>
@@ -231,7 +247,13 @@ export function NoteCard({
                     {when(message.at)}
                     <span className="flex gap-0.5">
                       <IconButton action="editMessage" size="sm" onClick={() => actions.onEdit(mark.id, message.index)} />
-                      <IconButton action="deleteMessage" size="sm" variant="danger" onClick={() => void actions.onDeleteMessage(mark.id, message.index)} />
+                      <IconButton
+                        action="deleteMessage"
+                        size="sm"
+                        variant="danger"
+                        data-row-remove="message"
+                        onClick={(event) => removeMessage(event, () => void actions.onDeleteMessage(mark.id, message.index))}
+                      />
                     </span>
                   </span>
                 </>
@@ -241,7 +263,7 @@ export function NoteCard({
         </ul>
       )}
       {asks && resolved ? (
-        <div className="flex">
+        <div data-row-add className="flex">
           <Button variant="secondary" size="sm" onClick={() => void actions.onReopen(mark.id)}>
             Reopen
           </Button>
@@ -261,17 +283,18 @@ export function NoteCard({
             />
           )}
           <NoteTextarea
+            data-row-add
             aria-label={asks ? 'Reply or note' : 'Add to this note'}
             placeholder={asks ? 'Paste the reply, or add a note' : messages.length ? 'Add to this note' : 'Write a note'}
             value={reply}
             onChange={(event) => setReply(event.target.value)}
           />
           <div className="flex gap-1.5">
-            <Button variant="secondary" size="sm" onClick={addReply}>
+            <Button variant="secondary" size="sm" onClick={pressReply}>
               Reply
             </Button>
             {asks && (
-              <Button size="sm" onClick={() => void send(actions.onResolve)}>
+              <Button size="sm" onClick={pressResolve}>
                 Mark resolved
               </Button>
             )}

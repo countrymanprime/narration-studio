@@ -257,7 +257,7 @@ describe('ProjectPicker', () => {
       });
       await screen.findByText(arabic);
 
-      fireEvent.click(removeButton(arabic));
+      fireEvent.click(removeButton(arabic), { detail: 1 });
 
       expect(notify).toHaveBeenCalledWith(
         `Removed \u2068${arabic}\u2069 from recent projects. Its files are kept.`,
@@ -271,7 +271,7 @@ describe('ProjectPicker', () => {
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
 
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       expect(screen.queryByText(VOLTAGE)).toBeNull();
       expect(notify).toHaveBeenCalledWith(`Removed ${VOLTAGE} from recent projects. Its files are kept.`, 'info', expect.objectContaining({ label: 'Undo' }));
@@ -288,7 +288,7 @@ describe('ProjectPicker', () => {
       const { api, notify } = renderPicker();
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       act(() => notify.mock.calls[0]![2]!.onAction());
       await act(async () => {
@@ -303,11 +303,11 @@ describe('ProjectPicker', () => {
       const { api, notify } = renderPicker();
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(REMOVE_UNDO_MS - 1_000);
       });
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       act(() => notify.mock.calls[0]![2]!.onAction());
       await act(async () => {
@@ -330,7 +330,7 @@ describe('ProjectPicker', () => {
         </ApiProvider>,
       );
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       unmount();
 
@@ -348,7 +348,7 @@ describe('ProjectPicker', () => {
         </ApiProvider>,
       );
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
       unmount();
 
       notify.mock.calls[0]![2]!.onAction();
@@ -360,7 +360,7 @@ describe('ProjectPicker', () => {
       const { api } = renderPicker();
       vi.spyOn(api, 'removeRecentProject').mockRejectedValue(new Error('could not update recent projects'));
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(REMOVE_UNDO_MS);
@@ -374,7 +374,7 @@ describe('ProjectPicker', () => {
       renderPicker();
       await screen.findByText(ALICE);
 
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
 
       await waitFor(() => expect(document.activeElement).toBe(removeButton(VOLTAGE)));
     });
@@ -382,10 +382,10 @@ describe('ProjectPicker', () => {
     it('moves focus to the recent-projects heading when the last recent project is removed', async () => {
       renderPicker();
       await screen.findByText(ALICE);
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
       await waitFor(() => expect(document.activeElement).toBe(removeButton(VOLTAGE)));
 
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       await waitFor(() => expect(document.activeElement).toBe(screen.getByText('No recent projects yet.').closest('[tabindex="-1"]')));
     });
@@ -397,7 +397,7 @@ describe('ProjectPicker', () => {
       fireEvent.click(screen.getByRole('button', { name: `Open ${VOLTAGE}` }));
       expect(await screen.findByText('Error: the desktop host is not ready')).toBeTruthy();
 
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
 
       await waitFor(() => expect(screen.queryByText('Error: the desktop host is not ready')).toBeNull());
     });

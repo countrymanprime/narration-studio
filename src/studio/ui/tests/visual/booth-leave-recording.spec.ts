@@ -2,7 +2,7 @@
 // The Booth hides the navigation rail, so the narrator's exits are Escape, Exit and the browser's Back; the last two ran past the question before.
 import { enterHoldOver } from './helpers/enterHold';
 import { expect, test, type Page } from '@playwright/test';
-import { pastStartGuard } from './helpers/startGuard';
+import { pastStartGuard, slowPageClock } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
 import { goToPage } from './drivers/shared';
@@ -14,6 +14,7 @@ const record = (page: Page) => page.getByRole('button', { name: /^Record(, start
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const question = (page: Page) => page.getByRole('alertdialog', { name: /^(Stop recording|Leave while a take is starting)\?$/ });
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
+const starts = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStart').length);
 /** The stops the host was asked for (`?mockCallLog=1` records every host call): a leave stops a take once. */
 const stops = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStop').length);
 const onBooth = (page: Page) => page.evaluate(() => window.location.pathname === '/booth');
@@ -312,6 +313,7 @@ test('the start tone on, R, then Ctrl+, a moment later: the DAW is not left reco
 
 test('a Record pressed while the stop of an earlier take is flushed starts a take the page going stops (slow run, slow start)', async ({ page }) => {
   test.setTimeout(40_000);
+  await slowPageClock(page); // a wait in real time shorter than the stop guard fails here, not only in the nightly slowed-clock run (#4489)
   await page.addInitScript(slowStart(1500));
   await page.addInitScript(() => {
     const w = window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> };
@@ -324,8 +326,10 @@ test('a Record pressed while the stop of an earlier take is flushed starts a tak
   await page.keyboard.press('Escape');
   await question(page).getByRole('button', { name: /^Stop/ }).click();
   await expect(record(page)).toBeVisible();
-  await page.waitForTimeout(1200);
+  await pastStartGuard(page);
   await record(page).click();
+  // The second take was really asked for: an ignored press would leave the rest of this test judging nothing.
+  await expect.poll(() => starts(page)).toBe(2);
   await expect(page.locator('[data-booth-text]')).toHaveCount(0, { timeout: 10_000 });
   await expect.poll(() => dawRecording(page), { timeout: 6000 }).toBe(false);
 });
