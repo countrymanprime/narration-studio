@@ -426,6 +426,7 @@ func (s *Service) write(file prepFile) error {
 	if len(bytes) > MaxFileBytes {
 		return errors.New("the script prep file would be too large, so nothing was saved")
 	}
+	s.config.Reporter.KeepPrevious(path)
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", what, err)
 	}

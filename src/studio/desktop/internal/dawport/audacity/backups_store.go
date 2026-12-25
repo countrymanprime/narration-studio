@@ -201,6 +201,7 @@ func writeBackups(path string, table backupsTable) error {
 	if err != nil {
 		return err
 	}
+	(*persist.Reporter)(nil).KeepPrevious(path)
 	if err := persist.WriteFile(path, raw, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", backupsWhat, err)
 	}

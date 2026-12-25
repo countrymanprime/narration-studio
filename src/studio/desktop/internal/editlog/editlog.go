@@ -100,6 +100,7 @@ func writeVersioned(path, what string, value any) error {
 	if err != nil {
 		return err
 	}
+	(*persist.Reporter)(nil).KeepPrevious(path)
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", what, err)
 	}

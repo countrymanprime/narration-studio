@@ -215,6 +215,7 @@ func (s *DecisionStore) writeLocked(file decisionsFile) error {
 	if s.rename != nil {
 		rename = s.rename
 	}
+	s.reporter.KeepPrevious(s.path)
 	if err := rename(temporary, s.path); err != nil {
 		return fmt.Errorf("could not activate the %s file: %w", decisionsWhat, err)
 	}

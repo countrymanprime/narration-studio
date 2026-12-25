@@ -273,6 +273,8 @@ every sample in the project, with its audio, after you confirm, and says how man
 
 To delete several entries at once, for example when an import pulled in junk, tick them: every row starts with a checkbox, and the box in the header ticks every entry the list shows (a dash means some). Shift-click a box to tick the range from the last one you ticked. While any entry is ticked, the header row shows the count (with the word “selected” when the list is wide enough), **Delete N entries** and an **X** button (**Clear the selection**) in place of the column headers; ticking opens no entry and plays nothing. A ticked entry the search or filter hides is not counted or deleted. **Delete N entries** asks first, naming the count and saying the aliases, evidence and relationships go with them. A locked entry is kept, and the question says how many; unlock it to delete it. The toast says how many went, and if the host refuses one part way, how many were deleted and why the first failure was (those before it stay deleted). To delete this project's Story Bible and nothing else, use [Settings, Delete Story Bible data](settings.md#project); to delete one entry, use **Delete** in its edit mode or **Delete entry** in its right-click menu.
 
+The app keeps a copy of the Story Bible from before its last save. If the file is ever damaged, that copy takes its place and a message says so: check your latest change. **Delete Story Bible data** removes the copy too.
+
 | Message | What it means | What to do |
 | --- | --- | --- |
 | "... could not be spoken: the voice produced no audio for it" | The name is only punctuation or symbols, so the voice has nothing to say. | Preview an alias that has letters in it, or ignore the preview for this name. |

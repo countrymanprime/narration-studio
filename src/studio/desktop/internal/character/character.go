@@ -348,6 +348,7 @@ func (s *Service) writeLocked(file referencesFile) error {
 	if s.rename != nil {
 		rename = s.rename
 	}
+	(*persist.Reporter)(nil).KeepPrevious(path)
 	if err := rename(temporary, path); err != nil {
 		return fmt.Errorf("could not activate the %s file: %w", what, err)
 	}
