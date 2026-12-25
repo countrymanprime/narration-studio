@@ -11,6 +11,8 @@ import { Panel } from '../primitives/Panel';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { Select } from '../primitives/Select';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
+import { focusIsLost, focusHoldingKeys } from '../../hooks/focusIsLost';
+import { paragraphRefs } from '../production/recordingCheckText';
 
 /** A composed line id ("p-000001@abc123") back to the manuscript entity id it names (internal/recording.ParseLineID's
  * TS mirror: the last "@" is the separator, so a source checksum can never itself contain one that confuses parsing -
@@ -97,6 +99,18 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     };
   }, [api]);
 
+  // Assigning moves the take out of the unassigned list, with its row: focus goes to the next unassigned take's Play, else to the moved one's (#4513).
+  const assigning = useRef<{ name: string; at: number } | null>(null);
+  useEffect(() => {
+    const sent = assigning.current;
+    if (!sent || state?.takes.find((take) => take.name === sent.name)?.lineId == null) return;
+    assigning.current = null;
+    if (!focusIsLost()) return;
+    const rest = document.querySelectorAll<HTMLElement>('[data-unassigned-play]');
+    const moved = document.querySelector<HTMLElement>(`[data-take-play="${CSS.escape(sent.name)}"]`);
+    focusHoldingKeys(rest[sent.at] ?? rest[sent.at - 1] ?? moved);
+  }, [state]);
+
   if (!state) return null;
   if (state.takes.length === 0) return <>{whenEmpty}</>;
 
@@ -116,8 +130,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
 
   const paragraphLabel = (entityId: string): string => {
     if (entityId === chapter.id) return chapter.title;
-    const paragraph = paragraphIds.find((candidate) => candidate.id === entityId);
-    return paragraph ? `Paragraph ${paragraph.index + 1}` : entityId;
+    return paragraphIds.some((paragraph) => paragraph.id === entityId) ? `Paragraph ${paragraphRefs(chapter, [entityId])[0].number}` : entityId;
   };
 
   const run = (takeName: string, action: () => Promise<RecorderState>) => {
@@ -125,7 +138,10 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     setError(undefined);
     void action()
       .then(setState)
-      .catch((reason: unknown) => setError(apiErrorMessage(reason)))
+      .catch((reason: unknown) => {
+        assigning.current = null;
+        setError(apiErrorMessage(reason));
+      })
       .finally(() => setBusy(undefined));
   };
 
@@ -143,6 +159,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                 <li key={take.name} className="flex flex-wrap items-center gap-2 py-1">
                   <Button
                     variant="ghost"
+                    data-take-play={take.name}
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
@@ -175,6 +192,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                 <li key={take.name} className="flex flex-wrap items-center gap-2 py-1">
                   <Button
                     variant="ghost"
+                    data-unassigned-play
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
@@ -189,14 +207,17 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     onChange={(value) => setPendingAssign((prev) => ({ ...prev, [take.name]: value }))}
                     options={[
                       { value: '', label: 'Choose a paragraph…' },
-                      ...paragraphIds.map((paragraph) => ({ value: paragraph.id, label: `Paragraph ${paragraph.index + 1}` })),
+                      ...paragraphIds.map((paragraph, position) => ({ value: paragraph.id, label: `Paragraph ${position + 1}` })),
                     ]}
                   />
                   <Button
                     variant="ghost"
                     disabled={!pendingAssign[take.name]}
                     pending={busy === take.name}
-                    onClick={() => run(take.name, () => api.recorderSetTakeLine(take.name, pendingAssign[take.name] ?? ''))}
+                    onClick={() => {
+                      assigning.current = { name: take.name, at: unassigned.indexOf(take) };
+                      run(take.name, () => api.recorderSetTakeLine(take.name, pendingAssign[take.name] ?? ''));
+                    }}
                   >
                     Assign
                   </Button>

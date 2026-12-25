@@ -214,7 +214,16 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
         id: 'cut.restore',
         order: 5,
         where: 'both',
-        render: ({ keys, allCut }) => (allCut ? <RestoreButton onClick={() => void latest.current.restore(keys)} /> : null),
+        render: ({ keys, allCut }) =>
+          allCut ? (
+            <RestoreButton
+              onClick={() => {
+                // The button goes with the cut: the keyboard goes to the script, not the page, where Enter is Keep take.
+                returnToScript()?.focus();
+                void latest.current.restore(keys);
+              }}
+            />
+          ) : null,
       }),
       registerSelectionAction({
         id: 'cut.mute',

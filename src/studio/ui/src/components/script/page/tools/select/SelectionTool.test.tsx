@@ -26,7 +26,7 @@ afterEach(() => {
 type Extra = { zoom?: number; onRecordHere?: (selection: unknown) => void };
 
 function mount(extra: Extra = {}) {
-  const handlers = { onDismiss: vi.fn(), onCompose: vi.fn(), onDefineMarks: vi.fn() };
+  const handlers = { onDismiss: vi.fn(), onCompose: vi.fn(), onDefineMarks: vi.fn(), onLookUp: vi.fn() };
   const body = (selection: ReturnType<typeof getSelection>) => (
     <Host api={api}>
       <Paragraphs rows={rows} />
@@ -193,24 +193,12 @@ describe('story-bible-kinds-are-the-hosts', () => {
   });
 });
 
-describe('look-up-opens-the-words-tab', () => {
-  it('shows the word card for a single word', async () => {
+describe('look-up-goes-to-the-page', () => {
+  it('hands the words and their place to the page, which shows them as the right-click menu does (#4537)', async () => {
     const m = mount();
     m.rerender(inside(10, 19));
     await userEvent.click(within(tool()).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }));
-    expect(view.tab).toBe('pron');
-    expect(view.word).toBe('beginning'.toLowerCase());
+    expect(m.onLookUp).toHaveBeenCalledWith('beginning', expect.objectContaining({ paragraphId: rows[0]!.id, start: 10, end: 19 }));
     expect(m.onDismiss).toHaveBeenCalled();
-  });
-
-  it('shows the Bible tab for a name of several words, offering it as a new entry', async () => {
-    const m = mount();
-    const text = rows[0]!.text;
-    const end = text.indexOf(' ', text.indexOf(' ') + 1);
-    m.rerender(inside(0, end));
-    await userEvent.click(within(tool()).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }));
-    expect(view.tab).toBe('bible');
-    expect(view.miss).toBe(text.slice(0, end));
-    expect(view.missSel).toMatchObject({ paragraphId: rows[0]!.id, start: 0, end });
   });
 });

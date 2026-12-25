@@ -116,7 +116,7 @@ func backupSourcesIn(svc hostServices) backupSources {
 			if err != nil {
 				return 0, 0, nil, err
 			}
-			resolved, refused := passagetakes.ResolveRange(view, chapterID, first, last)
+			resolved, refused := passagetakes.ResolveWindow(view, chapterID, first, last)
 			if refused != nil {
 				return 0, 0, refused, nil
 			}

@@ -203,7 +203,7 @@ H.test('a range, a stretch, a fade, a level or a name out of shape is refused be
   refused(s, p, 'The level change must be from -24 to 24 dB.', nil, nil, nil, nil, tail('164.2', '167.2', '10', 'loud', ID))
   refused(s, p, 'The replacement has no usable name.', nil, nil, nil, nil, tail('164.2', '167.2', '10', '0', ''))
   refused(s, p, 'The replacement has no usable name.', nil, nil, nil, nil, tail('164.2', '167.2', '10', '0', 'r 1'))
-  refused(s, p, 'The replacement has no usable name.', nil, nil, nil, nil, '164.2|167.2|10|0|' .. ID .. '|extra|more')
+  refused(s, p, 'The replacement has no usable name.', nil, nil, nil, nil, '164.2|167.2|10|0|' .. ID .. '|extra|1|more')
   refused(s, p, 'The replacement has no usable name.', nil, nil, nil, nil, '164.2|167.2')
 end)
 
@@ -460,4 +460,59 @@ H.test('a name with emoji and right-to-left text is kept as given', function()
   s:send('import_audio_track', 'i1', 'إريك 🎙 Leach', path)
   H.eq(s:events()[1][1], 'AUDIO_TRACK_ADDED')
   H.eq(s.fake.tracks[2].name, 'إريك 🎙 Leach')
+end)
+
+-- Their take playing a section of its file (#4558): their D_STARTOFFS counts from the section's start. ---------------------
+
+local function set_section(item, offset, length, reverse)
+  local take = item.takes[1]
+  take.source = { file = '', parent = take.source, offset = offset, length = length, reverse = reverse }
+end
+
+local function new_take(s)
+  for _, item in ipairs(s.fake.items) do
+    if item.ext and item.ext[REPLACEMENT_KEY] == ID then
+      return item.takes[1]
+    end
+  end
+  return nil
+end
+
+H.test('replacing from a section take lays the chosen words of the whole file, at their play rate', function()
+  for _, rate in ipairs({ 1, 2 }) do
+    local s, p = project()
+    set_section(p.source, 30, 600)
+    p.source.takes[1].playrate = rate
+    replace(s, p, 'r1', '50|53|10|-3.5|' .. ID .. '||30')
+    H.eq(s:events()[1][1], 'RANGE_REPLACED')
+    local take = new_take(s)
+    H.eq(take.source.file, 'leach_01.mp3', 'the whole file is opened')
+    H.eq(take.startoffs, 30 + 2 + 50 * rate, 'the section start, their start offset, then the distance into their item')
+  end
+end)
+
+H.test('a section take is refused when the section is not the saved one, runs out or plays reversed', function()
+  local CHANGED = 'The section their take plays is not the one in the saved project. Save the project and try again.'
+  local cases = {
+    { 30, 600, false, '||31', CHANGED },
+    { 30, 600, false, '', CHANGED }, -- sectioned since the save: the app sent no section
+    { 30, 40, false, '||30', 'That stretch runs past the end of the section their take plays.' },
+    { 30, 600, true, '||30', 'Their take plays reversed, which cannot be used.' },
+  }
+  for _, case in ipairs(cases) do
+    local s, p = project()
+    set_section(p.source, case[1], case[2], case[3])
+    local tracks, items = #s.fake.tracks, #s.fake.items
+    replace(s, p, 'r1', '50|53|10|-3.5|' .. ID .. case[4])
+    H.eq(s:events(), { { 'ERROR', 'r1', case[5] } })
+    unchanged(s, tracks, items)
+  end
+end)
+
+H.test('a section starting at 0 needs no section field', function()
+  local s, p = project()
+  set_section(p.source, 0, 600)
+  replace(s, p)
+  H.eq(s:events()[1][1], 'RANGE_REPLACED')
+  H.eq(new_take(s).startoffs, 2 + 164.2)
 end)

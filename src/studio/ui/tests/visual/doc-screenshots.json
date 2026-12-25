@@ -512,6 +512,13 @@
   },
   {
     "page": "settings",
+    "state": "credits-delete-confirm",
+    "viewport": "desktop",
+    "docName": "settings-credits-delete-confirm",
+    "caption": "Settings - Delete on a credits template asks first, names the template, and has Cancel focused"
+  },
+  {
+    "page": "settings",
     "state": "key-navigate-away-confirm",
     "viewport": "desktop",
     "docName": "settings-key-leave-confirm",

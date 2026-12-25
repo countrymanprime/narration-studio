@@ -432,4 +432,25 @@ M.marker_kind = marker_kind
 M.existing_take_marker = existing_take_marker
 M.undo_label = undo_label
 
+-- The file a take plays, where its source's SECTION starts in that file (0 for a whole file) and how long the section is (nil
+-- for a whole file). A take's D_STARTOFFS counts from the section's start, while a new source opened from the file counts from
+-- the file's (#4558, #4557). The file name is the parent's: a section's own is empty up to REAPER 7.55. nil for a reversed
+-- source, whose offsets run backwards.
+function M.take_audio(take)
+  local source = reaper.GetMediaItemTake_Source(take)
+  local start, length = 0, nil
+  if reaper.APIExists('GetMediaSourceParent') and reaper.APIExists('PCM_Source_GetSectionInfo') then
+    local parent = reaper.GetMediaSourceParent(source)
+    while parent do
+      local _, offset, span, reverse = reaper.PCM_Source_GetSectionInfo(source)
+      if reverse then
+        return nil
+      end
+      start, length = start + (offset or 0), length or span
+      source, parent = parent, reaper.GetMediaSourceParent(parent)
+    end
+  end
+  return reaper.GetMediaSourceFileName(source, ''), start, length
+end
+
 return M

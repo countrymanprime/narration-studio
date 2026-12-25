@@ -82,3 +82,16 @@ describe('CompactShell', () => {
     for (const element of container.querySelectorAll<HTMLElement>('*')) expect(element.style.colorScheme).toBe('');
   });
 });
+
+describe('CompactShell subtitle', () => {
+  it('draws one cut-off line in the header, and none without it', () => {
+    const { rerender } = render(
+      <CompactShell title="Companion" subtitle="A very long book name">
+        Body
+      </CompactShell>,
+    );
+    expect(within(screen.getByRole('banner')).getByText('A very long book name').className).toContain('truncate');
+    rerender(<CompactShell title="Companion">Body</CompactShell>);
+    expect(screen.getByRole('banner').querySelector('p')).toBeNull();
+  });
+});

@@ -31,7 +31,20 @@ export type LoadErrorExit = { label: string; onClick: () => void };
  * The panel of a failed read: the sentence as an alert and Retry. A page puts it under its own title (`LoadError`); a tab or section
  * inside a page that already has one uses it alone. It takes away an error toast that says the same sentence.
  */
-export function LoadErrorPanel({ message, details, retry, exit }: { message: string; details?: string; retry: () => void; exit?: LoadErrorExit }) {
+export function LoadErrorPanel({
+  message,
+  details,
+  retry,
+  exit,
+  title = 'This page could not be loaded',
+}: {
+  message: string;
+  details?: string;
+  retry: () => void;
+  exit?: LoadErrorExit;
+  /** When only a part of the page failed, what that part is. */
+  title?: string;
+}) {
   const [open, setOpen] = useState(false);
   // The panel says the sentence in place, so an error toast saying the same one (raised by the page the narrator came from, which read the
   // same data) goes, from the overlay service's queue: the sentence is not said twice (alignment audit R3PF-4).
@@ -40,7 +53,7 @@ export function LoadErrorPanel({ message, details, retry, exit }: { message: str
     for (const toast of overlay.getSnapshot().toasts) if (toast.tone === 'error' && toast.text === message) overlay.dismissToast(toast.id);
   }, [overlay, message]);
   return (
-    <Panel title="This page could not be loaded" className={ARRIVE_CLASSES}>
+    <Panel title={title} className={ARRIVE_CLASSES}>
       <p role="alert" className="text-sm [overflow-wrap:anywhere]" style={{ color: 'var(--text-muted)' }}>
         {message}
       </p>

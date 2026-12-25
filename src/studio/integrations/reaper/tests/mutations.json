@@ -4688,5 +4688,35 @@
     "file": "narration_undo.lua",
     "find": "not pickup_on_top() or ",
     "replace": ""
+  },
+  {
+    "name": "replace_range: their take's section start is left out of the new take",
+    "file": "narration_replace.lua",
+    "find": "  return { file = file, rate = rate, offset = section + into }",
+    "replace": "  return { file = file, rate = rate, offset = into }"
+  },
+  {
+    "name": "replace_range: a section other than the saved one is not refused",
+    "file": "narration_replace.lua",
+    "find": "  if math.abs(section - section_sent) > SECTION_TOLERANCE then",
+    "replace": "  if false then"
+  },
+  {
+    "name": "replace_range: a stretch past the section's end is not refused",
+    "file": "narration_replace.lua",
+    "find": "  if section_length and into + (source_end - source_start) * rate > section_length + SECTION_TOLERANCE then",
+    "replace": "  if false then"
+  },
+  {
+    "name": "delete_range: room tone ignores its take's section start",
+    "file": "narration_range.lua",
+    "find": "              return { file = file, offset = section + into, rate = rate, length = ends - start }",
+    "replace": "              return { file = file, offset = into, rate = rate, length = ends - start }"
+  },
+  {
+    "name": "monitor ledger: a file that cannot be removed counts as saved",
+    "file": "narration_monitor.lua",
+    "find": "    if left then\n      left:close()\n      return false",
+    "replace": "    if left then\n      left:close()\n      return true"
   }
 ]

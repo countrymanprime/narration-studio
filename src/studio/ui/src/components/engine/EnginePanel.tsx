@@ -271,6 +271,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
             onTrackCharacters={voices.setTrackCharacters}
             onNarratorCharacter={voices.setNarratorCharacter}
             onNotAVoice={voices.setNotAVoice}
+            notify={notify}
             layoutInCard={!layoutInSync}
           />
         )}

@@ -30,6 +30,9 @@ export const TAKE_KEY_LINE = takeKeyLine([['Space'], ['Enter'], ['Num Enter']]);
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
 
+/** The `destination` of a move to the project picker: the question says the narrator is switching project, not leaving for a page (#4099). */
+export const SWITCH_PROJECT = 'another project';
+
 /** The label of the stop on a question about opening another chapter, and of its refusal's way out. */
 export const CHAPTER_STOP_LABEL = 'Stop and open';
 export const CHAPTER_OPEN_ANYWAY = 'Open anyway';
@@ -61,7 +64,14 @@ export function stopRecordingSpec(
   const subject = dawName.charAt(0).toUpperCase() + dawName.slice(1);
   // Where the move goes, when a page of the rail owns it: "Leaving the Booth for Script ..." (#3529).
   // A destination that is the Booth itself is another chapter of it: the take stops, but the narrator does not leave.
-  const leaving = destination === 'Booth' ? 'Opening another chapter' : destination ? `Leaving the Booth for ${destination}` : 'Leaving the Booth';
+  const switching = destination === SWITCH_PROJECT;
+  const leaving = switching
+    ? 'Switching project'
+    : destination === 'Booth'
+      ? 'Opening another chapter'
+      : destination
+        ? `Leaving the Booth for ${destination}`
+        : 'Leaving the Booth';
   // A chapter question opens a chapter: the narrator stays in the Booth, so "Stop and leave" would say the opposite (#3555). Staying hands focus back to the picker the question was asked from.
   const opens = destination === 'Booth';
   const stopLabel = opens ? CHAPTER_STOP_LABEL : 'Stop and leave';
@@ -99,8 +109,8 @@ export function stopRecordingSpec(
     // running ("Leave for Script?", where "Stop recording?" would), and the page is named there (#3529's destination) so the body stays as short as it was: no longer than the
     // running question's in a 320 px window, so the dialog does not grow into the toast that says the DAW stopped answering. "Stay" does not claim the take is recording.
     return {
-      title: destination === 'Booth' ? 'Open another chapter?' : destination ? `Leave for ${destination}?` : 'Leave the Booth?',
-      body: `${subject} may still be recording. ${destination === 'Booth' ? 'Opening another chapter' : 'Leaving'} tries to stop the take.`,
+      title: switching ? 'Switch project?' : destination === 'Booth' ? 'Open another chapter?' : destination ? `Leave for ${destination}?` : 'Leave the Booth?',
+      body: `${subject} may still be recording. ${switching ? 'Switching project' : destination === 'Booth' ? 'Opening another chapter' : 'Leaving'} tries to stop the take.`,
       confirmLabel: stopLabel,
       cancelLabel: 'Stay',
       safeDefault: true,
