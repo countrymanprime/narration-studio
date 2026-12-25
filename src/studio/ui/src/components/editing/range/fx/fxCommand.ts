@@ -172,6 +172,7 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
     touches: [`editing/${chapterId}/wordfx`],
     daw: viaDaw,
     waiting: viaDaw ? 'Adding the effect' : undefined,
+    same: JSON.stringify(['add-fx', chapterId, chain.id, ask.fadeMs, tokensOf(locator, range)]),
     dawAction: () => (viaDaw ? dawActionOf('add_range_fx', dawSteps) : undefined),
     async run() {
       dawSteps = 0;
@@ -329,6 +330,7 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
     touches: [`editing/${chapterId}/wordfx`],
     daw: viaDaw,
     waiting: viaDaw ? 'Taking the effect off' : undefined,
+    same: JSON.stringify(['remove-fx', chapterId, fx]),
     dawAction: () => (viaDaw ? dawActionOf('remove_range_fx', dawSteps) : undefined),
     async run() {
       dawSteps = 0;
