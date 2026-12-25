@@ -273,7 +273,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
   ago"). The Booth asks again by itself every few seconds while it waits, when you come back to its window, and when you press
   **Check again**. If REAPER stops answering, the dialog says it cannot tell instead of showing an old answer as fact.
 
-  If the app is busy (an import, a build or a download is running) when REAPER starts and hands over its project, the app
+  If the app is busy (an import, a Story Bible save or build, or a download is running) when REAPER starts and hands over its project, the app
   keeps the project it has and says so in the dialog, which opens again for it. Finish or cancel what is running, then press
   **Open in REAPER and connect** again.
 
