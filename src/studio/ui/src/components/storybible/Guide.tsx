@@ -289,6 +289,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       let next = 2;
       while (taken(`${base} ${next}`)) next += 1;
       const name = taken(base) ? `${base} ${next}` : base;
+      // A loose suggestion on screen gives way, or the new entry would open hidden behind it (#4616).
+      setLooseId(null);
       setPendingNewEntity({ name, n: (drafts.current += 1) });
     });
   // Another row replaces the entry being edited (or the new one being named), so it asks first when that holds text.

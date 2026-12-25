@@ -100,6 +100,16 @@ describe('story-bible-route-mounts-the-new-pieces', () => {
     expect(screen.queryByText(/Query sent|Author confirmed/)).toBeNull();
   });
 
+  it('Add entry with a suggestion that has no entry on screen opens the new entry over it', async () => {
+    const api = await renderGuide();
+    await waitForShowChoice('Needs verification', verifyCount(await api.extractionList()));
+    await chooseShow('verify');
+    await userEvent.click(document.querySelector<HTMLElement>('[data-loose]')!);
+    await userEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    expect(await screen.findByRole('button', { name: 'Discard new entry' })).toBeTruthy();
+    expect(document.querySelector('[data-sug]')).toBeNull();
+  });
+
   it('a new entry shows no suggestions of the one that was open, and Discard brings them back', async () => {
     await renderGuide();
     await userEvent.click(entryRow('White Rabbit')!);
