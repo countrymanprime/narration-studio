@@ -895,6 +895,52 @@ describe('the chapter in the address is not carried into another project (#4059)
       expect(address()).toBe('/script');
     });
 
+    // A move made just before the Back commits while history is away: the guard must not take the entry behind for the page's own (#4317).
+    it('a chapter step that commits while a held Back has history away leaves the next Back held too', async () => {
+      await openAt('/script');
+      await screen.findByRole('heading', { level: 1, name: 'Script' });
+      window.localStorage.setItem(`narration.proof.lastChapter.${await aliceFolder()}`, 'chapter-2');
+      await jumpTo('Booth');
+      await onChapter(/^Chapter: Chapter 2:/);
+      await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-2'));
+      const next = screen.getByRole('button', { name: 'Next chapter' });
+      fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
+      await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      let restore = () => {};
+      let arrived = () => {};
+      const backArrived = new Promise<void>((resolve) => (arrived = resolve));
+      const go = window.history.go.bind(window.history);
+      const held = vi.spyOn(window.history, 'go').mockImplementation((delta) => {
+        restore = () => go(delta);
+        arrived();
+      });
+      try {
+        await sameTask(async () => {
+          next.click();
+          window.history.back();
+          await backArrived;
+        });
+        await onChapter(/^Chapter: Chapter 3:/);
+        await act(
+          () =>
+            new Promise<void>((resolve) => {
+              window.addEventListener('popstate', () => resolve(), { capture: true, once: true });
+              restore();
+            }),
+        );
+      } finally {
+        held.mockRestore();
+      }
+      // Not `back()`: a held Back's `popstate` never reaches a later listener. The pop and its restore are given time to run.
+      await act(async () => {
+        window.history.back();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      // The sheet still holds the page: the Booth, not Script.
+      expect(screen.queryByRole('heading', { level: 1, name: 'Script' })).toBeNull();
+      expect(window.location.pathname).toBe('/booth');
+    });
+
     it('a Back the app\u2019s guard stops, with the switch landing before it restores history, leaves the page rendered', async () => {
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });

@@ -207,6 +207,16 @@ const keptNote = (message: string): string => (/so you are still here\.$/.test(m
 /** Whether the address is the route the router shows. */
 const onPageRoute = (): boolean => routeKey() === popGuard.route;
 const historyIdx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
+/** Notes where the page is: its entry's number and its route. Not while history is away: it would note the entry behind as the page's, and the next Back from
+ * the page would then be taken for no move, with no "Stop recording?" asked (#4317). */
+const notePageIdx = (): void => {
+  if (!popGuard.swallow) popGuard.idx = historyIdx();
+};
+const notePageRoute = (): void => {
+  if (popGuard.swallow) return;
+  popGuard.route = routeKey();
+  popGuard.routePath = routePath();
+};
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'keydown',
@@ -259,6 +269,9 @@ if (typeof window !== 'undefined') {
         window.history.go(popGuard.want - historyIdx());
         return;
       }
+      // A render that committed while history was away left the guard's note of the page as it was: take it now.
+      notePageIdx();
+      notePageRoute();
       // What the app tried to write meanwhile (the Booth's chapter) is written now, on the page's own entry (#4317).
       for (const write of popGuard.held.splice(0)) write();
       // History is back where the page is, and the router never heard either pop: anything held while history was away looks again (#4059).
@@ -1174,7 +1187,7 @@ function AppRoutes() {
     popGuard.ask = (direction) => openMove({ kind: 'delta', direction });
     popGuard.leaveHeld = () => journal.checkLeave('') !== 'allow';
     popGuard.askLeave = (direction, settled) => attemptDeltaRef.current(direction, true, settled);
-    popGuard.idx = historyIdx();
+    notePageIdx();
     return () => {
       popGuard.ask = null;
       popGuard.askLeave = null;
@@ -1283,14 +1296,9 @@ function AppRoutes() {
     });
     return () => setShell(null);
   }, [setShell, overlay]);
-  useEffect(() => {
-    popGuard.idx = historyIdx();
-  }, [location.key]);
+  useEffect(notePageIdx, [location.key]);
   // The entries a fragment typed by hand makes all share the router's key `default`, so the route the pop guard compares against follows the hash too.
-  useEffect(() => {
-    popGuard.route = routeKey();
-    popGuard.routePath = routePath();
-  }, [location.key, location.hash]);
+  useEffect(notePageRoute, [location.key, location.hash]);
 
   // Recovery for a `popstate` the app did not start (a mouse-button gesture WebView2 acts on
   // despite `preventDefault`, if that happens). The move already took effect; if it left
