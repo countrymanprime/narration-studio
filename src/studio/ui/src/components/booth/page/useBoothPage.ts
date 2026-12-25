@@ -77,14 +77,12 @@ import {
   rollLandedSentence,
   rollTimeoutSentence,
   TAKE_UNFOLLOWED,
-  COLD_READ_CHAPTER_CHANGED,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
-const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -107,7 +105,7 @@ export type BoothPageOptions = {
   chapterOpening?: () => boolean;
   /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
   leavingBooth?: () => boolean;
-  /** Kept by the page across chapters: set when a chapter change ends a cold read, for the next chapter's session to say. */
+  /** Kept by the page across chapters: set when a chapter change ends a cold read, for the page to say. */
   coldReadEnded?: { current: boolean };
   /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
   listeningReady?: () => boolean;
@@ -462,6 +460,7 @@ export function useBoothPage(options: BoothPageOptions) {
     following,
     coldRead,
     coldMode,
+    endingColdRead,
     session,
     recording,
     startedByApp: true,
@@ -480,6 +479,7 @@ export function useBoothPage(options: BoothPageOptions) {
     following,
     coldRead,
     coldMode,
+    endingColdRead,
     session,
     recording,
     startedByApp: control.startedByApp,
@@ -1611,8 +1611,8 @@ export function useBoothPage(options: BoothPageOptions) {
   useEffect(
     () => () => {
       const cold = latest.current.coldRead;
-      // Another chapter ends a cold read, running or still starting: the next chapter's session says so. Leaving the Booth says nothing (#4210).
-      if (ended && (cold || coldReadStarting.current)) ended.current = true;
+      // Another chapter ends a cold read, running or still starting, and the page says so (`coldReadEnded`); one the narrator already stopped is not news.
+      if (ended && !latest.current.endingColdRead && (cold || coldReadStarting.current)) ended.current = true;
       if (!cold) return;
       latest.current.session.stop();
       // The page remounts for the next chapter, so the effect above is not there to see this end: it is a stop too (#3633).
@@ -1620,11 +1620,6 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [recordId, noteStop, ended],
   );
-  useEffect(() => {
-    if (!ended?.current) return;
-    ended.current = false;
-    overlay.toast(COLD_READ_CHAPTER_CHANGED, { topic: COLD_ENDED_TOPIC });
-  }, [ended, overlay]);
 
   // F11: the window's fullscreen; a window the Booth made fullscreen goes back when the Booth is left.
   useFullscreenKey();

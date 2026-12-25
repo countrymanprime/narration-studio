@@ -577,14 +577,26 @@ describe('the echo of a Stop never starts a cold read (#3633)', () => {
     expect(mainName()).toBe('Cold read');
   });
 
-  it('arriving at a chapter (Record in Booth, Open in Booth) reads Record again', async () => {
+  it('a return to a chapter address (Back to Booth, history Back) keeps Cold read', async () => {
     renderPage();
     await ready();
     await chooseCold();
     cleanup();
     renderPage();
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+  });
+
+  it('a chapter change after the narrator stopped the cold read says nothing, though the host is still ending it', async () => {
+    const page = renderPage();
     await ready();
-    expect(mainName()).toBe('Record');
+    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    page.holdStops();
+    await act(async () => void fireEvent.click(main()));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Next chapter/ })));
+    await settle();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).not.toContain(COLD_READ_CHAPTER_CHANGED);
   });
 
   it('a chapter change with only the mode chosen says nothing', async () => {

@@ -60,7 +60,7 @@ import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { heldInDawSentence, startWaitingSentence } from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -93,7 +93,6 @@ import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
 import { MODE_SETTLED, useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
-import { saveColdMode } from './coldMode';
 import { loadLastPlace, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
 import { openingChapter } from '../openingChapter';
@@ -173,6 +172,8 @@ function chapterControlInUse(): string {
   return arrow === 'Previous chapter' || arrow === 'Next chapter' ? `[aria-label="${arrow}"]` : '';
 }
 
+const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
+
 function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: string) => void; exitTo: string; projectFolder: string }) {
   // Leaving the Booth puts back the input monitoring it turned on; stepping through chapters inside it does not.
   const overlay = useOverlay();
@@ -180,8 +181,14 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const dawHoldsTake = useRef(false);
   // Set by the session once the app's take has started or run, and kept for this visit to the Booth: the narrator has acted here, so a late answer from the DAW (even after the take) does not choose their chapter.
   const takeBusy = useRef(false);
-  // A chapter change ended a cold read; the next chapter's session says so (#4210).
+  // A chapter change ended a cold read (the session sets this as it unmounts): said here, which outlives the chapter, so it is said even when the
+  // next chapter has nothing to read (#4210). Leaving the Booth drops it.
   const coldReadEnded = useRef(false);
+  useEffect(() => {
+    if (!coldReadEnded.current) return;
+    coldReadEnded.current = false;
+    overlay.toast(COLD_READ_CHAPTER_CHANGED, { topic: COLD_ENDED_TOPIC });
+  });
   useReleaseBoothMonitorOnLeave(
     (sentence) => sayDawArming(overlay, sentence),
     () => dawHoldsTake.current,
@@ -194,11 +201,6 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const pickupIds = useMemo(() => (pickupKey ? pickupKey.split(',') : []), [pickupKey]);
   // The line the session is on, kept here so it survives the chapter change a jump to another chapter's line makes.
   const [pickAt, setPickAt] = useState<string | null>(null);
-  // Coming to the Booth at a chapter or a line (Record in Booth, Open in Booth) is coming to record: the main button says Record again, so nobody
-  // reads a passage into a cold read by mistake. The nav item names no chapter and keeps the choice (`coldMode.ts`).
-  useState(() => {
-    if (asked !== null || pickupIds.length > 0) saveColdMode(projectFolder, false);
-  });
   // What the page shows; it follows the address unless a take runs, when the session asks first (`BoothSession`).
   const [shown, setShown] = useState(asked);
   // True from the first commit of a session: until then the page reads what the address says, so a chapter chosen at open (the kept one, the DAW's) is the first one
