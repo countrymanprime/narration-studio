@@ -69,6 +69,7 @@ import {
   PANEL_SCROLL_BODY_CLASS,
   PANEL_SUBTITLE_CLASS,
 } from '../primitives/panelStyles';
+import { useLockInFlight } from './lockInFlight';
 import { Relationships, type RelationRow } from './Relationships';
 import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
@@ -317,6 +318,8 @@ export function GuideDetail({
   // Every action that changes the Story Bible goes through this: one at a time, the control that started it says so, and the others
   // wait. Each is a Python process that rewrites the same file, so two at once could lose an update.
   const mutation = usePendingAction();
+  // A lock sent from an earlier panel of this entry holds its Lock and Edit too (#4522).
+  const locking = useLockInFlight(api, entity?.id);
   const pronunciationSources = usePronunciationSources();
   // This panel is one entry's (keyed by it): a late answer finds it gone when the narrator has opened another. A reload after an action never
   // names an entry, so the answer refreshes the list and leaves open what is open (#4522); what is said then names the entry it was for.
@@ -618,7 +621,7 @@ export function GuideDetail({
   const setLocked = () =>
     mutation.run('lock', async () => {
       try {
-        await api.guideSetLocked(entity.id, !locked);
+        await locking.during(entity.id, () => api.guideSetLocked(entity.id, !locked));
         const now = locked ? 'unlocked' : 'locked';
         notify(open.current ? `Entry ${now}.` : `“${isolatedIfRtl(entity.canonical_name)}” ${now}.`);
         await reload();
@@ -929,7 +932,7 @@ export function GuideDetail({
             <TooltipTarget text={busyReason('lock') || (locked ? 'Unlock entry' : 'Lock entry')}>
               <IconButton
                 label={locked ? 'Unlock entry' : 'Lock entry'}
-                pending={mutation.isPending('lock')}
+                pending={mutation.isPending('lock') || locking.pending}
                 disabledReason={busyReason('lock')}
                 onClick={firstClickOnly(() => void setLocked())}
               >
@@ -938,8 +941,13 @@ export function GuideDetail({
             </TooltipTarget>
           )}
           {canEdit && !editing && (
-            <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Edit this entry'}>
-              <IconButton ref={editButton} label="Edit this entry" disabledReason={mutation.isBusy ? BUSY_REASON : ''} onClick={firstClickOnly(startEditing)}>
+            <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
+              <IconButton
+                ref={editButton}
+                label="Edit this entry"
+                disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
+                onClick={firstClickOnly(startEditing)}
+              >
                 <FontAwesomeIcon icon={faPen} />
               </IconButton>
             </TooltipTarget>

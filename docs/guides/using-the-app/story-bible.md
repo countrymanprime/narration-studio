@@ -35,7 +35,7 @@ entry starts unlocked and can be locked once it has been saved. The buttons move
 second click of a double click on them does nothing: press again to press what is now there. Edit puts you in the name, and Save and
 Discard changes put you back on Edit. You can open
 another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
-entry it was for (with **Open** when it failed).
+entry it was for (with **Open** when it failed). Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is.
 
 Each entry also has **Properties**: a list of labelled facts, such as "Codename: Wren" or "Abilities: flight",
 that you keep in the order you give them. In edit mode each property is a row with a name and a value, buttons to

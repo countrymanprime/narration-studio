@@ -171,6 +171,21 @@ describe('a late answer for another entry', () => {
     expect(box.value).toBe('The second one');
   });
 
+  it('back on the entry before its Lock answers, Edit and Lock wait for it, so nothing typed is closed over', async () => {
+    const { api } = await renderGuide();
+    const answer = held(api, 'guideSetLocked');
+    await openEntry('Alice');
+    press('Lock entry');
+    await openEntry('Caterpillar');
+    await openEntry('Alice');
+    expect(screen.getByRole('button', { name: 'Edit this entry' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Lock entry' }).getAttribute('aria-busy')).toBe('true');
+    press('Edit this entry');
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+    await answer();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlock entry' })).not.toBeNull());
+  });
+
   // The class: a reload after an action that names an entry selects it, whatever the narrator has opened since.
   it('no action in the entry names an entry to open when it reloads', () => {
     expect(source.match(/\breload\([^)]/g)).toBeNull();
