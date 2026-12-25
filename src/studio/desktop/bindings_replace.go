@@ -60,7 +60,6 @@ const (
 	replaceTooBigSentence       = "%s is %s. Files up to 4 GB can be added."
 	replaceSameFileSentence     = "%s is already in the project as %s's audio."
 	replaceTheirItemSentence    = "Their audio is no longer on its track in %s as the app added it, so nothing changed. Add their file again."
-	replaceSectionSentence      = "Their item in %s plays a section of their file, which Replace cannot use yet, so nothing changed."
 	replaceNoRecordSentence     = "That replacement is not in this chapter any more, so nothing changed."
 )
 
@@ -486,7 +485,7 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	if deps.replacer == nil {
 		return answer(dawport.Refused(replaceNotConnected(deps.daw)), "")
 	}
-	from, to, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
+	from, to, section, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
 	}
@@ -499,7 +498,7 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	}
 	id := deps.newID()
 	request := dawport.ReplaceRangeRequest{RangeRequest: words, SourceItemGUID: planned.file.Item, SourceStart: from,
-		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID)}
+		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID), SourceSection: section}
 	got, err := deps.replacer.ReplaceRange(ctx, request)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
@@ -523,17 +522,17 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 
 // theirProjectSeconds maps sourceStart..sourceEnd seconds of their file to project seconds on their item as the DAW reads it now: the
 // item must still be on their track, play their file, and cover the stretch.
-func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, *dawport.Result, error) {
-	stale := func() (float64, float64, *dawport.Result, error) {
+func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, float64, *dawport.Result, error) {
+	stale := func() (float64, float64, float64, *dawport.Result, error) {
 		result := dawport.RefusedStale(fmt.Sprintf(replaceTheirItemSentence, deps.daw))
-		return 0, 0, &result, nil
+		return 0, 0, 0, &result, nil
 	}
 	state, err := deps.theirs(ctx, file.Track)
 	if err != nil {
 		if errors.Is(err, bridge.ErrStale) {
 			return stale()
 		}
-		return 0, 0, nil, err
+		return 0, 0, 0, nil, err
 	}
 	for _, item := range state.Items {
 		if !strings.EqualFold(item.ItemGUID, file.Item) {
@@ -546,19 +545,15 @@ func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.Nar
 		if rate <= 0 {
 			rate = 1
 		}
-		// The bridge lays the new audio from the whole of their file at this item's start offset, which on a take that plays a
-		// section counts from the section's start: the wrong audio, so it is refused until the bridge adds that start (#4553).
-		if deps.section.of(item.TakeGUID, item.SourceFile) != 0 {
-			result := dawport.Refused(fmt.Sprintf(replaceSectionSentence, deps.daw))
-			return 0, 0, &result, nil
-		}
-		from := item.Position + (sourceStart-item.SourceOffset)/rate
-		to := item.Position + (sourceEnd-item.SourceOffset)/rate
+		// Their seconds count from the start of their file, the item's offset from the start of its source section (#4553).
+		section := deps.section.of(item.TakeGUID, item.SourceFile)
+		from := item.Position + (sourceStart-section-item.SourceOffset)/rate
+		to := item.Position + (sourceEnd-section-item.SourceOffset)/rate
 		if from < item.Position-1e-6 || to > item.Position+item.Length+1e-6 {
 			result := dawport.RefusedStale(fmt.Sprintf("Their item in %s no longer plays that stretch of their file (it was trimmed or moved), so nothing changed.", deps.daw))
-			return 0, 0, &result, nil
+			return 0, 0, 0, &result, nil
 		}
-		return from, to, nil, nil
+		return from, to, section, nil, nil
 	}
 	return stale()
 }

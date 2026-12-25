@@ -368,12 +368,12 @@ local function find_room_tone(track, first, last)
           local take = reaper.GetActiveTake(item)
           if take and not reaper.TakeIsMIDI(take) and start >= position - EDGE_TOLERANCE and ends <= item_end + EDGE_TOLERANCE then
             local rate = reaper.GetMediaItemTakeInfo_Value(take, 'D_PLAYRATE')
-            return {
-              file = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(take), ''),
-              offset = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (start - position) * rate,
-              rate = rate,
-              length = ends - start,
-            }
+            local file, section, section_length = core.take_audio(take)
+            local into = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (start - position) * rate
+            -- A reversed take, or a region past the end of a section (which loops there), is not room tone to copy.
+            if file and not (section_length and into + (ends - start) * rate > section_length + 0.00001) then
+              return { file = file, offset = section + into, rate = rate, length = ends - start }
+            end
           end
         end
       end
