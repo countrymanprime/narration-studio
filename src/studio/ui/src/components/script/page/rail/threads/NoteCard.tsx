@@ -177,6 +177,15 @@ export function NoteCard({
     }
     void actions.onDelete(mark.id);
   };
+  // A message's bin going moves Reply and Mark resolved up under the pointer: the second click of that double click sends nothing (#4466).
+  const pressReply = () => {
+    if (pressIsClickThrough()) return;
+    addReply();
+  };
+  const pressResolve = () => {
+    if (pressIsClickThrough()) return;
+    void send(actions.onResolve);
+  };
   const addReply = () => {
     if (!reply.trim()) {
       overlay.toast('Write the reply or note first.');
@@ -281,12 +290,11 @@ export function NoteCard({
             onChange={(event) => setReply(event.target.value)}
           />
           <div className="flex gap-1.5">
-            {/* A message's bin going moves these up under the pointer: the second click of that double click sends nothing (#4466). */}
-            <Button variant="secondary" size="sm" onClick={() => !pressIsClickThrough() && addReply()}>
+            <Button variant="secondary" size="sm" onClick={pressReply}>
               Reply
             </Button>
             {asks && (
-              <Button size="sm" onClick={() => !pressIsClickThrough() && void send(actions.onResolve)}>
+              <Button size="sm" onClick={pressResolve}>
                 Mark resolved
               </Button>
             )}
