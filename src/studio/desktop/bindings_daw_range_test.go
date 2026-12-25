@@ -35,7 +35,7 @@ func (f *fakeRangeCutter) DeleteRange(_ context.Context, request dawport.DeleteR
 
 // cutInREAPER is what dawport/reaper's rangeCutter answers a one-word cut: one undo step.
 func cutInREAPER() dawport.Result {
-	return dawport.OK("Deleted 1 word and their audio in REAPER.", true).WithUndoSteps(1)
+	return dawport.OK("Deleted 1 word and its audio in REAPER.", true).WithUndoSteps(1)
 }
 
 // deleteRangeHost is hideTakesHost's coverage-backed launch over coverageProject, with the cut_range role.

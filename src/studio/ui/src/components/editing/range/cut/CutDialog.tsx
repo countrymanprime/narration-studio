@@ -23,7 +23,9 @@ const sec = (n: number): string => `${n.toFixed(1)} s`;
 
 /** The dialog's title: what will happen to how many words. */
 export const cutTitle = (n: number, mute: boolean): string =>
-  mute ? `Mute ${plural(n, 'word', 'words')} and keep their audio?` : `Delete ${plural(n, 'word', 'words')} and their audio?`;
+  mute
+    ? `Mute ${plural(n, 'word', 'words')} and keep ${n === 1 ? 'its' : 'their'} audio?`
+    : `Delete ${plural(n, 'word', 'words')} and ${n === 1 ? 'its' : 'their'} audio?`;
 
 /** Where the later audio goes, in the dialog's words. */
 function laterText(mode: CutOptions['mode'], len: number, later: { before: number; after: number } | null): string {
