@@ -71,6 +71,9 @@ func (m *fingerprintMemo) of(items []identified) LedgerFingerprint {
 	}
 	// Built outside the lock: two callers that miss together build twice.
 	built := buildFingerprint(items)
+	if len(items) > maxMemoItems {
+		return built
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.held[key]; !ok {

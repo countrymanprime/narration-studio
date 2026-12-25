@@ -4,8 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
+	"unsafe"
 
 	"desktop/internal/tracks"
 )
@@ -64,6 +67,22 @@ func TestAKeptFingerprintIsNeverAnsweredForOtherValues(t *testing.T) {
 	}
 }
 
+// A parsed GUID is a slice of the project file's whole text: a kept fingerprint that held it would hold every saved version of the file.
+func TestAKeptFingerprintHoldsNoneOfTheProjectText(t *testing.T) {
+	file := "IGUID {A} and the rest of a large project file"
+	item := memoItem()
+	item.GUID = file[6:9]
+	got := buildFingerprint([]identified{{item: item}})
+	if len(got.ItemFacts) != 1 {
+		t.Fatalf("facts = %v", got.ItemFacts)
+	}
+	for _, keys := range [][]string{slices.Collect(maps.Keys(got.ItemFingerprints)), slices.Collect(maps.Keys(got.AnalysisKeys)), slices.Collect(maps.Keys(got.ItemFacts))} {
+		if unsafe.StringData(keys[0]) == unsafe.StringData(item.GUID) {
+			t.Fatal("a key is a slice of the project text")
+		}
+	}
+}
+
 func TestTheFingerprintMemoStaysInsideItsItemBound(t *testing.T) {
 	memo := &fingerprintMemo{}
 	for chapter := range 3 {
@@ -75,5 +94,13 @@ func TestTheFingerprintMemoStaysInsideItsItemBound(t *testing.T) {
 		if memo.items > maxMemoItems {
 			t.Fatalf("holds %d items after chapter %d", memo.items, chapter)
 		}
+	}
+	held := memo.items
+	over := make([]identified, maxMemoItems+1)
+	for i := range over {
+		over[i] = identified{item: tracks.Item{GUID: fmt.Sprintf("{over-%d}", i), Takes: []tracks.Take{{}}}}
+	}
+	if memo.of(over); memo.items != held {
+		t.Fatalf("a chapter past the bound was kept: %d items", memo.items)
 	}
 }

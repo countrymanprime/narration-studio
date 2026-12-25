@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"desktop/internal/tracks"
@@ -183,7 +184,8 @@ func buildFingerprint(items []identified) LedgerFingerprint {
 	for _, each := range items {
 		item, identity := each.item, each.identity
 		take := item.Active()
-		itemID := keys.key(item.GUID)
+		// Cloned: a parsed GUID is a slice of the whole project file's text, and a kept fingerprint would hold all of it (#4352).
+		itemID := keys.key(strings.Clone(item.GUID))
 
 		summary, hashed := summaries[identity]
 		if !hashed {

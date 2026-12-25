@@ -942,5 +942,5 @@ Milliseconds, first call \| warm median of 9, median over the processes:
 | `ChapterSyncState` | 5 \| 2.2 → 3 \| 1.3 | 58 \| 31.7 → 46 \| 17.8 | 135 \| 74.6 → 108 \| 40.8 | 361 \| 189.3 → 268 \| 100.1 |
 
 - A warm count is 40 to 60 % cheaper at every size. It still grows with the book: what is left is mostly reading and hashing the saved project, the ledger, the findings and the manuscript, which is how a change to them is seen.
-- Held in memory after every read, three runs each, MB: 17 h 16.0–19.5 → 16.3–17.4, 40 h 36.7–36.9 → 36.8–40.9, 300 chapters 47.2–57.9 → 47.4–57.9. The kept fingerprints are bounded at 65,536 items.
-- Not measured: the real app, Windows, a real REAPER, and a book whose chapters have gaps (the seeded checks hear every word).
+- Held in memory after every read, three runs each, MB: 17 h 16.0–19.5 → 16.3–17.4, 40 h 36.7–36.9 → 36.8–40.9, 300 chapters 47.2–57.9 → 47.4–57.9. These are one saved version of each book. The kept fingerprints are bounded at 65,536 items, and hold none of the parsed project's text.
+- Not measured: the real app, Windows, a real REAPER, a book whose chapters have gaps (the seeded checks hear every word), and a book of many separate recordings (every seeded take shares one 2 s file, the best case for asking each source once).
