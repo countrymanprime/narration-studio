@@ -220,6 +220,26 @@ func TestReplacingAMeterSaysTheOldOneEndedFirst(t *testing.T) {
 	}
 }
 
+// The meter has already exited (the popover closed) and its end is still going out: a session started now waits for it too.
+func TestASessionWaitsForTheEndOfAMeterThatHasExited(t *testing.T) {
+	f := newFixture(t, "stream")
+	f.recorder.stoppedDelay = 200 * time.Millisecond
+	f.recorder.stoppedBegan = make(chan struct{})
+	if err := f.service.MeterStart("Microphone Array"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a level", func() bool { return f.recorder.count("level") > 0 })
+	f.service.MeterStop()
+	<-f.recorder.stoppedBegan
+
+	if err := f.service.Start(validOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if f.recorder.count("meter_stopped") != 1 {
+		t.Fatalf("events = %v", f.recorder.eventTypes())
+	}
+}
+
 func TestTheMeterNeedsAMicrophoneAndAConfiguredSidecar(t *testing.T) {
 	f := newFixture(t, "stream")
 	if err := f.service.MeterStart("  "); err == nil {

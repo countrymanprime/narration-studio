@@ -97,6 +97,8 @@ type recorder struct {
 	scriptDelay time.Duration
 	// stoppedDelay does the same for `meter_stopped`: what a caller sees once a stop has returned must not depend on how fast the event goes out.
 	stoppedDelay time.Duration
+	// stoppedBegan, when set, is closed as that slow delivery begins.
+	stoppedBegan chan struct{}
 }
 
 func (r *recorder) emit(raw json.RawMessage) {
@@ -108,6 +110,9 @@ func (r *recorder) emit(raw json.RawMessage) {
 		time.Sleep(r.scriptDelay)
 	}
 	if event["type"] == "meter_stopped" && r.stoppedDelay > 0 {
+		if r.stoppedBegan != nil {
+			close(r.stoppedBegan)
+		}
 		time.Sleep(r.stoppedDelay)
 	}
 	r.mu.Lock()
