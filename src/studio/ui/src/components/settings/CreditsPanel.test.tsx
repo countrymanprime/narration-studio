@@ -1205,3 +1205,41 @@ describe('CreditsPanel: project values on a slow host (#3522)', () => {
     expect(calls[2]).toMatchObject({ title: 'New' });
   });
 });
+
+describe('CreditsPanel: values the host has not taken (#3522)', () => {
+  const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+  const type = (value: string) => fireEvent.change(title(), { target: { value } });
+  const ready = () => waitFor(() => expect(title().disabled).toBe(false));
+
+  it('stay in the field through a re-read after a template save, and Retry sends them', async () => {
+    const { api, notify } = renderPanel();
+    await ready();
+    const save = vi.spyOn(api, 'saveCreditsProjectValues').mockRejectedValueOnce(new Error('disk full'));
+    const read = vi.spyOn(api, 'creditsProjectValues');
+    await act(async () => void type('Typed'));
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'x' } });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save template' })));
+    expect(read).toHaveBeenCalled();
+    expect(title().value).toBe('Typed');
+    const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
+    await act(async () => retry.onAction());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Typed' }));
+    expect(registry.heldNow()).toEqual([]);
+  });
+
+  it('are held while one waits behind a slow save, so leaving asks, and Discard sends nothing more', async () => {
+    const { api } = renderPanel();
+    await ready();
+    let land: () => void = () => {};
+    const save = vi.spyOn(api, 'saveCreditsProjectValues').mockImplementation((values) => new Promise((resolve) => (land = () => resolve(values))));
+    type('A');
+    expect(registry.heldNow()).toEqual([]);
+    type('A book');
+    expect(registry.heldNow()).toHaveLength(1);
+    act(() => void registry.discard());
+    await act(async () => land());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(title().value).toBe('A');
+  });
+});

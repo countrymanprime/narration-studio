@@ -61,7 +61,7 @@ else the chapter you last had open in the Script, else the first chapter with te
 opens on All chapters when that was your last choice there); Master & QC to its first failing file, else its first file (with nothing measured nothing is selected and no chapter bar shows). Pickups opens on All chapters, or on the chapter you left it on when you come Back to it from the Booth; a chapter chosen on Pickups is saved for the other pages, but Pickups itself reopens on All chapters.
 A chapter named only by a typed or pasted address, or reached with Back or Forward, is shown but not remembered.
 
-In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, and a [credit template](settings.md#credits) edited and not yet saved, are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before leaving?"), and **Cancel** keeps the text, with the Search box showing what the results are for.
+In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, a [credit template](settings.md#credits) edited and not yet saved, and credit project values still waiting to be saved (a slow or failed save), are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before leaving?"), and **Cancel** keeps the text, with the Search box showing what the results are for.
 
 On [Proof](proof.md), a note typed on a finding and not yet added, or an edit of one not yet saved, is held this way.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { isolatedIfRtl } from '../../visibleText';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -107,6 +107,10 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   // The values as typed, ahead of the last render, and the one save of them that may be out: the fields stay on while it runs, and it sends what was typed meanwhile when it ends (#3522).
   const latestValues = useRef<CreditValues>({});
   const valuesSave = useRef<Promise<void> | null>(null);
+  // What the host last accepted or read out, and what is on its way there. Typed values that are neither are held like any unsaved draft.
+  const savedValues = useRef(latestValues.current);
+  const sendingValues = useRef<CreditValues>(null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   const showValues = useCallback((next: CreditValues) => {
     latestValues.current = next;
     setValues(next);
@@ -150,7 +154,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       await valuesSave.current;
       const projectValues = await withinSaveLimit(api.creditsProjectValues());
       if (mine !== valuesSeq.current) return;
-      showValues(projectValues.values);
+      // Values the host has not taken (a failed save) stay in the fields, for Retry to send.
+      if (latestValues.current === savedValues.current) {
+        savedValues.current = projectValues.values;
+        showValues(projectValues.values);
+      }
       setValuesLoaded(true);
       setValuesFailed(false);
       setNarratorGlobal(projectValues.narratorGlobal);
@@ -441,7 +449,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     }
   };
 
-  // Sends the latest values, and again for as long as more was typed while a send was out: one save at a time, so an older one never lands last.
+  // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
   const sendValues = () => {
     if (valuesSave.current) return;
     setSavingValues(true);
@@ -450,7 +458,10 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         let sent: CreditValues;
         do {
           sent = latestValues.current;
+          sendingValues.current = sent;
+          redraw();
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
+          savedValues.current = sent;
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
@@ -462,7 +473,9 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         );
       } finally {
         valuesSave.current = null;
+        sendingValues.current = null;
         setSavingValues(false);
+        redraw();
       }
     })();
   };
@@ -473,13 +486,25 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     showValues({ ...latestValues.current, [key]: value });
     sendValues();
   };
+  // Leaving (or switching project) with typed values not yet sent asks first: nothing is sent after the panel is gone, which could be to another project.
+  useUnsavedDraft('credits-values', {
+    dirty: values !== savedValues.current && values !== sendingValues.current,
+    label: "this project's credit values",
+    save: async () => {
+      sendValues();
+      await valuesSave.current;
+      return latestValues.current === savedValues.current;
+    },
+    discard: () => showValues(sendingValues.current ?? savedValues.current),
+  });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
   const clearValues = async () => {
     valuesSeq.current += 1;
     setClearing(true);
     try {
-      showValues(await api.saveCreditsProjectValues({}));
+      savedValues.current = await api.saveCreditsProjectValues({});
+      showValues(savedValues.current);
       projectDataChanged();
       notify('Credits cleared for this project.');
       setConfirmingClear(false);
