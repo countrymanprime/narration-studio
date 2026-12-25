@@ -16,26 +16,9 @@ local pipe_fields, event = core.pipe_fields, core.event
 
 local UNDO_APPLY_GAIN = core.brand.name .. ': apply level-match gain'
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function find_item(guid)
-  for index = 0, reaper.CountMediaItems(0) - 1 do
-    local item = reaper.GetMediaItem(0, index)
-    if item_guid(item) == guid then
-      return item
-    end
-  end
-  return nil
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
+local find_item = core.find_item
 
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1

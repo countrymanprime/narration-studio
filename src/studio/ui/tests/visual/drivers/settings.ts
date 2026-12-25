@@ -376,8 +376,12 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-confirm': async (page) => {
     await openModels(page);
-    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).click();
-    await confirmDialog(page, 'Remove Small?').waitFor();
+    // An asset no setting is stuck on: Small is the only Whisper model, so its Remove is off (models-remove-refused).
+    await page
+      .locator('[data-asset^="dictionary/"]')
+      .getByRole('button', { name: /^Remove / })
+      .click();
+    await page.getByRole('alertdialog', { name: /^Remove .+\?$/ }).waitFor();
   },
   'models-folder-asking': async (page) => {
     await openModels(page);
@@ -406,9 +410,9 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-refused': async (page) => {
     await openModels(page);
-    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).click();
-    await confirmDialog(page, 'Remove Small?').getByRole('button', { name: 'Remove', exact: true }).click();
-    await alerts(page).filter({ hasText: 'was not removed' }).waitFor();
+    // Off, with the reason on hover.
+    await page.locator(`[data-asset="${WHISPER_SMALL}"]`).getByRole('button', { name: 'Remove Small' }).hover();
+    await page.getByRole('tooltip').filter({ hasText: 'the only installed choice' }).waitFor();
   },
   'models-empty': async (page) => {
     await openModels(page, '?mockAssets=missing');

@@ -112,13 +112,20 @@ function VoiceRow({ voice, samples, voiceKeys }: { voice: ChapterVoice; samples:
             label={playing ? `Stop voice sample for ${voice.name}` : `Play primary voice sample for ${voice.name}`}
             aria-pressed={playing}
             disabledReason={playing ? undefined : samples.refusal}
+            // Dimmed, not mute: a press says why, as the play does (#4511).
+            onGatedPress={() => samples.play(primary, voice.name)}
             onClick={() => (playing ? samples.stop() : samples.play(primary, voice.name))}
           >
             <Icon name={playing ? 'stop' : 'play'} />
           </IconButton>
         ) : (
           // The mock draws the clip button on every voice; with no sample it is off and says where to make one.
-          <IconButton action="hear" size="sm" disabledReason={samples?.refusal ?? NO_SAMPLE_NOTE} />
+          <IconButton
+            action="hear"
+            size="sm"
+            disabledReason={samples?.refusal ?? NO_SAMPLE_NOTE}
+            onGatedPress={() => samples?.say(samples.refusal ?? NO_SAMPLE_NOTE)}
+          />
         )}
       </div>
       {mine.length > 0 ? (

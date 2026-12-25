@@ -59,7 +59,7 @@ import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
-import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
+import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
@@ -729,7 +729,8 @@ function BoothSession({
     recordingWhy: whileRecording,
     recorder: { unknown: control.readFailed, checkedAt: control.checkedAt, checkAgain: control.checkAgain },
     listening: { active: session.active, paused: session.paused, pause: session.pause },
-    notify: (text, tone) => overlay.toast(text, tone ? { tone } : undefined),
+    // A refusal during a take goes when the take ends.
+    notify: (text, tone) => overlay.toast(text, tone ? { tone } : control.recording ? { topic: HELD_TOPIC } : undefined),
   });
   // Escape stops a sample before it leaves the Booth: a sample playing, or one the window's Escape listener has just stopped on this very press.
   parts.current.escapeStoppedSample = () => {

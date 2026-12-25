@@ -783,8 +783,9 @@ func (h *Host) configureLocked(next config) {
 	h.guide.SetWiktextractIndex(h.wiktextractIndexPath)
 	// Asked at each run, so the narrator's setting as it stands then decides whether a model is asked at all.
 	h.guide.SetSpeakerFallbackProvider(speakerFallbackProvider(h.settings, h.speakerModel))
-	// An older project's Script page words move to their Story Bible names before anything reads either file (scriptwords_migrate.go).
+	// A narrator name an older version kept with the credits moves to the Narrator name setting (narrator_migrate.go).
 	migrateNarratorNameOnOpen(h.config.projectFolder, h.settings, h.persist, h.log)
+	// An older project's Script page words move to their Story Bible names before anything reads either file (scriptwords_migrate.go).
 	migrateScriptWordsOnOpen(h.config.projectFolder, h.manuscript, h.guide, h.persist, h.log)
 	// The session directory is REAPER's file bridge (the launcher script makes it). An Audacity launch never opens it,
 	// even when one is passed, so nothing on that launch writes REAPER bridge commands.
@@ -2232,6 +2233,9 @@ func (h *Host) saveSettings(tool, scope string, values map[string]*string) error
 	retentionBefore := backupRetention(h.services().settings)
 	if err := h.services().settings.Save(tool, scope, values); err != nil {
 		return err
+	}
+	if _, ok := values["narrator_name"]; ok && tool == "General" && scope == "project" {
+		h.dropOldNarratorName()
 	}
 	if _, ok := values[backupRetentionKey]; ok && tool == "DAW" {
 		h.pruneBackupsOnRetentionChange(h.services(), retentionBefore)

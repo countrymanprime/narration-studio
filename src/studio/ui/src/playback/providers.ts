@@ -70,6 +70,12 @@ const join = (whys: readonly string[]): string => whys.map(reasonSentence).join(
  * action never goes past the first provider.
  */
 export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], request: R, rule: PlayRule = {}): Promise<PlayOutcome> {
+  // A recording already known of is said at once: no DAW is asked, and no click waits out `deadlineMs` for it (#4511).
+  const known = recordingDaw();
+  if (known !== null) {
+    withdrawStoppedNotice();
+    return { by: null, notice: recordingSentence(known), passed: [] };
+  }
   const tried = rule.dawSpecific ? providers.slice(0, 1) : providers;
   const whys: string[] = [];
   // What a DAW passed over for being slow says later: recording. `stopLate` is set once a later provider has started.
