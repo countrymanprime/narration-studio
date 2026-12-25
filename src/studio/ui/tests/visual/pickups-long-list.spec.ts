@@ -11,7 +11,14 @@ const STEP = 100;
 async function longList(page: Page, lines = LINES): Promise<void> {
   await page.addInitScript((count) => {
     const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
+    const done = new Set<string>();
     w.__NARRATION_MOCK_OVERRIDES__ = {
+      // These lines are the test's own, which the mock host does not know.
+      pickupsSetDone: async (id: string, value: boolean) => {
+        if (value) done.add(id);
+        else done.delete(id);
+        return (w.__NARRATION_MOCK_OVERRIDES__ as { pickupsList: () => Promise<unknown> }).pickupsList();
+      },
       pickupsList: async () => {
         const list = await w.__NARRATION_MOCK_BASE__!.pickupsList();
         const word = 'and the birds with draggled feathers ';
@@ -22,6 +29,7 @@ async function longList(page: Page, lines = LINES): Promise<void> {
             id: `you:long-${i}`,
             time: i,
             script: `Line ${i} ${word.repeat([0, 0, 2, 6][(i * 7) % 4]!)}`,
+            done: done.has(`you:long-${i}`),
           })),
         };
       },
@@ -136,6 +144,8 @@ test('Pickups / opening a line that makes the list long enough to window moves n
 
 // What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line.
 test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast wheel and a click far from the open line', async ({ page }) => {
+  // Many gestures, each left to settle: 24 s on an idle machine, past the 30 s budget on a CI runner.
+  test.slow();
   await page.setViewportSize({ width: 960, height: 640 });
   await longList(page);
   await page.goto('/');
@@ -186,4 +196,63 @@ test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast w
   await page.locator(`tr[data-pk="${far.id}"] + tr[data-show-where]`).waitFor();
   await settle();
   expect(Math.abs((await topOf(page, far.id))! - far.top)).toBeLessThanOrEqual(2);
+});
+
+// The table's held height came back twice on #4371: all the lines, one chapter's few, none, then all again. Nothing of the long list may stay behind.
+test('Pickups / narrowing a long list leaves no blank page behind', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').first().waitFor();
+  // How far the page scrolls past the window.
+  const spare = () =>
+    page.evaluate(() => {
+      let element = document.querySelector('[aria-label="Pickups"]')!.parentElement;
+      while (element && !/auto|scroll/.test(getComputedStyle(element).overflowY)) element = element.parentElement;
+      return element ? element.scrollHeight - element.clientHeight : 0;
+    });
+  expect(await spare()).toBeGreaterThan(10_000);
+  const next = page.getByRole('button', { name: 'Next chapter' });
+  // Every chapter of the sample book in turn: empty ones and the one that holds the lines.
+  for (let step = 0; step < 4; step++) {
+    await next.click();
+    await settleFrames(page);
+    if ((await page.locator('tr[data-pk]').count()) === 0) expect(await spare(), `step ${step}`).toBeLessThan(1000);
+  }
+});
+
+// Ticking a box answers at once at 300 lines, and so does Mark recorded (#2938: it took about 5 s).
+test('Pickups / Mark recorded answers within a second at 300 lines', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page, 300);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  const row = page.locator('tr[data-pk="you:long-2"]');
+  await row.waitFor();
+  const pressed = Date.now();
+  await row.getByRole('button', { name: 'Mark recorded' }).click();
+  await row.getByRole('button', { name: 'Mark open again' }).waitFor();
+  expect(Date.now() - pressed).toBeLessThan(1000);
+});
+
+// The same at length, before and after scrolling: level with the list at rest, and stuck where it started.
+test('Pickups / the docked session card stays where it started as a long list scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page, 300);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').first().waitFor();
+  const panel = page.getByRole('region', { name: 'Pickup session' });
+  const list = page.getByRole('region', { name: 'Pickups' });
+  const before = (await panel.boundingBox())!;
+  expect(before.y).toBe((await list.boundingBox())!.y);
+  expect(before.y + before.height).toBeLessThanOrEqual(900 - 16);
+  await page.mouse.move(600, 500);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(400);
+  expect((await panel.boundingBox())!.y).toBe(before.y);
 });

@@ -8,7 +8,7 @@ import { plural } from '../../plural';
  * A chapter the opener asked for (`asked`: a chapter's own Check recordings) is offered too while nothing has measured its recording, since
  * not measured is not empty; a recording measured as empty is still left out.
  */
-export function recordedChapters(chapters: readonly ManuscriptChapter[], asked: readonly string[] = []): ManuscriptChapter[] {
+export function recordedChapters<C extends ManuscriptChapter>(chapters: readonly C[], asked: readonly string[] = []): C[] {
   return chapters.filter((chapter) => {
     if (chapter.removedFromRecording) return false;
     if (chapter.recordedSeconds !== undefined) return hasAudio(chapter.recordedSeconds);

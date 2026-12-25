@@ -248,7 +248,7 @@ func (s *Service) ReplacementRecord(chapterID, narratorName string, request Repl
 		UndoSteps: request.UndoSteps, At: s.now().UTC(),
 	}
 	file.Replacements = append(file.Replacements, replacement)
-	if err := writeVersioned(ReplacementsFile(s.config.Project), replacementsWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, ReplacementsFile(s.config.Project), replacementsWhat, file); err != nil {
 		return ReplacementsChange{}, err
 	}
 	list := Replacements{ChapterID: chapterID, Replacements: resolveReplacements(file.Replacements, chapterID, book)}
@@ -300,7 +300,7 @@ func (s *Service) changeReplacement(chapterID, id string, change func(file *repl
 		}
 	}
 	if len(changed) > 0 {
-		if err := writeVersioned(ReplacementsFile(s.config.Project), replacementsWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, ReplacementsFile(s.config.Project), replacementsWhat, file); err != nil {
 			return ReplacementsChange{}, err
 		}
 	}

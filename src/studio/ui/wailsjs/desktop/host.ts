@@ -2005,6 +2005,13 @@ export function ManuscriptNotes(chapter: string): $CancellablePromise<string> {
     return $Call.ByID(26775399, chapter);
 }
 
+/**
+ * ManuscriptParagraphIDs is each chapter's paragraph ids, for the pages that name a line without loading the text (#3811).
+ */
+export function ManuscriptParagraphIDs(): $CancellablePromise<string> {
+    return $Call.ByID(3255516170);
+}
+
 export function ManuscriptParagraphs(chapter: string): $CancellablePromise<string> {
     return $Call.ByID(3533633545, chapter);
 }

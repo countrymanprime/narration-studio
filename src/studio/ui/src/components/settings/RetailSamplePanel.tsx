@@ -3,18 +3,18 @@ import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
-import type { ManuscriptChapter, RetailSampleAnswer } from '../../types';
+import type { RetailSampleAnswer } from '../../types';
 import { formatMinutesSeconds } from '../../state';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { Button } from '../primitives/Button';
 import { Select } from '../primitives/Select';
 import type { Notify } from '../primitives/Toast';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import { plural } from '../../plural';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 // The sample is a stretch of the book's own text: the credits are narration but have no lines to pick.
-const lineOptions = (chapter?: ManuscriptChapter) =>
-  (chapter?.paragraphIds ?? []).map((_, index) => ({ value: String(index + 1), label: `Line ${index + 1}` }));
+const lineOptions = (chapter?: ChapterWithLines) => (chapter?.paragraphIds ?? []).map((_, index) => ({ value: String(index + 1), label: `Line ${index + 1}` }));
 
 type End = { chapterId: string; line: string };
 
@@ -39,9 +39,9 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  */
 export function RetailSamplePanel({ notify }: { notify: Notify }) {
   const api = useApi();
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
   const loads = useRef(0);
-  const [chapters, setChapters] = useState<ManuscriptChapter[]>([]);
+  const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   const [answer, setAnswer] = useState<RetailSampleAnswer>();
   const [start, setStart] = useState<End>({ chapterId: '', line: '1' });
   const [end, setEnd] = useState<End>({ chapterId: '', line: '1' });

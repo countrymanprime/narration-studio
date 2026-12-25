@@ -1,6 +1,7 @@
 package editlog
 
 import (
+	"desktop/internal/persist"
 	"encoding/json"
 	"math"
 	"os"
@@ -397,6 +398,10 @@ func TestAWordlessCutIsRecordedAsARange(t *testing.T) {
 	}
 	if _, err := service.CutRecord("c-0009", gapTrim()); err == nil {
 		t.Error("a wordless cut of a chapter the manuscript does not have was recorded")
+	}
+	// Without the previous copy, which the read would otherwise use (persist.KeepPrevious).
+	if err := os.Remove(CutsFile(project) + persist.PreviousSuffix); err != nil {
+		t.Fatal(err)
 	}
 	writeFile(t, CutsFile(project), `{"schemaVersion": 1, "cuts": [{"id": "cut1", "chapterId": "c-0001", "pid": "p-000001", "words": [], "text": "x", "a": 4, "b": 5, "off0": 4, "off1": 5, "mode": "close", "fadeMs": 0, "daw": "reaper", "guid": "g", "undoSteps": 1, "at": "2026-10-11T10:00:00Z"}]}`)
 	if list, err := newService(t, project, &book).CutsList("c-0001"); err != nil || len(list.Cuts) != 0 {

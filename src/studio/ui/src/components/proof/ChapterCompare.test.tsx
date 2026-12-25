@@ -13,7 +13,7 @@ import { ChapterCompare } from './ChapterCompare';
 
 afterEach(cleanup);
 
-const chapter = WIRE_CHAPTERS[0];
+const chapter = { ...WIRE_CHAPTERS[0], paragraphIds: WIRE_CHAPTERS[0].paragraphIds };
 
 function renderCompare(props: { transcript?: TranscriptState; dawFileLinked?: boolean; overrides?: Partial<NarrationApi> } = {}) {
   const api = createMockApi(props.overrides ?? {});

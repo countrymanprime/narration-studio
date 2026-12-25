@@ -15,6 +15,7 @@ export const COALESCED_READS: ReadonlySet<string> = new Set([
   'dawChoice',
   'findingsSummary',
   'manuscriptChapters',
+  'manuscriptParagraphIds',
   'measureState',
   'pickupsList',
   'productionOverview',

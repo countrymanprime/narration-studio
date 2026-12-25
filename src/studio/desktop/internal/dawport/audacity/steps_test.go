@@ -341,7 +341,7 @@ func TestAnEditStopsWhenItsBackupFails(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(BackupsFile(project)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeBackups(BackupsFile(project), full); err != nil {
+	if err := writeBackups(BackupsFile(project), full, nil); err != nil {
 		t.Fatal(err)
 	}
 	fake.log = nil

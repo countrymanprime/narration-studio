@@ -96,9 +96,18 @@ type Entry = {
   /** Runs the inverse with the value `run` returned; absent when the command has none. */
   inverse: (() => Promise<Result<unknown>>) | null;
   notUndoableReason: string;
+  /** Its undo went to the DAW and was not confirmed. */
+  unconfirmed?: boolean;
 };
 
 const refusal = (code: string, reason: string): Result<never> => ({ ok: false, refusal: { code, reason } });
+
+/** An undo the DAW took and did not confirm: it may still land, so the journal does not send that entry's undo again. */
+const UNCONFIRMED = 'daw-unconfirmed';
+
+/** How an inverse passes on the DAW's refusal of `undoLast`. */
+export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
+  refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
 
 /** Two keys overlap when one is the other or a whole-segment prefix of it, so `bookmarks` covers `bookmarks/12` and `bookmarks/1` does not. */
 const keysOverlap = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -131,6 +140,12 @@ export function createJournal(options: JournalOptions): Journal {
   // Every refusal that does not need to ask the DAW, in the order docs/architecture/ui-state-and-journal.md#the-journal-and-undo gives them.
   function staticRefusal(entry: Entry): Refusal | null {
     if (!entry.inverse) return { code: 'not-undoable', reason: entry.notUndoableReason };
+    // Sending it again could take back the change before this one: the DAW answers by the kind of change, not which one (#4417).
+    // `daw-unchecked`, so that Restore still offers to forget the record once the narrator has looked.
+    if (entry.unconfirmed) {
+      const name = dawName();
+      return { code: 'daw-unchecked', reason: `${name} did not confirm this undo. Look in ${name}, and use Edit > Undo there if it is still needed.` };
+    }
     const later = entries.slice(entries.findIndex((e) => e.id === entry.id) + 1);
     const newest = later[later.length - 1];
     if (entry.daw && newest) return { code: 'daw-came-after', reason: `Undo '${newest.label}' first. It came after this.` };
@@ -221,6 +236,10 @@ export function createJournal(options: JournalOptions): Journal {
         return refusal('undo-failed', 'That change could not be undone.');
       }
       if (!isResult(answer)) return refusal('undo-failed', 'That change could not be undone.');
+      if (!answer.ok && answer.refusal.code === UNCONFIRMED) {
+        entry.unconfirmed = true;
+        emit();
+      }
       if (answer.ok) {
         entries = entries.filter((e) => e.id !== entry.id);
         emit();

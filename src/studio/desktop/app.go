@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 173
+const hostAPIVersion = 174
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -871,6 +871,7 @@ func (h *Host) configureLocked(next config) {
 		Choices: editing.NewChoiceStore(h.config.projectFolder),
 	}, nil)
 	h.character = character.New(character.Config{
+		Reporter:    h.persist,
 		Project:     h.config.projectFolder,
 		ProjectFile: func() (string, error) { return selectedProjectFile(projectFolder, settingsStore) },
 		// Reads the saved .rpp through the DAW port's offline role instead of tracks.Parse directly.

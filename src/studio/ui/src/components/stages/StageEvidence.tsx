@@ -2,7 +2,7 @@ import { CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton'
 import type { ReactNode } from 'react';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { chapterName, context } from '../../chapterName';
-import type { ManuscriptChapter, StageChapterRecommendation, StageEvidence as Evidence, StageSignal } from '../../types';
+import type { StageChapterRecommendation, StageEvidence as Evidence, StageSignal } from '../../types';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -20,9 +20,10 @@ import {
   stageLabel,
   verdictSentence,
 } from './stageText';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 type Props = {
   open: boolean;
-  chapter?: ManuscriptChapter;
+  chapter?: ChapterWithLines;
   recommendation?: StageChapterRecommendation;
   phase: StagesState['phase'];
   error: string;
@@ -88,7 +89,7 @@ function EvidenceBody({
   goToParagraph,
   onOpenFinding,
   onClose,
-}: Props & { chapter: ManuscriptChapter; recommendation: StageChapterRecommendation }) {
+}: Props & { chapter: ChapterWithLines; recommendation: StageChapterRecommendation }) {
   const now = Date.now();
   const decision = (kind: StageDecision, label: string, variant: 'primary' | 'secondary' = 'secondary') => (
     <Button variant={variant} pending={isPending(kind)} disabled={busy && !isPending(kind)} onClick={() => onDecide(kind)}>
@@ -165,7 +166,7 @@ function SignalCard({
   onClose,
 }: {
   signal: StageSignal;
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   now: number;
   onCheckNow: () => void;
   onOpenCheck: () => void;
@@ -252,7 +253,7 @@ function EvidenceLine({
   onOpenFinding,
 }: {
   entry: Evidence;
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   goToParagraph: (index: number) => void;
   onOpenFinding?: (findingId: string) => void;
 }) {

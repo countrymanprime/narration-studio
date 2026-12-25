@@ -15,7 +15,7 @@ import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 const CONTROLS =
   'button, a[href], input, select, textarea, summary, [role="textbox"], [role="button"], [role="option"], [role="combobox"], [role^="menuitem"], [role="menu"], [contenteditable="true"], [tabindex]:not([tabindex^="-"])';
 
-/** The narrator's own place: a control, a menu item or the script anywhere on the page (a menu is drawn outside `main`) holds the keyboard. Nothing focused, or the navigation rail they arrived by, holds none; a `nav` inside the page (a breadcrumb) is a control like any other. */
+/** The narrator's own place: a control, a menu item or the script anywhere on the page (a menu may be drawn in `main` or outside it) holds the keyboard. Nothing focused, or the navigation rail they arrived by, holds none; a `nav` inside the page (a breadcrumb) is a control like any other. */
 function narratorIsOnAControl(): boolean {
   const on = document.activeElement;
   if (!(on instanceof HTMLElement) || on === document.body || on.closest('aside, [data-nav-rail]') !== null) return false;

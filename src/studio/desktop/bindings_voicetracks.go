@@ -39,5 +39,5 @@ func (h *Host) VoiceTracksSetNotAVoice(guid string, notAVoice bool) (string, err
 // voiceTracks builds the store over one services() snapshot, so a project switch mid-call never mixes two projects.
 func (h *Host) voiceTracks() *voicetracks.Service {
 	svc := h.services()
-	return voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: h.persist})
+	return voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()})
 }

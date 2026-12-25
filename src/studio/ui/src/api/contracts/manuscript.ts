@@ -49,8 +49,19 @@ export type ManuscriptChapter = {
   removedFromRecording?: true;
   /** The opening or closing credits, listed as chapters: no paragraphs, text from a template (`id` is `credits-opening` or `credits-closing`). */
   isCredits?: true;
-  paragraphIds?: Array<{ id: string; index: number }>;
 };
+
+/** A paragraph's id and its index in the whole manuscript. */
+export type ParagraphPlace = { id: string; index: number };
+/** `manuscriptParagraphIds`' answer: each chapter's paragraphs in order, by chapter id. A chapter with none has no entry. */
+export type ParagraphIds = Record<string, ParagraphPlace[]>;
+/**
+ * A chapter joined with its lines (`studio/useParagraphIds.ts`), for a reader that names a line without its text. The chapter list
+ * itself carries none. The key is required so a reader cannot be handed a chapter nobody joined; `undefined` while the lines are not read.
+ */
+export type ChapterWithLines = ManuscriptChapter & { paragraphIds: ParagraphPlace[] | undefined };
+/** A chapter as the mock and the fixtures hold it: the host answers its lines apart from the list. */
+export type ChapterWithOptionalLines = ManuscriptChapter & { paragraphIds?: ParagraphPlace[] };
 
 /**
  * `manuscriptSetChapterKind`'s answer: the chapter as the chapter list now sends it,
@@ -187,6 +198,7 @@ export interface ManuscriptApi {
   clearProjectData(): Promise<void>;
   /** The chapter list and the project the host read it from (#4040): the folder text Bootstrap sends as `projectFolder`. */
   manuscriptChapters(): Promise<ManuscriptChapterList>;
+  manuscriptParagraphIds(): Promise<ParagraphIds>;
   manuscriptParagraphs(chapter: string): Promise<ManuscriptParagraph[]>;
   /** Searches the whole book, ignoring case; refused for a term over MANUSCRIPT_SEARCH_TERM_MAX characters after trimming. */
   manuscriptSearch(query: string): Promise<ManuscriptSearchResult>;

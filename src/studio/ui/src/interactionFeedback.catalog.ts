@@ -75,12 +75,12 @@ export const SILENT_CATCHES: Record<string, string> = {
     'The read a key gets again when a change was announced while its last read was out and someone shows it: a failure is recorded on the key for the reader that shows it, and the next change or ensure reads it again.',
   'src/studio/store/keyedCache.ts#3':
     'The background read of a stale held value (a job ended since it was read): a failure keeps the value that was held, which is what the page shows, and the next change or ensure of the key reads it again.',
-  'src/studio/useChapterText.ts#1':
-    'A reader that mounts on a chapter whose read failed asks once more: a failure is recorded on the key (`error`) for the page that shows it, so the rejection has nobody left to tell.',
-  'src/studio/useChapterText.ts#2':
-    "A chapter's text asked for by a page: the failure is recorded on the key (`error`) for the page that shows it, so the rejection of the shared read has nobody left to tell.",
-  'src/studio/useChapterText.ts#3':
-    "A chapter's text read for a component rendered without the store (a unit render): a failed read shows no text, as the page did before the cache.",
+  'src/studio/useKeyed.ts#1':
+    "A reader that mounts on a key whose read failed (a chapter's text, the paragraph ids) asks once more: a failure is recorded on the key (`error`) for what shows it, so the rejection has nobody left to tell.",
+  'src/studio/useKeyed.ts#2':
+    'A key asked for by a page: the failure is recorded on the key (`error`) for the page that shows it, so the rejection of the shared read has nobody left to tell.',
+  'src/studio/useParagraphIds.ts#1':
+    "Retry of the paragraph ids from the Script page's toast: a failure is recorded on the key again, which raises the toast again.",
   'src/components/production/usePipelineSources.ts#1':
     'The chapter list read for the pairing: unreadable, the Master cell and Next up\'s failing chapter stay absent and read "Not measured yet"; the store records the failure for the pages that show it.',
   'src/components/production/usePipelineSources.ts#2':

@@ -320,6 +320,7 @@ func (s *Store) Save(tool, scope string, changes map[string]*string) error {
 		}
 	}
 	document[tool] = section
+	s.reporter().KeepPrevious(path)
 	return writeDocument(path, document)
 }
 

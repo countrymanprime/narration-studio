@@ -539,6 +539,11 @@ func (h *Host) ManuscriptChapters() (string, error) {
 		return encodeBinding(chapterListAnswer{Project: svc.config.projectFolder, Chapters: chapters}, nil)
 	})
 }
+
+// ManuscriptParagraphIDs is each chapter's paragraph ids, for the pages that name a line without loading the text (#3811).
+func (h *Host) ManuscriptParagraphIDs() (string, error) {
+	return encodeBinding(h.services().manuscript.ParagraphIDs())
+}
 func (h *Host) ManuscriptParagraphs(chapter string) (string, error) {
 	return encodeBinding(h.services().manuscript.Paragraphs(chapter))
 }
