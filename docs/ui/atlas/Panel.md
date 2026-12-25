@@ -25,6 +25,8 @@ Storybook title: `Primitives/Panel`. Source: `src/components/primitives/Panel.ts
 - Fills Its Cell
 - Header On Its Own
 - Caps Title
+- Band
+- Band With A Long Title
 
 ## Used by
 

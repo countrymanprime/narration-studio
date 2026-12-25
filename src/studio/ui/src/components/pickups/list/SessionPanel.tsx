@@ -77,10 +77,20 @@ export function SessionPanel({
   };
 
   return (
-    <Panel title="Pickup session" actions={<IconButton action="copy" label="Copy the pickup script" onClick={() => void copy()} />} className="min-w-0">
-      <div className="flex flex-col gap-3" aria-busy={loading || undefined}>
+    <Panel
+      title="Pickup session"
+      band
+      actions={<IconButton action="copy" label="Copy the pickup script" onClick={() => void copy()} />}
+      className="min-w-0 min-[1180px]:sticky min-[1180px]:top-0 min-[1180px]:h-full min-[1180px]:max-h-[calc(100dvh-5.25rem)]"
+    >
+      {/* Above the list (600 to 1179 px) the same parts run along one row; narrower, they stack. */}
+      <div
+        className="flex flex-col gap-3 min-[600px]:max-[1180px]:flex-row min-[600px]:max-[1180px]:flex-wrap min-[600px]:max-[1180px]:items-center min-[600px]:max-[1180px]:gap-x-6"
+        aria-busy={loading || undefined}
+      >
         <SessionRow label="Lines">{loading ? <Skeleton className="w-10" /> : unreadable ? <Said>not known</Said> : <Figure>{count}</Figure>}</SessionRow>
-        <SessionRow label="Length">
+        {/* In the band the value keeps the longest reading's width, so the row wraps at the same window width with lines and without. */}
+        <SessionRow label="Length" valueClass="min-[600px]:max-[1180px]:min-w-[8.5rem]">
           {loading ? (
             <Skeleton className="w-14" />
           ) : !known || count === 0 ? (
@@ -99,6 +109,7 @@ export function SessionPanel({
             data-pickup-session-open=""
             aria-disabled={count === 0 || undefined}
             aria-describedby={showEmptyReason ? emptyId : undefined}
+            disabledReason={showEmptyReason ? emptyReason : ''}
             onClick={() => count > 0 && onOpenInBooth(picked)}
           >
             {known ? `Open ${count} in Booth` : 'Open in Booth'}
@@ -106,16 +117,17 @@ export function SessionPanel({
           <AddMarkersButton
             target={{ kind: 'pickups', pickups: picked }}
             gate={markers}
-            reason={!known ? 'The list could not be read, so there is nothing to add yet.' : count === 0 ? 'No lines in the session.' : undefined}
+            reason={!known ? 'The list could not be read, so there is nothing to add yet.' : count === 0 ? emptyReason : undefined}
             dawName={dawName}
             countKnown={known}
             describedBy={showEmptyReason && markers.available ? emptyId : undefined}
             onDone={onMarkersAdded}
           />
         </div>
-        {/* `text-pretty`: a note never ends on one word alone (R3PK-6). */}
+        {/* In the band the reason is on the two buttons only: a row of its own would push the list down under the narrator's next click.
+            `text-pretty`: a note never ends on one word alone (R3PK-6). */}
         {showEmptyReason && (
-          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)]">
+          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] min-[600px]:max-[1180px]:hidden">
             {emptyReason}
           </p>
         )}
@@ -125,11 +137,11 @@ export function SessionPanel({
 }
 
 /** A label and its value on one line, the value at the right. */
-function SessionRow({ label, children }: { label: string; children: ReactNode }) {
+function SessionRow({ label, valueClass, children }: { label: string; valueClass?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span>{label}</span>
-      {children}
+      {valueClass ? <span className={valueClass}>{children}</span> : children}
     </div>
   );
 }
