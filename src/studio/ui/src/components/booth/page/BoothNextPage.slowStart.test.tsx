@@ -393,6 +393,21 @@ describe('what a slow start says', () => {
     expect(place()).not.toBe(before);
   });
 
+  it('a move made while the listening is still seeking back is sought too, and is not undone (#4425)', async () => {
+    const page = await mount();
+    const place = () => document.querySelector('[data-reading-cursor], [aria-current]')?.textContent;
+    await page.takeKey();
+    await page.hear({ type: 'position', read: 8, committed: 8, status: 'listening', jump: null, skipped: null });
+    await page.answer(OK);
+    await page.press('ArrowRight', 'ArrowRight');
+    expect(page.seek).toHaveBeenCalledTimes(2);
+    const moved = place();
+    const word = (page.seek.mock.calls.at(-1) as unknown as [number])[0];
+    await page.hear({ type: 'position', read: word, committed: word, status: 'listening', jump: 'restart', skipped: null });
+    await pass(2500);
+    expect(place()).toBe(moved);
+  });
+
   it('Stop is busy from the press to the answer, and pressing it again starts nothing', async () => {
     const page = await mount();
     await page.takeKey();

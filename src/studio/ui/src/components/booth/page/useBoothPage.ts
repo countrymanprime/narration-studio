@@ -498,7 +498,9 @@ export function useBoothPage(options: BoothPageOptions) {
     setLocal(next);
     setBrowse(false);
     const target = positionOf(now.paragraphs, now.units, next);
-    const word = target && now.following ? scriptWordAt(now.spans, now.paragraphs, target) : null;
+    // A take that runs is listened to even while the reading is still held for the seek back (#4425): a move made then is sought too, and ends the hold.
+    const sought = now.following || (now.recording && now.listening && !now.coldRead);
+    const word = target && sought ? scriptWordAt(now.spans, now.paragraphs, target) : null;
     if (word !== null) now.session.seek(word);
   }, []);
 
@@ -846,7 +848,8 @@ export function useBoothPage(options: BoothPageOptions) {
   const heardElsewhere = useCallback((): boolean => {
     const now = latest.current;
     if (!now.session.active || !now.session.session.script) return false;
-    const heard = positionInScript(now.spans, now.paragraphs, now.session.cursor);
+    // The tracker's own word, not the paced one, which is still a step behind just after a report.
+    const heard = positionInScript(now.spans, now.paragraphs, now.session.session.cursor);
     const unit = heard && unitAtPosition(now.paragraphs, now.units, heard);
     return Boolean(unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur));
   }, []);
@@ -866,7 +869,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (!seeking.current || heardElsewhere()) return;
     seeking.current = false;
     setStartOut(false);
-  }, [session.cursor, heardElsewhere]);
+  }, [session.session.cursor, heardElsewhere]);
   useEffect(() => {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
