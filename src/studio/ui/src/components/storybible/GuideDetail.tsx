@@ -1,6 +1,6 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
-import { useGuardedNavigate, useSharedSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -299,7 +299,9 @@ export function GuideDetail({
   const justAdded = useRef(0);
   const [nameNote, setNameNote] = useState<{ text: string; ownerId?: string; blank?: boolean }>();
   const [nameError, setNameError] = useState<string>();
-  useErrorToast(nameError);
+  // A name Ctrl+S refused is marked on its field and said once, in the shortcut's message.
+  const quietNameError = useRef(false);
+  useErrorToast(quietNameError.current ? undefined : nameError);
   const [confirmation, setConfirmation] = useState<'delete'>();
   const nameField = useRef<HTMLInputElement>(null);
   const [ttsPrompt, setTtsPrompt] = useState<{ preview: Extract<GuidePreview, { status: 'asset_required' }>; aliasIndex?: number }>();
@@ -458,6 +460,7 @@ export function GuideDetail({
   draftNow.current = draft;
   // An entry being edited holds typed text until Save; leaving the page asks first (#3400). An edit put back as it was holds nothing.
   const saveEntryRef = useRef<() => Promise<boolean>>(undefined);
+  const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
   // The entry's own Save and the question's Save & continue share one request (#3404).
   const saveEntryShared = useSharedSave(() => saveEntryRef.current?.() ?? Promise.resolve(true));
   useUnsavedDraft('story-bible-entry', {
@@ -465,6 +468,7 @@ export function GuideDetail({
     label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
     save: saveEntryShared,
+    saveStaying: () => saveEntryStayingRef.current!(),
     discard: () => setEditing(false),
   });
 
@@ -498,29 +502,19 @@ export function GuideDetail({
     setNameNote(undefined);
   };
   // The properties go with a Save only when they changed, so a Save of a name alone does not rewrite them.
-  const saveEntry = async (): Promise<boolean> => {
+  /** What the entry's Save would send, or why it cannot be saved: the field at fault is marked, and `say` is the Save button's own sentence for a part held beside it. */
+  const entryToSend = (): { values: Record<string, string> } | { say?: string; why: string } => {
     // Saving leaves edit mode and takes along a draft beside this one that cannot be saved (a half-filled relationship row, an approval note): the entry's own Save
-    // refuses as the question does (#3400 D1), and says which part cannot be saved.
-    const loose = drafts.heldNow().filter((held) => !held.saveable);
-    if (loose.length > 0) {
-      // One short sentence per case, from what the held thing says it still needs (an entry chosen under To, Add name, Approve); neutral in tone (#3457, ux-reviewer).
-      const stuck = loose.find((held) => held.needs) ?? loose[0]!;
-      notify(
-        stuck.needs
-          ? `${capitalize(stuck.label)} still needs ${stuck.needs}, so the entry was not saved.`
-          : `${capitalize(stuck.label)} cannot be saved yet, so the entry was not saved.`,
-      );
-      return false;
-    }
+    // refuses as the question does (#3400 D1), and says which part cannot be saved. Ctrl+S, which leaves the editor open, takes nothing along.
     const problem = propertyProblem(draft.properties, speaks);
     if (problem) {
       setPropertyError(problem);
-      return false;
+      return { why: problem };
     }
     const nameIssue = nameProblem(draft.name);
     if (nameIssue) {
       setNameError(nameIssue);
-      return false;
+      return { why: nameIssue };
     }
     const saved = propertiesOf(entity, speaks);
     const properties = speaks ? withTalk(propertiesFrom(draft.properties), draft.talk) : propertiesFrom(draft.properties);
@@ -532,8 +526,24 @@ export function GuideDetail({
       context: draft.context,
     };
     if (!sameProperties(properties, before)) values.properties = JSON.stringify(properties);
+    return { values };
+  };
+  const saveEntry = async (): Promise<boolean> => {
+    const loose = drafts.heldNow().filter((held) => !held.saveable);
+    if (loose.length > 0) {
+      // One short sentence per case, from what the held thing says it still needs (an entry chosen under To, Add name, Approve); neutral in tone (#3457, ux-reviewer).
+      const stuck = loose.find((held) => held.needs) ?? loose[0]!;
+      notify(
+        stuck.needs
+          ? `${capitalize(stuck.label)} still needs ${stuck.needs}, so the entry was not saved.`
+          : `${capitalize(stuck.label)} cannot be saved yet, so the entry was not saved.`,
+      );
+      return false;
+    }
+    const toSend = entryToSend();
+    if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
-    const done = await save('save', values, 'Entry saved.');
+    const done = await save('save', toSend.values, 'Entry saved.');
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
     if (done && JSON.stringify(draftNow.current) === sent) {
       focusAfter.current = 'edit';
@@ -542,6 +552,24 @@ export function GuideDetail({
     }
     return done;
   };
+  // Ctrl+S (#4617): the same checks and the same values, but the editor stays open and the one message is the shortcut's.
+  const saveEntryStaying = async (): Promise<StayingSave> => {
+    const name = `“${isolatedIfRtl(shortName(entity.canonical_name, 32))}”`;
+    quietNameError.current = true;
+    const toSend = entryToSend();
+    if (!('values' in toSend)) return { name, problem: toSend.why };
+    const problem = await mutation.run('save', async () => {
+      try {
+        await api.guideEdit(entity.id, toSend.values);
+        await reload();
+        return '';
+      } catch (error) {
+        return apiErrorMessage(error);
+      }
+    });
+    return problem === '' ? { name } : { name, problem: problem ?? 'another change to this entry is still being saved.' };
+  };
+  saveEntryStayingRef.current = saveEntryStaying;
   saveEntryRef.current = saveEntry;
   // An entry cannot be saved with no name or with one another entry has (the mock's renameEntry).
   const nameProblem = (name: string) => {
@@ -886,6 +914,7 @@ export function GuideDetail({
               aria-invalid={nameError ? true : undefined}
               value={draft.name}
               onChange={(name) => {
+                quietNameError.current = false;
                 setNameError(undefined);
                 setDraft({ ...draft, name });
               }}

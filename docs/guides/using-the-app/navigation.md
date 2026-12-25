@@ -95,7 +95,7 @@ closes it, and focus returns to where it was. The menu is a list box: a screen r
 | ---------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Back, Forward                                        | `Alt+Left`, `Alt+Right`, or the mouse's back and forward buttons | there is no earlier or later page                                                                                   |
 | Undo: <the last change>, named                       | `Ctrl+Z` (not in a text box, which keeps its own undo)           | the journal has nothing to undo (it reads plain Undo)                                                               |
-| Save the DAW project                                 | `Ctrl+S` (`Cmd+S` on macOS), also in a text box                  | never: the toast says why a save was refused (no DAW linked, a DAW that cannot save from the app, REAPER recording) |
+| Save the open form and the DAW project               | `Ctrl+S` (`Cmd+S` on macOS), also in a text box                  | never: the message says what was saved and why the rest was not (see below) |
 | Open the undo history                                | `Ctrl+Shift+H`                                                   | never                                                                                                               |
 | Zoom in, Zoom out, Reset zoom to 100%                | `Ctrl+=`, `Ctrl+-`, `Ctrl+0`; also Ctrl+scroll                   | already at the largest or smallest size, or already at 100%                                                         |
 | Switch project…                                      | none                                                             | never                                                                                                               |
@@ -103,6 +103,8 @@ closes it, and focus returns to where it was. The menu is a list box: a screen r
 | Import manuscript…, Replace manuscript…              | none                                                             | the project already has a manuscript (Import), or has none (Replace)                                                |
 | Toggle dark theme                                    | none                                                             | never                                                                                                               |
 | Set zoom to N%, one for each zoom step               | none                                                             | already at that level                                                                                               |
+
+**Ctrl+S** saves a Story Bible entry you are editing and the DAW project together. The entry stays open, with your cursor where it was, and afterwards counts as saved. One message says both, the problem first: **Saved “Alice” and the project in REAPER.**, or for example **“Alice” was not saved: …** with the field marked, while the project is still saved. With no REAPER project linked it says so. Other unsaved text is not saved by it, and the message says which ("Your reply is not sent yet."). With nothing typed it saves the project, as before.
 
 ![The jump menu open over the page: type to find a page, a chapter or a command](../../images/ui/nav-jump-menu.webp)
 
