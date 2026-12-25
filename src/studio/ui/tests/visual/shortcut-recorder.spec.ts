@@ -27,7 +27,7 @@ test('Reset all to defaults keeps the focus while it saves and after it goes off
   await openSettings(page, 'Appearance & keys');
   await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
   await page.keyboard.press('j');
-  await page.getByRole('button', { name: 'Replace' }).click();
+  await page.getByRole('button', { name: 'Replace all keys' }).click();
   const resetAll = page.getByRole('button', { name: 'Reset all to defaults' });
   await resetAll.focus();
   await page.keyboard.press('Enter');
@@ -43,5 +43,5 @@ test('a click on blank space in the card leaves the recorder recording', async (
   await page.getByRole('button', { name: 'Change the shortcut for Next paragraph' }).click();
   await page.getByText('These apply to every project.').click();
   await page.keyboard.press('F7');
-  await expect(page.locator('[data-gesture-recorder]').getByRole('status')).toContainText('F7 captured');
+  await expect(page.locator('[data-gesture-recorder]').getByRole('status')).toContainText('F7 pressed');
 });

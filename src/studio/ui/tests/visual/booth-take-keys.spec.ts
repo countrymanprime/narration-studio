@@ -811,7 +811,7 @@ async function learnAnotherKey(page: Page, learn: () => Promise<unknown>): Promi
     .click();
   await page.getByRole('button', { name: 'Change the shortcut for Record or stop' }).click();
   await learn();
-  await page.getByRole('button', { name: /^Add as another key$/i }).click();
+  await page.getByRole('button', { name: /^Add$/i }).click();
   await goToPage(page, 'Booth');
   await boothChapterReady(page);
   await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled();
