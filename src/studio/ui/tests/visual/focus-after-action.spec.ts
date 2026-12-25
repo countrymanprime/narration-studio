@@ -20,9 +20,13 @@ test('Proof: after Add note the next word goes into the note box and decides not
 
   await box.fill('Check the stress.');
   await thread.getByRole('button', { name: 'Add note' }).focus();
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Enter');
   await expect(thread.locator('[data-message]').filter({ hasText: 'Check the stress.' })).toHaveCount(1);
   await expect(box).toBeFocused();
+  // The press that added the note is still down: its repeat types nothing.
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(box).toHaveValue('');
   await page.keyboard.type('pew');
   await expect(box).toHaveValue('pew');
   expect(await decisions()).toEqual(before);
@@ -125,4 +129,20 @@ test('Editing: a press outside the marker’s open menu keeps focus where it was
       .getByRole('button', { name: /Options$/ })
       .first(),
   ).not.toBeFocused();
+});
+
+test('Editing, a slow REAPER: a word clicked while the effect comes off keeps the cursor', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await editingDrivers['drawer-effects-inspector'](page);
+  await page.evaluate(() => (window as unknown as { __NARRATION_MOCK_DAW_LATENCY__: (d: string) => void }).__NARRATION_MOCK_DAW_LATENCY__('3s'));
+  await script(page)
+    .getByRole('button', { name: /Options$/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: 'Remove the effect' }).click();
+  await expect(page.getByText(/Taking the effect off/).first()).toBeVisible();
+  await script(page).locator('[data-k="p-1:12"]').click();
+  await expect(script(page).getByRole('button', { name: /Options$/ })).toHaveCount(1, { timeout: 10000 });
+  await settlePage(page);
+  await expect(script(page)).toHaveAttribute('aria-activedescendant', 'w-p-1:12');
 });

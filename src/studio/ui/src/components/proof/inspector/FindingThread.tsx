@@ -1,5 +1,5 @@
 import { plural } from '../../../plural';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { MAX_REVIEW_NOTE_LENGTH, type FindingThreadAuthor, type FindingThreadChange, type FindingThreadMessage } from '../../../api/contracts/findings';
 import { describeApiError } from '../../../api/errorMessage';
@@ -139,9 +139,17 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const saveReply = useSharedSave(saveReplyNow);
   // Add note switches itself off once the box is empty, which drops focus to the page, where the next letter would decide the finding: it
   // goes back to the box for a second note. A failed save keeps the text and the button, and focus stays on it (#4493).
+  const movedToBox = useRef(false);
   const add = async (button: Element) => {
     if (!(await action.run('add', saveReply))) return;
-    if (focusIsLost() || document.activeElement === button) removal.ref.current?.querySelector<HTMLElement>('[data-row-add] textarea')?.focus();
+    if (!focusIsLost() && document.activeElement !== button) return;
+    movedToBox.current = true;
+    removal.ref.current?.querySelector<HTMLElement>('[data-row-add] textarea')?.focus();
+  };
+  // An Enter still held from the press on Add note must not type blank lines into the box it moved to.
+  const dropHeldEnter = (event: KeyboardEvent) => {
+    if (!event.repeat) movedToBox.current = false;
+    else if (movedToBox.current && event.key === 'Enter') event.preventDefault();
   };
   // A note typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft('finding-note-reply', {
@@ -216,7 +224,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
       {/* Add note sits on the box's bottom line, next to where the typing ends (alignment audit XPF-6). The textarea is inline, so it
           sits on a text baseline with a descender's gap under it: `align-bottom` closes that gap. */}
       <div className="flex items-end gap-2">
-        <div data-row-add className="min-w-0 flex-1 [&_textarea]:align-bottom">
+        <div data-row-add onKeyDown={dropHeldEnter} className="min-w-0 flex-1 [&_textarea]:align-bottom">
           <Field
             label="Add a note"
             labelHidden
