@@ -90,7 +90,7 @@ func audioFinding(id, itemGUID string, sourceStart, sourceEnd *float64) findings
 
 // newNavigationHost is a host connected to REAPER (a live heartbeat) over fake, holding three findings: one with its
 // item and a source range, one from an older comparison with no item GUID, and one with an item but no source time.
-func newNavigationHost(t *testing.T, fake reaperNavigator) *Host {
+func newNavigationHost(t *testing.T, fake *fakeNavigator) *Host {
 	t.Helper()
 	folder := t.TempDir()
 	store := findings.NewStore(folder)

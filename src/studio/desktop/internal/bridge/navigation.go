@@ -175,6 +175,9 @@ func (n *Navigator) Loop(ctx context.Context, target Target) (LoopStarted, error
 		return LoopStarted{}, err
 	}
 	event, err := n.request(ctx, "loop_context", target.ItemGUID, target.TakeGUID, formatSeconds(start), formatSeconds(end))
+	if errors.Is(err, ErrAnswerLate) {
+		n.leaveStop()
+	}
 	if err != nil {
 		return LoopStarted{}, err
 	}
@@ -182,6 +185,16 @@ func (n *Navigator) Loop(ctx context.Context, target Target) (LoopStarted, error
 		return LoopStarted{}, unexpected(event)
 	}
 	return LoopStarted{ItemGUID: event.Fields[2], Start: numberAt(event.Fields, 3), End: numberAt(event.Fields, 4)}, nil
+}
+
+// leaveStop writes a stop_loop behind a loop REAPER read and has not confirmed (#3752): the app has taken the play over by then, so
+// a loop that starts late must not play beside it. It is not waited for and never taken back, since REAPER is likely stalled; it
+// reads commands in order, so the stop runs after that loop and before any sent later, and with no loop held it changes nothing.
+func (n *Navigator) leaveStop() {
+	runID, _, _, _ := n.open()
+	n.close(runID)
+	// A stop that cannot be written leaves nothing more to do: the refusal already says the loop was not confirmed.
+	_, _ = n.client.Send("stop_loop", []string{runID})
 }
 
 // StopLoop stops the loop this app started and puts back the time selection, loop points and repeat the narrator had
