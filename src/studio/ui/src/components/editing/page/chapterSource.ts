@@ -152,6 +152,11 @@ export function locatorOf(doc: ChapterDoc, read: ChapterRead): RangeLocator {
   const clocks = itemClocks(doc);
   return {
     token: (key) => tokens.get(key),
+    // The heading is not a paragraph the cut records can name, so its added words are not cut.
+    said: (key) => {
+      const item = doc.items[doc.index.get(key) ?? -1];
+      return item && item.pid !== HEADING_PARAGRAPH ? item.src?.said : undefined;
+    },
     source(at) {
       const dp = paraOf(doc, at);
       // The item is the one of the word sounding at `at` (a line can run across items).

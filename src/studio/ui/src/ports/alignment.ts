@@ -36,6 +36,8 @@ export interface HeardWord {
   added?: true;
   /** For an added word only: spread between its run's ends, or unplaced (at its start, no duration). */
   timing?: WorkspaceWordTiming;
+  /** For an added word with a place in its audio: its index among the alignment's added words, which the DAW is asked to cut it by. */
+  said?: number;
   /** For an added word of a run that says the script again (a second take, issue #2251 item 30): which side of the run
    * the words it repeats are on. A run that repeats the next words (a restart) is placed just before them. */
   repeats?: 'previous' | 'next';
@@ -82,11 +84,12 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
   const after = new Map<number, HeardWord[]>();
   const before = new Map<number, HeardWord[]>();
   const leading: HeardWord[] = [];
+  let said = 0;
   for (const extra of result.extras) {
     const repeat = extra.repeatOf;
     // A run repeats the words before it when they end where it was heard; otherwise it restarts the words after it.
     const repeats = repeat ? (extra.afterToken !== undefined && repeat.end - 1 === extra.afterToken ? 'previous' : 'next') : undefined;
-    const words: HeardWord[] = (extra.words ?? []).map((word) => ({
+    const words: HeardWord[] = (extra.words ?? []).map((word, at) => ({
       text: word.text,
       item: word.item,
       off0: word.start,
@@ -95,8 +98,10 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
       ...(word.confReason !== undefined ? { confReason: word.confReason } : {}),
       added: true,
       timing: word.timing,
+      ...(word.timing === 'unplaced' ? {} : { said: said + at }),
       ...(repeats ? { repeats } : {}),
     }));
+    said += words.length;
     if (repeat && repeats === 'next') before.set(repeat.start, [...(before.get(repeat.start) ?? []), ...words]);
     else if (extra.afterToken === undefined) leading.push(...words);
     else after.set(extra.afterToken, [...(after.get(extra.afterToken) ?? []), ...words]);

@@ -3586,19 +3586,19 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const [chapter] = await ownChapters(createMockApi());
     const api = createMockApi({}, { daw: {} });
     for (const mode of ['close', 'gap'] as const) {
-      const cut = await api.dawDeleteRange(chapter.id, 0, 0, mode, 12, 0, false);
+      const cut = await api.dawDeleteRange(chapter.id, 0, 0, mode, 12, 0, false, []);
       expectMatches(dawResultSchema, cut, `mock cut, ${mode}`);
       expect(cut).toEqual(readGolden(mode === 'close' ? 'daw-delete-range-done.json' : 'daw-delete-range-gap.json'));
     }
-    expect((await api.dawDeleteRange(chapter.id, 0, 0, 'cut' as 'close', 0, 0, false)).refused).toBe(DAW_ANSWERS.cutBadMode);
+    expect((await api.dawDeleteRange(chapter.id, 0, 0, 'cut' as 'close', 0, 0, false, [])).refused).toBe(DAW_ANSWERS.cutBadMode);
     for (const fadeMs of [-1, 501, 2.5]) {
-      expect((await api.dawDeleteRange(chapter.id, 0, 0, 'close', fadeMs, 0, false)).refused).toBe(DAW_ANSWERS.cutBadFade);
+      expect((await api.dawDeleteRange(chapter.id, 0, 0, 'close', fadeMs, 0, false, [])).refused).toBe(DAW_ANSWERS.cutBadFade);
     }
-    const stale = await api.dawDeleteRange('{11111111-1111-4111-8111-111111111111}', 0, 0, 'close', 0, 0, false);
+    const stale = await api.dawDeleteRange('{11111111-1111-4111-8111-111111111111}', 0, 0, 'close', 0, 0, false, []);
     expectMatches(dawResultSchema, stale, 'mock cut, unknown chapter');
     expect(stale).toEqual(readGolden('daw-delete-range-refused-stale.json'));
 
-    const off = await createMockApi().dawDeleteRange(chapter.id, 0, 0, 'close', 0, 0, false);
+    const off = await createMockApi().dawDeleteRange(chapter.id, 0, 0, 'close', 0, 0, false, []);
     expectMatches(dawResultSchema, off, 'mock cut, experimental off');
     expect(off.refused).toBe((await createMockApi().dawCapabilities()).capabilities.cut_range.message);
   });
@@ -3613,14 +3613,14 @@ describe('answers of the mock client for the settings, voice, model, transcript 
 
     const [chapter] = await ownChapters(createMockApi());
     const api = createMockApi({}, { daw: {} });
-    const cut = await api.dawDeleteRange(chapter.id, 0, 0, 'gap', 12, 100, true);
+    const cut = await api.dawDeleteRange(chapter.id, 0, 0, 'gap', 12, 100, true, []);
     expectMatches(dawResultSchema, cut, 'mock cut, pad and room tone');
     expect(cut).toEqual(readGolden('daw-delete-range-pad-room-tone.json'));
-    const close = await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 100, true);
+    const close = await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 100, true, []);
     expectMatches(dawResultSchema, close, 'mock cut, room tone with close');
     expect(close).toEqual(readGolden('daw-delete-range-pad-refused-close.json'));
     for (const padMs of [-1, 501, 2.5]) {
-      expect((await api.dawDeleteRange(chapter.id, 0, 0, 'gap', 0, padMs, false)).refused).toBe(DAW_ANSWERS.cutBadPad);
+      expect((await api.dawDeleteRange(chapter.id, 0, 0, 'gap', 0, padMs, false, [])).refused).toBe(DAW_ANSWERS.cutBadPad);
     }
   });
 
@@ -4244,7 +4244,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const api = createMockApi({}, { daw: {} });
     expect(await api.dawLastAction('cut_range')).toBe('other');
     expect(await api.dawUndoLast('cut_range', 1)).toEqual(readGolden('daw-undo-last-refused-not-last.json'));
-    expect((await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false)).ok).toBe(true);
+    expect((await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false, [])).ok).toBe(true);
     const last = await api.dawLastAction('cut_range');
     expectMatches(dawLastActionSchema, last, 'mock last action');
     expect(last).toBe('this');
@@ -4252,8 +4252,8 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expectMatches(dawResultSchema, undone, 'mock undo last');
     expect(undone).toEqual(readGolden('daw-undo-last-done.json'));
     expect(await api.dawLastAction('cut_range')).toBe('other');
-    await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false);
-    await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false);
+    await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false, []);
+    await api.dawDeleteRange(chapter.id, 0, 0, 'close', 12, 0, false, []);
     expect(await api.dawUndoLast('cut_range', 3)).toEqual(readGolden('daw-undo-last-partial.json'));
     expect((await api.dawUndoLast('cut_range', 13)).ok).toBe(false);
     await expect(api.dawLastAction('fx_range' as never)).rejects.toThrow();
@@ -4313,7 +4313,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(dawBackupsFileSchema.safeParse({ ...list, backups: [{ ...row, restored: 'yesterday' }] }).success).toBe(false);
 
     const [chapter] = await ownChapters(createMockApi());
-    const reaper = await createMockApi().dawBackupAround(chapter.id, 140, 159, 'Roll at ¶ 3');
+    const reaper = await createMockApi().dawBackupAround(chapter.id, 140, 159, 'Roll at ¶ 3', []);
     expect(reaper).toEqual(readGolden('daw-backup-refused.json'));
     expect(await createMockApi().dawRestoreBackup('{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}')).toEqual(readGolden('daw-backup-refused.json'));
 
@@ -4322,7 +4322,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const audacity = createMockApi({}, { daw: { daw: 'Audacity' } });
     const support = (await audacity.dawCapabilities()).capabilities.backups;
     expect(support.available).toBe(false);
-    expect((await audacity.dawBackupAround(chapter.id, 140, 159, 'Roll at ¶ 3')).refused).toBe(support.message);
+    expect((await audacity.dawBackupAround(chapter.id, 140, 159, 'Roll at ¶ 3', [])).refused).toBe(support.message);
     expect((await audacity.dawRestoreBackup('{11111111-1111-4111-8111-111111111111}')).refused).toBe(support.message);
     const listed = await audacity.dawBackups();
     expectMatches(dawBackupsFileSchema, listed, 'mock backups list');
@@ -6005,6 +6005,11 @@ describe('the cuts bindings', () => {
     expect(editCutSchema.safeParse({ ...cut, path: '/etc/passwd' }).success).toBe(false);
     expect(editCutSchema.safeParse({ ...cut, words: ['one'] }).success).toBe(false);
     expect(editCutsChangeSchema.safeParse({ ...change, extra: true }).success).toBe(false);
+  });
+
+  it('a cut of words said and not in the script answers their keys and texts: the golden parses', () => {
+    const said = parseWire(editCutsChangeSchema, readGolden('edit-cuts-record-said.json'), ctx('said cut record'));
+    expect(said.cuts.find((c) => c.id === said.changed[0])).toMatchObject({ keys: ['p-000001:x0', 'p-000001:x1'], words: ['the', 'the'], stale: false });
   });
 
   it('a wordless cut (a gap Clean up shortened) has no paragraph or words: the golden parses, and the mock records it as the host does', async () => {

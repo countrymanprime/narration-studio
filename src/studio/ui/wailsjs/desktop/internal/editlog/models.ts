@@ -15,6 +15,11 @@ export class CutRequest {
     "pid": string;
     "takeId"?: string;
     "keys": string[];
+
+    /**
+     * Said is the words the cut hides that were said and are not in the script; Keys holds the script's words alone.
+     */
+    "said"?: SaidWord[];
     "text": string;
     "a": number;
     "b": number;
@@ -79,11 +84,44 @@ export class CutRequest {
      */
     static createFrom($$source: any = {}): CutRequest {
         const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("keys" in $$parsedSource) {
             $$parsedSource["keys"] = $$createField2_0($$parsedSource["keys"]);
         }
+        if ("said" in $$parsedSource) {
+            $$parsedSource["said"] = $$createField3_0($$parsedSource["said"]);
+        }
         return new CutRequest($$parsedSource as Partial<CutRequest>);
+    }
+}
+
+/**
+ * SaidWord is a word said and not in the script that a cut names: its key (`paragraphId:xN`, the N-th such word of the
+ * paragraph as the page shows it) and the text heard.
+ */
+export class SaidWord {
+    "key": string;
+    "text": string;
+
+    /** Creates a new SaidWord instance. */
+    constructor($$source: Partial<SaidWord> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SaidWord instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SaidWord {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SaidWord($$parsedSource as Partial<SaidWord>);
     }
 }
 
@@ -159,7 +197,7 @@ export class StackRecordRequest {
      */
     static createFrom($$source: any = {}): StackRecordRequest {
         const $$createField2_0 = $$createType0;
-        const $$createField3_0 = $$createType2;
+        const $$createField3_0 = $$createType4;
         const $$createField6_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("takes" in $$parsedSource) {
@@ -262,5 +300,7 @@ export class WordFxRequest {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = StackMove.createFrom;
+const $$createType1 = SaidWord.createFrom;
 const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = StackMove.createFrom;
+const $$createType4 = $Create.Array($$createType3);

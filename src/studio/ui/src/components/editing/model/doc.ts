@@ -106,7 +106,7 @@ export interface DocItem {
   off0: number | null;
   off1: number | null;
   /** Where the word's sound begins in the recording (`item`, and seconds of its file): the word's own place, whichever script word it is set against. */
-  src?: { item: number; start: number };
+  src?: { item: number; start: number; said?: number };
   takeId?: string;
   /** Cut from the audio: the id of the cut that took it out. */
   cut?: string;
@@ -373,7 +373,8 @@ export function buildDoc(input: ChapterInput): ChapterDoc {
             run: xRun.length ? run - 1 : run++,
           };
           xRun.push(it);
-          const k = cutOf(it.key);
+          // `xN` is only this check's N-th added word: a later check may give the key to another, so the cut must also cover its audio.
+          const k = cuts.find((c) => c.keys.includes(it.key) && (it.off0 as number) < c.off1 && (it.off1 as number) > c.off0)?.id;
           if (k) it.cut = k;
           it.fx = fxOf(it.key);
           if (accepted.includes(it.key)) it.accepted = true;

@@ -44,7 +44,7 @@ const KEEP: Record<Acting['kind'], string> = {
 export interface CutDialogProps {
   doc: ChapterDoc;
   keys: readonly string[];
-  /** Words only said, at the edge of the selection, that the cut leaves alone (the DAW names words by their tokens). */
+  /** Words at the edge of the selection with no known place in the audio, which the cut leaves alone. */
   stays?: readonly DocItem[];
   cuts: readonly CutSpan[];
   mute: boolean;
@@ -86,6 +86,10 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
   const ends = snapped && first ? snapText(snapped.get(first.start) ?? { time: 0, moved: 0 }, snapped.get(first.end) ?? { time: 0, moved: 0 }) : '';
   const n = sum.audible.length;
   const later = r && mode === 'close' ? laterAudio(doc, sum.ranges[sum.ranges.length - 1]) : null;
+  // The check kept only where each run of added words starts and ends, so a place inside a run is an estimate.
+  const partOfRun = sum.audible.some(
+    (i) => i.kind === 'x' && doc.items.some((o) => o.kind === 'x' && o.pid === i.pid && o.run === i.run && !o.cut && !keys.includes(o.key)),
+  );
   const lowN = sum.audible.filter(isLow).length;
   const lowWords = sum.audible.filter(isLow).map((i) => `“${i.text}”`);
   const option = (ms: number) => ({ value: String(ms), label: ms ? `${ms} ms` : 'None' });
@@ -120,8 +124,13 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
       </dl>
       {stays.length ? (
         <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-cut-stays>
-          {stays.map((i) => `“${i.text}”`).join(', ')} {stays.length === 1 ? 'was' : 'were'} only said and {stays.length === 1 ? 'is' : 'are'} not in the
-          script, so {stays.length === 1 ? 'its' : 'their'} audio stays.
+          Where {stays.map((i) => `“${i.text}”`).join(', ')} {stays.length === 1 ? 'sits' : 'sit'} in the audio is not known, so{' '}
+          {stays.length === 1 ? 'its' : 'their'} audio stays.
+        </p>
+      ) : null}
+      {partOfRun ? (
+        <p className="m-0 rounded-lg bg-[var(--warn-soft)] px-3 py-2.5 text-sm" data-cut-estimate>
+          You selected only some of the words added here, so where the cut starts or ends is an estimate. Listen to the join afterwards, or select all of them.
         </p>
       ) : null}
       {lowN ? (

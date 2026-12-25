@@ -307,7 +307,8 @@ function hostApi(): DawHostApi {
     // DawDeleteRange on REAPER: the mode, fade and pad are checked first, room tone with close is the pad-refused-close golden, an
     // unknown chapter or a range read backwards is the stale golden, a one-word cut with a 12 ms fade is the done (close) or gap golden,
     // and one with a 100 ms pad and room tone the pad-room-tone golden. Anything else has no golden.
-    dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone) => {
+    dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) => {
+      if (said.length) return Promise.reject(new Error('no golden for a cut of added words'));
       if (mode !== 'close' && mode !== 'gap') return Promise.resolve(refusal(DAW_ANSWERS.cutBadMode));
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > 500) return Promise.resolve(refusal(DAW_ANSWERS.cutBadFade));
       if (!Number.isInteger(padMs) || padMs < 0 || padMs > 500) return Promise.resolve(refusal(DAW_ANSWERS.cutBadPad));
@@ -1062,8 +1063,8 @@ describe('the host adapter maps each existing golden', () => {
     );
     // A request without a pad or room tone sends none and leaves the gap silent, as before them.
     expect(calls).toEqual([
-      ['chapter-1', 2, 7, 'gap', 25, 0, false],
-      ['chapter-1', 2, 7, 'gap', 25, 50, true],
+      ['chapter-1', 2, 7, 'gap', 25, 0, false, []],
+      ['chapter-1', 2, 7, 'gap', 25, 50, true, []],
     ]);
   });
 
@@ -1257,7 +1258,7 @@ describe('the mock setups', () => {
     expect(await host.backupAround(BACKUP)).toEqual(done);
     expect(await host.restoreBackup('{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}')).toEqual(restored);
     expect(calls).toEqual([
-      ['backup', 'chapter-1', 140, 159, 'Roll at ¶ 3'],
+      ['backup', 'chapter-1', 140, 159, 'Roll at ¶ 3', []],
       ['restore', '{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}'],
     ]);
     const list = await host.backups();

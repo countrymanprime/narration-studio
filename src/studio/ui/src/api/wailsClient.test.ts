@@ -1428,17 +1428,17 @@ describe('the delete range binding', () => {
   it('sends the chapter, the two tokens, the mode, the fade, the pad and the room tone, and decodes the DawResult', async () => {
     const deleteRange = vi.fn(() => Promise.resolve(JSON.stringify(cut)));
     standInHost({ DawDeleteRange: deleteRange });
-    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'gap', 12, 100, true)).resolves.toEqual(cut);
-    expect(deleteRange).toHaveBeenCalledWith('c-0001', 3, 5, 'gap', 12, 100, true);
+    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'gap', 12, 100, true, [])).resolves.toEqual(cut);
+    expect(deleteRange).toHaveBeenCalledWith('c-0001', 3, 5, 'gap', 12, 100, true, []);
   });
 
   it('refuses an answer the dawResult schema does not accept', async () => {
     standInHost({ DawDeleteRange: () => Promise.resolve(JSON.stringify({ ...cut, undoSteps: -1 })) });
-    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'close', 0, 0, false)).rejects.toBeInstanceOf(WireError);
+    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'close', 0, 0, false, [])).rejects.toBeInstanceOf(WireError);
     standInHost({
       DawDeleteRange: () => Promise.resolve(JSON.stringify({ ok: false, changed: false, message: 'x', undoSteps: 0, refused: 'x', code: 'gone' })),
     });
-    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'close', 0, 0, false)).rejects.toBeInstanceOf(WireError);
+    await expect(wailsClient.dawDeleteRange('c-0001', 3, 5, 'close', 0, 0, false, [])).rejects.toBeInstanceOf(WireError);
   });
 });
 
@@ -1513,8 +1513,8 @@ describe('the backups bindings', () => {
     const restore = vi.fn(() => Promise.resolve(JSON.stringify(restored)));
     const backups = vi.fn(() => Promise.resolve(JSON.stringify(list)));
     standInHost({ DawBackupAround: backup, DawRestoreBackup: restore, DawBackups: backups });
-    await expect(wailsClient.dawBackupAround('c-0001', 3, 5, 'Roll at ¶ 3')).resolves.toEqual(done);
-    expect(backup).toHaveBeenCalledWith('c-0001', 3, 5, 'Roll at ¶ 3');
+    await expect(wailsClient.dawBackupAround('c-0001', 3, 5, 'Roll at ¶ 3', [])).resolves.toEqual(done);
+    expect(backup).toHaveBeenCalledWith('c-0001', 3, 5, 'Roll at ¶ 3', []);
     await expect(wailsClient.dawRestoreBackup('{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}')).resolves.toEqual(restored);
     expect(restore).toHaveBeenCalledWith('{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}');
     await expect(wailsClient.dawBackups()).resolves.toEqual(list);
@@ -1526,7 +1526,7 @@ describe('the backups bindings', () => {
       DawRestoreBackup: () => Promise.resolve(JSON.stringify({ ok: false, changed: false, message: 'x', undoSteps: 0, refused: 'x', code: 'gone' })),
       DawBackups: () => Promise.resolve(JSON.stringify({ ...list, backups: [{ ...list.backups[0], path: 'C:/x.wav' }] })),
     });
-    await expect(wailsClient.dawBackupAround('c-0001', 3, 5, 'Roll at ¶ 3')).rejects.toBeInstanceOf(WireError);
+    await expect(wailsClient.dawBackupAround('c-0001', 3, 5, 'Roll at ¶ 3', [])).rejects.toBeInstanceOf(WireError);
     await expect(wailsClient.dawRestoreBackup('{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}')).rejects.toBeInstanceOf(WireError);
     await expect(wailsClient.dawBackups()).rejects.toBeInstanceOf(WireError);
   });

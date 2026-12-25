@@ -27,7 +27,7 @@ func TestARangeFollowsItsAudioWhereTheDAWHasItNow(t *testing.T) {
 		host := deleteRangeHost(t, "REAPER", liveReachability(), role)
 		readAsSaved(t, host, "c-0001", c.edit)
 
-		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false))
+		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil))
 
 		if !got.OK || len(role.cut) != 1 || role.cut[0].Start != c.start || role.cut[0].End != c.end {
 			t.Errorf("%s: %+v, sent %+v; want %v to %v s", name, got, role.cut, c.start, c.end)
@@ -49,7 +49,7 @@ func TestARangeWhoseAudioIsNoLongerInItsItemIsStaleAndNothingIsSent(t *testing.T
 		host := deleteRangeHost(t, "REAPER", liveReachability(), role)
 		readAsSaved(t, host, "c-0001", edit)
 
-		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false))
+		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil))
 
 		if got.OK || got.Refused != stale.Refused || got.Code != dawport.CodeStale || len(role.cut) != 0 {
 			t.Errorf("%s: %+v, sent %+v; want the stale refusal and nothing sent", name, got, role.cut)

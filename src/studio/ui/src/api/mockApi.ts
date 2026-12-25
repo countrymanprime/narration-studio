@@ -106,6 +106,7 @@ import {
   fxChooseAnswerOf,
   fxChosenAnswerOf,
   fxChosenRemovedOf,
+  noRange,
   rangeCutOf,
   MockBackupTable,
   rolledOf,
@@ -891,7 +892,7 @@ function createMasterFilesMock(daw: DawCapabilitiesApi, lastRun: () => readonly 
  * answers a cut. The mock's chapters have room tone marked. */
 function createDeleteRangeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string) => Promise<boolean>): DawDeleteRangeApi {
   return {
-    dawDeleteRange: async (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone) => {
+    dawDeleteRange: async (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) => {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.cut_range;
       if (!support?.available) return refusedResult(support?.message ?? '');
@@ -899,8 +900,8 @@ function createDeleteRangeMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: 
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > 500) return refusedResult(DAW_ANSWERS.cutBadFade);
       if (!Number.isInteger(padMs) || padMs < 0 || padMs > 500) return refusedResult(DAW_ANSWERS.cutBadPad);
       if (roomTone && mode !== 'gap') return refusedResult(DAW_ANSWERS.cutRoomToneNeedsGap);
-      if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return { ...refusedResult(DAW_ANSWERS.rangeStale), code: 'stale' };
-      const cut = rangeCutOf(setup, lastToken - firstToken + 1);
+      if (!(await hasChapter(chapterId)) || noRange(firstToken, lastToken, said.length)) return { ...refusedResult(DAW_ANSWERS.rangeStale), code: 'stale' };
+      const cut = rangeCutOf(setup, (firstToken < 0 ? 0 : lastToken - firstToken + 1) + said.length);
       return { ok: true, changed: true, message: cut.message, undoSteps: cut.undoSteps, ...(cut.steps ? { steps: cut.steps } : {}) };
     },
     /** DawTrimRange: the same capability first, then the host's checks; the mock reads no track, so the items are DAW_PROJECT.trimItems. */
@@ -1195,12 +1196,12 @@ function createStackTakesMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: s
 function createBackupsMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string) => Promise<boolean>): DawBackupsApi {
   const table = new MockBackupTable();
   return {
-    async dawBackupAround(chapterId, firstToken, lastToken, label) {
+    async dawBackupAround(chapterId, firstToken, lastToken, label, said) {
       const setup = await daw.dawCapabilities();
       const support = setup.capabilities.backups;
       if (!support?.available) return refusedResult(support?.message ?? '');
       if (!backupLabelOk(label)) return refusedResult(DAW_ANSWERS.backupLabel);
-      if (!(await hasChapter(chapterId)) || firstToken < 0 || lastToken < firstToken) return { ...refusedResult(DAW_ANSWERS.rangeStale), code: 'stale' };
+      if (!(await hasChapter(chapterId)) || noRange(firstToken, lastToken, said.length)) return { ...refusedResult(DAW_ANSWERS.rangeStale), code: 'stale' };
       return table.backup(setup, chapterId, firstToken, lastToken, label);
     },
     async dawRestoreBackup(backupId) {

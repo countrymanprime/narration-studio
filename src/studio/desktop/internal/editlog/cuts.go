@@ -12,8 +12,9 @@ import (
 	"unicode/utf8"
 )
 
-// CutsVersion is the only cuts.json version this package reads or writes.
-const CutsVersion = 1
+// CutsVersion is the newest cuts.json version this package reads or writes. A file is written as version 2 only while a
+// cut in it names a word said and not in the script, so an older app refuses that file instead of keeping it aside.
+const CutsVersion = 2
 
 // cutsWhat names the file for the narrator in a persist notice or an error.
 const cutsWhat = "cuts"
@@ -46,6 +47,13 @@ type CutWord struct {
 	Text    string `json:"text"`
 }
 
+// SaidWord is a word said and not in the script that a cut names: its key (`paragraphId:xN`, the N-th such word of the
+// paragraph as the page shows it) and the text heard.
+type SaidWord struct {
+	Key  string `json:"key"`
+	Text string `json:"text"`
+}
+
 // CutRequest is what the app sends after the DAW accepted a deleteRange: the words, the range and the DAW's answer. A, B,
 // Off0 and Off1 are already in the chapter recording as it was before any cut (the app converts them with origTime); the
 // host stores the numbers and computes nothing from them. A wordless cut (a gap between words that Clean up shortened,
@@ -54,15 +62,17 @@ type CutRequest struct {
 	ParagraphID string   `json:"pid"`
 	TakeID      string   `json:"takeId,omitempty"`
 	Keys        []string `json:"keys"`
-	Text        string   `json:"text"`
-	A           float64  `json:"a"`
-	B           float64  `json:"b"`
-	Off0        float64  `json:"off0"`
-	Off1        float64  `json:"off1"`
-	Mode        string   `json:"mode"`
-	FadeMs      int      `json:"fadeMs"`
-	Daw         string   `json:"daw"`
-	GUID        string   `json:"guid"`
+	// Said is the words the cut hides that were said and are not in the script; Keys holds the script's words alone.
+	Said   []SaidWord `json:"said,omitempty"`
+	Text   string     `json:"text"`
+	A      float64    `json:"a"`
+	B      float64    `json:"b"`
+	Off0   float64    `json:"off0"`
+	Off1   float64    `json:"off1"`
+	Mode   string     `json:"mode"`
+	FadeMs int        `json:"fadeMs"`
+	Daw    string     `json:"daw"`
+	GUID   string     `json:"guid"`
 	// UndoSteps is how many undo points the DAW added (0 where the app keeps its own edit list); nil means the request
 	// carries no DAW result and is refused.
 	UndoSteps *int   `json:"undoSteps"`
@@ -76,18 +86,20 @@ type StoredCut struct {
 	ParagraphID string    `json:"pid"`
 	TakeID      string    `json:"takeId,omitempty"`
 	Words       []CutWord `json:"words"`
-	Text        string    `json:"text"`
-	A           float64   `json:"a"`
-	B           float64   `json:"b"`
-	Off0        float64   `json:"off0"`
-	Off1        float64   `json:"off1"`
-	Mode        string    `json:"mode"`
-	FadeMs      int       `json:"fadeMs"`
-	Daw         string    `json:"daw"`
-	GUID        string    `json:"guid"`
-	UndoSteps   int       `json:"undoSteps"`
-	BackupID    string    `json:"backupId,omitempty"`
-	At          time.Time `json:"at"`
+	// Said is the cut's words that were said and are not in the script; Ordinal is the N of their `xN` key.
+	Said      []CutWord `json:"said,omitempty"`
+	Text      string    `json:"text"`
+	A         float64   `json:"a"`
+	B         float64   `json:"b"`
+	Off0      float64   `json:"off0"`
+	Off1      float64   `json:"off1"`
+	Mode      string    `json:"mode"`
+	FadeMs    int       `json:"fadeMs"`
+	Daw       string    `json:"daw"`
+	GUID      string    `json:"guid"`
+	UndoSteps int       `json:"undoSteps"`
+	BackupID  string    `json:"backupId,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 // Cut is a cut as the UI gets it: the mock's EditCut with the word texts beside the keys, where its line is now, and whether
@@ -168,13 +180,17 @@ func (s *Service) CutRecord(chapterID string, request CutRequest) (CutsChange, e
 		return CutsChange{}, errors.New("that chapter is not in the manuscript")
 	}
 	cutWords := []CutWord{}
-	if request.ParagraphID != "" || len(request.Keys) > 0 {
+	if len(request.Keys) > 0 || (request.ParagraphID != "" && len(request.Said) == 0) {
 		var err error
 		if cutWords, err = wordsOfCut(book, chapterID, request); err != nil {
 			return CutsChange{}, err
 		}
 	}
-	wordless := len(cutWords) == 0
+	said, err := saidOfCut(book, chapterID, request)
+	if err != nil {
+		return CutsChange{}, err
+	}
+	wordless := len(cutWords) == 0 && len(said) == 0
 	unlock := lockFile(CutsFile(s.config.Project))
 	defer unlock()
 	file, err := s.readCuts()
@@ -182,19 +198,19 @@ func (s *Service) CutRecord(chapterID string, request CutRequest) (CutsChange, e
 		return CutsChange{}, err
 	}
 	for _, stored := range file.Cuts {
-		sameTake := stored.TakeID == request.TakeID || wordless || len(stored.Words) == 0
+		sameTake := stored.TakeID == request.TakeID || wordless || (len(stored.Words) == 0 && len(stored.Said) == 0)
 		if stored.ChapterID == chapterID && sameTake && request.A < stored.B && stored.A < request.B {
 			return CutsChange{}, fmt.Errorf("that audio overlaps cut %s, which is recorded already", stored.ID)
 		}
 	}
 	cut := StoredCut{
-		ID: nextCutID(file.Cuts), ChapterID: chapterID, ParagraphID: request.ParagraphID, TakeID: request.TakeID, Words: cutWords,
+		ID: nextCutID(file.Cuts), ChapterID: chapterID, ParagraphID: request.ParagraphID, TakeID: request.TakeID, Words: cutWords, Said: said,
 		Text: request.Text, A: request.A, B: request.B, Off0: request.Off0, Off1: request.Off1, Mode: request.Mode,
 		FadeMs: request.FadeMs, Daw: request.Daw, GUID: request.GUID, UndoSteps: *request.UndoSteps, BackupID: request.BackupID,
 		At: s.now().UTC(),
 	}
 	file.Cuts = append(file.Cuts, cut)
-	if err := writeVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, file); err != nil {
+	if err := s.writeCuts(file); err != nil {
 		return CutsChange{}, err
 	}
 	return CutsChange{Cuts: Cuts{ChapterID: chapterID, Cuts: resolveCuts(file.Cuts, chapterID, book)}, Changed: []string{cut.ID}}, nil
@@ -225,6 +241,46 @@ func wordsOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, err
 	return cutWords, nil
 }
 
+// saidOfCut is a cut's said words, checked and in ordinal order. They are not in the manuscript, so only their paragraph
+// is checked against it.
+func saidOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, error) {
+	if len(request.Said) == 0 {
+		return nil, nil
+	}
+	if _, ok := findLine(book, chapterID, request.ParagraphID); request.ParagraphID == "" || !ok {
+		return nil, errors.New("that paragraph is not in this chapter")
+	}
+	if len(request.Said) > MaxKeys {
+		return nil, fmt.Errorf("at most %d words can be changed at once", MaxKeys)
+	}
+	said := make([]CutWord, 0, len(request.Said))
+	seen := map[int]bool{}
+	for _, word := range request.Said {
+		digits, ok := strings.CutPrefix(word.Key, request.ParagraphID+":x")
+		ordinal, err := strconv.Atoi(digits)
+		if !ok || err != nil || ordinal < 0 || digits != strconv.Itoa(ordinal) || strings.TrimSpace(word.Text) == "" || utf8.RuneCountInString(word.Text) > MaxCutText {
+			return nil, errors.New("that is not a word said in this paragraph")
+		}
+		if !seen[ordinal] {
+			seen[ordinal] = true
+			said = append(said, CutWord{Ordinal: ordinal, Text: word.Text})
+		}
+	}
+	sort.Slice(said, func(i, j int) bool { return said[i].Ordinal < said[j].Ordinal })
+	return said, nil
+}
+
+// writeCuts writes cuts.json at the version its cuts need; the caller holds the file's lock.
+func (s *Service) writeCuts(file cutsFile) error {
+	file.SchemaVersion = 1
+	for _, cut := range file.Cuts {
+		if len(cut.Said) > 0 {
+			file.SchemaVersion = CutsVersion
+		}
+	}
+	return writeVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, file)
+}
+
 // CutRemove forgets a chapter's cut: the inverse the journal calls when the DAW change is undone in the session, or the
 // narrator's choice once they have undone an earlier session's cut in the DAW. A cut that is not recorded is not an error;
 // Changed is then empty.
@@ -252,7 +308,7 @@ func (s *Service) CutRemove(chapterID, id string) (CutsChange, error) {
 	}
 	if len(changed) > 0 {
 		file.Cuts = kept
-		if err := writeVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, file); err != nil {
+		if err := s.writeCuts(file); err != nil {
 			return CutsChange{}, err
 		}
 	}
@@ -330,7 +386,11 @@ func resolveCut(cut StoredCut, book Book) Cut {
 		result.Keys = append(result.Keys, keyOf(cut.ParagraphID, word.Ordinal))
 		result.Words = append(result.Words, word.Text)
 	}
-	if len(cut.Words) == 0 {
+	for _, word := range cut.Said {
+		result.Keys = append(result.Keys, cut.ParagraphID+":x"+strconv.Itoa(word.Ordinal))
+		result.Words = append(result.Words, word.Text)
+	}
+	if len(cut.Words) == 0 && len(cut.Said) == 0 {
 		return result
 	}
 	line, ok := findLine(book, cut.ChapterID, cut.ParagraphID)
@@ -380,11 +440,11 @@ func validCuts(file cutsFile) error {
 			ParagraphID: cut.ParagraphID, TakeID: cut.TakeID, Text: cut.Text, A: cut.A, B: cut.B, Off0: cut.Off0, Off1: cut.Off1,
 			Mode: cut.Mode, FadeMs: cut.FadeMs, Daw: cut.Daw, GUID: cut.GUID, UndoSteps: &undo, BackupID: cut.BackupID,
 		}
-		wordless := len(cut.Words) == 0
-		if cut.ID == "" || cut.ChapterID == "" || wordless != (cut.ParagraphID == "") || len(cut.Words) > MaxKeys || checkCutRequest(request) != nil {
+		wordless := len(cut.Words) == 0 && len(cut.Said) == 0
+		if cut.ID == "" || cut.ChapterID == "" || wordless != (cut.ParagraphID == "") || len(cut.Words) > MaxKeys || len(cut.Said) > MaxKeys || checkCutRequest(request) != nil {
 			return errors.New("a cut breaks the file's rules")
 		}
-		for _, word := range cut.Words {
+		for _, word := range append(append([]CutWord{}, cut.Words...), cut.Said...) {
 			if word.Ordinal < 0 || word.Text == "" {
 				return errors.New("a cut's word breaks the file's rules")
 			}
@@ -399,7 +459,7 @@ func validCuts(file cutsFile) error {
 
 // readCuts reads cuts.json; the caller holds the file's lock.
 func (s *Service) readCuts() (cutsFile, error) {
-	file := cutsFile{SchemaVersion: CutsVersion, Cuts: []StoredCut{}}
+	file := cutsFile{SchemaVersion: 1, Cuts: []StoredCut{}}
 	var decoded cutsFile
 	found, err := readVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, CutsVersion, &decoded, validCuts)
 	if err != nil {

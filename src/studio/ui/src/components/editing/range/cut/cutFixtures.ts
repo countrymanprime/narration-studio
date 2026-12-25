@@ -1,11 +1,15 @@
 import type { EditCut, EditCutRequest, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { RangeLocator } from '../common/locate';
 
-/** The tokens of `marksDoc`'s chapter: p-1's words are tokens 0 to 8, p-2's start at 100; a word said and not in the script has none. */
+/** The tokens of `marksDoc`'s chapter: p-1's words are tokens 0 to 8, p-2's start at 100; a word said and not in the script is named by its `xN` instead. */
 export const locator: RangeLocator = {
   token: (key) => {
     const m = /^p-(\d):(\d+)$/.exec(key);
     return m ? (Number(m[1]) - 1) * 100 + Number(m[2]) : undefined;
+  },
+  said: (key) => {
+    const m = /:x(\d+)$/.exec(key);
+    return m ? Number(m[1]) : undefined;
   },
   source: (at) => ({ itemGuid: '{item-1}', sourceTime: at }),
   place: () => 'track “Chapter 1”',
@@ -23,7 +27,16 @@ export function fakeCutLog(): Pick<EditCutsApi, 'editingCutRecord' | 'editingCut
     editingCutsList: (chapterId: string) => Promise.resolve({ chapterId, cuts: self.cuts.map((c) => ({ ...c })) }),
     editingCutRecord(chapterId: string, cut: EditCutRequest) {
       const id = `cut${++self.next}`;
-      self.cuts.push({ ...cut, id, chapterId, words: cut.keys.map(() => ''), at: '2026-10-12T00:00:00Z', paragraph: 0, stale: false });
+      self.cuts.push({
+        ...cut,
+        id,
+        chapterId,
+        keys: [...cut.keys, ...(cut.said ?? []).map((w) => w.key)],
+        words: cut.keys.map(() => ''),
+        at: '2026-10-12T00:00:00Z',
+        paragraph: 0,
+        stale: false,
+      });
       return self.change(chapterId, [id]);
     },
     editingCutRemove(chapterId: string, id: string) {

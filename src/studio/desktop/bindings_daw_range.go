@@ -31,10 +31,11 @@ const (
 	cutAlreadyCutSentence = "These words are already cut, so nothing was changed."
 )
 
-// DawDeleteRange cuts the words firstToken..lastToken of chapterID's stored alignment together with their audio (SND-6b, docs/reference/daw/capabilities.md; the research mock's deleteRange): the DAW splits the item at both ends of the range and moves the middle
+// DawDeleteRange cuts the words firstToken..lastToken of chapterID's stored alignment, and the words said and not in the
+// script that said names (passagetakes.ResolveRange; -1, -1 for those alone), together with their audio (SND-6b, docs/reference/daw/capabilities.md; the research mock's deleteRange): the DAW splits the item at both ends of the range and moves the middle
 // piece aside, and mode "close" moves the later audio up while "gap" leaves the length. fadeMs is the fade at each seam; padMs
 // (0 to 500) cuts that much less at each end of the words' audio; roomTone (gap only) fills the gap with the chapter's room
-// tone, which an engine with none refuses, cutting nothing (SN-E97). The page sends a chapter id, two token indices, and the
+// tone, which an engine with none refuses, cutting nothing (SN-E97). The page sends a chapter id, the word indices, and the
 // mode, fade, pad and room-tone choice, never a GUID or a time: the item and its project seconds are resolved here from the
 // stored alignment and the saved project (threat model row 5f), and one request is one item. The answer is
 // a DawResult: the cut_range capability's own sentence when the resolver refuses it (a standalone launch, a DAW not
@@ -43,13 +44,13 @@ const (
 // heard, two items, and a range or item that is stale with code stale); words every one of which the edit log already holds as
 // cut are a no-op, changed false. Nothing is sent to the DAW on any of them. A chapter the manuscript does not have has no
 // stored alignment, so it is the stale refusal too.
-func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, mode string, fadeMs int, padMs int, roomTone bool) (string, error) {
+func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, mode string, fadeMs int, padMs int, roomTone bool, said []int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
 	ctx, cancel := context.WithTimeout(context.Background(), deleteRangeTimeout)
 	defer cancel()
 	run := h.runLog.Begin("delete_range", "chapter_id", chapterID)
-	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.rangeItems(svc, resolver), h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone)
+	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.rangeItems(svc, resolver), h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said...)
 	switch {
 	case err != nil:
 		run.End("error")
@@ -64,7 +65,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 // dawDeleteRangeIn is DawDeleteRange with the launch's cut_range support, role and edit log given. cutter is nil with no
 // live adapter.
 func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, live splitLive, cuts *editlog.Service,
-	chapterID string, firstToken, lastToken int, mode string, fadeMs, padMs int, roomTone bool) (dawport.Result, error) {
+	chapterID string, firstToken, lastToken int, mode string, fadeMs, padMs int, roomTone bool, said ...int) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
 	}
@@ -88,7 +89,7 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	if err != nil {
 		return dawport.Result{}, err
 	}
-	resolved, refused := passagetakes.ResolveRange(view, chapterID, firstToken, lastToken)
+	resolved, refused := passagetakes.ResolveRange(view, chapterID, firstToken, lastToken, said...)
 	if refused != nil {
 		return *refused, nil
 	}
@@ -96,7 +97,7 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	if err != nil {
 		return dawport.Result{}, err
 	}
-	if resolved.AllCut(cutHolds(stored)) {
+	if len(said) == 0 && resolved.AllCut(cutHolds(stored)) {
 		return dawport.OK(cutAlreadyCutSentence, false), nil
 	}
 	name := readAloudAdapterName(svc)

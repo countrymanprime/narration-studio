@@ -23,7 +23,7 @@ function marksAnswer(): HeardAnswer {
   const p1 = ['Alice', 'was', 'tired', 'of', 'sitting', 'by', 'her', 'sitter'];
   const p1Ord = [0, 1, 3, 4, 5, 6, 7, 8];
   const words: HeardWord[] = p1.map((t, i) => word(t, 'p-1', p1Ord[i], t === 'tired' ? 0.5 : 0.95));
-  words.splice(5, 0, word('um', undefined, undefined, 0.9));
+  words.splice(5, 0, { ...word('um', undefined, undefined, 0.9), said: 0 });
   const p2 = PARAS[1].text.split(' ');
   p2.forEach((t, i) => words.push(word(t, 'p-2', i)));
   return { heard: { engine: ENGINE, words } };
