@@ -25,6 +25,8 @@ export interface HeardWord {
   /** The script word this is, absent for an added word. */
   paragraphId?: string;
   ordinal?: number;
+  /** For a word heard as a script token: that token's index, which the DAW is asked to cut it by when the page sets it apart from its word. */
+  token?: number;
   /** The manifest item the word was heard on (WorkspaceItem.index). */
   item: number;
   off0: number;
@@ -114,6 +116,7 @@ function heardFrom(result: WorkspaceAlignmentResult): HeardAnswer {
         text: token.heard ?? token.text,
         ...(tokenParagraph(token) !== undefined ? { paragraphId: tokenParagraph(token), ordinal: token.w } : {}),
         item: token.item,
+        token: token.i,
         off0: token.start,
         off1: token.end,
         conf: token.conf ?? null,

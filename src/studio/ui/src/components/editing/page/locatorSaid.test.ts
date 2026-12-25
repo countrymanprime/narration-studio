@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEADING_PARAGRAPH, type HeardWord } from '../../../ports/alignment';
 import { docFromHeard } from '../script/docFromHeard';
+import { cutWordsOf } from '../range/common/locate';
 import { locatorOf, type ChapterRead } from './chapterSource';
 
 // An added word is named to the DAW by its place among the alignment's added words; the heading's are not, since no cut record can name
@@ -22,7 +23,7 @@ describe('the locator names added words', () => {
             at('one', 2, { paragraphId: HEADING_PARAGRAPH, ordinal: 1 }),
             at('Alice', 3, { paragraphId: 'p-1', ordinal: 0 }),
             at('er', 4, { added: true, said: 1 }),
-            at('sat', 5, { paragraphId: 'p-1', ordinal: 1 }),
+            at('sat', 5, { paragraphId: 'p-1', ordinal: 1, token: 3 }),
           ],
         },
       },
@@ -32,5 +33,15 @@ describe('the locator names added words', () => {
       ['um', undefined],
       ['er', 1],
     ]);
+    // A word heard as a script token that the page sets apart as added is cut by that token.
+    const apart = docFromHeard([{ id: 'p-1', text: 'Alice' }], {
+      heard: {
+        engine: { id: 'e', name: 'E' },
+        words: [at('zebra', 0, { paragraphId: 'p-1', ordinal: 0, token: 7 }), at('Alice', 1, { paragraphId: 'p-1', ordinal: 0, token: 0 })],
+      },
+    });
+    const extra = apart.items.find((i) => i.kind === 'x')!;
+    const found = locatorOf(apart, { workspace: { tokens: [], items: [] } } as unknown as ChapterRead);
+    expect(cutWordsOf(found, { keys: [extra.key] })).toEqual({ firstToken: 7, lastToken: 7 });
   });
 });

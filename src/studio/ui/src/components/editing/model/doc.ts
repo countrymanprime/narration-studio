@@ -106,7 +106,7 @@ export interface DocItem {
   off0: number | null;
   off1: number | null;
   /** Where the word's sound begins in the recording (`item`, and seconds of its file): the word's own place, whichever script word it is set against. */
-  src?: { item: number; start: number; said?: number };
+  src?: { item: number; start: number; said?: number; token?: number };
   takeId?: string;
   /** Cut from the audio: the id of the cut that took it out. */
   cut?: string;

@@ -127,7 +127,7 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
   const ask = useCallback(
     (asked: readonly string[], mute: boolean) => {
       // Words with no place in the audio at the edge of the selection cannot be named to the DAW, so the question is about the others.
-      const { keys, stays } = cutScope(doc, asked, { token: (k) => locator.said?.(k) ?? locator.token(k) });
+      const { keys, stays } = cutScope(doc, asked, { token: (k) => locator.said?.(k) ?? locator.token(k) ?? locator.spoken?.(k) });
       const span = spanForKeys(state.span, asked, selected);
       const sum = summarize(doc, [...keys], docCuts, (t) => t);
       const why = refusalOf(sum);

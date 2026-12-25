@@ -12,6 +12,8 @@ export interface RangeLocator {
   token(key: string): number | undefined;
   /** The index among the alignment's added words of a word said and not in the script, when its place in the audio is known. */
   said?(key: string): number | undefined;
+  /** The token of a word the page shows as added but the check heard as a script word (a misread the page's aligner set apart). */
+  spoken?(key: string): number | undefined;
   /** The item a moment (seconds now) is heard in and that moment in the item's source, or null when it is not known. */
   source(at: number): { itemGuid: string; sourceTime: number } | null;
   /** Where the words sit, as the DAW names it: its track (`track “Chapter 1”`), or the recorder's file. */
@@ -30,7 +32,8 @@ export function tokensOf(locator: RangeLocator, range: Range): { firstToken: num
  */
 export function cutWordsOf(locator: RangeLocator, range: Pick<Range, 'keys'>): { firstToken: number; lastToken: number; said?: number[] } | null {
   const said = range.keys.map((k) => locator.said?.(k)).filter((n): n is number => n !== undefined);
-  const tokens = tokensOf(locator, { keys: range.keys.filter((k) => locator.said?.(k) === undefined) } as Range);
+  const rest = range.keys.filter((k) => locator.said?.(k) === undefined);
+  const tokens = tokensOf({ ...locator, token: (k) => locator.token(k) ?? locator.spoken?.(k) }, { keys: rest } as Range);
   if (!said.length) return tokens;
   return { ...(tokens ?? { firstToken: -1, lastToken: -1 }), said };
 }
