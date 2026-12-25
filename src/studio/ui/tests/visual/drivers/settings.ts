@@ -621,7 +621,7 @@ export const settingsDrivers: Record<string, Driver> = {
     await openShortcuts(page);
     await openKeyboardRecorder(page, 'Record or stop');
     await page.keyboard.press('KeyJ');
-    await page.getByText('J captured. No other command uses it where reading happens.').waitFor();
+    await page.getByText('J pressed. No other command uses it where reading happens.').waitFor();
   },
   'global-keyboard-conflict': async (page) => {
     await openShortcuts(page);

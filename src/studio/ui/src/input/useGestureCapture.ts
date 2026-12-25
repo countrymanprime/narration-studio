@@ -33,7 +33,7 @@ const CONTROLS = 'a[href], button, input, select, textarea, summary, [contentedi
 // The recorder records unless the focus is on a real control outside it: in its box, on the button that opened it or on
 // nothing, keys and pedals are recorded. On any other control they do what they normally do (#4232): the narrator has
 // Tabbed away, and the open recorder waits for them to come back.
-function isRecorderFocus(at: EventTarget | null): boolean {
+export function isRecorderFocus(at: EventTarget | null): boolean {
   if (!(at instanceof Element)) return true;
   if (at.closest(`[${GESTURE_RECORDER_ATTRIBUTE}], [${GESTURE_OPENER_ATTRIBUTE}]`) !== null) return true;
   return at.closest(CONTROLS) === null;
