@@ -21,7 +21,16 @@ import { useShownEvidence, type InspectorApi } from './useShownEvidence';
 /** What the Inspector asks of the host: the two reads of `useShownEvidence`, the Go to of the icon row and the thread's changes. */
 export type InspectorHostApi = InspectorApi & InspectorActionsApi & FindingThreadApi;
 
-/** The decision band is pinned only while it takes no more than this share of the window's height: a taller one (a short window, or big text) would hide the controls scrolled behind it (#3158, #3231). */
+/**
+ * What stands above the pinned head, drawn at the card's full width: the card's own top (border, corners and padding) over the page's gutter, so
+ * the panel scrolls under it and at rest it looks as the card does.
+ */
+const CARD_TOP = [
+  'before:absolute before:-inset-x-[calc(1rem+1px)] before:bottom-[calc(100%+1rem+1px-var(--radius-card))] before:h-[calc(1rem+var(--radius-card))] before:bg-[var(--bg)]',
+  'after:absolute after:-inset-x-[calc(1rem+1px)] after:bottom-full after:h-[calc(1rem+1px)] after:rounded-t-[var(--radius-card)] after:border after:border-b-0 after:border-[var(--border)] after:bg-[var(--surface)]',
+].join(' ');
+
+/** A pinned band (the head and icon row at the top, the decision at the bottom) stays pinned only while it takes no more than this share of the window's height: a taller one (a short window, or big text) would hide the controls scrolled behind it (#3158, #3231). */
 const BAND_PIN_MAX_SHARE = 0.4;
 
 /** Whether the band is short enough, against the window, to stay pinned; follows the band as its text wraps and the window as it is resized. */
@@ -124,6 +133,9 @@ export function Inspector({
   const pinned = useBandPinned(band);
   const sideBySide = useMediaQuery('(min-width: 1180px)', true);
   useToastClearance(band, pinned && !sideBySide);
+  // The head and the icon row stay where they stand while the page scrolls (stepping over one chapter scrolls to the note's row, and takes are read by scrolling), only beside the list.
+  const top = useRef<HTMLDivElement>(null);
+  const topPinned = useBandPinned(top) && sideBySide;
   const shown = evidence.shown;
   const inert = evidence.change !== null || evidence.isBusy;
   const fix = fixKindOf(shown);
@@ -153,27 +165,35 @@ export function Inspector({
   return (
     <aside
       aria-label="Note"
-      className={`flex flex-col gap-3 ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
+      // As tall as its card, so the pinned head has the whole card to stay in.
+      className={`flex flex-col gap-3 min-[1180px]:h-full ${pinned ? '[&>:not([data-decision-band],[data-inspector-head])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''} ${topPinned ? '[&>:not([data-decision-band],[data-inspector-head])_:is(button,a,input,select,textarea)]:scroll-mt-36' : ''}`}
     >
-      {/* One line, whatever the note is called: a wrapped head would move Hear it under it (#4108). */}
-      <div className="flex items-center gap-2">
-        <h2 className="min-w-0 truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold" title={heading}>
-          {heading}
-        </h2>
-        {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
-        <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
+      {/* Pinned where it stands unscrolled (the card's border and padding below the page's top), so it does not move by a pixel (#4108). */}
+      <div
+        ref={top}
+        data-inspector-head
+        className={`z-[1] -mb-3 flex flex-col gap-3 border-b border-[var(--border)] bg-[var(--surface)] pb-3 ${topPinned ? `sticky top-[calc(1rem+1px)] ${CARD_TOP}` : ''}`}
+      >
+        {/* One line, whatever the note is called: a wrapped head would move Hear it under it (#4108). */}
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold" title={heading}>
+            {heading}
+          </h2>
+          {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
+          <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
+        </div>
+        {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
+        {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
+        <InspectorActions
+          finding={shown}
+          api={api}
+          inert={inert}
+          onOpenScript={onOpenScript}
+          onOpenBooth={onOpenBooth}
+          onReopen={() => void decide('unreviewed')}
+          onNoteRead={(next) => onChanged(next, false)}
+        />
       </div>
-      {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
-      {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
-      <InspectorActions
-        finding={shown}
-        api={api}
-        inert={inert}
-        onOpenScript={onOpenScript}
-        onOpenBooth={onOpenBooth}
-        onReopen={() => void decide('unreviewed')}
-        onNoteRead={(next) => onChanged(next, false)}
-      />
       {quotes && (
         <div className="flex flex-col gap-1">
           <Quote label="Script" markup={quotes.script} which="script" />

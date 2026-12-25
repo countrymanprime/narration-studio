@@ -73,7 +73,15 @@ describe('hear-it-leads-the-row', () => {
 });
 
 describe('actions-follow-the-daw-capability', () => {
-  it('Stop hearing it withdraws only its own message, not what another button said since', async () => {
+  it('a press of Hear it that cannot play answers with why', async () => {
+    const said = toasts();
+    const t = setup(placed({ time_range: undefined }));
+    await userEvent.click(button('Hear it, 3 s either side'));
+    expect(said).toHaveBeenCalledWith('This note has no time in its audio to play.', { topic: NOTE_ACTION_TOPIC });
+    expect(t.api.findingsLoop).not.toHaveBeenCalled();
+  });
+
+  it('Stop hearing it dismisses the topic once, as a new press does, and not again for its old message', async () => {
     const said = toasts();
     const dismissed = vi.spyOn(overlay, 'dismissTopic');
     setup(placed());

@@ -75,17 +75,41 @@ test('Proof / Hear it stands in one place for every note, in both views, without
     const previous = panel.getByRole('button', { name: 'Previous note' });
     while (await previous.isEnabled()) await previous.click();
     for (;;) {
-      // The place in the Inspector: over one chapter, stepping scrolls the page to the note's row, and the Inspector goes with it.
       const box = (await panel.getByRole('button', { name: /^Hear it/ }).boundingBox())!;
-      const top = (await panel.boundingBox())!.y;
-      expect(box.y, 'in view').toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height, 'in view').toBeLessThanOrEqual(size.height);
-      tops.add(Math.round(box.y - top));
+      expect(box.y + box.height, 'in view without scrolling').toBeLessThanOrEqual(size.height);
+      tops.add(Math.round(box.y));
       if (!(await next.isEnabled())) break;
       await next.click();
     }
   }
   expect([...tops], 'one place').toHaveLength(1);
+});
+
+// Over one chapter, stepping scrolls the page to the note's row, and takes are read by scrolling: Hear it stays where it was in the window.
+test('Proof / Hear it does not move in the window while one chapter is stepped through and scrolled', async ({ page }) => {
+  await drive(page, { width: 1440, height: 900 }, 'takes-lanes');
+  const panel = inspector(page);
+  const hear = panel.getByRole('button', { name: /^Hear it/ });
+  const previous = panel.getByRole('button', { name: 'Previous note' });
+  const next = panel.getByRole('button', { name: 'Next note' });
+  while (await previous.isEnabled()) await previous.click();
+  const at = async () => Math.round((await hear.boundingBox())!.y);
+  const first = await at();
+  let notes = 1;
+  let withTakes = 0;
+  for (; await next.isEnabled(); notes += 1) {
+    await next.click();
+    expect(await at(), 'the same place after a step').toBe(first);
+    const takes = panel.getByRole('region', { name: 'Takes at this spot' });
+    if ((await takes.count()) > 0) {
+      withTakes += 1;
+      await takes.getByRole('button').last().scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 400);
+      expect(await at(), 'the same place with the takes scrolled').toBe(first);
+    }
+  }
+  expect(notes, 'notes stepped through').toBeGreaterThanOrEqual(4);
+  expect(withTakes, 'a note with takes among them').toBeGreaterThan(0);
 });
 
 test('Proof / what a press in the icon row says does not move the quotes', async ({ page }) => {

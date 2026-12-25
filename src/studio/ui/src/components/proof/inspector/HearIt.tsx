@@ -224,6 +224,8 @@ export function HearIt({
       aria-keyshortcuts="Space"
       disabled={inert}
       disabledReason={finding.time_range ? undefined : NO_TIME}
+      // A press that cannot play, by the button or by Space, answers with why.
+      onGatedPress={() => setResult({ message: NO_TIME, failed: false })}
       pending={action.isPending('hear')}
       onClick={() => void (on ? stop() : start())}
     />

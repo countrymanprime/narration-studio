@@ -188,7 +188,8 @@ The Inspector shows:
   **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
   misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this
   chapter in Script** and **Open this chapter in Booth**, and **Reopen** once the note is decided. The row stands right under the
-  time and type, so **Hear it** is in the same place for every note; what a press did is said in a message that floats over
+  time and type, so **Hear it** is in the same place for every note, and beside the notes the two stay at the top while the
+  page scrolls; what a press did is said in a message that floats over
   the page;
 - what the script says and what was heard, on a shaded background (they are quotes, not boxes to type in), with the
   difference marked: a word the reading lacks struck through on red, a word heard instead on green;
