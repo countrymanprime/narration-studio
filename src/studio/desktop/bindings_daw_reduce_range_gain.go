@@ -41,7 +41,7 @@ func (h *Host) DawReduceRangeGain(chapterID string, takeID string, stretches []D
 	defer cancel()
 	run := h.runLog.Begin("reduce_range_gain", "chapter_id", chapterID)
 	live := h.stackSourcesIn(svc, resolver.Support(dawport.CapTrackState)).live
-	result, err := dawReduceRangeGainIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapRangeGain), svc.rangeGain, live,
+	result, err := dawReduceRangeGainIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapRangeGain), svc.rangeGain, live, sectionStartsOf(svc),
 		chapterID, takeID, stretches, reduceDb)
 	endStackRun(run, result, err)
 	return encodeBinding(result, err)
@@ -49,7 +49,7 @@ func (h *Host) DawReduceRangeGain(chapterID string, takeID string, stretches []D
 
 // dawReduceRangeGainIn is DawReduceRangeGain with the launch's range_gain support, the engine's role (nil with no live adapter)
 // and the track read given. name is the engine's name for the sentences.
-func dawReduceRangeGainIn(ctx context.Context, name string, support dawport.Support, reducer dawport.RangeGainReducer, live splitLive,
+func dawReduceRangeGainIn(ctx context.Context, name string, support dawport.Support, reducer dawport.RangeGainReducer, live splitLive, section sectionStarts,
 	chapterID, takeID string, stretches []DawGainStretch, reduceDB float64) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -93,11 +93,19 @@ func dawReduceRangeGainIn(ctx context.Context, name string, support dawport.Supp
 	if rate <= 0 {
 		rate = 1
 	}
-	first, last := take.SourceOffset, take.SourceOffset+take.Length*rate
+	// Finding times count from the start of the file, the take's offset from the start of its source section (#4553).
+	start := section.of(take.TakeGUID, take.SourceFile)
+	first, last := start+take.SourceOffset, start+take.SourceOffset+take.Length*rate
 	for _, stretch := range request.Stretches {
 		if stretch.Start < first-gainTolerance || stretch.End > last+gainTolerance {
 			return dawport.RefusedStale(fmt.Sprintf(gainOutsideSentence, name)), nil
 		}
+	}
+	// The DAW places each from the take's start offset, so the section's start comes off what is sent.
+	for i := range request.Stretches {
+		// Never below 0: a time within the tolerance before the section would be.
+		request.Stretches[i].Start = max(0, request.Stretches[i].Start-start)
+		request.Stretches[i].End -= start
 	}
 	request.ItemGUID, request.TakeGUID = take.ItemGUID, take.TakeGUID
 	result, err := reducer.ReduceRangeGain(ctx, request)
