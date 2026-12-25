@@ -233,6 +233,7 @@ describe('a listening stop the host refuses', () => {
       [0, false],
     ] as const) {
       cleanup();
+      window.sessionStorage.clear(); // a Booth opened on a fresh run: Record, not the Cold read the last one chose
       forgetListeningClaims();
       const page = mountBooth(refusals);
       await ready();
@@ -255,6 +256,7 @@ describe('a listening stop the host refuses', () => {
       [0, false],
     ] as const) {
       cleanup();
+      window.sessionStorage.clear(); // a Booth opened on a fresh run: Record, not the Cold read the last one chose
       forgetListeningClaims();
       forgetAppTake();
       const page = mountBooth(refusals);
@@ -346,6 +348,7 @@ describe('a listening stop the host refuses', () => {
     expect(first.overlay.getSnapshot().toasts.some((toast) => /Quit and reopen/.test(toast.text))).toBe(true);
     // The host recovers: a take in a new Booth on the same overlay ends and its stop is taken.
     cleanup();
+    window.sessionStorage.clear(); // a Booth opened on a fresh run: Record, not the Cold read the last one chose
     forgetListeningClaims();
     forgetAppTake();
     const second = mountBooth(0, first.overlay);

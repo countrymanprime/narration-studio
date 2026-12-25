@@ -209,6 +209,17 @@ afterEach(() => {
 });
 
 describe('the Add FX menu', () => {
+  // #3752: on a slow link the list takes many seconds, and that is not a failed read.
+  it('says it is still reading the effects while the list has not answered', async () => {
+    chains = { list: () => new Promise(() => undefined) };
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    await openMenu();
+    expect(document.body.textContent).toContain('Still reading the effects from REAPER. Open Add FX again in a moment.');
+    expect(document.body.textContent).not.toContain('Could not ask the DAW');
+  });
+
   it('menu-lists-the-daws-own-chains: the bar lists the port under its source line and a disabled Manage item; a different port changes the menu with no change to the screen', async () => {
     mount();
     await flush();
