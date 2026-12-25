@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppliedOutput, type OutputPrefs } from './outputPrefs';
 import { onSampleStart } from '../voicesamples/samplePlayerStore';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 
 // Fixed lead-in/trail-off ("pre/post roll") around a matched span. Not a setting (YAGNI): nothing calls for
 // narrator tuning, and a constant keeps both audition sides consistent.
@@ -84,6 +85,7 @@ export function useRangePlayer(
   // the other take); by default it starts at the range's lead-in.
   const play = useCallback(
     (next: AuditionRange, at?: number) => {
+      if (refusedForRecording()) return;
       const audio = audioRef.current!;
       setLoadError(false);
       setRange(next);
@@ -107,6 +109,17 @@ export function useRangePlayer(
 
   // A voice sample starting takes the audio (docs/prds/character-voice-samples.prd.md, Playback).
   useEffect(() => onSampleStart(stop), [stop]);
+  const sounding = useRef(isPlaying);
+  sounding.current = isPlaying;
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!sounding.current) return false;
+        stop();
+        return true;
+      }),
+    [stop],
+  );
 
   /** Where the audio is now, in its source file's seconds. */
   const position = useCallback(() => audioRef.current!.currentTime, []);

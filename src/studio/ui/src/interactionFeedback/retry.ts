@@ -297,8 +297,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/playback/stopAndSay.ts#1': no(
     'A stop the DAW refused, could not be asked or did not answer in `PLAY_DEADLINE_MS` (Hear it, Pickups, a take, the script: one `stopFailedToast`, one `stopAndSay`): the sentence says where to stop it, and the narrator does it there. A repeat would send another stop to a DAW that did not answer the first; on Proof the button goes back to Hear it, and a loop stopped after the note was left or after its deadline is said the same way.',
   ),
+  'src/playback/appAudio.ts#1': no("The app's audio was stopped because the DAW records: playing again would be refused until the take is stopped."),
+  'src/playback/appAudio.ts#2': no('A play refused because the DAW records: a Retry would be refused the same way until the take is stopped.'),
   'src/components/proof/inspector/HearIt.tsx#1': yes(
     "Hear it's clip could not be played in the app: Retry plays the note again (the conditional toast that says why a play did not happen, with the same Retry, is raised by a different call the scanner does not list).",
+  ),
+  'src/components/proof/inspector/HearIt.tsx#2': no(
+    "The DAW answered late that it records, so the note's clip was stopped: a Retry would be refused until the take is stopped.",
   ),
   'src/components/pickups/PickupsPage.tsx#1': na(NA),
   'src/components/pickups/PickupsPage.tsx#2': no(ED),

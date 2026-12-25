@@ -1,4 +1,5 @@
 import { setOutput } from './audioOutputs';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 
 /** A short 440 Hz tone as a WAV file: the sound "Test sound" plays, so the narrator can tell which output a sample will come from. */
 function testToneUrl(): string {
@@ -29,6 +30,12 @@ function testToneUrl(): string {
 
 /** Stops the tone that is playing, if one is. */
 let stopCurrent: (() => void) | undefined;
+// A recording DAW takes the tone with it.
+registerAppAudio(() => {
+  const sounding = stopCurrent !== undefined;
+  stopCurrent?.();
+  return sounding;
+});
 
 /**
  * Plays the test tone on the output named `label` (empty: the system default). Answers the sentence to show when it could not be played on that
@@ -38,6 +45,10 @@ let stopCurrent: (() => void) | undefined;
 export async function playTestSound(label: string, onEnd?: () => void): Promise<string | undefined> {
   // Pressed again, the tone before it stops, so presses never pile up into one long noise.
   stopCurrent?.();
+  if (refusedForRecording()) {
+    onEnd?.();
+    return undefined;
+  }
   const url = testToneUrl();
   const el = new Audio(url);
   const done = () => {
@@ -52,9 +63,13 @@ export async function playTestSound(label: string, onEnd?: () => void): Promise<
   stopCurrent = stop;
   el.addEventListener('ended', done, { once: true });
   const result = await setOutput(el, label);
+  // Stopped or replaced while the output was chosen (a recording that started, say): nothing plays.
+  if (stopCurrent !== stop) return undefined;
   try {
     await el.play();
   } catch {
+    // Stopped while it was starting: that is why it did not play, and it was said.
+    if (stopCurrent !== stop) return undefined;
     done();
     return 'The test sound could not be played.';
   }

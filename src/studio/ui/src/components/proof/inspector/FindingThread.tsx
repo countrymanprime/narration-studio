@@ -13,6 +13,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { formatDecidedAt } from '../findingFormat';
+import { useRowRemoval } from '../../../hooks/useRowRemoval';
 
 /** The one host call the thread makes. */
 export type FindingThreadApi = Pick<NarrationApi, 'findingsThread'>;
@@ -27,11 +28,13 @@ function Message({
   disabled,
   onEdit,
   onDelete,
+  onRemoval,
 }: {
   message: FindingThreadMessage;
   disabled: boolean;
   onEdit: (text: string) => Promise<boolean>;
   onDelete: () => void;
+  onRemoval: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [draft, setDraft] = useState<string>();
   const saveEdit = useSharedSave(async () => {
@@ -82,7 +85,7 @@ function Message({
           {message.edited_at ? ' · edited' : ''}
         </span>
         <IconButton action="edit" label="Edit this note" size="sm" disabled={disabled} onClick={() => setDraft(message.text)} />
-        <IconButton action="delete" label="Delete note" size="sm" disabled={disabled} onClick={onDelete} />
+        <IconButton action="delete" label="Delete note" size="sm" disabled={disabled} data-row-remove onClick={(event) => onRemoval(event, onDelete)} />
       </div>
       <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{message.text}</p>
     </div>
@@ -103,6 +106,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const [who, setWho] = useState<FindingThreadAuthor>('proofer');
   const [reply, setReply] = useState('');
   const [failure, setFailure] = useState<string>();
+  const removal = useRowRemoval<HTMLElement>();
   const thread = finding.review.thread ?? [];
 
   const send = async (change: FindingThreadChange): Promise<boolean> => {
@@ -166,7 +170,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     });
 
   return (
-    <section aria-label="Notes on this finding" className="flex flex-col gap-2">
+    <section ref={removal.ref} aria-label="Notes on this finding" className="flex flex-col gap-2">
       <SectionLabel>Notes on this finding</SectionLabel>
       {thread.length ? (
         <div className="flex flex-col gap-1.5">
@@ -177,6 +181,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
               disabled={action.isPending(`delete-${message.id}`)}
               onEdit={(text) => send({ op: 'edit', messageId: message.id, text })}
               onDelete={() => void remove(message)}
+              onRemoval={removal.remove}
             />
           ))}
         </div>
@@ -196,7 +201,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
       {/* Add note sits on the box's bottom line, next to where the typing ends (alignment audit XPF-6). The textarea is inline, so it
           sits on a text baseline with a descender's gap under it: `align-bottom` closes that gap. */}
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 [&_textarea]:align-bottom">
+        <div data-row-add className="min-w-0 flex-1 [&_textarea]:align-bottom">
           <Field
             label="Add a note"
             labelHidden

@@ -55,6 +55,8 @@ export function stackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): 
     label: `Stacked ${plural(plan.takes, 'retry', 'retries')} as takes`,
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
+    waiting: how.kind !== 'recorder' ? 'Stacking the takes' : undefined,
+    same: JSON.stringify(['stack', chapterId, plan.groups.map(groupOf), plan.shift]),
     async run(stillOpen = () => true) {
       let backupId: string | undefined;
       if (how.kind === 'steps') {
@@ -106,6 +108,8 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
     label: `Moved ${plural(plan.takes, 'take', 'takes')} back to where ${plan.takes === 1 ? 'it was' : 'they were'} recorded`,
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
+    waiting: how.kind !== 'recorder' ? 'Unstacking the takes' : undefined,
+    same: JSON.stringify(['unstack', chapterId, plan.groups.map(groupOf), plan.shift]),
     async run(stillOpen = () => true) {
       const res: DawResult =
         how.kind === 'recorder'

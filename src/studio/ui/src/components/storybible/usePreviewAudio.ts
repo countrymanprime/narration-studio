@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 import type { GuidePreview } from '../../types';
 import type { Notify } from '../primitives/Toast';
 
@@ -90,6 +91,17 @@ export function usePreviewAudio({ resetKey, requestPreview, onAssetRequired, not
   }, [clear]);
 
   useEffect(() => stop, [resetKey, stop]);
+  // A preview being asked for is dropped as well as one sounding: it must not start over the take.
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        // One still being prepared counts: it was asked for, so dropping it is said.
+        const sounding = loadingRef.current !== undefined || (!!audioRef.current && !audioRef.current.paused);
+        stop();
+        return sounding;
+      }),
+    [stop],
+  );
 
   const playPreview = useCallback(
     async (aliasIndex?: number) => {
@@ -111,7 +123,7 @@ export function usePreviewAudio({ resetKey, requestPreview, onAssetRequired, not
         return;
       }
 
-      if (loadingRef.current !== undefined) return;
+      if (loadingRef.current !== undefined || refusedForRecording()) return;
       stop();
       const requestId = requestRef.current;
       try {

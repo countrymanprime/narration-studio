@@ -72,6 +72,7 @@ import { Relationships, type RelationRow } from './Relationships';
 import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { hasVisibleText, isolatedIfRtl, visibleKey } from '../../visibleText';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
@@ -260,6 +261,7 @@ export function GuideDetail({
   /** The command has been taken, so the page can drop it. */
   onCommandTaken?: () => void;
 }) {
+  const aliasRemoval = useRowRemoval();
   const api = useApi();
   const journal = useJournalOrOwn();
   const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities);
@@ -959,7 +961,7 @@ export function GuideDetail({
           </p>
         )}
 
-        <div className="@container">
+        <div ref={aliasRemoval.ref} className="@container">
           <div className="mb-1.5 text-[0.82rem] font-medium text-[var(--text-muted)]">Names the app links in the text, and how I say each</div>
           <ul aria-label="Names" className={`${NAMES_GRID.shared} ${canEdit && editing ? NAMES_GRID.edit : NAMES_GRID.read}`}>
             {nameRows(entity).map((row) => {
@@ -1010,10 +1012,15 @@ export function GuideDetail({
                           label={`Remove alias ${name}`}
                           disabledReason={busyReason(`alias:${name}`)}
                           pending={mutation.isPending(`alias:${name}`)}
-                          onClick={() =>
-                            void setAliasTexts(
-                              entity.aliases.filter((other) => other.text !== name).map((other) => other.text),
-                              `alias:${name}`,
+                          data-row-remove
+                          onClick={(event) =>
+                            aliasRemoval.remove(
+                              event,
+                              () =>
+                                void setAliasTexts(
+                                  entity.aliases.filter((other) => other.text !== name).map((other) => other.text),
+                                  `alias:${name}`,
+                                ),
                             )
                           }
                         >
@@ -1060,7 +1067,7 @@ export function GuideDetail({
           </ul>
           {canEdit && editing && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="w-[12.5rem] max-w-full">
+              <div data-row-add className="w-[12.5rem] max-w-full">
                 <TextField
                   label="Add a name"
                   disabled={waiting('alias')}

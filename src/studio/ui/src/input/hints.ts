@@ -95,6 +95,8 @@ type FooterCondition = 'pickupSession' | 'chapterView' | 'voiceFolders' | 'coldR
 export type FooterSpec = readonly {
   id: CommandId;
   with?: readonly CommandId[];
+  /** The label while the main button reads Cold read, when the key then does that. */
+  coldLabel?: string;
   label: string;
   when?: FooterCondition;
   /** Every gesture the command has is drawn, the first as the hint's keys and the rest as `also` (the take keys: Space, Enter and a pedal's key). */
@@ -128,7 +130,7 @@ const VOICE_IN_DAW = { when: 'takeInDaw', reason: (dawName: string) => `This tak
 
 export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
   booth: [
-    { id: 'reading.toggle', label: 'Record / stop', every: true, off: [TAKE_IN_DAW] },
+    { id: 'reading.toggle', label: 'Record / stop', coldLabel: 'Cold read / stop', every: true, off: [TAKE_IN_DAW] },
     { id: 'booth.roll', label: 'Roll again', when: 'take', off: [TAKE_IN_DAW] },
     { id: 'booth.phrase.prev', with: ['booth.phrase.next'], label: 'Phrase' },
     { id: 'booth.word.prev', with: ['booth.word.next'], label: 'Word' },
@@ -193,7 +195,7 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, when, off, every, pin } of spec) {
+  for (const { id, with: more = [], label, coldLabel, when, off, every, pin } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
@@ -201,7 +203,7 @@ export function footerHints(
       hints.push({
         keys: chordKeys(gestures as Gesture[]),
         ...(every && (keymap[id]?.length ?? 0) > 1 ? { also: (keymap[id] ?? []).slice(1).map(gestureKeys) } : {}),
-        label,
+        label: coldLabel && active.has('coldRead') ? coldLabel : label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
