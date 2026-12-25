@@ -1,6 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createQuietWindow } from '../../../quietWindow';
 import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
@@ -229,8 +230,8 @@ const within = (since: number, ms: number): boolean => {
   const span = now() - since;
   return span >= 0 && span < ms;
 };
-// When the last take started (on `now()`'s clock): a stop pressed inside START_GUARD_MS of it is ignored.
-let lastStartAt = 0;
+// Open for START_GUARD_MS after a take starts: a stop pressed inside it is ignored. Module-level, as the take outlives a Booth.
+const justStarted = createQuietWindow(START_GUARD_MS);
 // Whether the window after a stop is open, for the Record button to look resting. Module-level like `lastStopAt`: a chapter change or leaving and re-entering the Booth remounts the
 // page and its hook, while the guard stays up, so the look must stay with it.
 let resting = false;
@@ -264,7 +265,7 @@ export const forgetAppTake = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
-  lastStartAt = 0;
+  justStarted.reset();
   lastStopAt = 0;
   setResting(false);
   forgetEchoClicks();
@@ -272,7 +273,7 @@ export const forgetAppTake = (): void => {
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
-  lastStartAt = 0;
+  justStarted.reset();
   lastStopAt = 0;
   setResting(false);
   forgetEchoClicks();
@@ -1041,7 +1042,7 @@ export function useRecordControl({
         if (!how?.automatic) notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
         return false;
       }
-      if (recordingRef.current && !how?.automatic && within(lastStartAt, START_GUARD_MS)) {
+      if (recordingRef.current && !how?.automatic && justStarted.quiet()) {
         notify(START_GUARD_SENTENCE, START_GUARD_TOPIC);
         return false;
       }
@@ -1199,7 +1200,7 @@ export function useRecordControl({
             dropClaim();
           }
           if (starting) {
-            lastStartAt = now();
+            justStarted.start();
             // A take this page starts is this chapter's, whatever claim a take it never saw end left behind (the Booth was left while it ran, and it ended with no page to see it).
             appTakeChapterId = chapterId;
             // Only a press's own answer claims a take for the app, and a take it started is never one the DAW did.
