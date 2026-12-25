@@ -38,7 +38,7 @@ const session = (over: Partial<PickupSessionModel> = {}): PickupSessionModel => 
   jump: fn(),
   step: fn(),
   dismiss: fn(async () => undefined),
-  takeStopped: fn(async () => 0),
+  takeStopped: fn(async () => undefined),
   ...over,
 });
 

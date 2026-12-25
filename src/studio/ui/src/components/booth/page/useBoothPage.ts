@@ -47,6 +47,7 @@ import {
   useRecordControl,
   type RecordBlock,
 } from '../record/useRecordControl';
+import { TAKE_MESSAGE_TOPIC } from '../record/takeMessage';
 import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
 import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
@@ -1391,6 +1392,7 @@ export function useBoothPage(options: BoothPageOptions) {
       if (take.undoTake && take.entry !== undefined)
         overlay.toastUndo(TAKE_SAVED, take.undoTake, {
           entry: take.entry,
+          topic: TAKE_MESSAGE_TOPIC,
           clears: [CHECK_OFFER_TOPIC],
           undone: TAKE_UNDONE,
           showUndone: true,
@@ -1490,7 +1492,15 @@ export function useBoothPage(options: BoothPageOptions) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
           const { undoTake, entry } = take;
-          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true, ...undoHint.current });
+          const say = () =>
+            overlay.toastUndo(TAKE_SAVED, undoTake, {
+              entry,
+              topic: TAKE_MESSAGE_TOPIC,
+              survivesMoves: 1,
+              undone: TAKE_UNDONE,
+              showUndone: true,
+              ...undoHint.current,
+            });
           if (hold) hold(say);
           else say();
         }

@@ -13,6 +13,7 @@ import { BoothHost, dawFor, newJournal, pageApi } from '../page/testPage';
 import { boothUnits } from '../reading/boothUnits';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { PickupSession, PickupSessionProvider, registerPickupSession } from './PickupSession';
+import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
 import { usePickupSession, type PickupSessionModel, type StoppedTake } from './usePickupSession';
 
 afterEach(cleanup);
@@ -87,7 +88,13 @@ function Session({
 }) {
   const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps });
   model = session;
-  stop = session.takeStopped;
+  // As the page stops a take: the marks, then the suspected lines' step, which raises the take's one message.
+  const suspected = useSuspectedPickups({ chapterId: 'c3', flags: [] });
+  stop = async (take) => {
+    const marks = await session.takeStopped(take);
+    await suspected.takeStopped({ ...take, paragraphIds: new Set(), before: marks });
+    return marks?.count ?? 0;
+  };
   return (
     <>
       {PARAGRAPHS.map((paragraph) => {
