@@ -32,10 +32,11 @@ describe('useJournalEntries', () => {
 
   it('drops an answer that lands after unmount', async () => {
     let release: (rows: never[]) => void = () => undefined;
-    const journal = { entries: () => new Promise<never[]>((r) => (release = r)), subscribe: () => () => undefined };
+    const journal = { shown: () => [], entries: () => new Promise<never[]>((r) => (release = r)), subscribe: () => () => undefined };
     const { result, unmount } = renderHook(() => useJournalEntries(journal));
     unmount();
-    await act(async () => release([]));
-    expect(result.current).toBeNull();
+    await act(async () => release([{ id: 1 } as never]));
+    // What was drawn without asking stays; the late answer is not.
+    expect(result.current).toEqual([]);
   });
 });

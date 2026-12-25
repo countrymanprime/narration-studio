@@ -4,7 +4,8 @@ import { speakerColorToken } from './speakerColor';
 
 // THE badge's tag shape (StatusBadge.tsx): the Script's speaker tag is a 16 px tag (mock 02), and the Booth's,
 // beside a line read at the booth's script size, the 26 px `booth` tag (mock 03). Only the placement is this file's.
-const PLACEMENT = 'mr-2 align-middle';
+// A long name ends in an ellipsis inside the tag (#3954): the tag may shrink, and its label truncates.
+const PLACEMENT = 'mr-2 min-w-0 align-middle';
 
 type Props = {
   label: string;
@@ -17,6 +18,8 @@ type Props = {
   /** Opens the speaker's Story Bible entry (mirrors Highlight's own onActivate), the Booth's "Voices in scene" use. */
   onActivate?: () => void;
   description?: string;
+  /** False where the name cannot be cut and the control around the tag has a hint of its own. */
+  nameTip?: boolean;
   /** `booth`: the Booth's larger tag beside the script (booth/ReaderText). */
   size?: 'tag' | 'booth';
 };
@@ -24,14 +27,16 @@ type Props = {
 /** A speaker's colour, the same one Highlight's `colorToken` override draws with for the Booth's "Voices in scene"
  * tags (booth/page/BoothNextPage.tsx): both read the token names from speakerColor.ts, so a speaker's colour is the same
  * wherever the app names them (D85 #6). */
-export function SpeakerTag({ label, speakerId, colorOverride, onActivate, description, size = 'tag' }: Props) {
+export function SpeakerTag({ label, speakerId, colorOverride, onActivate, description, nameTip = true, size = 'tag' }: Props) {
   const token = speakerColorToken(speakerId ?? label, colorOverride);
   const style = { background: `color-mix(in srgb, var(${token}) 20%, transparent)`, color: `var(${token}-text)`, borderColor: 'transparent' };
   const classes = `${badgeClass(size)} ${PLACEMENT}`;
   if (!onActivate)
     return (
       <span data-speaker-tag className={classes} style={style} aria-description={description}>
-        {label}
+        <span className="min-w-0 truncate" title={nameTip ? label : undefined}>
+          {label}
+        </span>
       </span>
     );
   const activate = (event: MouseEvent | KeyboardEvent) => {
@@ -54,7 +59,9 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
         activate(event);
       }}
     >
-      {label}
+      <span className="min-w-0 truncate" title={nameTip ? label : undefined}>
+        {label}
+      </span>
     </span>
   );
 }

@@ -13,6 +13,7 @@ import type { DawClient } from '../../../ports/index';
 import { overlay } from '../../../overlay/overlayService';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { PortOverrides } from '../../../ports/usePort';
+import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
 import { usePlayOriginal, ORIGINAL_TOPIC } from './usePlayOriginal';
@@ -604,5 +605,20 @@ describe('a-late-recording-answer-stops-the-apps-original', () => {
     expect(result.current.playingId).toBeNull();
     expect(dismiss).toHaveBeenCalledWith(ORIGINAL_TOPIC);
     expect(refused).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.']);
+  });
+});
+
+describe('a-recording-stops-the-apps-original', () => {
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops at once when a recording starts while the app plays the line (#4477)', async () => {
+    const { result } = await mountRead(DAW_SETUPS['reaper-off']);
+    await act(() => result.current.play(pickup(15)));
+    await flush();
+    expect(result.current.playingId).not.toBeNull();
+    audio.pause.mockClear();
+    act(() => setDawRecording('REAPER'));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
   });
 });

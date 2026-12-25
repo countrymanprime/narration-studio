@@ -37,6 +37,7 @@ const ROLL_LANDED_TOPIC = 'booth-roll-landed';
 import {
   appTakeChapter,
   appTakeRunIsWritten,
+  holdLeftTake,
   clearAppTakeRunWritten,
   markAppTakeRunWritten,
   notWhileRecording,
@@ -52,7 +53,7 @@ import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingc
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
 import { START_BUSY_MOVE, useRoll } from '../roll/useRoll';
-import type { TeleprompterSession } from '../useTeleprompterSession';
+import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
 import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript, scriptWordAt, suspectedFrom, wordRangeOf } from './readingSource';
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
@@ -186,6 +187,8 @@ export const MODE_SETTLED = 'Choose Record or Cold read after this take.';
 /** The same, while a cold read starts or runs. */
 export const COLD_SETTLED = 'Choose Record or Cold read after this cold read.';
 
+// The listening session a Booth left with its take still out (`listeningSessionEpoch` then, and its chapter): no later press joins it, while nothing else has started or joined one since.
+let leftSession: { epoch: number; chapter: string } | null = null;
 /**
  * The Booth page's behaviour over its parts: the reading position (from the voice while listening, else the keys and clicks), one take
  * (the Record control starts and stops it; the listening session, the timer and the passage map's run follow it), the roll, the resume
@@ -696,7 +699,9 @@ export function useBoothPage(options: BoothPageOptions) {
     // A session whose stop is still in flight is not one to join (a take would record unheard behind it): wait for it to end, then start its own.
     // A stop the host never finishes (`stopAndWait` gives up) leaves a session that will not listen: the press starts its own, and if the host refuses
     // that, the take is dropped with the usual sentence, never recorded unheard in silence.
-    const waitedForStop = latest.current.session.phase === 'stopping';
+    // Nor is the session of a take a Booth was left with: that take is over, or this press would have been refused (#3452).
+    const leftOver = leftSession?.epoch === listeningSessionEpoch();
+    const waitedForStop = leftOver || latest.current.session.phase === 'stopping';
     if (waitedForStop) {
       await latest.current.session.stopAndWait();
       if (!current()) return false;
@@ -1195,7 +1200,11 @@ export function useBoothPage(options: BoothPageOptions) {
       if (place && (takeOf === undefined || takeOf === recordIdNow.current) && !appTakeRunIsWritten()) writer.begin(place, takeAt.current);
       // A take begun while a session runs (the DAW's own Record joins it, with no claim and no start) holds that session: a stop that failed before it is
       // not to be retried under it, nor its sentence kept.
-      if (now.session.active) now.session.sessionJoined();
+      // Except the session a Booth left on another chapter, for a take the DAW started: it is ended for a listening of this take's own (#3452). On its own chapter it has
+      // the right text, and the take may be the same one. One still starting is left to its press, which reports a listening that never follows (#3409).
+      const leftOver =
+        !now.startedByApp && now.session.phase !== 'starting' && leftSession?.epoch === listeningSessionEpoch() && leftSession.chapter !== recordIdNow.current;
+      if (now.session.active && !leftOver) now.session.sessionJoined();
       // The press starts this take's listening itself (beginOnce), after any cold read it is ending.
       if (listenStarting.current) return;
       // A take that began some other way (the DAW's own Record) during a cold read: the cold read ends and the take's session starts.
@@ -1209,6 +1218,12 @@ export function useBoothPage(options: BoothPageOptions) {
           // Booth may have been left. This continuation then owns no take, and starts nothing (it would leave a session running with nothing to follow).
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
           return latest.current.session.canStart ? latest.current.session.start({ startWord: from }) /* adopted take */ : null;
+        });
+      } else if (now.session.active && leftOver) {
+        followAdoptedTake(take, async () => {
+          await latest.current.session.stopAndWait();
+          if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
+          return latest.current.session.canStart ? latest.current.session.start() /* adopted take */ : null;
         });
       } else if (!now.session.active && now.session.canStart) {
         followAdoptedTake(take, () => now.session.start() /* adopted take */);
@@ -1466,13 +1481,25 @@ export function useBoothPage(options: BoothPageOptions) {
       clearTimeout(timer);
     };
   }, [overlay]);
-  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent });
-  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent };
+  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen });
+  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen };
   useEffect(
     () => () => {
       // `decide` already answered for the take the narrator was asked about: stopped once, or left running by their choice ("Leave anyway"). A take
       // started since (the page was still here while the map's run was written) is a new one, and the narrator who said yes to leaving gets it stopped.
       if (!latest.current.recording) return;
+      // Its listening is held for the take, however the page goes: let go when the take is known to be over, wherever the narrator is then (#3452).
+      const { active, stopForLeave } = latest.current.session;
+      if (active) {
+        const claim = takeClaim.current;
+        const epoch = listeningSessionEpoch();
+        leftSession = { epoch, chapter: recordIdNow.current };
+        const failed = onGone.current.sayStillOpen;
+        holdLeftTake(() => {
+          releaseListening(claim);
+          if (listeningSessionEpoch() === epoch) stopForLeave(failed);
+        });
+      }
       // Left with the take still running by the narrator's choice ("Leave anyway", "Open anyway"): what this page saw of it is closed and written now, for this chapter,
       // since the page that opens next is not this take's and writes none (#3712).
       if (handled()) {
