@@ -322,6 +322,17 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('after a confirmed Remove, focus is on the row, not on the page', async () => {
+    await renderModels();
+    await ready('whisper/small');
+    const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
+    const remove = within(dictionary).getByRole('button', { name: /^Remove / });
+    remove.focus();
+    fireEvent.click(remove);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(within(dictionary).getByRole('button', { name: /^Download / })).toBe(document.activeElement), SLOW);
+  });
+
   it('an enabled Remove keeps its hint', async () => {
     await renderModels();
     await ready('whisper/small');

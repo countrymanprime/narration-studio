@@ -251,6 +251,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
           pending={removePending}
           confirm={() => void confirmRemove()}
           cancel={() => setRemoving(undefined)}
+          // The row's Remove is gone once it is removed: focus goes to what the row offers now (#4468).
+          returnFocus={() => document.querySelector<HTMLElement>(`[data-asset="${assetKey(removing.item)}"] button`)}
         />
       )}
     </div>
