@@ -653,6 +653,47 @@ describe('the row menu keeps the features the mock has none for', () => {
     await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'goto')?.unavailable).toMatch(/linked to this chapter is missing/));
   });
 
+  // #3416: the board's recorded length is read from the saved file, which does not have a track that was just created.
+  it('says Not saved yet for a linked track REAPER has and the saved file does not', async () => {
+    const base = createMockApi({}, { chapterSync: 'activity' });
+    const linkedGuid = (await base.chapterTrackLinks()).chapters.find((chapter) => chapter.status === 'confirmed')?.links[0]?.trackGuid;
+    const tracksLive = async () => {
+      const answer = await base.tracksLive();
+      const tracks = answer.project.tracks.map((track) => (track.guid === linkedGuid ? { ...track, notSaved: true } : track));
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    await renderPage({ overrides: { tracksLive }, initial: { chapterSync: 'activity' } });
+    const table = await pipeline();
+    await waitFor(() => expect(within(table).getByRole('img', { name: /: not saved yet/ })).toBeTruthy());
+    expect(within(table).queryByRole('img', { name: /recorded track missing/ })).toBeNull();
+  });
+
+  // #3416: the list was not read, so a linked track the saved file lacks is not called missing.
+  it('says Can’t tell on the board and the row menu while REAPER did not answer', async () => {
+    const base = createMockApi({}, { chapterSync: 'activity', liveTracks: 'saved' });
+    const linked = (await base.chapterTrackLinks()).chapters.find((chapter) => chapter.status === 'confirmed')!;
+    const linkedGuid = linked.links[0]!.trackGuid;
+    // As the host measures from the saved file, which does not have the track.
+    const manuscriptChapters = async () => {
+      const list = await base.manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((c) =>
+          c.id === linked.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c,
+        ),
+      };
+    };
+    const tracksLive = async () => {
+      const answer = await base.tracksLive();
+      return { ...answer, project: { ...answer.project, tracks: answer.project.tracks.filter((track) => track.guid !== linkedGuid) } };
+    };
+    await renderPage({ overrides: { dawCapabilities: selecting, tracksLive, manuscriptChapters }, initial: { chapterSync: 'activity', liveTracks: 'saved' } });
+    const table = await pipeline();
+    await waitFor(() => expect(within(table).getByRole('img', { name: /: can’t tell, REAPER did not answer/ })).toBeTruthy());
+    const row = within(table).getAllByRole('row')[2];
+    await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'goto')?.unavailable).toMatch(/^Can’t tell whether/));
+  });
+
   it('asks REAPER once when Show in REAPER is pressed again while the first press is out', async () => {
     let release: () => void = () => {};
     const trackSelectInReaper = vi.fn(

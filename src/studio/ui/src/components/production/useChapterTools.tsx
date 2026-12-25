@@ -18,6 +18,7 @@ import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
+import { liveListUnread } from '../chapterTracks/chapterLink';
 import { followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 import { showInDaw, showInDawLabel } from '../engine/ShowInDaw';
 import { CreditsRowPanel } from './CreditsRowPanel';
@@ -116,12 +117,14 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   // The links are read from the saved project; the tracks the Engine list and the Booth show are REAPER's now. A chapter linked to a track deleted or
   // renamed in REAPER since the save reads Track missing / the new name here too, on the board, in the row menu and in the track panel (#3415).
   // Only the outline (a name and a guid) is followed here, so the board never asks for the tracks' items: with the copy of the last run unchanged, nothing is read at launch.
-  const liveTracks = useChapterTrackState({ enabled: true, items: false, when: active }).outline?.tracks;
+  const { outline, live } = useChapterTrackState({ enabled: true, items: false, when: active });
+  const liveTracks = outline?.tracks;
+  const unread = liveListUnread(live);
   const layout = useVoiceLayout();
   const trackLinks = useMemo(
     // Without the live list (loading, or it failed) the links still follow it as far as they can: several links are several, as in the panel.
-    () => (savedLinks ? { ...savedLinks, chapters: savedLinks.chapters.map((link) => followLiveTracks(link, liveTracks)) } : savedLinks),
-    [savedLinks, liveTracks],
+    () => (savedLinks ? { ...savedLinks, chapters: savedLinks.chapters.map((link) => followLiveTracks(link, liveTracks, unread)) } : savedLinks),
+    [savedLinks, liveTracks, unread],
   );
   const [open, setOpen] = useState<Open>();
   // The chapter whose Check recordings dialog (an overlay, not one of the panels below) is open from the row menu.
