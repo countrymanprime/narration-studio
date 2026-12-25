@@ -268,6 +268,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/engine/AddMarkers.tsx#1': no(BT),
   'src/components/proof/useNoteContextMenu.ts#1': no(BT),
   'src/components/engine/ShowInDaw.tsx#1': no(BT),
+  'src/components/engine/useMissingSpeakers.ts#1': yes('Reading the chapter text and the Story Bible changes nothing; Retry reads them again.'),
+  'src/components/engine/NoTrackRow.tsx#1': no(ED),
+  'src/components/engine/NoTrackRow.tsx#2': no(ED),
+  'src/components/engine/NoTrackRow.tsx#3': no(ED),
+  'src/components/engine/NoTrackRow.tsx#4': no(ED),
+  'src/components/engine/NoTrackRow.tsx#5': no(ED),
+  'src/components/engine/NoTrackRow.tsx#6': no(ED),
   'src/components/engine/ChapterLinksTable.tsx#1': no(RF),
   'src/components/engine/ChapterLinksTable.tsx#2': no(
     'Adds a track or a chapter folder in REAPER (a DAW edit): a blind repeat after a create that half-happened could add a second one, and the row keeps its Create button for a deliberate press.',
