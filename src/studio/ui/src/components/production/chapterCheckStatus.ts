@@ -6,7 +6,7 @@
 import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
 import { chapterTrackButtonState } from './chapterTrackButtonState';
 import { plural } from '../../plural';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { CANT_TELL, CANT_TELL_WHY, linkStateLabel } from '../chapterTracks/chapterLink';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
@@ -17,7 +17,7 @@ export type ChapterCheckStatus =
   | { kind: 'never'; changedAt: string | null }
   | { kind: 'needs_track'; count: number }
   | { kind: 'suggested'; trackName: string }
-  | { kind: 'missing' }
+  | { kind: 'missing'; cantTell?: boolean }
   | { kind: 'unlinked' }
   /** The links have not answered yet: nothing is known about this chapter's track, which is not the same as none being linked (#4303). */
   | { kind: 'reading' };
@@ -43,7 +43,7 @@ export function chapterCheckStatus(
   const button = chapterTrackButtonState(link);
   switch (button.kind) {
     case 'missing':
-      return { kind: 'missing' };
+      return { kind: 'missing', ...(button.cantTell ? { cantTell: true } : {}) };
     case 'ambiguous':
       return { kind: 'needs_track', count: button.count };
     case 'suggested':
@@ -130,6 +130,8 @@ export function chapterCheckStatusText(
       return { label: `Suggested ${noun}`, detail, name: `Recording check for ${chapterTitle}: suggested ${noun}, ${detail}` };
     }
     case 'missing':
+      if (status.cantTell)
+        return { label: CANT_TELL, detail: CANT_TELL_WHY, name: `Recording check for ${chapterTitle}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` };
       return {
         label: linkStateLabel('missing', folders),
         detail: 'not in the saved project',

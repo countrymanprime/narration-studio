@@ -32,11 +32,11 @@ While the manuscript is being read, the page shows the same three columns as gre
 The first time you open the page, a small tip over the reader says to select text to mark it, add a note, or look it up. **Got it** hides it for good, and so does selecting text; it is not shown again (see [First-use tips](#first-use-tips)).
 
 A bar under the reader lists its keys: **↑** **↓** scroll;
-**←** **→** change the prep state of the chapter in view; **Alt+↑** **Alt+↓** go to the previous or next chapter (the
+**←** **→** change the prep state of the chapter in view; **Shift+←** **Shift+→** select words (see [Select text](#select-text)); **Alt+↑** **Alt+↓** go to the previous or next chapter (the
 credits included) and say where you land, such as "Chapter 2, The Pool of Tears, ¶ 1 of 26"; **B**
-bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one; **Alt+[** **Alt+]** go to
-the previous or next bookmark; **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
-under **Keyboard & pedals** in [Settings](settings.md) shows its new key here.
+bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one; **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
+under **Keyboard & pedals** in [Settings](settings.md) shows its new key here. **Alt+[** **Alt+]** go to the previous or
+next bookmark and are listed with the other shortcuts, not on the bar. While words are selected the bar shows what the keys do then.
 
 When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list leaves focus in the list, so **↓** steps to the next chapter.
 
@@ -75,6 +75,7 @@ What to expect:
 `Ctrl+F` opens the [jump menu](navigation.md#jump-to-or-run) searching only this page. Type at least two letters and the menu lists, in this order:
 what the page offers that matches (**On this page**: chapters, Story Bible entries and the mark types), then **In the script** and **My marks**.
 **In the script** searches the whole book, including chapters you have not scrolled to yet, but not front matter or chapters taken out of recording.
+Typing *bookmark* lists your bookmarks, under **Bookmarks**.
 Until the answer comes, **Searching…** holds its place. Each match is its own row, with the words around it, the matched part marked, and its chapter and
 paragraph (**Chapter 3 · ¶ 12**). The first 50 are listed, and a last row gives the exact number of the rest. Case does not matter, and accented
 letters, right-to-left text, emoji and characters such as `(` `*` `.` are matched as typed. A term longer than 500 characters is refused with a message.
@@ -109,7 +110,19 @@ However you get to a line (a link, a bookmark, a search match or **Show in text*
 
 ## Select text
 
-Select words in the reader and a dark toolbar appears over them:
+Select words in the reader and a dark toolbar appears over them.
+
+To select by keyboard, press **Shift+→**. It takes the first word on screen of the line the keyboard is on (the line **B** would
+bookmark), or the search match itself when you are on one, and each further press takes one more word; **Shift+←** gives one back.
+While words are selected, **←** **→** move to the word before or after (into the next line at a line's end) and leave the prep
+state alone, however you selected them. A selection made with Shift stays in one paragraph, because a mark does. In right-to-left
+text the arrow that points along the reading goes forward. **Enter** or **Tab** goes to the toolbar, where **←** **→** move along
+its buttons and **Escape** goes back to the words; a second **Escape** drops the selection, and the next **Shift+→** starts again
+on the words you left. **Shift+F10** or the menu key opens the right-click menu at the words. After a mark is saved or cancelled,
+a bookmark is added from the toolbar or **Look up** is closed, the keyboard is back on the words. **Ctrl+Enter** saves a note,
+in the **Mark** dialog and in the **Notes** tab. A screen reader hears the words after each step, and *Selection cleared*.
+
+The toolbar holds:
 
 - **Mark** puts one of your marks on them, with a note (a question for the author is a note you can reply to), adds a word for its
   pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks and choose each

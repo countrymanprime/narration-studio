@@ -49,7 +49,7 @@ export function MessageEditor({
   if (dropped) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      <NoteTextarea aria-label="Edit message" autoFocus value={text} onChange={(event) => setText(event.target.value)} />
+      <NoteTextarea aria-label="Edit message" autoFocus value={text} onChange={(event) => setText(event.target.value)} save={() => !blank && void save()} />
       <div className="flex gap-1.5">
         <IconButton action="cancelEdit" label="Discard edit" size="sm" onClick={onCancel} />
         <IconButton action="saveNote" size="sm" variant="primary" disabledReason={blank ? 'Write the message first' : undefined} onClick={() => void save()} />

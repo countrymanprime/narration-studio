@@ -124,7 +124,7 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
       return (
         // The current match takes the mock's .a-find-cur look, a warn fill and outline, so it stands apart from the other matches' search hue.
         <mark
-          className={`rounded-sm ${layer.current ? 'a-find-cur ring-2 ring-[var(--warn)]' : ''}`}
+          className={`rounded-sm ${layer.current ? 'a-find-cur outline-2 outline-[var(--warn)]' : ''}`}
           style={layer.current ? { ...kindMarkStyle('search'), background: 'var(--warn-soft)' } : kindMarkStyle('search')}
           data-kind="search"
         >

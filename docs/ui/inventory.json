@@ -1408,6 +1408,7 @@
         "Warning",
         "Quiet Dot",
         "Timer",
+        "Still Running",
         "Opens The Panel",
         "Measured Header"
       ],
@@ -1420,6 +1421,7 @@
         "src/components/engine/EngineChipButton.tsx",
         "src/components/layout/AppShell.tsx",
         "src/components/layout/EngineChip.tsx",
+        "src/components/layout/RunningMark.tsx",
         "src/components/layout/TimerChip.tsx",
         "src/components/masterqc/page/MasterPage.tsx"
       ],
@@ -1673,6 +1675,7 @@
         "src/components/layout/AppShell.tsx",
         "src/components/layout/HistoryPanel.tsx",
         "src/components/layout/LoadError.tsx",
+        "src/components/layout/RunningMark.tsx",
         "src/components/master/MasterToSpecPanel.tsx",
         "src/components/masterqc/files/FileChecks.tsx",
         "src/components/masterqc/files/FilesTable.tsx",
@@ -3841,6 +3844,7 @@
         "src/components/script/page/rail/threads/NoteCard.tsx",
         "src/components/script/page/rail/words/WordCard.tsx",
         "src/components/script/page/rail/words/wordStatus.ts",
+        "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/KeyboardPanel.tsx",
         "src/components/settings/analysis/ToolRow.tsx",
         "src/components/settings/controls/CreditsBody.tsx",
@@ -4417,7 +4421,10 @@
       ],
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
-        "src/components/engine/DawToolsMenu.tsx"
+        "src/components/engine/DawToolsMenu.tsx",
+        "src/components/script/page/tools/select/KindMenu.tsx",
+        "src/components/script/page/tools/select/MarkMenu.tsx",
+        "src/components/script/page/tools/select/SelectionTool.tsx"
       ],
       "a11yDebt": false
     },
@@ -4466,6 +4473,7 @@
         "src/components/engine/LiveTracksStatus.tsx",
         "src/components/engine/VoicesCard.tsx",
         "src/components/layout/AppShell.tsx",
+        "src/components/layout/RunningMark.tsx",
         "src/components/master/DiagnosticsSection.tsx",
         "src/components/master/MasteringApprovalDialog.tsx",
         "src/components/master/MasteringChain.tsx",

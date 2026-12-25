@@ -358,6 +358,27 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Script',
     surfaces: ['help', 'settings'],
   },
+  // Selecting words by keyboard (#4382), on the keys Editing extends its selection by. They act only while the reader or a line of it has focus.
+  {
+    id: 'script.select.shrink',
+    label: 'Select one word less in the script',
+    scope: 'page',
+    repeats: true,
+    defaults: [key('ArrowLeft', ['Shift'])],
+    shadows: ['editing.word.extend.prev'],
+    group: 'Script',
+    surfaces: ['help', 'settings'],
+  },
+  {
+    id: 'script.select.extend',
+    label: 'Select words in the script, one more at a time',
+    scope: 'page',
+    repeats: true,
+    defaults: [key('ArrowRight', ['Shift'])],
+    shadows: ['editing.word.extend.next'],
+    group: 'Script',
+    surfaces: ['help', 'settings'],
+  },
   {
     id: 'script.escape',
     label: 'Close Find, or the drawer',

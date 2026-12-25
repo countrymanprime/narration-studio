@@ -20,7 +20,9 @@ type Hung =
   | 'recordStartLate'
   | 'listeningFailsLate'
   | 'listeningAnswersAfterStop'
-  | 'listeningAnswersLate';
+  | 'listeningFailsEachTime'
+  | 'listeningAnswersLate'
+  | 'firstListeningSlow';
 type Calls = { stops: number; starts: number; hangs: number };
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
@@ -60,6 +62,18 @@ async function openWith(page: Page, hung: Hung, address = '/'): Promise<void> {
     if (which === 'lookup') overrides.boothPunchTarget = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ outcome: 'found', start: 12, end: 20 }));
     if (which === 'listeningFailsLate')
       overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 14_000));
+    if (which === 'listeningFailsEachTime')
+      overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 4_500));
+    if (which === 'firstListeningSlow') {
+      // The first start is unanswered for 8 s and the host says nothing meanwhile; each start asked for is counted.
+      overrides.teleprompterStart = () => {
+        w.__calls.starts += 1;
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), w.__calls.starts === 1 ? 8_000 : 0));
+      };
+      overrides.teleprompterStop = async () => {
+        w.__calls.stops += 1;
+      };
+    }
     if (which === 'listeningAnswersLate') {
       // Answers after the limit, while the kept take records; the stops the host is asked for are counted.
       overrides.teleprompterStart = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), 48_000));
@@ -222,6 +236,150 @@ test('with the built-in recorder the 10 s sentence claims nothing is recording (
   await page.keyboard.press('Space');
   await expect(page.getByText('The text is not following yet.', { exact: true }).first()).toBeVisible({ timeout: 13_000 });
   await expect(page.getByText(/still recording/)).toHaveCount(0);
+});
+
+test('Stop ends the wait on a hung listening start: Record is ready, nothing is said later, and a late session is stopped (#4589)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openWith(page, 'listeningAnswersAfterStop');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  // Ready at once: not "starting" until the listening's limit.
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  const before = (await calls(page)).hangs;
+  // The listening answers at 52 s, long after: that session is stopped, and nothing about the take is said.
+  await expect.poll(async () => (await calls(page)).hangs, { timeout: 60_000 }).toBeGreaterThan(before);
+  await expect(page.getByText(/could not follow your voice|not following|kept/)).toHaveCount(0);
+});
+
+test('Record again right after such a Stop asks for no second start until the first has answered, and the take runs on (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  await expect(stop(page)).toBeVisible();
+  expect(await dawRecording(page)).toBe(true);
+  await expect(page.getByText(/did not start|taken back|already running/)).toHaveCount(0);
+});
+
+test('a cold read pressed right after such a Stop waits for the first start too, and then runs (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Record options' }).click();
+  await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
+  await page.keyboard.press('Escape');
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: 'Cold read', exact: true }).click();
+  await page.waitForTimeout(1000);
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await expect(page.getByText(/did not start|already running/)).toHaveCount(0);
+});
+
+test('a take started in the DAW right after such a Stop gets its listening once the first start has answered (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.record('start'));
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await page.waitForTimeout(1000);
+  expect((await calls(page)).starts).toBe(1);
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  expect(await dawRecording(page)).toBe(true);
+  await expect(page.getByText(/could not follow|did not start|already running/)).toHaveCount(0);
+});
+
+for (const way of ['the Booth is left', 'the chapter changes'] as const) {
+  test(`a press waiting for the first start asks for no second one once ${way} (#4589)`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await openWith(page, 'firstListeningSlow');
+    await arm(page);
+    await page.keyboard.press('Space');
+    await expect(stop(page)).toBeVisible({ timeout: 8000 });
+    await pastStartGuard(page);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+    await pastStartGuard(page);
+    await page.keyboard.press('Space');
+    await expect(stop(page)).toBeVisible({ timeout: 8000 });
+    if (way === 'the Booth is left') await page.keyboard.press('Escape');
+    else
+      await page.evaluate(() => {
+        window.history.pushState(null, '', '/booth?chapter=chapter-2');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: /^Stop and (leave|open)/ })
+      .click();
+    await expect.poll(() => dawRecording(page)).toBe(false);
+    // The first start answers at 8 s: its session is stopped, wherever the narrator is, and no second one is asked for.
+    expect((await calls(page)).stops).toBe(0);
+    await expect.poll(async () => (await calls(page)).stops, { timeout: 12_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    expect((await calls(page)).starts).toBe(1);
+  });
+}
+
+test('a take started in the DAW while a cold read waits for the first start gets the listening, and no cold read starts over it (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'firstListeningSlow');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Record options' }).click();
+  await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
+  await page.keyboard.press('Escape');
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: 'Cold read', exact: true }).click();
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.record('start'));
+  await expect.poll(async () => (await calls(page)).starts, { timeout: 12_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  expect((await calls(page)).starts).toBe(2);
+  expect(await dawRecording(page)).toBe(true);
+});
+
+test('when both listenings fail, what is on screen is the second take’s own message (#4589)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'listeningFailsEachTime');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
+  await pastStartGuard(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(/Recording did not start/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/The take you stopped is kept/)).toHaveCount(0);
 });
 
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
