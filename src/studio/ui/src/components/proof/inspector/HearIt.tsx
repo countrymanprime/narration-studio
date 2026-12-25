@@ -222,7 +222,8 @@ export function HearIt({
       action={on ? 'stop' : 'play'}
       label={on ? STOP_HEARING_LABEL : `${HEAR_LABEL}, ${HEAR_AROUND_SECONDS} s either side`}
       aria-keyshortcuts="Space"
-      disabled={inert}
+      // What is playing can always be stopped, a changed evidence or not.
+      disabled={inert && !on}
       disabledReason={finding.time_range ? undefined : NO_TIME}
       // A press that cannot play, by the button or by Space, answers with why.
       onGatedPress={() => setResult({ message: NO_TIME, failed: false })}

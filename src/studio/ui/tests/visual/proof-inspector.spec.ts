@@ -137,3 +137,33 @@ test('Proof / what a press in the icon row says does not move the quotes', async
     .waitFor();
   expect((await script.boundingBox())!.y).toBe(before);
 });
+
+// qa-breaker on #4444: an absolute screen-reader label inside the scrolling note stretched the page, so scrolling to its end took the card away.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1180, height: 800 },
+  { width: 1280, height: 480 },
+]) {
+  test(`Proof / the page scrolled to its end keeps the Inspector's card in place / ${size.width}x${size.height}`, async ({ page }) => {
+    await drive(page, size, 'takes-lanes');
+    const card = inspector(page).locator('xpath=..');
+    const before = Math.round((await card.boundingBox())!.y);
+    const { scrolled, needed } = await inspector(page).evaluate((aside) => {
+      const grid = aside.parentElement!.parentElement!;
+      const area = grid.closest<HTMLElement>('.overflow-y-auto')!;
+      area.scrollTop = area.scrollHeight;
+      return { scrolled: area.scrollHeight, needed: grid.offsetHeight + 2 * Number.parseFloat(getComputedStyle(area).paddingTop) };
+    });
+    expect(scrolled, 'the page is no taller than what it shows').toBeLessThanOrEqual(Math.max(needed, size.height) + 1);
+    expect(Math.round((await card.boundingBox())!.y), 'the card has not moved').toBe(before);
+  });
+}
+
+test("Proof / a note's time is not cut with large text", async ({ page }) => {
+  await drive(page, { width: 1440, height: 900 }, 'default');
+  await page.addStyleTag({ content: 'html { font-size: 150% }' });
+  const cut = await inspector(page)
+    .getByRole('heading', { level: 2 })
+    .evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+  expect(cut).toBeLessThanOrEqual(0);
+});

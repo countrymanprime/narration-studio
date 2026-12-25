@@ -165,12 +165,13 @@ export function Inspector({
     <aside
       aria-label="Note"
       // Beside the list: as tall as its card. The note scrolls under the head, or, in a window too short for that, all of it scrolls.
-      // The negative margin and padding keep a focus ring at the edge of a scrolling part from being clipped.
-      className={`flex flex-col gap-3 ${sideBySide ? `h-full min-h-0 ${pinned ? '' : '-mx-1 overflow-y-auto px-1'}` : ''}`}
+      // The negative margin and padding keep a focus ring at the edge of a scrolling part from being clipped. A scrolling part is positioned, so the
+      // screen-reader labels inside it (absolute) scroll with it and never stretch the page.
+      className={`relative flex flex-col gap-3 ${sideBySide ? `h-full min-h-0 ${pinned ? '' : '-mx-1 overflow-y-auto px-1'}` : ''}`}
     >
       <div ref={head} className="flex flex-none flex-col gap-3">
-        {/* One line, whatever the note is called: a wrapped head would move Hear it under it (#4108). */}
-        <div className="flex items-center gap-2">
+        {/* A note with no time has a long name: its head stays on one line, or a wrap would move Hear it (#4108). A time is never cut: with large text its head wraps. */}
+        <div className={`flex items-center gap-2 ${shown.time_range ? 'flex-wrap' : ''}`}>
           <h2 className="min-w-0 truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold" title={heading}>
             {heading}
           </h2>
@@ -191,7 +192,7 @@ export function Inspector({
       <div
         ref={note}
         data-inspector-scroll
-        className={`flex flex-col gap-3 ${sideBySide && pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1' : 'flex-none'} ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
+        className={`relative flex flex-col gap-3 ${sideBySide && pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1' : 'flex-none'} ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
       >
         {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
         {quotes && (

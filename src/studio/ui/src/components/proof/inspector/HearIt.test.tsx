@@ -614,3 +614,24 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await waitFor(() => expect(hear()).toBeTruthy());
   });
 });
+
+describe('hear-it-while-the-evidence-is-changed', () => {
+  it('is off, but a note already playing can still be stopped', async () => {
+    const api: HearItApi = {
+      findingsLoop: vi.fn(async () => looping),
+      findingsStopLoop: vi.fn(async () => ({ outcome: 'stopped' as const, restored: 3, kept: 0 })),
+    };
+    const ui = (inert: boolean) => (
+      <ApiProvider api={createMockApi()}>
+        <Harness finding={placed()} api={api} dawName="REAPER" capabilities={DAW_SETUPS.reaper} inert={inert} />
+      </ApiProvider>
+    );
+    const { rerender } = render(ui(false));
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: 'Stop hearing it' });
+    rerender(ui(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop hearing it' }));
+    expect(api.findingsStopLoop).toHaveBeenCalled();
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Hear it/ }) as HTMLButtonElement).disabled).toBe(true));
+  });
+});
