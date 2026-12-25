@@ -48,7 +48,7 @@ var gainStretches = []DawGainStretch{{Start: 4, End: 5}, {Start: 8, End: 8.5}}
 func reduceGain(t *testing.T, reducer dawport.RangeGainReducer, takeID string, stretches []DawGainStretch, db float64) dawport.Result {
 	t.Helper()
 	items := gainItems()
-	got, err := dawReduceRangeGainIn(t.Context(), "REAPER", available(), reducer, splitTrack(&items, nil, nil), "c-0001", takeID, stretches, db)
+	got, err := dawReduceRangeGainIn(t.Context(), "REAPER", available(), reducer, splitTrack(&items, nil, nil), nil, "c-0001", takeID, stretches, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestDawReduceRangeGainPassesOnTheRolesAnswers(t *testing.T) {
 			t.Errorf("%v: %+v, want a refusal", err, got)
 		}
 		items := gainItems()
-		got, _ := dawReduceRangeGainIn(t.Context(), "REAPER", available(), &fakeGainReducer{}, splitTrack(&items, nil, err), "c-0001", splitTake, gainStretches, 9)
+		got, _ := dawReduceRangeGainIn(t.Context(), "REAPER", available(), &fakeGainReducer{}, splitTrack(&items, nil, err), nil, "c-0001", splitTake, gainStretches, 9)
 		if got.OK || got.Refused == "" {
 			t.Errorf("track read %v: %+v, want a refusal", err, got)
 		}
@@ -126,10 +126,10 @@ func TestDawReduceRangeGainPassesOnTheRolesAnswers(t *testing.T) {
 	noLink := dawport.Refused("Link this chapter to a track first.")
 	items := gainItems()
 	role := &fakeGainReducer{}
-	if got, _ := dawReduceRangeGainIn(t.Context(), "REAPER", available(), role, splitTrack(&items, &noLink, nil), "c-0001", splitTake, gainStretches, 9); !reflect.DeepEqual(got, noLink) || len(role.sent) != 0 {
+	if got, _ := dawReduceRangeGainIn(t.Context(), "REAPER", available(), role, splitTrack(&items, &noLink, nil), nil, "c-0001", splitTake, gainStretches, 9); !reflect.DeepEqual(got, noLink) || len(role.sent) != 0 {
 		t.Fatalf("a track refusal = %+v, sent %v", got, role.sent)
 	}
-	if got, err := dawReduceRangeGainIn(t.Context(), "REAPER", available(), nil, splitTrack(&items, nil, nil), "c-0001", splitTake, gainStretches, 9); err != nil || got.OK || got.Refused == "" {
+	if got, err := dawReduceRangeGainIn(t.Context(), "REAPER", available(), nil, splitTrack(&items, nil, nil), nil, "c-0001", splitTake, gainStretches, 9); err != nil || got.OK || got.Refused == "" {
 		t.Fatalf("no role = %+v, %v", got, err)
 	}
 }
@@ -180,7 +180,7 @@ func TestDawReduceRangeGainContractGoldenIsCurrent(t *testing.T) {
 		c := cases[name]
 		t.Run(name, func(t *testing.T) {
 			items := gainItems()
-			got, err := dawReduceRangeGainIn(t.Context(), "REAPER", c.support, &fakeGainReducer{answer: c.answer}, splitTrack(&items, nil, nil),
+			got, err := dawReduceRangeGainIn(t.Context(), "REAPER", c.support, &fakeGainReducer{answer: c.answer}, splitTrack(&items, nil, nil), nil,
 				"c-0001", splitTake, gainStretches, 9)
 			if err != nil {
 				t.Fatal(err)

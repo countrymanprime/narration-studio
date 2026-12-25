@@ -60,6 +60,7 @@ const (
 	replaceTooBigSentence       = "%s is %s. Files up to 4 GB can be added."
 	replaceSameFileSentence     = "%s is already in the project as %s's audio."
 	replaceTheirItemSentence    = "Their audio is no longer on its track in %s as the app added it, so nothing changed. Add their file again."
+	replaceSectionSentence      = "Their item in %s plays a section of their file, which Replace cannot use yet, so nothing changed."
 	replaceNoRecordSentence     = "That replacement is not in this chapter any more, so nothing changed."
 )
 
@@ -124,6 +125,8 @@ type replaceDeps struct {
 	tracksChanged func()
 	// items is the live read the words' range follows before it is sent; nil sends it as the saved project places it.
 	items splitLive
+	// section is where a live take's source section starts in its file.
+	section sectionStarts
 }
 
 // chapterFolder is the chapter's folder GUID, or "" with no folder or no way to read one.
@@ -162,6 +165,7 @@ func (h *Host) replaceDeps(svc hostServices) replaceDeps {
 		tracksChanged: svc.tracksCache.Invalidate,
 		newID:         newReplacementID,
 		items:         h.rangeItems(svc, resolver),
+		section:       sectionStartsOf(svc),
 	}
 	return deps
 }
@@ -541,6 +545,12 @@ func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.Nar
 		rate := item.PlayRate
 		if rate <= 0 {
 			rate = 1
+		}
+		// The bridge lays the new audio from the whole of their file at this item's start offset, which on a take that plays a
+		// section counts from the section's start: the wrong audio, so it is refused until the bridge adds that start (#4553).
+		if deps.section.of(item.TakeGUID, item.SourceFile) != 0 {
+			result := dawport.Refused(fmt.Sprintf(replaceSectionSentence, deps.daw))
+			return 0, 0, &result, nil
 		}
 		from := item.Position + (sourceStart-item.SourceOffset)/rate
 		to := item.Position + (sourceEnd-item.SourceOffset)/rate
