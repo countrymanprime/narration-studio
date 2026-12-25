@@ -179,6 +179,8 @@ In a window narrower than about 40 rem of table, each note is a block instead of
 
 Select a note in the table, or its pin on the waveform, and the Inspector shows it. In a window narrower than 1180 px the
 Inspector sits under the notes; clicking a note scrolls the page down to it, and stepping with the arrow keys does not.
+Beside the notes, the Inspector stays in view while the page scrolls: the time, type and buttons stay at its top, the
+rest scrolls under them, and each new note starts at what the script says.
 The Inspector shows:
 
 - its time and its type. The type is a list: if the check named the wrong kind of problem, choose the right one, and your
@@ -188,8 +190,7 @@ The Inspector shows:
   **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
   misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this
   chapter in Script** and **Open this chapter in Booth**, and **Reopen** once the note is decided. The row stands right under the
-  time and type, so **Hear it** is in the same place for every note, and beside the notes the two stay at the top while the
-  page scrolls; what a press did is said in a message that floats over
+  time and type, so **Hear it** is in the same place for every note; what a press did is said in a message that floats over
   the page;
 - what the script says and what was heard, on a shaded background (they are quotes, not boxes to type in), with the
   difference marked: a word the reading lacks struck through on red, a word heard instead on green;

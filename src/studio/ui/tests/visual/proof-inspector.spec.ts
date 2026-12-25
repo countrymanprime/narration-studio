@@ -85,32 +85,47 @@ test('Proof / Hear it stands in one place for every note, in both views, without
   expect([...tops], 'one place').toHaveLength(1);
 });
 
-// Over one chapter, stepping scrolls the page to the note's row, and takes are read by scrolling: Hear it stays where it was in the window.
-test('Proof / Hear it does not move in the window while one chapter is stepped through and scrolled', async ({ page }) => {
-  await drive(page, { width: 1440, height: 900 }, 'takes-lanes');
-  const panel = inspector(page);
-  const hear = panel.getByRole('button', { name: /^Hear it/ });
-  const previous = panel.getByRole('button', { name: 'Previous note' });
-  const next = panel.getByRole('button', { name: 'Next note' });
-  while (await previous.isEnabled()) await previous.click();
-  const at = async () => Math.round((await hear.boundingBox())!.y);
-  const first = await at();
-  let notes = 1;
-  let withTakes = 0;
-  for (; await next.isEnabled(); notes += 1) {
-    await next.click();
-    expect(await at(), 'the same place after a step').toBe(first);
-    const takes = panel.getByRole('region', { name: 'Takes at this spot' });
-    if ((await takes.count()) > 0) {
-      withTakes += 1;
-      await takes.getByRole('button').last().scrollIntoViewIfNeeded();
-      await page.mouse.wheel(0, 400);
-      expect(await at(), 'the same place with the takes scrolled').toBe(first);
+// Over one chapter, stepping scrolls the page to the note's row. The Inspector stands still beside it and scrolls inside itself: Hear it stays
+// where it was, each new note opens on its Script and Heard, and the takes scroll under the head and over the decision.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1180, height: 800 },
+]) {
+  test(`Proof / one chapter stepped through keeps Hear it, the quotes and the row in view / ${size.width}x${size.height}`, async ({ page }) => {
+    await drive(page, size, 'takes-lanes');
+    const panel = inspector(page);
+    const hear = panel.getByRole('button', { name: /^Hear it/ });
+    const previous = panel.getByRole('button', { name: 'Previous note' });
+    const next = panel.getByRole('button', { name: 'Next note' });
+    const band = page.locator('[data-decision-band]');
+    while (await previous.isEnabled()) await previous.click();
+    const at = async () => Math.round((await hear.boundingBox())!.y);
+    const first = await at();
+    let notes = 1;
+    let withTakes = 0;
+    for (; ; notes += 1) {
+      expect(await at(), 'Hear it in the same place').toBe(first);
+      const bandTop = (await band.boundingBox())!.y;
+      for (const quote of await panel.locator('[data-quote]').all()) {
+        const box = (await quote.boundingBox())!;
+        expect(box.y, 'the quote is below the row').toBeGreaterThan(first);
+        expect(box.y + box.height, 'the quote is above the decision').toBeLessThanOrEqual(bandTop);
+      }
+      await expect(page.getByRole('region', { name: 'Notes', exact: true }).locator('tr[aria-selected="true"]')).toBeInViewport();
+      const takes = panel.getByRole('region', { name: 'Takes at this spot' });
+      if ((await takes.count()) > 0) {
+        withTakes += 1;
+        await takes.getByRole('button').last().scrollIntoViewIfNeeded();
+        expect(await at(), 'Hear it stays as the takes scroll').toBe(first);
+        await expect(band).toBeInViewport({ ratio: 1 });
+      }
+      if (!(await next.isEnabled())) break;
+      await next.click();
     }
-  }
-  expect(notes, 'notes stepped through').toBeGreaterThanOrEqual(4);
-  expect(withTakes, 'a note with takes among them').toBeGreaterThan(0);
-});
+    expect(notes, 'notes stepped through').toBeGreaterThanOrEqual(4);
+    expect(withTakes, 'a note with takes among them').toBeGreaterThan(0);
+  });
+}
 
 test('Proof / what a press in the icon row says does not move the quotes', async ({ page }) => {
   await drive(page, { width: 1440, height: 900 }, 'default');

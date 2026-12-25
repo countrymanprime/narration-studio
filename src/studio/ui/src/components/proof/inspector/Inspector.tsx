@@ -21,34 +21,25 @@ import { useShownEvidence, type InspectorApi } from './useShownEvidence';
 /** What the Inspector asks of the host: the two reads of `useShownEvidence`, the Go to of the icon row and the thread's changes. */
 export type InspectorHostApi = InspectorApi & InspectorActionsApi & FindingThreadApi;
 
-/**
- * What stands above the pinned head, drawn at the card's full width: the card's own top (border, corners and padding) over the page's gutter, so
- * the panel scrolls under it and at rest it looks as the card does.
- */
-const CARD_TOP = [
-  'before:absolute before:-inset-x-[calc(1rem+1px)] before:bottom-[calc(100%+1rem+1px-var(--radius-card))] before:h-[calc(1rem+var(--radius-card))] before:bg-[var(--bg)]',
-  'after:absolute after:-inset-x-[calc(1rem+1px)] after:bottom-full after:h-[calc(1rem+1px)] after:rounded-t-[var(--radius-card)] after:border after:border-b-0 after:border-[var(--border)] after:bg-[var(--surface)]',
-].join(' ');
-
-/** A pinned band (the head and icon row at the top, the decision at the bottom) stays pinned only while it takes no more than this share of the window's height: a taller one (a short window, or big text) would hide the controls scrolled behind it (#3158, #3231). */
+/** A part is held in place only while what is held takes no more than this share of the window's height: more (a short window, or big text) would hide the controls scrolled behind it (#3158, #3231). */
 const BAND_PIN_MAX_SHARE = 0.4;
 
-/** Whether the band is short enough, against the window, to stay pinned; follows the band as its text wraps and the window as it is resized. */
-function useBandPinned(band: { current: HTMLElement | null }): boolean {
+/** Whether the band, with the head when it is held too, is short enough against the window to stay in place; follows them as their text wraps and the window as it is resized. */
+function useBandPinned(band: { current: HTMLElement | null }, head?: { current: HTMLElement | null }): boolean {
   const [pinned, setPinned] = useState(true);
   useEffect(() => {
-    const element = band.current;
-    if (!element) return;
-    const measure = () => setPinned(element.getBoundingClientRect().height <= window.innerHeight * BAND_PIN_MAX_SHARE);
+    const parts = [band.current, head?.current].filter((part): part is HTMLElement => Boolean(part));
+    if (parts.length === 0) return;
+    const measure = () => setPinned(parts.reduce((sum, part) => sum + part.getBoundingClientRect().height, 0) <= window.innerHeight * BAND_PIN_MAX_SHARE);
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
-    observer?.observe(element);
+    parts.forEach((part) => observer?.observe(part));
     window.addEventListener('resize', measure);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [band]);
+  }, [band, head]);
   return pinned;
 }
 
@@ -128,15 +119,13 @@ export function Inspector({
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
   const [saving, setSaving] = useState<FindingReviewStatus>();
-  // Side by side with the list (1180 px and up) the toasts are placed off this panel's buttons; stacked under it, the pinned band is a bar along the bottom that the toasts stand above.
+  // Side by side with the list (1180 px and up) the card stands still and the note scrolls inside it, under the head and the icon row, which
+  // stay (#4108); stacked under the list, the page scrolls and the decision band is a bar along its bottom that the toasts stand above.
   const band = useRef<HTMLDivElement>(null);
-  const pinned = useBandPinned(band);
+  const head = useRef<HTMLDivElement>(null);
   const sideBySide = useMediaQuery('(min-width: 1180px)', true);
+  const pinned = useBandPinned(band, sideBySide ? head : undefined);
   useToastClearance(band, pinned && !sideBySide);
-  // The head and the icon row stay where they stand while the page scrolls (stepping over one chapter scrolls to the note's row, and takes are read by scrolling), only beside the list, and not under the
-  // changed-evidence banner: it is tall, has to be read with the note, and the row is off while it shows.
-  const top = useRef<HTMLDivElement>(null);
-  const topPinned = useBandPinned(top) && sideBySide && !evidence.change;
   const shown = evidence.shown;
   const inert = evidence.change !== null || evidence.isBusy;
   const fix = fixKindOf(shown);
@@ -166,15 +155,11 @@ export function Inspector({
   return (
     <aside
       aria-label="Note"
-      // As tall as its card, so the pinned head has the whole card to stay in.
-      className={`flex flex-col gap-3 min-[1180px]:h-full ${pinned ? '[&>:not([data-decision-band],[data-inspector-head])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''} ${topPinned ? '[&>:not([data-decision-band],[data-inspector-head])_:is(button,a,input,select,textarea)]:scroll-mt-36' : ''}`}
+      // Beside the list: as tall as its card. The note scrolls under the head, or, in a window too short for that, all of it scrolls.
+      // The negative margin and padding keep a focus ring at the edge of a scrolling part from being clipped.
+      className={`flex flex-col gap-3 ${sideBySide ? `h-full min-h-0 ${pinned ? '' : '-mx-1 overflow-y-auto px-1'}` : ''}`}
     >
-      {/* Pinned where it stands unscrolled (the card's border and padding below the page's top), so it does not move by a pixel (#4108). */}
-      <div
-        ref={top}
-        data-inspector-head
-        className={`z-[1] -mb-3 flex flex-col gap-3 border-b border-[var(--border)] bg-[var(--surface)] pb-3 ${topPinned ? `sticky top-[calc(1rem+1px)] ${CARD_TOP}` : ''}`}
-      >
+      <div ref={head} className="flex flex-none flex-col gap-3">
         {/* One line, whatever the note is called: a wrapped head would move Hear it under it (#4108). */}
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold" title={heading}>
@@ -183,7 +168,6 @@ export function Inspector({
           {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
           <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
         </div>
-        {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
         {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
         <InspectorActions
           finding={shown}
@@ -195,55 +179,61 @@ export function Inspector({
           onNoteRead={(next) => onChanged(next, false)}
         />
       </div>
-      {quotes && (
-        <div className="flex flex-col gap-1">
-          <Quote label="Script" markup={quotes.script} which="script" />
-          <Quote label="Heard" markup={quotes.heard} which="heard" />
-        </div>
-      )}
-      {around}
-      {saidTwice && (
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Said twice. The second take is on Editing, where you can keep both, compare them or delete one.</span>
-          <Button variant="secondary" size="sm" disabled={inert} onClick={() => onOpenEditing?.(saidTwice, shown.id)}>
-            Open in Editing
-          </Button>
-        </p>
-      )}
-      {spot}
-      {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted')} />}
-      {/* The decision is the note's main action, so it stays at the panel's bottom edge while the evidence and the takes above it scroll past (#3114), except when it would take over 40% of the window (a window under about 360 px tall, or large text), where it scrolls with the panel so it never hides a focused control (#3158, #3231). The aside's scroll margin keeps a control above the band, a focused one or one scrolled into view, clear of it, not under it. */}
       <div
-        ref={band}
-        data-decision-band
-        className={`z-[1] -mb-3 flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] py-3 ${pinned ? 'sticky bottom-[calc(var(--page-gutter)*-1)] shadow-[-1rem_0_0_var(--surface),1rem_0_0_var(--surface)]' : ''}`}
+        data-inspector-scroll
+        className={`flex flex-col gap-3 ${sideBySide && pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1' : 'flex-none'} ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
       >
-        <SectionLabel>Decision</SectionLabel>
-        <DecisionButtons status={shown.review.status} fix={fix} disabled={inert} pendingStatus={saving} onDecide={(status) => void decide(status)} />
+        {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
+        {quotes && (
+          <div className="flex flex-col gap-1">
+            <Quote label="Script" markup={quotes.script} which="script" />
+            <Quote label="Heard" markup={quotes.heard} which="heard" />
+          </div>
+        )}
+        {around}
+        {saidTwice && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Said twice. The second take is on Editing, where you can keep both, compare them or delete one.</span>
+            <Button variant="secondary" size="sm" disabled={inert} onClick={() => onOpenEditing?.(saidTwice, shown.id)}>
+              Open in Editing
+            </Button>
+          </p>
+        )}
+        {spot}
+        {trimmableGap(shown) && <TrimGap finding={shown} inert={inert} onTrimmed={() => void decide('accepted')} />}
+        {/* The decision is the note's main action, so it stays at the panel's bottom edge while the evidence and the takes above it scroll past (#3114), except when it (with the head, beside the list) would take over 40% of the window (a short window, or large text), where it scrolls with the panel so it never hides a focused control (#3158, #3231). The scroll part's margin keeps a control above the band, a focused one or one scrolled into view, clear of it, not under it. */}
+        <div
+          ref={band}
+          data-decision-band
+          className={`z-[1] -mb-3 flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] py-3 ${pinned ? (sideBySide ? 'sticky bottom-0' : 'sticky bottom-[calc(var(--page-gutter)*-1)] shadow-[-1rem_0_0_var(--surface),1rem_0_0_var(--surface)]') : ''}`}
+        >
+          <SectionLabel>Decision</SectionLabel>
+          <DecisionButtons status={shown.review.status} fix={fix} disabled={inert} pendingStatus={saving} onDecide={(status) => void decide(status)} />
+        </div>
+        <Field
+          label="Note with the decision (optional)"
+          placeholder="Note with the decision (optional)"
+          labelHidden
+          compact
+          textarea
+          value={evidence.note}
+          onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
+          hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
+        />
+        {outcome?.failed ? (
+          <p role="alert" className="text-sm text-[var(--danger-text)]">
+            {outcome.message}
+          </p>
+        ) : (
+          <p role="status" className="text-sm empty:hidden">
+            {outcome?.message}
+          </p>
+        )}
+        <p className="text-sm text-[var(--text-muted)]" title={shown.confidence == null ? shown.confidence_reason : undefined}>
+          {shown.confidence == null ? `No confidence: ${shown.confidence_reason || 'the check gave none.'}` : `Confidence ${shown.confidence.toFixed(2)}`}
+        </p>
+        <FindingThread finding={shown} api={api} onChanged={(next) => onChanged(next, false)} />
       </div>
-      <Field
-        label="Note with the decision (optional)"
-        placeholder="Note with the decision (optional)"
-        labelHidden
-        compact
-        textarea
-        value={evidence.note}
-        onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
-        hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
-      />
-      {outcome?.failed ? (
-        <p role="alert" className="text-sm text-[var(--danger-text)]">
-          {outcome.message}
-        </p>
-      ) : (
-        <p role="status" className="text-sm empty:hidden">
-          {outcome?.message}
-        </p>
-      )}
-      <p className="text-sm text-[var(--text-muted)]" title={shown.confidence == null ? shown.confidence_reason : undefined}>
-        {shown.confidence == null ? `No confidence: ${shown.confidence_reason || 'the check gave none.'}` : `Confidence ${shown.confidence.toFixed(2)}`}
-      </p>
-      <FindingThread finding={shown} api={api} onChanged={(next) => onChanged(next, false)} />
     </aside>
   );
 }
