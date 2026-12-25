@@ -396,7 +396,9 @@ stay in the Story Bible.
 A dot with a hollow ring says the words changed since the sample was marked; the sample still plays. A dashed ring says the audio
 file is missing or changed; it cannot play, and the Story Bible has **Check again** and **Delete**. A sample whose last word is no
 longer in the chapter is drawn once above the script as "A voice sample whose words moved". If a recording starts while a
-sample plays, it stops and the app says so; nothing plays while the recording lasts.
+sample plays, it stops and the app says so; nothing plays while the recording lasts. Pressing any play button then, the
+bar's **Play** included, says "REAPER is recording, so nothing plays. Stop recording first." at once, and the message goes when the
+recording ends.
 
 ## Takes
 
