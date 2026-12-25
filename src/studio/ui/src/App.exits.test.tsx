@@ -126,7 +126,7 @@ const exits: Record<string, { go: () => unknown; left: () => void }> = {
 
 describe('every exit of a page that holds a draft asks (#3400)', () => {
   for (const [name, exit] of Object.entries(exits)) {
-    it(`${name}: Cancel keeps the page and the draft, and Save & continue saves it, then leaves`, async () => {
+    it(`${name}: Keep editing keeps the page and the draft, and Save & continue saves it, then leaves`, async () => {
       await mount();
       await exit.go();
       fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
@@ -225,7 +225,7 @@ describe('closing the window with a registered draft held asks, and the host is 
   });
 
   for (const inDialog of [false, true]) {
-    it(`a blur-saving field with the caret in it asks on a close and Cancel keeps it${inDialog ? ' (in a dialog-role panel)' : ''} (#3536)`, async () => {
+    it(`a blur-saving field with the caret in it asks on a close and Keep editing keeps it${inDialog ? ' (in a dialog-role panel)' : ''} (#3536)`, async () => {
       probe.blurSave = true;
       probe.inDialog = inDialog;
       const host = await mountWithHost();

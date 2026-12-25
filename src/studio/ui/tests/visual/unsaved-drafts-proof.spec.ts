@@ -16,7 +16,7 @@ async function typeNote(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Add a note' }).fill('Typed but not saved.');
 }
 
-test('a note being written on a Proof finding asks Unsaved changes on Alt+Left, and Cancel keeps it', async ({ page }) => {
+test('a note being written on a Proof finding asks Unsaved changes on Alt+Left, and Keep editing keeps it', async ({ page }) => {
   await typeNote(page);
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
@@ -66,7 +66,7 @@ async function decideThenType(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Add a note' }).fill('Typed on the next finding.');
 }
 
-test('Undo of a decision over a note typed on another finding asks Unsaved changes, and Cancel keeps the note', async ({ page }) => {
+test('Undo of a decision over a note typed on another finding asks Unsaved changes, and Keep editing keeps the note', async ({ page }) => {
   await decideThenType(page);
   await page.getByRole('button', { name: 'Undo' }).click();
   const question = unsaved(page, 'Unsaved changes');
@@ -83,7 +83,7 @@ test('Control+Z over a note typed on another finding asks too, with the box blur
 });
 
 // The check card's "Open in Editing" link sits on the Proof page in chapter scope beside a note box.
-test('Open in Editing from a check finding asks when a note is typed, and Cancel keeps it', async ({ page }) => {
+test('Open in Editing from a check finding asks when a note is typed, and Keep editing keeps it', async ({ page }) => {
   await page.goto('/?mockChapterLink=confirmed');
   await settlePage(page);
   await goToPage(page, 'Proof');

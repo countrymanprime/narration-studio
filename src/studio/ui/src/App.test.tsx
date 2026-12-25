@@ -1256,7 +1256,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       }
     });
 
-    it('with a Settings edit held asks the question: Cancel keeps the window and the text, Discard & continue closes it', async () => {
+    it('with a Settings edit held asks the question: Keep editing keeps the window and the text, Discard & continue closes it', async () => {
       const host = mountWithHost();
       await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Production' }));
       await editSettings();
@@ -2112,7 +2112,7 @@ describe('App Back and Forward', () => {
       fireEvent.change(await screen.findByRole('textbox', { name: 'Description' }), { target: { value: 'Typed but not saved.' } });
     };
 
-    it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Cancel keeps the text (#3400)', async () => {
+    it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {
       await openStoryBible();
       await typeEntryEdit();
       fireEvent.click(screen.getByRole('button', { name: 'Find in the manuscript' }));
@@ -2272,7 +2272,7 @@ describe('App Back and Forward', () => {
       expect(saveCreditsTemplate).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.any(String), 'Typed but not saved.');
     });
 
-    it('a change inside the page asks too: Close, New, another category and the Settings search; Cancel keeps the text; Delete asks its own question and removes the template (#3400, #4502)', async () => {
+    it('a change inside the page asks too: Close, New, another category and the Settings search; Keep editing keeps the text; Delete asks its own question and removes the template (#3400, #4502)', async () => {
       const deleteCreditsTemplate = vi.fn(createMockApi().deleteCreditsTemplate);
       const saveCreditsTemplate = vi.fn(createMockApi().saveCreditsTemplate);
       await openCredits({ deleteCreditsTemplate, saveCreditsTemplate });
@@ -2462,7 +2462,7 @@ describe('App Back and Forward', () => {
         window.history.pushState(null, '', '/settings#category-delivery');
         window.dispatchEvent(new PopStateEvent('popstate'));
       });
-      expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
+      expect(await screen.findByText('Save or discard changes before you continue?')).toBeTruthy();
       // jsdom runs `history.go` after the current task, so the address comes back a moment after the question shows.
       await waitFor(() => expect(window.location.pathname + window.location.hash).toBe(before));
       fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));

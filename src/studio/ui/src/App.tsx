@@ -155,6 +155,8 @@ const popGuard = {
   route: '',
   /** The path alone, for a dialog that is not left by a Back that changes the page (a change of Settings category by the hash does not count). */
   routePath: '',
+  /** The path the router showed at each history entry, by `idx`: whether a Back or Forward stays on the page (a Settings category by the hash) or leaves it. */
+  paths: {} as Record<number, string>,
   idx: 0,
   /** Where the restore after a stopped pop has to land (the router's own `idx`), and how many corrections it was given. */
   want: 0,
@@ -219,6 +221,7 @@ const notePageRoute = (): void => {
   if (popGuard.swallow) return;
   popGuard.route = routeKey();
   popGuard.routePath = routePath();
+  popGuard.paths[historyIdx()] = popGuard.routePath;
 };
 if (typeof window !== 'undefined') {
   window.addEventListener(
@@ -1217,7 +1220,7 @@ function AppRoutes() {
   // Closing the window while a draft is held (#3526): the host cancels the close and asks the page to put the question; see useWindowClose.
   useWindowClose(api, pageHolds(), (run, options) => askRef.current(run, options));
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
-  // few times over the first moments, on Keep editing when that is the way to stay and on Cancel otherwise (#3404, and #3446 B2 for every variant).
+  // few times over the first moments, on the way to stay (#3404, and #3446 B2 for every variant).
   const questionOpen = pendingMove !== undefined;
   // An editor drawn above dialogs gets out of the question's way, keeping what it holds, and may come back once it has closed (#3464).
   useEffect(() => {
@@ -1520,7 +1523,15 @@ function AppRoutes() {
   // held instead (a credits template, a pasted key) is named, on Settings as anywhere else, so the narrator can tell what they are about to lose (#3400 D4).
   // With a draft that cannot be saved held, Save & continue would save nothing (all or nothing), so the question is Discard-only and names Settings' fields too.
   const looseHeld = drafts.heldNow().some((draft) => !draft.saveable);
-  const before = pendingMove && 'before' in pendingMove ? pendingMove.before : undefined;
+  // A Back or Forward is judged by where it lands: an entry of the same page is a change inside it, one not seen yet counts as leaving.
+  const before =
+    pendingMove?.kind === 'delta'
+      ? popGuard.paths[popGuard.idx + pendingMove.direction] === popGuard.routePath
+        ? 'you continue'
+        : undefined
+      : pendingMove && 'before' in pendingMove
+        ? pendingMove.before
+        : undefined;
   const question =
     pendingMove && (!settingsHeld || looseHeld) ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], before) : undefined;
   // Save is offered unless something held cannot be saved; Settings' fields alone always save.

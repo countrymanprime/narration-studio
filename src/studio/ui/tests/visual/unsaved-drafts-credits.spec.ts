@@ -21,7 +21,7 @@ async function creditsDraft(page: Page): Promise<void> {
   await body.fill('Typed but not saved.');
 }
 
-test('Switch project over an unsaved credits template asks; Cancel keeps the editor and the text', async ({ page }) => {
+test('Switch project over an unsaved credits template asks; Keep editing keeps the editor and the text', async ({ page }) => {
   await creditsDraft(page);
   await switchProject(page);
   const question = unsaved(page, 'Unsaved changes');

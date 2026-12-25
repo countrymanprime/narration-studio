@@ -18,7 +18,7 @@ async function pasteKey(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Merriam-Webster key' }).fill('pasted-key-123');
 }
 
-test('Switch project over a pasted key asks, names the key, and Cancel keeps it', async ({ page }) => {
+test('Switch project over a pasted key asks, names the key, and Keep editing keeps it', async ({ page }) => {
   await pasteKey(page);
   await switchProject(page);
   await expect(unsaved(page)).toContainText('Save or discard the key you entered before leaving?');
@@ -72,7 +72,7 @@ test.describe('at 320 x 300', () => {
 });
 
 // Collapsing Advanced unmounts the Merriam-Webster box, and the key pasted into it (#3456).
-test('collapsing Advanced over a pasted key asks, and Cancel keeps the key', async ({ page }) => {
+test('collapsing Advanced over a pasted key asks, and Keep editing keeps the key', async ({ page }) => {
   await pasteKey(page);
   await page.getByRole('button', { name: /Advanced/ }).click();
   await expect(unsaved(page)).toBeVisible();
@@ -81,7 +81,7 @@ test('collapsing Advanced over a pasted key asks, and Cancel keeps the key', asy
 });
 
 // A browser Back across hash-only Settings entries swaps the category under the key (#3456).
-test('browser Back over a hash-only Settings entry asks over a pasted key, and Cancel keeps the key and the pane', async ({ page }) => {
+test('browser Back over a hash-only Settings entry asks over a pasted key, and Keep editing keeps the key and the pane', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await openSettings(page, 'Project');
@@ -149,7 +149,7 @@ async function typedHashWithKey(page: Page, reloadAfter = false): Promise<string
 
 // A stopped Back is put back by another history move, which arrives after the question is up: the address is read until it is back, never once (#4504).
 for (const reloadAfter of [false, true]) {
-  test(`browser Back from a typed Settings hash with a pasted key keeps the address, and Cancel then a second Back asks again${reloadAfter ? ' (after a reload)' : ''}`, async ({
+  test(`browser Back from a typed Settings hash with a pasted key keeps the address, and Keep editing then a second Back asks again${reloadAfter ? ' (after a reload)' : ''}`, async ({
     page,
   }) => {
     const previous = await typedHashWithKey(page, reloadAfter);
@@ -172,7 +172,7 @@ for (const reloadAfter of [false, true]) {
 }
 
 // A hash typed in the middle of the history truncates what was ahead, so the history does not grow; the entry must still be numbered (#3456, qa-breaker on 10e536f).
-test('typed hash from a middle entry with a pasted key: Cancel restores the address and the pane; Discard goes to the typed pane', async ({ page }) => {
+test('typed hash from a middle entry with a pasted key: Keep editing restores the address and the pane; Discard goes to the typed pane', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await openSettings(page, 'Project');
@@ -206,7 +206,7 @@ test('typed hash from a middle entry with a pasted key: Cancel restores the addr
 });
 
 // The Search box and the results stay in step: Discard on a category change empties the box, and Escape then Cancel puts the applied text back (#3456).
-test('after Discard on a category change the Search box is empty, and Escape then Cancel leaves box and results in step', async ({ page }) => {
+test('after Discard on a category change the Search box is empty, and Escape then Keep editing leaves box and results in step', async ({ page }) => {
   await pasteKey(page);
   const search = page.getByRole('textbox', { name: 'Search settings' });
   await search.fill('a');

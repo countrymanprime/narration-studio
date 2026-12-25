@@ -347,7 +347,7 @@ The reset button next to **Change location…** moves the downloads back to the 
   If a save does not answer within 15 seconds, a message says saving is taking too long and **Keep editing** and **Discard &
   continue** work again; the text is still in the editor, and a second **Save & continue** waits for the same save and
   does not send it again. When only a draft is held, the question names it ("Save or discard your credit template edit
-  before leaving?", or "before you continue?" for a move inside the page); with edits in Settings' own fields it keeps "Save or discard changes before leaving Settings?". A template with no text cannot be saved: **Save template** is off, and the question then says the edit "still needs some text" and offers only **Keep editing** and **Discard**.
+  before leaving?", or "before you continue?" for a move inside the page); with edits in Settings' own fields it keeps "Save or discard changes before leaving Settings?" (or "before you continue?" inside the page). A template with no text cannot be saved: **Save template** is off, and the question then says the edit "still needs some text" and offers only **Keep editing** and **Discard**.
 
   ![Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/settings-credits-leave-confirm.webp)
 

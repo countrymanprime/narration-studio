@@ -27,7 +27,7 @@ async function startRelationship(page: Page): Promise<void> {
   await row.blur();
 }
 
-test('a Story Bible entry being edited asks Unsaved changes before the nav leaves; Cancel keeps the text', async ({ page }) => {
+test('a Story Bible entry being edited asks Unsaved changes before the nav leaves; Keep editing keeps the text', async ({ page }) => {
   await startEntryEdit(page);
   await clickNav(page, 'Production');
   const question = unsaved(page, 'Unsaved changes');
