@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, type RollSession } from './useRoll';
+import { LOOKUP_MS, START_BUSY, useRoll, FROM_THE_END, type RollSession } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -268,6 +268,17 @@ describe('useRoll', () => {
     expect(actions.refuse).toHaveBeenCalledWith(refused.message);
     expect(actions.clearStart).toHaveBeenCalledTimes(1);
     expect(actions.beginTake).not.toHaveBeenCalled();
+  });
+
+  it('the press after a refused lookup says it records from the end, once (#3320)', async () => {
+    const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed.' };
+    const { hook, actions, session } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
+    await act(() => hook.result.current.startTake());
+    hook.rerender({ ...session, punchAt: null });
+    await act(() => hook.result.current.startTake());
+    await act(() => hook.result.current.startTake());
+    expect(actions.notify.mock.calls.filter(([said]) => said === FROM_THE_END)).toHaveLength(1);
+    expect(actions.beginTake).toHaveBeenCalledTimes(2);
   });
 
   it('leaving closes the punch-in question (#3320)', async () => {
