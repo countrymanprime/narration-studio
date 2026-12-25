@@ -165,7 +165,7 @@ const UNFOLLOWED_WAIT_MS = 10_000;
 const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
 
 /** Why the mode cannot change while a take is starting (#4380). */
-export const MODE_SETTLED = 'A take is starting, so the mode stays as it is.';
+export const MODE_SETTLED = 'A take is starting. Choose Record or Cold read once it has started.';
 
 /**
  * The Booth page's behaviour over its parts: the reading position (from the voice while listening, else the keys and clicks), one take
@@ -1659,6 +1659,7 @@ export function useBoothPage(options: BoothPageOptions) {
       mode: coldMode,
       setMode: setColdMode,
       starting: coldStarting || startPending,
+      lockedReason: coldStarting || startPending ? MODE_SETTLED : undefined,
     },
     browse,
     setBrowse,

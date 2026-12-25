@@ -657,7 +657,7 @@ function BoothSession({
   voiceChoiceOut.current = voices.whenChosen;
   voiceTakeQueued.current = voices.takeQueued;
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
-  const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED } : page.coldRead;
+  const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
   const armNow = useArmBoothOnOpen({
     enabled: !coldMode && source.kind === 'chapter',

@@ -81,7 +81,7 @@ export type LevelsMenuProps = {
    * What the main button does, chosen at the top of the menu: Record, or a cold read (listen and follow with the ghost, record nothing). The
    * side button takes the cold read's outline while it is chosen. Absent, the menu offers no choice. `locked` while a take or a cold read runs.
    */
-  mainButton?: { cold: boolean; onChange: (cold: boolean) => void; locked: boolean };
+  mainButton?: { cold: boolean; onChange: (cold: boolean) => void; locked: boolean; reason?: string };
   /** Something about listening needs attention: a dot on the side button, so it is seen with the menu closed. */
   warn?: boolean;
   level: InputLevel | null;
@@ -569,8 +569,8 @@ export function LevelsMenu({
                 value={mainButton.cold ? 'cold' : 'record'}
                 onChange={(next) => mainButton.onChange(next === 'cold')}
                 options={[
-                  { value: 'record', label: 'Record', disabled: mainButton.locked },
-                  { value: 'cold', label: 'Cold read', disabled: mainButton.locked },
+                  { value: 'record', label: 'Record', disabled: mainButton.locked, reason: mainButton.reason },
+                  { value: 'cold', label: 'Cold read', disabled: mainButton.locked, reason: mainButton.reason },
                 ]}
               />
             </div>

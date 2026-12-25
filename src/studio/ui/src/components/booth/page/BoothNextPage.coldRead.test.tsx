@@ -651,6 +651,13 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     expect(page.teleprompterStart).not.toHaveBeenCalled();
     // The press is answered, never silent.
     expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(MODE_SETTLED);
+    // Both Main button choices say why they are off.
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    const choices = within(await screen.findByRole('radiogroup', { name: 'Main button' })).getAllByRole('radio');
+    for (const choice of choices) {
+      const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+      expect(described).toContain(MODE_SETTLED);
+    }
     held.out = null;
     await act(async () => answer(true));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
