@@ -1,6 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useRef } from 'react';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
+import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -47,7 +48,7 @@ export function ChapterStepper({
   const isAll = value === ALL_CHAPTERS;
   const index = chapters.findIndex((chapter) => chapter.id === value);
   // A chapter with a blank title is still named, in the picker and in its row.
-  const named = chapters.map((chapter) => (chapter.name.trim() ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
+  const named = chapters.map((chapter) => (hasVisibleText(chapter.name) ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
   const label = isAll ? 'All chapters' : (named[index]?.name ?? '');
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 

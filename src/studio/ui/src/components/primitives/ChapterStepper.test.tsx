@@ -372,7 +372,7 @@ describe('a chapter with a blank title', () => {
     const { user } = setup({
       chapters: [
         { id: '2', name: '  ' },
-        { id: '3', name: '' },
+        { id: '3', name: '\u200B\u3164' },
       ],
     });
     const picker = screen.getByRole('button', { name: 'Chapter: Untitled chapter. Change chapter' });

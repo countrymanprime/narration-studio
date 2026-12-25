@@ -125,9 +125,9 @@ export function BoothTop({
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
       {project ? (
-        // It takes what the row has left, up to its own width, so it is cut short rather than pushing the bar onto a second row.
+        // It takes what the row has left, up to its own width: whole where there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row.
         <span className="max-w-max min-w-0 flex-[1_1_3rem]" title={project}>
-          <span className="block max-w-[8rem] truncate text-sm text-[var(--text-muted)] min-[1281px]:max-w-[14rem]">
+          <span className="block truncate text-sm text-[var(--text-muted)]">
             <span className="sr-only">Project: </span>
             {isolatedIfRtl(project)}
           </span>
