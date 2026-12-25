@@ -273,7 +273,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     return () => {
       active = false;
     };
-  }, [api, draftBody, draftKind, values]);
+    // The host renders from what it has saved, so the preview is asked again when a send ends (`savingValues`).
+  }, [api, draftBody, draftKind, values, savingValues]);
 
   // The template the host just answered with goes into the list at once: the read that follows can fail, and the picker and the editor must not stay on the text from before (#3488).
   const keepTemplate = (template: CreditTemplate) =>
@@ -466,11 +467,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         } while (latestValues.current !== sent);
       } catch (error) {
         // Retry sends what the fields hold by then, never an older copy.
-        notify(
-          error instanceof SaveTimeout ? 'The project values were not saved: the host did not answer' : apiErrorMessage(error),
-          'error',
-          retryAction(sendValues),
-        );
+        const why = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
+        notify(`The project values were not saved: ${why}`, 'error', retryAction(sendValues));
       } finally {
         valuesSave.current = null;
         sendingValues.current = null;

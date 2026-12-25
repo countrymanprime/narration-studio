@@ -1243,3 +1243,28 @@ describe('CreditsPanel: values the host has not taken (#3522)', () => {
     expect(title().value).toBe('A');
   });
 });
+
+describe('CreditsPanel: after a slow host answers (#3522)', () => {
+  it('asks for the preview again once the values are saved', async () => {
+    const { api } = renderPanel();
+    await screen.findByText(/unresolved token/);
+    await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).disabled).toBe(false));
+    const real = api.saveCreditsProjectValues.bind(api);
+    let land: () => Promise<void> = async () => {};
+    vi.spyOn(api, 'saveCreditsProjectValues').mockImplementationOnce((values) => new Promise((resolve) => (land = async () => resolve(await real(values)))));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Neon' } });
+    await act(async () => {});
+    expect(screen.getByText('[Title]')).toBeTruthy();
+    await act(async () => land());
+    await waitFor(() => expect(screen.queryByText('[Title]')).toBeNull());
+  });
+
+  it('keeps the editor off while a Delete is out', async () => {
+    const { api } = renderPanel();
+    const select = (await screen.findByRole('combobox', { name: 'Template' })) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThanOrEqual(3));
+    vi.spyOn(api, 'deleteCreditsTemplate').mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(true);
+  });
+});
