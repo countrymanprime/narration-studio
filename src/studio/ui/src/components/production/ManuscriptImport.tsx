@@ -6,6 +6,7 @@ import { usePendingAction } from '../../hooks/usePendingAction';
 import { useWorkJob } from '../../hooks/useWorkJob';
 import type { CreditsSetupState, DeliveryProfilesState, ManuscriptImportSelection, WorkJob } from '../../types';
 import type { Bootstrap } from '../../types';
+import { onProjectDataChanged } from '../settings/data/projectDataSignal';
 import { CreditsSetupBanner } from '../credits/CreditsSetupBanner';
 import { CreditsSetupDialog } from '../credits/CreditsSetupDialog';
 import { NEUTRAL_PROFILE, PLATFORM_PROFILES } from '../schedule/profiles';
@@ -137,10 +138,14 @@ export function useManuscriptImport({
   // "Not now" or "Don't ask", or only some tokens remain), independent of the auto-open condition below.
   const [fillingInCredits, setFillingInCredits] = useState(false);
   useEffect(() => {
-    void api
-      .creditsSetupState()
-      .then(setCreditsSetup)
-      .catch(() => setCreditsSetup(undefined));
+    const read = () =>
+      void api
+        .creditsSetupState()
+        .then(setCreditsSetup)
+        .catch(() => setCreditsSetup(undefined));
+    read();
+    // A save that ends after its dialog was left changes what is missing (#4497).
+    return onProjectDataChanged(read);
   }, [api, data.manuscript?.id, data.manuscript?.importedAt]);
   // The host finishes writing the manuscript before it reports success, so the shared application state is refreshed
   // exactly once, on that transition. The Story Bible is not built here: the narrator scans the manuscript or imports entries from its page.

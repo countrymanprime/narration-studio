@@ -65,6 +65,7 @@ import { notificationForJobEnd, shouldNotifyForJobEnd, shouldQueueJobEndAnnounce
 import { useBoothRecording } from './components/booth/useBoothRecording';
 import { ConfirmDialog } from './components/primitives/ConfirmDialog';
 import { ShortcutSheet } from './components/help/ShortcutSheet';
+import { CreditsSetupReopened, CreditsSetupSavesProvider } from './components/credits/CreditsSetupSaves';
 import { ScriptPage } from './components/script/page/ScriptPage';
 import { creditsKindOfId } from './components/credits/creditsEntries';
 import { NeedManuscript } from './components/layout/NeedManuscript';
@@ -336,7 +337,9 @@ export function App({ journal }: { journal?: Journal } = {}) {
           {/* The registry sits above the overlay host, which draws after its children: a dialog's own links (Check recordings) reach the guarded move too. */}
           <UnsavedDraftsProvider>
             <OverlayProvider>
-              <AppRoutes />
+              <CreditsSetupSavesProvider>
+                <AppRoutes />
+              </CreditsSetupSavesProvider>
             </OverlayProvider>
           </UnsavedDraftsProvider>
         </div>
@@ -1636,6 +1639,8 @@ function AppRoutes() {
   if (!data.projectFolder || projectPickerOpen)
     return (
       <>
+        {/* The failure notice can be answered from the picker too (#4497). */}
+        <CreditsSetupReopened folder={data.projectFolder} name={data.projectName} notify={setNotice} go={guardedNavigate} />
         <ProjectPicker
           notify={setNotice}
           onCreated={() => navigate('/script')}
@@ -1652,6 +1657,7 @@ function AppRoutes() {
 
   return (
     <div className="relative h-full overflow-hidden" style={{ background: 'var(--bg)' }}>
+      <CreditsSetupReopened folder={data.projectFolder} name={data.projectName} notify={setNotice} go={guardedNavigate} />
       <DawFileLinkedContext.Provider value={data.dawFileLinked}>
         <SharedAudacityLinkContext.Provider value={audacityLink}>
           <LinkDawFileContext.Provider value={linkDawFileOutcome}>
