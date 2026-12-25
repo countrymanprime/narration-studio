@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
+import { settleFrames, settlePage } from './helpers/settle';
+
+// A long Pickups list draws only the rows near the view (#4351), at heights it learns as it draws them. Scrolling into rows it has not drawn yet must
+// not move the lines the narrator is reading: each wheel step moves them by the step and no more. jsdom lays nothing out, so only a browser sees this.
+const LINES = 1700;
+const STEP = 100;
+
+/** Makes the mock list `LINES` pickups of one, three and many lines of text, so no one estimate of a row's height fits them. */
+async function longList(page: Page, lines = LINES): Promise<void> {
+  await page.addInitScript((count) => {
+    const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
+    w.__NARRATION_MOCK_OVERRIDES__ = {
+      pickupsList: async () => {
+        const list = await w.__NARRATION_MOCK_BASE__!.pickupsList();
+        const word = 'and the birds with draggled feathers ';
+        return {
+          ...list,
+          pickups: Array.from({ length: count }, (_, i) => ({
+            ...list.pickups[i % list.pickups.length],
+            id: `you:long-${i}`,
+            time: i,
+            script: `Line ${i} ${word.repeat([0, 0, 2, 6][(i * 7) % 4]!)}`,
+          })),
+        };
+      },
+    };
+  }, lines);
+}
+
+/** The first pickup row wholly below the top bar: its id and where it stands in the window. */
+const firstRowInView = (page: Page) =>
+  page.evaluate(() => {
+    const row = [...document.querySelectorAll<HTMLElement>('tr[data-pk]')].find((tr) => tr.getBoundingClientRect().top > 150)!;
+    return { id: row.dataset.pk!, top: row.getBoundingClientRect().top };
+  });
+const topOf = (page: Page, id: string) => page.evaluate((id) => document.querySelector(`tr[data-pk="${id}"]`)?.getBoundingClientRect().top ?? null, id);
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 960, height: 600 },
+  { width: 768, height: 1024 },
+]) {
+  test(`Pickups / a long list holds still while it scrolls up into rows not drawn yet / ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await longList(page);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    await page.locator('tr[data-pk]').first().waitFor();
+    // To the middle in one go, as a scrollbar drag or a return from the Booth does: nothing around there has been drawn.
+    await page.evaluate(() => {
+      const scroller = [...document.querySelectorAll<HTMLElement>('*')].find(
+        (el) => el.scrollHeight > el.clientHeight + 1000 && /auto|scroll/.test(getComputedStyle(el).overflowY),
+      );
+      if (scroller) scroller.scrollTop = scroller.scrollHeight / 2;
+      else window.scrollTo(0, document.documentElement.scrollHeight / 2);
+    });
+    await settleFrames(page);
+    await page.mouse.move(size.width / 2, size.height / 2);
+    const moved: number[] = [];
+    for (let step = 0; step < 25; step++) {
+      const before = await firstRowInView(page);
+      await page.mouse.wheel(0, -STEP);
+      await page.waitForTimeout(120);
+      await settleFrames(page);
+      const after = await topOf(page, before.id);
+      expect(after, `${before.id} is still drawn after step ${step}`).not.toBeNull();
+      moved.push(Math.round(after! - before.top));
+    }
+    expect(
+      moved.filter((distance) => Math.abs(distance - STEP) > 2),
+      `every step moves the rows ${STEP} px: ${moved.join()}`,
+    ).toEqual([]);
+  });
+}
+
+/** Whether the row of `id` is wholly in the window, below the top bar. */
+async function inView(page: Page, id: string): Promise<void> {
+  const row = page.locator(`tr[data-pk="${id}"]`);
+  await expect(row).toBeFocused();
+  // Rows drawn after the focus must not push it out again.
+  await page.waitForTimeout(500);
+  const box = (await row.boundingBox())!;
+  expect(box.y, `${id} is below the top bar`).toBeGreaterThan(50);
+  expect(box.y + box.height, `${id} is above the bottom edge`).toBeLessThanOrEqual(page.viewportSize()!.height);
+}
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1100, height: 800 },
+  { width: 768, height: 1000 },
+]) {
+  test(`Pickups / a far line picked in the jump menu, and returned to from the Booth, is on screen / ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await longList(page);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    await page.locator('tr[data-pk]').first().waitFor();
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox').last().fill('Line 1201');
+    await page
+      .getByRole('option', { name: /Line 1201\b/ })
+      .first()
+      .click();
+    await inView(page, 'you:long-1201');
+    await page.locator('tr[data-pk="you:long-1201"]').getByRole('button', { name: 'Open in Booth at this line' }).click();
+    await page.waitForURL(/booth/);
+    // Once the Booth is drawn, as a narrator would leave it: not between its address changing and its page arriving.
+    await settlePage(page);
+    await page.goBack();
+    await inView(page, 'you:long-1201');
+  });
+}
+
+// 149 lines and a chapter's band are 150 rows, drawn whole; opening Show where under one makes 151 and the list is windowed. Nothing may move.
+test('Pickups / opening a line that makes the list long enough to window moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await longList(page, 149);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk="you:long-148"]').waitFor();
+  await page.locator('tr[data-pk="you:long-105"]').evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(200);
+  const before = (await topOf(page, 'you:long-105'))!;
+  await page.locator('tr[data-pk="you:long-105"] td').nth(1).click();
+  await page.locator('tr[data-show-where]').waitFor();
+  await page.waitForTimeout(500);
+  await settleFrames(page);
+  expect(Math.abs((await topOf(page, 'you:long-105'))! - before)).toBeLessThanOrEqual(2);
+  await expect(page.locator('table[aria-rowcount]')).toHaveCount(1);
+});
+
+// What the narrator walkthroughs did on #4371: the browser's own scroll keys, a held arrow, a fast wheel, and a click far from the open line.
+test('Pickups / a long list follows End, Home, Page Down, a held arrow, a fast wheel and a click far from the open line', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await longList(page);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').first().waitFor();
+  const settle = async () => {
+    await page.waitForTimeout(600);
+    await settleFrames(page);
+  };
+  const open = page.locator('tr[data-pk="you:long-0"]');
+  await open.locator('td').nth(1).click();
+  await page.keyboard.press('End');
+  await settle();
+  await expect(page.locator(`tr[data-pk="you:long-${LINES - 1}"]`)).toBeInViewport();
+  await page.keyboard.press('Home');
+  await settle();
+  await expect(open).toBeInViewport();
+  const reached: number[] = [];
+  for (let press = 0; press < 6; press++) {
+    await page.keyboard.press('PageDown');
+    await settle();
+    reached.push(Number((await firstRowInView(page)).id.split('-')[1]));
+  }
+  expect(reached, 'every Page Down goes further').toEqual([...new Set(reached)].sort((a, b) => a - b));
+
+  await open.evaluate((row) => (row as HTMLElement).focus());
+  await settle();
+  for (let press = 0; press < 60; press++) await page.keyboard.press('ArrowDown', { delay: 5 });
+  await settle();
+  await expect(page.locator('tr[data-pk="you:long-60"]')).toBeFocused();
+  await expect(page.locator('tr[data-pk="you:long-60"]')).toBeInViewport();
+
+  // A fast spin only ever moves forward.
+  await page.mouse.move(480, 400);
+  const seen: number[] = [];
+  for (let burst = 0; burst < 10; burst++) {
+    for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 400);
+    await settle();
+    seen.push(Number((await firstRowInView(page)).id.split('-')[1]));
+  }
+  expect(seen, 'a fast wheel never throws the list back').toEqual([...seen].sort((a, b) => a - b));
+  expect(seen.at(-1)! - seen[0]!).toBeGreaterThan(200);
+
+  // Far from the open line, a click opens the line where it is.
+  const far = await firstRowInView(page);
+  await page.locator(`tr[data-pk="${far.id}"] td`).nth(1).click();
+  await page.locator(`tr[data-pk="${far.id}"] + tr[data-show-where]`).waitFor();
+  await settle();
+  expect(Math.abs((await topOf(page, far.id))! - far.top)).toBeLessThanOrEqual(2);
+});

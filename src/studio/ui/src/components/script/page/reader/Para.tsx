@@ -5,6 +5,7 @@ import { kindChipColors, kindDef, type KindId } from '../../../../kinds/kindMap'
 import { kindMarkStyle } from '../../../../kinds/markStyle';
 import { composeLayers, type Layer, type PhraseLayer } from './layers';
 import { markStyle } from './markStyles';
+import { planTints, type TintRank } from '../../../primitives/tintStack';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { HIT_AREA } from '../../../primitives/hitArea';
 
@@ -67,7 +68,22 @@ function Chip({ phrase, onPick }: { phrase: PhraseLayer; onPick?: ParaProps['onP
   );
 }
 
-function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined): ReactNode {
+/** The fill a layer draws behind its words, for `planTints`: a phrase draws none, a mark only in the highlight style. */
+const tintRank = (layer: Layer): TintRank | null => {
+  if (layer.kind === 'phrase') return null;
+  return layer.kind === 'mark' && layer.style !== 'highlight' ? null : layer.kind;
+};
+
+/** How far under the text a highlight's stand-in line goes: a step under each line already there, and never into the next line of text. */
+const fallbackOffset = (linesTaken: number): number => Math.min(3 + 3 * linesTaken, 9);
+
+/** A mark drawn as a line under the words, at the offset a fallback line starts from. */
+const isUnderline = (layer: Layer): boolean => layer.kind === 'mark' && layer.style !== 'highlight' && layer.style !== 'box';
+
+type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; linesTaken: number };
+
+function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, stack: Stack): ReactNode {
+  const { paints, plainText, faintPlain, linesTaken } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -77,7 +93,13 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
       );
     case 'name':
       return (
-        <span data-ent={layer.entryId} data-k={layer.entryKind} className="rounded-sm" style={kindMarkStyle('entity', layer.colour)}>
+        <span
+          data-ent={layer.entryId}
+          data-k={layer.entryKind}
+          className="rounded-sm"
+          // A type nobody defines draws muted text, which fails on a second fill or a lit row.
+          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText: plainText || (layer.colour.hue === 'faint' && faintPlain) })}
+        >
           {node}
         </span>
       );
@@ -88,7 +110,12 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           data-st={layer.style}
           title={layer.name}
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
-          style={markStyle(layer.colour, layer.style)}
+          // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish.
+          style={
+            layer.style === 'highlight' && !paints
+              ? { ...markStyle(layer.colour, 'underline'), textUnderlineOffset: fallbackOffset(linesTaken) }
+              : markStyle(layer.colour, layer.style)
+          }
         >
           {node}
         </span>
@@ -138,7 +165,14 @@ export const Para = memo(function Para({
       <p data-pid={paragraph.id} className="m-0 whitespace-pre-wrap">
         {pieces.map((piece) => {
           let node: ReactNode = piece.text;
-          for (let i = piece.layers.length - 1; i >= 0; i--) node = wrap(piece.layers[i], node, activeMarkId);
+          const { paints, plainText, shared } = planTints(piece.layers.map(tintRank), flash);
+          // The underline marks on these words hold one offset; each highlight drawn as a line takes the next.
+          let linesTaken = piece.layers.some(isUnderline) ? 1 : 0;
+          for (let i = piece.layers.length - 1; i >= 0; i--) {
+            const layer = piece.layers[i];
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, linesTaken });
+            if (layer.kind === 'mark' && layer.style === 'highlight' && !paints[i]) linesTaken++;
+          }
           return (
             <Fragment key={piece.start}>
               {piece.chipFor ? <Chip phrase={piece.chipFor} onPick={onPickSpeaker} /> : null}

@@ -3,6 +3,7 @@ import { cleanup, configure } from '@testing-library/react';
 import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
+import { resetPickHold } from './input/pickHold';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
 import { forgetAppMoved } from './hooks/useAppHistory';
@@ -47,6 +48,8 @@ afterEach(() => {
   clearToasts();
   // Nor is what the DAW's toast remembers (what was said, which pages are up).
   resetDawToast();
+  // Nor is a picker's pick a moment ago.
+  resetPickHold();
   // Nor is which resolve dialogs opened by themselves already ("not linked to a track", "REAPER is not connected"): a test that follows another in the file would otherwise not be shown a dialog
   // the earlier one saw, whenever the page did not see the condition clear in between (a slow machine).
   resetOpenOnce();

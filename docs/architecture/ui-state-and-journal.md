@@ -47,27 +47,30 @@ The dependency-cruiser rules are in `src/studio/ui/.dependency-cruiser.mjs` and 
 
 ## The journal and undo
 
-`createJournal` (`journal/createJournal.ts`) takes `{ dawName, dawLastAction }`. It imports neither the store, the overlay nor the DAW port: the DAW's name and its last-action check are injected by `StudioProvider`.
+`createJournal` (`journal/createJournal.ts`) takes `{ dawName, dawLastAction, onDawWait?, onUndoStart? }`. It imports neither the store, the overlay nor the DAW port: the DAW's name and its last-action check are injected by `StudioProvider`.
 
 A change is a `Command<R>`: `{ label, touches, daw?, dawAction?, run, undo?, notUndoableReason? }`.
 
 - **`act(command)`** runs `run`. A refusal is returned unchanged and journals nothing. On success it adds one entry holding the label, the `touches` keys, the DAW flag and an inverse closure over the value `run` returned, and answers `{ id, value }` so a toast can offer Undo for exactly that entry. One narrator action is one entry, even when it calls several host commands.
 - **Memory only.** The journal keeps the newest 40 entries (`JOURNAL_LIMIT`). It starts empty at launch, is not persisted, and `clear()` empties it on a project switch. A crash loses the journal and no data, because the host already wrote the change.
 - **The inverse is a host command.** `undo(result)` is a closure the command passes, usually a second port call. For UI-only state it is the previous value of the changed path. Redo is not built: an undone entry leaves the journal.
-- **Display.** `entries()` lists newest first, each row with `{ id, label, daw, touches, undoable, refusal }`, where `refusal` is the sentence Undo would give right now. `App.tsx` and `components/layout/HistoryPanel.tsx` read it through `components/layout/useJournalEntries`.
+- **Display.** `entries()` lists newest first, each row with `{ id, label, daw, touches, undoable, refusal }`, where `refusal` is the sentence Undo would give right now. A DAW that has not answered within `DAW_SLOW_MS` (3 s) does not hold the list: that row's Undo stays offered and the press asks again. `App.tsx` and `components/layout/HistoryPanel.tsx` read it through `components/layout/useJournalEntries`.
 
 Undo refuses with a reason and changes nothing. The checks run in this order, and the sentence is the narrator-facing text:
 
 | Case | Code | Sentence |
 | --- | --- | --- |
-| The entry is gone or its inverse is already running | `already-undone` | `Already undone.` |
+| The entry is gone, or an app change's Undo is already running | `already-undone` | `Already undone.` |
 | The command has no inverse | `not-undoable` | Its `notUndoableReason`, else `This change cannot be undone in the app.`, or for a DAW change `This change was made in <DAW> and the app cannot undo it. Use Edit > Undo in <DAW>.` |
 | A DAW entry and any entry came after it | `daw-came-after` | `Undo '<newest later label>' first. It came after this.` |
-| A DAW entry and the DAW reports another last action, or cannot tell | `daw-last-action` | `<DAW>'s last action is not this one, so it was left alone. Use Edit > Undo in <DAW>.` |
+| A DAW entry and the DAW reports another last action, or the entry named none | `daw-last-action` | `<DAW>'s last action is not this one, so it was left alone. Use Edit > Undo in <DAW>.` |
+| A DAW entry and the DAW cannot tell, or does not answer | `daw-unchecked` | `The app could not check <DAW>'s last action, so nothing was undone. Try again, or use Edit > Undo in <DAW>.` |
+| The entry left the journal while the DAW was asked (a project switch) | `gone` | `That change is no longer in the history, so nothing was undone.` |
 | A later entry touches an overlapping key | `same-thing` | `Undo '<newest overlapping label>' first. It changed the same thing.` |
 | The inverse throws or answers a malformed result | `undo-failed` | `That change could not be undone.` |
 | `undoLast()` on an empty journal | `nothing-to-undo` | `Nothing to undo` |
 
+- **A slow DAW.** An Undo waits for the DAW's answer (the host asks as a `bridge.PatientRead`, 23 s), says after `DAW_NOTICE_MS` (0.4 s) that it is waiting, until the undo has finished (`onDawWait`, a toast from `StudioProvider`; its outcome is then shown), and checks the order and overlap rules again on the answer. A second Undo of the same DAW entry joins the one running. As an Undo begins (`onUndoStart`), the toasts asking about that change go (`overlay.undoStarting`). `newest()` names what `undoLast` would take back without asking the DAW, so a key press is bound to that entry.
 - **Keys.** `touches` lists read-model keys as `domain/id` (`bookmarks/12`) or a whole domain. Two keys overlap when they are equal or one is a prefix of the other on whole path segments: `bookmarks` covers `bookmarks/12`, and `bookmarks/1` does not. Entries on disjoint keys undo in either order.
 - **The host may refuse an inverse.** When the inverse answers a refusal (a finding whose evidence changed, an id the host no longer has), the journal returns the host's sentence and keeps the entry.
 - **Reaching the DAW.** A DAW entry is undoable only when it is the last entry and the DAW reports the change is still its last action. `StudioProvider` implements `dawLastAction` by calling `DawClient.lastAction(kind)` (`ports/daw.ts`) for the kinds in `DAW_ACTION_KINDS` (`api/contracts/daw.ts`: `cut_range`, `record_take`, a take the Booth stopped in the DAW, journaled by `components/booth/record/takeCommand.ts`, `use_take`, a take kept in Editing, journaled by `components/editing/takes/keepTake.ts`, and the effect edits `add_range_fx`, `remove_range_fx`, `set_fx_param`, `bypass_fx` and `enable_fx`, journaled by `components/editing/range/fx/fxCommand.ts` and `components/editing/effects/EffectSettings.tsx`); an entry that names no kind, or one this build does not know, answers `unknown` and is refused. The journal never calls `DawClient.undoLast` itself. A command that touches the DAW (`daw` not `false`) must name its `dawAction` or give a `notUndoableReason`, because one with an inverse and neither is refused every time; `studio/journal/dawActionGuard.test.ts` reads the sources and fails a new one that does neither. A command whose DAW call leaves no point to compare (Compare) or whose point is buried under the narrator's own edits in the DAW (keeping an effect chosen in the DAW's FX window) is `daw: false`, and its inverse is checked by the order and overlap rules alone. The mock DAW's undo history that answers `lastAction` is `fixtures/dawUndo.ts`.

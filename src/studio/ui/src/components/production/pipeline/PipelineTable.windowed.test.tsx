@@ -5,7 +5,7 @@ import { TooltipProvider } from '../../primitives/Tooltip';
 import { chapter } from './pipelineFixtures';
 import { PipelineTable } from './PipelineTable';
 import { buildPipelineRows, nameTip, NAME_TIP_LIMIT } from './pipelineRows';
-import { OVERSCAN, ROW_PX, rowWindow, WINDOW_AFTER } from './rowWindow';
+import { OVERSCAN, ROW_PX, rowWindow, WINDOW_AFTER } from '../../../hooks/rowWindow';
 
 afterEach(() => {
   cleanup();

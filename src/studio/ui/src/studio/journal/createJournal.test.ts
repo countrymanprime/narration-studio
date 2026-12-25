@@ -1,6 +1,6 @@
 import fc from 'fast-check';
-import { describe, expect, it, vi } from 'vitest';
-import { createJournal, type Command, type DawLastAction, type Result } from './createJournal';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createJournal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
 
 const ok = <R>(value: R): Result<R> => ({ ok: true, value });
 const refuse = (reason: string, code = 'refused'): Result<never> => ({ ok: false, refusal: { code, reason } });
@@ -383,5 +383,114 @@ describe('undo-then-original-property', () => {
         expect(await journal.entries()).toHaveLength(count);
       }),
     );
+  });
+});
+
+describe('a DAW that answers late (#3752)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** A DAW whose answer about its last action is given when the test says. */
+  const held = (onDawWait?: (label: string) => () => void) => {
+    let answer: (a: 'this' | 'other' | 'unknown') => void = () => undefined;
+    const journal = createJournal({
+      dawName: () => 'REAPER',
+      dawLastAction: () => new Promise((resolve) => (answer = resolve)),
+      onDawWait,
+    });
+    return { journal, answer: (a: 'this' | 'other' | 'unknown') => answer(a) };
+  };
+  const dawEntry = async (journal: Journal) => {
+    const made = cmd('Cut words', ['cuts/1'], { daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }) });
+    return { id: await added(journal, made.command), made };
+  };
+
+  it('lists the row with its Undo offered rather than waiting for the answer', async () => {
+    const { journal } = held();
+    await dawEntry(journal);
+    vi.useFakeTimers();
+    const rows = journal.entries();
+    await vi.advanceTimersByTimeAsync(DAW_SLOW_MS);
+    expect(await rows).toEqual([expect.objectContaining({ label: 'Cut words', refusal: null })]);
+  });
+
+  it('says it is still asking, takes that down, and undoes on the late answer', async () => {
+    const down = vi.fn();
+    const onDawWait = vi.fn(() => down);
+    const { journal, answer } = held(onDawWait);
+    const { id, made } = await dawEntry(journal);
+    vi.useFakeTimers();
+    const result = journal.undo(id);
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(onDawWait).toHaveBeenCalledWith('Cut words', id);
+    expect(down).not.toHaveBeenCalled();
+    const again = journal.undoLast();
+    answer('this');
+    expect((await result).ok).toBe(true);
+    expect(await again).toBe(await result);
+    expect(down).toHaveBeenCalledOnce();
+    expect(made.undo).toHaveBeenCalledOnce();
+  });
+
+  it('says it could not check, not that the action is another one, when no answer comes', async () => {
+    const { journal, answer } = held();
+    const { id, made } = await dawEntry(journal);
+    const result = journal.undo(id);
+    answer('unknown');
+    expect(await result).toEqual({
+      ok: false,
+      refusal: {
+        code: 'daw-unchecked',
+        reason: "The app could not check REAPER's last action, so nothing was undone. Try again, or use Edit > Undo in REAPER.",
+      },
+    });
+    expect(made.undo).not.toHaveBeenCalled();
+  });
+
+  it('undoes nothing when the project was switched while the DAW was asked', async () => {
+    const { journal, answer } = held();
+    const { id, made } = await dawEntry(journal);
+    const result = journal.undo(id);
+    journal.clear();
+    answer('this');
+    expect(await result).toMatchObject({ ok: false, refusal: { code: 'gone' } });
+    expect(made.undo).not.toHaveBeenCalled();
+  });
+
+  it('undoes nothing when a newer change was made while the DAW was asked', async () => {
+    const { journal, answer } = held();
+    const { id, made } = await dawEntry(journal);
+    const result = journal.undo(id);
+    await added(journal, cmd('Added a bookmark', ['bookmarks/1']).command);
+    answer('this');
+    expect(await result).toMatchObject({ ok: false, refusal: { code: 'daw-came-after' } });
+    expect(made.undo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the notice up while the change is taken back, after the DAW has answered the check', async () => {
+    let finish: () => void = () => undefined;
+    const down = vi.fn();
+    const { journal, answer } = held(() => down);
+    const made = cmd('Cut words', ['cuts/1'], {
+      daw: true,
+      dawAction: () => ({ kind: 'cut_range', steps: 1 }),
+      undo: () => new Promise((resolve) => (finish = () => resolve(ok<unknown>(undefined)))),
+    });
+    const id = await added(journal, made.command);
+    vi.useFakeTimers();
+    const result = journal.undo(id);
+    await vi.advanceTimersByTimeAsync(DAW_SLOW_MS);
+    answer('this');
+    await vi.advanceTimersByTimeAsync(DAW_SLOW_MS);
+    expect(down).not.toHaveBeenCalled();
+    finish();
+    await result;
+    expect(down).toHaveBeenCalledOnce();
+  });
+
+  it('names the newest change without asking the DAW', async () => {
+    const { journal } = held();
+    expect(journal.newest()).toBeNull();
+    const { id } = await dawEntry(journal);
+    expect(journal.newest()).toEqual({ id, label: 'Cut words' });
   });
 });
