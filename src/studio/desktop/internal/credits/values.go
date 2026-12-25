@@ -15,8 +15,8 @@ type Values struct {
 	Year            string `json:"year,omitempty"`
 	CopyrightHolder string `json:"copyrightHolder,omitempty"`
 	Publisher       string `json:"publisher,omitempty"`
-	// Narrator overrides the global narrator default (General.narrator_name)
-	// for this project only; empty means "use the global default".
+	// Narrator is where a project's own narrator name was stored before the Narrator name setting (General.narrator_name) became
+	// the only place for it. Nothing writes it now; narrator_migrate.go moves it when the project opens, and until it has, it wins.
 	Narrator string `json:"narrator,omitempty"`
 }
 

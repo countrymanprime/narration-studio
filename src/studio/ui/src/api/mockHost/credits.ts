@@ -141,7 +141,7 @@ const CHAPTER_STATUSES: readonly ManuscriptChapter['status'][] = STATUS_ORDER;
 export function createCreditsMock(
   s: MockState,
   initial: MockApiSeed,
-  { settings, manuscriptReady }: { settings: MockSettings; manuscriptReady: Promise<void> },
+  { settings, saveSettings, manuscriptReady }: { settings: MockSettings; saveSettings: NarrationApi['saveSettings']; manuscriptReady: Promise<void> },
 ) {
   // Mirrors src/studio/desktop/internal/credits' shipped defaults so a
   // mock session shows the same starting library as the real host.
@@ -173,7 +173,8 @@ export function createCreditsMock(
   if (initial.chapterAnnouncement !== undefined)
     creditTemplates.push({ id: 'mock-chapter-announcement', kind: 'chapter_announcement', name: 'Chapter announcement', body: initial.chapterAnnouncement });
   let nextCreditTemplateId = 1;
-  let creditValues: CreditValues = wireClone(initial.creditValues ?? {});
+  const { narrator: seededNarrator, ...seededValues }: CreditValues = wireClone(initial.creditValues ?? {});
+  let creditValues: CreditValues = seededValues;
   let creditsStatuses: CreditsStatuses = {};
   let retailSample: { startParagraphId: string; endParagraphId: string } | undefined;
   let seededSample = initial.retailSample;
@@ -193,7 +194,12 @@ export function createCreditsMock(
       return { sample: null, problem: error instanceof Error ? error.message : String(error) };
     }
   };
-  const mockNarratorGlobal = () => settings.global.General.find((field) => field.key === 'narrator_name')?.effectiveValue ?? '';
+  // The narrator name is the Narrator name setting; the project scope's effective value is the one in use. A seeded credits name is
+  // this project's own, as the host's migration leaves it (narrator_migrate.go).
+  const narratorField = (scope: 'global' | 'project') => settings[scope].General.find((field) => field.key === 'narrator_name')!;
+  if (seededNarrator)
+    Object.assign(narratorField('project'), { value: seededNarrator, isSet: true, effectiveValue: seededNarrator, effectiveSource: 'Project' });
+  const mockNarratorInUse = () => narratorField('project').effectiveValue;
   const mockDetectedCandidates = (): DetectedCandidate[] =>
     initial.creditsDetected || initial.creditsSetup
       ? [
@@ -221,7 +227,7 @@ export function createCreditsMock(
       const field = setupFieldOf(candidate.token);
       return field !== undefined && !creditValues[field];
     });
-    const tokens = resolveMockCreditValues(creditValues, mockNarratorGlobal());
+    const tokens = resolveMockCreditValues(creditValues, mockNarratorInUse());
     const fields: CreditsSetupField[] = [];
     for (const kind of ['opening', 'closing'] as const) {
       const template = creditTemplates.find((item) => item.kind === kind);
@@ -238,7 +244,7 @@ export function createCreditsMock(
       dismissed: creditsSetupDismissed,
       dismissedAt: creditsSetupDismissed === 'project' ? '2026-09-25T12:00:00Z' : null,
       documentId: s.documentId,
-      narratorGlobal: mockNarratorGlobal(),
+      narratorGlobal: mockNarratorInUse(),
       fields,
       candidates: detected,
     };
@@ -247,7 +253,7 @@ export function createCreditsMock(
   // as `creditsPreview` renders it, as the host's creditsScript does.
   const mockCreditsText = (kind: 'opening' | 'closing') => {
     const template = creditTemplates.find((item) => item.kind === kind);
-    return template ? renderMockCredits(template.body, resolveMockCreditValues(creditValues, mockNarratorGlobal())).text : undefined;
+    return template ? renderMockCredits(template.body, resolveMockCreditValues(creditValues, mockNarratorInUse())).text : undefined;
   };
   const bindings = {
     creditsTemplates: async () => wireClone(creditTemplates),
@@ -287,7 +293,6 @@ export function createCreditsMock(
     },
     creditsProjectValues: async () => ({
       values: wireClone(creditValues),
-      narratorGlobal: settings.global.General.find((field) => field.key === 'narrator_name')?.effectiveValue ?? '',
       suggestions: { Title: 'Alice’s Adventures in Wonderland', Author: 'Lewis Carroll' },
       detected: mockDetectedCandidates(),
     }),
@@ -298,23 +303,31 @@ export function createCreditsMock(
       return wireClone(mockCreditsSetupState());
     },
     // The host fills only empty values and never replaces a set one (CreditsSetupSave).
-    creditsSetupSave: async (values) => {
+    creditsSetupSave: async ({ narrator, ...values }, useForAll) => {
       const next: CreditValues = { ...creditValues };
       for (const [field, value] of Object.entries(values)) {
         if (!isSetupField(field)) throw new Error(`unknown credits field "${field}"`);
         if (typeof value === 'string' && value.trim() !== '' && !next[field]) next[field] = value.trim();
       }
       creditValues = next;
+      const name = narrator?.trim();
+      if (name) {
+        const everywhere = narratorField('global').effectiveValue;
+        if (useForAll) await saveSettings('General', 'global', { narrator_name: name });
+        if (useForAll || name === everywhere) {
+          if (narratorField('project').isSet) await saveSettings('General', 'project', { narrator_name: null });
+        } else await saveSettings('General', 'project', { narrator_name: name });
+      }
       return wireClone(mockCreditsSetupState());
     },
     saveCreditsProjectValues: async (values) => {
       creditValues = wireClone(values);
       return wireClone(creditValues);
     },
-    creditsPreview: async (body) => renderMockCredits(body, resolveMockCreditValues(creditValues, mockNarratorGlobal())),
+    creditsPreview: async (body) => renderMockCredits(body, resolveMockCreditValues(creditValues, mockNarratorInUse())),
     creditsChapterAnnouncements: async (body) => {
       await manuscriptReady;
-      const tokens = resolveMockCreditValues(creditValues, mockNarratorGlobal());
+      const tokens = resolveMockCreditValues(creditValues, mockNarratorInUse());
       return s.chapters
         .filter((chapter) => (chapter.contentKind ?? 'narration') === 'narration')
         .map((chapter): CreditsAnnouncement => ({
@@ -360,7 +373,7 @@ export function createCreditsMock(
       const template = creditTemplates.find((item) => item.kind === kind);
       if (!template) return [];
       const id = `credits-${kind}`;
-      const words = renderMockCredits(template.body, resolveMockCreditValues(creditValues, mockNarratorGlobal())).words;
+      const words = renderMockCredits(template.body, resolveMockCreditValues(creditValues, mockNarratorInUse())).words;
       return [
         {
           id,

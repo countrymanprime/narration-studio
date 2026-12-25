@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { parseDawLatency, withDawLatency } from '../../../api/dawLatency';
 import type { DawMockControl } from '../../../api/dawMock';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { PlaylistSegment } from '../../proof/playlist';
@@ -18,8 +19,8 @@ import { linear, wordTimesFor } from './wordTimesFixtures';
 import { ECHO_WINDOW_MS } from './echoGuard';
 import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
-import { LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
-import { READ_FAILED, type DawRead } from '../../../playback/providers';
+import { ANSWER_OWED_MS, LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
+import { READ_FAILED, recordingSentence, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -465,7 +466,8 @@ describe('play-from-the-app-plays-through-the-daw', () => {
     await wait(10);
     expect(audio.play).not.toHaveBeenCalled();
     expect(state().playing).toBe(false);
-    expect(notices.join(' ')).toMatch(/REAPER is recording/);
+    // The one sentence every play button says (#4511), not "REAPER could not play it: …".
+    expect(notices).toEqual([recordingSentence('REAPER')]);
   });
   // The mock DAW refuses like the host while it records, with no seeded refusal: the code comes from the mock's own answer.
   it('a DAW that records refuses a play with the recording code by itself, and the app plays nothing', async () => {
@@ -778,7 +780,7 @@ describe('script-transport-races (#4127)', () => {
     await wait(10);
     act(() => playback.playFrom(t0('p-2:1')));
     act(() => daw.dropEvents(true));
-    await wait(15_000);
+    await wait(ANSWER_OWED_MS + 2_000);
     expect(notices.join(' ')).toMatch(/stopped answering/);
     act(() => daw.dropEvents(false));
     await bridge.release();
@@ -1520,5 +1522,63 @@ describe('a-selection-and-the-play-of-it', () => {
       await wait(10);
       expect(state().playing).toBe(false);
     });
+  });
+});
+
+// #3752: on a slow link the lease is held, so a play goes to the DAW and its answer and first position take the link's delay.
+describe('the DAW transport on a slow link (#3752)', () => {
+  const slowMount = async (profile: string) => {
+    const api = withDawLatency(createMockApi({}, { daw: {} }), parseDawLatency(profile));
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    daw.streamChangesOnly(true);
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(30_000);
+  };
+
+  it.each(['4s', '10s'])('keeps a play REAPER has not answered yet, and follows it when it starts (%s)', async (profile) => {
+    await slowMount(profile);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(30_000);
+    expect(notices).toEqual([]);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(playback.playing).toBe(true);
+    expect(calls('stop')).toEqual([]);
+  });
+
+  it('does not let a lost renewal, refused long after newer ones were answered, end a play', async () => {
+    const inner = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    let lose = false;
+    const send = inner.dawTransportSync.bind(inner);
+    const api: typeof inner = {
+      ...inner,
+      dawTransportSync: (action, ...rest) => {
+        if (action !== 'watch' || !lose) return send(action, ...rest);
+        lose = false;
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: false, message: 'REAPER is not answering.' } as never), 23_000));
+      },
+    };
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => daw.moveInDaw({ playing: true, head: at(4.2) }));
+    expect(lit()).toBe('p-2:1');
+    lose = true;
+    // A refused lease puts the followed playhead out.
+    for (let second = 0; second < 30; second += 1) {
+      await wait(1_000);
+      expect(lit()).not.toBeNull();
+    }
   });
 });

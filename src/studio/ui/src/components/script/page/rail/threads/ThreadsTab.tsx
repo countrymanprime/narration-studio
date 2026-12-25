@@ -86,21 +86,24 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
       // The editor of a message below the one deleted would sit on the next message with its typed text and Save onto it, so a delete above an edit being typed asks
       // first. The open edit is held by its message in the card, which follows it through the delete and its Undo (#3400, #3458).
       onDeleteMessage: (id, index) =>
-        guarded(() => {
-          // Two deletes in a row would name the second message by where it stood before the first one moved it.
-          if (deletingMessage.current) {
-            overlay.toast('Wait until the message is deleted.');
-            return;
-          }
-          deletingMessage.current = true;
-          // Released when the host answers, or at the save limit when it never does.
-          const release = () => {
-            deletingMessage.current = false;
-            clearTimeout(timer);
-          };
-          const timer = setTimeout(release, SAVE_LIMIT_MS);
-          void commands.deleteMessage(id, index).finally(release);
-        }),
+        guarded(
+          () => {
+            // Two deletes in a row would name the second message by where it stood before the first one moved it.
+            if (deletingMessage.current) {
+              overlay.toast('Wait until the message is deleted.');
+              return;
+            }
+            deletingMessage.current = true;
+            // Released when the host answers, or at the save limit when it never does.
+            const release = () => {
+              deletingMessage.current = false;
+              clearTimeout(timer);
+            };
+            const timer = setTimeout(release, SAVE_LIMIT_MS);
+            void commands.deleteMessage(id, index).finally(release);
+          },
+          { before: 'the message is deleted' },
+        ),
     }),
     [commands, journal, update, onShowInText, shownChapter, lineOf, guarded],
   );

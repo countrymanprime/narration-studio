@@ -607,7 +607,7 @@ export function CreditsPreview(body: string): $CancellablePromise<string> {
 
 /**
  * CreditsProjectValues returns the current project's own credit token
- * values, the global narrator default, and suggestions seeded from the
+ * values and suggestions seeded from the
  * imported manuscript's front matter and file metadata for any
  * field the project has not set yet. It never writes anything: suggestions
  * are for the narrator to accept or ignore. detected carries the same
@@ -639,10 +639,11 @@ export function CreditsRetailSample(): $CancellablePromise<string> {
 
 /**
  * CreditsSaveProjectValues saves this project's own credit token values onto
- * the project manifest.
+ * the project manifest. The narrator name is not one of them: it is the Narrator name setting, and a value still waiting to be
+ * moved there (narrator_migrate.go) is kept as it is, by this and by Clear credits.
  */
-export function CreditsSaveProjectValues(title: string, subtitle: string, author: string, series: string, bookNumber: string, copyrightText: string, year: string, copyrightHolder: string, publisher: string, narrator: string): $CancellablePromise<string> {
-    return $Call.ByID(4267966884, title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher, narrator);
+export function CreditsSaveProjectValues(title: string, subtitle: string, author: string, series: string, bookNumber: string, copyrightText: string, year: string, copyrightHolder: string, publisher: string): $CancellablePromise<string> {
+    return $Call.ByID(4267966884, title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher);
 }
 
 /**
@@ -680,11 +681,12 @@ export function CreditsSetupDismiss(scope: string): $CancellablePromise<string> 
 /**
  * CreditsSetupSave fills the project's empty credits values from the prompt's fields (Values JSON keys to values)
  * and never replaces one already set, so an empty or stale prompt field cannot clear or overwrite the narrator's
- * own value. It returns the new state. "Use for all my projects" saves the global narrator through the settings
- * binding instead, with no narrator field here.
+ * own value. It returns the new state. The "narrator" field goes to the Narrator name setting, not to the project's
+ * values: with useForAll as the all-projects name, which also drops this project's own one, else as this project's
+ * name, and nothing when it is already the all-projects one.
  */
-export function CreditsSetupSave(fields: { [_ in string]?: string }): $CancellablePromise<string> {
-    return $Call.ByID(829535288, fields);
+export function CreditsSetupSave(fields: { [_ in string]?: string }, useForAll: boolean): $CancellablePromise<string> {
+    return $Call.ByID(829535288, fields, useForAll);
 }
 
 /**

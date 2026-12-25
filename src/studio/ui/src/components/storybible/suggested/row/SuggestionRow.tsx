@@ -64,6 +64,13 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
       setBusy(false);
     }
   };
+  const editButton = useRef<HTMLButtonElement>(null);
+  const refocusEdit = useRef(false);
+  useEffect(() => {
+    if (editing || !refocusEdit.current) return;
+    refocusEdit.current = false;
+    editButton.current?.focus();
+  }, [editing]);
   const saveEdit = (): Promise<boolean> => (text.trim() ? decide(() => decisions.accept(suggestion.id, text)) : Promise.resolve(false));
   const save = (): void => void saveEdit();
   // An edit not yet accepted is held text: leaving the page asks first (#3400). An edit put back as it was holds nothing.
@@ -112,7 +119,15 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
               {editing ? (
                 <>
                   <IconButton action="saveAndAccept" pending={busy} data-sug-save onClick={save} />
-                  <IconButton action="cancelEdit" label="Discard edit" onClick={() => setEditing(false)} />
+                  <IconButton
+                    action="cancelEdit"
+                    label="Discard edit"
+                    onClick={() => {
+                      // The button goes with the edit: focus goes back to Edit (#4468).
+                      refocusEdit.current = true;
+                      setEditing(false);
+                    }}
+                  />
                 </>
               ) : (
                 <>
@@ -129,6 +144,7 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
                     />
                   )}
                   <IconButton
+                    ref={editButton}
                     action="editSuggestion"
 
                     data-sug-edit

@@ -1267,7 +1267,7 @@
   },
   {
     "name": "delete_range: the Cuts track is not muted",
-    "file": "narration_range.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then",
     "replace": "  if false then"
   },
@@ -1351,9 +1351,9 @@
   },
   {
     "name": "delete_range: a second Cuts track is added for every cut",
-    "file": "narration_range.lua",
-    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()",
-    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()"
+    "file": "narration_bridge_core.lua",
+    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()",
+    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()"
   },
   {
     "name": "delete_range: a missing call is not refused",
@@ -3192,8 +3192,8 @@
   {
     "name": "the narrator's selection and solos are never put back",
     "file": "narration_transport.lua",
-    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered = false\n  else\n    os.remove(isolation_path())\n  end\n  return true",
-    "replace": "  os.remove(isolation_path())\n  return true"
+    "find": "  local left = put_back(rows)\n  if #left > 0 then\n    save_isolation(left)\n    state.recovered, state.forget_wait = false, nil\n  else\n    forget_isolation(state)\n  end\n  return true",
+    "replace": "  forget_isolation(state)\n  return true"
   },
   {
     "name": "a play with no stretch keeps the track isolated after REAPER stops",
@@ -3234,7 +3234,7 @@
   {
     "name": "the isolation file is left behind after everything is put back",
     "file": "narration_transport.lua",
-    "find": "  else\n    os.remove(isolation_path())\n  end\n  return true",
+    "find": "  else\n    forget_isolation(state)\n  end\n  return true",
     "replace": "  else\n    local _ = isolation_path()\n  end\n  return true"
   },
   {
@@ -3550,22 +3550,10 @@
     "replace": "    index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)"
   },
   {
-    "name": "delete_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_range.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "replace_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_replace.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "stack_takes' Cuts track is appended inside a folder left open at the end",
-    "file": "narration_takes.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
+    "name": "the Cuts track is appended inside a folder left open at the end",
+    "file": "narration_bridge_core.lua",
+    "find": "    track = M.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)",
+    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)"
   },
   {
     "name": "import_audio_track's track is appended inside a folder left open at the end",
@@ -3893,9 +3881,9 @@
   },
   {
     "name": "monitoring the narrator turned off or changed meanwhile is put back anyway",
-    "file": "narration_monitor.lua",
-    "find": "    elseif reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == ON then",
-    "replace": "    elseif true then"
+    "file": "narration_bridge_core.lua",
+    "find": "      elseif reaper.GetMediaTrackInfo_Value(track, spec.field) == spec.set then",
+    "replace": "      elseif true then"
   },
   {
     "name": "monitoring that was on already is set and put back as if it were ours",
@@ -3947,7 +3935,7 @@
   },
   {
     "name": "a damaged ledger row writes a value the lane never had",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "local guid = line:match('^([^\\t]+)\\t0$')",
     "replace": "local guid = line:match('^([^\\t]+)\\t%-?%d+$')"
   },
@@ -3983,31 +3971,31 @@
   },
   {
     "name": "the ledger grows without a bound",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    while #state.ghosts > 0 and #state.rows + #state.ghosts > MAX_ROWS do",
     "replace": "    while false do"
   },
   {
     "name": "ghosts are never tried again on a tick",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      if place ~= state.tried then",
     "replace": "      if false then"
   },
   {
     "name": "a row whose track is not there is dropped from the ledger",
-    "file": "narration_monitor.lua",
-    "find": "    if not track then\n      left[#left + 1] = row",
-    "replace": "    if not track then\n      kept = kept"
+    "file": "narration_bridge_core.lua",
+    "find": "      if not track then\n        left[#left + 1] = row",
+    "replace": "      if not track then\n        kept = kept"
   },
   {
     "name": "the lane being armed again loses its own row",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      if row.guid == guid then\n        mine = row\n      else\n        others[#others + 1] = row",
     "replace": "      if false then\n        mine = row\n      else\n        others[#others + 1] = row"
   },
   {
     "name": "a failed write of the ledger is reported as written",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  return out:close() and written and true or false",
     "replace": "  return true"
   },
@@ -4079,13 +4067,13 @@
   },
   {
     "name": "a ledger that could not be written is never written again",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    if state.unsaved then\n      if (state.wait or 0) <= 0 then",
     "replace": "    if false then\n      if (state.wait or 0) <= 0 then"
   },
   {
     "name": "the ledger the running bridge wrote is read back as a leftover",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    if state.recovered then\n      return\n    end\n",
     "replace": ""
   },
@@ -4097,43 +4085,43 @@
   },
   {
     "name": "a leftover row with a lower case GUID names no track",
-    "file": "narration_monitor.lua",
-    "find": ":gsub('[{}%s]', ''):upper()",
-    "replace": ":gsub('[{}%s]', '')"
+    "file": "narration_bridge_core.lua",
+    "find": "  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()\n  if bare == '' then\n    return ''\n  end\n  return '{' .. bare .. '}'\nend\n\n-- The track",
+    "replace": "  local bare = tostring(guid or ''):gsub('[{}%s]', '')\n  if bare == '' then\n    return ''\n  end\n  return '{' .. bare .. '}'\nend\n\n-- The track"
   },
   {
     "name": "a leftover row with a GUID of another spelling is looked up as written",
-    "file": "narration_monitor.lua",
-    "find": "  local wanted = normalize_guid(guid_text)",
+    "file": "narration_bridge_core.lua",
+    "find": "  local wanted = M.normalize_guid(guid_text)",
     "replace": "  local wanted = tostring(guid_text)"
   },
   {
     "name": "a ledger of four times the bound is read",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "input:read(65536)",
     "replace": "input:read(262144)"
   },
   {
     "name": "a ghost is not tried again in a second unsaved project with as many tracks",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "tostring(front) .. '|' .. (path or '')",
     "replace": "(path or '')"
   },
   {
     "name": "a ghost is not made the live row when its lane is armed again",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      if row.guid == guid then\n        mine = row\n      else\n        kept_ghosts",
     "replace": "      if false then\n        mine = row\n      else\n        kept_ghosts"
   },
   {
     "name": "an unwritable ledger is opened on every tick",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      if (state.wait or 0) <= 0 then",
     "replace": "      if true then"
   },
   {
     "name": "an unwritable ledger is never tried again after the first miss on a tick",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "state.wait = state.misses <= 1 and 0 or math.min(2 ^ (state.misses - 2), MAX_RETRY_WAIT)",
     "replace": "state.wait = MAX_RETRY_WAIT * 1000"
   },
@@ -4151,19 +4139,19 @@
   },
   {
     "name": "a second ghost row of an armed lane is left to switch it off",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      if row.guid == guid then\n        mine = row\n      else\n        kept_ghosts",
     "replace": "      if row.guid == guid and not mine then\n        mine = row\n      else\n        kept_ghosts"
   },
   {
     "name": "a write inside a tick resets the spacing of the retries",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    elseif from_tick or state.in_tick then",
     "replace": "    elseif from_tick then"
   },
   {
     "name": "a failing write is tried again in the same tick, by whichever path comes second",
-    "file": "narration_monitor.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    if state.in_tick and state.tick_wrote and state.unsaved then",
     "replace": "    if false then"
   },
@@ -4192,16 +4180,10 @@
     "replace": "      reaper.SetMediaTrackInfo_Value(track, 'I_SOLO', 1)\n      return 1"
   },
   {
-    "name": "a solo the narrator changed meanwhile is put back anyway",
-    "file": "narration_solo_chapter.lua",
-    "find": "    elseif reaper.GetMediaTrackInfo_Value(track, 'I_SOLO') == SOLO_IN_PLACE then",
-    "replace": "    elseif true then"
-  },
-  {
     "name": "a restore writes a value other than the one the chapter had",
-    "file": "narration_solo_chapter.lua",
-    "find": "reaper.SetMediaTrackInfo_Value(track, 'I_SOLO', row.was)\n      restored = restored + 1",
-    "replace": "reaper.SetMediaTrackInfo_Value(track, 'I_SOLO', 1)\n      restored = restored + 1"
+    "file": "narration_bridge_core.lua",
+    "find": "reaper.SetMediaTrackInfo_Value(track, spec.field, row.was)\n        restored = restored + 1",
+    "replace": "reaper.SetMediaTrackInfo_Value(track, spec.field, 1)\n        restored = restored + 1"
   },
   {
     "name": "the solo is written while REAPER records",
@@ -4223,15 +4205,9 @@
   },
   {
     "name": "a leftover play isolation is not put back before the solo ledger",
-    "file": "narration_solo_chapter.lua",
-    "find": "    if registry.transport_recover then\n      registry.transport_recover()\n    end\n    local input = io.open(ledger_path(), 'r')",
-    "replace": "    local input = io.open(ledger_path(), 'r')"
-  },
-  {
-    "name": "a ledger row with a value other than 0 is accepted from the file",
-    "file": "narration_solo_chapter.lua",
-    "find": "local guid = line:match('^([^\\t]+)\\t0$')",
-    "replace": "local guid = line:match('^([^\\t]+)\\t%-?%d+$')"
+    "file": "narration_bridge_core.lua",
+    "find": "    if spec.before_recover then\n      spec.before_recover()\n    end\n",
+    "replace": ""
   },
   {
     "name": "the chapter is soloed although its ledger cannot be written",
@@ -4244,12 +4220,6 @@
     "file": "narration_solo_chapter.lua",
     "find": "    if needs and not mine and not written then",
     "replace": "    if needs and not written then"
-  },
-  {
-    "name": "entering the chapter again loses its own row",
-    "file": "narration_solo_chapter.lua",
-    "find": "      if row.guid == guid then\n        mine = row\n      else\n        others[#others + 1] = row",
-    "replace": "      if false then\n        mine = row\n      else\n        others[#others + 1] = row"
   },
   {
     "name": "moving to another chapter leaves the earlier chapter soloed",
@@ -4300,44 +4270,8 @@
     "replace": "  local function apply(track)"
   },
   {
-    "name": "the ledger the running bridge wrote is read back as a leftover",
-    "file": "narration_solo_chapter.lua",
-    "find": "    if state.recovered then\n      return\n    end\n",
-    "replace": ""
-  },
-  {
-    "name": "the ledger grows without a bound",
-    "file": "narration_solo_chapter.lua",
-    "find": "    while #state.ghosts > 0 and #state.rows + #state.ghosts > MAX_ROWS do",
-    "replace": "    while false do"
-  },
-  {
-    "name": "ghosts are never tried again on a tick",
-    "file": "narration_solo_chapter.lua",
-    "find": "      if place ~= state.tried then",
-    "replace": "      if false then"
-  },
-  {
-    "name": "a row whose track is not there is dropped from the ledger",
-    "file": "narration_solo_chapter.lua",
-    "find": "    if not track then\n      left[#left + 1] = row",
-    "replace": "    if not track then\n      kept = kept"
-  },
-  {
-    "name": "a failed write of the ledger is reported as written",
-    "file": "narration_solo_chapter.lua",
-    "find": "  return out:close() and written and true or false",
-    "replace": "  return true"
-  },
-  {
-    "name": "a ledger that could not be written is never written again",
-    "file": "narration_solo_chapter.lua",
-    "find": "    if state.unsaved then\n      if (state.wait or 0) <= 0 then",
-    "replace": "    if false then\n      if (state.wait or 0) <= 0 then"
-  },
-  {
     "name": "a ledger that cannot be written is opened on every tick",
-    "file": "narration_solo_chapter.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      state.wait = state.misses <= 1 and 0 or math.min(2 ^ (state.misses - 2), MAX_RETRY_WAIT)",
     "replace": "      state.wait = 0"
   },
@@ -4355,7 +4289,7 @@
   },
   {
     "name": "a leftover row is put back with a value the chapter never had",
-    "file": "narration_solo_chapter.lua",
+    "file": "narration_bridge_core.lua",
     "find": "rows[#rows + 1] = { guid = guid, was = 0 }",
     "replace": "rows[#rows + 1] = { guid = guid, was = 1 }"
   },
@@ -4402,12 +4336,6 @@
     "replace": "  if false then"
   },
   {
-    "name": "a ghost entered again stays a ghost beside its live row",
-    "file": "narration_solo_chapter.lua",
-    "find": "      if row.guid == guid then\n        mine = row\n      else\n        kept_ghosts",
-    "replace": "      if false then\n        mine = row\n      else\n        kept_ghosts"
-  },
-  {
     "name": "a solo is written on top of a play isolation found after the first command",
     "file": "narration_solo_chapter.lua",
     "find": "    -- A play's isolation released while another project was in front is put back before this file writes a solo on top of it (idempotent).\n    if registry.transport_recover then\n      registry.transport_recover()\n    end\n",
@@ -4427,8 +4355,8 @@
   },
   {
     "name": "a ledger file that cannot be removed is reported as removed",
-    "file": "narration_solo_chapter.lua",
-    "find": "    if left then\n      left:close()\n      return false\n    end\n",
+    "file": "narration_bridge_core.lua",
+    "find": "      if left then\n        left:close()\n        return false\n      end\n",
     "replace": ""
   },
   {
@@ -4505,7 +4433,7 @@
   },
   {
     "name": "a write is attempted twice in one tick after a failure",
-    "file": "narration_solo_chapter.lua",
+    "file": "narration_bridge_core.lua",
     "find": "    if state.in_tick and state.tick_wrote and state.unsaved then\n      return false\n    end\n",
     "replace": ""
   },
@@ -4541,7 +4469,7 @@
   },
   {
     "name": "the retry wait of a ledger that cannot be written never counts down",
-    "file": "narration_solo_chapter.lua",
+    "file": "narration_bridge_core.lua",
     "find": "      else\n        state.wait = state.wait - 1",
     "replace": "      else\n        state.wait = state.wait"
   },
@@ -4715,8 +4643,20 @@
   },
   {
     "name": "monitor ledger: a file that cannot be removed counts as saved",
-    "file": "narration_monitor.lua",
-    "find": "    if left then\n      left:close()\n      return false",
-    "replace": "    if left then\n      left:close()\n      return true"
+    "file": "narration_bridge_core.lua",
+    "find": "      if left then\n        left:close()\n        return false",
+    "replace": "      if left then\n        left:close()\n        return true"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is left listing what was put back",
+    "file": "narration_transport.lua",
+    "find": "    local out = io.open(isolation_path(), 'w')\n    if out then\n      out:close()\n    end\n    state.forget_wait",
+    "replace": "    state.forget_wait"
+  },
+  {
+    "name": "isolation: a file that cannot be removed is never tried again",
+    "file": "narration_transport.lua",
+    "find": "      if state.forget_wait <= 0 then",
+    "replace": "      if false then"
   }
 ]

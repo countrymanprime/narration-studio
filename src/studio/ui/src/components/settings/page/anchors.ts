@@ -12,6 +12,8 @@ export const ANCHOR_TARGETS: Record<string, { cat: CategoryId; row: string | nul
   Recording: { cat: 'recording', row: 'daw.engine' },
   Credits: { cat: 'project', row: 'project.credits' },
   Delivery: { cat: 'delivery', row: 'delivery.profile' },
+  // A "fix the credits" link when only the narrator name is missing (creditsFix.ts).
+  Narrator: { cat: 'project', row: 'project.narrator' },
   Cleanup: { cat: 'recording', row: 'editing.cleanup' },
   Teleprompter: { cat: 'recording', row: 'daw.mic' },
   // The shortcut sheet's "Show all shortcuts": Appearance & keys, scrolled to the Shortcuts list.
@@ -28,6 +30,7 @@ export const ANCHOR_TARGETS: Record<string, { cat: CategoryId; row: string | nul
 export const SETTINGS_HASHES: Readonly<Record<string, string>> = {
   '#recording': 'Recording',
   '#credits': 'Credits',
+  '#narrator': 'Narrator',
   '#delivery': 'Delivery',
   '#cleanup': 'Cleanup',
   '#booth': 'Teleprompter',

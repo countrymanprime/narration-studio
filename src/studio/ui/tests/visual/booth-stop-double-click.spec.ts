@@ -71,3 +71,94 @@ test('Record works again a moment after a stop', async ({ page }) => {
   await expect.poll(() => dawRecording(page)).toBe(true);
   expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop', 'readAloudRecordStart']);
 });
+
+// #4254: the toast's Undo stays up into the next take; a second Space just after the one that stopped it must not press it.
+test("Space twice with focus on Take saved's Undo stops the take once and undoes nothing", async ({ page }) => {
+  await takeRunning(page);
+  await stop(page).click();
+  await expect(record(page)).toBeVisible();
+  await pastStartGuard(page);
+  await record(page).click();
+  await expect(stop(page)).toBeVisible();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Undo/ }).focus();
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(1200);
+  const calls = await page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name));
+  expect(calls.filter((name) => name === 'dawUndoLast')).toEqual([]);
+  expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop', 'readAloudRecordStart', 'readAloudRecordStop']);
+});
+
+// #4265: the release of a Space held through the stop window must not press the focused Record button.
+test('a Space held through the stop window on a focused Record starts no take when released', async ({ page }) => {
+  await takeRunning(page);
+  await stop(page).click();
+  await expect(record(page)).toBeVisible();
+  await record(page).focus();
+  await page.waitForTimeout(200);
+  for (let i = 0; i < 3; i += 1) {
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(500);
+  }
+  await page.keyboard.up('Space');
+  await page.waitForTimeout(1200);
+  expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
+  expect(await dawRecording(page)).toBe(false);
+});
+
+// #4242: a double click on a chapter arrow moves one chapter.
+test('a double click on Next chapter or Previous chapter moves one chapter', async ({ page }) => {
+  await page.goto('/?mockCallLog=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await expect(record(page)).toBeEnabled();
+  const picker = page.getByRole('button', { name: /^Chapter: / });
+  const first = (await picker.getAttribute('aria-label')) ?? '';
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(picker).not.toHaveAttribute('aria-label', first);
+  const second = (await picker.getAttribute('aria-label')) ?? '';
+  await page.getByRole('button', { name: 'Previous chapter' }).click();
+  await expect(picker).toHaveAttribute('aria-label', first);
+  await page.getByRole('button', { name: 'Next chapter' }).dblclick();
+  await page.waitForTimeout(800);
+  await expect(picker).toHaveAttribute('aria-label', second);
+  await page.getByRole('button', { name: 'Previous chapter' }).dblclick();
+  await page.waitForTimeout(800);
+  await expect(picker).toHaveAttribute('aria-label', first);
+});
+
+// #4276: the second click of the double click that opens the Booth lands on its text, and must change nothing there.
+test("the second click of a double click on the nav's Booth item selects no word and moves no start point", async ({ page }) => {
+  await page.goto('/?mockCallLog=1');
+  await settlePage(page);
+  await goToPage(page, 'Script');
+  const item = (await page
+    .getByRole('link', { name: 'Booth' })
+    .or(page.getByRole('button', { name: 'Booth', exact: true }))
+    .first()
+    .boundingBox())!;
+  await page.mouse.click(item.x + item.width / 2, item.y + item.height / 2);
+  // As soon as the text is drawn: a real second click comes 150 to 300 ms after the first.
+  await page.locator('[data-booth-text] [data-state="cur"]').waitFor();
+  // A sentence on screen that is not the one the take would start at.
+  const text = await page.evaluate(() => {
+    for (const unit of document.querySelectorAll('[data-booth-text] [data-unit]:not([data-state="cur"])')) {
+      const box = unit.getClientRects()[0];
+      if (!box || box.top < 200 || box.bottom > window.innerHeight - 200) continue;
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    }
+    throw new Error('no other sentence on screen');
+  });
+  const start = () => page.locator('[data-state="cur"]').first().getAttribute('data-unit');
+  const before = await start();
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  const selectedBefore = await selected();
+  await page.mouse.move(text.x + text.width / 2, text.y + text.height / 2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(300);
+  expect(await start()).toBe(before);
+  expect(await selected()).toBe(selectedBefore);
+});
