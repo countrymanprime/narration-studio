@@ -24,6 +24,8 @@ import { isCharacter } from '../../../storyBibleTypes.selectors';
 
 /** A name in that message, cut so the two sentences stay within a toast's two lines. */
 const cut = (name: string) => shortName(name, 18);
+/** The topic of that message: the whole of it, when a take ends, takes the place of its first sentence at once rather than queue behind it. */
+const VOICE_GONE_TOPIC = 'booth-voice-gone';
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';
@@ -341,12 +343,13 @@ export function useBoothVoices({
   // shortcut: only a deletion seen while the Booth is open is said; one made while another page shows would need the host to report it.
   const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
   const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
-  // The chapter whose voice went during a take: where the Booth is now is said when the take ends.
-  const owedWhere = useRef('');
+  // A voice that went during a take: the whole message, with where the Booth is now, is said when the take ends.
+  const owed = useRef<{ chapterId: string; gone: string }>(undefined);
   useEffect(() => {
-    if (owedWhere.current && !recording && current) {
-      if (owedWhere.current === chapterId) notify(`The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error');
-      owedWhere.current = '';
+    if (owed.current && !recording && current) {
+      if (owed.current.chapterId === chapterId)
+        notify(`${owed.current.gone} The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
+      owed.current = undefined;
     }
     // Another chapter or another link is the narrator's own change.
     const last = shown.current?.chapterId === chapterId && shown.current.link === link ? shown.current : undefined;
@@ -365,8 +368,8 @@ export function useBoothVoices({
     shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
     if (!unlisted || has(last.guid)) return;
     const gone = `“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`;
-    if (recording) owedWhere.current = chapterId;
-    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error');
+    if (recording) owed.current = { chapterId, gone };
+    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
   }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and

@@ -1098,7 +1098,12 @@ describe("the Booth's voices", () => {
       window.dispatchEvent(new Event('focus'));
     });
     await waitFor(() => expect(notify).toHaveBeenCalled());
-    expect(notify.mock.calls[0]).toEqual(['“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.', 'error']);
+    expect(notify.mock.calls[0]).toEqual([
+      '“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.',
+      'error',
+      undefined,
+      'booth-voice-gone',
+    ]);
     // The control already shows the voice the message names.
     expect(hook.current.current?.name).toBe('Narrator');
     expect(notify).toHaveBeenCalledTimes(1);
@@ -1143,9 +1148,15 @@ describe("the Booth's voices", () => {
       window.dispatchEvent(new Event('focus'));
     });
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-    expect(notify.mock.calls[0][0]).toBe('“White Rabbit” is no longer a voice of this chapter.');
+    expect(notify.mock.calls[0]).toEqual(['“White Rabbit” is no longer a voice of this chapter.', 'error', undefined, 'booth-voice-gone']);
     await rerender({ recording: false } as never);
-    expect(notify.mock.calls[1]).toEqual(['The Booth is on “Narrator” now.', 'error']);
+    // The whole message on the same topic, so it takes the first one's place rather than wait behind it.
+    expect(notify.mock.calls[1]).toEqual([
+      '“White Rabbit” is no longer a voice of this chapter. The Booth is on “Narrator” now.',
+      'error',
+      undefined,
+      'booth-voice-gone',
+    ]);
   });
 
   it('a renamed voice is the same voice: no message', async () => {
