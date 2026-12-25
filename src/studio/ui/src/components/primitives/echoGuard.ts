@@ -3,7 +3,7 @@ import { useRef, type MouseEvent } from 'react';
 /** The OS double-click interval: a second press this soon after a click on something else is the echo of that click. */
 export const ECHO_WINDOW_MS = 500;
 
-type Click = { at: number; target: EventTarget | null };
+type Click = { at: number; target: EventTarget | null; path: EventTarget[] };
 /** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
 const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
@@ -14,6 +14,8 @@ let previous: Click | undefined;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
 let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+// The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
+let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
 // The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
 // "click before", and the first is the control that left.
 let sequence: Click | undefined;
@@ -21,11 +23,15 @@ if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     const detail = event instanceof MouseEvent ? event.detail : 0;
     handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
+    if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '))
+      lastKey = { key: event.key, at: Date.now() - pressAgeMs(), target: event.target };
+    if (detail >= 1) lastKey = undefined;
     if (event.type !== 'click') return;
     previous = current;
     // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
-    current = { at: Date.now() - pressAgeMs(), target: event.target };
-    sequence = detail >= 2 && sequence ? { target: sequence.target, at: current.at } : current;
+    // The path is kept from the click itself: what was pressed may have left the page by the next one, and could no longer say where it was.
+    current = { at: Date.now() - pressAgeMs(), target: event.target, path: event.composedPath() };
+    sequence = detail >= 2 && sequence ? { ...sequence, at: current.at } : current;
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
@@ -41,6 +47,11 @@ export function pressAgeMs(): number {
   return queued + since;
 }
 
+/** Enter or Space when `control` was just pressed with it, else undefined. */
+export function keyJustPressed(control: EventTarget | null): string | undefined {
+  return lastKey && lastKey.target === control && Date.now() - lastKey.at < DOUBLE_CLICK_MAX_MS ? lastKey.key : undefined;
+}
+
 /** The slowest double click the system can be set to count (Windows allows 900 ms): the click count already says it is one, this only stops an old click from counting. */
 const DOUBLE_CLICK_MAX_MS = 1000;
 /** How soon after a click on a control that has gone a key counts as the same gesture (a key bounce or a key sent with the click), not a press of the narrator's own. */
@@ -53,13 +64,17 @@ const SAME_GESTURE_MS = 80;
  * - for a key, it came within `SAME_GESTURE_MS` of that click (an Enter on a button is a click).
  * Nothing stands: a key a moment later, a single click, or a press on a control that is still there goes through. For a click "the click before" is the one before its own; for a key it
  * is the last click. False when no press is being handled (a call from a timer or after an await).
+ *
+ * `over` is a layer that opened over the control (a dialog raised by it): a click before that was outside the layer is as gone as one that left the page, so the
+ * second click of a double click does not answer a question nobody has read (#4027). Clicks only: a layer's keys are its own (`holdEnter`).
  */
-export function pressIsClickThrough(): boolean {
+export function pressIsClickThrough(over?: Node): boolean {
   if (!handling || performance.now() - handling.seen > 50) return false;
   const isClick = handling.type === 'click';
   // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
   const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
-  if (!wentAway(before)) return false;
+  // With a layer, what counts is where the click before was made: outside it (covered or gone). One made inside it is the narrator's, even if its row has since gone.
+  if (!before || (over ? !isClick || before.path.includes(over) : !wentAway(before))) return false;
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }
@@ -90,4 +105,5 @@ export function forgetEchoClicks() {
   current = undefined;
   previous = undefined;
   sequence = undefined;
+  lastKey = undefined;
 }

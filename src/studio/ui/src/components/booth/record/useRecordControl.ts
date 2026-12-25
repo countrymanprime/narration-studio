@@ -801,8 +801,9 @@ export function useRecordControl({
   }, [daw, recording, notify, capabilities?.daw, markStopped]);
 
   // The transport is pushed only on a change, so one lost event would leave the REC pill wrong for ever. While a take runs the project's
-  // play state is read on a timer too: a DAW that says it is not recording after having said it was (or three times running, for a take
-  // whose start and stop were both missed) ends the take here, in the same sentence as the event would have.
+  // play state is read on a timer too: a DAW that says it is not recording twice running after having said it was (or three times, for a
+  // take whose start and stop were both missed) ends the take here, in the same sentence as the event would have. Never on one read: a
+  // false one would drop a take the DAW goes on recording (#4266).
   useEffect(() => {
     if (!recording) return;
     let current = true;
@@ -820,7 +821,7 @@ export function useRecordControl({
             return;
           }
           misses += 1;
-          if (heardRecording.current || misses >= 3) {
+          if (misses >= (heardRecording.current ? 2 : 3)) {
             heardRecording.current = false;
             setRecording(false);
             // No stop window here: the poll finds an end seconds after it happened (or when the transport event was lost), so a press now is not the echo of that stop (#4261).

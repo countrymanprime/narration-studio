@@ -78,28 +78,45 @@ func TestTheParagraphIDsReadCarriesEachChaptersOwnInOrderAndTheListNone(t *testi
 	}
 }
 
-// The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
-// as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16), so one slow run does not decide it.
-func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
-	median := func(chapters int) time.Duration {
-		service := bookOf(t, chapters, 5)
-		if _, err := service.ParagraphIDs(); err != nil { // loads the file once
-			t.Fatal(err)
+// growthRatio is how many times as long one `large` takes as one `small`. Each turn repeats a read until it has run for the same window on both sides, so other
+// work on the machine takes the same share of both: single timed runs read a busy machine as a slow read, since the longer run was the one pre-empted (#4483:
+// 9.0x to 17x on a linear read). The window is also many ticks of the coarsest clock (Windows: up to 15.6 ms). The median turn, the two sizes alternating.
+func growthRatio(t *testing.T, small, large func()) float64 {
+	t.Helper()
+	perRun := func(run func()) time.Duration {
+		const window = 200 * time.Millisecond
+		start, runs := time.Now(), 0
+		for time.Since(start) < window {
+			run()
+			runs++
 		}
-		runs := make([]time.Duration, 7)
-		for i := range runs {
-			start := time.Now()
+		return time.Since(start) / time.Duration(runs)
+	}
+	var smalls, larges []time.Duration
+	for range 5 {
+		smalls, larges = append(smalls, perRun(small)), append(larges, perRun(large))
+	}
+	slices.Sort(smalls)
+	slices.Sort(larges)
+	t.Logf("a run takes %v and %v", smalls[2], larges[2])
+	return float64(larges[2]) / float64(smalls[2])
+}
+
+// The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
+// as long (#3560). The limit lies between linear (4) and quadratic (16).
+func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
+	read := func(chapters int) func() {
+		service := bookOf(t, chapters, 5)
+		run := func() {
 			if _, err := service.ParagraphIDs(); err != nil {
 				t.Fatal(err)
 			}
-			runs[i] = time.Since(start)
 		}
-		slices.Sort(runs)
-		return runs[len(runs)/2]
+		run() // loads the file once
+		return run
 	}
-	small, large := median(1000), median(4000)
-	if ratio := float64(large) / float64(small); ratio > 9 {
-		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
+	if ratio := growthRatio(t, read(1000), read(4000)); ratio > 9 {
+		t.Fatalf("4,000 chapters took %.1fx as long as 1,000; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 
@@ -139,18 +156,16 @@ func TestAChaptersParagraphsAreThatChaptersOwnInFileOrder(t *testing.T) {
 }
 
 // Asking for every chapter's paragraphs (the pickup list, the preview) walked every paragraph for each chapter, so quadrupling the book took
-// about sixteen times as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16). The loop asks one
-// Book: a Service.Paragraphs call is a read of the whole file, so calling it for every chapter is itself the square (#3896).
+// about sixteen times as long (#3560). The limit lies between linear (4) and quadratic (16). The loop asks one Book: a Service.Paragraphs call
+// is a read of the whole file, so calling it for every chapter is itself the square (#3896).
 func TestReadingEveryChaptersParagraphsGrowsWithTheBookNotWithItsSquare(t *testing.T) {
-	median := func(chapters int) time.Duration {
+	read := func(chapters int) func() {
 		service := bookOf(t, chapters, 5)
 		list, err := service.ChaptersUnmeasured()
 		if err != nil {
 			t.Fatal(err)
 		}
-		runs := make([]time.Duration, 7)
-		for i := range runs {
-			start := time.Now()
+		return func() {
 			book, err := service.Book()
 			if err != nil {
 				t.Fatal(err)
@@ -158,14 +173,10 @@ func TestReadingEveryChaptersParagraphsGrowsWithTheBookNotWithItsSquare(t *testi
 			for _, chapter := range list {
 				book.Paragraphs(chapter["id"].(string))
 			}
-			runs[i] = time.Since(start)
 		}
-		slices.Sort(runs)
-		return runs[len(runs)/2]
 	}
-	small, large := median(1000), median(4000)
-	if ratio := float64(large) / float64(small); ratio > 9 {
-		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
+	if ratio := growthRatio(t, read(1000), read(4000)); ratio > 9 {
+		t.Fatalf("4,000 chapters took %.1fx as long as 1,000; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 

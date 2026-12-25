@@ -106,6 +106,8 @@ type Overlay = {
   question?: boolean;
   /** A dialog that keeps Space (a question, the Jump menu); a menu or popover yields it to the take. */
   keepsSpace?: boolean;
+  /** A question that opens with focus on its safe answer, so Enter and Space answer it. */
+  opensOnSafeAnswer?: boolean;
   /** The question for a running take: the take key answers it by stopping the take (#4175), so Space and Enter are judged in `booth-take-keys.spec.ts`. */
   stopsTake?: boolean;
   /** Focus opens on a field that takes typed text: Space types a space there, and the pedal wins once focus is elsewhere. */
@@ -226,6 +228,7 @@ const OVERLAYS: Overlay[] = [
     name: 'roll confirmation (a take is running)',
     question: true,
     keepsSpace: true,
+    opensOnSafeAnswer: true,
     query: `?mockRollReplaces=1`,
     open: async (page) => {
       await record(page).click();
@@ -262,6 +265,8 @@ for (const overlay of OVERLAYS) {
         for (const key of KEYS) {
           // The take keys beat an open popup (#4175): only a question or a dialog (the Jump menu) keeps them, and `booth-take-keys.spec.ts` judges the rest.
           if ((key === 'Space' || key === 'Enter') && !overlay.keepsSpace) continue;
+          // A question opens on its safe button, so here they answer it (`booth-take-keys.spec.ts` judges that); on nothing they reach nothing.
+          if ((key === 'Space' || key === 'Enter') && overlay.opensOnSafeAnswer && !focusBody) continue;
           await page.keyboard.press(key);
           // A popover or a question stays until Escape or its own button; only a menu may close on a key (it chose an item).
           if (!overlay.menu) await expect(popup, `${key} closed the open ${overlay.name}`).toBeVisible();

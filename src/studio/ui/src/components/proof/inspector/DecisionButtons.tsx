@@ -1,6 +1,7 @@
 import type { FindingReviewStatus } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { KeyCap } from '../../primitives/KeyCap';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import type { FixKind } from '../resolution';
 
 const DECISIONS: ReadonlyArray<{ label: string; key: string; status: FindingReviewStatus; fix?: FixKind }> = [
@@ -46,6 +47,8 @@ export function DecisionButtons({
             disabled={disabled}
             pending={pendingStatus === decision.status}
             onClick={() => onDecide(decision.status)}
+            // A held Enter would decide note after note as the page steps on to the next one.
+            onKeyDown={ignoreKeyRepeat}
           >
             {decision.label}
             <KeyCap k={decision.key} />
