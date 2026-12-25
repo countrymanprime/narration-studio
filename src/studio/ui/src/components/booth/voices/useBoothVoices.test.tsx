@@ -2107,6 +2107,24 @@ describe('the arm read on a slow DAW link: what a late read must not do (#4365)'
     expect(voice()).toBe('White Rabbit');
   });
 
+  it('tries a hand arm again after the DAW went quiet, as after a failed read', async () => {
+    const { api, hook, held, answer } = await slow();
+    const narrator = hook.current.current?.guid ?? '';
+    const set = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'not_a_voice' as const, message: 'No.' }));
+    api.boothVoiceSet = set;
+    const handArm = answerOf({ status: 'other_armed', trackGuid: narrator, armedCount: 1, armedTrackGuids: [RABBIT] });
+    const readAgain = async (value: Answer) => {
+      await act(async () => hook.current.reload());
+      await settle();
+      await answer(held.length - 1, value);
+    };
+    await answer(held.length - 1, handArm);
+    expect(set).toHaveBeenCalledTimes(1);
+    await readAgain(answerOf({ status: 'unavailable' }));
+    await readAgain(handArm);
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
   const several = answerOf({ status: 'several_armed', armedCount: 3 });
   it.each([
     [

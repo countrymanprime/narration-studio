@@ -742,14 +742,14 @@ export function useBoothVoices({
   const armedByHand = useMemo(() => {
     if (!read || read.stamp.recording || read.stamp.asking !== asking || read.stamp.voice !== hostVoice.guid || read.stamp.epoch !== epoch) return null;
     // A DAW given up on says nothing of what is armed: it does not end the wait for an unconfirmed choice's report (#4365).
-    if (read.status === 'unavailable') return null;
-    if (read.status !== 'other_armed' && read.status !== 'several_armed') return { lane: '', key: '' };
+    if (read.status === 'unavailable') return { quiet: true, lane: '', key: '' };
+    if (read.status !== 'other_armed' && read.status !== 'several_armed') return { quiet: false, lane: '', key: '' };
     const armedNow = (read.armedTrackGuids ?? []).map((guid) => guid.toLowerCase());
     // Voices of this chapter other than the Booth's own: the folder track or another chapter's track armed beside them is not a lane change.
     const others = armedNow.filter((guid) => guid !== current?.guid.toLowerCase() && voices.some((voice) => voice.guid.toLowerCase() === guid));
-    return { lane: others.length === 1 ? others[0] : '', key: [...armedNow].sort().join(' ') };
+    return { quiet: false, lane: others.length === 1 ? others[0] : '', key: [...armedNow].sort().join(' ') };
   }, [read, hostVoice.guid, asking, epoch, current, voices]);
-  // A chapter change, or a read that failed (the DAW went quiet), forgets what was acted on: the next report is a fresh one.
+  // A chapter change, or a read that failed or was given up on (the DAW went quiet), forgets what was acted on: the next report is a fresh one.
   useEffect(() => {
     followed.current = '';
   }, [chapterId]);
@@ -760,7 +760,7 @@ export function useBoothVoices({
     if (armedByHand === null) return;
     if (armedByHand.lane === '') {
       followed.current = '';
-      armUnconfirmed.current = false;
+      if (!armedByHand.quiet) armUnconfirmed.current = false;
       return;
     }
     if (recording || choosing || asking || followed.current === armedByHand.key) return;
