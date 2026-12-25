@@ -183,6 +183,12 @@ describe("the browser mock's REAPER follows the host's navigation rules", () => 
       await expect(api.findingsLoop('1a2b3c4d5e6f708192a3b4c5')).resolves.toMatchObject({ outcome: 'refused', reason });
     }
   });
+
+  it('refuses to loop while the mock DAW records a take, as the bridge does (#4109)', async () => {
+    const api = createMockApi({}, { daw: { transport: { playing: true, recording: true } } });
+    const finding = (await api.findingsList({})).findings.find((f) => f.source.item_guid && f.time_range?.source_start !== undefined);
+    await expect(api.findingsLoop(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+  });
 });
 
 // The approved marker: only an accepted finding gets one, in the host's order and words.

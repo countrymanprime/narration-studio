@@ -261,7 +261,8 @@ off, with the reason, when the DAW cannot cut a range or the gap is already 1.2 
 
 **Hear it** plays the note with 3 s of the recording before and after it, so you can judge by ear whether it needs a pickup
 or is fine as read. With a DAW that can loop a note (REAPER, Audacity), it loops there, through your DAW's own output, until
-you press the button again (it reads **Stop hearing it** while it plays) or select another note. When the DAW is not
+you press the button again (it reads **Stop hearing it** while it plays) or select another note. Playing something else from
+the app while it loops also puts back the time selection, loop points and repeat you had. When the DAW is not
 connected, cannot place the note or refuses, the app plays the note's recording itself, once. The message under the row says
 where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a note with no time in its
 recording cannot be heard, and the button says why.

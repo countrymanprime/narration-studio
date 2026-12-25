@@ -329,6 +329,14 @@ end
 
 return function(registry)
   local state = {}
+  -- The transport's own plays (narration_transport.lua) take the place of a loop: the narrator's selection, loop points and repeat
+  -- go back first, or a play would run inside the note's window with repeat on until a later stop_loop.
+  registry.navigation_release_loop = function()
+    if state.loop then
+      restore(state.loop)
+      state.loop = nil
+    end
+  end
   registry.register('navigate_item', function(ctx, args)
     navigate_item(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
   end)

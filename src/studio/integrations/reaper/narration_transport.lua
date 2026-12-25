@@ -443,7 +443,7 @@ end
 
 -- The stretch play_range is playing, or nil (kept in the module's state, which the registered handlers share): any other play, a stop or a newer
 -- stretch replaces it, and REAPER stopped by the narrator drops it.
-local function play_from(session_dir, state, run_id, text, track_text)
+local function play_from(session_dir, state, run_id, text, track_text, release_loop)
   state.range = nil
   local seconds = seconds_from(text)
   if not seconds then
@@ -467,6 +467,9 @@ local function play_from(session_dir, state, run_id, text, track_text)
     end
   else
     release_isolation(state)
+  end
+  if release_loop then
+    release_loop()
   end
   local play_state = reaper.GetPlayState()
   -- The app moves the cursor here: the stop guard must not put it back.
@@ -509,7 +512,7 @@ local RANGE_CURSOR_EPSILON = 0.01
 
 -- Plays the project from `start` and stops it at `end`, both project seconds: the DAW's own transport, so its sound is the project's with the
 -- narrator's FX chain. The stop is range_tick's, one tick after the play head passes the end, so it does not wait on the app.
-local function play_range(session_dir, state, run_id, start_text, end_text, track_text)
+local function play_range(session_dir, state, run_id, start_text, end_text, track_text, release_loop)
   local start, stop = seconds_from(start_text), seconds_from(end_text)
   if not start or not stop or stop <= start or stop - start > MAX_RANGE_SECONDS then
     event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')
@@ -531,6 +534,9 @@ local function play_range(session_dir, state, run_id, start_text, end_text, trac
     end
   else
     release_isolation(state)
+  end
+  if release_loop then
+    release_loop()
   end
   local play_state = reaper.GetPlayState()
   -- The app moves the cursor here: the stop guard must not put it back.
@@ -1015,10 +1021,10 @@ return function(registry)
     set_cursor(ctx.session_dir, args[1] or '', args[2] or '')
   end)
   registry.register('play_from', function(ctx, args)
-    play_from(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '')
+    play_from(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', registry.navigation_release_loop)
   end)
   registry.register('play_range', function(ctx, args)
-    play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
+    play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_play', function(ctx, args)
     stop_play(ctx.session_dir, state, args[1] or '')

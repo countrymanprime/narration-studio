@@ -429,6 +429,7 @@ export function createMockApi(
   const { saveFinding, saveFileFindings, acceptedFindings, ...findings } = createFindingsMock(initial.findings ?? WIRE_FINDINGS, {
     rerunAfterFirstList: initial.findingsRerun,
     reaper: initial.reaper,
+    recording: dawControl.recording,
     // Only the default seed demonstrates the overlay; a caller supplying its own findings (most tests) opts out, as
     // it already does for WIRE_FINDINGS itself.
     ...(initial.findings ? {} : { lazySeed: workspaceOverlayFinding }),

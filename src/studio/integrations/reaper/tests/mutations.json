@@ -3126,8 +3126,8 @@
   {
     "name": "play_from keeps the stretch an earlier play_range set",
     "file": "narration_transport.lua",
-    "find": "local function play_from(session_dir, state, run_id, text, track_text)\n  state.range = nil",
-    "replace": "local function play_from(session_dir, state, run_id, text, track_text)"
+    "find": "local function play_from(session_dir, state, run_id, text, track_text, release_loop)\n  state.range = nil",
+    "replace": "local function play_from(session_dir, state, run_id, text, track_text, release_loop)"
   },
   {
     "name": "a REAPER the narrator stopped keeps the stretch, so their next play is stopped at its end",
@@ -3234,8 +3234,8 @@
   {
     "name": "a plain play_range leaves an earlier isolation in place",
     "file": "narration_transport.lua",
-    "find": "  else\n    release_isolation(state)\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)",
-    "replace": "  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)"
+    "find": "  else\n    release_isolation(state)\n  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)",
+    "replace": "  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)"
   },
   {
     "name": "an isolation that cannot be written is applied anyway",

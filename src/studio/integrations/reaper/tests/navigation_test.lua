@@ -177,6 +177,33 @@ H.test('loop_context needs the looping API', function()
   H.eq(s:events(), { { 'ERROR', 'l1', 'This REAPER version cannot loop a finding.' } })
 end)
 
+-- A play while a loop is kept (#4117): the transport's play takes its place, so the narrator's state goes back first.
+
+for _, case in ipairs({ { 'play_range', { '120', '125' } }, { 'play_from', { '120' } } }) do
+  local command, args = case[1], case[2]
+  H.test(command .. ' while a finding loop is kept puts back the time selection, loop points and repeat', function()
+    local s = scene()
+    s.fake.time_selection, s.fake.loop_points, s.fake.repeat_on = { 3, 7 }, { 2, 9 }, 0
+    s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+    s:send(command, 'r1', args[1], args[2])
+    H.eq(s.fake.time_selection, { 3, 7 })
+    H.eq(s.fake.loop_points, { 2, 9 })
+    H.eq(s.fake.repeat_on, 0)
+    H.eq(s.fake.play_state, 1, 'the new play runs')
+    s:send('stop_loop', 's1')
+    H.eq(s:events()[3], { 'LOOP_STOPPED', 's1', '0', '0' }, 'the late stop of the loop has nothing to do')
+    H.eq(s.fake.play_state, 1, 'and leaves the new play running')
+  end)
+end
+
+H.test('a play_range that is refused leaves the finding loop as it is', function()
+  local s = scene()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s:send('play_range', 'r1', '5', '5')
+  H.eq(s.fake.repeat_on, 1)
+  H.eq(s.fake.time_selection, { 101, 105 })
+end)
+
 -- stop_loop -------------------------------------------------------------------------------------------------------
 
 H.test('stop_loop stops playback and restores the time selection, loop points and repeat the narrator had', function()
