@@ -415,4 +415,16 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     await press('Open');
     expect(lineBox().value).toBe('A line');
   });
+
+  it('a slow Add the host then refuses, shared by the leave question, shows the form again', async () => {
+    let refuse!: (error: Error) => void;
+    const { user, press } = hosted(vi.fn(() => new Promise<void>((_, reject) => (refuse = reject))));
+    await user.type(lineBox(), 'A line');
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '1:00{Enter}');
+    await press('Ask');
+    await press('Save all');
+    refuse(new Error('That line is already in the list.'));
+    await press('Stay');
+    expect(lineBox().value).toBe('A line');
+  });
 });

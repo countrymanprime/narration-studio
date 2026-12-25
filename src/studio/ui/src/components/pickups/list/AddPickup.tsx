@@ -48,11 +48,14 @@ export function useAddPickup({
   const refused = useRef(false);
   const refuse = (field: Problem['field'], text: string) => {
     setProblem({ field, text });
-    refused.current = !open;
+    refused.current = !shown.current;
     return false;
   };
   const latest = useRef(typed);
   latest.current = typed;
+  // Read when a send fails, not when it started: a slow Add can still be out when the question closes the form and shares it.
+  const shown = useRef(open);
+  shown.current = open;
   const target = chapters.some((chapter) => chapter.id === typed.chapter) ? typed.chapter! : chapterId;
 
   const edit = (field: 'time' | 'line', value: string) => {
@@ -87,7 +90,7 @@ export function useAddPickup({
       return true;
     } catch (error) {
       overlay.toast(reasonSentence(error), { tone: 'error' });
-      refused.current = !open;
+      refused.current = !shown.current;
       return false;
     } finally {
       setBusy(false);
@@ -99,7 +102,11 @@ export function useAddPickup({
     brief: 'the new pickup',
     dirty: typed.time !== '' || typed.line.trim() !== '',
     save: submit,
-    onAsk,
+    onAsk: () => {
+      // A refusal left from an earlier question is over.
+      refused.current = false;
+      onAsk();
+    },
     onStay: () => {
       if (!refused.current) return;
       refused.current = false;
