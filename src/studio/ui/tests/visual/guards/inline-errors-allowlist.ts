@@ -58,7 +58,6 @@ export const INLINE_ERRORS: Record<string, number> = {
   'components/proof/inspector/EvidenceChangedBanner.tsx': 1,
   'components/proof/inspector/FindingThread.tsx': 1,
   'components/proof/inspector/Inspector.tsx': 2,
-  'components/proof/inspector/InspectorActions.tsx': 1,
   'components/proof/inspector/TrimGap.tsx': 1,
   'components/schedule/SchedulePage.tsx': 1,
   'components/script/page/chapters/CreditsSection.tsx': 1,

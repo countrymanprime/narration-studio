@@ -73,6 +73,21 @@ describe('hear-it-leads-the-row', () => {
 });
 
 describe('actions-follow-the-daw-capability', () => {
+  it('Stop hearing it withdraws only its own message, not what another button said since', async () => {
+    const said = toasts();
+    const dismissed = vi.spyOn(overlay, 'dismissTopic');
+    setup(placed());
+    await userEvent.click(button('Hear it, 3 s either side'));
+    await waitFor(() => expect(enabled('Show in REAPER')).toBe(true));
+    await userEvent.click(button('Show in REAPER'));
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Moved to 00:00:12.400 in REAPER.', { topic: NOTE_ACTION_TOPIC }));
+    dismissed.mockClear();
+    await userEvent.click(button('Stop hearing it'));
+    await waitFor(() => expect(button('Hear it, 3 s either side')).toBeTruthy());
+    // The one dismissal is the new press's own (useNewestPlay), not the row's second one.
+    expect(dismissed.mock.calls.filter(([topic]) => topic === NOTE_ACTION_TOPIC)).toHaveLength(1);
+  });
+
   it('turns Show in REAPER on and calls findingsGoTo, then shows the result', async () => {
     const said = toasts();
     const t = setup(placed());

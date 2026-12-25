@@ -45,7 +45,7 @@ beforeEach(() => {
   });
 });
 
-/** The row's status line, as InspectorActions draws it. */
+/** What Hear it reports to its row, drawn so the tests can read it (InspectorActions says it as a toast). */
 function Harness(props: Omit<Parameters<typeof HearIt>[0], 'onResult'>) {
   const [result, setResult] = useState<{ message: string; failed: boolean }>();
   return (

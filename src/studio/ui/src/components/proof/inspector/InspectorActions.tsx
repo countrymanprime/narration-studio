@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { overlay } from '../../../overlay/overlayService';
 import { shownFindingNoteType } from '../../../api/contracts/findings';
@@ -69,9 +70,20 @@ export function InspectorActions({
   const chapterId = finding.manuscript?.chapter_id;
   const decided = finding.review.status !== 'unreviewed';
 
-  const say = (result: { message: string; failed: boolean } | undefined) => {
-    if (!result) overlay.dismissTopic(NOTE_ACTION_TOPIC);
-    else overlay.toast(result.message, { tone: result.failed ? 'error' : undefined, topic: NOTE_ACTION_TOPIC });
+  const say = ({ message, failed }: { message: string; failed: boolean }) => {
+    hearSaid.current = false;
+    overlay.toast(message, { tone: failed ? 'error' : undefined, topic: NOTE_ACTION_TOPIC });
+  };
+  // Hear it withdraws only its own "Playing" message (a clip that ended, a stop), never what another button said on the topic since.
+  const hearSaid = useRef(false);
+  const sayHear = (result: { message: string; failed: boolean } | undefined) => {
+    if (result) {
+      say(result);
+      hearSaid.current = true;
+    } else if (hearSaid.current) {
+      hearSaid.current = false;
+      overlay.dismissTopic(NOTE_ACTION_TOPIC);
+    }
   };
 
   return (
@@ -84,7 +96,7 @@ export function InspectorActions({
         capabilitiesFailed={capsFailed}
         onReadAgain={readCapabilitiesAgain}
         inert={inert}
-        onResult={say}
+        onResult={sayHear}
       />
       <ShowInDawButton target={{ kind: 'finding', id: finding.id, reason: noteReason }} when={noteTime} disabled={inert} onResult={say} />
       <AddMarkersButton
