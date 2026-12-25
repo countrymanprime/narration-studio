@@ -32,6 +32,12 @@ function renderPicker(
 
 const ALICE = 'Alice’s Adventures in Wonderland';
 const VOLTAGE = 'Voltage and the Undercroft';
+/** The "Pinned and recent" panel once its rows are in: the panel is drawn before the recents have loaded, so a test that reads a row waits for one. */
+const recentList = async () => {
+  const list = await screen.findByRole('region', { name: 'Pinned and recent' });
+  await within(list).findAllByRole('listitem');
+  return list;
+};
 const removeButton = (name: string) => screen.getByRole('button', { name: `Remove ${name} from recent projects` });
 
 describe('ProjectPicker', () => {
@@ -97,7 +103,7 @@ describe('ProjectPicker', () => {
 
   it('lists the recent projects under "Pinned and recent" with a name, a path and an Open button each', async () => {
     renderPicker();
-    const list = await screen.findByRole('region', { name: 'Pinned and recent' });
+    const list = await recentList();
 
     expect(within(list).getByText(VOLTAGE)).toBeTruthy();
     expect(within(list).getByText('C:\\Projects\\Voltage-and-the-Undercroft')).toBeTruthy();
@@ -399,7 +405,7 @@ describe('ProjectPicker', () => {
 
   it('pins a project with its toggle: the row moves to the top, the toggle reads pressed, and the host keeps it', async () => {
     const { api } = renderPicker();
-    const list = await screen.findByRole('region', { name: 'Pinned and recent' });
+    const list = await recentList();
     const rows = () =>
       within(list)
         .getAllByRole('listitem')
@@ -425,7 +431,7 @@ describe('ProjectPicker', () => {
   it('says why a pin the host refused did not take, and leaves the toggle as it was', async () => {
     const { api } = renderPicker();
     vi.spyOn(api, 'setProjectPinned').mockRejectedValue(new Error('the recent projects list is locked'));
-    const list = await screen.findByRole('region', { name: 'Pinned and recent' });
+    const list = await recentList();
 
     fireEvent.click(within(list).getByRole('button', { name: `Pin ${VOLTAGE}` }));
 
@@ -453,6 +459,8 @@ describe('ProjectPicker', () => {
     const { api } = renderPicker({}, {}, { dawRunningProject: true });
     const switchProject = vi.spyOn(api, 'switchProject');
     const banner = await screen.findByRole('status');
+    // Until the recents are in, the banner cannot know the project is listed and offers its own Open.
+    await recentList();
     expect(banner.textContent).toContain('REAPER is running with a project linked to');
     expect(within(banner).getByText(VOLTAGE)).toBeTruthy();
     expect(within(banner).queryByRole('button')).toBeNull();
@@ -492,7 +500,7 @@ describe('ProjectPicker', () => {
 
   it('below sm the title has its row and a row wraps its buttons under the name, so the name is readable (XPJ-2, XPJ-10, XPJ-11)', async () => {
     renderPicker();
-    const list = await screen.findByRole('region', { name: 'Pinned and recent' });
+    const list = await recentList();
     const header = screen.getByRole('button', { name: 'Open folder…' }).parentElement!.parentElement!;
     expect(header.className).toMatch(/\bflex-col\b.*\bsm:flex-row\b.*\bsm:items-baseline\b/);
     const row = within(list).getByText(ALICE).closest('li')!;
