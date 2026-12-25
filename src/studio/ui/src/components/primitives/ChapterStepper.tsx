@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { TooltipTarget } from './Tooltip';
 import { ignoreChordPress } from './chordKeys';
+import { isSecondClick } from './echoGuard';
 import { forgetPageTookFocus, menuFinalFocus } from './focusReturn';
 import { useMenuContainer } from './menuContainer';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
@@ -57,7 +58,8 @@ export function ChapterStepper({
     const reason = disabled ?? (atEnd ? (direction === -1 ? 'This is the first chapter' : 'This is the last chapter') : undefined);
     return (
       <TooltipTarget text={reason ?? (key ? `${name} (${key})` : name)} className="flex-none">
-        <IconButton label={name} repeats disabledReason={reason} onClick={() => onStep(direction)}>
+        {/* The second click of a double click stays put, so a double click moves one chapter (#4242). */}
+        <IconButton label={name} repeats disabledReason={reason} onClick={(event) => !isSecondClick(event) && onStep(direction)}>
           <Icon name={icon} />
         </IconButton>
       </TooltipTarget>

@@ -99,6 +99,7 @@ export function useBoothVoices({
   notify,
   stopTake,
   startTake,
+  echoesStop,
   onNoTrack,
   asking = false,
   heldInDaw,
@@ -118,6 +119,8 @@ export function useBoothVoices({
   punchStarting?: () => boolean;
   /** Starts a take on the voice a key chose, once the host has accepted it: a voice key pressed with no take running records at once. */
   startTake?: () => Promise<unknown>;
+  /** Whether a start pressed now is the echo of a Stop. Asked at the key press: the take is started only once the host answers, when the press's time is gone (#4255). */
+  echoesStop?: () => boolean;
   /** A key with no track behind it, pressed or answered once no take runs: the page asks who is in it. */
   onNoTrack?: (key: number) => void;
   /** The page's "Who is in Num N?" is open: a voice key does nothing until it closes. */
@@ -485,7 +488,7 @@ export function useBoothVoices({
       if (refusedForStart(fromKey)) return;
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
       // A Record press already waiting is the one that records, and it may give up: a key meanwhile only chooses.
-      if (fromKey && !recordingNow.current && waiting.current.length === 0) {
+      if (fromKey && !recordingNow.current && waiting.current.length === 0 && !echoesStop?.()) {
         recordOnChoice.current = true;
         owedAt.current = Date.now();
         setTakeQueued(true);
@@ -496,7 +499,7 @@ export function useBoothVoices({
       if (sending.current) queued.current = voice;
       else send(voice);
     },
-    [send, notify, chapterId, refusedForStart],
+    [send, notify, chapterId, refusedForStart, echoesStop],
   );
 
   // The key a stop is being answered for, and the voices as they are now (the stop's answer comes after a render).
