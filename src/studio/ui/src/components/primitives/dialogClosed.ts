@@ -80,9 +80,13 @@ if (typeof window !== 'undefined') {
       const inDialog = event.target instanceof Element && event.target.closest(DIALOG_SELECTOR) !== null;
       if (!event.repeat) {
         const echo = !inDialog && answered?.key === event.key && closedAt >= answered.at && Date.now() - closedAt < ECHO_WINDOW_MS;
-        answered = inDialog ? { key: event.key, at: Date.now() } : undefined;
+        // Only a press on a button answers: a space typed in a dialog's box, or one that ticks a box, is not an answer.
+        const onButton = inDialog && (event.target as Element).closest('button') !== null;
+        answered = onButton ? { key: event.key, at: Date.now() } : undefined;
         if (echo) {
           echoed.add(event.key);
+          // Held, its repeats are stopped as a held answer's are.
+          heldAnswers.add(event.key);
           event.preventDefault();
           event.stopImmediatePropagation();
           return;
@@ -105,5 +109,10 @@ if (typeof window !== 'undefined') {
     },
     true,
   );
-  window.addEventListener('blur', () => heldAnswers.clear());
+  window.addEventListener('blur', () => {
+    heldAnswers.clear();
+    echoed.clear();
+  });
+  // A pointer answered it instead: the key pressed earlier has nothing to echo.
+  window.addEventListener('pointerdown', () => (answered = undefined), true);
 }

@@ -39,7 +39,7 @@ import type { Band, Pin } from './frame/pins';
 import { ProofHeader } from './frame/ProofHeader';
 import { WaveformWindow } from './frame/WaveformWindow';
 import { FIRST_WINDOW, followSecond, type TimeWindow } from './frame/windowMath';
-import { useKeepFocusInside } from './inspector/useKeepFocusInside';
+import { useKeepFocusInside } from '../../hooks/useKeepFocusInside';
 import { Inspector } from './inspector/Inspector';
 import { decisionLabel, fixKindOf } from './resolution';
 import { TypeSelect } from './inspector/TypeSelect';

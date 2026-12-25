@@ -132,5 +132,5 @@ export function IconButton({
   );
   // An action brings its own hint (the tooltip, then its shortcut); a gated button's hint is its reason, so the narrator who hovers or tabs to
   // it learns why it is off. A button with only a `label` keeps the caller's composition.
-  return action === undefined ? button : <TooltipTarget text={disabledReason ?? hint ?? label ?? tooltipFor(action)}>{button}</TooltipTarget>;
+  return action === undefined ? button : <TooltipTarget text={disabledReason || (hint ?? label ?? tooltipFor(action))}>{button}</TooltipTarget>;
 }

@@ -1,5 +1,6 @@
+import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
-import { useRowActionFocus } from '../../../hooks/useRowActionFocus';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import type { AssetInstallJob, AssetItem } from '../../../types';
 import { formatSize } from '../../assets/AssetFacts';
 import { IconButton } from '../../primitives/IconButton';
@@ -34,20 +35,21 @@ export function ToolRow({ tool, status, job, failure, failureDetail, download, c
   const name = tool.displayName;
   const busy = status === 'downloading' || status === 'verifying';
   useErrorToast(failure);
-  const { ref: actions, act } = useRowActionFocus<HTMLDivElement>(status, busy);
+  const actions = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(actions, { preventScroll: true });
   return (
     <li data-component={tool.id} data-status={status} className="flex min-w-0 flex-col gap-1 border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0">
       <div ref={actions} className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="m-0 text-[0.9375rem] font-semibold">{name}</h3>
         <StatusBadge tone={tone} label={label} />
         <span className="flex-1" />
-        {status === 'not-installed' && <IconButton action="download" label={`Download ${name}…`} aria-haspopup="dialog" onClick={act(download)} />}
+        {status === 'not-installed' && <IconButton action="download" label={`Download ${name}…`} aria-haspopup="dialog" onClick={download} />}
         {status === 'installed' && <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />}
-        {busy && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={act(cancel)} />}
+        {busy && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={cancel} />}
         {status === 'failed' && (
           <>
-            <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={act(retry)} />
-            <IconButton action="dismiss" label="Dismiss" onClick={act(dismiss)} />
+            <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={retry} />
+            <IconButton action="dismiss" label="Dismiss" onClick={dismiss} />
           </>
         )}
       </div>

@@ -36,6 +36,24 @@ describe('the key that answered a dialog, pressed again', () => {
     expect(taken(key)).toBe(true);
   });
 
+  it('a space typed in the dialog is no answer, and a pointer that closed it after a key leaves the key alone', () => {
+    const box = document.createElement('input');
+    inside.after(box);
+    fireEvent.keyDown(box, { key: ' ' });
+    markDialogClosed();
+    expect(taken(' ')).toBe(true);
+    fireEvent.keyDown(inside, { key: 'Enter' });
+    fireEvent.pointerDown(inside);
+    markDialogClosed();
+    expect(taken('Enter')).toBe(true);
+  });
+
+  it('the second press held down stays stopped', () => {
+    answer('Enter');
+    expect(taken('Enter')).toBe(false);
+    expect(fireEvent.keyDown(opener, { key: 'Enter', repeat: true })).toBe(false);
+  });
+
   it('another key, and a key that answered nothing, are taken', () => {
     answer('Enter');
     expect(taken(' ')).toBe(true);

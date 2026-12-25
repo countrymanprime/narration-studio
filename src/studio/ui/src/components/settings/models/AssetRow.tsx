@@ -1,5 +1,6 @@
+import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
-import { useRowActionFocus } from '../../../hooks/useRowActionFocus';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
@@ -79,8 +80,9 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
     : status === 'installed'
       ? { ...pill, label: installedLabel(item.verifiedAt, view.unchecked) }
       : pill;
-  // A check that finds the files damaged takes the pressed button away too.
-  const { ref: actions, act } = useRowActionFocus(`${status} ${checking}`, status === 'downloading' || status === 'verifying' || checking);
+  // The row's actions replace one another (Download, Cancel, Check the files, Repair): focus follows.
+  const actions = useRef<HTMLSpanElement>(null);
+  useKeepFocusInside(actions, { preventScroll: true });
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
@@ -139,23 +141,23 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
       </Cell>
       <Cell className="col-start-2 row-start-1 whitespace-nowrap">
         <span ref={actions} className="flex justify-end gap-1">
-          {status === 'missing' && <IconButton action="download" label={`Download ${name} (${size})`} replacesPressed onClick={act(install)} />}
+          {status === 'missing' && <IconButton action="download" label={`Download ${name} (${size})`} replacesPressed onClick={install} />}
           {/* Drawn while it checks too, spinning, so focus stays on it and a second press is ignored. */}
-          {status === 'installed' && <IconButton action="checkFiles" label={`Check the files of ${name}`} pending={checking} onClick={act(verify)} />}
+          {status === 'installed' && <IconButton action="checkFiles" label={`Check the files of ${name}`} pending={checking} onClick={verify} />}
           {status === 'installed' && !checking && (
             <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
           )}
-          {downloading && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={act(cancel)} />}
+          {downloading && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={cancel} />}
           {status === 'repair' && (
             <>
-              <IconButton action="repairAsset" label={`Repair ${name}`} replacesPressed onClick={act(install)} />
+              <IconButton action="repairAsset" label={`Repair ${name}`} replacesPressed onClick={install} />
               <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
             </>
           )}
           {status === 'failed' && (
             <>
-              <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={act(install)} />
-              <IconButton action="dismiss" label="Dismiss" onClick={act(dismiss)} />
+              <IconButton action="retry" label={`Try ${name} again`} replacesPressed onClick={install} />
+              <IconButton action="dismiss" label="Dismiss" onClick={dismiss} />
             </>
           )}
         </span>

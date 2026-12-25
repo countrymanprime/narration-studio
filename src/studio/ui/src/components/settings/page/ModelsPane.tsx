@@ -16,6 +16,7 @@ import { useSettingsStore } from '../data/SettingsStore';
 import { ASSET_COLUMNS, AssetRow } from '../models/AssetRow';
 import { assetKey, useAssetsStore, type AssetView } from '../models/AssetsStore';
 import { planRemoval, settingLabel, usesOf } from '../models/assetUse';
+import type { SettingMeta } from '../registry/types';
 import { ASSET_FILTERS, assetPages, GROUP_OF_KIND, RECOMMENDED_SET, type AssetGroup } from '../registry/assets';
 import { ANALYSIS_KIND } from '../analysis/components';
 import { rowOf } from '../registry/rows';
@@ -34,7 +35,9 @@ function Heading({ category }: { category: Category }) {
   return <PaneTitle title={category.label} blurb={category.blurb} />;
 }
 
-const ONLY_INSTALLED = 'This is the only installed model. Download another one first.';
+/** Why Remove is off: the settings that have no other installed choice to move to, by name (a voice is not a "model"). */
+const onlyChoice = (blocked: readonly SettingMeta[]): string =>
+  blocked.length > 0 ? `This is the only installed choice for ${list(blocked.map((row) => row.label))}. Download another one first.` : '';
 
 /**
  * Models & downloads: everything the app downloads in one list, from the host's asset registry. Which one a setting uses is chosen in the
@@ -150,7 +153,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const removingSize = removing ? formatSize(removing.item.diskSize || removing.item.downloadSize) : '';
   const removeBody = removing
     ? removingUses.length > 0
-      ? `It is chosen for: ${list(removingUses.map(settingLabel))}. ${planRemoval(removingUses, removing.item, fieldsOf, assets.viewOf)
+      ? `${planRemoval(removingUses, removing.item, fieldsOf, assets.viewOf)
           .moves.map((move) => `${settingLabel(move.use)} switches to ${move.toLabel}.`)
           .join(' ')} ${removingSize} is freed. You can download it again.`
       : `${removingSize} is freed. You can download it again.`
@@ -220,7 +223,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
                 pages={assetPages(view.item)}
                 inUse={uses.map(settingLabel)}
                 // A question that could only be refused is not asked (#4468).
-                removeRefusal={planRemoval(uses, view.item, fieldsOf, assets.viewOf).blocked.length > 0 ? ONLY_INSTALLED : ''}
+                removeRefusal={onlyChoice(planRemoval(uses, view.item, fieldsOf, assets.viewOf).blocked)}
                 go={go}
                 install={() => void assets.install(view.item)}
                 cancel={() => void assets.cancel(view.item)}

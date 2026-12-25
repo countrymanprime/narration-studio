@@ -300,10 +300,9 @@ describe('Settings: Models & downloads', () => {
     fireEvent.click(within(small).getByRole('button', { name: 'Remove Small' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Small?' });
     // The background check's double-check model defaults to Small too (#2251).
-    expect(dialog.textContent).toContain(
-      'It is chosen for: Transcription model, Transcription model (this project) and Double-check model for background checks',
-    );
-    // What each moves to is named (#4468).
+    // Each setting that moves is named with what it moves to (#4468).
+    expect(dialog.textContent).toContain('Double-check model for background checks switches to Tiny.');
+    expect(dialog.textContent).toContain('Transcription model (this project) switches to Tiny.');
     expect(dialog.textContent).toContain('Transcription model switches to Tiny.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Not installed')).toBeTruthy());
@@ -318,9 +317,18 @@ describe('Settings: Models & downloads', () => {
     const small = await ready('whisper/small');
     const remove = within(small).getByRole('button', { name: 'Remove Small' });
     expect(remove.getAttribute('aria-disabled')).toBe('true');
-    expect(remove.getAttribute('aria-description')).toBe('This is the only installed model. Download another one first.');
+    expect(remove.getAttribute('aria-description')).toMatch(/^This is the only installed choice for Transcription model.*Download another one first\.$/);
     fireEvent.click(remove);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('an enabled Remove keeps its hint', async () => {
+    await renderModels();
+    await ready('whisper/small');
+    const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
+    const remove = within(dictionary).getByRole('button', { name: /^Remove / });
+    remove.focus();
+    expect((await screen.findByRole('tooltip')).textContent).toBe(remove.getAttribute('aria-label'));
   });
 
   it('keeps focus on the row through a download: Cancel while it runs, Check the files when it ends', async () => {
@@ -343,7 +351,7 @@ describe('Settings: Models & downloads', () => {
     const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
     fireEvent.click(within(dictionary).getByRole('button', { name: /^Remove / }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).not.toContain('It is chosen for');
+    expect(dialog.textContent).not.toContain('switches to');
     vi.spyOn(api, 'assetsRemove').mockRejectedValueOnce(new Error('The file is open in another program.'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The file is open in another program.');
