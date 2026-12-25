@@ -10,7 +10,8 @@ function ports() {
   let name = 'Alice';
   let epoch = 0;
   const jobEnded = new Set<() => void>();
-  const projectAttach = new Set<(attach: { attached: boolean }) => void>();
+  const storeHeard = new Set<() => void>();
+  let unheard = false;
   const storyBible = {
     guideEntities: vi.fn(async () => [{ id: 'e1', canonical_name: name }]),
     guideTypes: vi.fn(async () => []),
@@ -27,7 +28,15 @@ function ports() {
     }),
   };
   const data = createScriptData({
-    generation: () => epoch,
+    store: {
+      generation: () => epoch,
+      unheard: () => unheard,
+      project: () => undefined,
+      subscribe: (listener: () => void) => {
+        storeHeard.add(listener);
+        return () => storeHeard.delete(listener);
+      },
+    },
     readChapters: async () => [],
     manuscript,
     marks: { marksList: async () => ({ marks: [] }) },
@@ -38,10 +47,7 @@ function ports() {
         jobEnded.add(listener);
         return () => jobEnded.delete(listener);
       },
-      subscribeProjectAttach: (listener: (attach: { attached: boolean }) => void) => {
-        projectAttach.add(listener);
-        return () => projectAttach.delete(listener);
-      },
+      subscribeProjectAttach: () => () => undefined,
     },
   } as never);
   return {
@@ -61,7 +67,13 @@ function ports() {
       };
     },
     endJob: () => jobEnded.forEach((listener) => listener()),
-    attachProject: () => projectAttach.forEach((listener) => listener({ attached: true })),
+    /** An attach as a wired page hears it: the store is emptied and has not heard which project it was. */
+    attachProject: () => {
+      epoch += 1;
+      unheard = true;
+      storeHeard.forEach((listener) => listener());
+      unheard = false;
+    },
   };
 }
 
@@ -393,7 +405,7 @@ describe('Script over the store when the host does not answer its first read of 
       });
       const heldChapters = () => (store.getState().slots.chapters as unknown as { chapters: never[] } | undefined)?.chapters;
       const data = createScriptData({
-        generation: () => store.generation(),
+        store,
         // The page's own reader, as `useReadChapters` builds it.
         readChapters: async (fresh?: boolean) => {
           await (fresh ? store.load('chapters') : store.ensure('chapters'));
@@ -420,5 +432,57 @@ describe('Script over the store when the host does not answer its first read of 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the chapter text on Script when the store hears of another project (#4220)', () => {
+  const schema = { '~standard': { version: 1 as const, vendor: 'test', validate: (value: unknown) => ({ value }) } };
+  function rig() {
+    let project = '/a';
+    const store = createStudioStore({
+      registry: { chapters: { schema, load: async () => ({ chapters: [] }) } },
+      subscribe: () => () => undefined,
+      subscribeFocus: () => () => undefined,
+      onError: () => undefined,
+    });
+    store.setProject(project);
+    const manuscriptParagraphs = vi.fn(async (chapterId: string) => [{ id: `${project}:${chapterId}` }]);
+    const data = createScriptData({
+      store,
+      readChapters: async () => [],
+      manuscript: { manuscriptParagraphs },
+      marks: { marksList: async () => ({ marks: [] }) },
+      scriptPrep: { scriptPrepList: async () => ({ chapters: [], words: [] }) },
+      storyBible: { guideEntities: async () => [], guideTypes: async () => [], guideDialogueCuesIn: async () => [] },
+      system: { subscribeJobEnded: () => () => undefined, subscribeProjectAttach: () => () => undefined },
+    } as never);
+    data.start();
+    return {
+      data,
+      store,
+      manuscriptParagraphs,
+      host: (next: string) => (project = next),
+      text: () => data.getState().paragraphs.c1?.value?.map((line) => line.id),
+    };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('is read again when the bootstrap names the project before the attach event arrives', async () => {
+    const { data, store, host, text } = rig();
+    await data.loadParagraphs('c1');
+    host('/b');
+    store.setProject('/b');
+    await settle();
+    expect(text()).toEqual(['/b:c1']);
+  });
+
+  it('is read once for an attach, whatever the host then answers about the same project', async () => {
+    const { data, store, manuscriptParagraphs, text } = rig();
+    await data.loadParagraphs('c1');
+    store.reset();
+    store.setProject('/a');
+    await settle();
+    expect(text()).toEqual(['/a:c1']);
+    expect(manuscriptParagraphs).toHaveBeenCalledTimes(2);
   });
 });
