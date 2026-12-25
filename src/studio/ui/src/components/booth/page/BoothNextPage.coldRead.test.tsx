@@ -25,7 +25,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
-import { MODE_SETTLED } from './useBoothPage';
+import { COLD_SETTLED, MODE_SETTLED } from './useBoothPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
 beforeEach(() => forgetAppTake());
@@ -661,5 +661,16 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     held.out = null;
     await act(async () => answer(true));
     await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  it('says the Main button choices wait for the cold read while one runs', async () => {
+    renderPage();
+    await ready();
+    await pressToggle();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    for (const choice of within(await screen.findByRole('radiogroup', { name: 'Main button' })).getAllByRole('radio')) {
+      const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+      expect(described).toContain(COLD_SETTLED);
+    }
   });
 });
