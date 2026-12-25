@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"desktop/internal/layout"
 )
@@ -84,5 +85,35 @@ func TestClearRemovesTheManuscriptSoLoadFails(t *testing.T) {
 	}
 	if _, err := service.Load(); err == nil {
 		t.Fatal("Load after Clear should ask for an import")
+	}
+}
+
+// The commit writes, and then the host's post step writes the Story Bible (#60). Cancel stops neither, so it must not open the switch.
+func TestCanSwitchProjectWaitsForACommitEvenACancelledOne(t *testing.T) {
+	project := t.TempDir()
+	service := New(project)
+	job := previewedImport(t, service, project)
+	entered, leave := make(chan struct{}), make(chan struct{})
+	post := func(func(int, string)) error {
+		close(entered)
+		<-leave
+		return nil
+	}
+	if _, err := service.StartCommit(job.ID, false, Choices{}, post); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	if err := service.Cancel(job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if service.CanSwitchProject() {
+		t.Error("a commit still writing must hold the switch off")
+	}
+	close(leave)
+	waitForJob(t, service, job.ID, "success")
+	for deadline := time.Now().Add(10 * time.Second); !service.CanSwitchProject(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the switch must be allowed once the commit has ended")
+		}
 	}
 }

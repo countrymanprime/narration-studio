@@ -673,6 +673,8 @@ type ReplaceRangeRequest struct {
 	ID             string
 	Narrator       string
 	ChapterTrack   string
+	// SourceSection is where the source section of their take starts in its file, 0 for a whole file (#4558).
+	SourceSection float64
 }
 
 // RangeReplaced is what ReplaceRange did. Result is the call's answer; ReplacementItem is the engine's id of the new audio, what

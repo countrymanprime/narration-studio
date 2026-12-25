@@ -106,7 +106,9 @@ func (h *Host) importJobEnded(job manuscript.ImportJob) {
 	}
 	if job.Phase == "success" {
 		h.chapterSyncTrigger(syncTriggerImport) // a manuscript arrived: ask, or sync (chaptersync.go)
+		release := h.holdProject()              // until the build is registered as a job, or the cues are written
 		h.goBackground(func() {
+			defer release()
 			// Build the Story Bible after import (app.go), whose build finds the quoted lines too; else only the quoted lines and who speaks
 			// them (extraction_cues.go).
 			if !h.buildGuideAfterImport() {
