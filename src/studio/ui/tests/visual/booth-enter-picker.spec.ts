@@ -205,12 +205,16 @@ for (const [how, control, run] of [
 for (const picker of CHOOSERS.filter((each) => ['the chapter list', 'the speaker list', 'the voice list', 'the right-click menu'].includes(each.name))) {
   for (const gap of [0, 80, 250]) {
     test(`a double Enter on ${picker.name}, ${gap} ms apart, starts no take`, async ({ page }) => {
+      // The page's clock is the test's to move: on a loaded runner the second press reached the page more than the 500 ms hold after the first, and was rightly a take press (#4510).
+      await page.clock.install();
       await openBooth(page);
       await picker.open(page);
       await picker.highlight(page);
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(gap);
+      await page.clock.runFor(gap);
       await page.keyboard.press('Enter');
+      await page.clock.resume();
       await quiet(page);
       expect(await recording(page)).toBeFalsy();
     });
