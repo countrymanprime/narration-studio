@@ -189,3 +189,24 @@ describe('HistoryPanel, an undo the DAW did not confirm (#4417)', () => {
     expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed from the history. Nothing changed in REAPER.');
   });
 });
+
+describe('HistoryPanel, removing the rows an unconfirmed undo leaves (#4417)', () => {
+  it('removes the unconfirmed row and then the next of its kind, takes the error down, and the change below can be undone', async () => {
+    const cut = (label: string, undo = async () => ({ ok: true as const, value: 1 })) =>
+      journal.act({ label, touches: [label], daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }), run: async () => ({ ok: true, value: 1 }), undo });
+    await add('Added a bookmark', false, ['bookmarks/1']);
+    await cut('Older cut');
+    await cut('Newer cut', (async () => ({ ok: false, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } })) as never);
+    const { dialog } = await mount();
+    await userEvent.click((await within(dialog).findAllByRole('button', { name: 'Undo' }))[0]!);
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove from history' }));
+    await waitFor(() => expect(within(dialog).queryByText('Newer cut')).toBeNull());
+    expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Look first.');
+    const next = within(dialog).getByRole('button', { name: 'Remove from history' });
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    await userEvent.click(next);
+    await waitFor(() => expect(within(dialog).queryByText('Older cut')).toBeNull());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(dialog).queryByText('Added a bookmark')).toBeNull());
+  });
+});

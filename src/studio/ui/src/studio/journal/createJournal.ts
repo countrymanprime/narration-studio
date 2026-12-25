@@ -67,8 +67,8 @@ type HistoryRow = {
   refusal: string | null;
   /** Its Undo is running. */
   running: boolean;
-  /** Its undo was not confirmed by the DAW: the row can only be removed (`forget`). */
-  unconfirmed: boolean;
+  /** The app can never undo it (its undo was not confirmed, or such a one was removed): the row can only be removed (`forget`). */
+  removable: boolean;
 };
 
 export type Journal = LeaveGuardStore & {
@@ -83,7 +83,7 @@ export type Journal = LeaveGuardStore & {
   entries(): Promise<HistoryRow[]>;
   /** The rows as far as they are known without asking the DAW, to draw while `entries()` asks it. */
   shown(): HistoryRow[];
-  /** Takes an unconfirmed row out of the history, changing nothing in the DAW. */
+  /** Takes a `removable` row out of the history, changing nothing in the DAW. */
   forget(id: number): void;
   /** Whether the entry is still in the journal: false once it is undone (by any route), cleared or pushed out by newer ones. */
   has(id: number): boolean;
@@ -306,7 +306,7 @@ export function createJournal(options: JournalOptions): Journal {
     undoable: entry.inverse !== null,
     refusal: blocked?.reason ?? null,
     running: undoing.has(entry.id),
-    unconfirmed: entry.unconfirmed === true,
+    removable: entry.unconfirmed === true || entry.blind === true,
   });
 
   return {
@@ -335,7 +335,7 @@ export function createJournal(options: JournalOptions): Journal {
     shown: () => entries.map((entry) => rowOf(entry, staticRefusal(entry) ?? sameThing(entry))).reverse(),
     forget: (id) => {
       const gone = entries.find((e) => e.id === id);
-      if (!gone?.unconfirmed) return;
+      if (!gone || (!gone.unconfirmed && !gone.blind)) return;
       for (const older of entries.slice(0, entries.indexOf(gone))) {
         if (older.daw && older.dawAction?.kind === gone.dawAction?.kind) older.blind = true;
       }

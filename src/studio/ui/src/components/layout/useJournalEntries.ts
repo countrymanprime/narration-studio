@@ -19,7 +19,7 @@ export function useJournalEntries(journal: Pick<Journal, 'entries' | 'shown' | '
       setRows((drawn) =>
         journal.shown().map((row) => {
           const was = drawn?.find((r) => r.id === row.id);
-          return was && !row.unconfirmed ? { ...row, refusal: row.refusal ?? was.refusal } : row;
+          return was && !row.removable ? { ...row, refusal: row.refusal ?? was.refusal } : row;
         }),
       );
       void journal.entries().then((next) => {

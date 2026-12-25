@@ -1,7 +1,7 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
-import type { OverlayService } from '../../overlay/overlayService';
+import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
 import { KeyChord } from '../primitives/KeyCap';
 import { StatusBadge } from '../primitives/StatusBadge';
@@ -35,8 +35,21 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
     else overlay.sayUndoRefused(result.refusal.reason);
   };
 
+  // Where a removed row stood, so the keyboard goes on to the row that took its place and not to the panel.
+  const removedAt = useRef<number | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const items = list.current?.querySelectorAll('li') ?? [];
+    items[Math.min(removedAt.current, items.length - 1)]?.querySelector('button')?.focus();
+    removedAt.current = null;
+  }, [rows]);
+
   const forget = (row: JournalRow) => {
+    removedAt.current = rows?.findIndex((r) => r.id === row.id) ?? null;
     journal.forget(row.id);
+    // Its "did not confirm" message is about a row that is gone.
+    overlay.dismissTopic(UNDO_REFUSED_TOPIC);
     overlay.toast(`Removed from the history. Nothing changed in ${dawName}.`);
   };
 
@@ -47,7 +60,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
       {rows && rows.length === 0 ? <p>Nothing to undo yet.</p> : null}
       {rows && rows.length >= JOURNAL_LIMIT ? <p className="text-[var(--text-muted)]">{`History keeps the newest ${JOURNAL_LIMIT} changes.`}</p> : null}
       {rows && rows.length > 0 ? (
-        <ul aria-label="Changes, newest first" className="flex flex-col gap-3">
+        <ul ref={list} aria-label="Changes, newest first" className="flex flex-col gap-3">
           {rows.map((row) => {
             const sentenceId = `${listId}-${row.id}`;
             return (
@@ -60,9 +73,9 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   </time>
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
-                    {row.unconfirmed ? (
-                      <Button variant="secondary" size="sm" aria-describedby={sentenceId} onClick={() => forget(row)}>
-                        Remove from history
+                    {row.removable ? (
+                      <Button variant="secondary" size="sm" aria-label="Remove from history" aria-describedby={sentenceId} onClick={() => forget(row)}>
+                        Remove
                       </Button>
                     ) : (
                       <Button
