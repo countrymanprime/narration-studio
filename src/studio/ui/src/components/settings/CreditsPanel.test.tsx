@@ -16,6 +16,12 @@ function RegistryProbe() {
   return null;
 }
 
+/** Delete, and the answer to the question it asks. */
+function pressDelete() {
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete template' }));
+}
+
 function renderPanel(overrides: Parameters<typeof createMockApi>[0] = {}) {
   const api = createMockApi(overrides);
   const notify = vi.fn();
@@ -370,7 +376,7 @@ describe('CreditsPanel', () => {
     const { api } = renderPanel();
     const { select, release } = await staleListRead(api);
     const gone = await pickOther(select);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    pressDelete();
     await waitFor(async () => expect((await api.creditsTemplates()).some((template) => template.id === gone)).toBe(false));
     await new Promise((resolve) => setTimeout(resolve, 100));
     release();
@@ -597,7 +603,7 @@ describe('CreditsPanel', () => {
     const { select } = await editTemplate();
     const deleted = select.value;
     failNext = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    pressDelete();
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The templates could not be read'), 'error', expect.anything()));
     // The editor and the picker are already on another template, and the deleted one is gone from the picker.
     expect(select.value).not.toBe(deleted);
@@ -1068,7 +1074,7 @@ describe('CreditsPanel failed saves offer Retry', () => {
 
 // The second click of a double click lands on the same button, which by then acts on the next template.
 describe('CreditsPanel and a double click', () => {
-  it.each(['Delete', 'Duplicate'])('does one %s, not two', async (name) => {
+  it.each(['Duplicate'])('does one %s, not two', async (name) => {
     const { api } = renderPanel();
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
     const before = (await api.creditsTemplates()).length;
@@ -1076,7 +1082,16 @@ describe('CreditsPanel and a double click', () => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name }));
     await new Promise((done) => setTimeout(done, 100));
-    expect((await api.creditsTemplates()).length).toBe(name === 'Delete' ? before - 1 : before + 1);
+    expect((await api.creditsTemplates()).length).toBe(before + 1);
+  });
+
+  it('a press on Delete right after a Duplicate asks nothing', async () => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Duplicate' }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
 
@@ -1264,7 +1279,7 @@ describe('CreditsPanel: after a slow host answers (#3522)', () => {
     const select = (await screen.findByRole('combobox', { name: 'Template' })) as HTMLSelectElement;
     await waitFor(() => expect(select.options.length).toBeGreaterThanOrEqual(3));
     vi.spyOn(api, 'deleteCreditsTemplate').mockImplementation(() => new Promise(() => {}));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    pressDelete();
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(true);
   });
 });
@@ -1313,5 +1328,81 @@ describe('CreditsPanel: nothing typed, nothing held (#3522)', () => {
     expect(registry.heldNow()).toEqual([]);
     await act(async () => void (await registry.save()));
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreditsPanel: walkthrough findings (#4502, #4497)', () => {
+  const picker = () => screen.getByRole('combobox', { name: 'Template' }) as HTMLSelectElement;
+  const ready = () => waitFor(() => expect(picker().options.length).toBeGreaterThanOrEqual(3));
+  const nameBox = () => screen.getByLabelText('Name') as HTMLInputElement;
+  const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+
+  it('Delete asks first, and Cancel keeps the template', async () => {
+    const { api } = renderPanel();
+    await ready();
+    const remove = vi.spyOn(api, 'deleteCreditsTemplate');
+    await click('Delete');
+    expect(screen.getByRole('alertdialog').textContent).toContain('gone for good');
+    await click('Cancel');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Delete', 'deleteCreditsTemplate', 'The template was not deleted: no disk'],
+    ['Duplicate', 'duplicateCreditsTemplate', 'The template was not duplicated: no disk'],
+  ] as const)('%s that fails says what did not happen, with Retry', async (button, call, message) => {
+    const { api, notify } = renderPanel();
+    await ready();
+    const spy = vi.spyOn(api, call).mockRejectedValueOnce(new Error('no disk'));
+    if (button === 'Delete') pressDelete();
+    else await click(button);
+    await act(async () => {});
+    expect(notify).toHaveBeenCalledWith(message, 'error', expect.anything());
+    const retry = notify.mock.calls.find((made) => made[1] === 'error')![2] as { onAction: () => void };
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await act(async () => retry.onAction());
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[1]).toEqual(spy.mock.calls[0]);
+  });
+
+  it('New shows itself in the picker and puts focus in the name', async () => {
+    renderPanel();
+    await ready();
+    await click('New');
+    expect(picker().selectedOptions[0]!.textContent).toBe('New template');
+    expect(document.activeElement).toBe(nameBox());
+  });
+
+  it('a name of spaces only cannot be saved, and says why', async () => {
+    renderPanel();
+    await ready();
+    fireEvent.change(nameBox(), { target: { value: '   ' } });
+    expect(screen.getByText('Give the template a name.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save template' })).toHaveProperty('disabled', true);
+    expect(registry.heldNow()).toEqual([expect.objectContaining({ saveable: false, needs: 'a name' })]);
+  });
+
+  it('a Clear credits Retry pressed after the panel is gone clears nothing', async () => {
+    const { api, notify } = renderPanel();
+    await ready();
+    const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+    await waitFor(() => expect(title().disabled).toBe(false));
+    await act(async () => void fireEvent.change(title(), { target: { value: 'Neon' } }));
+    const save = vi.spyOn(api, 'saveCreditsProjectValues').mockRejectedValueOnce(new Error('no disk'));
+    await click('Clear credits');
+    await act(async () => void fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear credits' })));
+    const retry = notify.mock.calls.find((made) => made[1] === 'error')![2] as { onAction: () => void };
+    cleanup();
+    await act(async () => retry.onAction());
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a values read that fails after the panel is gone raises no notice', async () => {
+    let fail: () => void = () => {};
+    const { notify } = renderPanel({ creditsProjectValues: () => new Promise((_, reject) => (fail = () => reject(new Error('late')))) });
+    cleanup();
+    await act(async () => fail());
+    expect(notify).not.toHaveBeenCalled();
   });
 });

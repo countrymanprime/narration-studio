@@ -923,7 +923,7 @@ export const ROWS: readonly SettingMeta[] = [
     label: 'Credits',
     scope: 'both',
     def: '',
-    desc: 'Opening and closing credits and the retail sample.',
+    desc: 'Opening and closing credits and the retail sample. Templates are for all projects, their values for this one.',
     more: 'Templates for the opening and closing credits and the retail sample. Templates are shared; the filled-in values belong to this project.',
     used: ['production', 'booth', 'delivery'],
     also: 'Booth, Script and Production “fix credits” links',

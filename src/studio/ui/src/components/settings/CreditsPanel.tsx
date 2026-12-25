@@ -121,6 +121,16 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     setValues(next);
   }, []);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  // Delete asks first: a deleted template, a shipped one too, cannot be brought back (#4502).
+  const [confirmingDelete, setConfirmingDelete] = useState<CreditTemplate>();
+  // New puts focus in the Name field; a count, so pressing New again moves it there again.
+  const [newAsked, setNewAsked] = useState(0);
+  const editor = useRef<HTMLDivElement>(null);
+  const valueFields = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (newAsked > 0) editor.current?.querySelector('input')?.select();
+    if (newAsked > 0) editor.current?.querySelector('input')?.focus();
+  }, [newAsked]);
   const [clearing, setClearing] = useState(false);
 
   const guarded = useGuardedAction();
@@ -169,7 +179,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       setNarratorGlobal(projectValues.narratorGlobal);
       setDetected(projectValues.detected);
     } catch (error) {
-      if (mine !== valuesSeq.current) return;
+      // Nor after the narrator left: the notice and its Retry would turn up on the next page (#4497).
+      if (mine !== valuesSeq.current || !mounted.current) return;
       setValuesFailed(true);
       const notify = notifyNow.current;
       notify(
@@ -288,7 +299,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     );
 
   const saveTemplateNow = async (): Promise<boolean> => {
-    if (hostTrim(editorNow.current.body) === '') return false;
+    const { body, name } = editorNow.current;
+    if (hostTrim(body) === '' || (name !== '' && hostTrim(name) === '')) return false;
     const seq = draftSeq.current;
     if (!selected && pendingCreates.current.has(seq)) {
       notify('Your first save of this template is still waiting for an answer. The template appears in the list when it lands.');
@@ -377,6 +389,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       sent.id !== '' &&
       typed.id === sent.id &&
       hostTrim(typed.body) !== '' &&
+      (typed.name === '' || hostTrim(typed.name) !== '') &&
       (typed.name !== sent.name || typed.kind !== sent.kind || typed.body !== sent.body)
     )
       return saveOnce();
@@ -390,13 +403,15 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     (savedText
       ? draftName !== savedText.name || draftKind !== savedText.kind || draftBody !== savedText.body
       : draftBody !== '' || (draftName !== NEW_TEMPLATE_NAME && draftName !== ''));
-  // A template with no text would replace a built-in with an empty one (and blank the credits that use it; a blank name is fine, the host names it by its kind): it cannot be saved, and the question offers only to keep
+  // A template with no text would replace a built-in with an empty one (and blank the credits that use it), and a name of spaces only cannot be told apart in the picker: neither can be saved, and the question offers only to keep
   // editing or discard (#3461 narrator smoke, finding 1; main saved it silently).
   const blankTemplate = hostTrim(draftBody) === '';
+  // Spaces only. An empty name is fine: the host names the template by its kind, and New starts that way.
+  const blankName = draftName !== '' && hostTrim(draftName) === '';
   useUnsavedDraft('credits-template', {
     dirty: draftHeld,
     label: 'your credit template edit',
-    ...(blankTemplate ? { needs: 'some text' } : { save: saveTemplate }),
+    ...(blankTemplate ? { needs: 'some text' } : blankName ? { needs: 'a name' } : { save: saveTemplate }),
     discard: () => setTemplateDirty(false),
   });
   const newTemplate = () => {
@@ -406,6 +421,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     setDraftKind('opening');
     setDraftBody('');
     setTemplateDirty(true);
+    setNewAsked((count) => count + 1);
   };
   // A Duplicate or a Delete moves the editor onto another template under the same two buttons, so the second click of a double click would act on that one too.
   const moved = useQuietWindow();
@@ -423,19 +439,21 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       setSelectedId(duplicate.id);
       await load();
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(
+        `The template was not duplicated: ${apiErrorMessage(error)}`,
+        'error',
+        retryAction(() => void duplicateTemplate()),
+      );
     } finally {
       setBusy(false);
       setSwitching(false);
     }
   };
-  const deleteTemplate = async () => {
-    if (!selected || moved.quiet()) return;
+  const deleteTemplate = async (gone: string) => {
     moved.start();
     setBusy(true);
     setSwitching(true);
     try {
-      const gone = selected.id;
       await api.deleteCreditsTemplate(gone);
       notify('Credit template deleted.');
       // Deleting the template takes the text typed for it along: the button is the narrator's answer, so it does not ask to save a template about to go (#3404).
@@ -448,7 +466,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       projectDataChanged();
       await load();
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(
+        `The template was not deleted: ${apiErrorMessage(error)}`,
+        'error',
+        retryAction(() => void deleteTemplate(gone)),
+      );
     } finally {
       setBusy(false);
       setSwitching(false);
@@ -507,6 +529,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
   const clearValues = async () => {
+    // As `sendValues`: a Retry notice that outlived the panel must not clear whichever project is open now.
+    if (!mounted.current) return;
     valuesSeq.current += 1;
     setClearing(true);
     try {
@@ -515,6 +539,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       projectDataChanged();
       notify('Credits cleared for this project.');
       setConfirmingClear(false);
+      // The button that asked is off now, so focus goes to the first field, once the dialog has let it go.
+      setTimeout(() => valueFields.current?.querySelector('input')?.focus());
     } catch (error) {
       // Clearing is a save of empty values, so doing it again is the same save.
       notify(
@@ -549,7 +575,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           </div>
         )}
         {/* The template's short fields keep a field's width, not the row's, now the editor spans the row (XSE2-11). */}
-        <div className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
+        <div ref={editor} className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
           <div className="flex flex-wrap items-end gap-2">
             <Select
               label="Template"
@@ -557,7 +583,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               disabled={busy || !templatesLoaded}
               onChange={(id) => id !== selectedId && guarded(() => setSelectedId(id))}
               fullWidth
-              options={templates.map((template) => ({ value: template.id, label: templateLabel(template) }))}
+              options={[
+                // A New draft is in no list yet, and the picker must not go on showing the template it came from.
+                ...(templatesLoaded && selectedId === '' ? [{ value: '', label: NEW_TEMPLATE_NAME }] : []),
+                ...templates.map((template) => ({ value: template.id, label: templateLabel(template) })),
+              ]}
             />
             <Button variant="secondary" size="sm" type="button" disabled={busy || !templatesLoaded} onClick={() => guarded(newTemplate)}>
               New
@@ -580,7 +610,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               type="button"
               disabled={!selected || busy}
               pending={busy}
-              onClick={() => void deleteTemplate()}
+              onClick={() => !moved.quiet() && setConfirmingDelete(selected)}
               onKeyDown={ignoreKeyRepeat}
             >
               Delete
@@ -588,6 +618,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           </div>
           <Field
             label="Name"
+            error={templatesLoaded && templateDirty && blankName ? 'Give the template a name.' : undefined}
             value={draftName}
             disabled={!templatesLoaded || switching}
             onChange={(value) => {
@@ -625,9 +656,17 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           variant="primary"
           type="button"
           className="self-start"
-          disabled={!templateDirty || busy || blankTemplate}
+          disabled={!templateDirty || busy || blankTemplate || blankName}
           pending={busy}
-          onClick={() => void saveTemplate()}
+          onClick={async () => {
+            const button = document.activeElement;
+            if (!(await saveTemplate())) return;
+            // The button goes off once all is saved, which drops focus: the template's text is the next place, unless the narrator has moved.
+            setTimeout(() => {
+              if (document.activeElement === document.body || (document.activeElement === button && (button as HTMLButtonElement).disabled))
+                editor.current?.parentElement?.querySelector('textarea')?.focus();
+            });
+          }}
         >
           Save template
         </Button>
@@ -667,7 +706,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           Project values
         </h3>
         <p style={{ color: 'var(--text-muted)' }}>
-          The global narrator default is {narratorGlobal ? <strong>{narratorGlobal}</strong> : 'not set (see Settings > Project)'}; a narrator override here
+          The global narrator default is {narratorGlobal ? <strong>{narratorGlobal}</strong> : 'not set (see Narrator name above)'}; a narrator override here
           applies only to this project.
         </p>
         {!valuesLoaded && (
@@ -681,19 +720,28 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           </div>
         )}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
-        <div aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
+        <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
           {VALUE_FIELDS.map(({ key, label }) => {
             const candidate = detected.find((item) => item.token === detectedToken(key));
             const currentValue = values[key] ?? '';
             return (
-              <div key={key}>
+              <div key={key} data-credit-value>
                 <Field label={label} value={currentValue} disabled={!valuesLoaded} onChange={(value) => saveValue(key, value)} />
                 {candidate && !currentValue && (
                   <p className="mt-1 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
                       Detected from {candidate.source}: “{candidate.value}”{candidate.confidence === 'low' ? ' (check this)' : ''}.
                     </span>
-                    <IconButton action="useSuggestion" size="sm" className="flex-none" onClick={() => acceptDetected(key, candidate)} />
+                    <IconButton
+                      action="useSuggestion"
+                      size="sm"
+                      className="flex-none"
+                      onClick={(event) => {
+                        // This line goes with the press: focus moves to the field it filled.
+                        event.currentTarget.closest('[data-credit-value]')?.querySelector('input')?.focus();
+                        acceptDetected(key, candidate);
+                      }}
+                    />
                   </p>
                 )}
               </div>
@@ -710,6 +758,21 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           Clear credits
         </Button>
       </section>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title={`Delete “${isolatedIfRtl(confirmingDelete.name, 'ltr')}”?`}
+          body="The template and any text typed for it are gone for good, a template that came with the app too."
+          confirmLabel="Delete template"
+          confirmVariant="danger"
+          focusCancel
+          confirm={() => {
+            setConfirmingDelete(undefined);
+            void deleteTemplate(confirmingDelete.id);
+          }}
+          cancel={() => setConfirmingDelete(undefined)}
+        />
+      )}
 
       {confirmingClear && (
         <ConfirmDialog
