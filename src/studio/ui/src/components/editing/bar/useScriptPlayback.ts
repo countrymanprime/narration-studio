@@ -10,7 +10,7 @@ import { firstFrom, leadStart } from '../model';
 import type { SoundAt } from '../ribbon/useChapterSound';
 import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
-import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
+import { APP, playReadiness, playThrough, quietWhileRecording, recordingSentence, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { registerAppAudio } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
@@ -275,7 +275,8 @@ export function useScriptPlayback({
             if (why === null) return { played: true };
             // A DAW that is recording keeps the room quiet: the app does not play over it.
             const final = remoteRef.current?.refusedForRecording() === true;
-            return { played: false, why: `${capitalised(name)} could not play it: ${why ?? 'it is not answering.'}`, ...(final ? { final } : {}) };
+            if (final) return { played: false, why: recordingSentence(name), final };
+            return { played: false, why: `${capitalised(name)} could not play it: ${why ?? 'it is not answering.'}` };
           },
         });
       }

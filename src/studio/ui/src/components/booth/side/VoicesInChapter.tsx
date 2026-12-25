@@ -112,6 +112,8 @@ function VoiceRow({ voice, samples, voiceKeys }: { voice: ChapterVoice; samples:
             label={playing ? `Stop voice sample for ${voice.name}` : `Play primary voice sample for ${voice.name}`}
             aria-pressed={playing}
             disabledReason={playing ? undefined : samples.refusal}
+            // Dimmed, not mute: a press says why, as the play does (#4511).
+            onGatedPress={() => samples.play(primary, voice.name)}
             onClick={() => (playing ? samples.stop() : samples.play(primary, voice.name))}
           >
             <Icon name={playing ? 'stop' : 'play'} />

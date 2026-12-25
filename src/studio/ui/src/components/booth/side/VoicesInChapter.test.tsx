@@ -127,12 +127,12 @@ describe('In this chapter, with voice samples', () => {
     expect(screen.getAllByRole('button', { name: 'Hear the reference clip' }).every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
   });
 
-  it('the play controls are off with the refusal as their reason', async () => {
+  it('the play controls are off with the refusal as their reason, and a press asks the player, which says why', async () => {
     const samples = setup(stand({ refusal: 'Not while recording. Stop the take first.' }))!;
     const control = screen.getByRole('button', { name: 'Play primary voice sample for The Queen of Hearts' });
     expect(control.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(control);
-    expect(samples.play).not.toHaveBeenCalled();
+    expect(samples.play).toHaveBeenCalledTimes(1);
   });
 
   it('when the DAW cannot be heard the section says so and Check again asks the page for a fresh read', async () => {
