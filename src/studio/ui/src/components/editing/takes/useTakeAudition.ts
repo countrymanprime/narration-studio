@@ -6,6 +6,7 @@ import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
+import { registerAppAudio } from '../../../playback/appAudio';
 import { retryAction } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
@@ -116,6 +117,17 @@ export function useTakeAudition({
     stop();
     setStops((n) => n + 1);
   }, [stop]);
+
+  // The recording stops the take (the range player), and ends a comparison run with it.
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (shown.current.playing === null || shown.current.inDaw) return false;
+        stopFromOutside();
+        return true;
+      }),
+    [stopFromOutside],
+  );
 
   const play = useCallback(
     (take: LineTake) => {

@@ -16,6 +16,7 @@ import { plural } from '../../../plural';
 import { shortName } from '../../../studio/drafts/draftSentence';
 import { useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
+import { useRowRemoval } from '../../../hooks/useRowRemoval';
 
 const COLOUR_LABELS: Record<GuideTypeColour, string> = { green: 'Green', blue: 'Blue', violet: 'Violet', amber: 'Amber', teal: 'Teal', rose: 'Rose' };
 // A type's hue is drawn from the token its chips use (`typeHueColour`), so the choice and the chip cannot differ.
@@ -25,9 +26,6 @@ const COLOUR_CHOICES: readonly ColourChoice<GuideTypeColour>[] = GUIDE_TYPE_COLO
   name: COLOUR_LABELS[colour],
 }));
 const NEW_NAME = 'Give the type a new name.';
-
-/** How long the controls stay off after a removal: the row below has moved up under the pointer. */
-const SETTLE_AFTER_REMOVE_MS = 600;
 
 export type StoryBibleTypesViewProps = {
   /** The host's types, in order; absent while they are read. */
@@ -57,8 +55,9 @@ function TypeRow({
   onColour,
   onSpeaks,
   onRemove,
+  removal,
   onRefuse,
-}: { type: GuideType; count?: number; last: boolean; busy: boolean } & Pick<
+}: { removal: ReturnType<typeof useRowRemoval>['remove']; type: GuideType; count?: number; last: boolean; busy: boolean } & Pick<
   StoryBibleTypesViewProps,
   'onRename' | 'onColour' | 'onSpeaks' | 'onRemove' | 'onRefuse'
 >) {
@@ -128,7 +127,8 @@ function TypeRow({
 
           disabledReason={blocked}
           pending={busy && !blocked}
-          onClick={() => onRemove(type.name)}
+          data-row-remove
+          onClick={(event) => removal(event, () => onRemove(type.name))}
         />
       </span>
     </li>
@@ -173,6 +173,7 @@ function useRowKeys(types: readonly GuideType[] | undefined) {
 /** The rows and the New type field without a panel: the Settings page's Entry types row draws this. */
 export function StoryBibleTypesList({ types, counts, busy = false, error, onRename, onColour, onSpeaks, onRemove, onAdd, onRefuse }: StoryBibleTypesViewProps) {
   const rowKey = useRowKeys(types);
+  const removal = useRowRemoval();
   const [name, setName] = useState('');
   // A name whose add is on its way is not an unsaved draft, and is added once: a Save & continue over it would send a second add that the host refuses as a duplicate (#3457 B12).
   const [adding, setAdding] = useState(false);
@@ -200,7 +201,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
   });
   return (
     <>
-      <div className="@container flex w-full min-w-0 flex-col gap-3">
+      <div ref={removal.ref} className="@container flex w-full min-w-0 flex-col gap-3">
         {types ? (
           <ul className="m-0 flex list-none flex-col gap-5 p-0 @[28.5rem]:max-w-[42rem] @[28.5rem]:gap-2">
             {types.map((type) => (
@@ -214,6 +215,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
                 onColour={onColour}
                 onSpeaks={onSpeaks}
                 onRemove={onRemove}
+                removal={removal.remove}
                 onRefuse={onRefuse}
               />
             ))}
@@ -234,7 +236,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
                 if (event.key === 'Enter') add();
               }}
             />
-            <IconButton action="add" label="Add type" pending={busy} onClick={add} />
+            <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>
         )}
         {error && (
@@ -288,19 +290,12 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     };
   }, [read]);
 
-  // Changes run one at a time, in the order they were pressed: a press never lands on a row that moved under the pointer (the controls are drawn
+  // Changes run one at a time, in the order they were pressed (the controls are drawn
   // busy while one is waiting or out, so a second press is answered, not dropped), and a press made while a rename is out waits for it. A rename is
   // committed by leaving its box, often by pressing another control, so it does not draw the others busy itself: that press must still reach them.
   const [waiting, setWaiting] = useState(0);
-  const [settling, setSettling] = useState(false);
-  const settlingNow = useRef(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tail = useRef<Promise<boolean>>(Promise.resolve(true));
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
   const change = (kind: string, call: () => Promise<void>): Promise<boolean> => {
-    // After a removal the row below has moved up under the pointer: the controls stay off (drawn busy) for a moment, so a second press of the same
-    // spot is not taken for a second choice (#3674, qa-breaker B-N1).
-    if (settlingNow.current) return Promise.resolve(false);
     const counts = kind !== 'rename';
     if (counts) setWaiting((n) => n + 1);
     const run = async (): Promise<boolean> => {
@@ -315,21 +310,13 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
         return false;
       } finally {
         if (counts) setWaiting((n) => n - 1);
-        if (kind === 'remove') {
-          settlingNow.current = true;
-          setSettling(true);
-          settleTimer.current = setTimeout(() => {
-            settlingNow.current = false;
-            setSettling(false);
-          }, SETTLE_AFTER_REMOVE_MS);
-        }
       }
     };
     const done = tail.current.then(run);
     tail.current = done;
     return done;
   };
-  const busy = waiting > 0 || settling;
+  const busy = waiting > 0;
 
   return {
     types,

@@ -1,7 +1,7 @@
 // A stopped take never restarts by a double click on Stop (#3633): Stop and Record are one button, so the second click lands on the Record that takes Stop's
 // place. Judged by the host calls and the DAW's state, with the exact sequence the owner's report gave (`?mockCallLog=1` records every host call).
 import { expect, test, type Page } from '@playwright/test';
-import { pastStartGuard } from './helpers/startGuard';
+import { pastStartGuard, slowPageClock } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 
@@ -61,10 +61,12 @@ test('Enter held on Stop acts once: one stop, and no take is started by the key 
 });
 
 test('Record works again a moment after a stop', async ({ page }) => {
+  await slowPageClock(page); // so a wait in real time shorter than the guard fails here, not only in the nightly slowed-clock run (#4489)
   await takeRunning(page);
   await stop(page).click();
   await expect.poll(() => dawRecording(page)).toBe(false);
-  await page.waitForTimeout(1300);
+  await expect(record(page)).toBeVisible(); // the guard counts from here at the latest: the button is Record again once the stop is marked
+  await pastStartGuard(page); // a Record press inside STOP_GUARD_MS of the stop is ignored, on the page's clock
   await record(page).click();
   await expect.poll(() => dawRecording(page)).toBe(true);
   expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop', 'readAloudRecordStart']);

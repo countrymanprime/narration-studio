@@ -33,11 +33,9 @@ const KNOWN: Record<string, Partial<Record<Profile, string>>> = {
     'stall then recover': 'the voice shows after 6 s',
   },
   // #3657: the lane itself shows at once on every profile, and since #4355 the take starts on a 10 s link too.
-  // #4303: the first launch of a project has no copy of the last run to paint from, so the tools still wait for the first read of the tracks (a relaunch does not: its cells
-  // below pass). They stay expected failures on a slow first launch.
+  // #4327 draws a first launch's tools from the saved project, so they are at once on every link; this cell is the line that follows.
   'the engine panel lists the tracks': {
-    '10 s': '"Reading the tracks…" for 7 s, then the saved-project fallback for a REAPER that is only slow',
-    'stall then recover': '"Reading the tracks…" for 7 s',
+    '10 s': 'the saved-project fallback for a REAPER that is only slow',
   },
 };
 const known = (scenario: string, profile: Profile) => {
@@ -187,14 +185,11 @@ for (const { name, text, ms } of PROFILES) {
       await settlePage(page);
       const reaper = page.locator('header').getByRole('button', { name: /^REAPER: / });
       await reaper.waitFor();
-      const launched = Date.now();
       await reaper.click();
       const panel = page.getByRole('dialog', { name: 'Audio engine' });
       await panel.getByRole('region', { name: 'REAPER project' }).waitFor();
-      // A first launch has no copy: the tools show when the first live read lands, which starts as the header button appears, so the wait is anchored there (link latency up to the host's 3 s wait, plus margin), not to the click.
-      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({
-        timeout: Math.max(AT_ONCE_MS + 1_000, launched + Math.min(ms, 3_000) + AT_ONCE_MS + 1_000 - Date.now()),
-      });
+      // A first launch has no copy: the saved project paints the tools while the first live read is out (#4327), so they are at once on every link.
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
       const fallback = panel.getByText('REAPER is not answering, so these are the tracks as of the last save.');
       const live = panel.getByText('REAPER’s tracks now, saved or not.');
       // A DAW that is only slow is never reported as not answering: the live list arrives, late at worst.
@@ -204,6 +199,19 @@ for (const { name, text, ms } of PROFILES) {
       // The panel is never blocked by the read.
       await page.keyboard.press('Escape');
       await expect(panel).toHaveCount(0, { timeout: AT_ONCE_MS });
+    });
+
+    // #4327: a first launch has no copy of an earlier run, and the saved project paints the tools while the live read is out. Never an expected failure.
+    test('the engine panel draws the tools at once on a first launch', async ({ page }) => {
+      await collectErrorToasts(page);
+      await page.goto(`/?mockDawLatency=${text}`);
+      await settlePage(page);
+      const reaper = page.locator('header').getByRole('button', { name: /^REAPER: / });
+      await reaper.waitFor();
+      await reaper.click();
+      const panel = page.getByRole('dialog', { name: 'Audio engine' });
+      await expect(panel.getByRole('region', { name: 'REAPER tools' })).toBeVisible({ timeout: AT_ONCE_MS + 1_000 });
+      expect(await errorToasts(page)).toEqual([]);
     });
 
     // #4303 stage B: the second launch of a project paints from the copy of the first (browser storage), so the tools need not wait for REAPER. The first visit is

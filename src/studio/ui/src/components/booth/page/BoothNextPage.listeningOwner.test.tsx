@@ -1242,6 +1242,131 @@ describe('a press the narrator left behind by changing chapter, whose take still
     expect(screen.queryByText(/Recording did not start/)).toBeNull();
   });
 
+  it('the take left by Open anyway ends on the next chapter: Record there starts its own listening, never joins the left one (#3452)', async () => {
+    const host = fakeHost();
+    const control = host.holdNextStart();
+    const daw = dawFor('reaper');
+    const listeners = new Set<(transport: { recording: boolean; playing: boolean; position: number }) => void>();
+    let recording = false;
+    const projectState = daw.projectState.bind(daw);
+    daw.projectState = (async () => ({ ...(await projectState()), playState: recording ? 'recording' : 'stopped' })) as typeof daw.projectState;
+    daw.subscribeTransport = ((listener: (transport: { recording: boolean; playing: boolean; position: number }) => void) => (
+      listeners.add(listener),
+      () => listeners.delete(listener)
+    )) as unknown as typeof daw.subscribeTransport;
+    const push = (now: boolean) =>
+      act(async () => {
+        recording = now;
+        listeners.forEach((listener) => listener({ recording: now, playing: now, position: 1 }));
+      });
+    const page = mountBooth(host, daw);
+    page.recordStop.mockResolvedValueOnce(stopRefused as never);
+    await ready();
+    await space();
+    await control();
+    await push(true);
+    await act(async () => driver.go('/booth?chapter=c2'));
+    // "Stop recording?", then "Could not stop the take".
+    for (let question = 0; question < 2; question += 1) {
+      await waitFor(() => expect(page.overlay.getSnapshot().dialogs[0]).toBeTruthy());
+      await act(async () => (page.overlay.getSnapshot().dialogs[0] as { answer: (yes: boolean) => void }).answer(true));
+      await settle();
+    }
+    await push(false);
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect(host.teleprompterStart).toHaveBeenCalledTimes(1);
+    await space();
+    await waitFor(() => expect(host.teleprompterStart).toHaveBeenCalledTimes(2));
+    expect(host.teleprompterStop).toHaveBeenCalled();
+  });
+
+  it('the take left by Open anyway ends on the next chapter: a take started in REAPER there gets its own listening too (#3452)', async () => {
+    const host = fakeHost();
+    const control = host.holdNextStart();
+    const daw = dawFor('reaper');
+    const listeners = new Set<(transport: { recording: boolean; playing: boolean; position: number }) => void>();
+    let recording = false;
+    const projectState = daw.projectState.bind(daw);
+    daw.projectState = (async () => ({ ...(await projectState()), playState: recording ? 'recording' : 'stopped' })) as typeof daw.projectState;
+    daw.subscribeTransport = ((listener: (transport: { recording: boolean; playing: boolean; position: number }) => void) => (
+      listeners.add(listener),
+      () => listeners.delete(listener)
+    )) as unknown as typeof daw.subscribeTransport;
+    const push = (now: boolean) =>
+      act(async () => {
+        recording = now;
+        listeners.forEach((listener) => listener({ recording: now, playing: now, position: 1 }));
+      });
+    // The next chapter is the armed one in the linked project, so its Booth follows a take REAPER starts.
+    const page = mountBooth(host, daw, {
+      readAloudReaperState: async () => ({
+        status: recording ? 'recording_here' : 'ready',
+        message: '',
+        trackGuid: '{T}',
+        armedCount: 1,
+        playing: recording,
+        recording,
+      }),
+      bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+    } as Partial<NarrationApi>);
+    page.recordStop.mockResolvedValueOnce(stopRefused as never);
+    await ready();
+    await space();
+    await control();
+    await push(true);
+    await act(async () => driver.go('/booth?chapter=c2'));
+    // "Stop recording?", then "Could not stop the take".
+    for (let question = 0; question < 2; question += 1) {
+      await waitFor(() => expect(page.overlay.getSnapshot().dialogs[0]).toBeTruthy());
+      await act(async () => (page.overlay.getSnapshot().dialogs[0] as { answer: (yes: boolean) => void }).answer(true));
+      await settle();
+    }
+    await push(false);
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect(host.teleprompterStart).toHaveBeenCalledTimes(1);
+    await push(true);
+    await waitFor(() => expect(host.teleprompterStart).toHaveBeenCalledTimes(2));
+    expect(host.teleprompterStop).toHaveBeenCalled();
+  });
+
+  it('a take REAPER started, left and opened again on its chapter while it records, keeps the listening it has (#3452)', async () => {
+    const host = fakeHost();
+    const daw = dawFor('reaper');
+    const listeners = new Set<(transport: { recording: boolean; playing: boolean; position: number }) => void>();
+    let recording = false;
+    const projectState = daw.projectState.bind(daw);
+    daw.projectState = (async () => ({ ...(await projectState()), playState: recording ? 'recording' : 'stopped' })) as typeof daw.projectState;
+    daw.subscribeTransport = ((listener: (transport: { recording: boolean; playing: boolean; position: number }) => void) => (
+      listeners.add(listener),
+      () => listeners.delete(listener)
+    )) as unknown as typeof daw.subscribeTransport;
+    const linked = {
+      readAloudReaperState: async () => ({
+        status: recording ? 'recording_here' : 'ready',
+        message: '',
+        trackGuid: '{T}',
+        armedCount: 1,
+        playing: recording,
+        recording,
+      }),
+      bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+    } as Partial<NarrationApi>;
+    const first = mountBooth(host, daw, linked);
+    await ready();
+    await act(async () => {
+      recording = true;
+      listeners.forEach((listener) => listener({ recording, playing: recording, position: 1 }));
+    });
+    await waitFor(() => expect(host.teleprompterStart).toHaveBeenCalledTimes(1));
+    await settle();
+    first.view.unmount();
+    mountBooth(host, daw, linked);
+    await screen.findByRole('button', { name: /^Stop$/ });
+    await settle();
+    expect(host.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(host.teleprompterStop).not.toHaveBeenCalled();
+  });
+
   // #3712: the next chapter's page finds the DAW still recording, as it would a take of its own, and wrote a run of the chapter it opened for it, none for the one recorded.
   it('a take left recording by Open anyway is written as a run of the chapter it began in, never of the chapter opened', async () => {
     const host = fakeHost();

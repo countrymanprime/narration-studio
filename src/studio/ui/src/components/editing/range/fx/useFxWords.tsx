@@ -112,7 +112,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
       (e: unknown) => {
         if (!live) return;
         setList(null);
-        setListWhy(e instanceof Error ? e.message : String(e));
+        setListWhy((e instanceof Error ? e.message : String(e)) || NO_ANSWER);
       },
     );
     return () => {
