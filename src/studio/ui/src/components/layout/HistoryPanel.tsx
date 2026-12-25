@@ -8,6 +8,7 @@ import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { StatusBadge } from '../primitives/StatusBadge';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
 
 type HistoryJournal = Pick<Journal, 'entries' | 'shown' | 'forget' | 'subscribe' | 'undo'>;
@@ -43,6 +44,9 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
   };
+
+  // The one rule for a row's remove button (#4466). Its `ref` is left off: the next row may offer Undo, so focus is placed below.
+  const removal = useRowRemoval();
 
   // Where a removed row stood, so the keyboard goes on to the button of the row that took its place; with none to take, to the panel.
   // shortcut: a button the DAW's answer disables a moment later still drops the focus, as an ordinary Undo does here.
@@ -88,7 +92,14 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
                     {row.removable ? (
-                      <IconButton action="remove" label="Remove from history" size="sm" aria-describedby={sentenceId} onClick={() => forget(row)} />
+                      <IconButton
+                        action="remove"
+                        label="Remove from history"
+                        size="sm"
+                        data-row-remove
+                        aria-describedby={sentenceId}
+                        onClick={(event) => removal.remove(event, () => forget(row))}
+                      />
                     ) : (
                       <Button
                         variant="secondary"
