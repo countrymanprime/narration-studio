@@ -4,7 +4,7 @@ import { EDITABLE } from '../../../../input/targets';
 import { useCommand } from '../../../../input/useCommand';
 import { useCommandProvider, type ProvidedCommand } from '../../../../input/commandProviders';
 import { useSearchSource, type SearchHit, type SearchSource } from '../../../../registries/search';
-import { bookmarkMenuLabel, bookmarkSnippet, bookmarkTitle, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
+import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
 
 const BOOKMARKS_GROUP = 'Bookmarks';
 
@@ -16,7 +16,7 @@ export type BookmarkCommandsOptions = {
   onGoTo: (bookmark: Bookmark) => void;
   /** Bookmark where the page is. Absent when the page has no such place: then no "Bookmark here" and no `B` key. */
   onHere?: () => void;
-  /** Where stepping starts: the last one gone to while in view, else the selection or caret, else the top of the page. */
+  /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
   /** Said when a step finds no bookmark. */
   onNone?: () => void;
@@ -56,7 +56,7 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
       const out: ProvidedCommand[] = bookmarks.map((b) => ({
         id: `bookmark.go.${b.id}`,
         group: BOOKMARKS_GROUP,
-        label: bookmarkMenuLabel(b, lineText),
+        label: bookmarkMenuLabel(b, lineText, chapterName(b.chapterId)),
         hint: `${b.note} ${chapterName(b.chapterId)}`.trim().toLowerCase(),
         run: () => onGoTo(b),
       }));
@@ -77,7 +77,7 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     () => (term) => {
       const needle = term.toLowerCase();
       return bookmarks.flatMap((b): SearchHit[] => {
-        const title = bookmarkTitle(b, lineText);
+        const title = bookmarkListTitle(b, lineText, chapterName(b.chapterId));
         const words = bookmarkSnippet(b, lineText);
         const sub = [b.note.trim(), chapterName(b.chapterId)].filter(Boolean).join(' · ');
         const haystack = `${title} ${b.note} ${words} ${chapterName(b.chapterId)}`.toLowerCase();
