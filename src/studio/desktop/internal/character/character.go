@@ -108,6 +108,8 @@ type Config struct {
 	// ProjectReader reads the saved .rpp ProjectFile resolves; nil falls back to tracks.Parse
 	// directly, so a Config literal built before this field existed keeps reading exactly as it did before.
 	ProjectReader dawport.ProjectReader
+	// Reporter tells the narrator about a file that cannot be read; nil only logs nothing.
+	Reporter *persist.Reporter
 }
 
 // Service lists a project's regions and manages its reference approvals.
@@ -265,7 +267,10 @@ func (s *Service) Revoke(id string) error {
 func (s *Service) RemoveAll() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.writeLocked(referencesFile{References: []Reference{}})
+	if err := s.writeLocked(referencesFile{References: []Reference{}}); err != nil {
+		return err
+	}
+	return persist.DropPrevious(referencesPath(s.config.Project))
 }
 
 // References lists every stored reference, each annotated with whether the
@@ -296,10 +301,9 @@ func (s *Service) References() ([]ApprovedReference, error) {
 // readLocked reads references.json; s.mu must be held.
 func (s *Service) readLocked() (referencesFile, error) {
 	empty := referencesFile{SchemaVersion: referencesSchemaVersion, References: []Reference{}}
-	reporter := (*persist.Reporter)(nil)
 	var decoded referencesFile
 	newer := 0
-	outcome := reporter.ReadJSON(referencesPath(s.config.Project), what, persist.NarratorData, func(raw []byte) error {
+	outcome := s.config.Reporter.ReadJSON(referencesPath(s.config.Project), what, persist.NarratorData, func(raw []byte) error {
 		var candidate referencesFile
 		if err := json.Unmarshal(raw, &candidate); err != nil {
 			return err
@@ -348,6 +352,7 @@ func (s *Service) writeLocked(file referencesFile) error {
 	if s.rename != nil {
 		rename = s.rename
 	}
+	s.config.Reporter.KeepPrevious(path)
 	if err := rename(temporary, path); err != nil {
 		return fmt.Errorf("could not activate the %s file: %w", what, err)
 	}

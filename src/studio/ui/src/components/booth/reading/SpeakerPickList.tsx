@@ -23,7 +23,6 @@ export function SpeakerPickList({
   inChapter,
   reason,
   aliases,
-  pickKeys,
   onPick,
 }: {
   id: string;
@@ -39,8 +38,6 @@ export function SpeakerPickList({
   reason?: string;
   /** Other names of a listed character, found by typing (a nickname), never listed as rows of their own. */
   aliases?: ReadonlyMap<string, readonly string[]>;
-  /** The keys that pick, named in the header row beside the box, where Enter is not the pick: the Booth's take key owns it, so the Booth passes Shift+Enter; the Script page, where Enter picks, passes none. */
-  pickKeys?: string[];
   onPick: (name: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -140,7 +137,6 @@ export function SpeakerPickList({
         selectedId={confirmed && !unknown ? `pick:${speaker}` : undefined}
         onPick={pick}
         onKey={onKey}
-        pickKeys={pickKeys}
         empty="No one matches."
       />
     </div>

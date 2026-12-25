@@ -54,6 +54,7 @@ const NOTIFIABLE_JOB_KINDS = new Set([
   'spacy_install',
   'transcript_compare',
   'manuscript_import',
+  'extraction_scan',
   'recording_coverage',
   'measurement',
   'diagnostics',

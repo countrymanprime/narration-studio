@@ -116,7 +116,7 @@ func TestConfirmWritesOnlyTheStatusAndTheDecisionsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{brand.ProjectFolder + "/manuscript-notes.json", brand.ProjectFolder + "/stage-decisions.json"}
+	want := []string{brand.ProjectFolder + "/manuscript-notes.json", brand.ProjectFolder + "/manuscript-notes.json.previous", brand.ProjectFolder + "/stage-decisions.json"}
 	if got := changedFiles(before, snapshot(t, project)); !slices.Equal(got, want) {
 		t.Fatalf("Confirm changed %v, want exactly %v", got, want)
 	}

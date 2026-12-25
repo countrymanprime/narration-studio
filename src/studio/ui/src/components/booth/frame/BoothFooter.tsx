@@ -59,7 +59,7 @@ export function useRoomTone(port: { roomTone(mic: string): Promise<Measured<numb
 }
 
 /** Cold read (#2251 item 13): `on` while one runs; `mode` is whether the main button reads cold (chosen in the side menu), `setMode` changes it. */
-export type ColdReadToggle = { on: boolean; mode: boolean; setMode: (cold: boolean) => void; starting?: boolean };
+export type ColdReadToggle = { on: boolean; mode: boolean; setMode: (cold: boolean) => void; starting?: boolean; lockedReason?: string };
 
 type Mic = Pick<LevelsMenuProps, 'engine' | 'dawName' | 'reachable' | 'offReason' | 'device' | 'onDevice' | 'listen' | 'micNote' | 'levels' | 'recorderMeter'>;
 
@@ -161,7 +161,14 @@ export function BoothFooter({
               keymap={keymap}
               recording={recording}
               mainButton={
-                coldRead ? { cold: coldRead.mode, onChange: coldRead.setMode, locked: recording || coldRead.on || Boolean(coldRead.starting) } : undefined
+                coldRead
+                  ? {
+                      cold: coldRead.mode,
+                      onChange: coldRead.setMode,
+                      locked: recording || coldRead.on || Boolean(coldRead.starting),
+                      reason: coldRead.lockedReason,
+                    }
+                  : undefined
               }
               warn={Boolean(listenWhy)}
               level={level}

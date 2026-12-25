@@ -160,6 +160,7 @@ func (m *Manifest) Save(projectFolder string) error {
 	if err != nil {
 		return err
 	}
+	(*persist.Reporter)(nil).KeepPrevious(path)
 	if err := persist.WriteFile(path, bytes, 0o600); err != nil {
 		return fmt.Errorf("could not write project.json: %w", err)
 	}

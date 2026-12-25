@@ -628,21 +628,20 @@ test('a held Enter in the exit of the chapter list stops the cold read once and 
   await expect(alertQuestion(page)).toHaveCount(0);
 });
 
-// No take running (#4175): Enter on a highlighted item of the right-click menu is the take key, not a pick. It starts the take, closes the menu and bookmarks nothing; before, the pick's Enter and a
-// second Enter inside the exit were swallowed so that a double Enter could not record, and a pick by Enter was an Enter that did not start a take.
-test('Enter on a highlighted item of the right-click menu starts the take, closes the menu and picks nothing, with motion on', async ({ page }) => {
+// No take running (#4339): Enter on a highlighted item of the right-click menu chooses it, as in any picker, and starts no take.
+test('Enter on a highlighted item of the right-click menu picks it and starts no take, with motion on', async ({ page }) => {
   await openBoothWithMotion(page);
   await showChapterTop(page);
   await page.locator('[data-word]').nth(40).click({ button: 'right' });
   await expect(page.getByRole('menu')).toBeVisible();
   await highlight(page, /^Bookmark here/);
   await page.keyboard.press('Enter');
-  await expect(stop(page)).toBeVisible();
   await endExits(page);
   await quiet(page);
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.locator('[data-bookmark]')).toHaveCount(0);
-  expect(await dawRecording(page)).toBe(true);
+  await expect(page.getByText('Bookmark added.').first()).toBeVisible();
+  await expect(stop(page)).toHaveCount(0);
+  expect(await dawRecording(page)).toBeFalsy();
 });
 
 // A pick by a click, then the footswitch's Enter 20 ms into the exit with no take running: the Enter is the take key and starts one.

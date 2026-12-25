@@ -100,7 +100,7 @@ describe('the chapter list is stale on what changes its recorded fields (#3658)'
 
 describe('the chapter text cache is stale on what replaces the manuscript (#3658)', () => {
   it('lists the job end and the manuscript topic', () => {
-    const { chapterText } = createKeyedSlots({ manuscriptParagraphs: vi.fn() });
+    const { chapterText } = createKeyedSlots({ manuscriptParagraphs: vi.fn(), manuscriptParagraphIds: vi.fn() });
     expect(chapterText.events).toContain('job:ended');
     expect(chapterText.topics).toContain(MANUSCRIPT_CHANGED);
   });

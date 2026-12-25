@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -15,10 +15,12 @@ import { Popover } from '../../primitives/Popover';
 import { KindChip } from '../../primitives/KindChip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
+import { useRowWindow, type RowSizes } from '../../../hooks/rowWindow';
 import { AddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
@@ -36,9 +38,9 @@ const PLAY_OFF = 'Playing the original around a line is not available here. Open
 const ROW_HEIGHT = '[&>td]:h-[57px]';
 /**
  * Fixed columns, so a Recorded line, a left-out line or a chapter switch never moves them (alignment audit XPK-3): include, Time, Type,
- * the line (the rest), From, Status (the pill and "Not in the DAW yet" under it) and the four actions with Remove set apart.
+ * the line (the rest), Status (the pill and "Not in the DAW yet" under it) and the four actions with Remove set apart.
  */
-const COLUMNS = ['2.625rem', '4.75rem', '6.5rem', 'auto', '4.5rem', '6.25rem', '12rem'] as const;
+const COLUMNS = ['2.25rem', '4.75rem', '7rem', 'auto', '7.25rem', '12rem'] as const;
 /**
  * Every cell starts at the row's top, 10 px in, and each one-line cell is a 36 px box (the icon buttons' height) centring what it holds,
  * so the checkbox, time, chip, source, status and buttons sit on the line's first text line in a tall row as in a short one (XPK-1).
@@ -54,7 +56,7 @@ const LINE_TEXT = 'pt-4! pb-2.5! leading-6';
  * wide as its widest cell down the list and a short chip ("Noise") does not pull its row's source left of the others (alignment audit A3).
  */
 const NARROW_TABLE =
-  '@max-[46rem]:block @max-[46rem]:[&>colgroup]:hidden @max-[46rem]:[&>thead]:sr-only @max-[46rem]:[&>tbody]:grid @max-[46rem]:[&>tbody]:grid-cols-[auto_auto_auto_minmax(0,1fr)_auto_auto] @max-[46rem]:[&>tbody]:gap-x-3 @max-[30rem]:[&>tbody]:grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] @max-[46rem]:[&_td]:h-auto! @max-[46rem]:[&_td]:border-b-0';
+  '@max-[46rem]:block @max-[46rem]:[&>colgroup]:hidden @max-[46rem]:[&>thead]:sr-only @max-[46rem]:[&>tbody]:grid @max-[46rem]:[&>tbody]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] @max-[46rem]:[&>tbody]:gap-x-3 @max-[30rem]:[&>tbody]:grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[46rem]:[&_td]:h-auto! @max-[46rem]:[&_td]:border-b-0';
 const NARROW_ROW =
   '@max-[46rem]:grid! @max-[46rem]:col-span-full @max-[46rem]:grid-cols-subgrid @max-[46rem]:border-b @max-[46rem]:border-[var(--border)] @max-[46rem]:px-4 @max-[46rem]:py-2 @max-[46rem]:last:border-b-0 @max-[46rem]:[&>td]:px-0! @max-[46rem]:[&>td]:py-0!';
 /** The line's cell in a narrow row: the second line, from the time's column to the end. */
@@ -80,6 +82,18 @@ const OWN_KEYS = 'button, a, input, textarea, select, [role="checkbox"]';
 /** The toast topic of a removal with no Undo; one within `REMOVED_RUN_MS` of the last counts with it (the toast lasts five seconds). */
 const REMOVED_TOPIC = 'pickups:removed';
 const REMOVED_RUN_MS = 5_000;
+
+/**
+ * One row of the table's body: a chapter's band, a pickup, or Show where under the selected pickup. A long list draws only the rows near the view
+ * (`useRowWindow`; #4351: 1,700 lines took minutes to draw), so the rows are one flat list and a row's `key` is how its height is remembered.
+ */
+type Line =
+  | { kind: 'band'; key: string; name: string; open: number }
+  | { kind: 'pickup'; key: string; pickup: PickupItem }
+  | { kind: 'where'; key: string; pickup: PickupItem };
+
+/** A row's height until it has been drawn and measured: the band, the one-line pickup, and Show where with its three paragraphs. */
+const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 180 };
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -168,26 +182,82 @@ export function PickupsTable({
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
+  /* The row the next render puts focus on: it may not be drawn yet (a long list), so it is asked for and focused once it is there. */
+  const [target, setTarget] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+
+  const list = useMemo(() => inScope(pickups, scope), [pickups, scope]);
+  const tabbable = list.some((pickup) => pickup.id === selected) ? selected : (list[0]?.id ?? null);
+  const lines = useMemo(
+    () =>
+      groupByChapter(list, chapters).flatMap((group): Line[] => [
+        { kind: 'band', key: `band:${group.chapter.id}`, name: group.chapter.name, open: group.open },
+        ...group.items.flatMap((pickup): Line[] => [
+          { kind: 'pickup', key: `pickup:${pickup.id}`, pickup },
+          ...(pickup.id === selected ? [{ kind: 'where' as const, key: `where:${pickup.id}`, pickup }] : []),
+        ]),
+      ]),
+    [list, chapters, selected],
+  );
+  const sizes = useMemo<RowSizes>(
+    () => ({
+      keyOf: (index) => lines[index]!.key,
+      estimate: (index) => ESTIMATE[lines[index]!.kind],
+      // Tab leaves a kept row for the next or previous pickup, which may be past a chapter's band (nothing there takes focus).
+      with: (index) => {
+        let from = index - 1;
+        while (from >= 0 && lines[from]!.kind !== 'pickup') from -= 1;
+        let to = index + 1;
+        while (to < lines.length && lines[to]!.kind !== 'pickup') to += 1;
+        return { start: from < 0 ? index : from, end: Math.min(lines.length, to + 1) };
+      },
+    }),
+    [lines],
+  );
+  /* The pickups' ids in the order they are drawn, which is what Up, Down and a removal move along (not the rows that happen to be drawn). */
+  const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
+  const latestOrder = useRef(order);
+  latestOrder.current = order;
+  // Kept drawn wherever the view is: the row being moved to, else the row with focus or with the focused control (a pickup's, or its Show where),
+  // else the list's tab stop.
+  const kept = [target && `pickup:${target}`, focused, tabbable && `pickup:${tabbable}`].reduce<number>(
+    (found, key) => (found >= 0 || !key ? found : lines.findIndex((line) => line.key === key)),
+    -1,
+  );
+  const { ref: rows, windowed, tracking, ranges, offsetOf } = useRowWindow(lines.length, kept, sizes);
+  const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
+  const rowOf = (id: string) => body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(id)}"]`);
+  useLayoutEffect(() => {
+    // A line this view does not list is not waited for: a later change of chapter must not pull focus back to it.
+    if (target && !order.includes(target)) setTarget(null);
+    const row = target ? rowOf(target) : null;
+    if (!row) return;
+    row.focus();
+    setTarget(null);
+  }, [target, drawn, lines, order]);
+  const goTo = (id: string) => {
+    setSelected(id);
+    setTarget(id);
+  };
+
   /* Back from the Booth: select the line the narrator left from and put focus on it, once, when it first appears. */
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !returnTo || !pickups.some((pickup) => pickup.id === returnTo)) return;
     restored.current = true;
-    setSelected(returnTo);
-    body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(returnTo)}"]`)?.focus();
+    goTo(returnTo);
   }, [returnTo, pickups]);
 
   useEffect(() => {
     if (!reveal) return;
-    setSelected(reveal.id);
-    // The pick can change the chapter showing, so the row exists only after this render has drawn.
-    const frame = requestAnimationFrame(() => body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(reveal.id)}"]`)?.focus());
+    // Two frames later, as the Production board does: the jump menu hands focus back as it closes, and the row is focused after that. The pick can
+    // change the chapter showing, so the row is focused by whichever render draws it.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => goTo(reveal.id));
+    });
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
-  const list = inScope(pickups, scope);
-  const groups = groupByChapter(list, chapters);
-  const tabbable = list.some((pickup) => pickup.id === selected) ? selected : (list[0]?.id ?? null);
   // A pickup is added to a chapter with text to re-read, so the credits are never the target.
   const addTo = chapters.find((chapter) => chapter.id === currentChapterId && !chapter.credits) ?? chapters.find((chapter) => !chapter.credits) ?? chapters[0];
 
@@ -227,7 +297,7 @@ export function PickupsTable({
       let undo: { undo: RemoveUndo; entry: number } | undefined;
       let removed = false;
       /* Focus goes to the line that takes this one's place as the page draws it (grouped by chapter, not in the host's order), so a keyboard user keeps their place instead of starting again from the top. */
-      const drawn = [...(body.current?.querySelectorAll<HTMLTableRowElement>(`tr[${PICKUP_ROW}]`) ?? [])].map((row) => row.getAttribute(PICKUP_ROW));
+      const drawn = latestOrder.current;
       const at = drawn.indexOf(pickup.id);
       const nextId = drawn[at + 1] ?? drawn[at - 1] ?? null;
       await said(overlay, async () => {
@@ -249,11 +319,8 @@ export function PickupsTable({
         );
       }
       requestAnimationFrame(() => {
-        const row = nextId && body.current?.querySelector<HTMLTableRowElement>(`tr[${PICKUP_ROW}="${CSS.escape(nextId)}"]`);
-        if (row && nextId) {
-          setSelected(nextId);
-          row.focus();
-        } else region.current?.focus();
+        if (nextId && latestOrder.current.includes(nextId)) goTo(nextId);
+        else region.current?.focus();
       });
     });
 
@@ -291,13 +358,9 @@ export function PickupsTable({
   /* Up and Down move between lines; Space includes or leaves out; Enter opens the line in the Booth. */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
     if ((event.target as Element).closest(OWN_KEYS)) return;
-    const rows = [...(body.current?.querySelectorAll<HTMLTableRowElement>(`tr[${PICKUP_ROW}]`) ?? [])];
-    const at = rows.indexOf(event.currentTarget);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const next = rows[clamp(at + (event.key === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)];
-      setSelected(next.getAttribute(PICKUP_ROW));
-      next.focus();
+      goTo(order[clamp(order.indexOf(pickup.id) + (event.key === 'ArrowDown' ? 1 : -1), 0, order.length - 1)]!);
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {
@@ -367,12 +430,12 @@ export function PickupsTable({
         </div>
       )}
       {read.kind === 'loading' ? (
-        /* The table's own shape while it is read: a header row's height, then 57 px rows ruled like the table's, each a checkbox, a time,
+        /* The table's own shape while it is read: a header row's height, then 71 px rows ruled like the table's, each a checkbox, a time,
            a chip and a line at the table's 16 px inset, so the list does not jump when it arrives (XPK-15). */
         <LoadingRegion label="Loading the pickups" status="Reading the pickup list…" className="flex flex-col">
           <div className="h-[var(--header-row-height)] border-b border-[var(--border)]" />
           {[0, 1, 2].map((row) => (
-            <div key={row} className="flex h-[57px] items-center gap-4 border-b border-[var(--border)] px-4 last:border-b-0">
+            <div key={row} className="flex h-[71px] items-center gap-4 border-b border-[var(--border)] px-4 last:border-b-0">
               <Skeleton className="size-4 flex-none" />
               <Skeleton className="w-14 flex-none" />
               <Skeleton className="w-16 flex-none" />
@@ -392,118 +455,143 @@ export function PickupsTable({
         /* `--panel-pad: 0`: the table's first text starts 16 px in, under the title, and its last rule gives way to the card's border (R3PK-1,
            XPK-13). The box is the container the narrow rows ask about. */
         <div
+          // Its own element: the empty and failed states must not reuse it, since a long list's height is held on it for a moment (`rowWindow.ts`).
+          key="table"
           ref={body}
           className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px]"
           tabIndex={0}
           role="group"
           aria-label="Pickups scroll area"
         >
-          <Table label="Pickups" columns={COLUMNS} className={NARROW_TABLE}>
+          <Table label="Pickups" columns={COLUMNS} rowCount={windowed ? lines.length + 1 : undefined} className={NARROW_TABLE}>
             <TableHead>
               <TableRow>
                 <TableHeader hiddenLabel="Include in the session" />
                 <TableHeader>Time</TableHeader>
                 <TableHeader>Type</TableHeader>
                 <TableHeader>Line to re-record</TableHeader>
-                <TableHeader>From</TableHeader>
                 <TableHeader>Status</TableHeader>
                 <TableHeader hiddenLabel="Actions" />
               </TableRow>
             </TableHead>
-            <TableBody>
-              {groups.map((group) => (
-                <GroupRows key={group.chapter.id} name={group.chapter.name} open={group.open}>
-                  {group.items.map((pickup) => (
-                    <Fragment key={pickup.id}>
-                      {/* native-control-ok: a pickup row keeps one row in the tab order and its own Up, Down, Space and Enter keys; TableRow makes every row a tab stop. */}
-                      <tr
-                        {...{ [PICKUP_ROW]: pickup.id }}
-                        tabIndex={pickup.id === tabbable ? 0 : -1}
-                        aria-selected={pickup.id === selected}
-                        onClick={(event) => {
-                          if ((event.target as Element).closest(OWN_KEYS)) return;
-                          setSelected(pickup.id);
-                          event.currentTarget.focus();
-                        }}
-                        onKeyDown={(event) => rowKey(event, pickup)}
-                        data-left-out={leftOut(pickup) || undefined}
-                        className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected ? 'bg-[var(--row-selected)]' : ''}`}
-                      >
-                        <TableCell valign="top" className={CELL_TOP}>
-                          <span className={LINE_BOX}>
-                            <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} onChange={(checked) => setIncluded(pickup.id, checked)}>
-                              <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
-                            </Checkbox>
-                          </span>
-                        </TableCell>
-                        <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
-                          {pickupTime(pickup.time)}
-                        </TableCell>
-                        <TableCell valign="top" className={CELL_TOP}>
-                          <span className={`${LINE_BOX} whitespace-nowrap`}>
-                            <PickupType pickup={pickup} />
-                          </span>
-                        </TableCell>
-                        <TableCell valign="top" className={`${LINE_TEXT} ${NARROW_LINE} ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`} style={{ fontSize: 16 }}>
-                          <ScriptLine text={pickup.script} plain={pickup.source === 'you'} />
-                        </TableCell>
-                        <TableCell muted valign="top" className={CELL_TOP}>
-                          <PickupSource pickup={pickup} />
-                        </TableCell>
-                        <TableCell valign="top" className={CELL_TOP}>
-                          <span className={`${LINE_BOX} flex-col items-start! justify-center`} title={pickup.done && pickup.waiting ? WAITING : undefined}>
-                            <StatusBadge
-                              tone={statusTone(pickup.done ? 'recorded' : 'open_pickup')}
-                              label={statusLabel(pickup.done ? 'recorded' : 'open_pickup')}
-                            />
-                            {pickup.done && pickup.waiting && (
-                              <span className="mt-1 block text-[0.75rem] leading-tight text-[var(--text-muted)]">Not in the DAW yet</span>
-                            )}
-                          </span>
-                        </TableCell>
-                        <TableCell valign="top" className={`${CELL_TOP} ${NARROW_ACTIONS}`}>
-                          <div className="flex flex-nowrap items-center justify-end gap-1">
-                            {/* The reason a line cannot be played is read with the button, not only shown on focus as a hint. */}
-                            <IconButton
-                              action={original?.playingId === pickup.id ? 'stop' : 'play'}
-                              label={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
-                              pending={original?.pendingId === pickup.id}
-                              disabledReason={original ? original.unavailable(pickup) : PLAY_OFF}
-                              aria-describedby={(original ? original.unavailable(pickup) : PLAY_OFF) ? `${playOffId}-${pickup.id}` : undefined}
-                              onClick={() => original?.play(pickup)}
-                            />
-                            {(original ? original.unavailable(pickup) : PLAY_OFF) && (
-                              <span id={`${playOffId}-${pickup.id}`} className="sr-only">
-                                {original ? original.unavailable(pickup) : PLAY_OFF}
-                              </span>
-                            )}
-                            <IconButton action="openInBooth" label="Open in Booth at this line" onClick={() => onOpenInBooth([pickup])} />
-                            {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
-                            <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
-                            <IconButton
-                              action={pickup.done ? 'markedDone' : 'markDone'}
-                              label={pickup.done ? 'Mark open again' : 'Mark recorded'}
-                              onClick={() => setDone(pickup.id, !pickup.done)}
-                            />
-                            {/* Remove, the one action that takes a line away, is set apart from the three beside it by a rule (XPK-16). */}
-                            <span aria-hidden className="mx-1 h-6 w-px flex-none bg-[var(--border)]" />
-                            <IconButton action="remove" label="Remove from pickups" variant="danger" onClick={(event) => remove(pickup, event)} />
-                          </div>
-                        </TableCell>
-                      </tr>
-                      {pickup.id === selected && (
-                        <ShowWhere
-                          pickup={pickup}
-                          where={where}
-                          canFine={Boolean(onFine)}
-                          onFine={() => fine(pickup)}
-                          onGoToNote={() => onGoToProof(pickup.findingId)}
+            <TableBody
+              bodyRef={rows}
+              onFocus={(event) => tracking && setFocused((event.target as Element).closest<HTMLElement>('tr[data-window-key]')?.dataset.windowKey ?? null)}
+              onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setFocused(null)}
+            >
+              {drawnRows(lines.length, ranges).map((item) => {
+                if ('gap' in item) {
+                  const [from, to] = item.gap;
+                  // The spacers keep their elements while the rows between them are swapped: keyed by place from the end, not by row. With both replaced,
+                  // the table is empty for a moment and WebKit puts the scroll back at the top.
+                  return (
+                    <TableSpacer
+                      key={to === lines.length ? 'gap:end' : `gap:${item.ordinal}`}
+                      height={offsetOf(to) - offsetOf(from)}
+                      columns={COLUMNS.length}
+                      className={NARROW_SPAN_ROW}
+                    />
+                  );
+                }
+                const line = lines[item.index]!;
+                const rowIndex = windowed ? item.index + 2 : undefined;
+                if (line.kind === 'band') return <BandRow key={line.key} windowKey={line.key} rowIndex={rowIndex} name={line.name} open={line.open} />;
+                const { pickup } = line;
+                if (line.kind === 'where') {
+                  return (
+                    <ShowWhere
+                      key={line.key}
+                      windowKey={line.key}
+                      rowIndex={rowIndex}
+                      pickup={pickup}
+                      where={where}
+                      canFine={Boolean(onFine)}
+                      onFine={() => fine(pickup)}
+                      onGoToNote={() => onGoToProof(pickup.findingId)}
+                    />
+                  );
+                }
+                return (
+                  /* native-control-ok: a pickup row keeps one row in the tab order and its own Up, Down, Space and Enter keys; TableRow makes every row a tab stop. */
+                  <tr
+                    key={line.key}
+                    {...{ [PICKUP_ROW]: pickup.id }}
+                    data-window-key={line.key}
+                    aria-rowindex={rowIndex}
+                    tabIndex={pickup.id === tabbable ? 0 : -1}
+                    aria-selected={pickup.id === selected}
+                    onClick={(event) => {
+                      if ((event.target as Element).closest(OWN_KEYS)) return;
+                      setSelected(pickup.id);
+                      event.currentTarget.focus();
+                    }}
+                    onKeyDown={(event) => rowKey(event, pickup)}
+                    data-left-out={leftOut(pickup) || undefined}
+                    className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected ? 'bg-[var(--row-selected)]' : ''}`}
+                  >
+                    <TableCell valign="top" className={CELL_TOP}>
+                      <span className={LINE_BOX}>
+                        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} onChange={(checked) => setIncluded(pickup.id, checked)}>
+                          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
+                        </Checkbox>
+                      </span>
+                    </TableCell>
+                    <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
+                      {pickupTime(pickup.time)}
+                    </TableCell>
+                    {/* Its right padding is the chip's: "Extra words" needs the room. A long type wraps inside its chip, never past the cell. */}
+                    <TableCell valign="top" className={`${CELL_TOP} pr-0.5!`}>
+                      <span className={`${LINE_BOX} min-w-0 wrap-anywhere hyphens-auto`}>
+                        <PickupType pickup={pickup} />
+                      </span>
+                      <PickupSource pickup={pickup} />
+                    </TableCell>
+                    <TableCell valign="top" className={`${LINE_TEXT} ${NARROW_LINE} ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`} style={{ fontSize: 16 }}>
+                      <ScriptLine text={pickup.script} plain={pickup.source === 'you'} />
+                    </TableCell>
+                    <TableCell valign="top" className={CELL_TOP}>
+                      <span className={`${LINE_BOX} flex-col items-start! justify-center`} title={pickup.done && pickup.waiting ? WAITING : undefined}>
+                        <StatusBadge
+                          tone={statusTone(pickup.done ? 'recorded' : 'open_pickup')}
+                          label={statusLabel(pickup.done ? 'recorded' : 'open_pickup')}
                         />
-                      )}
-                    </Fragment>
-                  ))}
-                </GroupRows>
-              ))}
+                        {pickup.done && pickup.waiting && (
+                          <span className="mt-1 block max-w-16 text-[0.75rem] leading-tight text-[var(--text-muted)]">Not in the DAW yet</span>
+                        )}
+                      </span>
+                    </TableCell>
+                    <TableCell valign="top" className={`${CELL_TOP} ${NARROW_ACTIONS}`}>
+                      <div className="flex flex-nowrap items-center justify-end gap-1">
+                        {/* The reason a line cannot be played is read with the button, not only shown on focus as a hint. */}
+                        <IconButton
+                          action={original?.playingId === pickup.id ? 'stop' : 'play'}
+                          label={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
+                          pending={original?.pendingId === pickup.id}
+                          disabledReason={original ? original.unavailable(pickup) : PLAY_OFF}
+                          aria-describedby={(original ? original.unavailable(pickup) : PLAY_OFF) ? `${playOffId}-${pickup.id}` : undefined}
+                          onClick={() => original?.play(pickup)}
+                        />
+                        {(original ? original.unavailable(pickup) : PLAY_OFF) && (
+                          <span id={`${playOffId}-${pickup.id}`} className="sr-only">
+                            {original ? original.unavailable(pickup) : PLAY_OFF}
+                          </span>
+                        )}
+                        <IconButton action="openInBooth" label="Open in Booth at this line" onClick={() => onOpenInBooth([pickup])} />
+                        {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
+                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
+                        <IconButton
+                          action={pickup.done ? 'markedDone' : 'markDone'}
+                          label={pickup.done ? 'Mark open again' : 'Mark recorded'}
+                          onClick={() => setDone(pickup.id, !pickup.done)}
+                        />
+                        {/* Remove, the one action that takes a line away, is set apart from the three beside it by a rule (XPK-16). */}
+                        <span aria-hidden className="mx-1 h-6 w-px flex-none bg-[var(--border)]" />
+                        <IconButton action="remove" label="Remove from pickups" variant="danger" onClick={(event) => remove(pickup, event)} />
+                      </div>
+                    </TableCell>
+                  </tr>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -530,12 +618,16 @@ export function PickupsTable({
  * verbs a line from a note has on Pickups, Fine, not a pickup and Go to the note in Proof. A line from no note has both off, saying why.
  */
 function ShowWhere({
+  windowKey,
+  rowIndex,
   pickup,
   where,
   canFine,
   onFine,
   onGoToNote,
 }: {
+  windowKey: string;
+  rowIndex?: number;
   pickup: PickupItem;
   where?: (pickup: PickupItem) => ReactNode;
   canFine: boolean;
@@ -544,8 +636,8 @@ function ShowWhere({
 }) {
   const noNote = !pickup.findingId;
   return (
-    <TableRow data={{ 'data-show-where': pickup.id }} className={NARROW_SPAN_ROW}>
-      <TableCell colSpan={7} className="bg-[var(--surface-2)]">
+    <TableRow data={{ 'data-show-where': pickup.id, 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
+      <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
         <section aria-label={`Where ${pickupTime(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
           {where?.(pickup)}
           <div className="flex flex-wrap items-center gap-2">
@@ -572,18 +664,18 @@ function PickupType({ pickup }: { pickup: PickupItem }) {
 }
 
 /**
- * The From column: the source on its line and a speech check's score under it, muted, so "Speech · 0.97" never breaks at its dot (XPK-2).
- * Each line is the cell's width, so the two end at one x whatever the font draws (alignment rule A2).
+ * Where the line came from, muted under its type chip (#4362: a column of its own left the line a fifth of the window): one line, "Speech · 0.97",
+ * which cannot break at its dot (XPK-2). "Speech · no score" is wider than the cell, so only that one takes two lines.
  */
 function PickupSource({ pickup }: { pickup: PickupItem }) {
-  const label = sourceLabel(pickup);
-  const [source, score] = label.split(' · ');
+  const [source, score] = sourceLabel(pickup).split(' · ');
+  const unscored = pickup.source === 'speech' && pickup.confidence === null;
   return (
-    <span data-pickup-source="" title={sourceTitle(pickup)} className={`${LINE_BOX} flex-col items-stretch! justify-center leading-tight whitespace-nowrap`}>
+    <span data-pickup-source="" title={sourceTitle(pickup)} className="block text-[0.75rem] leading-tight whitespace-nowrap text-[var(--text-muted)]">
       <span>{source}</span>
       {score && (
-        <span>
-          <span className="sr-only"> · </span>
+        <span className={unscored ? 'block' : undefined}>
+          <span className={unscored ? 'sr-only' : undefined}> · </span>
           {score}
         </span>
       )}
@@ -591,18 +683,30 @@ function PickupSource({ pickup }: { pickup: PickupItem }) {
   );
 }
 
-/** A chapter's group row, "<name> · <n> open" in the page's own face (XPK-12), then its pickups. */
-function GroupRows({ name, open, children }: { name: string; open: number; children: ReactNode }) {
+/** A chapter's band, "<name> · <n> open" in the page's own face (XPK-12), above its pickups. */
+function BandRow({ windowKey, rowIndex, name, open }: { windowKey: string; rowIndex?: number; name: string; open: number }) {
   return (
-    <>
-      <TableRow className={NARROW_SPAN_ROW}>
-        <TableCell colSpan={7} className="bg-[var(--surface-2)]">
-          {/* In a narrow table the count takes its own line in every band, so a short name and a long one give bands of one height (alignment rule
-          A5). */}
-          <b>{name}</b> <span className="whitespace-nowrap text-[var(--text-muted)] @max-[46rem]:block">· {open} open</span>
-        </TableCell>
-      </TableRow>
-      {children}
-    </>
+    <TableRow data={{ 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
+      <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
+        {/* In a narrow table the count takes its own line in every band, so a short name and a long one give bands of one height (alignment rule
+        A5). */}
+        <b>{name}</b> <span className="whitespace-nowrap text-[var(--text-muted)] @max-[46rem]:block">· {formatCount(open)} open</span>
+      </TableCell>
+    </TableRow>
   );
+}
+
+/** The rows to draw, in order, with each run that is not drawn as one gap (from its first row to the next drawn one), numbered from the list's start. */
+type Drawn = { index: number } | { gap: [number, number]; ordinal: number };
+function drawnRows(count: number, ranges: readonly { start: number; end: number }[]): Drawn[] {
+  const drawn: Drawn[] = [];
+  let next = 0;
+  let ordinal = 0;
+  for (const { start, end } of ranges) {
+    if (start > next) drawn.push({ gap: [next, start], ordinal: ordinal++ });
+    for (let index = start; index < end; index++) drawn.push({ index });
+    next = end;
+  }
+  if (next < count) drawn.push({ gap: [next, count], ordinal });
+  return drawn;
 }

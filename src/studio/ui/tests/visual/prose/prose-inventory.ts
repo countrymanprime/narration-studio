@@ -666,7 +666,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'overlay',
   },
   { file: 'components/settings/CreditsPanel.tsx', text: 'Nothing to preview: ….', class: 'empty' },
-  { file: 'components/settings/KeyboardPanel.tsx', text: '… captured. No other command uses it ….', class: 'state' },
+  { file: 'components/settings/KeyboardPanel.tsx', text: '… pressed. No other command uses it ….', class: 'state' },
   { file: 'components/settings/KeyboardPanel.tsx', text: ' Also used by "…" (…)…; they never run together.', class: 'state' },
   {
     file: 'components/settings/RecordingCheckSummary.tsx',

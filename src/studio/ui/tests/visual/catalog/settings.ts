@@ -556,7 +556,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'global-keyboard-recording',
     description:
-      'Settings, Shortcuts: the recorder open inline under "Record or stop" after a captured J, its live region announcing the capture, Replace / Add as another key / Unbind / Reset to default / Cancel',
+      'Settings, Shortcuts: the recorder open inline under "Record or stop" after J is pressed: what Replace all keys would remove is named, Add / Replace all keys / Remove all keys / Reset to default / Cancel',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -564,7 +564,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'global-keyboard-conflict',
     description:
-      'Settings, Shortcuts: the recorder over "Next paragraph", → captured and already bound to "Next word" (a real findConflicts page/page collision), the conflict alert, Replace / Try another key / Cancel',
+      'Settings, Shortcuts: the recorder over "Next paragraph", → pressed and already bound to "Next word" (a real findConflicts page/page collision), the clash warning, Move it here / Replace all keys / Try another key / Cancel',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

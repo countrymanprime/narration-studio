@@ -1168,6 +1168,10 @@
         "Loose Row Chosen",
         "Scan Idle",
         "Scan Running",
+        "Scan Quiet",
+        "Scan Not Answering",
+        "Scan States Keep Their Height",
+        "Scan Lines Show Whole",
         "Scan Cancelling",
         "Scan Failed Source"
       ],
@@ -1749,6 +1753,7 @@
         "src/components/storybible/SortMenu.tsx",
         "src/components/storybible/source/PronunciationCandidates.tsx",
         "src/components/storybible/suggested/import/ImportDialog.tsx",
+        "src/components/storybible/suggested/panel/ScanStatus.tsx",
         "src/components/storybible/suggested/row/SuggestionRow.tsx",
         "src/components/storybible/useBulkDelete.tsx",
         "src/components/storybible/voicesamples/VoiceSampleRow.tsx",
@@ -1955,8 +1960,6 @@
       ],
       "consumers": [
         "src/components/booth/frame/TakeKeyHint.tsx",
-        "src/components/primitives/ChapterStepper.tsx",
-        "src/components/primitives/SearchList.tsx",
         "src/overlay/OverlayHost.tsx"
       ],
       "a11yDebt": false
@@ -2517,7 +2520,9 @@
         "Scrolling Body",
         "Fills Its Cell",
         "Header On Its Own",
-        "Caps Title"
+        "Caps Title",
+        "Band",
+        "Band With A Long Title"
       ],
       "consumers": [
         "src/components/booth/ReadAlongView.tsx",
@@ -2590,6 +2595,8 @@
         "Plain Text",
         "Marks Of Each Style",
         "Overlapping Marks",
+        "Three Deep",
+        "Three Deep Lit",
         "Name Mentions",
         "Speaker Chips",
         "Find Matches",
@@ -2912,7 +2919,8 @@
         "Speaker Gutter",
         "Speaker Gutter Small Text",
         "Speaker Gutter Large Text",
-        "Speaker Gutter Huge Text"
+        "Speaker Gutter Huge Text",
+        "Overlapping Names"
       ],
       "consumers": [
         "src/components/booth/ReadAlongView.tsx"
@@ -4672,7 +4680,8 @@
         "src/components/production/ManuscriptImport.tsx",
         "src/components/settings/UpdateDownloadDialog.tsx",
         "src/components/settings/UpdatesPanel.tsx",
-        "src/components/settings/models/ModelsFolder.tsx"
+        "src/components/settings/models/ModelsFolder.tsx",
+        "src/components/storybible/suggested/panel/ScanStatus.tsx"
       ],
       "a11yDebt": false
     }

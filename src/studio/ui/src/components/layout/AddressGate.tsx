@@ -17,6 +17,8 @@ import { ProofSkeleton } from '../proof/frame/ProofSkeleton';
 import { Heading } from '../primitives/Heading';
 import { Panel } from '../primitives/Panel';
 import { Skeleton } from '../primitives/Skeleton';
+import type { ParagraphIds } from '../../api/contracts/manuscript';
+import { useParagraphIds, useReadParagraphIds } from '../../studio/useParagraphIds';
 
 const TITLE: Record<AddressPage, string> = {
   script: 'Script',
@@ -33,7 +35,9 @@ type Asked = {
   paragraph?: string;
   /** The page answers an unlisted credits file with its own panel (the Booth), so the gate does not. */ ownsCreditsPanel?: boolean;
 };
-type ListedChapter = { id: string; paragraphIds?: readonly { id: string }[] };
+type ListedChapter = { id: string };
+/** What the lines say: `undefined` while they are being read, `null` when they could not be. */
+type Lines = ParagraphIds | null | undefined;
 
 /** The chapter (and the line in it) an address asks for, if it asks for ones the manuscript must have. */
 function askedOf(read: AddressRead): Asked | undefined {
@@ -46,14 +50,15 @@ function askedOf(read: AddressRead): Asked | undefined {
   return undefined;
 }
 
-/** What of an asked place the list lacks: the chapter, or a line the chapter does not have. A chapter that lists no lines cannot be checked. */
-function missingFrom(asked: Asked | undefined, chapters: readonly ListedChapter[] | null): 'chapter' | 'line' | undefined {
+/** What of an asked place the manuscript lacks: the chapter, or a line the chapter does not have. `pending`: the line cannot be answered yet. */
+function missingFrom(asked: Asked | undefined, chapters: readonly ListedChapter[] | null, lines: Lines): 'chapter' | 'line' | 'pending' | undefined {
   if (asked === undefined || chapters === null) return undefined;
   const chapter = chapters.find((item) => item.id === asked.chapter);
   // A credits file the library has no template for is not in the list; the Booth answers that with its own "not set up" panel, so the gate lets it through there only.
   if (!chapter) return asked.ownsCreditsPanel && creditsKindOfId(asked.chapter) ? undefined : 'chapter';
-  if (asked.paragraph === undefined || chapter.paragraphIds === undefined) return undefined;
-  return chapter.paragraphIds.some((row) => row.id === asked.paragraph) ? undefined : 'line';
+  if (asked.paragraph === undefined || lines === null) return undefined;
+  if (lines === undefined) return 'pending';
+  return (lines[chapter.id] ?? []).some((row) => row.id === asked.paragraph) ? undefined : 'line';
 }
 
 type Check = { state: 'ok' | 'checking' } | { state: 'missing'; what: 'chapter' | 'line' };
@@ -63,14 +68,25 @@ type Check = { state: 'ok' | 'checking' } | { state: 'missing'; what: 'chapter' 
  * again once before the address is called stale. `chapters` is null when it cannot be checked (no manuscript, or not read yet), and
  * the page then decides; a failed re-read is the same, because "the host did not answer" is not "the chapter is gone".
  */
-function useChapterCheck(asked: Asked | undefined, chapters: readonly ListedChapter[] | null, reload: () => Promise<void>): Check {
+function useChapterCheck(
+  asked: Asked | undefined,
+  chapters: readonly ListedChapter[] | null,
+  reload: () => Promise<void>,
+  /** The page is on screen now: a line that cannot be answered yet does not take it away (the Booth writes a line into its own address, and unmounting it ends what it holds). */
+  onScreen: boolean,
+): Check {
+  // Only an address that names a line reads the lines: the chapter list carries none (#3811).
+  const { upToDate, error } = useParagraphIds(asked?.paragraph !== undefined);
+  const readIds = useReadParagraphIds();
+  const lines: Lines = upToDate ?? (error ? null : undefined);
   const key = asked === undefined ? '' : `${asked.chapter}\u0000${asked.paragraph ?? ''}`;
   const [reread, setReread] = useState<{ key: string; failed: boolean } | null>(null);
-  const missing = missingFrom(asked, chapters);
+  const found = missingFrom(asked, chapters, lines);
+  const missing = found === 'pending' ? undefined : found;
   useEffect(() => {
     if (missing === undefined) return;
     let live = true;
-    reload().then(
+    Promise.all([reload(), missing === 'line' ? readIds(true) : undefined]).then(
       () => live && setReread({ key, failed: false }),
       () => live && setReread({ key, failed: true }),
     );
@@ -81,6 +97,7 @@ function useChapterCheck(asked: Asked | undefined, chapters: readonly ListedChap
     // The list changing while a re-read is out does not start another: `missing` is what decides, and `key` is what is re-read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, missing === undefined]);
+  if (found === 'pending') return { state: onScreen ? 'ok' : 'checking' };
   if (missing === undefined) return { state: 'ok' };
   if (reread?.key !== key) return { state: 'checking' };
   return reread.failed ? { state: 'ok' } : { state: 'missing', what: missing };
@@ -109,7 +126,9 @@ export function AddressGate({
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const read = useMemo(() => readAddress(page, { search, hash, param: chapterParam }), [page, search, hash, chapterParam]);
-  const check = useChapterCheck(askedOf(read), chapters, reloadChapters);
+  // The page this gate last drew its children for; null while it draws something else.
+  const [onScreen, setOnScreen] = useState<AddressPage | null>(null);
+  const check = useChapterCheck(askedOf(read), chapters, reloadChapters, onScreen === page);
   const overlay = useOverlay();
   const keep = held && page === 'booth' && (read.kind === 'bad' || check.state !== 'ok');
   const reason = read.kind === 'bad' ? read.message : '';
@@ -127,6 +146,8 @@ export function AddressGate({
     // `ignored` is the address being ignored; the rest is read as it is then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ignored, overlay, reason]);
+  const drawsPage = keep || (read.kind !== 'bad' && check.state === 'ok');
+  if (onScreen !== (drawsPage ? page : null)) setOnScreen(drawsPage ? page : null);
   if (keep) return <>{children}</>;
   if (read.kind === 'bad') return <BadAddress page={page} message={read.message} />;
   if (check.state === 'checking') return <CheckingLink page={page} />;

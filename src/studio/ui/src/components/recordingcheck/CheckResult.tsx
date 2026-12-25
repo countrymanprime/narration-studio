@@ -3,13 +3,13 @@ import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { CoverageReason, CoverageResult } from '../../api/contracts/coverage';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { ChapterTrackLinkFix } from '../mapping/ChapterTrackLinkFix';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import { RecordingCheckReport } from '../production/RecordingCheckReport';
 import { COVERAGE_REASON_TEXT, LINK_REASONS, REASON_PAGE, formatWhen, recheckLabel } from '../production/recordingCheckText';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /**
  * One chapter's stored recording check, read out in Check recordings after a single chapter's run or from a row's Show result: the
@@ -26,7 +26,7 @@ export function CheckResult({
   onNavigate,
   actions,
 }: {
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   result?: CoverageResult;
   loadError: string;
   retry: () => Promise<void>;
@@ -118,7 +118,7 @@ export function ReasonBlock({
   /** The host's own sentence, which can name a file or an item; shown small under the plain one. */
   detail?: string;
   footer?: string;
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   onLinked: () => Promise<void>;
   /** Runs as a fix link leaves for its page: Check recordings closes, so the page is not under it. */
   onNavigate?: () => void;

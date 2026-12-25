@@ -31,6 +31,7 @@ type meterRun struct {
 	child    *process.StreamChild
 	stopFile string
 	stopping bool
+	exited   bool // the child is gone; the run stays until its end has been said
 	finished chan struct{}
 }
 
@@ -38,7 +39,7 @@ type meterRun struct {
 func (s *Service) Metering() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.meter != nil
+	return s.meter != nil && !s.meter.exited
 }
 
 // MeterStart starts the level meter on device, replacing a meter already running (at most one). It is refused while a
@@ -136,11 +137,10 @@ func (s *Service) watchMeter(run *meterRun, cancel context.CancelFunc) {
 	<-run.child.Done()
 	cancel()
 	code, _ := run.child.ExitCode()
+	// The run stays the service's until its end has been said, so that a stop asked meanwhile waits for it; marked as stopping, so that stop writes no file.
 	s.mu.Lock()
-	if s.meter == run {
-		s.meter = nil
-	}
 	stopping := run.stopping
+	run.stopping, run.exited = true, true
 	s.mu.Unlock()
 	_ = os.Remove(run.stopFile)
 	s.endRoomTone(run.device)
@@ -148,12 +148,19 @@ func (s *Service) watchMeter(run *meterRun, cancel context.CancelFunc) {
 	if !stopping && code != 0 {
 		failure = failureMessage(code, run.child.StderrTail(), "The microphone level stopped unexpectedly")
 	}
-	close(run.finished)
+	// Said before `finished` closes: whoever waits for the meter to be gone (a session starting, a replacement meter) goes on to send events of its own, and
+	// the page must hear this one first.
 	if s.emit != nil {
 		if raw, err := json.Marshal(map[string]any{"type": meterStoppedType, "error": failure}); err == nil {
 			s.emit(raw)
 		}
 	}
+	s.mu.Lock()
+	if s.meter == run {
+		s.meter = nil
+	}
+	s.mu.Unlock()
+	close(run.finished)
 }
 
 // onMeterLine relays the meter's `level` events and nothing else: the meter has no session, so any other event is not

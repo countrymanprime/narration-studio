@@ -30,6 +30,7 @@ type Extra = {
   asking?: boolean;
   heldInDaw?: string;
   startOut?: () => boolean;
+  punchStarting?: () => boolean;
 };
 
 async function mount(seed: Parameters<typeof createMockApi>[1], recording = false, given?: ReturnType<typeof createMockApi>, extra: Extra = {}) {
@@ -645,6 +646,31 @@ describe("the Booth's voices", () => {
       expect(startTake).not.toHaveBeenCalled();
       expect(hook.current.whenChosen()).toBeNull();
     });
+  });
+
+  // #4380: a key while a punch was setting the passage's voice moved the punch to the key's track after the page had named the passage's.
+  it('chooses no voice while a punch is starting on the passage voice', async () => {
+    let starting = true;
+    const { api, notify, hook } = await mount({ voiceFolders: true }, false, undefined, { punchStarting: () => starting });
+    const sent = vi.spyOn(api, 'boothVoiceSet');
+    await act(async () => hook.current.byKey(1));
+    await act(async () => hook.current.step(1));
+    expect(sent).not.toHaveBeenCalled();
+    expect(hook.current.current?.name).toBe('Narrator');
+    expect(notify).toHaveBeenCalledWith(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
+    const add = vi.spyOn(api, 'boothVoiceAdd');
+    await act(async () => void (await hook.current.add('Alice', [])));
+    expect(add).not.toHaveBeenCalled();
+    starting = false;
+    await act(async () => hook.current.byKey(1));
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches the recording voice once the punch records, although its press has not ended', async () => {
+    const { api, hook } = await mount({ voiceFolders: true }, true, undefined, { punchStarting: () => true });
+    const sent = vi.spyOn(api, 'boothVoiceSet');
+    await act(async () => hook.current.byKey(1));
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 
   it('a refused choice is a toast and keeps the voice', async () => {

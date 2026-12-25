@@ -52,13 +52,14 @@ const EXEMPT: Record<string, string> = {
     'hands the whole chapter list, the credits included, to the Voices card unchanged; the card names a chapter by the folder it is linked to, and nothing is filtered or counted here',
   'components/script/page/data/useScriptData.ts':
     'the Script page draws the credits as their own cards (ScriptPage tests: each once); its paragraphs exclude them',
+  'studio/useParagraphIds.ts': 'joins each listed chapter with its line ids, the credits included (they have none); it lists, counts and names no chapter',
   'studio/useChaptersAnswered.ts':
     'only answers whether the chapter list has answered, for the copy of the tracks launch check; it lists, counts and names no chapter (not a chapter surface)',
   'components/script/page/data/sampleScript.ts': "the Script page's stories read a fixed sample; the credits cards are the page's, as in useScriptData.ts",
 };
 
 /** A file reads the chapter list when it calls the host's list or imports the store's reader, by its path or relatively from studio/. */
-const READS_LIST = /manuscriptChapters\(\)|studio\/useChapters'|\.\/useChapters'/;
+const READS_LIST = /manuscriptChapters\(\)|studio\/useChapters'|\.\/useChapters'|useReadChaptersWithLines\(/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -73,6 +74,7 @@ describe('the guard finds a reader of the chapter list', () => {
     ["import { useChapters } from './useChapters';", true],
     ["import { useChapters } from '../studio/useChapters';", true],
     ['const list = manuscriptChapters();', true],
+    ['const readChapters = useReadChaptersWithLines();', true],
     ["import { useChapterNameOf } from './useChapterNameOf';", false],
   ])('%s -> %s', (source, reads) => {
     expect(READS_LIST.test(source)).toBe(reads);

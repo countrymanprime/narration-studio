@@ -63,6 +63,10 @@ export const START_GUARD_SENTENCE = 'Recording just started. Press again in a mo
 /** What the Booth says when a take key lands inside the second after "Stop recording?" was answered with Keep recording or its Close (`takeKeys.ts`): the press is ignored, and it says so. */
 export const KEEP_HOLD_SENTENCE = 'You kept the take going. Press again in a moment if you meant to stop.';
 
+/** What the Booth says when an Enter is taken for the second press of a double one (`pickHold.ts`), with a take running or with none: a press that does nothing says so (#4339). */
+export const PICK_HOLD_IDLE_SENTENCE = 'Enter came just after a choice, so nothing started. Press again to record.';
+export const PICK_HOLD_SENTENCE = 'Enter came just after a choice, so the take goes on. Press again to stop.';
+
 /** What the Booth says when a take key lands while a chapter change is under way (the address asks for a chapter this page does not draw yet): nothing started, and it says so. */
 export const CHAPTER_OPENING_SENTENCE = 'The chapter is opening, so nothing started. Press again in a moment.';
 
@@ -91,8 +95,8 @@ export const soloLeftSentence = (dawName: string): string =>
 export const startWaitingSentence = (daw: DawKind | undefined): string => `Waiting for ${recorderName(daw)} to start the take. Press again to call it off.`;
 /** The DAW records the take that was called off, and its stop is not yet answered. */
 export const startedCalledOffSentence = (daw: DawKind | undefined): string => `${recorderNameCapital(daw)} started the take you called off. Stopping it…`;
-/** A voice key pressed while a start is out: it calls nothing off and starts nothing (#4355). */
-export const VOICE_KEY_START_OUT = 'A take is already starting, so the voice stays as it is.';
+/** A voice chosen while a take is starting: it changes nothing, calls nothing off and starts nothing (#4355, #4380). The host says the same. */
+export const VOICE_KEY_START_OUT = 'A take is starting. Choose the voice once it has started.';
 /** A voice key's take that is not started, since the DAW never confirmed the voice (#4355). */
 export const NO_TAKE_UNCONFIRMED_VOICE = 'No take was started, because the voice was not confirmed in time.';
 /** The take key called off a start the DAW did not have yet: nothing will be recorded. */

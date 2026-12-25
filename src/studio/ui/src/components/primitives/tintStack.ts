@@ -1,0 +1,33 @@
+// Highlight tints add up, and three under one word put its text below 4.5:1 (#139; src/paletteContrast.test.ts measures the
+// stacks). So at most two layers paint a fill, one on a lit row, and which ones goes by what they are: a Find match first,
+// then the narrator's own marks, then the names the app linked. A layer that gives up its fill keeps its line.
+
+/** What a filled layer is, weakest claim on a fill first. */
+export type TintRank = 'name' | 'mark' | 'find';
+
+const CLAIM: Record<TintRank, number> = { name: 0, mark: 1, find: 2 };
+const MAX_TINTS = 2;
+
+export type TintPlan = {
+  /** Per layer: whether it paints its fill. */
+  paints: boolean[];
+  /** Three or more filled layers: a kind's text colour can be under 4.5:1 on the other two's tints, so the words take `--text` (a Find match keeps its own). */
+  plainText: boolean;
+  /** Two or more filled layers: too many for the muted text of a name whose type nobody defines. */
+  shared: boolean;
+};
+
+/**
+ * `layers` are the layers over one piece of text, outermost first; null is a layer with no fill of its own. `lit` is a row
+ * that is itself tinted ("this just changed"), which leaves room for one fill. Between equals the outer layer keeps its fill.
+ */
+export function planTints(layers: readonly (TintRank | null)[], lit = false): TintPlan {
+  const filled = layers.flatMap((rank, index) => (rank ? [{ index, claim: CLAIM[rank] }] : []));
+  const kept = new Set(
+    [...filled]
+      .sort((a, b) => b.claim - a.claim || a.index - b.index)
+      .slice(0, lit ? MAX_TINTS - 1 : MAX_TINTS)
+      .map(({ index }) => index),
+  );
+  return { paints: layers.map((_, index) => kept.has(index)), plainText: filled.length > MAX_TINTS, shared: filled.length > 1 };
+}

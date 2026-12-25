@@ -209,7 +209,7 @@ func (s *Service) WordFxRecord(chapterID string, request WordFxRequest) (WordFxC
 		BackupID: request.BackupID, At: s.now().UTC(),
 	}
 	file.Effects = append(file.Effects, fx)
-	if err := writeVersioned(WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
 		return WordFxChange{}, err
 	}
 	list := WordFxList{ChapterID: chapterID, Effects: resolveWordFxs(file.Effects, chapterID, book)}
@@ -242,7 +242,7 @@ func (s *Service) WordFxRemove(chapterID, id string) (WordFxChange, error) {
 	}
 	if len(changed) > 0 {
 		file.Effects = kept
-		if err := writeVersioned(WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
 			return WordFxChange{}, err
 		}
 	}
@@ -274,7 +274,7 @@ func (s *Service) WordFxBypass(chapterID, id string, bypassed bool) (WordFxChang
 		}
 	}
 	if len(changed) > 0 {
-		if err := writeVersioned(WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, WordFxFile(s.config.Project), wordFxWhat, file); err != nil {
 			return WordFxChange{}, err
 		}
 	}

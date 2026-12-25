@@ -510,7 +510,7 @@ describe('every-way-out-asks-while-recording', () => {
       await userEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
       const rows = await screen.findAllByRole('menuitemradio');
       rows[1].focus();
-      // Enter on a menu row is the take key (#4175), so the keyboard picks the row with Shift+Enter.
+      // Shift+Enter is the browser's own press on the row; a plain Enter picks too (#4339).
       await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
       await rawKey('Enter', 'Enter', { repeat: true });
       await settle();

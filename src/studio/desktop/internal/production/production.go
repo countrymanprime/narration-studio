@@ -327,6 +327,7 @@ func (s *Service) writeLocked(file sessionsFile) error {
 	if s.rename != nil {
 		rename = s.rename
 	}
+	s.reporter().KeepPrevious(path)
 	if err := rename(temporary, path); err != nil {
 		_ = os.Remove(temporary)
 		return fmt.Errorf("could not save the %s file: %w", what, err)

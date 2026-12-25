@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../api/hostWindow', () => ({ toggleFullscreen: vi.fn(async () => true), exitFullscreen: vi.fn(async () => {}) }));
 // A voice choice not yet answered (`held.out`, #3657): the page's own hook otherwise.
-const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null }));
+const held = vi.hoisted(() => ({ out: null as Promise<boolean> | null, punchStarting: undefined as (() => boolean) | undefined }));
 vi.mock('../voices/useBoothVoices', async (original) => {
   const actual = await original<typeof import('../voices/useBoothVoices')>();
   return {
     ...actual,
     useBoothVoices: (options: Parameters<typeof actual.useBoothVoices>[0]) => {
+      held.punchStarting = options.punchStarting;
       const voices = actual.useBoothVoices(options);
       return { ...voices, whenChosen: () => held.out ?? voices.whenChosen() };
     },
@@ -25,6 +26,8 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi, TeleprompterState } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
+import { START_CALLED_OFF, START_CALLED_OFF_SENT } from '../toastSentences';
+import { COLD_SETTLED, MODE_SETTLED } from './useBoothPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
 beforeEach(() => forgetAppTake());
@@ -603,15 +606,22 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     expect(page.recordStart).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('starts no take when Cold read was chosen during the wait (a chosen word: %s)', async (chosenWord) => {
+  // Cold read cannot be chosen once a take is starting (#4380): the choice is locked, and the mode switch changes nothing.
+  const coldChoice = async () => {
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    const group = await screen.findByRole('radiogroup', { name: 'Main button' });
+    return within(group).getByRole('radio', { name: 'Cold read' }) as HTMLInputElement;
+  };
+  const locked = (radio: HTMLInputElement) => radio.disabled || radio.getAttribute('aria-disabled') === 'true';
+
+  it.each([false, true])('does not offer Cold read while a press waits for the choice (a chosen word: %s)', async (chosenWord) => {
     const page = await pressed(chosenWord);
-    await chooseCold();
+    expect(locked(await coldChoice())).toBe(true);
     await page.answered(true);
-    await settle();
-    expect(page.recordStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
   });
 
-  it('starts no take when Cold read was chosen while the chosen word was being looked up', async () => {
+  it('does not offer Cold read while the chosen word is looked up, nor lets the mode switch change it', async () => {
     let found: () => void = () => {};
     const boothPunchTarget = () =>
       new Promise<Awaited<ReturnType<NarrationApi['boothPunchTarget']>>>((resolve) => {
@@ -622,25 +632,81 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
     skipStartGuard();
     for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
     await act(async () => void fireEvent.click(main()));
-    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    expect(mainName()).toBe('Record');
+    expect(page.teleprompterStart).not.toHaveBeenCalled();
+    expect(locked(await coldChoice())).toBe(true);
     await act(async () => found());
     await settle();
-    expect(page.recordStart).not.toHaveBeenCalled();
   });
 
-  it('starts no take when Cold read was chosen after the mode switch made the waiting press', async () => {
+  it('starts no cold read from the main button while an R take is starting in Cold read mode', async () => {
     let answer: (accepted: boolean) => void = () => {};
     held.out = new Promise<boolean>((resolve) => (answer = resolve));
     const page = renderPage();
     await ready();
     await chooseCold();
-    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ctrlKey: true, altKey: true }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
     await settle();
-    expect(mainName()).toBe('Record');
-    await chooseCold();
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(page.teleprompterStart).not.toHaveBeenCalled();
+    // The press is answered, never silent.
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(MODE_SETTLED);
+    // Both Main button choices say why they are off.
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    const choices = within(await screen.findByRole('radiogroup', { name: 'Main button' })).getAllByRole('radio');
+    for (const choice of choices) {
+      const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+      expect(described).toContain(MODE_SETTLED);
+    }
     held.out = null;
     await act(async () => answer(true));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+  });
+
+  // #4355 with #4380: R's take in Cold read mode is called off by a later press of the main button, as in Record mode.
+  it('calls off an R take still starting in Cold read mode, from the main button more than a second later', async () => {
+    const page = renderPage();
+    page.recordStart.mockImplementation(() => new Promise(() => {}));
+    await ready();
+    await chooseCold();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' }));
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1));
+    const later = Date.now() + 2000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    await act(async () => void fireEvent.click(main()));
     await settle();
-    expect(page.recordStart).not.toHaveBeenCalled();
+    clock.mockRestore();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(START_CALLED_OFF_SENT('REAPER'));
+    expect(page.teleprompterStart).not.toHaveBeenCalledWith(expect.objectContaining({ coldRead: true }));
+  });
+
+  it('a punch called off while its passage voice is being set holds the voice no longer', async () => {
+    const page = renderPage('reaper', { ...punch, boothVoiceSet: () => new Promise<never>(() => {}) });
+    await ready();
+    skipStartGuard();
+    for (const key of ['ArrowRight', 'ArrowDown']) await act(async () => void fireEvent.keyDown(document.body, { key, code: key }));
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+    expect(held.punchStarting?.()).toBe(true);
+    const later = Date.now() + 2000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+    await settle();
+    clock.mockRestore();
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(START_CALLED_OFF);
+    expect(held.punchStarting?.()).toBe(false);
+  });
+
+  it('says the Main button choices wait for the cold read while one runs', async () => {
+    renderPage();
+    await ready();
+    await pressToggle();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Record options' })));
+    for (const choice of within(await screen.findByRole('radiogroup', { name: 'Main button' })).getAllByRole('radio')) {
+      const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+      expect(described).toContain(COLD_SETTLED);
+    }
   });
 });

@@ -12,6 +12,15 @@ import {
 
 const TITLE_CLASS: Record<PanelTitleStyle, string> = { card: PANEL_TITLE_CLASS, caps: PANEL_CAPS_TITLE_CLASS, entry: PANEL_ENTRY_TITLE_CLASS };
 
+// `band`'s classes. The header gives up its box so its title and actions are items of the card's row, before the body.
+const BAND = {
+  frame: 'min-[600px]:max-[1180px]:flex min-[600px]:max-[1180px]:flex-wrap min-[600px]:max-[1180px]:items-center',
+  header: 'min-[600px]:max-[1180px]:contents',
+  title: 'min-[600px]:max-[1180px]:flex-none min-[600px]:max-[1180px]:pl-4',
+  body: 'min-[600px]:max-[1180px]:min-w-0 min-[600px]:max-[1180px]:flex-1',
+  actions: 'min-[600px]:max-[1180px]:my-0 min-[600px]:max-[1180px]:pl-2',
+};
+
 type PanelTitleStyle = 'card' | 'caps' | 'entry';
 
 type PanelLook = {
@@ -24,6 +33,9 @@ type PanelLook = {
   tone?: 'review';
   // The card takes the height its cell gives it (a grid row stretched to a taller neighbour) and the body takes what the header leaves, so a chart can fill it.
   fill?: boolean;
+  // From 600 to 1179 px wide the card is one row, title, actions, then body: for a short card that stands above a page's list there and docks beside
+  // it when wider (Pickups' session, #4362), so it takes no more height than its buttons.
+  band?: boolean;
   // Layout only (width, flex, margin): the look is the panel's own.
   className?: string;
 };
@@ -50,6 +62,7 @@ export function Panel({
   flush = false,
   scroll = false,
   fill = false,
+  band = false,
   tone,
   className = '',
   children,
@@ -60,12 +73,12 @@ export function Panel({
     <section
       aria-labelledby={title ? titleId : undefined}
       aria-label={title ? undefined : label}
-      className={`${PANEL_FRAME_CLASS} ${layout} ${className}`}
+      className={`${PANEL_FRAME_CLASS} ${layout} ${band ? BAND.frame : ''} ${className}`}
       style={tone === 'review' ? { borderColor: 'var(--review)' } : undefined}
     >
-      {title && <PanelHeader title={title} titleId={titleId} titleStyle={titleStyle} subtitle={subtitle} leading={leading} actions={actions} />}
+      {title && <PanelHeader title={title} titleId={titleId} titleStyle={titleStyle} subtitle={subtitle} leading={leading} actions={actions} band={band} />}
       <div
-        className={`${flush ? '[--panel-pad:0px]' : PANEL_BODY_CLASS} ${scroll ? PANEL_SCROLL_BODY_CLASS : fill ? 'min-h-0 flex-1' : ''}`}
+        className={`${flush ? '[--panel-pad:0px]' : PANEL_BODY_CLASS} ${scroll ? PANEL_SCROLL_BODY_CLASS : fill ? 'min-h-0 flex-1' : ''} ${band ? BAND.body : ''}`}
         // A scrolling body is a tab stop, so the keyboard can scroll it when nothing inside it takes focus.
         {...(scroll ? { tabIndex: 0, role: 'group', 'aria-labelledby': title ? titleId : undefined, 'aria-label': title ? undefined : label } : {})}
       >
@@ -85,8 +98,10 @@ export function PanelHeader({
   subtitle,
   leading,
   actions,
+  band = false,
 }: {
   title: string;
+  band?: boolean;
   titleId?: string;
   titleStyle?: PanelTitleStyle;
   subtitle?: ReactNode;
@@ -94,10 +109,10 @@ export function PanelHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className={PANEL_HEADER_CLASS}>
+    <div className={`${PANEL_HEADER_CLASS} ${band ? BAND.header : ''}`}>
       {/* A 12 rem basis: beside wide actions the title keeps that much and the actions wrap under it, instead of the title
           squeezing to nothing. */}
-      <div className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <div className={`flex min-w-0 flex-[1_1_12rem] flex-wrap items-baseline gap-x-2.5 gap-y-1 ${band ? BAND.title : ''}`}>
         {leading && <span className="flex items-center gap-2 self-center">{leading}</span>}
         <h2 id={titleId} className={TITLE_CLASS[titleStyle]}>
           {title}
@@ -105,7 +120,7 @@ export function PanelHeader({
         {subtitle && <div className={PANEL_SUBTITLE_CLASS}>{subtitle}</div>}
       </div>
       {/* The negative margin lets a 36 px button sit in the 50 px header without growing it (PANEL_HEADER_CLASS). */}
-      {actions && <div className="-my-[0.3125rem] flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={`-my-[0.3125rem] flex flex-wrap items-center gap-2 ${band ? BAND.actions : ''}`}>{actions}</div>}
     </div>
   );
 }

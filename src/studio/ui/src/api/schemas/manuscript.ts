@@ -17,6 +17,7 @@ import type {
   RecordedThrough,
   TextSpan,
   WorkJob,
+  ParagraphIds,
 } from '../contracts/manuscript';
 import { listFromNull, optionalFromNull } from './base';
 import { trackMappingSchema } from './chapterTrackMap';
@@ -54,7 +55,6 @@ export const chapterSchema = z.object({
   kindChangedAt: z.string().optional(),
   removedFromRecording: z.literal(true).optional(),
   isCredits: z.literal(true).optional(),
-  paragraphIds: z.array(z.object({ id: z.string(), index: z.number() })).optional(),
 }) satisfies z.ZodType<ManuscriptChapter>;
 
 /** `ManuscriptSetChapterKind` (`src/studio/desktop/chapterkind.go`). */
@@ -63,6 +63,9 @@ export const chapterKindResultSchema = z.object({
   previousKind: contentKindSchema,
   clearedLinks: z.array(trackMappingSchema),
 }) satisfies z.ZodType<ManuscriptChapterKindResult>;
+
+/** `ManuscriptParagraphIDs` (`src/studio/desktop/bindings.go`). */
+export const paragraphIdsSchema = z.record(z.string(), z.array(z.object({ id: z.string(), index: z.number() }))) satisfies z.ZodType<ParagraphIds>;
 
 const spanSchema = z.object({ start: z.number(), end: z.number(), style: z.enum(['bold', 'italic', 'underline']) }) satisfies z.ZodType<TextSpan>;
 

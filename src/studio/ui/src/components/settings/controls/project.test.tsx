@@ -433,7 +433,7 @@ describe('Settings: Appearance & keys', () => {
     await userEvent.click(within(list).getAllByRole('button', { name: /^Change the shortcut/ })[0]);
     expect(await within(list).findByRole('group', { name: /^Change "/ })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
-    await userEvent.click(within(list).getByRole('button', { name: 'Unbind' }));
+    await userEvent.click(within(list).getByRole('button', { name: 'Remove all keys' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith('Keymap', 'global', expect.objectContaining({ overrides: expect.any(String) })));
   });
 });

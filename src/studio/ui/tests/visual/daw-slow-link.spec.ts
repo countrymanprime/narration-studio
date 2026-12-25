@@ -443,7 +443,7 @@ test('a voice key while a start is out changes nothing and says so; the take sti
   await page.keyboard.press('Space');
   await page.waitForTimeout(1_500);
   await page.keyboard.press('Numpad2');
-  await expect(said(page, /^A take is already starting, so the voice stays as it is\.$/)).toBeVisible();
+  await expect(said(page, /^A take is starting\. Choose the voice once it has started\.$/)).toBeVisible();
   await expect(stop(page)).toBeVisible({ timeout: 25_000 });
   expect(await dawRecording(page)).toBe(true);
   await expect(voiceButton(page)).toContainText('Narrator');
@@ -480,7 +480,7 @@ test('a voice key and then the take key: the message says the take is called off
   await page.keyboard.press('Space');
   await page.waitForTimeout(2_000);
   await page.keyboard.press('Numpad2');
-  await expect(said(page, /^A take is already starting, so the voice stays as it is\.$/)).toBeVisible();
+  await expect(said(page, /^A take is starting\. Choose the voice once it has started\.$/)).toBeVisible();
   await page.keyboard.press('Space');
   await expect(said(page, /^Take called off\./)).toBeVisible({ timeout: 1_000 });
 });

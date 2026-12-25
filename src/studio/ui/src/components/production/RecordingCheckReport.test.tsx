@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { takeReviewPickupFor } from '../../api/mockFixtures';
-import type { CoverageReport, Finding, ManuscriptChapter } from '../../types';
+import type { CoverageReport, Finding } from '../../types';
 import { RecordingCheckReport } from './RecordingCheckReport';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 afterEach(cleanup);
 
 // The four figures the report draws through StatTile: text present, paragraphs, audio checked and pace.
-const chapter: ManuscriptChapter = {
+const chapter: ChapterWithLines = {
   id: 'c-1',
   title: 'Chapter 1',
   index: 0,

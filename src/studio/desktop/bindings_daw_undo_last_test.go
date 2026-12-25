@@ -4,6 +4,7 @@ import (
 	"context"
 	"desktop/internal/brand"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -19,14 +20,16 @@ import (
 // dawport/reaper's (undo_last_test.go). These cover the host's wiring: the kind checked first, the resolver, the role's answers.
 
 type fakeUndoer struct {
-	kinds  []dawport.ActionKind
-	steps  []int
-	last   dawport.LastAction
-	answer dawport.Result
-	err    error
+	patient bool
+	kinds   []dawport.ActionKind
+	steps   []int
+	last    dawport.LastAction
+	answer  dawport.Result
+	err     error
 }
 
-func (f *fakeUndoer) LastAction(_ context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
+func (f *fakeUndoer) LastAction(ctx context.Context, kind dawport.ActionKind) (dawport.LastAction, error) {
+	f.patient = bridge.IsPatientRead(ctx)
 	f.kinds = append(f.kinds, kind)
 	return f.last, f.err
 }
@@ -104,6 +107,21 @@ func TestDawUndoLastPassesOnTheRolesAnswers(t *testing.T) {
 	}
 }
 
+// #3752: on a slow link the answer comes after the usual 3 s, and "no answer" would stop the Undo before it is sent.
+func TestDawLastActionIsAPatientRead(t *testing.T) {
+	role := &fakeUndoer{last: dawport.LastActionThis}
+	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
+	host.mu.Lock()
+	host.lastActionUndoer = role
+	host.mu.Unlock()
+
+	got := bindingAnswer[dawport.LastAction](t)(host.DawLastAction("cut_range"))
+
+	if got != dawport.LastActionThis || !role.patient {
+		t.Fatalf("DawLastAction = %q, patient %v; want this from a patient read", got, role.patient)
+	}
+}
+
 // The undo_last capability's own sentence for each launch the resolver refuses, checked first, and nothing asked; DawLastAction is
 // unknown for each.
 func TestDawUndoLastRefusesWithTheResolversSentenceAndAsksNothing(t *testing.T) {
@@ -150,6 +168,7 @@ func TestDawUndoLastContractGoldenIsCurrent(t *testing.T) {
 		"daw-undo-last-partial":            {available(), undonePartlyInREAPER()},
 		"daw-undo-last-refused-not-last":   {available(), notLastInREAPER()},
 		"daw-undo-last-refused-capability": {refusedCapability, undoneInREAPER()},
+		"daw-undo-last-unconfirmed":        {available(), unconfirmed(fmt.Sprintf(undoLastLateSentence, "REAPER"))},
 	}
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
 		c := cases[name]
@@ -176,5 +195,16 @@ func TestDawUndoLastContractGoldenIsCurrent(t *testing.T) {
 			}
 			contractfile.Check(t, name, got)
 		})
+	}
+}
+
+// #4417: the undo may still land, so the sentence sends the narrator to look before pressing again.
+func TestDawUndoLastThatIsNotConfirmedSaysToLookFirst(t *testing.T) {
+	got := undoLastRefusal("REAPER", bridge.ErrAnswerLate)
+
+	want := dawport.Refused("REAPER took the undo but did not confirm it. Look in REAPER, and use Edit > Undo there if it is still needed.")
+	want.Code = dawport.CodeUnconfirmed
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("refusal = %+v; want %+v", got, want)
 	}
 }

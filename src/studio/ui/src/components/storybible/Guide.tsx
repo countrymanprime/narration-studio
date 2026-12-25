@@ -5,7 +5,7 @@ import { describeApiError } from '../../api/errorMessage';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useGuardedAction, useGuardedNavigate } from '../../studio/drafts/unsavedDrafts';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
@@ -61,7 +61,7 @@ import type { Notify } from '../primitives/Toast';
 import { useJustChanged } from '../primitives/changeHighlight';
 import { GuideDetailSkeleton, GuideListSkeleton } from './GuideSkeleton';
 import { plural } from '../../plural';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 
 // A brand-new entity has no backend record at all until a category is chosen
 // (see GuideDetail's isNewDraft handling) - this is a purely local stand-in
@@ -99,7 +99,7 @@ export function Guide({ hasManuscript = true, onImport, needManuscript, ...rest 
 
 function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'goToManuscript'>) {
   const api = useApi();
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
   const location = useLocation();
   const routerNavigate = useGuardedNavigate();
   const guarded = useGuardedAction();
@@ -133,7 +133,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const { suggestions } = found;
   // A suggestion with no entry yet, chosen from the loose rows above the entries: the detail shows its row instead of an entry.
   const [looseId, setLooseId] = useState<string | null>(null);
-  const [chapters, setChapters] = useState<ManuscriptChapter[]>([]);
+  const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   // A read of the chapters or the types that failed: said in the list panel with Retry, never dropped (the page works on without them).
   const [chaptersFailed, setChaptersFailed] = useState(false);
   const [typesFailed, setTypesFailed] = useState(false);

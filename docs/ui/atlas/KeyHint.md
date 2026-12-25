@@ -17,6 +17,4 @@ Storybook title: `Primitives/KeyHint`. Source: `src/components/primitives/KeyHin
 ## Used by
 
 - `src/components/booth/frame/TakeKeyHint.tsx`
-- `src/components/primitives/ChapterStepper.tsx`
-- `src/components/primitives/SearchList.tsx`
 - `src/overlay/OverlayHost.tsx`

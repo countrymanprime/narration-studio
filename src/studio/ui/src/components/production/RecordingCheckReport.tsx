@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { useCapability } from '../../useCapability';
-import type { CoverageJudgement, CoverageReport, CoverageRegionKind, ManuscriptChapter } from '../../types';
+import type { CoverageJudgement, CoverageReport, CoverageRegionKind } from '../../types';
 import { Button } from '../primitives/Button';
 import { Disclosure } from '../primitives/Disclosure';
 import { InsetCard } from '../primitives/InsetCard';
@@ -15,6 +15,7 @@ import { REGION_LABEL, describePosition, describeRegion, paragraphRefs, recorded
 import { ProofPickupNotes } from './ProofPickupNotes';
 import { clock } from '../../clock';
 import { plural } from '../../plural';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 // A pickup is one of the check's own interior gaps: a place worth reading
 // on its own. An unread start or end is unfinished recording, not a pickup - recordedTo() states it in the
@@ -36,7 +37,7 @@ export function RecordingCheckReport({
   openWorkspace,
   onNavigate,
 }: {
-  chapter: ManuscriptChapter;
+  chapter: ChapterWithLines;
   report: CoverageReport;
   /** The host's pass/fail for this report; absent falls back to the plain word count. */
   judgement?: CoverageJudgement;
