@@ -127,6 +127,16 @@ describe('the Voices card\'s "No track" row', () => {
     expect(set.mock.calls[0]![1]).toContain('kept');
   });
 
+  it('puts focus back on the button when the assignment cannot be saved', async () => {
+    const { api } = show();
+    api.voiceTracksSetCharacters = async () => {
+      throw new Error('The file is locked.');
+    };
+    await press(/existing track$/);
+    await pick(/^Extras$/);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /existing track$/ })));
+  });
+
   it('holds the other button while the tracks are being added', async () => {
     const { api } = show();
     api.boothVoiceAdd = () => new Promise(() => {});

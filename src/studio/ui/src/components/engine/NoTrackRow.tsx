@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import type { BoothVoiceTrack } from '../../api/contracts/voiceTracks';
 import { usePort } from '../../ports/usePort';
@@ -65,6 +65,14 @@ export function NoTrackRow({
   const missing = useMissingSpeakers(chapterId, voices, notify);
   // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
   const chose = useRef(false);
+  // A save that failed leaves the row: focus goes back to the button it was chosen from, not to the page behind the panel.
+  const [back, setBack] = useState(false);
+  const actions = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!back || busy) return;
+    actions.current?.querySelector<HTMLElement>('button:last-of-type')?.focus();
+    setBack(false);
+  }, [back, busy]);
   const [busy, setBusy] = useState<'adding' | 'assigning'>();
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
@@ -138,6 +146,7 @@ export function NoTrackRow({
       onAssigned(voice.guid);
     } catch (reason: unknown) {
       notify(describeApiError(reason), 'error');
+      setBack(true);
     } finally {
       setBusy(undefined);
     }
@@ -168,7 +177,7 @@ export function NoTrackRow({
       {!narrow && <TableCell>{tags}</TableCell>}
       {!narrow && <TableCell>{null}</TableCell>}
       <TableCell align="right">
-        <span className="inline-flex gap-2">
+        <span ref={actions} className="inline-flex gap-2">
           <IconButton
             action="add"
             size="sm"
