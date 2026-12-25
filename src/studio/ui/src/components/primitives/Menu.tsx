@@ -175,7 +175,7 @@ export function Menu({
   onOpenChange?: (open: boolean) => void;
   // Asked as the menu closes: false leaves focus alone, for a choice that takes the trigger away and puts focus somewhere of its own. True
   // gives it back to the trigger (Escape, a press on nothing), but never from another control the narrator has moved to.
-  finalFocus?: () => boolean;
+  finalFocus?: () => HTMLElement | boolean;
   // An accessible name for the trigger, for an icon-only trigger whose `children` carries no text of its own. Ignored
   // when `render` is given: that element owns its own accessible name (an `IconButton`'s `label`).
   label?: string;
@@ -193,7 +193,8 @@ export function Menu({
   // Base UI takes a function as a request to move focus, even off a control pressed meanwhile: so it is moved only from the menu or nowhere.
   const handBack = () => {
     const at = document.activeElement;
-    return finalFocus!() && (at === null || at === document.body || popup.current?.contains(at) === true);
+    const to = finalFocus!();
+    return at === null || at === document.body || popup.current?.contains(at) === true ? to : false;
   };
   return (
     // Not modal unless it is a page menu: the page behind stays scrollable and clickable, as with the menu this replaced (a press outside closes it).
