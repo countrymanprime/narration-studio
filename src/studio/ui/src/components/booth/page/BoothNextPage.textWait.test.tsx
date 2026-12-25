@@ -9,7 +9,8 @@ vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('
 import { createOverlayService } from '../../../overlay/overlayService';
 import type { ManuscriptParagraph, NarrationApi } from '../../../types';
 import { forgetAppTake } from '../record/useRecordControl';
-import { TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
+import { START_CALLED_OFF, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
+import { START_BUSY_MOVE } from '../roll/useRoll';
 import { BoothNextPage } from './BoothNextPage';
 import { loadChapterPlace } from './lastPlace';
 import { seedLastPlace } from './testLastPlace';
@@ -97,6 +98,7 @@ describe('a take pressed while the chapter’s text is being read', () => {
       await page.answerText(true);
       if (!during) await page.space();
       await pass(500);
+      expect(page.toasts()).not.toContain(START_BUSY_MOVE);
       const made = { lookups: page.lookups.mock.calls, starts: page.recordStart.mock.calls, place: loadChapterPlace('/proj', 'c1') };
       cleanup();
       window.localStorage.clear();
@@ -114,6 +116,8 @@ describe('a take pressed while the chapter’s text is being read', () => {
     await page.space();
     await pass(1100);
     expect(page.toasts()).not.toContain(WAITING_FOR_TEXT);
+    // Said at once, whether or not the text ever comes.
+    expect(page.toasts()).toContain(START_CALLED_OFF);
     await page.answerText(false);
     expect(page.toasts()).not.toContain(TEXT_NOT_READ);
   });
@@ -133,5 +137,7 @@ describe('a take pressed while the chapter’s text is being read', () => {
     await page.answerText(false);
     expect(page.recordStart).not.toHaveBeenCalled();
     expect(page.toasts()).toContain(TEXT_NOT_READ);
+    expect(screen.getByRole('heading', { name: 'The chapter’s text could not be read' })).toBeTruthy();
+    expect(screen.queryByText(/text cannot follow your voice/i)).toBeNull();
   });
 });

@@ -1114,7 +1114,7 @@ function BoothSession({
               <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
                 {textFailed ? (
                   <BoothGutter>
-                    <LoadErrorPanel message={session.textError ?? ''} retry={session.retryText} />
+                    <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
                   </BoothGutter>
                 ) : !textReady ? (
                   <LoadingRegion label="Loading the chapter’s text" status="Reading the chapter’s text…" className="flex flex-col gap-6 p-[var(--page-gutter)]">
@@ -1238,7 +1238,8 @@ function BoothSession({
             // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
             // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
             quietWhy={noticeShown || control.told}
-            listenWhy={listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
+            // A text that could not be read says so in its own place; the footer's line is about listening.
+            listenWhy={textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
             mic={{
               engine: standalone ? 'builtin' : 'daw',
               // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.
