@@ -310,6 +310,28 @@ describe('Delete words and audio', () => {
     expect(journal.newest()).toBeNull();
   });
 
+  it('Restore over two cuts stops at another project and offers to forget neither (#4069)', async () => {
+    let open = true;
+    last = 'this';
+    journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => last, projectMark: () => () => open });
+    mount();
+    await flush();
+    for (const key of ['p-1:0', 'p-1:4']) {
+      await select(key, key);
+      act(() => cut.remove());
+      await confirm(/Delete 1 word and audio/);
+    }
+    expect(log.cuts).toHaveLength(2);
+    const push = undoCalls.push.bind(undoCalls);
+    undoCalls.push = (c) => ((open = false), push(c));
+    toast.mockClear();
+    // Newest first: the journal takes back only the DAW's last change.
+    await act(() => cut.restore(['p-1:4', 'p-1:0']));
+    expect(log.cuts).toHaveLength(2);
+    expect(undoCalls).toHaveLength(1);
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('finished the undo'), { tone: 'error' });
+  });
+
   it('leaving-a-gap-moves-nothing', async () => {
     mount();
     await flush();

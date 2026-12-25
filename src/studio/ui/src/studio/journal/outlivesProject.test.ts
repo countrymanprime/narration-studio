@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyCleanupCommand } from '../../components/editing/cleanup/cleanupApply';
 import { bypassCommand, compareCommand } from '../../components/editing/effects/EffectSettings';
-import { cutCommand, DEFAULT_CUT } from '../../components/editing/range/cut/cutCommand';
-import { applyFxCommand, removeFxCommand } from '../../components/editing/range/fx/fxCommand';
+import { beforeCut, cutCommand, DEFAULT_CUT } from '../../components/editing/range/cut/cutCommand';
+import { applyFxCommand, beforeFx, removeFxCommand } from '../../components/editing/range/fx/fxCommand';
 import { replaceCommand } from '../../components/editing/range/replace/replaceCommand';
-import { stackCommand, unstackCommand } from '../../components/editing/stack/stackCommand';
+import { beforeStack, stackCommand, unstackCommand } from '../../components/editing/stack/stackCommand';
 import { trimCommand } from '../../components/editing/takes/prep/prepSteps';
 import { createJournal, PROJECT_CHANGED, type Command } from './createJournal';
 
@@ -40,8 +40,10 @@ const stackAsk = {
   chapterId: 'c',
   plan: { takes: 2, shift: false, groups: [{ passage: { id: 'p', takes: [] }, base: { id: 'b', start: 0 }, moves: [] }] },
 } as never;
+const stackSteps = { chapterId: 'c', plan: { takes: 2, shift: false, region: { start: 0, end: 1 }, groups: [] } } as never;
 const cut = () => cutCommand({ daw, log, onCuts: onChange }, plan, { chapterId: 'c', summary, options: DEFAULT_CUT, mute: false, locator });
-const addFx = () => applyFxCommand(fxDeps, plan, { chapterId: 'c', range, chain: { id: 'x', name: 'X' }, locator } as never);
+const addFxAsk = { chapterId: 'c', range, chain: { id: 'x', name: 'X' }, locator } as never;
+const addFx = () => applyFxCommand(fxDeps, plan, addFxAsk);
 const removeFx = () => removeFxCommand(fxDeps, plan, { chapterId: 'c', fx, locator });
 const bypass = () => bypassCommand(daw, log, onChange, target, fx, true);
 // The host does the DAW edit and its record in one call, so only the undo has a record of its own.
@@ -119,6 +121,35 @@ describe('a command that outlives its project', () => {
     const undone = await command.undo!(ran.value, openFor(1));
     expect(undone).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
     expect(calls.filter((c) => c.startsWith('log.'))).toEqual([]);
+  });
+
+  it.each<[string, () => Command<unknown>]>([
+    [
+      'cut',
+      () =>
+        cutCommand({ daw, log, onCuts: onChange }, { kind: 'backup-then-daw', dawName: 'Audacity' } as never, {
+          chapterId: 'c',
+          summary,
+          options: DEFAULT_CUT,
+          mute: false,
+          locator,
+        }),
+    ],
+    ['add effect', () => applyFxCommand(fxDeps, { kind: 'backup-then-daw', dawName: 'Audacity' } as never, addFxAsk)],
+    ['stack', () => stackCommand({ daw, log, onChange } as never, { kind: 'steps', dawName: 'Audacity' } as never, stackSteps)],
+  ])('%s: a project that changes during the backup gets no DAW edit', async (_name, command) => {
+    calls = [];
+    const step = { name: 'backup', run: async () => (calls.push('daw.backup'), { ok: true as const, value: {} }) };
+    const lists = [beforeCut, beforeFx, beforeStack] as { push(s: unknown): void; pop(): void }[];
+    lists.forEach((list) => list.push(step));
+    try {
+      // Only this step goes first, so the count below is the backup alone.
+      const result = await command().run(openFor(1));
+      expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
+      expect(calls).toEqual(['daw.backup']);
+    } finally {
+      lists.forEach((list) => list.pop());
+    }
   });
 
   it('a room-tone refusal that lands in another project is not asked again', async () => {
