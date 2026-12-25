@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { isolatedIfRtl } from '../../../visibleText';
@@ -158,11 +159,24 @@ export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOT
   return (
     <>
       <h1 className="sr-only">Booth</h1>
-      {hasManuscript ? (
-        <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} />
-      ) : (
-        <NeedManuscript title="Booth" onImport={onImport} />
-      )}
+      {/* The second click of the double click that opened the Booth changes nothing in it: no start point moved, no word selected, no card opened (#4276). */}
+      <div
+        className="contents"
+        onClickCapture={(event) => {
+          if (event.currentTarget.contains(event.target as Node) && pressIsClickThrough(event.currentTarget)) event.stopPropagation();
+        }}
+        onMouseDownCapture={(event) => {
+          if (!event.currentTarget.contains(event.target as Node) || !mouseDownIsClickThrough(event, event.currentTarget)) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
+        {hasManuscript ? (
+          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} />
+        ) : (
+          <NeedManuscript title="Booth" onImport={onImport} />
+        )}
+      </div>
     </>
   );
 }
@@ -767,6 +781,7 @@ function BoothSession({
     stopTake: page.stopTake,
     // In Cold read mode the hook chooses nothing (`coldRead` above), so a voice choice never starts a take there; the guard keeps it from starting a cold read.
     startTake: () => (coldMode ? Promise.resolve() : page.pressMain()),
+    echoesStop: control.echoesStop,
     onNoTrack: (key) => setWhoAsk({ kind: 'key', key }),
     asking: whoAsk !== null,
     startOut: page.takeStarting,
