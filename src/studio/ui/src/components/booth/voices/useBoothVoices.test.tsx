@@ -1159,6 +1159,35 @@ describe("the Booth's voices", () => {
     ]);
   });
 
+  it('says nothing more at take end when the deletion was undone during the take', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let removed = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      const tracks = removed ? answer.project.tracks.filter((track) => track.name !== 'White Rabbit') : answer.project.tracks;
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    const { hook, notify, rerender } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    await rerender({ recording: true } as never);
+    removed = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(notify.mock.calls[0]).toEqual(['“White Rabbit” is no longer a voice of this chapter.', 'error', undefined, 'booth-voice-gone']);
+    removed = false;
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.voices.map((voice) => voice.name)).toContain('White Rabbit'));
+    await rerender({ recording: false } as never);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
   it('a renamed voice is the same voice: no message', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const real = api.tracksLive.bind(api);

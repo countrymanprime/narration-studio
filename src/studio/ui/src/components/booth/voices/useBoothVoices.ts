@@ -344,10 +344,12 @@ export function useBoothVoices({
   const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
   const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
   // A voice that went during a take: the whole message, with where the Booth is now, is said when the take ends.
-  const owed = useRef<{ chapterId: string; gone: string }>(undefined);
+  const owed = useRef<{ chapterId: string; guid: string; gone: string }>(undefined);
   useEffect(() => {
     if (owed.current && !recording && current) {
-      if (owed.current.chapterId === chapterId)
+      // A deletion undone during the take leaves nothing to say.
+      const { guid } = owed.current;
+      if (owed.current.chapterId === chapterId && !voices.some((voice) => voice.guid === guid))
         notify(`${owed.current.gone} The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
       owed.current = undefined;
     }
@@ -368,7 +370,7 @@ export function useBoothVoices({
     shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
     if (!unlisted || has(last.guid)) return;
     const gone = `“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`;
-    if (recording) owed.current = { chapterId, gone };
+    if (recording) owed.current = { chapterId, guid: last.guid, gone };
     notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
   }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
