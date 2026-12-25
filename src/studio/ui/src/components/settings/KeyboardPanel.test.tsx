@@ -643,7 +643,11 @@ describe('KeyboardPanel', () => {
       if (index < 2) await waitFor(() => expect(group.queryByRole('button', { name: `Remove ${key}` })).toBeNull());
     }
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Change "Record or stop"' })).toBeNull());
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Change the shortcut for Record or stop/ }));
+    const change = screen.getByRole('button', { name: /^Change the shortcut for Record or stop/ });
+    expect(document.activeElement).toBe(change);
+    // The second Enter of a double press does not reopen it.
+    fireEvent.click(change);
+    expect(screen.queryByRole('group', { name: 'Change "Record or stop"' })).toBeNull();
   });
 
   it('refuses a key Windows keeps', async () => {
