@@ -655,6 +655,27 @@ describe('Delete words and audio', () => {
     expect(dialog().querySelector('[data-cut-stays]')).toBeNull();
   });
 
+  // #4561: the buttons refused a title-and-body selection while the Delete key dropped the title's untokened words and asked.
+  it('refuses the Delete key over the title and body, as the buttons do', async () => {
+    const { inTitle } = await import('../common/locate');
+    mount();
+    await flush();
+    const spy = vi.spyOn(locator, 'token');
+    // p-1:0 stands in for a title word here: its paragraph is the heading's and it has no token.
+    doc.items[0].pid = 'heading';
+    spy.mockImplementation((key) => (key === 'p-1:0' ? undefined : Number(key.split(':')[1])));
+    try {
+      expect(inTitle({ items: [doc.items[0]] })).toBe(true);
+      await select('p-1:0', 'p-1:1');
+      act(() => cut.remove());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('chapter title'), { tone: 'error' });
+    } finally {
+      doc.items[0].pid = 'p-1';
+      spy.mockRestore();
+    }
+  });
+
   it('atlas-and-axe: the dialog is named by its question and Cancel comes first in focus order', async () => {
     mount();
     await flush();

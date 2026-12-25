@@ -82,7 +82,8 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
     (asked: readonly string[]) => {
       const { keys } = cutScope(doc, asked, locator);
       const sum = summarize(doc, [...keys], [], (t) => t);
-      const reason = refusalOf(sum);
+      // Of every word asked for: a title word with no token was dropped above.
+      const reason = inTitle(summarize(doc, [...asked], [], (t) => t)) ? inTitleReason('REAPER') : refusalOf(sum);
       if (reason) return overlay.toast(reason, { tone: 'error' });
       const first = sum.ranges[0];
       const last = sum.ranges[sum.ranges.length - 1];
