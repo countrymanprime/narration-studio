@@ -215,7 +215,7 @@ let leftStop: Promise<boolean> | null = null;
 /** What a taken stop of a left take answered, and the project the take was started in. */
 export type LeftTakeStopped = { result: DawResult; project: string | undefined };
 /**
- * Stops the take no page owns (the header's Stop); null when the DAW refused or did not answer in time, and `late` then hears a stop it takes after all.
+ * Stops the take no page owns (the header's Stop); null when the DAW refused or left the call unanswered past its limit, and `late` then hears a stop it takes after all.
  * A stop the DAW takes ends the claim and lets go of what was held for the take.
  */
 export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopped) => void): Promise<LeftTakeStopped | null> => {
