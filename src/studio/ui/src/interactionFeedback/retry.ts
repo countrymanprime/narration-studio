@@ -5,7 +5,8 @@
 // (`notify(_, 'error')`, `overlay.toast(_, { tone: 'error' })` and `useErrorToast(_)`). Adding or removing one renumbers the ones after it.
 //
 // Retry belongs on a failure whose repeat is safe (a save of the same value, a read) and whose trigger the narrator cannot press again.
-// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal.
+// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal. The exception is a failed credits template
+// delete or duplicate (#4502, the designer's direction): the narrator already chose it, nothing was done, and the Retry acts on that template by its id.
 
 type RetryVerdict = 'yes' | 'no' | 'n/a';
 export type RetryJudgment = { retry: RetryVerdict; reason: string };
@@ -387,8 +388,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/CreditsPanel.tsx#1': yes('Reading the project values again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#2': yes('Reading the templates again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#3': yes('Saving a credits template writes the same template again.'),
-  'src/components/settings/CreditsPanel.tsx#4': no(DS),
-  'src/components/settings/CreditsPanel.tsx#5': no(DS),
+  'src/components/settings/CreditsPanel.tsx#4': yes('Duplicating again copies the same template; the failed try made no copy.'),
+  'src/components/settings/CreditsPanel.tsx#5': yes('Deleting the same template again is the same delete, already confirmed.'),
   'src/components/settings/CreditsPanel.tsx#6': yes('Saving a credits value writes the same value again.'),
   'src/components/settings/CreditsPanel.tsx#7': yes('Clearing the credits values writes the same empty values again.'),
   'src/components/settings/DeliveryProfilesPanel.tsx#1': no(DS),

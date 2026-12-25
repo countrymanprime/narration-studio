@@ -2264,7 +2264,7 @@ describe('App Back and Forward', () => {
       expect(saveCreditsTemplate).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.any(String), 'Typed but not saved.');
     });
 
-    it('a change inside the page asks too: Close, New, another category and the Settings search; Cancel keeps the text; Delete asks nothing and removes the template (#3400)', async () => {
+    it('a change inside the page asks too: Close, New, another category and the Settings search; Cancel keeps the text; Delete asks its own question and removes the template (#3400, #4502)', async () => {
       const deleteCreditsTemplate = vi.fn(createMockApi().deleteCreditsTemplate);
       const saveCreditsTemplate = vi.fn(createMockApi().saveCreditsTemplate);
       await openCredits({ deleteCreditsTemplate, saveCreditsTemplate });
@@ -2283,8 +2283,9 @@ describe('App Back and Forward', () => {
       await cancelKeepsText();
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings categories' })).getByRole('button', { name: /^Appearance & keys/ }));
       await cancelKeepsText();
-      // Delete is the narrator's answer: the template and the text typed for it go, with no question.
+      // Delete asks its own question, and that answer covers the text too: no Unsaved changes question after it.
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete template' }));
       await waitFor(() => expect(deleteCreditsTemplate).toHaveBeenCalled());
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(saveCreditsTemplate).not.toHaveBeenCalled();
