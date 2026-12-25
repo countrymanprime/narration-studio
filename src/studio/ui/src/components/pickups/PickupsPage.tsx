@@ -135,6 +135,9 @@ export function PickupsPage({
     void load();
   }, [hasManuscript, load]);
 
+  /* An Undo of a change to the list (a take's toast, the keys, History) happens with this page on screen (#3545). */
+  useEffect(() => (hasManuscript ? journal.subscribe(() => void load()) : undefined), [hasManuscript, journal, load]);
+
   /* The DAW's markers decide what is recorded, so the list is read again when the window is used again, and every few seconds while it could not be read. */
   const troubled = read.kind === 'failed' || (read.kind === 'ready' && Boolean(read.trouble));
   useEffect(() => {

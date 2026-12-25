@@ -1760,7 +1760,7 @@ local function watch_compare(current)
   reaper.defer(tick)
 end
 
-local function fx_range_compare(session_dir, run_id, item_text, take_text, name)
+local function fx_range_compare(session_dir, run_id, item_text, take_text, name, release_loop)
   if not range_chain(name) then
     event(session_dir, 'ERROR', run_id, BAD_CHAIN)
     return
@@ -1781,6 +1781,10 @@ local function fx_range_compare(session_dir, run_id, item_text, take_text, name)
   local item, take, slots = applied_chain(session_dir, run_id, item_text, take_text, name)
   if not item then
     return
+  end
+  -- A kept finding loop would repeat the Compare inside the note's window, and its late stop_loop would end it.
+  if release_loop then
+    release_loop()
   end
   if playing() then
     reaper.OnStopButton()
@@ -1996,7 +2000,7 @@ return function(registry)
     fx_range_bypass(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
   end)
   registry.register('fx_range_compare', function(ctx, args)
-    fx_range_compare(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
+    fx_range_compare(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_fx_compare', function(ctx, args)
     stop_fx_compare(ctx.session_dir, args[1] or '')

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // SN-P8's acceptance tests for the swapped Production page, end to end against the mock host: the rebuilt layout, the dialogs its
 // icons open, the timer and the chip's feed, chapter sync, and the row menu that keeps the features the mock has no equivalent for.
-import { StudioProvider } from '../../studio/StudioProvider';
+import { StudioProvider, useStoreHandle } from '../../studio/StudioProvider';
+import { PROJECT_STILL_OPENING } from '../../studio/store/createStudioStore';
 import type { DawChoice } from '../../api/contracts/daw';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -40,6 +42,13 @@ afterEach(() => {
   act(() => overlay.getSnapshot().dialogs.forEach((entry) => ('close' in entry ? entry.close() : entry.answer(false))));
 });
 
+/** As the app does with its bootstrap: tells the store which project is open, before the page reads. */
+function ProjectNamed({ folder }: { folder: string }) {
+  const store = useStoreHandle();
+  useState(() => store.setProject(folder));
+  return null;
+}
+
 type Initial = Parameters<typeof createMockApi>[1];
 
 async function renderPage({
@@ -58,6 +67,7 @@ async function renderPage({
       <ApiProvider api={api}>
         {/* As in the app: the chapter list is the store's slot, shared with every page. */}
         <StudioProvider>
+          <ProjectNamed folder={data.projectFolder} />
           <TooltipProvider>
             {/* As in the app shell: the board reads each chapter's link state from the one chapter-track state. */}
             <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
@@ -186,6 +196,28 @@ describe('page-data-load-failure', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await pipeline();
     expect(screen.queryByText('This page could not be loaded')).toBeNull();
+  });
+});
+
+describe('a chapter read that never comes to anything', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each<[string, () => Partial<NarrationApi>, string]>([
+    ['never answers (#4219)', () => ({ manuscriptChapters: () => new Promise<never>(() => {}) }), 'The app did not answer.'],
+    [
+      'is stamped with a project no event named (#4189)',
+      () => {
+        const real = createMockApi();
+        return { manuscriptChapters: async () => ({ ...(await real.manuscriptChapters()), project: 'C:/Projects/Elsewhere' }) };
+      },
+      PROJECT_STILL_OPENING,
+    ],
+  ])('says so with a Retry within 20 s when the read %s', async (_name, overrides, sentence) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await renderPage({ overrides: overrides() });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(sentence);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 });
 
