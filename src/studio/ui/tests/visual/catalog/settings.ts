@@ -564,7 +564,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'global-keyboard-conflict',
     description:
-      'Settings, Shortcuts: the recorder over "Next paragraph", → captured and already bound to "Next word" (a real findConflicts page/page collision), the conflict alert, Replace / Try another key / Cancel',
+      'Settings, Shortcuts: the recorder over "Next paragraph", → captured and already bound to "Next word" (a real findConflicts page/page collision), the clash warning, Replace / Try another key / Cancel',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,40 @@ func TestPickupListBindingsMergeTheCheckTheNotesAndTheNarratorsLines(t *testing.
 	}
 	if _, err := os.Stat(pickuplist.File(f.project)); err != nil {
 		t.Fatalf("the list file was not written: %v", err)
+	}
+}
+
+// The count reads the chapters' ids without building what the list draws (#4352), so both must name the same chapters and
+// count the same open lines, whatever its source.
+func TestPickupsOpenCountReadsTheListsChaptersAndCountsItsOpenLines(t *testing.T) {
+	f := newGapFixture(t)
+	decodeAnswer(t)(f.host.PickupsAdd("c-0001", 1.5, "a line read again"))
+
+	chapters, err := pickupChapters(f.host.services().manuscript)()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pickupChapterIDs(f.host.services().manuscript)()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := make([]string, len(chapters))
+	for i, chapter := range chapters {
+		listed[i] = chapter.ID
+	}
+	if len(ids) == 0 || !slices.Equal(ids, listed) {
+		t.Fatalf("the count's chapters are %v, the list's %v", ids, listed)
+	}
+
+	open := 0
+	for _, pickup := range pickupsOf(t, decodeAnswer(t)(f.host.PickupsList())) {
+		if pickup["done"] != true {
+			open++
+		}
+	}
+	count := decodeAnswer(t)(f.host.PickupsOpenCount())
+	if got, _ := count["open"].(float64); open != 2 || int(got) != open {
+		t.Fatalf("open count = %v; the list has %d open", count["open"], open)
 	}
 }
 

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactElement } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { ReaderText } from './ReaderText';
+import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { ReaderRow } from './readerModel';
 
 // The Booth's speaker gutter (mock 03): each attributed paragraph has its speaker's tag beside the paragraph's first line. The tag is
@@ -59,3 +60,20 @@ export const SpeakerGutter: Story = { decorators: [sized(26)] };
 export const SpeakerGutterSmallText: Story = { decorators: [sized(18)] };
 export const SpeakerGutterLargeText: Story = { decorators: [sized(40)] };
 export const SpeakerGutterHugeText: Story = { decorators: [sized(72)] };
+
+// Overlapping names on the same words (an entry whose aliases contain one another): two fills at most, and the words under a
+// third take the body text colour (#139).
+const rabbit = (id: string, from: number, to: number) => ({
+  id,
+  from,
+  to,
+  value: {
+    kind: 'entity' as const,
+    entity: { id, canonical_name: 'White Rabbit', category: 'Character', aliases: [] } as unknown as GuideEntity,
+    colour: { hue: 'character', line: '--character', text: '--character-text' } as const,
+  },
+});
+export const OverlappingNames: Story = {
+  decorators: [sized(26)],
+  args: { marks: new Map([['p2', [rabbit('a', 8, 11), rabbit('b', 9, 11), rabbit('c', 10, 11)]]]) },
+};

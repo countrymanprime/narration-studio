@@ -69,3 +69,35 @@ describe('chapterForFile: one chapter per file, by whole-word title or number, t
     expect(idOf('Chapter 1 and Chapter 2.wav')).toBeUndefined();
   });
 });
+
+describe('pairing grows with the book, not with its square (#3928)', () => {
+  it('reads each of 5,000 chapter titles and each of 5,000 files once, not once for each other', () => {
+    let reads = 0;
+    const chapters = Array.from({ length: 5000 }, (_, index) => ({
+      index,
+      get title() {
+        reads += 1;
+        return `The part called ${index}`;
+      },
+    }));
+    const measured = chapters.map((_, index) => file(`Chapter ${index + 1}.wav`));
+    // Every look at an entry of the list, so a scan of the files for each chapter is counted even when what it asks of each is cached.
+    let looks = 0;
+    const files = new Proxy(measured, {
+      get(list, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) looks += 1;
+        return Reflect.get(list, key, receiver) as unknown;
+      },
+    });
+    for (const [at, one] of chapters.entries()) expect(fileOf(one, files, chapters)).toBe(measured[at]);
+    expect(reads).toBeLessThanOrEqual(chapters.length);
+    expect(looks).toBeLessThanOrEqual(measured.length);
+  });
+
+  it("keeps a tie nobody's: two chapters with one title, two titles of one length, and a title twice in a name", () => {
+    const twins = [chapter(0, 'Interlude'), chapter(1, 'Interlude'), chapter(2, 'Alpha'), chapter(3, 'Bravo'), chapter(4, 'Echo')];
+    expect(chapterForFile(file('Interlude.wav'), twins)).toBeUndefined();
+    expect(chapterForFile(file('Alpha and Bravo.wav'), twins)).toBeUndefined();
+    expect(chapterForFile(file('Echo, echo.wav'), twins)).toBe(twins[4]);
+  });
+});

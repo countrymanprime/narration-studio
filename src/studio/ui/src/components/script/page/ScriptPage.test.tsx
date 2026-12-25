@@ -26,6 +26,7 @@ import { useScriptView } from './data/useScriptData';
 import { DRAWER_FOCUS_DELAY_MS } from './layout/useDrawerFocus';
 import { ScriptPage, type ScriptPageProps } from './ScriptPage';
 import { chaptersOf } from '../../../api/chaptersOf';
+import { installTestClock } from '../../../test/fakeClock';
 
 let view: ScriptViewState;
 /** What the sources that answer later (the book's, on the host) answer for a term, as the jump menu would ask them. */
@@ -143,7 +144,7 @@ describe('three-columns-from-1440-and-drawers-below', () => {
   });
 
   it('the reader header buttons open each drawer with a scrim, move focus in, and Escape or the scrim closes it and gives focus back', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     mount();
     await firstHeading();
     const chaptersButton = screen.getByRole('button', { name: 'Chapters' });
@@ -1020,7 +1021,7 @@ describe('the reader position across project switches (#4091)', () => {
 
   // The bootstrap that names the new folder can fail: the page then waits on the store's own clock and says so, with Retry (a skeleton with no way out is no state).
   it("a switch whose bootstrap fails does not leave the Script on its skeleton: after the store's give-up time it shows an error with Retry", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const t = twoProjects();
     const refresh = vi.fn();
     const view = render(t.page(true, A, refresh));
@@ -1044,7 +1045,7 @@ describe('the reader position across project switches (#4091)', () => {
   });
 
   it('a folder that changes while the lists still disagree starts the wait over instead of carrying the give-up over', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const t = twoProjects();
     const view = render(t.page(true, A));
     await firstHeading();
@@ -1057,7 +1058,7 @@ describe('the reader position across project switches (#4091)', () => {
   });
 
   it('a slow bootstrap (answering at 4 s) still shows the skeleton, then the new project', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     const t = twoProjects();
     const view = render(t.page(true, A));
     await firstHeading();
@@ -1069,7 +1070,8 @@ describe('the reader position across project switches (#4091)', () => {
     view.rerender(t.page(true, B));
     await firstHeading();
     expect(t.reader()).toBeTruthy();
-    act(() => void vi.advanceTimersByTime(READ_GIVES_UP_MS * 2));
+    // Async: the host's answer, on a timer of its own, is delivered before the next timer fires, as in the app.
+    await act(() => vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS * 2));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

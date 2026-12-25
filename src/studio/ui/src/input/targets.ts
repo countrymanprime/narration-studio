@@ -56,6 +56,7 @@ export function isGuardedTarget(target: EventTarget | null): boolean {
  * popover's popup is a `dialog`). A tooltip is not one: it is a read-only note and never takes the keys.
  */
 const KEY_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-popover-popup]';
+const KEY_LAYER_CANDIDATES = '[role], [data-popover-popup]';
 
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 // A Base UI popup stays in the page, marked `data-ending-style`, until its exit has run, and the exit waits for a frame (late on a loaded machine). The
@@ -68,7 +69,9 @@ const GONE = `${HIDDEN}, ${CLOSING}`;
 
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
-  return Array.from(root.querySelectorAll(KEY_LAYER)).some((layer) => !layer.closest(GONE));
+  // Every keydown asks this of the whole page, a chapter of 300,000 nodes included. A selector list is searched part by part (in jsdom each part walks the whole
+  // tree, #4191), so one broad search finds the few candidates and `matches` sorts them.
+  return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE));
 }
 
 /** What a keydown met when it began, before anything it triggered could close a popup: whether a popup that has not begun closing owns the keys, and whether its target is inside one that has. */
@@ -106,6 +109,21 @@ const CLOSABLE_LAYER = `${SOFT_LAYER}, [data-slide-over], [data-take-key]`;
 const QUESTION_LAYER = '[role="alertdialog"]:not([data-take-key]), [role="dialog"]:not([data-popover-popup]):not([data-slide-over]):not([data-take-key])';
 // Base UI aria-hides what is outside a popover only when the popover has a Popover.Close part: if one is ever added, `openModalLayer()` returns null while the popover is open, and the toast region's Tab routing and the hand-back's dialog filter stop filtering.
 const MODAL_LAYER = '[role="alertdialog"], [role="dialog"]:not([data-popover-popup])';
+
+// A picker: a popup the narrator chooses in (a menu, a list, or a popover built round a list: the chapter, voice and speaker lists). A popover of settings (Text settings, Record options) is not one,
+// since nothing in it is highlighted for Enter to choose; nor is the slide-over, a question, the shortcut sheet or a tooltip. A popover's list keeps counting while its search matches nothing.
+const PICKER_LAYER = '[role="menu"], [role="listbox"], [data-popover-popup]:has([role="combobox"], [role="listbox"], [role="tree"])';
+
+/** Whether a picker is on screen and not closing. */
+export function pickerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(PICKER_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether `target` is inside a picker that is on screen and not closing. */
+export function insidePicker(target: EventTarget | null): boolean {
+  const layer = target instanceof Element ? target.closest(PICKER_LAYER) : null;
+  return layer !== null && !layer.closest(GONE);
+}
 
 /** Whether a menu, a popover, the slide-over or a dialog marked `data-take-key` (the shortcut sheet, "Stop recording?": a layer a take key closes before it acts) is on screen and not closing. */
 export function closableLayerOpen(root: ParentNode = document): boolean {
