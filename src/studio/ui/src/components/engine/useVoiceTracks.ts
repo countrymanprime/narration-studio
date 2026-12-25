@@ -16,7 +16,7 @@ const VOICE_SWITCH_TOPIC = 'voice-switch';
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, readError, replace, show, confirmed, reload, beginSave } = useVoiceSetup();
+  const { setup, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
   useEffect(() => {
@@ -66,12 +66,12 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
               (fresh) => newest() && replace(fresh),
               (again: unknown) => {
                 notify(describeApiError(again), 'error');
-                if (newest()) show(confirmed());
+                if (newest()) restore();
               },
             );
         });
     },
-    [notify, replace, show, confirmed, beginSave, voiceTracks],
+    [notify, replace, show, restore, beginSave, voiceTracks],
   );
   const latest = useRef(setup);
   latest.current = setup;

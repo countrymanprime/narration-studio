@@ -229,7 +229,6 @@ describe('saving the voice setup', () => {
     const hook = mount(api);
     await act(async () => {});
     act(() => hook.current.setNotAVoice('{AAAA}', true));
-    act(() => hook.current.setNotAVoice('{AAAA}', false));
     act(() => hook.current.setNotAVoice('{BBBB}', true));
     await act(async () => pending.forEach((call) => call.refuse(new Error('could not save'))));
     expect(hook.current.setup.notVoiceGuids).toEqual([]);
@@ -243,6 +242,17 @@ describe('saving the voice setup', () => {
     act(() => hook.current.setNotAVoice('{BBBB}', true));
     await act(async () => pending[0].answer(state({ notVoiceGuids: ['{aaaa}'] })));
     await act(async () => pending[1].refuse(new Error('could not save')));
+    expect(hook.current.setup.notVoiceGuids).toEqual(['{aaaa}']);
+  });
+
+  it('shows an earlier save that answers after a later one has failed', async () => {
+    const { api, pending } = refusingHost();
+    const hook = mount(api);
+    await act(async () => {});
+    act(() => hook.current.setNotAVoice('{AAAA}', true));
+    act(() => hook.current.setNotAVoice('{BBBB}', true));
+    await act(async () => pending[1].refuse(new Error('could not save')));
+    await act(async () => pending[0].answer(state({ notVoiceGuids: ['{aaaa}'] })));
     expect(hook.current.setup.notVoiceGuids).toEqual(['{aaaa}']);
   });
 

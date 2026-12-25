@@ -12,8 +12,8 @@ type VoiceSetup = {
   replace: (next: VoiceTracksState) => void;
   /** Shows a change before the host has answered it. */
   show: (next: VoiceTracksState) => void;
-  /** The last state the host answered with, what a failed save goes back to. */
-  confirmed: () => VoiceTracksState;
+  /** Goes back to the last state the host answered with, for a failed save whose re-read failed too; a late answer to an older save then shows. */
+  restore: () => void;
   /** Reads the setup again, for the Retry of a failed read. */
   reload: () => void;
   /** Reads the setup again without resetting it, as the track state does after each read of the tracks: the host learns which tracks carry
@@ -32,7 +32,7 @@ const VoiceSetupContext = createContext<VoiceSetup>({
   readError: '',
   replace: () => {},
   show: () => {},
-  confirmed: () => FLAT,
+  restore: () => {},
   reload: () => {},
   refresh: () => {},
   beginSave: () => ({ newest: () => true, confirm: () => {} }),
@@ -55,7 +55,10 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
   // The last state the host answered with, and the number of the save (or project switch) it answered.
   const known = useRef({ state: FLAT, at: 0 });
   const project = useRef(0);
+  // True while the screen shows what `restore` put back, so an older save's late answer is drawn too.
+  const restored = useRef(false);
   const replace = useCallback((next: VoiceTracksState) => {
+    restored.current = false;
     known.current = { state: next, at: saves.current };
     setSetup(next);
   }, []);
@@ -76,7 +79,10 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
   }, [port, projectFolder, attempt, replace]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const show = useCallback((next: VoiceTracksState) => setSetup(next), []);
-  const confirmed = useCallback(() => known.current.state, []);
+  const restore = useCallback(() => {
+    restored.current = true;
+    setSetup(known.current.state);
+  }, []);
   const refresh = useCallback(() => {
     if (!projectFolder) return;
     const mine = saves.current;
@@ -92,18 +98,21 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
       .catch((reason: unknown) => mine === saves.current && setReadError(reason));
   }, [port, projectFolder]);
   const beginSave = useCallback(() => {
+    restored.current = false;
     const mine = ++saves.current;
     const switched = project.current;
     return {
       newest: () => mine === saves.current,
       confirm: (answer: VoiceTracksState) => {
-        if (switched === project.current && mine >= known.current.at) known.current = { state: answer, at: mine };
+        if (switched !== project.current || mine < known.current.at) return;
+        known.current = { state: answer, at: mine };
+        if (restored.current) setSetup(answer);
       },
     };
   }, []);
   const value = useMemo(
-    () => ({ setup, readError, replace, show, confirmed, reload, refresh, beginSave }),
-    [setup, readError, replace, show, confirmed, reload, refresh, beginSave],
+    () => ({ setup, readError, replace, show, restore, reload, refresh, beginSave }),
+    [setup, readError, replace, show, restore, reload, refresh, beginSave],
   );
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;
 }
