@@ -559,7 +559,7 @@ in chapter 19 as in chapter 3.
   speaker button at the right, **Hear the reference clip**, which plays the primary sample. A voice with a sample also has a count below the row; press the count to list every
   sample with its length, and press one to hear it. A voice with none keeps the button, switched off, and its hint says "No voice sample yet. Mark one in Editing." Press the button, or a sample, again to stop it.
 
-A sample does not play while the DAW is recording, on this page or on any other: it says "Not while recording. Stop the take first.", and one already playing stops when a take starts, so it never reaches the microphone.
+A sample does not play while a take is recording, on this page or on any other. In the Booth, pressing a sample's dimmed play button says why; on the Story Bible and Editing it says what every play button says ("REAPER is recording, so nothing plays. Stop recording first."). The message goes when the take ends, and a sample already playing stops when a take starts, so it never reaches the microphone.
 
 ![Booth - the speaker picker with a count and a play button on each character who has voice samples](../../images/ui/booth-voice-samples-picker.webp)
 
@@ -572,10 +572,10 @@ pause, starts the sound about a third of a second later, and takes the pause bac
 
 A sample is refused, with a sentence, in two cases:
 
-| Shown                                                                                | What it means                                                                                                                               | What to do                                 |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| "Not while recording. Stop the take first."                                          | A take is recording, and a sample through your speakers would be heard by the microphone. The play buttons are off, and their hint says so. | Stop the take.                             |
-| "Can't tell whether a take is recording (last heard 12 s ago)." with **Check again** | The DAW has gone quiet, so the Booth cannot tell whether it is recording.                                                                   | Press **Check again**, or look in the DAW. |
+| Shown                                                                                | What it means                                                                                                                                      | What to do                                 |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| "Not while recording. Stop the take first."                                          | A take is recording, and a sample through your speakers would be heard by the microphone. The play buttons are off; their hint and a press say so. | Stop the take.                             |
+| "Can't tell whether a take is recording (last heard 12 s ago)." with **Check again** | The DAW has gone quiet, so the Booth cannot tell whether it is recording.                                                                          | Press **Check again**, or look in the DAW. |
 
 A sample whose audio file is missing is listed with **Audio file missing** and does not play; the Story Bible says what to do. If a sample cannot be loaded, it
 stops with a message.

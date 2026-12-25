@@ -203,6 +203,9 @@ describe('the V key and Escape', () => {
     key('v');
     await waitFor(() => expect(toasts(overlay)).toContain('Not while recording. Stop the take first.'));
     expect(player()?.play.mock.calls.length ?? 0).toBe(0);
+    // It goes with the take (#4511).
+    key(' ', { code: 'Space' });
+    await waitFor(() => expect(toasts(overlay)).not.toContain('Not while recording. Stop the take first.'));
   });
 
   it('Escape stops a playing sample before it leaves the Booth', async () => {
