@@ -66,6 +66,11 @@ end
 
 local RECORD_TAKE = 'record_take'
 
+-- Whether the next undo point is one of the pickup marker renames made over a take (narration_pickups.lua).
+local function pickup_on_top()
+  return on_top(core.brand.name .. ': resolve pickup') or on_top(core.brand.name .. ': reopen pickup')
+end
+
 -- What a kind may undo: { label, limit, take }, limit being the most points (nil: MAX_STEPS) and take whether it is the app's
 -- last recording, which is forgotten once undone. nil for a kind this bridge does not know. A record_take with no take to undo,
 -- or whose take is no longer REAPER's last action, has no label, so it is never on top.
@@ -73,7 +78,7 @@ local function mark(registry, kind)
   if kind == RECORD_TAKE then
     local last = registry.transport_last_take and registry.transport_last_take()
     if last and reaper.GetProjectStateChangeCount(0) == last.count then
-      return { label = last.label, limit = last.points, take = true }
+      return { label = last.label, limit = last.points, take = true, over = last.over }
     end
     return { label = false, limit = 0, take = true }
   end
@@ -87,7 +92,13 @@ local function last_action(session_dir, registry, run_id, kind)
     event(session_dir, 'ERROR', run_id, BAD_KIND)
     return
   end
-  event(session_dir, 'LAST_ACTION', run_id, kind, found.label and on_top(found.label) and 'this' or 'other')
+  local top
+  if found.over then
+    top = pickup_on_top()
+  else
+    top = found.label and on_top(found.label)
+  end
+  event(session_dir, 'LAST_ACTION', run_id, kind, top and 'this' or 'other')
 end
 
 local function undo_last(session_dir, registry, run_id, kind, steps_text)
@@ -107,6 +118,12 @@ local function undo_last(session_dir, registry, run_id, kind, steps_text)
   end
   local label = found.label
   local most = math.min(steps, found.limit or steps)
+  -- The pickup marker points over a take come off first and are not counted as the take's.
+  for _ = 1, found.over or 0 do
+    if not pickup_on_top() or (reaper.Undo_DoUndo2(0) or 0) == 0 then
+      break
+    end
+  end
   local undone = 0
   while label and undone < most and on_top(label) do
     local done = reaper.Undo_DoUndo2(0)

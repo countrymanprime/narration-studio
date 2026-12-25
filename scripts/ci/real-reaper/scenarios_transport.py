@@ -197,6 +197,79 @@ def record_cycle(env: Env) -> str:
 
 
 @scenario(
+    "record",
+    "play_range, play_from, stop_play, loop_context, navigate_item",
+    "record: every play, stop and loop command sent during a take is refused and the take runs on (#4109)",
+    needs_audio=True,
+)
+def transport_during_take(env: Env) -> str:
+    fx = book(env)
+    ids = env.lua(
+        "local item = reaper.GetTrackMediaItem(ci.track_by_name('Chapter 1'), 0) "
+        "return { item = ci.item_guid(item), take = ci.take_guid(reaper.GetTake(item, 0)) }"
+    )
+    env.lua("reaper.SetEditCurPos(6, false, false) return true")
+    env.ok("arm_only", fx["ch1"], until="ARMED")
+    env.ok("record_start", fx["ch1"], until="RECORD_STARTED")
+    env.wait_for(lambda: env.lua("return reaper.GetPlayPosition()") > 7.0, timeout=8, what="the recording to run")
+    before = env.lua("return { head = reaper.GetPlayPosition(), cursor = reaper.GetCursorPosition(), undo = reaper.Undo_CanUndo2(0) or '' }")
+    for command in (
+        ("play_range", "1.000000", "2.000000", fx["ch1"]),
+        ("play_from", "1.000000", fx["ch1"]),
+        ("stop_play",),
+        ("loop_context", ids["item"], ids["take"], "1.000000", "2.000000"),
+        ("navigate_item", ids["item"], ids["take"], "1.000000"),
+    ):
+        env.refused(*command)
+        assert play_state(env) == 5, f"{command[0]} left play state {play_state(env)}"
+    env.ok("stop_loop", until="LOOP_STOPPED")
+    assert play_state(env) == 5, "stop_loop with no loop stopped the take"
+    env.wait_for(lambda: env.lua("return reaper.GetPlayPosition()") > before["head"] + 0.5, timeout=8, what="the take to run on")
+    after = env.lua("return { cursor = reaper.GetCursorPosition(), undo = reaper.Undo_CanUndo2(0) or '', repeats = reaper.GetSetRepeat(-1) }")
+    assert (after["cursor"], after["undo"], after["repeats"]) == (before["cursor"], before["undo"], 0), f"{before} then {after}"
+    env.ok("record_stop", until="RECORD_STOPPED")
+    env.wait_for(lambda: play_state(env) == 0, what="REAPER to stop")
+    recorded = next(i for i in recorded_items(env, 2) if i["takes"][0]["file"] != "tone_a.wav")
+    near(recorded["position"], 6.0, 0.1, "where the take starts")
+    assert recorded["length"] > 1.3, f"the take was cut short: {recorded['length']}"
+    return f"5 commands refused, play state 5 throughout, one unbroken take of {recorded['length']:.1f} s"
+
+
+@scenario(
+    "undo_last",
+    "record_stop, resolve_pickup, reopen_pickup, undo_last",
+    "undo last: a take over a marker-backed pickup, marked recorded and open again, is still undone (#4450)",
+    needs_audio=True,
+)
+def undo_take_over_pickup(env: Env) -> str:
+    fx = book(env)
+    env.ok("import_pickups", env.payload("pickups.txt", ["6.500000||first", "7.000000||second"]), until="PICKUPS_IMPORTED")
+    env.lua("reaper.SetEditCurPos(6, false, false) return true")
+    env.ok("arm_only", fx["ch1"], until="ARMED")
+    env.ok("record_start", fx["ch1"], until="RECORD_STARTED")
+    env.wait_for(lambda: env.lua("return reaper.GetPlayPosition()") > 7.5, timeout=8, what="the recording to run")
+    points = env.ok("record_stop", until="RECORD_STOPPED")[4]
+    env.wait_for(lambda: play_state(env) == 0, what="REAPER to stop")
+    recorded_items(env, 2)
+    # The Booth's order: both marked recorded at the stop, then the toast's Undo opens both (same order) and takes the take.
+    for start in ("6.500000", "7.000000"):
+        env.ok("resolve_pickup", start, until="PICKUP_RESOLVED")
+    assert env.ok("last_action", "record_take", until="LAST_ACTION")[3] == "this", "the marks hid the take from last_action"
+    for start in ("6.500000", "7.000000"):
+        env.ok("reopen_pickup", start, until="PICKUP_REOPENED")
+    assert env.ok("last_action", "record_take", until="LAST_ACTION")[3] == "this", "the reopened marks hid the take from last_action"
+    undone = env.ok("undo_last", "record_take", points, until="UNDONE_LAST")
+    assert undone[3:5] == [points, points], f"undo_last answered {undone[3:]}"
+    assert len(items_on(env.snapshot(), "Chapter 1")) == 1, "the take is still there"
+    markers = env.lua(
+        "local out, i = {}, 0 while true do local n, _, _, _, name = reaper.EnumProjectMarkers3(0, i) "
+        "if n == 0 then return out end out[#out + 1] = name i = n end"
+    )
+    assert markers == ["PICKUP: first", "PICKUP: second"], f"markers after the undo {markers}"
+    return f"take of {points} point undone under 4 marker points; both pickups open"
+
+
+@scenario(
     "undo_last",
     "record_stop, last_action, undo_last",
     "undo last: the take the app recorded is REAPER's last action, one undo takes it away (and rejoins an item it split), and a later edit is never undone",

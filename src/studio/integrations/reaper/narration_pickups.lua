@@ -185,9 +185,13 @@ local function rename_pickup(session_dir, run_id, position_arg, spec)
     return
   end
   local body = marker_body(best.name)
+  local before = reaper.GetProjectStateChangeCount(0)
   reaper.Undo_BeginBlock2(0)
   reaper.SetProjectMarker3(0, best.idnum, false, best.pos, best.rgnend or 0, spec.to .. ': ' .. body, 0)
   reaper.Undo_EndBlock2(0, spec.undo, -1)
+  if spec.marked then
+    spec.marked(before)
+  end
   reaper.UpdateArrange()
   local tag, note = split_pickup_body(body)
   event(session_dir, spec.event, run_id, best.pos, tag, note)
@@ -195,11 +199,12 @@ end
 
 -- Open to resolved. An already-resolved pickup at that position is not an open pickup, so resolve_pickup is
 -- idempotent the same way import_pickups is.
-local function resolve_pickup(session_dir, run_id, position_arg)
+local function resolve_pickup(session_dir, run_id, position_arg, marked)
   rename_pickup(session_dir, run_id, position_arg, {
     from = 'PICKUP',
     to = 'PICKUP_DONE',
     undo = core.brand.name .. ': resolve pickup',
+    marked = marked,
     event = 'PICKUP_RESOLVED',
     no_position = 'Send a pickup position to resolve.',
     not_found = 'No open pickup was found at that position.',
@@ -207,11 +212,12 @@ local function resolve_pickup(session_dir, run_id, position_arg)
 end
 
 -- Resolved back to open: the inverse of resolve_pickup, so the DAW's marker names stay the truth both ways.
-local function reopen_pickup(session_dir, run_id, position_arg)
+local function reopen_pickup(session_dir, run_id, position_arg, marked)
   rename_pickup(session_dir, run_id, position_arg, {
     from = 'PICKUP_DONE',
     to = 'PICKUP',
     undo = core.brand.name .. ': reopen pickup',
+    marked = marked,
     event = 'PICKUP_REOPENED',
     no_position = 'Send a pickup position to reopen.',
     not_found = 'No resolved pickup was found at that position.',
@@ -273,10 +279,10 @@ return function(registry)
     export_pickups(ctx.session_dir, args[1] or '', args[2] or '')
   end)
   registry.register('resolve_pickup', function(ctx, args)
-    resolve_pickup(ctx.session_dir, args[1] or '', args[2] or '')
+    resolve_pickup(ctx.session_dir, args[1] or '', args[2] or '', registry.transport_marked_over_take)
   end)
   registry.register('reopen_pickup', function(ctx, args)
-    reopen_pickup(ctx.session_dir, args[1] or '', args[2] or '')
+    reopen_pickup(ctx.session_dir, args[1] or '', args[2] or '', registry.transport_marked_over_take)
   end)
   registry.register('list_pickup_markers', function(ctx, args)
     list_pickup_markers(ctx.session_dir, args[1] or '', args[2] or '')

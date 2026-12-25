@@ -1070,6 +1070,14 @@ return function(registry)
   end
   -- The undo points the last recording this bridge started left, or nil: what narration_undo.lua's record_take may undo.
   -- forget is called once they are undone, so a second undo never reaches an older recording of the narrator's.
+  -- A pickup marker renamed while the take was still the last action (`before` is the change count from before the rename)
+  -- leaves a point on top of it, which undo_last takes away first (#4450).
+  registry.transport_marked_over_take = function(before)
+    local last = state.last_take
+    if last and last.count == before then
+      last.count, last.over = reaper.GetProjectStateChangeCount(0), (last.over or 0) + 1
+    end
+  end
   registry.transport_last_take = function()
     return state.last_take
   end

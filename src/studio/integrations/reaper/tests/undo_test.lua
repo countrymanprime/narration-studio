@@ -277,6 +277,40 @@ H.test('record_take: right after the app take stops it is REAPER last action, an
   H.eq(s.fake:undo_labels(), {})
 end)
 
+H.test('record_take: pickup markers marked recorded and open again over the take are undone with it (#4450)', function()
+  local s, p = project()
+  s.fake:insert_marker({ pos = 12, rgnend = 0, name = 'PICKUP: first', is_region = false, color = 0 })
+  s.fake:insert_marker({ pos = 14, rgnend = 0, name = 'PICKUP: second', is_region = false, color = 0 })
+  take(s, p)
+  for i, start in ipairs({ '12', '14' }) do
+    s:send('resolve_pickup', 'r' .. i, start)
+  end
+  s:events()
+  s:send('last_action', 'l1', 'record_take')
+  H.eq(s:events(), { { 'LAST_ACTION', 'l1', 'record_take', 'this' } })
+  for i, start in ipairs({ '12', '14' }) do
+    s:send('reopen_pickup', 'o' .. i, start)
+  end
+  s:events()
+  s:send('undo_last', 'u1', 'record_take', '1')
+  H.eq(s:events(), { { 'UNDONE_LAST', 'u1', 'record_take', '1', '1' } })
+  H.eq(#p.chapter.items, 1, 'the take is gone')
+  H.eq(s.fake:undo_labels(), {})
+end)
+
+H.test('record_take: a pickup marked after a later edit does not make the take the last action again', function()
+  local s, p = project()
+  s.fake:insert_marker({ pos = 12, rgnend = 0, name = 'PICKUP: first', is_region = false, color = 0 })
+  take(s, p)
+  narrator_edit(s, FOREIGN)
+  s.fake.change_count = s.fake.change_count + 1
+  s:send('resolve_pickup', 'r1', '12')
+  s:events()
+  s:send('undo_last', 'u1', 'record_take', '1')
+  H.eq(s:events(), { { 'UNDONE_LAST', 'u1', 'record_take', '1', '0' } })
+  H.eq(undos(s), 0)
+end)
+
 H.test('record_take: with no take recorded by the app it is other and nothing is undone', function()
   local s, p = project()
   narrator_take(s, p)

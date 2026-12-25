@@ -2532,7 +2532,7 @@
   {
     "name": "last_action answers this whatever is on top",
     "file": "narration_undo.lua",
-    "find": "found.label and on_top(found.label) and 'this' or 'other'",
+    "find": "top and 'this' or 'other'",
     "replace": "'this'"
   },
   {
@@ -2850,8 +2850,8 @@
   {
     "name": "record_take is on top whatever label is there",
     "file": "narration_undo.lua",
-    "find": "      return { label = last.label, limit = last.points, take = true }\n",
-    "replace": "      return { label = reaper.Undo_CanUndo2(0), limit = last.points, take = true }\n"
+    "find": "      return { label = last.label, limit = last.points, take = true, over = last.over }\n",
+    "replace": "      return { label = reaper.Undo_CanUndo2(0), limit = last.points, take = true, over = last.over }\n"
   },
   {
     "name": "punch_preroll reads the play bit as the record bit",
