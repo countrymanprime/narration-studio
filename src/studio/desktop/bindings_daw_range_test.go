@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"desktop/internal/bridge"
@@ -40,11 +41,11 @@ func cutInREAPER() dawport.Result {
 }
 
 // deleteRangeHost is hideTakesHost's coverage-backed launch over coverageProject, with the cut_range role.
-func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role dawport.RangeCutter) *Host {
+func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role dawport.RangeCutter, more ...string) *Host {
 	t.Helper()
 	t.Setenv("APPDATA", t.TempDir())
 	host := newTestHost(t)
-	host.coverageLauncher, host.coverageAligner = fakeAlignedCoverageSidecarWithSkip(), fakeCoverageResults
+	host.coverageLauncher, host.coverageAligner = fakeAlignedCoverageSidecarWithSkip(more...), fakeCoverageResults
 	host.assets = newAssetRegistry(t.TempDir(), nil, whisperWithSmall(t, true), nil, nil)
 	next := host.config
 	next.projectFolder = coverageProject(t)
@@ -490,5 +491,18 @@ func TestDawTrimRangeTakesTheItemTheGapIsInWhenTwoShareAGUID(t *testing.T) {
 	}
 	if got, cut := trim(0, 2, 4); got.Refused != fmt.Sprintf(trimSharedSentence, "REAPER") || len(cut) != 0 {
 		t.Errorf("a gap both hold: %+v, sent %+v", got, cut)
+	}
+}
+
+// The chapter title is no manuscript paragraph, so no record of an edit to its words can be kept: the DAW is not asked (#4561).
+func TestDawDeleteRangeSendsNothingForTheChapterTitle(t *testing.T) {
+	role := &fakeRangeCutter{answer: cutInREAPER()}
+	host := deleteRangeHost(t, "REAPER", liveReachability(), role,
+		`COVERAGE_TOKEN|{"i":2,"p":null,"w":0,"text":"One","status":"heading","heard":null,"item":0,"start":2.0,"end":2.5}`)
+	for name, r := range map[string][2]int{"the title alone": {2, 2}, "body words and the title": {0, 2}} {
+		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", r[0], r[1], "close", 0, 0, false))
+		if got.OK || len(role.cut) != 0 || !strings.Contains(got.Refused, "chapter title") {
+			t.Errorf("%s: DawDeleteRange = %+v, sent %v; want a refusal about the title and nothing sent", name, got, role.cut)
+		}
 	}
 }

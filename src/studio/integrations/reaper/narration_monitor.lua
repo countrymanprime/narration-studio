@@ -63,7 +63,13 @@ end
 -- Writes the rows (or removes the file when there are none). Answers false when the file could not be written.
 local function save(rows)
   if #rows == 0 then
+    -- A file that is still there after the remove (a folder of that name, a file held open) still lists rows that were put back: not saved.
     os.remove(ledger_path())
+    local left = io.open(ledger_path(), 'r')
+    if left then
+      left:close()
+      return false
+    end
     return true
   end
   local out = io.open(ledger_path(), 'w')
