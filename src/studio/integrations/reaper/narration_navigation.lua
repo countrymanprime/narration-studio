@@ -25,30 +25,10 @@ local NAVIGATION_VERSION = '1'
 -- How far outside an item's bounds a spot may fall and still count as inside it (float rounding of position maths).
 local EDGE_TOLERANCE = 0.000001
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function take_guid(take)
-  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function find_item(guid)
-  for index = 0, reaper.CountMediaItems(0) - 1 do
-    local item = reaper.GetMediaItem(0, index)
-    if item_guid(item) == guid then
-      return item
-    end
-  end
-  return nil
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
+local take_guid = core.take_guid
+local find_item = core.find_item
 local function find_take(item, guid)
   for index = 0, reaper.CountTakes(item) - 1 do
     local take = reaper.GetTake(item, index)

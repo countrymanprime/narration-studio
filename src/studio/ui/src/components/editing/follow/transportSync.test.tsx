@@ -19,7 +19,7 @@ import { ECHO_WINDOW_MS } from './echoGuard';
 import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
-import { READ_FAILED, type DawRead } from '../../../playback/providers';
+import { READ_FAILED, recordingSentence, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -465,7 +465,8 @@ describe('play-from-the-app-plays-through-the-daw', () => {
     await wait(10);
     expect(audio.play).not.toHaveBeenCalled();
     expect(state().playing).toBe(false);
-    expect(notices.join(' ')).toMatch(/REAPER is recording/);
+    // The one sentence every play button says (#4511), not "REAPER could not play it: …".
+    expect(notices).toEqual([recordingSentence('REAPER')]);
   });
   // The mock DAW refuses like the host while it records, with no seeded refusal: the code comes from the mock's own answer.
   it('a DAW that records refuses a play with the recording code by itself, and the app plays nothing', async () => {

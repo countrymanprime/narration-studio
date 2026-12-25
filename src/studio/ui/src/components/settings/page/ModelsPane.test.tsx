@@ -300,9 +300,10 @@ describe('Settings: Models & downloads', () => {
     fireEvent.click(within(small).getByRole('button', { name: 'Remove Small' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Small?' });
     // The background check's double-check model defaults to Small too (#2251).
-    expect(dialog.textContent).toContain(
-      'It is chosen for: Transcription model, Transcription model (this project) and Double-check model for background checks',
-    );
+    // Each setting that moves is named with what it moves to (#4468).
+    expect(dialog.textContent).toContain('Double-check model for background checks switches to Tiny.');
+    expect(dialog.textContent).toContain('Transcription model (this project) switches to Tiny.');
+    expect(dialog.textContent).toContain('Transcription model switches to Tiny.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Not installed')).toBeTruthy());
     await waitFor(() => expect(save).toHaveBeenCalledWith('TranscriptCompare', 'project', { model_size: 'tiny' }));
@@ -311,16 +312,62 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('refuses to remove the only installed choice and says so', async () => {
-    const { api } = await renderModels();
-    const remove = vi.spyOn(api, 'assetsRemove');
+  it('turns Remove off for the only installed choice, with the reason, and asks nothing', async () => {
+    await renderModels();
     const small = await ready('whisper/small');
-    fireEvent.click(within(small).getByRole('button', { name: 'Remove Small' }));
-    fireEvent.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Remove' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/only installed choice for Transcription model/);
-    expect(remove).not.toHaveBeenCalled();
-    expect(within(asset('whisper/small')).getByText('Installed · checked')).toBeTruthy();
+    const remove = within(small).getByRole('button', { name: 'Remove Small' });
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(remove.getAttribute('aria-description')).toMatch(/^This is the only installed choice for Transcription model.*Download another one first\.$/);
+    fireEvent.click(remove);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('does not call the narrator back to the row after they pressed elsewhere during a download', async () => {
+    await renderModels({ seed: { assets: 'missing' } });
+    const voice = await ready('tts/en_US-ljspeech-high');
+    const download = within(voice).getByRole('button', { name: /^Download LJ Speech/ });
+    download.focus();
+    fireEvent.click(download);
+    const cancel = await within(voice).findByRole('button', { name: /^Cancel the download of LJ Speech/ });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.pointerDown(document.body);
+    cancel.blur();
+    await waitFor(() => expect(within(voice).getByText('Installed · checked')).toBeTruthy(), SLOW);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('after a confirmed Remove, focus is on the row, not on the page', async () => {
+    await renderModels();
+    await ready('whisper/small');
+    const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
+    const remove = within(dictionary).getByRole('button', { name: /^Remove / });
+    remove.focus();
+    fireEvent.click(remove);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(within(dictionary).getByRole('button', { name: /^Download / })).toBe(document.activeElement), SLOW);
+  });
+
+  it('an enabled Remove keeps its hint', async () => {
+    await renderModels();
+    await ready('whisper/small');
+    const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
+    const remove = within(dictionary).getByRole('button', { name: /^Remove / });
+    remove.focus();
+    expect((await screen.findByRole('tooltip')).textContent).toBe(remove.getAttribute('aria-label'));
+  });
+
+  it('keeps focus on the row through a download: Cancel while it runs, Check the files when it ends', async () => {
+    await renderModels({ seed: { assets: 'missing' } });
+    const voice = await ready('tts/en_US-ljspeech-high');
+    const download = within(voice).getByRole('button', { name: /^Download LJ Speech/ });
+    download.focus();
+    fireEvent.click(download);
+    const cancel = await within(voice).findByRole('button', { name: /^Cancel the download of LJ Speech/ });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    await waitFor(
+      () => expect(document.activeElement).toBe(within(asset('tts/en_US-ljspeech-high')).getByRole('button', { name: /^Check the files of LJ Speech/ })),
+      SLOW,
+    );
   });
 
   it('removes a download nothing has chosen, and says what the host refuses', async () => {
@@ -329,7 +376,7 @@ describe('Settings: Models & downloads', () => {
     const dictionary = document.querySelector<HTMLElement>('[data-asset^="dictionary/"]')!;
     fireEvent.click(within(dictionary).getByRole('button', { name: /^Remove / }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).not.toContain('It is chosen for');
+    expect(dialog.textContent).not.toContain('switches to');
     vi.spyOn(api, 'assetsRemove').mockRejectedValueOnce(new Error('The file is open in another program.'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The file is open in another program.');
