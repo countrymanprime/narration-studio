@@ -53,6 +53,8 @@ export type BoothSamples = {
   activeId: string | null;
   statusOf: (id: string) => SamplePlayerStatus;
   progressOf: (id: string) => number;
+  /** Says why a dimmed control with no sample to play is off, when it is pressed. */
+  say: (text: string) => void;
   /** What the polite live region says. */
   announcement: string;
   /** Listening is paused because a sample is playing, not because the narrator paused it. */
@@ -250,6 +252,7 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
     playPrimary,
     toggleSpeaker,
     stop,
+    say: (text) => live.current.notify(text),
     activeId,
     statusOf: (id) => (waiting === id ? 'loading' : player.isActive(id) ? player.status : 'idle'),
     progressOf: (id) => (player.isActive(id) ? player.progress : 0),

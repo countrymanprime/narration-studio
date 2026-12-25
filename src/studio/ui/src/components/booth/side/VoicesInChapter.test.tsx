@@ -70,6 +70,7 @@ function stand(over: Partial<BoothSamples> = {}): BoothSamples {
     progressOf: () => 0,
     announcement: '',
     listeningPaused: false,
+    say: vi.fn(),
     ...over,
   };
 }
@@ -125,6 +126,16 @@ describe('In this chapter, with voice samples', () => {
     expect(screen.queryByText(NO_SAMPLE_NOTE)).toBeNull();
     // The reference-clip button is on every voice, off, with the reason as its hint.
     expect(screen.getAllByRole('button', { name: 'Hear the reference clip' }).every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+  });
+
+  it('a voice with no sample says why its button is off when pressed, and the take’s reason during a take', async () => {
+    const idle = setup(stand({ primaryOf: () => undefined, samplesOf: () => [] }))!;
+    await userEvent.click(screen.getAllByRole('button', { name: /reference clip/ })[0]!);
+    expect(idle.say).toHaveBeenLastCalledWith(NO_SAMPLE_NOTE);
+    cleanup();
+    const held = setup(stand({ primaryOf: () => undefined, samplesOf: () => [], refusal: 'Not while recording. Stop the take first.' }))!;
+    await userEvent.click(screen.getAllByRole('button', { name: /reference clip/ })[0]!);
+    expect(held.say).toHaveBeenLastCalledWith('Not while recording. Stop the take first.');
   });
 
   it('the play controls are off with the refusal as their reason, and a press asks the player, which says why', async () => {

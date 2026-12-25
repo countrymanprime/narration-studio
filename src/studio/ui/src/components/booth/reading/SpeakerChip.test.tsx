@@ -68,6 +68,7 @@ function stand(over: Partial<BoothSamples> = {}): BoothSamples {
     progressOf: () => 0,
     announcement: '',
     listeningPaused: false,
+    say: vi.fn(),
     ...over,
   };
 }

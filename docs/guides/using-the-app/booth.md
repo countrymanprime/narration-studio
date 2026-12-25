@@ -560,7 +560,7 @@ in chapter 19 as in chapter 3.
   **Enter** chooses it. **Ctrl+Enter** plays the highlighted character's primary sample without choosing it, and **Esc** stops it.
 - **Side panel.** Each character in **In this chapter** is one row: its speaker chip in the character's own colour, the Story Bible's note on how they talk, and the
   speaker button at the right, **Hear the reference clip**, which plays the primary sample. A voice with a sample also has a count below the row; press the count to list every
-  sample with its length, and press one to hear it. A voice with none keeps the button, switched off, and its hint says "No voice sample yet. Mark one in Editing." Press the button, or a sample, again to stop it.
+  sample with its length, and press one to hear it. A voice with none keeps the button, switched off, and its hint says "No voice sample yet. Mark one in Editing."; pressing it says the same. Press the button, or a sample, again to stop it.
 
 A sample does not play while a take is recording, on this page or on any other. In the Booth, pressing a sample's dimmed play button says why; on the Story Bible and Editing it says what every play button says ("REAPER is recording, so nothing plays. Stop recording first."). The message goes when the take ends, and a sample already playing stops when a take starts, so it never reaches the microphone.
 
