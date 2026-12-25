@@ -80,6 +80,8 @@ export function handFocusAfterPress(target: HTMLElement): void {
   const hold = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (text !== undefined && (event.key === ' ' || (target as HTMLInputElement).value !== text)) return;
+    // A held key's repeats are the press that was already made, however long it is held.
+    if (event.repeat) return event.preventDefault();
     if (Date.now() - at < ECHO_WINDOW_MS) return event.preventDefault();
     target.removeEventListener('keydown', hold);
     target.removeEventListener('keyup', hold);

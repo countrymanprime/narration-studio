@@ -217,6 +217,8 @@ function FindInManuscript({ name }: { name: string }) {
  */
 const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
   if (isSecondClick(event)) return;
+  // Nor the second press of a double Enter or Space, where the button stays and changes its meaning (Lock becomes Unlock).
+  if (event.detail === 0) handFocusAfterPress(event.currentTarget as HTMLElement);
   act();
 };
 
@@ -365,7 +367,8 @@ export function GuideDetail({
     const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
     if (!target) return;
     focusAfter.current = undefined;
-    if (!document.activeElement || document.activeElement === document.body) target.focus();
+    // Held: the second Enter of a double press on Save or Discard must not open the editor again.
+    if (!document.activeElement || document.activeElement === document.body) handFocusAfterPress(target);
   }, [editing]);
   useEffect(() => {
     if (focusAfter.current !== 'reviewed') return;

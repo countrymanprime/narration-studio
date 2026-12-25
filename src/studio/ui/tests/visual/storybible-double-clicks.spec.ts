@@ -109,3 +109,36 @@ test('Story Bible / a double click in a suggestion still selects a word, and Ent
   await expect(accept).toHaveCount(others);
   await expect(accept.first()).toBeFocused();
 });
+
+test('Story Bible / a held Enter on Edit this suggestion decides nothing', async ({ page }) => {
+  await openStoryBible(page, 'White Rabbit');
+  await page.getByRole('button', { name: 'Edit this suggestion', exact: true }).first().focus();
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(700);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(page.getByRole('textbox', { name: /^Edit / })).toBeVisible();
+  await expect(page.getByText(/^Accepted/)).toHaveCount(0);
+});
+
+for (const key of ['Enter', 'Space']) {
+  test(`Story Bible / a double ${key} on Save, Discard or Lock does one thing`, async ({ page }) => {
+    await openStoryBible(page, 'Alice');
+    const twice = async (name: string) => {
+      await page.getByRole('button', { name, exact: true }).focus();
+      await page.keyboard.press(key);
+      await page.waitForTimeout(150);
+      await page.keyboard.press(key);
+      await page.waitForTimeout(600);
+    };
+    for (const leave of ['Save changes to this entry', 'Discard changes']) {
+      await page.getByRole('button', { name: 'Edit this entry' }).click();
+      await twice(leave);
+      await expect(page.getByRole('button', { name: 'Edit this entry' })).toBeFocused();
+    }
+    await twice('Lock entry');
+    await expect(page.getByRole('button', { name: 'Unlock entry' })).toBeFocused();
+    await twice('Unlock entry');
+    await expect(page.getByRole('button', { name: 'Lock entry' })).toBeFocused();
+  });
+}
