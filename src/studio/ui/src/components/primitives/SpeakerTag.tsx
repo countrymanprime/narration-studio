@@ -18,6 +18,8 @@ type Props = {
   /** Opens the speaker's Story Bible entry (mirrors Highlight's own onActivate), the Booth's "Voices in scene" use. */
   onActivate?: () => void;
   description?: string;
+  /** False where the name cannot be cut and the control around the tag has a hint of its own. */
+  nameTip?: boolean;
   /** `booth`: the Booth's larger tag beside the script (booth/ReaderText). */
   size?: 'tag' | 'booth';
 };
@@ -25,14 +27,14 @@ type Props = {
 /** A speaker's colour, the same one Highlight's `colorToken` override draws with for the Booth's "Voices in scene"
  * tags (booth/page/BoothNextPage.tsx): both read the token names from speakerColor.ts, so a speaker's colour is the same
  * wherever the app names them (D85 #6). */
-export function SpeakerTag({ label, speakerId, colorOverride, onActivate, description, size = 'tag' }: Props) {
+export function SpeakerTag({ label, speakerId, colorOverride, onActivate, description, nameTip = true, size = 'tag' }: Props) {
   const token = speakerColorToken(speakerId ?? label, colorOverride);
   const style = { background: `color-mix(in srgb, var(${token}) 20%, transparent)`, color: `var(${token}-text)`, borderColor: 'transparent' };
   const classes = `${badgeClass(size)} ${PLACEMENT}`;
   if (!onActivate)
     return (
       <span data-speaker-tag className={classes} style={style} aria-description={description}>
-        <span className="min-w-0 truncate" title={label}>
+        <span className="min-w-0 truncate" title={nameTip ? label : undefined}>
           {label}
         </span>
       </span>
@@ -57,7 +59,7 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
         activate(event);
       }}
     >
-      <span className="min-w-0 truncate" title={label}>
+      <span className="min-w-0 truncate" title={nameTip ? label : undefined}>
         {label}
       </span>
     </span>

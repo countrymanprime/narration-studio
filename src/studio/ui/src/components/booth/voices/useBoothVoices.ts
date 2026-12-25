@@ -3,7 +3,7 @@ import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
 import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
-import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
+import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +21,9 @@ import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
+
+/** A name in that message, cut so the two sentences stay within a toast's two lines. */
+const cut = (name: string) => shortName(name, 18);
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';
@@ -338,18 +341,32 @@ export function useBoothVoices({
   // shortcut: only a deletion seen while the Booth is open is said; one made while another page shows would need the host to report it.
   const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
   const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
+  // The chapter whose voice went during a take: where the Booth is now is said when the take ends.
+  const owedWhere = useRef('');
   useEffect(() => {
+    if (owedWhere.current && !recording && current) {
+      if (owedWhere.current === chapterId) notify(`The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error');
+      owedWhere.current = '';
+    }
     // Another chapter or another link is the narrator's own change.
     const last = shown.current?.chapterId === chapterId && shown.current.link === link ? shown.current : undefined;
     const has = (guid: string) => !!inDaw?.some((track) => track.guid.toLowerCase() === guid.toLowerCase());
     const unlisted = last?.inDaw && !voices.some((voice) => voice.guid === last.guid);
     // Not listed and the DAW has not answered: keep it, so a deletion proved by the next live read is still said.
     if (unlisted && !inDaw) return;
-    if (!current) return;
+    if (!current) {
+      // The last voice went: the control already says there is none, so only the one that went is named.
+      if (unlisted && !has(last.guid)) {
+        notify(`“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`, 'error');
+        shown.current = undefined;
+      }
+      return;
+    }
     shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
     if (!unlisted || has(last.guid)) return;
-    const gone = `“${isolatedIfRtl(shortName(last.name, 40))}” is no longer a voice of this chapter.`;
-    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(shortName(shown.current.name, 40))}” now.`, 'error');
+    const gone = `“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`;
+    if (recording) owedWhere.current = chapterId;
+    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error');
   }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and
@@ -491,6 +508,8 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      // The Narrator track is there but turned off: the key says why, as its struck hint does, and asks nothing (#3581).
+      if (n === 0 && narratorOff) return notify(`${NARRATOR_OFF_REASON}.`, 'info');
       if (refusedForStart(true)) return;
       // Past the refusals the key acts: a popup still leaving (Escape on Record options a moment ago) must not give focus back to its trigger after it.
       claimFocusForPage();
@@ -525,7 +544,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart, narratorOff],
   );
 
   const addOne = useCallback(

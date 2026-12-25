@@ -290,7 +290,7 @@ export function VoiceControl({
         group,
         leading: <span className={`${LEADING} text-[var(--text-muted)]`}>{character.key === undefined ? <Icon name="add" /> : null}</span>,
         label: (
-          <span className="truncate" title={character.name}>
+          <span className="block truncate" title={character.name}>
             <bdi>{character.name}</bdi>
           </span>
         ),
@@ -406,7 +406,12 @@ export function VoiceControl({
             ) : null}
             {standingIn ? null : <KeyNumber voice={current} />}
             <span className="min-w-0 truncate">
-              <SpeakerTag label={voiceName(current)} speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)} />
+              <SpeakerTag
+                label={voiceName(current)}
+                speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)}
+                // A title of its own would cover the button's hint; only a name long enough to be cut needs it.
+                nameTip={voiceName(current).length > 20}
+              />
             </span>
             {arm.state === 'armed' ? <ArmDot /> : null}
             {several ? (
