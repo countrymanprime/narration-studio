@@ -21,6 +21,7 @@ import { overlay } from '../../../../overlay/overlayService';
 import { measureLineTop } from '../../bookmarks/ui/ribbonTops';
 import { useJustChanged } from '../../../primitives/changeHighlight';
 import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
+import { tabIsMovingFocus } from '../../../primitives/echoGuard';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
 import { tabbables } from '../../../primitives/tabbables';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
@@ -704,11 +705,12 @@ export function Reader(props: ReaderProps) {
   };
   /** Where the text was last seen to be: the browser scrolls to a control it is about to focus before it says so. */
   const lastTop = useRef(0);
-  /* Shift+Tab from the side panel lands on the book's last control: the text stays where it was and the last control on screen takes it. */
-  const onFocusFromPanel = (event: FocusEvent<HTMLDivElement>): void => {
+  /* Tab or Shift+Tab into the reader from outside (the side panel, the page's edge) can land on a control far off, the book's last: the text stays where it was
+     and the last control on screen takes focus. Focus the page sets itself (a find, a jump, a closing drawer) is not a Tab press and goes where it was sent. */
+  const onTabbedIn = (event: FocusEvent<HTMLDivElement>): void => {
     const root = event.currentTarget;
     const { target, relatedTarget: from } = event;
-    if (!(from instanceof Element) || !from.closest('[data-panel="rail"]') || target === root || target.hasAttribute('data-para')) return;
+    if (!tabIsMovingFocus(from === null) || (from instanceof Node && root.contains(from)) || target === root || target.hasAttribute('data-para')) return;
     const view = root.getBoundingClientRect();
     const box = target.getBoundingClientRect();
     // Where the control sits with the text where the narrator had it.
@@ -748,7 +750,7 @@ export function Reader(props: ReaderProps) {
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={(event) => {
           if (!ownFocus.current) release();
-          onFocusFromPanel(event);
+          onTabbedIn(event);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Tab') return onTab(event);

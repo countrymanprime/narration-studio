@@ -78,6 +78,27 @@ for (const size of [
         expect(await scrollTop(page)).toBe(before);
       });
 
+    test('after a jump from a look-up, neither the closing drawer nor Escape goes back to the old words', async ({ page }) => {
+      await open(page);
+      await lookUp(page, 0, 3);
+      await expect(heading(page)).toBeFocused();
+      await page.keyboard.press('Control+KeyK');
+      await page.getByRole('combobox', { name: 'Jump menu' }).fill('Chapter 3');
+      await page
+        .getByRole('option', { name: /Chapter 3/ })
+        .first()
+        .click();
+      await expect(page.getByRole('region', { name: 'Reader' }).locator('b').first()).toContainText('Chapter 3');
+      await rail(page).getByRole('tab', { name: 'Notes' }).waitFor({ state: 'attached' });
+      if (!drawer) {
+        await rail(page).getByRole('tab', { name: 'Notes' }).click();
+        await page.keyboard.press('Escape');
+      }
+      await page.waitForTimeout(400);
+      await expect(page.locator('[data-para="p-10"]')).not.toBeFocused();
+      await expect(page.getByRole('region', { name: 'Reader' }).locator('b').first()).toContainText('Chapter 3');
+    });
+
     test('a second Look up with the panel already open moves to the new word', async ({ page }) => {
       await open(page);
       await lookUp(page, 0, 3);
@@ -113,8 +134,10 @@ for (const size of [
       expect(await inReader(), 'Tab is trapped in the reader').toBe(false);
       await expect(page.locator(':focus')).toBeVisible();
       const before = await scrollTop(page);
-      await page.keyboard.press('Shift+Tab');
-      expect(Math.abs((await scrollTop(page)) - before)).toBeLessThan(size.height);
+      // Back, as far as it takes to be in the reader again: the page's edge is on the way where nothing follows the reader.
+      for (let i = 0; i < 5 && !(await inReader()); i++) await page.keyboard.press('Shift+Tab');
+      expect(await inReader()).toBe(true);
+      expect(await scrollTop(page)).toBe(before);
     });
 
     test('with no control on screen, one Tab leaves the reader and the text stays where it is', async ({ page }) => {

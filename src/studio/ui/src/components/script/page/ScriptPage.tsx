@@ -467,6 +467,8 @@ function ScriptWorkspace({
     if (!paragraph || !row) return;
     row.tabIndex = -1;
     row.focus({ preventScroll: true });
+    // Scrolled only if the narrator has wheeled the words out of sight meanwhile.
+    row.scrollIntoView?.({ block: 'nearest' });
     selectPlace(paragraph, spot.start, spot.end);
   }, []);
   const wasDrawer = useRef(drawer);
@@ -530,6 +532,14 @@ function ScriptWorkspace({
   const bookFind = useBookFind(findState.open, findState.q, searchBook);
   const matches = bookFind.matches;
   findCountRef.current = { steps: matches.length, total: bookFind.total, searching: bookFind.status === 'searching' };
+  // Asked to go somewhere else (a chapter, a link, a note, a bookmark, a match): what was looked up is no longer the place to return to, and the drawer
+  // that closes with the jump must not take the keyboard back there.
+  useLayoutEffect(() => {
+    if (pendingJump || pendingPid || place.pending) lookedUp.current = null;
+  }, [pendingJump, pendingPid, place.pending]);
+  useLayoutEffect(() => {
+    lookedUp.current = null;
+  }, [findState.asked]);
   // A screen reader hears where the search stands when its answer arrives and at each step.
   const findSaid = findState.open && bookFind.status !== 'searching' ? findWhere(findCountRef.current, findState.i, findState.q) : '';
   const lastSaid = useRef('');

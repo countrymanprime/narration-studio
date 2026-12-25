@@ -13,7 +13,7 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+let handling: { tab: boolean; stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
 let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
 // The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
@@ -22,7 +22,14 @@ let sequence: Click | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     const detail = event instanceof MouseEvent ? event.detail : 0;
-    handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
+    handling = {
+      tab: event instanceof KeyboardEvent && event.key === 'Tab',
+      stamp: event.timeStamp,
+      seen: performance.now(),
+      type: event.type,
+      detail,
+      ...(sequence ? { sequence } : {}),
+    };
     if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '))
       lastKey = { key: event.key, at: Date.now() - pressAgeMs(), target: event.target };
     if (detail >= 1) lastKey = undefined;
@@ -36,6 +43,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
 }
+/**
+ * True when focus arriving now is a Tab or Shift+Tab press moving it. `fromNowhere`: it comes from no element, where the press that brings it may never reach the page
+ * (from the browser's own edge), so the Tab that took focus out, the last thing the page heard, counts however long ago it was.
+ */
+export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || performance.now() - handling.seen < 50);
 /** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */
 const LONGEST_WAIT_MS = 120_000;
 /** How long ago, in ms, the click or key press now being handled really happened: 0 when none is being handled (a call from a timer or after an await) or its time is not believable. */
