@@ -11,6 +11,7 @@ Storybook title: `Primitives/HeaderChip`. Source: `src/components/primitives/Hea
 - Warning
 - Quiet Dot
 - Timer
+- Still Running
 - Opens The Panel
 - Measured Header
 
@@ -24,5 +25,6 @@ Storybook title: `Primitives/HeaderChip`. Source: `src/components/primitives/Hea
 - `src/components/engine/EngineChipButton.tsx`
 - `src/components/layout/AppShell.tsx`
 - `src/components/layout/EngineChip.tsx`
+- `src/components/layout/RunningMark.tsx`
 - `src/components/layout/TimerChip.tsx`
 - `src/components/masterqc/page/MasterPage.tsx`

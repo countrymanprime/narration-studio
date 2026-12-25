@@ -26,6 +26,7 @@ export type Entry = {
   keys?: string[];
   icon?: IconName;
   snippet?: SearchHit['snippet'];
+  pageOnly?: SearchHit['pageOnly'];
   source: Source;
   /** The page or command group the row belongs to, for the group views. */
   groupName: string;
@@ -112,6 +113,7 @@ export function hitEntries(slots: readonly SearchSlot[]): Entry[] {
           sub: hit.sub,
           snippet: hit.snippet,
           source: 'hit',
+          pageOnly: hit.pageOnly,
           run: hit.run,
         })),
   );
@@ -143,7 +145,7 @@ export function rankEntries({
     page.filter((entry) => matches(entry, tokens)),
     plain,
   );
-  const found = commandsOnly ? [] : hits;
+  const found = commandsOnly ? [] : hits.filter((entry) => pageOnly || !entry.pageOnly);
   const global = pageOnly
     ? []
     : startsFirst(

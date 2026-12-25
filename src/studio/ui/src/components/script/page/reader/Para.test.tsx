@@ -98,17 +98,18 @@ describe('Para', () => {
       const { container } = render(<Para paragraph={para} layers={[]} find={[at('Mina'), at('along')]} findCurrent={1} />);
       const [first, current] = [...container.querySelectorAll<HTMLElement>('mark[data-kind="search"]')];
       expect(first.style.boxShadow).toBe('inset 0 -1.5px 0 var(--search)');
-      expect(first.className).not.toContain('ring-2');
-      expect(current.className).toContain('ring-2');
+      expect(first.className).not.toContain('outline-2');
+      // An outline, not a ring: the hit's own inline box-shadow would paint over a ring (#4382).
+      expect(current.className).toContain('outline-2');
     });
 
     it('draws the current Find match in another hue than the others, as the mock does (.a-find-cur: warn fill and outline)', () => {
       const { container } = render(<Para paragraph={para} layers={[]} find={[at('Mina'), at('along')]} findCurrent={1} />);
       const [first, current] = [...container.querySelectorAll<HTMLElement>('mark[data-kind="search"]')];
       expect(current.style.background).toBe('var(--warn-soft)');
-      expect(current.className).toContain('ring-[var(--warn)]');
+      expect(current.className).toContain('outline-[var(--warn)]');
       expect(first.style.background).not.toBe('var(--warn-soft)');
-      expect(first.className).not.toContain('ring-[var(--warn)]');
+      expect(first.className).not.toContain('outline-[var(--warn)]');
     });
 
     it("says on the chip when the local model suggested the speaker, and not for the search's own suggestion", () => {
