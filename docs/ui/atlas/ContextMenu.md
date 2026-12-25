@@ -4,8 +4,6 @@ Storybook title: `Primitives/ContextMenu`. Source: `src/components/primitives/Co
 
 ![ContextMenu, Closed, light theme](../images/contextmenu.webp)
 
-Closing the menu gives the keyboard back to what had it when the menu opened, unless a chosen item has moved it elsewhere. A key that opens a menu calls `openContextMenu` (`primitives/openContextMenu.ts`).
-
 ## Stories
 
 - Closed
