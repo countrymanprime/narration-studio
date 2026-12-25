@@ -856,7 +856,7 @@ a state with extra viewports is more, and the `aria` step ran on the shard that 
   it uploads, and `CI passed` fails unless all of them exist, split the same list and add up to it (on a pull request, the narrowed list). A test that fell between shards would otherwise only be missed
   if it wrote a capture record, which the overlay guard and the other specs do not.
 - Six shards, the six of `Test (Linux)` (#3065, #3327). Each also runs a sixth of the Vitest run and of the atlas, so a shard is meant to hold about 21 minutes of work, well
-  under 30. The job's limit is 40 minutes (#4476): the margin is for a slow runner or network (a hung checkout, a library download of up to 15 minutes), not for more work. `split --reserve-first <seconds>` starts shard 1 with that much load
+  under 30. The job's limit is 40 minutes (#4476): the margin is for a slow runner or a slow library download (up to 15 minutes seen), not for more work; a hung checkout still runs to the limit. `split --reserve-first <seconds>` starts shard 1 with that much load
   (300 s on a pull request, 380 elsewhere), so it gets fewer visual tests. The reserve was sized for the quick tests and the rename rehearsal, which shard 1
   ran until #3836 and `Test (Linux quick)` runs now; it is kept as shard 1's headroom, since that shard still alone runs `atlas docs` and reached the limit. Fewer than four would leave each over 22 minutes of visual tests alone (#3054). The shard count is in `_quality.yml` (lint's `test-shards`,
   the job name, the Vitest, `split` and atlas steps) and `ci.yml` (the `vitest-shards` and `visual-shards` that `CI passed` gives `.github/actions/ci-gate`);
