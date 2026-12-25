@@ -80,7 +80,9 @@ function usePanels(initial?: DrawerTab): PanelsState {
 }
 
 // The page's card, in every state: the panel's own frame at the height of the page.
-const CARD_SHELL = `flex h-full min-h-0 flex-col ${PANEL_FRAME_CLASS}`;
+function EditorCard({ children }: { children: ReactNode }) {
+  return <div className={`flex h-full min-h-0 flex-col ${PANEL_FRAME_CLASS}`}>{children}</div>;
+}
 
 /**
  * The Editing page (the research mock's `pages/Editing.tsx`): the chapter's script is the editor. The header with the chapter step, the
@@ -213,7 +215,7 @@ function EditingLoaded({
           {error ? (
             // The same card and header as every other state, so the title does not move when the read fails (XED-30, R3ED-11).
             <div className="min-h-0 flex-1 pb-3">
-              <div className={CARD_SHELL}>
+              <EditorCard>
                 <EditingHeader
                   stepper={null}
                   legend={null}
@@ -225,7 +227,7 @@ function EditingLoaded({
                 <div className="px-4">
                   <LoadErrorPanel message={error} details={errorDetails} retry={retry} />
                 </div>
-              </div>
+              </EditorCard>
             </div>
           ) : chapter ? (
             <EditingChapter
@@ -251,7 +253,7 @@ function EditingLoaded({
           ) : (
             // Still reading the chapters: the page's own header stays, the script is blocks.
             <div className="min-h-0 flex-1 pb-3">
-              <div className={CARD_SHELL}>
+              <EditorCard>
                 <EditingHeader
                   stepper={<Skeleton className="h-8 w-56 max-w-full" />}
                   legend={null}
@@ -261,7 +263,7 @@ function EditingLoaded({
                   onDrawer={panels.drawer.toggle}
                 />
                 <EditingBodySkeleton label="Loading the editor" status="Reading the chapters…" />
-              </div>
+              </EditorCard>
             </div>
           )}
         </div>
@@ -316,7 +318,7 @@ function EditingChapter({
   if (source.status !== 'ready' || holding) {
     return (
       <div className="min-h-0 flex-1 pb-3">
-        <div className={CARD_SHELL}>
+        <EditorCard>
           <EditingHeader
             stepper={stepper}
             legend={null}
@@ -332,7 +334,7 @@ function EditingChapter({
           ) : (
             <EditingBodySkeleton label="Loading the chapter" status="Reading the chapter…" />
           )}
-        </div>
+        </EditorCard>
       </div>
     );
   }

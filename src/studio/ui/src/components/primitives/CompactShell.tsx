@@ -16,7 +16,7 @@ export function CompactShell({
 }: {
   title: string;
   /** One muted line under the title, cut off rather than wrapped (the open book's name). The header keeps its height. */
-  subtitle?: ReactNode;
+  subtitle?: string;
   status?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
@@ -24,18 +24,25 @@ export function CompactShell({
   return (
     <div className="flex size-full max-w-[30rem] min-w-[20rem] flex-col bg-[var(--bg)] text-[var(--text)]">
       {/* 45 px (mock 07): `min-h` rather than a fixed `h` so a title long enough to wrap (LongTitleWraps) still grows the header instead of clipping it. */}
-      {/* With a subtitle the vertical padding moves to the two sides, so title and line together stay inside the 45 px. */}
+      {/* With a subtitle the vertical padding moves to the two sides, so the header stays within 50 px. */}
       <header
         className={`flex min-h-[2.8125rem] flex-none flex-wrap items-center justify-between gap-x-2 border-b border-[var(--border)] bg-[var(--surface)] px-[0.85rem] ${subtitle ? 'py-0' : 'gap-y-2 py-[0.4rem]'}`}
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {/* A title with no break opportunity (a long path-like name) wraps anywhere in its own box, never pushing the header sideways. */}
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <Heading title={title} />
-            {/* w-0 min-w-full: the line takes the title's width and adds none, so a long one never pushes the badge to a second row. */}
-            {subtitle ? <p className="w-0 min-w-full truncate text-[0.75rem] leading-[1.15] text-[var(--text-muted)]">{subtitle}</p> : null}
+        {/* It grows to the action, so the subtitle has all the room beside it; on a row of its own it has the whole row. */}
+        <div className={`flex min-w-0 grow flex-col ${subtitle ? 'py-0.5' : ''}`}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {/* A title with no break opportunity (a long path-like name) wraps anywhere in its own box, never pushing the header sideways. */}
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <Heading title={title} />
+            </div>
+            {status}
           </div>
-          {status}
+          {/* w-0 min-w-full: the line takes the width there is and adds none, so a long one never pushes the action to a second row. */}
+          {subtitle ? (
+            <p className="w-0 min-w-full truncate text-[0.75rem] leading-[1.15] text-[var(--text-muted)]" title={subtitle}>
+              {subtitle}
+            </p>
+          ) : null}
         </div>
         {action ? <div className={subtitle ? 'py-[0.4rem]' : 'contents'}>{action}</div> : null}
       </header>

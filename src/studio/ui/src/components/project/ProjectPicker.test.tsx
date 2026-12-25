@@ -546,4 +546,12 @@ describe('ProjectPicker over an open project', () => {
     expect(await screen.findByText('Open here and in REAPER now')).toBeTruthy();
     expect(screen.queryByText('Open here now')).toBeNull();
   });
+
+  it('does not offer a second Open when REAPER spells a listed folder the other way', async () => {
+    const [first] = await createMockApi().projectRecents();
+    const path = first!.path.includes('\\') ? first!.path.replaceAll('\\', '/') : first!.path.replaceAll('/', '\\');
+    renderPicker({ projectRunningDaw: async () => ({ linked: true, name: first!.name, path }) });
+    expect((await screen.findByRole('status')).textContent).toContain('Its row is marked below.');
+    expect(screen.getAllByRole('button', { name: `Open ${first!.name}` })).toHaveLength(1);
+  });
 });

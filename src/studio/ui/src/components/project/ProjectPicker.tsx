@@ -149,7 +149,7 @@ export function ProjectPicker({
   const recentRows = visible.filter((entry) => !entry.pinned);
   // The project the running REAPER has open is marked on its own row, whose Open is the one to press; the banner keeps an Open only
   // when that project is not in the list (XPJ-7).
-  const runningListed = running !== null && visible.some((entry) => entry.path === running.path);
+  const runningListed = running !== null && visible.some((entry) => isSameProject(entry.path, running.path));
   const togglePin = async (entry: RecentProject) => {
     try {
       setRecents(await api.setProjectPinned(entry.path, !entry.pinned));
