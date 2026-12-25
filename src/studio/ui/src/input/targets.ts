@@ -56,6 +56,7 @@ export function isGuardedTarget(target: EventTarget | null): boolean {
  * popover's popup is a `dialog`). A tooltip is not one: it is a read-only note and never takes the keys.
  */
 const KEY_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-popover-popup]';
+const KEY_LAYER_CANDIDATES = '[role], [data-popover-popup]';
 
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 // A Base UI popup stays in the page, marked `data-ending-style`, until its exit has run, and the exit waits for a frame (late on a loaded machine). The
@@ -68,7 +69,9 @@ const GONE = `${HIDDEN}, ${CLOSING}`;
 
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
-  return Array.from(root.querySelectorAll(KEY_LAYER)).some((layer) => !layer.closest(GONE));
+  // Every keydown asks this of the whole page, a chapter of 300,000 nodes included. A selector list is searched part by part (in jsdom each part walks the whole
+  // tree, #4191), so one broad search finds the few candidates and `matches` sorts them.
+  return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE));
 }
 
 /** What a keydown met when it began, before anything it triggered could close a popup: whether a popup that has not begun closing owns the keys, and whether its target is inside one that has. */
