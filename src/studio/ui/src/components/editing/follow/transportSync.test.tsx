@@ -59,7 +59,10 @@ function Harness({
   clock = CLOCK,
   pending = false,
   read,
+  toasts = false,
 }: {
+  /** The hook's own notices, as the page has them. */
+  toasts?: boolean;
   caps: DawCapabilities | null;
   clock?: WordClock | null;
   pending?: boolean;
@@ -69,10 +72,14 @@ function Harness({
   playback = useScriptPlayback({
     playlist: PLAYLIST,
     mediaUrl: (f) => f,
-    notify: (text, retry) => {
-      notices.push(text);
-      if (retry) retries.push(retry);
-    },
+    ...(toasts
+      ? {}
+      : {
+          notify: (text: string, retry?: () => void) => {
+            notices.push(text);
+            if (retry) retries.push(retry);
+          },
+        }),
     sync: { clock, clockPending: pending, caps, chapterId: 'chapter-1', ...(read ? { read } : {}) },
     stopTake,
   });
@@ -847,6 +854,28 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(state().playing).toBe(false);
     expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
     expect(calls('stop')).toHaveLength(0);
+  });
+  it('the stop message replaces the "Played in the app instead" one, as an error (#4117)', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const api = createMockApi({}, { daw: {} });
+    let answer: (state: Awaited<ReturnType<typeof api.dawProjectState>>) => void = () => {};
+    api.dawProjectState = () => new Promise((resolve) => (answer = resolve));
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS['reaper-off']} toasts />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(PLAY_DEADLINE_MS);
+    await act(async () => answer({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 }));
+    const [fellBack, stopped] = toast.mock.calls.slice(-2);
+    expect(fellBack).toEqual([expect.stringContaining(FELL_BACK), { topic: 'editing-play-retry' }]);
+    expect(stopped).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.', { topic: 'editing-play-retry', tone: 'error' }]);
+    toast.mockRestore();
   });
   it('plays the app when the DAW has another project open, and says so', async () => {
     mount();

@@ -15,7 +15,7 @@ import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { PortOverrides } from '../../../ports/usePort';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
-import { usePlayOriginal } from './usePlayOriginal';
+import { usePlayOriginal, ORIGINAL_TOPIC } from './usePlayOriginal';
 
 // The Pickups list's Play original goes through the playback providers (playback/providers.ts): the DAW's transport first, the app's
 // range player when the DAW cannot play now or refuses, nothing while the DAW records.
@@ -594,12 +594,15 @@ describe('a-late-recording-answer-stops-the-apps-original', () => {
     expect(audio.play).toHaveBeenCalled();
     expect(result.current.playingId).not.toBeNull();
     audio.pause.mockClear();
+    // The "Played in the app instead." message, on the list's topic, goes before the stop is said.
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
     await act(async () => {
       answer({ ...ok, ok: false, message: 'REAPER is recording. Stop recording first.', refused: 'REAPER is recording.', code: 'recording' });
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
+    expect(dismiss).toHaveBeenCalledWith(ORIGINAL_TOPIC);
     expect(refused).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.']);
   });
 });

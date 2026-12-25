@@ -33,7 +33,7 @@ export interface TakeAuditionOptions {
   /** Stops the chapter's playback before a take plays. */
   stopChapter: () => void;
   /** Says something to the narrator; `retry`, given only when nothing played, plays the take again. */
-  notify?: (text: string, retry?: () => void) => void;
+  notify?: (text: string, retry?: () => void, failed?: boolean) => void;
 }
 
 export interface TakeAudition {
@@ -60,7 +60,9 @@ export function useTakeAudition({
   output,
   passageOf,
   stopChapter,
-  notify = (text, retry) => overlay.toast(text, retry ? { tone: 'error', action: retryAction(retry), topic: TAKE_TOPIC } : undefined),
+  // One topic for every notice, so "stopped playing" replaces the "Played in the app instead." still up.
+  notify = (text, retry, failed) =>
+    overlay.toast(text, { topic: TAKE_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
 }: TakeAuditionOptions): TakeAudition {
   const daw = usePort('daw');
   const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output);
@@ -205,7 +207,7 @@ export function useTakeAudition({
         onLateRecording: (why) => {
           if (asked.current !== mine || shown.current.playing !== take.id) return;
           stop();
-          live.current.notify(why);
+          live.current.notify(why, undefined, true);
         },
       }).then(({ by, notice }) => {
         // This press ended in the app or nowhere: it owns no preview, and an earlier take's preview that landed meanwhile is stopped now.

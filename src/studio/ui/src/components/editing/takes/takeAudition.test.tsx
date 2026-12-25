@@ -45,7 +45,7 @@ const stopChapter = vi.fn();
 /** The id of a take the passage no longer offers. */
 let hidden: string | null = null;
 
-function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, read?: DawRead) {
+function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, read?: DawRead, toasts = false) {
   const daw: DawClient = { ...createMockDawClient(DAW_SETUPS.reaper), ...client };
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={createMockApi()}>
@@ -60,10 +60,15 @@ function mount(caps: DawCapabilities | null, client: Partial<DawClient> = {}, re
         mediaUrl: (f) => f,
         passageOf: (t) => (LINE.takes.some((x) => x.id === t.id && x.id !== hidden) ? { ...LINE, takes: LINE.takes.filter((x) => x.id !== hidden) } : null),
         stopChapter,
-        notify: (text, retry) => {
-          notices.push(text);
-          retries.push(retry);
-        },
+        // `toasts`: the hook's own notices, as the page has them.
+        ...(toasts
+          ? {}
+          : {
+              notify: (text: string, retry?: () => void) => {
+                notices.push(text);
+                retries.push(retry);
+              },
+            }),
       }),
     { wrapper },
   );
@@ -536,5 +541,18 @@ describe('a-late-recording-answer-stops-the-apps-take', () => {
     expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
     expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
+  });
+  it('replaces the "Played in the app instead" message, as an error', async () => {
+    let answer: (r: DawResult) => void = () => {};
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake: () => new Promise<DawResult>((resolve) => (answer = resolve)) }, undefined, true);
+    act(() => result.current.play(LINE.takes[0]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS + 1);
+    });
+    answer({ ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.', code: 'recording' });
+    await flush();
+    const [fellBack, stopped] = toast.mock.calls.slice(-2);
+    expect(fellBack).toEqual([expect.stringContaining(FELL_BACK), { topic: 'editing-take-retry' }]);
+    expect(stopped).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.', { topic: 'editing-take-retry', tone: 'error' }]);
   });
 });

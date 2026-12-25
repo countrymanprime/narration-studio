@@ -56,7 +56,7 @@ export interface ScriptPlaybackOptions {
   playlist: PlaylistSegment[];
   mediaUrl: (sourceFile: string) => string;
   /** Says something to the narrator; `retry`, given when nothing played, plays again. */
-  notify?: (text: string, retry?: () => void) => void;
+  notify?: (text: string, retry?: () => void, failed?: boolean) => void;
   /** The DAW to play through and follow, when there is one: the chapter's items as the alignment holds them, its closing cuts, and what the DAW can
    * do. Null `caps` (not answered yet) places nothing (no word table without them), so the app plays at once and says the DAW has not answered; a read that failed is said and asked again and the app plays; absent `sync` plays in the app. */
   sync?: {
@@ -84,7 +84,9 @@ export interface ScriptPlaybackOptions {
 export function useScriptPlayback({
   playlist,
   mediaUrl,
-  notify = (text, retry) => overlay.toast(text, retry ? { tone: 'error', action: retryAction(retry), topic: PLAY_TOPIC } : undefined),
+  // One topic for every notice, so "stopped playing" replaces the "Played in the app instead." still up.
+  notify = (text, retry, failed) =>
+    overlay.toast(text, { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
   sync,
   sound,
   output,
@@ -282,7 +284,7 @@ export function useScriptPlayback({
         onLateRecording: (why) => {
           if (!wanted() || !appPlays.current) return;
           quietApp();
-          say(why);
+          say(why, undefined, true);
         },
       }).then(({ by, notice }) => {
         if (!wanted()) return;
