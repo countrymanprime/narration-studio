@@ -95,7 +95,8 @@ export function usePreviewAudio({ resetKey, requestPreview, onAssetRequired, not
   useEffect(
     () =>
       registerAppAudio(() => {
-        const sounding = !!audioRef.current && !audioRef.current.paused;
+        // One still being prepared counts: it was asked for, so dropping it is said.
+        const sounding = loadingRef.current !== undefined || (!!audioRef.current && !audioRef.current.paused);
         stop();
         return sounding;
       }),

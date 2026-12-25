@@ -157,6 +157,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
     const { result } = renderHook(() => usePreviewAudio({ resetKey: 'e', requestPreview, onAssetRequired: vi.fn(), notify: vi.fn() }));
     act(() => void result.current.playPreview());
     act(() => setDawRecording('REAPER'));
+    expect(toast.mock.calls).toEqual([STOPPED]);
     await act(async () => ready({ status: 'ready', audioBase64: 'AAAA', mimeType: 'audio/wav' } as never));
     expect(made).toHaveLength(0);
     act(() => void result.current.playPreview());
@@ -199,6 +200,21 @@ describe('a-recording-stops-what-the-app-plays', () => {
     await playTestSound('', ended);
     expect(made).toHaveLength(1);
     expect(toast).toHaveBeenLastCalledWith(REFUSED, expect.anything());
+  });
+
+  it('reports no failure for a test sound a recording stopped while it was starting', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:tone'), revokeObjectURL: vi.fn() }));
+    let fail: (reason: unknown) => void = () => {};
+    vi.stubGlobal('Audio', function () {
+      const audio = new FakeAudio();
+      audio.play = vi.fn(() => new Promise<void>((_, reject) => (fail = reject)));
+      return audio;
+    });
+    const result = playTestSound('');
+    await act(async () => {});
+    setDawRecording('REAPER');
+    fail(new DOMException('stopped', 'AbortError'));
+    await expect(result).resolves.toBeUndefined();
   });
 
   it('hears the DAW through the app watcher', async () => {

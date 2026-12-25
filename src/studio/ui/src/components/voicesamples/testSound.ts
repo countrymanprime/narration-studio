@@ -68,6 +68,8 @@ export async function playTestSound(label: string, onEnd?: () => void): Promise<
   try {
     await el.play();
   } catch {
+    // Stopped while it was starting: that is why it did not play, and it was said.
+    if (stopCurrent !== stop) return undefined;
     done();
     return 'The test sound could not be played.';
   }
