@@ -107,7 +107,7 @@ export function saveSentence(
     if (saved.length) parts[failed.length ? 'push' : 'unshift'](`Saved ${listed(saved)}.`);
     if (daw?.unlinked) parts.push(`No ${dawName} project is linked.`);
   }
-  const since = forms.some((form) => form.since) ? ['What you typed since is not saved yet.'] : [];
+  const since = forms.some((form) => form.since?.()) ? ['What you typed since is not saved yet.'] : [];
   return { text: [...parts, ...since, ...notYet].join(' '), failed: failed.length > 0 || Boolean(daw && !daw.ok && !daw.unlinked) };
 }
 
@@ -148,7 +148,7 @@ export function useSaveShortcut(): () => void {
       ...saves.map((one) =>
         withinSaveLimit(one)
           .catch((error: unknown): StayingSave => ({
-            name: 'your changes',
+            name: 'the open form',
             problem: error instanceof SaveTimeout ? 'the app is still waiting for an answer.' : 'the app could not save them.',
           }))
           .then((form) => void forms.push(form)),

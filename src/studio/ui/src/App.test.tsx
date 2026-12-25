@@ -1762,8 +1762,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 57 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it is out, and over one it cannot (about 0.5 s each warm).
-const MOUNT_BUDGET = 57;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 58 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it or REAPER is out, and over one it cannot (about 0.5 s each warm).
+const MOUNT_BUDGET = 58;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2149,6 +2149,21 @@ describe('App Back and Forward', () => {
       expect(guideEdit).toHaveBeenCalledOnce();
       await act(async () => answer());
       expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
+    });
+
+    it('with REAPER the slow one, what is typed after the entry saved is not reported as saved (#4617)', async () => {
+      let answer!: (result: Awaited<ReturnType<ReturnType<typeof createMockApi>['dawSaveProject']>>) => void;
+      await openStoryBible({ dawSaveProject: () => new Promise((resolve) => (answer = resolve)) });
+      await typeEntryEdit();
+      const box = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+      box.focus();
+      fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
+      // The entry lands, then more is typed, and the original is put back over part of it: it is kept, not replaced by the reload.
+      await waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+      fireEvent.change(box, { target: { value: 'Typed after the entry saved.' } });
+      await act(async () => answer({ ok: true, changed: false, message: 'Saved.', undoSteps: 0 }));
+      expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
+      expect(box.value).toBe('Typed after the entry saved.');
     });
 
     it('Ctrl+S with a name the entry cannot save says why first, marks the field, and still saves the project (#4617)', async () => {

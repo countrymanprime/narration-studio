@@ -78,8 +78,8 @@ export type UnsavedDraft = DraftLabel & {
   discard: () => void;
 };
 
-/** What a form's Ctrl+S save came to: how the message names it, whether more was typed while it was out (`since`), and why it was not saved ("it needs a name."). */
-export type StayingSave = { name: string; problem?: string; since?: boolean };
+/** What a form's Ctrl+S save came to: how the message names it, whether more has been typed since it was sent (`since`, asked each time the message is said), and why it was not saved ("it needs a name."). */
+export type StayingSave = { name: string; problem?: string; since?: () => boolean };
 /** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 

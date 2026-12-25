@@ -29,7 +29,7 @@ describe('what Ctrl+S says', () => {
   });
 
   it('does not call text typed while the save was out saved', () => {
-    expect(saveSentence([{ ...alice, since: true }], { ok: true }, 'REAPER', []).text).toBe(
+    expect(saveSentence([{ ...alice, since: () => true }], { ok: true }, 'REAPER', []).text).toBe(
       'Saved “Alice” and the project in REAPER. What you typed since is not saved yet.',
     );
   });
