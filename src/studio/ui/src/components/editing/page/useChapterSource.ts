@@ -208,10 +208,18 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   const setEffects = useCallback((effects: WordFx[]) => patch({ effects }), [patch]);
   const reloadAccepted = useCallback(() => {
     void log.editingAcceptedList(chapterId).then(
-      (a) => patch(acceptedOf(a.words)),
+      (a) => {
+        const next = acceptedOf(a.words);
+        // Only a difference is applied: the page rebuilds its document from the list, and this is asked after every change of the history.
+        setState((s) =>
+          !s.base || JSON.stringify(next) === JSON.stringify({ accepted: s.base.accepted, keptAdded: s.base.keptAdded })
+            ? s
+            : { ...s, base: { ...s.base, ...next } },
+        );
+      },
       () => undefined,
     );
-  }, [log, chapterId, patch]);
+  }, [log, chapterId]);
 
   const error = state.chapterId === chapterId ? state.error : null;
   const details = state.chapterId === chapterId ? state.details : undefined;

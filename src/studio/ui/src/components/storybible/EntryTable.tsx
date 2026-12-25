@@ -73,7 +73,7 @@ export type EntryTableProps = {
   };
 };
 
-export type EntryTableHandle = { focusFirst: () => void };
+export type EntryTableHandle = { focusFirst: () => void; focusRow: (id: string) => void };
 
 // Below about 320 px of pane width the Kind column narrows to its header and each row's colour dot (the word stays for a screen reader), so the name keeps its room.
 const COL_WIDTH: Partial<Record<ColumnKey, string>> = { kind: 'w-[8rem] @max-[20rem]:w-[3.25rem]' };
@@ -170,6 +170,7 @@ export function EntryTable({
         if (first) return first.focus();
         if (rows[0]) focusEntry(rows[0].id);
       },
+      focusRow: focusEntry,
     }),
     [rows, focusEntry],
   );

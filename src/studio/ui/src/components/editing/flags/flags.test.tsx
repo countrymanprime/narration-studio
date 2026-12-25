@@ -133,15 +133,27 @@ describe('a misread shows what was heard and how sure', () => {
 });
 
 describe('accepting records the words and Undo puts the flag back', () => {
-  function Harness({ journal, chapterId, keys, api }: { journal: Journal; chapterId: string; keys: string[]; api: ReturnType<typeof createMockApi> }) {
+  function Harness({
+    journal,
+    chapterId,
+    keys,
+    api,
+    onChange,
+  }: {
+    journal: Journal;
+    chapterId: string;
+    keys: string[];
+    api: ReturnType<typeof createMockApi>;
+    onChange?: () => void;
+  }) {
     return (
       <ApiProvider api={api}>
-        <Inner journal={journal} chapterId={chapterId} keys={keys} />
+        <Inner journal={journal} chapterId={chapterId} keys={keys} onChange={onChange} />
       </ApiProvider>
     );
   }
-  function Inner({ journal, chapterId, keys }: { journal: Journal; chapterId: string; keys: string[] }) {
-    const accept = useAcceptWords({ journal, chapterId, doc });
+  function Inner({ journal, chapterId, keys, onChange }: { journal: Journal; chapterId: string; keys: string[]; onChange?: () => void }) {
+    const accept = useAcceptWords({ journal, chapterId, doc, onChange });
     return <button onClick={() => void accept(keys)}>go</button>;
   }
 
@@ -151,7 +163,6 @@ describe('accepting records the words and Undo puts the flag back', () => {
     const unaccept = vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
     const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
     const toastUndo = vi.spyOn(overlay, 'toastUndo');
-    const changed = vi.fn();
     render(<Harness journal={journal} chapterId="c1" keys={['p-1:7']} api={api} />);
     fireEvent.click(screen.getByText('go'));
     await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Not flagged any more.', expect.any(Function), { entry: expect.any(Number) }));
@@ -162,7 +173,21 @@ describe('accepting records the words and Undo puts the flag back', () => {
       expect((await undo()).ok).toBe(true);
     });
     expect(unaccept).toHaveBeenCalledWith('c1', ['p-1:7']);
-    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Designer's review of #4566: Undo by key goes straight to the journal, and the page must still read the list again.
+  it('the page reads the list again when the entry is undone by key', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
+    vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    const changed = vi.fn();
+    render(<Harness journal={journal} chapterId="c1" keys={['p-1:7']} api={api} onChange={changed} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(async () => expect((await journal.entries()).length).toBe(1));
+    changed.mockClear();
+    await act(async () => void (await journal.undo((await journal.entries())[0].id)));
+    expect(changed).toHaveBeenCalled();
   });
 
   it('marks the Proof note on the same words fine as read, and Undo puts it back as it was', async () => {
@@ -270,8 +295,15 @@ describe('actions another slice supplies', () => {
   it('draws nothing once its words are cut', () => {
     const um = firstOf(doc, 'extra');
     const cut = marksDoc({ cuts: [{ id: 'c1', a: 0, b: 1, mode: 'close', keys: [um.key], off0: um.off0!, off1: um.off1! }] });
-    card({ flag: um.key }, cut);
+    const script = document.body.appendChild(document.createElement('div'));
+    script.setAttribute('data-script', '');
+    script.tabIndex = 0;
+    const props = card({ flag: um.key }, cut);
     expect(screen.queryByRole('note')).toBeNull();
+    // It closes for real (an Undo then opens no card), and the keyboard it held goes to the script.
+    expect(props.onClose).toHaveBeenCalled();
+    expect(document.activeElement).toBe(script);
+    script.remove();
   });
 
   // #4559: "Keep this addition" failed for every added word and closed the card all the same.
@@ -280,6 +312,20 @@ describe('actions another slice supplies', () => {
     const props = card({ flag: firstOf(doc, 'extra').key, accept });
     await act(async () => void fireEvent.click(screen.getByText('Keep this addition')));
     expect(accept).toHaveBeenCalledOnce();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  // A slow answer: the button holds, a second press sends nothing, and a card opened meanwhile is not closed by it.
+  it('holds the button while the answer is out, and a late answer closes no other card', async () => {
+    let answer: (ok: boolean) => void = () => undefined;
+    const accept = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    const props = card({ flag: firstOf(doc, 'extra').key, accept });
+    fireEvent.click(screen.getByText('Keep this addition'));
+    fireEvent.click(screen.getByText('Keep this addition'));
+    expect(accept).toHaveBeenCalledOnce();
+    expect(screen.getByText('Keep this addition').closest('button')!.getAttribute('aria-busy')).toBe('true');
+    cleanup();
+    await act(async () => answer(true));
     expect(props.onClose).not.toHaveBeenCalled();
   });
 

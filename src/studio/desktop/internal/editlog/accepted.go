@@ -199,8 +199,12 @@ func (s *Service) Accept(chapterID string, keys []string, said ...SaidWord) (Acc
 		if same >= 0 {
 			continue
 		}
-		// An older record under the same key is another word by now: it gives way, so one key is one record.
-		file.Said = append(slices.DeleteFunc(file.Said, func(other acceptedSaid) bool { return other.ChapterID == chapterID && other.key() == word.key() }), word)
+		// N is only the page's running number, renumbered by every check: a key another kept word holds is not this one's to take, so
+		// the new record gets the next free N. Nothing matches on N, and an Undo sends back the key answered in Changed.
+		for slices.ContainsFunc(file.Said, func(other acceptedSaid) bool { return other.ChapterID == chapterID && other.key() == word.key() }) {
+			word.Ordinal++
+		}
+		file.Said = append(file.Said, word)
 		changed = append(changed, word.key())
 	}
 	if len(changed) > 0 {
@@ -383,7 +387,7 @@ func keptSaid(book Book, chapterID string, said []SaidWord) ([]acceptedSaid, err
 		paragraphID, _, _ := strings.Cut(word.Key, ":")
 		_, found := findLine(book, chapterID, paragraphID)
 		if !addedKey(word.Key) || !found || strings.TrimSpace(word.Text) == "" || utf8.RuneCountInString(word.Text) > MaxCutText || word.At.ItemGUID == "" {
-			return nil, errors.New("The added words were not kept: where they are in the recording is not known.")
+			return nil, errors.New("the added words were not kept: where they are in the recording is not known")
 		}
 		ordinal, _ := strconv.Atoi(word.Key[strings.LastIndexByte(word.Key, 'x')+1:])
 		kept = append(kept, acceptedSaid{ChapterID: chapterID, ParagraphID: paragraphID, SaidCut: SaidCut{Ordinal: ordinal, Text: word.Text, SaidAt: word.At}})

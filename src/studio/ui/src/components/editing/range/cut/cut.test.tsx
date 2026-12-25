@@ -685,6 +685,25 @@ describe('Delete words and audio', () => {
     expect(log.cuts[0].keys).toHaveLength(3);
   });
 
+  it('records the token of an added word the check heard as a script word', async () => {
+    const none = vi.spyOn(locator, 'said').mockReturnValue(undefined);
+    locator.spoken = () => 7;
+    try {
+      mount();
+      await flush();
+      const um = doc.items.find((i) => i.kind === 'x')!.key;
+      await select(um, um);
+      act(() => cut.remove());
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+      await confirm(/Delete 1 word and audio/);
+      expect(calls[0]).toMatchObject({ firstToken: 7, lastToken: 7 });
+      expect((log.cuts[0] as { said?: unknown }).said).toEqual([{ key: um, text: 'um', token: 7 }]);
+    } finally {
+      delete locator.spoken;
+      none.mockRestore();
+    }
+  });
+
   // `xN` is positional: after another check the key may name another added word, which the old cut must not strike.
   it('a recorded said word is struck only where the cut covers its audio', () => {
     const um = marksDoc().items.find((i) => i.kind === 'x')!;

@@ -1,31 +1,13 @@
 // Proof's resolution vocabulary (D85 #7 on #509: the approved mocks win, so mock 04's Pickup / Edit / Waived). The
 // stored decision is still the finding's own review status (docs/architecture/findings-contract.md): accepted, dismissed,
 // deferred or unreviewed. Only the words change. An accepted note reads Pickup or Edit by what it asks for, a
-// re-record or a fix in the edit, and that comes from the note itself (its category, or Transcript Compare's evidence
-// kind), never stored as a second field. docs/guides/using-the-app/proof.md#a-note-and-your-decision records the mapping.
+// re-record or a fix in the edit: the one the narrator pressed (`review.fix`, #4445), else what the note itself
+// suggests (its category, or Transcript Compare's evidence kind). docs/guides/using-the-app/proof.md#a-note-and-your-decision records the mapping.
+import { fixKindOf, type FixKind } from '../../studio/fixKind';
 import type { Finding, FindingReviewStatus } from '../../types';
 import type { FlagKind } from './flags';
 
-export type FixKind = 'pickup' | 'edit';
-
-// The categories fixed in the edit rather than re-recorded: mock 04's REPEAT ("Edit · cut"), PACING ("Edit · tighten"),
-// MOUTH and PLOSIVE ("Edit · de-click"), and the audio and delivery checks, which a narrator fixes in REAPER or at
-// mastering. Everything else, and any category a newer host adds, is a pickup, the safer fix.
-const EDIT_CATEGORIES: ReadonlySet<string> = new Set([
-  'duplicate_read',
-  'take_comparison',
-  'pacing',
-  'audio_quality',
-  'silence_cleanup',
-  'level_consistency',
-  'delivery_qc',
-]);
-
-/** Whether a note asks for a pickup or an edit. Extra words heard (Transcript Compare's EXTRA) are cut in the edit. */
-export function fixKindOf(finding: Finding): FixKind {
-  if (finding.evidence?.kind === 'EXTRA') return 'edit';
-  return EDIT_CATEGORIES.has(finding.category) ? 'edit' : 'pickup';
-}
+export { fixKindOf, type FixKind };
 
 /** The same question for a chapter-view flag: extra words and cleanup candidates are edits, the rest are pickups. */
 export const flagFixKind = (kind: FlagKind): FixKind => (kind === 'extra' || kind === 'cleanup' ? 'edit' : 'pickup');

@@ -25,7 +25,7 @@ const MAX_KEYS = 5000;
 const wordsOf = (text: string): string[] => text.split(/\s+/).filter(Boolean);
 const keyOf = (paragraphId: string, ordinal: number) => `${paragraphId}:${ordinal}`;
 const ADDED_KEY = /^([^:]+):x(0|[1-9]\d*)$/;
-const NOT_KEPT = 'The added words were not kept: where they are in the recording is not known.';
+const NOT_KEPT = 'the added words were not kept: where they are in the recording is not known';
 
 /** Where an added word was heard, as the host's saidAt reads it from the alignment. */
 function placeOf(view: WorkspaceAlignmentResult, ask: AddedWordAsk): Added['at'] | undefined {
@@ -142,7 +142,9 @@ export function createEditLogMock(
           Math.abs(other.at.start - word.at.start) < 0.05;
         if (addedWords.some(same)) continue;
         const next = { ...word, acceptedAt };
-        addedWords = [...addedWords.filter((other) => other.chapterId !== chapterId || addedKeyOf(other) !== addedKeyOf(next)), next];
+        // A key another kept word holds is not taken: the next free N, as the host does.
+        while (addedWords.some((other) => other.chapterId === chapterId && addedKeyOf(other) === addedKeyOf(next))) next.ordinal += 1;
+        addedWords = [...addedWords, next];
         changed.push(addedKeyOf(next));
       }
       parsed.forEach((key, index) => {

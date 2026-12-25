@@ -96,7 +96,7 @@ func TestContractFindingsReviewBindings(t *testing.T) {
 	} else if err := json.Unmarshal([]byte(first), &shown); err != nil || len(shown.Findings) != 1 {
 		t.Fatalf("first transcript finding: %v %s", err, first)
 	}
-	reviewed, err := host.FindingsReview(shown.Findings[0].ID, shown.Findings[0].EvidenceVersion, "dismissed", "Room noise, not a misread.")
+	reviewed, err := host.FindingsReview(shown.Findings[0].ID, shown.Findings[0].EvidenceVersion, "dismissed", "Room noise, not a misread.", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +128,12 @@ func TestContractFindingsReviewBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkBindingContract(t, "findings-thread", threaded)
+
+	fixed, err := host.FindingsReview(shown.Findings[0].ID, shown.Findings[0].EvidenceVersion, "accepted", "", "edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkBindingContract(t, "findings-review-fix", fixed)
 }
 
 // checkBindingContract pins a string binding's answer as the UI receives it, with the decision timestamp fixed.

@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { clock } from '../../../clock';
 import { overlay } from '../../../overlay/overlayService';
@@ -6,6 +6,7 @@ import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
 import { KindChip } from '../../primitives/KindChip';
 import type { KindId } from '../../../kinds/kindMap';
+import { returnToScript } from '../script/returnToScript';
 import type { ChapterDoc, DocItem } from '../model';
 import type { DocPara } from '../script/types';
 import { AddMarkersButton } from '../../engine/AddMarkers';
@@ -109,6 +110,24 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
     if (label) overlay.announce(label);
   }, [label]);
 
+  const [keeping, setKeeping] = useState<string | null>(null);
+  /** The flag the card shows now; none once it is closed. */
+  const open = useRef<string | null>(flag);
+  useEffect(() => {
+    open.current = flag;
+    return () => {
+      open.current = null;
+    };
+  }, [flag]);
+
+  // Close it for real, so an Undo brings the flag back and no card, and hand the keyboard on when the card's button took it away (#4055).
+  useEffect(() => {
+    if (!gone) return;
+    onClose();
+    const at = document.activeElement;
+    if (!at || at === document.body || at.tagName === 'MAIN') returnToScript()?.focus();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!shape) return null;
 
   const keys = it?.st === 'extra' ? run.map((i) => i.key) : it ? [it.key] : [];
@@ -124,10 +143,18 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
     close();
   };
   const accepted = (): void => {
+    if (keeping === flag) return;
     const taken = accept(keys);
-    // A refused keep leaves the card open, with the focus on its button.
-    if (taken) void taken.then((ok) => ok && onClose());
-    else onClose();
+    if (!taken) return onClose();
+    setKeeping(flag);
+    // A refused keep leaves the card open, with the focus on its button. A late answer closes only the card it was pressed on,
+    // and the keyboard goes back to the script, not to the page, where Enter is Keep take.
+    void taken.then((ok) => {
+      setKeeping(null);
+      if (!ok || open.current !== flag) return;
+      onClose();
+      returnToScript()?.focus();
+    });
   };
   const hearIt = (): void => {
     if (!hear || !it || it.t0 == null) return;
@@ -200,7 +227,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
             ) : null}
             {it?.st === 'extra' ? (
               <>
-                <Button size="sm" variant="secondary" onClick={accepted}>
+                <Button size="sm" variant="secondary" pending={keeping === flag} onClick={accepted}>
                   Keep this addition
                 </Button>
                 <Button size="sm" variant="danger" {...gated(deleteWords)}>
@@ -209,7 +236,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
               </>
             ) : (
               <>
-                <Button size="sm" variant="secondary" onClick={accepted}>
+                <Button size="sm" variant="secondary" pending={keeping === flag} onClick={accepted}>
                   It is right, accept
                 </Button>
                 <Button size="sm" {...gated(pickup, onClose)}>

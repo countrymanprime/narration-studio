@@ -1691,10 +1691,11 @@ export function FindingsLoop(id: string): $CancellablePromise<string> {
  * finding's evidence_version as the page showed it), and answers the finding as the store now holds it.
  * It refuses a finding whose evidence changed since it was shown, so a decision is never applied to
  * evidence the narrator did not see; the page reloads it and the narrator decides again. status may be
- * "unreviewed" to reopen a decision. The history stays append-only (findings.Store.RecordDecision).
+ * "unreviewed" to reopen a decision. fix is what an accepted note asks for, "pickup" or "edit" as the narrator pressed it, or "" to leave
+ * that to the note's kind; it is refused with any other status. The history stays append-only (findings.Store.RecordDecision).
  */
-export function FindingsReview(id: string, evidenceVersion: string, status: string, note: string): $CancellablePromise<string> {
-    return $Call.ByID(2720723528, id, evidenceVersion, status, note);
+export function FindingsReview(id: string, evidenceVersion: string, status: string, note: string, fix: string): $CancellablePromise<string> {
+    return $Call.ByID(2720723528, id, evidenceVersion, status, note, fix);
 }
 
 /**
