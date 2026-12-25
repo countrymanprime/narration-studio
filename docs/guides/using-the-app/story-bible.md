@@ -33,7 +33,9 @@ view: an entry can never be locked while it is being edited, so unlocking always
 read-only entry, never back into an edit in progress. Locked entries show only Unlock; a brand-new
 entry starts unlocked and can be locked once it has been saved. The buttons move as the mode changes, so the
 second click of a double click on them does nothing: press again to press what is now there. Edit puts you in the name, and Save and
-Discard changes put you back on Edit.
+Discard changes put you back on Edit. You can open
+another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
+entry it was for (with **Open** when it failed).
 
 Each entry also has **Properties**: a list of labelled facts, such as "Codename: Wren" or "Abilities: flight",
 that you keep in the order you give them. In edit mode each property is a row with a name and a value, buttons to

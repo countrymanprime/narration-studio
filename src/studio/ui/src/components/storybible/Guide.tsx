@@ -301,6 +301,9 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       after?.();
     });
   };
+  // For a message that outlives the panel that raised it: the row is chosen as it stands when pressed, not as it stood then.
+  const selectRowNow = useRef(selectRow);
+  selectRowNow.current = selectRow;
   // The list's Hear: the host's preview of an entry's name, as the entry's own play button plays it. One plays at a time; a voice that
   // is not installed opens the entry, whose own play asks again and shows the install prompt.
   const listHear = useHearEntry({
@@ -529,6 +532,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 command={command}
                 onCommandTaken={() => setCommand(undefined)}
                 onDiscardNewDraft={() => setPendingNewEntity(undefined)}
+                onOpenEntry={(id) => selectRowNow.current(id)}
                 onCreatedNewDraft={(id) => {
                   setPendingNewEntity(undefined);
                   void load(id);
