@@ -3,7 +3,6 @@ import type { WordFx } from '../../../../api/contracts/wordFx';
 import { Icon } from '../../../primitives/Icon';
 import { Menu } from '../../../primitives/Menu';
 import { SelectionActionButton } from '../../bar/SelectionActionButton';
-import { returnToScript } from '../../script/returnToScript';
 
 /** Add FX (F): opens the DAW's own list at the button. With a `reason` it stays, disabled, and says why. */
 export const AddFxButton = ({ reason, onClick }: { reason?: string; onClick: (element: HTMLElement) => void }) => (
@@ -15,13 +14,17 @@ export const AddFxButton = ({ reason, onClick }: { reason?: string; onClick: (el
  * select the words or take the effect off. The script draws the underline; this is the control that follows the last underlined word.
  */
 export function FxMarker({ fx, onSelect, onRemove }: { fx: WordFx; onSelect: (fx: WordFx) => void; onRemove: (fx: WordFx) => void }) {
-  // Removing takes the marker with it, so the menu gives focus to the script instead (#4493).
+  // Removing takes the marker with it, so it runs once the menu has closed and focus is back on the marker: the page then sees it go (#4493).
   const removing = useRef(false);
   return (
     <Menu
       label={`${fx.chainName} on ${fx.text}. Options`}
       triggerClassName="mx-[0.15em] cursor-pointer rounded-full border border-[var(--accent-strong)] bg-transparent px-1.5 align-[0.2em] font-mono text-[11px] text-[var(--accent-strong)]"
-      finalFocus={() => (removing.current ? (returnToScript() ?? true) : true)}
+      onClosed={() => {
+        if (!removing.current) return;
+        removing.current = false;
+        onRemove(fx);
+      }}
       items={[
         { key: 'select', label: 'Select the words', onSelect: () => onSelect(fx) },
         {
@@ -29,7 +32,6 @@ export function FxMarker({ fx, onSelect, onRemove }: { fx: WordFx; onSelect: (fx
           label: 'Remove the effect',
           onSelect: () => {
             removing.current = true;
-            onRemove(fx);
           },
         },
       ]}

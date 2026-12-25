@@ -94,3 +94,35 @@ test.describe('Editing: after the last effect is removed, focus is on the script
     await expectAtScriptAndEnterKeepsNothingNew(page);
   });
 });
+
+test('Editing, the drawer over the text: the last effect removed from it leaves focus on its Effects tab, which takes no page key', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await editingDrivers['drawer-effects-inspector'](page);
+  const remove = page.getByRole('button', { name: 'Remove this effect' });
+  for (const left of [1, 0]) {
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-wfx]')).toHaveCount(left);
+  }
+  await expect(page.locator('#drawer').getByRole('tab', { name: /^Effects/ })).toBeFocused();
+});
+
+test('Editing: a press outside the marker’s open menu keeps focus where it was pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await editingDrivers['drawer-effects-inspector'](page);
+  await script(page)
+    .getByRole('button', { name: /Options$/ })
+    .first()
+    .click();
+  await page.getByRole('menu').waitFor();
+  const toggle = page.getByRole('button', { name: 'Clean up and effects' });
+  await toggle.focus();
+  await toggle.press('Shift');
+  await page.locator('[data-drawer-outside], h1').first().click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(
+    script(page)
+      .getByRole('button', { name: /Options$/ })
+      .first(),
+  ).not.toBeFocused();
+});

@@ -322,8 +322,8 @@ export function EditingBody(props: EditingBodyProps) {
   const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
   const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
   const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
-  const onRemoved = useFocusAfterFxRemoval(read.effects, placeCursor);
-  const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoved });
+  const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
+  const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoving });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
   // Replace words with another narrator's audio, the name after a replaced stretch and Put my audio back (#2251).
   const replacementMarks = useReplaceAudio({ journal, chapterId, locator });
