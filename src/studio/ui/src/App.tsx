@@ -314,6 +314,8 @@ if (typeof window !== 'undefined') {
     popGuard.want = popGuard.idx;
     popGuard.fixes = 0;
     popGuard.swallow = true;
+    // The address already reads where this pop lands, which the router may never have shown (a typed hash, an entry from before a reload).
+    popGuard.paths[next] = routePath();
     window.history.go(-delta);
     ask(delta < 0 ? -1 : 1);
   });
