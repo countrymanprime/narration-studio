@@ -37,7 +37,7 @@ The steps for a new binding are in the doc comment of `services()` (`src/studio/
 
 ## Identical reads in flight share one computation
 
-The page sends some reads several times at the same moment: at start `ManuscriptChapters` three times, `ChapterSyncState` and `PickupsList` twice each, and the same set again on a focus or event refresh. Each copy computed alone costs several times what one call costs, because they compete for CPU and the garbage collector. `sharedRead` (`src/studio/desktop/readflights.go`) answers the copies from one computation: a call that arrives while a call with the same key is computing waits for it and gets its answer, JSON text or error. `ManuscriptChapters`, `ChapterSyncState`, `PickupsList` and `ProductionOverview` go through it.
+The page sends some reads several times at the same moment: at start `ManuscriptChapters` three times, `ChapterSyncState` and `PickupsList` twice each, and the same set again on a focus or event refresh. Each copy computed alone costs several times what one call costs, because they compete for CPU and the garbage collector. `sharedRead` (`src/studio/desktop/readflights.go`) answers the copies from one computation: a call that arrives while a call with the same key is computing waits for it and gets its answer, JSON text or error. `ManuscriptChapters`, `ChapterSyncState`, `PickupsList`, `PickupsOpenCount` and `ProductionOverview` go through it.
 
 Nothing is kept once the computation ends, so this is not a cache: the next call computes again. No lock is held while the computation runs.
 

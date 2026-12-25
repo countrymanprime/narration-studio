@@ -21,6 +21,8 @@ export type RingPrefetch = {
   /** False when the caller has no room for `id`'s data (its memory budget is spent): it is passed over without a read or a wait, and
    * asked about again on the next run. */
   room?: (id: string) => boolean;
+  /** Awaited before each read but `current`'s, so these start only when nothing else is waiting on the host. */
+  whenFree?: () => Promise<unknown>;
   /** The wait after each read, so a read the narrator is waiting for is never queued behind a run of these. */
   gapMs?: number;
   /** `RING_STALL_MS` unless set. */
@@ -58,6 +60,11 @@ export function useRingPrefetch(ids: readonly string[], current: string | undefi
         if (asked.has(id) || kept?.(id)) continue;
         asked.add(id);
         if (id !== current && room && !room(id)) continue;
+        if (id !== current) {
+          await latest.current.whenFree?.();
+          if (!live) return;
+          if (latest.current.kept?.(id)) continue;
+        }
         flight.current = read(id).catch(() => undefined);
         await flight.current;
         if (live) await new Promise((resolve) => setTimeout(resolve, gapMs));

@@ -256,9 +256,24 @@ func (s *Suggestion) attach(bible Bible) {
 
 func sameEntry(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 
+// ReasonStopped is why a suggestion waits after the narrator stopped the step that would have added it. Settle leaves it
+// waiting, so a decision about another suggestion never adds it: only accepting it, or Resume (the next scan), does.
+const ReasonStopped = "The scan was stopped before this was added. The next scan adds it."
+
+// Resume settles what a stopped step left waiting, as Settle does the others.
+func (s *Service) Resume(bible Bible) error {
+	_, err := s.settle(bible, func(current Suggestion) bool { return current.Reason == ReasonStopped })
+	return err
+}
+
 // Settle points suggestions that were waiting for an entry at the entries the Story Bible has now and gives each
 // undecided one the status its data says. Accepted and rejected suggestions are never touched. It returns the ones it changed.
 func (s *Service) Settle(bible Bible) ([]Suggestion, error) {
+	return s.settle(bible, func(current Suggestion) bool { return current.Reason != ReasonStopped })
+}
+
+// settle is Settle over the undecided suggestions that include takes.
+func (s *Service) settle(bible Bible, include func(Suggestion) bool) ([]Suggestion, error) {
 	if s.config.Project == "" {
 		return []Suggestion{}, nil
 	}
@@ -272,6 +287,9 @@ func (s *Service) Settle(bible Bible) ([]Suggestion, error) {
 	for i := range file.Suggestions {
 		current := &file.Suggestions[i]
 		if current.Status != extraction.StatusAcceptedAuto && current.Status != extraction.StatusNeedsVerification {
+			continue
+		}
+		if !include(*current) {
 			continue
 		}
 		before := *current

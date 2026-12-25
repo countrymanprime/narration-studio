@@ -10,6 +10,7 @@ import { createMockDawClient } from '../../ports/daw';
 import { PortOverrides } from '../../ports/usePort';
 import { TooltipProvider } from '../primitives/Tooltip';
 import { ASK_DEADLINE_MS, ShowInDawButton, type ShowInDawTarget } from './ShowInDaw';
+import { installTestClock } from '../../test/fakeClock';
 
 afterEach(() => {
   cleanup();
@@ -146,7 +147,7 @@ describe('ShowInDawButton (#2826): one button, one label, one host call per kind
 
 describe('ShowInDawButton hostile cases (qa-breaker #2826)', () => {
   it('B1: a DAW that never answers gives up with a sentence, and the button is free again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     try {
       const t = setup({ kind: 'finding', id: 'f1' });
       t.findingGoTo.mockReturnValue(new Promise(() => {}));

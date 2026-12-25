@@ -6,6 +6,7 @@ import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { Notify } from '../primitives/Toast';
 import { CommandRouter } from '../../input/router';
+import { installTestClock } from '../../test/fakeClock';
 
 afterEach(() => {
   cleanup();
@@ -240,7 +241,7 @@ describe('ProjectPicker', () => {
   });
 
   describe('removing a recent project (#1778)', () => {
-    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    beforeEach(() => installTestClock());
 
     // #4113: the name opens the sentence, so a right-to-left one is isolated or it would turn the whole line around.
     it('isolates a right-to-left project name in the removed message, and the already-removed one', async () => {

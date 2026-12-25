@@ -35,4 +35,22 @@ export default tseslint.config(
       'tailwindcss/no-unnecessary-arbitrary-value': 'off',
     },
   },
+  // #4187: a fake clock that also follows real time (`shouldAdvanceTime`) moves on by itself on a loaded machine, so a test that stops the clock just short
+  // of a limit ("not yet at `LIMIT - 1`") fails there and passes alone. Such a test uses `installTestClock()` (src/test/fakeClock.ts).
+  {
+    files: ['src/**/*.test.{ts,tsx}'],
+    // These two still wait on the real clock inside the fake one (#4381); the list only shrinks.
+    ignores: ['src/components/booth/page/BoothNextPage.listeningOwner.test.tsx', 'src/components/booth/record/recordLive.test.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "Program:has(Property[key.name='shouldAdvanceTime']) CallExpression[callee.property.name=/^advanceTimersByTime/] BinaryExpression[operator='-']",
+          message:
+            'This fake clock also follows real time (shouldAdvanceTime), so stopping it just short of a limit fails under load. Use installTestClock() from src/test/fakeClock.ts (#4187).',
+        },
+      ],
+    },
+  },
 );

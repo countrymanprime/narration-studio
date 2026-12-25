@@ -45,8 +45,8 @@ export const DAW_RESULT_MAX_UNDO_STEPS = 12;
 export const DAW_REFUSAL_CODES = ['stale', 'recording', 'unconfirmed'] as const;
 export type DawRefusalCode = (typeof DAW_REFUSAL_CODES)[number];
 
-/** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing: `refused` holds the
- * reason and `message` repeats it. `undoSteps` is 0 for a cursor move and 1 for one command; `steps` lists, in order, the
+/** What one call to the DAW answered (dawport.Result in Go). A refused call changed nothing, except one with code
+ * `unconfirmed`, which may still land: `refused` holds the reason and `message` repeats it. `undoSteps` is 0 for a cursor move and 1 for one command; `steps` lists, in order, the
  * edits a multi-step change made. `code` is set only on a refusal the page branches on, never instead of the sentence. */
 export type DawResult = {
   ok: boolean;
