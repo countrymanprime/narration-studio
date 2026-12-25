@@ -261,7 +261,7 @@ export function GuideDetail({
   /** The command has been taken, so the page can drop it. */
   onCommandTaken?: () => void;
 }) {
-  const aliasRemoval = useRowRemoval<HTMLUListElement>();
+  const aliasRemoval = useRowRemoval();
   const api = useApi();
   const journal = useJournalOrOwn();
   const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities);
@@ -961,9 +961,9 @@ export function GuideDetail({
           </p>
         )}
 
-        <div className="@container">
+        <div ref={aliasRemoval.ref} className="@container">
           <div className="mb-1.5 text-[0.82rem] font-medium text-[var(--text-muted)]">Names the app links in the text, and how I say each</div>
-          <ul ref={aliasRemoval.ref} aria-label="Names" className={`${NAMES_GRID.shared} ${canEdit && editing ? NAMES_GRID.edit : NAMES_GRID.read}`}>
+          <ul aria-label="Names" className={`${NAMES_GRID.shared} ${canEdit && editing ? NAMES_GRID.edit : NAMES_GRID.read}`}>
             {nameRows(entity).map((row) => {
               const { aliasIndex, name, pronunciation } = row;
               const key = previewKey(aliasIndex);
@@ -1067,7 +1067,7 @@ export function GuideDetail({
           </ul>
           {canEdit && editing && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="w-[12.5rem] max-w-full">
+              <div data-row-add className="w-[12.5rem] max-w-full">
                 <TextField
                   label="Add a name"
                   disabled={waiting('alias')}

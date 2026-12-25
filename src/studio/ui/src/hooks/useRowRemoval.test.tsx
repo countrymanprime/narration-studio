@@ -7,10 +7,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { WordFx } from '../api/contracts/wordFx';
 import type { GuideType } from '../api/contracts/storyBible';
 import { TagInput } from '../components/primitives/TagInput';
 import { TooltipProvider } from '../components/primitives/Tooltip';
 import { StoryBibleTypesList } from '../components/settings/page/StoryBibleTypesPanel';
+import type { ProductionMilestone as Milestone } from '../api/contracts/production';
+import { MilestoneTable } from '../components/schedule/MilestoneTable';
+import { OnWords } from '../components/editing/effects/OnWords';
 import { PropertiesSection } from '../components/storybible/PropertiesSection';
 import type { DraftProperty } from '../components/storybible/propertyDraft';
 import { forgetEchoClicks } from '../components/primitives/echoGuard';
@@ -50,6 +54,17 @@ const LISTS: ReadonlyArray<{ list: string; draw: (names: string[], remove: (name
         onRemove={remove}
         onAdd={async () => true}
         onRefuse={() => {}}
+      />
+    ),
+  },
+  {
+    list: 'Effects on words',
+    draw: (names, remove) => (
+      <OnWords
+        effects={names.map((name) => ({ id: name, chainName: name, text: 'word', start: 0, end: 1, stale: false }) as unknown as WordFx)}
+        cuts={[]}
+        onSelect={() => {}}
+        onRemove={(effect) => remove(effect.id)}
       />
     ),
   },
@@ -95,6 +110,13 @@ describe.each(LISTS)('removing a row of $list', ({ draw, focusStays }) => {
     expect(removeButtons()).toHaveLength(2);
   });
 
+  it('a held Enter removes one row', async () => {
+    const user = mount();
+    removeButtons()[1]!.focus();
+    await user.keyboard('{Enter>4/}');
+    expect(removeButtons()).toHaveLength(NAMES.length - 1);
+  });
+
   it('a key removes one row, a second press at once removes nothing, and focus is on the row that took its place', async () => {
     const user = mount();
     removeButtons()[1]!.focus();
@@ -107,6 +129,34 @@ describe.each(LISTS)('removing a row of $list', ({ draw, focusStays }) => {
       expect(removeButtons()).toHaveLength(3);
       expect(within(document.body).queryAllByRole('alert')).toHaveLength(0);
     }
+  });
+});
+
+// Two milestones may share a name and a date: the pressed button must still be seen to go.
+describe('removing a row of Milestones that are alike', () => {
+  it('a double click removes one', async () => {
+    function Alike() {
+      const [rows, setRows] = useState([0, 1, 2].map(() => ({ name: 'Same', dueDate: '2027-03-03', measure: 'all' }) as unknown as Milestone));
+      return (
+        <TooltipProvider>
+          <MilestoneTable
+            milestones={rows}
+            chapters={[]}
+            today={new Date(2027, 0, 1)}
+            wph={1}
+            openPickups={0}
+            due={null}
+            onToggleDone={() => {}}
+            onEdit={() => {}}
+            onRemove={(index) => setRows((now) => now.filter((_, at) => at !== index))}
+            onDueChange={() => {}}
+          />
+        </TooltipProvider>
+      );
+    }
+    render(<Alike />);
+    await userEvent.setup().dblClick(removeButtons()[0]!);
+    expect(removeButtons()).toHaveLength(2);
   });
 });
 
@@ -127,14 +177,17 @@ describe('every remove button of a list uses the one rule', () => {
       if (statSync(path).isDirectory()) return sources(path);
       return path.endsWith('.tsx') && !/\.(test|stories)\./.test(name) ? [path] : [];
     });
-  const REMOVE = /action="(remove|delete)"|label=\{`Remove |aria-label=\{`Remove |label="Remove( relationship)?"/;
+  const REMOVE = /action="(remove|delete|deleteNote|deleteMessage|confirmRemove)"|label=\{`Remove |aria-label=\{`Remove |label="Remove( relationship)?"/;
+  // The press goes through the hook: `remove(event, …)`, `rows.remove(event, …)`, `removal(event, …)` or `onRemoval(event, …)`.
+  const THROUGH = /[Rr]emov\w*(\.remove)?\(\s*event,/;
+  /** Each button element of a file, from its opening tag to the next one. */
+  const buttons = (code: string) => code.split(/(?=<(?:IconButton|Button|button)\b)/).slice(1);
 
-  it('passes the press through useRowRemoval, or says why it is no list', () => {
+  it('passes every such press through useRowRemoval, or says why it is no list', () => {
     const without = sources(join(root, 'components'))
-      .filter((path) => {
-        const code = readFileSync(path, 'utf8');
-        return REMOVE.test(code) && !code.includes('data-row-remove');
-      })
+      .filter((path) =>
+        buttons(readFileSync(path, 'utf8')).some((button) => REMOVE.test(button) && !(button.includes('data-row-remove') && THROUGH.test(button))),
+      )
       .map((path) => path.slice(root.length + 1).replaceAll('\\', '/'))
       .sort();
     expect(without).toEqual(Object.keys(NOT_A_ROW).sort());

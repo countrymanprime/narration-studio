@@ -109,8 +109,8 @@ export function MilestoneTable({ milestones, chapters, today, wph, openPickups, 
                   </TooltipTarget>
                   <IconButton action="edit" label={`Edit ${m.name}`} data-edit={index} onClick={() => onEdit(index)} />
                   <IconButton
-                    // A new button for another milestone, so the click before is seen to have left (the rows are keyed by their place).
-                    key={`${m.name}/${m.dueDate}`}
+                    // A new button whenever the list changes, so the click before is seen to have left (the rows are keyed by their place, and two can be alike).
+                    key={`${index}/${milestones.length}`}
                     action="remove"
                     variant="danger"
                     label={`Remove ${m.name}`}

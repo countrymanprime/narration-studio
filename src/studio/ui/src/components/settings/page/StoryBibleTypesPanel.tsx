@@ -236,7 +236,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
                 if (event.key === 'Enter') add();
               }}
             />
-            <IconButton action="add" label="Add type" pending={busy} onClick={add} />
+            <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>
         )}
         {error && (

@@ -8,7 +8,7 @@ import { ECHO_WINDOW_MS, pressIsClickThrough } from '../components/primitives/ec
  * goes, focus moves to the same button on the row that took its place, else the row above, else the list's Add.
  *
  * Put `ref` on an element that holds the rows and the Add button, `data-row-remove` on each row's remove button (its confirm too),
- * `data-row-add` on Add, and pass the press through `remove`. Leave `ref` off where the page places focus itself after a removal.
+ * `data-row-add` on Add (or a wrapper of it), and pass the press through `remove`. Leave `ref` off where the page places focus itself after a removal.
  * Nothing is drawn differently while a press is ignored.
  */
 export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: RefObject<T | null>) {
@@ -22,17 +22,30 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(list?: Ref
     const press = pressed.current;
     const list = ref.current;
     if (!press || press.button.isConnected) return;
-    pressed.current = null;
     // The narrator has gone elsewhere since (a dialog holding the list is not elsewhere).
     const active = document.activeElement;
-    if (!list || (active && !active.contains(list))) return;
+    if (!list || (active && !active.contains(list))) {
+      pressed.current = null;
+      return;
+    }
     const rows = list.querySelectorAll<HTMLElement>('[data-row-remove]');
-    (rows[press.index] ?? rows[press.index - 1] ?? list.querySelector<HTMLElement>('[data-row-add]'))?.focus();
+    // Add may be marked on a wrapper, where the control itself takes no attribute of ours.
+    const add = list.querySelector<HTMLElement>('[data-row-add]');
+    const target =
+      rows[press.index] ??
+      rows[press.index - 1] ??
+      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea'));
+    // A row's button that is off while the removal is saved cannot take focus yet: keep the press for the draw that switches it on.
+    if (target?.matches(':disabled')) return;
+    pressed.current = null;
+    target?.focus();
   });
 
   const remove = useCallback(
     (event: { detail: number; currentTarget: Element }, act: () => void) => {
-      if (pressIsClickThrough() || (event.detail === 0 && Date.now() - removedAt.current < ECHO_WINDOW_MS)) return;
+      // A second click while the removal is still not drawn would send it again.
+      if (pressIsClickThrough() || (event.detail > 1 && pressed.current?.button === event.currentTarget)) return;
+      if (event.detail === 0 && Date.now() - removedAt.current < ECHO_WINDOW_MS) return;
       const rows = [...(ref.current?.querySelectorAll('[data-row-remove]') ?? [])];
       pressed.current = { button: event.currentTarget, index: rows.indexOf(event.currentTarget) };
       removedAt.current = Date.now();

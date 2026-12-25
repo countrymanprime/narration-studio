@@ -396,6 +396,7 @@ export function Relationships({
             <IconButton
               action="addRelationship"
               label="Add a relationship"
+              data-row-add
               disabled={isBlocked('relate')}
               pending={isPending('relate')}
               onClick={() => {

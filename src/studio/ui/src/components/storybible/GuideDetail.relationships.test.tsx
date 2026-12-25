@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The Relationships table (the mock's Relationships and EntryPicker, SN-B92 G11, ruling SB-7, gap SB-4): each row is the relationship and the other
 // entry; one written from the other entry's side is marked as incoming; while editing the text and the other entry change in place, and Add and Remove work.
+import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { CommandRouter } from '../../input/router';
 import { createMockApi } from '../../api/mockApi';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { Guide } from './Guide';
+import { ECHO_WINDOW_MS } from '../primitives/echoGuard';
 
 afterEach(() => cleanup());
 
@@ -154,4 +156,20 @@ describe('the Relationships table', () => {
     await waitFor(() => expect(unrelate).toHaveBeenCalledWith('white-rabbit', 'alice', 'is followed by'));
     await waitFor(() => expect(screen.queryByDisplayValue('is followed by')).toBeNull());
   });
+
+  // #4466: the other rows are off while the removal is saved, so focus waits for them, and the last one hands it to Add.
+  it('puts focus on the next relationship after a key press, and on Add after the last one', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const bins = () => within(table()).queryAllByRole('button', { name: 'Remove relationship' });
+    for (let left = bins().length; left > 0; left -= 1) {
+      await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 20));
+      bins()[0]!.focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(bins()).toHaveLength(left - 1));
+      const next = () => bins()[0] ?? screen.getByRole('button', { name: 'Add a relationship' });
+      await waitFor(() => expect(document.activeElement).toBe(next()));
+    }
+  }, 20_000);
 });

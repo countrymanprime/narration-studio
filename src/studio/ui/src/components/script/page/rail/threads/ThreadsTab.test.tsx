@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Notes tab over the browser mock host: every mark of the chapter as a thread, the thread of a card and what its buttons do.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { ApiProvider } from '../../../../../api/ApiContext';
@@ -512,6 +512,16 @@ describe('change-type-and-delete', () => {
     confirm.mockRestore();
   });
 
+  // #4466: the cards move up under the pointer.
+  it('a double click on the bin deletes one note', async () => {
+    await seed();
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    const before = (await marks()).length;
+    await user.dblClick(screen.getAllByRole('button', { name: 'Delete the note' })[0]!);
+    await waitFor(async () => expect(await marks()).toHaveLength(before - 1));
+  });
+
   it('the trash deletes the mark and the toast Undo brings it back', async () => {
     const { note } = await seed();
     const { user } = mount();
@@ -658,12 +668,12 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
       mount();
       await act(async () => {});
       const del = () => card(asked.id).getAllByRole('button', { name: 'Delete the message' })[1]!;
-      await act(async () => void del().click());
-      await act(async () => void del().click());
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
       expect(api.marksDeleteMessage).toHaveBeenCalledTimes(1);
       expect(toast).toHaveBeenCalledWith('Wait until the message is deleted.');
       await act(async () => void vi.advanceTimersByTime(15_001));
-      await act(async () => void del().click());
+      await act(async () => void fireEvent.click(del(), { detail: 1 }));
       expect(api.marksDeleteMessage).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

@@ -1,4 +1,5 @@
 import { plural } from '../../../../../plural';
+import type { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../../api/contracts/marks';
 import { withoutSent } from '../../../../../studio/drafts/withoutSent';
@@ -52,6 +53,7 @@ export function NoteCard({
   active,
   editing,
   actions,
+  remove,
 }: {
   mark: Mark;
   types: readonly MarkType[];
@@ -64,6 +66,8 @@ export function NoteCard({
    * stood when it was asked for: the card holds the open editor by the message's own key and ignores the index after that (#3458, round 3). */
   editing: string | null;
   actions: NoteActions;
+  /** The list's one remove rule (`useRowRemoval`). */
+  remove: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [reply, setReply] = useState('');
   const [who, setWho] = useState<MarkThreadAuthor>(asks ? 'author' : 'you');
@@ -204,7 +208,7 @@ export function NoteCard({
         {asks && <StatusBadge tone={resolved ? 'success' : 'warning'} label={resolved ? 'Resolved' : 'Open'} />}
         <IconButton action="locate" size="sm" onClick={() => actions.onShow(mark.id)} />
         {asks && <IconButton action="copyQuery" size="sm" onClick={() => void actions.onCopy(mark)} />}
-        <IconButton action="deleteNote" size="sm" variant="danger" onClick={() => void deleteNote()} />
+        <IconButton action="deleteNote" size="sm" variant="danger" data-row-remove onClick={(event) => remove(event, () => void deleteNote())} />
       </div>
       <blockquote className="m-0 font-serif text-[0.88rem] text-[var(--text)]">{quote ? `“${quote}”` : null}</blockquote>
       <div className="text-[0.8rem] text-[var(--text-muted)]">{line}</div>
@@ -231,7 +235,13 @@ export function NoteCard({
                     {when(message.at)}
                     <span className="flex gap-0.5">
                       <IconButton action="editMessage" size="sm" onClick={() => actions.onEdit(mark.id, message.index)} />
-                      <IconButton action="deleteMessage" size="sm" variant="danger" onClick={() => void actions.onDeleteMessage(mark.id, message.index)} />
+                      <IconButton
+                        action="deleteMessage"
+                        size="sm"
+                        variant="danger"
+                        data-row-remove
+                        onClick={(event) => remove(event, () => void actions.onDeleteMessage(mark.id, message.index))}
+                      />
                     </span>
                   </span>
                 </>

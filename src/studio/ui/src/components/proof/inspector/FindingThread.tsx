@@ -201,7 +201,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
       {/* Add note sits on the box's bottom line, next to where the typing ends (alignment audit XPF-6). The textarea is inline, so it
           sits on a text baseline with a descender's gap under it: `align-bottom` closes that gap. */}
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 [&_textarea]:align-bottom">
+        <div data-row-add className="min-w-0 flex-1 [&_textarea]:align-bottom">
           <Field
             label="Add a note"
             labelHidden
