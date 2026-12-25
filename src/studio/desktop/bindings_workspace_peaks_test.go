@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -329,15 +331,9 @@ func TestAPeaksCallThatRanOutOfTimeOnAnUnreadRecordingSaysItIsStillBeingRead(t *
 	cancel()
 	store := evidence.NewCacheStore(project)
 	// Every slot is held, so the read cannot start decoding before the call looks: the answer does not depend on a race.
-	for range cap(sharedDecodeSlots) {
-		if err := sharedDecodeSlots.acquire(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	free := holdEverySlot(t)
 	got := newPeaksSources(expired, context.Background(), store, project).whole(file)
-	for range cap(sharedDecodeSlots) {
-		sharedDecodeSlots.release()
-	}
+	free()
 	// The read goes on in the background; the folder is not removed under it.
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		sharedPeaksFlights.mu.Lock()
@@ -364,7 +360,7 @@ func TestABackgroundPeaksReadStopsWhenTheHostStops(t *testing.T) {
 	life, stop := context.WithCancel(context.Background())
 	stop()
 	flights := &peaksFlights{running: map[string]*peaksFlight{}}
-	if _, err := flights.read(context.Background(), life, func(work func()) { go work() }, store, identity, file); err == nil {
+	if _, err := flights.read(context.Background(), life, func(work func()) { go work() }, store, project, 1, identity, file); err == nil {
 		t.Fatal("a read started after the host stopped should not finish")
 	}
 	_ = filepath.WalkDir(evidence.CacheDir(project), func(path string, d fs.DirEntry, err error) error {
@@ -377,7 +373,7 @@ func TestABackgroundPeaksReadStopsWhenTheHostStops(t *testing.T) {
 
 // Decodes at once are bounded by the slots, and a done context never takes a free one (#4042).
 func TestDecodeSlotsHoldBackDecodesBeyondTheirNumberAndLetGoOnCancel(t *testing.T) {
-	slots := make(decodeSlots, 2)
+	slots := newDecodeSlots(2)
 	ctx := context.Background()
 	for range 2 {
 		if err := slots.acquire(ctx); err != nil {
@@ -406,16 +402,7 @@ func TestPeaksFileWaitsForADecodeSlotAndStopsWithItsContext(t *testing.T) {
 	if err := os.WriteFile(path, minimalMonoWAV(t, 130, 8000), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for range cap(sharedDecodeSlots) {
-		if err := sharedDecodeSlots.acquire(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		for range cap(sharedDecodeSlots) {
-			sharedDecodeSlots.release()
-		}
-	}()
+	defer holdEverySlot(t)()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	if _, err := measure.PeaksFile(ctx, path, nil, measure.DefaultPeaksPerSecond); !errors.Is(err, context.DeadlineExceeded) {
@@ -445,7 +432,7 @@ func TestPeaksFileThroughTheHostsRunnerEqualsOneRead(t *testing.T) {
 	// The first real error is answered, not the cancellation it caused. Four workers wait for the stop, so there are four slots whatever the machine
 	// has: with fewer, one waiting worker would hold the slot another needs to fail.
 	saved := sharedDecodeSlots
-	sharedDecodeSlots = make(decodeSlots, 4)
+	sharedDecodeSlots = newDecodeSlots(4)
 	t.Cleanup(func() { sharedDecodeSlots = saved })
 	boom := errors.New("boom")
 	err = runDecodes(context.Background(), 4, func(ctx context.Context, i int) error {
@@ -476,5 +463,136 @@ func BenchmarkWaveformSegmentedTimeToFirst(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// holdEverySlot takes every shared decode slot, so no read can decode, and answers how to give them back.
+func holdEverySlot(t *testing.T) (free func()) {
+	t.Helper()
+	n := max(1, runtime.NumCPU())
+	for range n {
+		if err := sharedDecodeSlots.acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		for range n {
+			sharedDecodeSlots.release()
+		}
+	}
+}
+
+// queued answers once n decodes are waiting for a slot.
+func queued(t *testing.T, slots *decodeSlots, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		slots.mu.Lock()
+		waiting := len(slots.queue)
+		slots.mu.Unlock()
+		if waiting == n {
+			return
+		}
+	}
+	t.Fatalf("%d decodes never queued", n)
+}
+
+// A freed slot goes to the newest ask that a call still waits for, ahead of an older one and of a read nobody waits for, however long that one
+// has been queued (#4093).
+func TestAFreedDecodeSlotGoesToTheNewestWaitedForRead(t *testing.T) {
+	slots := newDecodeSlots(1)
+	if err := slots.acquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rank := func(waiters int32, asked uint64) *decodeRank {
+		r := &decodeRank{}
+		r.waiters.Store(waiters)
+		r.asked.Store(asked)
+		return r
+	}
+	got := make(chan string)
+	for i, read := range []struct {
+		name string
+		rank *decodeRank
+	}{{"abandoned", rank(0, 9)}, {"older", rank(1, 2)}, {"open", rank(1, 3)}} {
+		go func() {
+			if err := slots.acquire(context.WithValue(context.Background(), decodeRankKey{}, read.rank)); err == nil {
+				got <- read.name
+			}
+		}()
+		queued(t, slots, i+1)
+	}
+	for _, want := range []string{"open", "older", "abandoned"} {
+		slots.release()
+		if name := <-got; name != want {
+			t.Fatalf("the freed slot went to %q, want %q", name, want)
+		}
+	}
+}
+
+// emptyCache fails the test if the project's evidence cache holds any file.
+func emptyCache(t *testing.T, project string) {
+	t.Helper()
+	_ = filepath.WalkDir(evidence.CacheDir(project), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			t.Fatalf("a read of the project switched away from wrote %s", path)
+		}
+		return nil
+	})
+}
+
+// A read that outlived its call stops when its project is switched away, so nothing is written back into the old folder (#4093).
+func TestABackgroundPeaksReadStopsWhenItsProjectIsSwitchedAway(t *testing.T) {
+	old, other := workspacePeaksProject(t), t.TempDir()
+	host := NewHost()
+	t.Cleanup(host.waitForBackground)
+	if _, err := host.ProjectSwitch(old, "old"); err != nil {
+		t.Fatal(err)
+	}
+	host.waitForBackground()
+	free := holdEverySlot(t)
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	sources := newPeaksSources(expired, context.Background(), evidence.NewCacheStore(old), old)
+	var reads sync.WaitGroup
+	sources.spawn = func(work func()) { reads.Go(work) }
+	if got := sources.whole(filepath.Join(old, "media", "take.wav")); !got.pending {
+		t.Fatalf("got %+v, want pending", got)
+	}
+	if _, err := host.ProjectSwitch(other, "other"); err != nil {
+		t.Fatal(err)
+	}
+	gone := make(chan struct{})
+	go func() { reads.Wait(); close(gone) }()
+	select {
+	case <-gone: // it gives up while every slot is still held
+	case <-time.After(10 * time.Second):
+		free()
+		t.Fatal("the read went on after its project was switched away")
+	}
+	free()
+	emptyCache(t, old)
+}
+
+// When the cache cannot take a finished read's result, the next ask is answered from memory instead of decoding the recording again (#4093).
+func TestAPeaksReadTheCacheCannotHoldIsNotDecodedAgain(t *testing.T) {
+	project := workspacePeaksProject(t)
+	// A file where the cache folder goes: every write fails, as on a read-only folder.
+	if err := os.MkdirAll(filepath.Dir(evidence.CacheDir(project)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(evidence.CacheDir(project), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sharedPeaksFlights.leave(project) })
+	file := filepath.Join(project, "media", "take.wav")
+	store := evidence.NewCacheStore(project)
+	if got := newPeaksSources(context.Background(), context.Background(), store, project).whole(file); got.reason != "" {
+		t.Fatalf("first read: %+v", got)
+	}
+	defer holdEverySlot(t)() // a second decode could not start
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := newPeaksSources(expired, context.Background(), store, project).whole(file); got.reason != "" || got.whole.Buckets == 0 {
+		t.Fatalf("second ask: %+v, want the peaks already read", got)
 	}
 }

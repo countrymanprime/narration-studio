@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"desktop/internal/coverage"
@@ -111,10 +113,11 @@ type peaksSources struct {
 	identify      evidence.SourceIdentifier // each file's identity as it is on disk at the first ask of this call
 	peaks         map[string]sourcePeaks
 	flights       *peaksFlights
+	asked         uint64 // this call's place among the asks: the newest decodes first (decodeSlots)
 }
 
 func newPeaksSources(ctx, life context.Context, store *evidence.CacheStore, projectFolder string) *peaksSources {
-	return &peaksSources{ctx: ctx, life: life, store: store, projectFolder: projectFolder, identify: evidence.OncePerPass(projectFolder, evidence.Identify), peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, spawn: func(work func()) { go work() }}
+	return &peaksSources{ctx: ctx, life: life, store: store, projectFolder: projectFolder, identify: evidence.OncePerPass(projectFolder, evidence.Identify), peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, asked: peaksAsks.Add(1), spawn: func(work func()) { go work() }}
 }
 
 // readAhead starts the reads of every live item's source at once, a few at a time, so a chapter cut from several recordings waits for the longest
@@ -172,7 +175,7 @@ func (s *peaksSources) readSource(file string) sourcePeaks {
 	if err != nil {
 		return sourcePeaks{reason: "this item's source audio could not be read"}
 	}
-	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, identity, file)
+	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, s.projectFolder, s.asked, identity, file)
 	switch {
 	case errors.Is(err, errPeaksPending):
 		return sourcePeaks{reason: stillReading, pending: true}
@@ -235,80 +238,187 @@ var errPeaksPending = errors.New("the recording is still being read")
 
 // peaksFlight is one recording's read in progress, joined by every call that asks for the same file as it is on disk.
 type peaksFlight struct {
-	done  chan struct{}
-	peaks measure.Peaks
-	err   error
+	done    chan struct{}
+	peaks   measure.Peaks
+	err     error
+	project string
+	cancel  context.CancelFunc
+	rank    decodeRank
 }
 
-// peaksFlights are the reads in progress, by source identity. A read is not tied to the call that started it: when that call's time runs out
-// it answers errPeaksPending, the read finishes in the background and writes the evidence cache, and the next call finds it done (or joins it
-// while it runs) instead of starting the whole file again and timing out again (#4042).
+// peaksFlights are the reads in progress, by project and source identity. A read is not tied to the call that started it: when that call's time runs
+// out it answers errPeaksPending, the read finishes in the background and writes the evidence cache, and the next call finds it done (or joins it
+// while it runs) instead of starting the whole file again and timing out again (#4042). It is tied to its project: a switch away stops it (#4093).
 type peaksFlights struct {
 	mu sync.Mutex
+	// A finished read stays here when the cache could not take it (a full disk, a read-only folder), so the next ask is answered from memory
+	// instead of decoding the whole file again (#4093).
 	// +checklocks:mu
 	running map[string]*peaksFlight
 }
 
-// finish takes a flight out of the running ones and wakes the calls waiting for it.
-func (f *peaksFlights) finish(key string, flight *peaksFlight) {
+// leave stops and forgets every read of a project.
+func (f *peaksFlights) leave(project string) {
 	f.mu.Lock()
-	delete(f.running, key)
+	defer f.mu.Unlock()
+	for key, flight := range f.running {
+		if flight.project == project {
+			flight.cancel()
+			delete(f.running, key)
+		}
+	}
+}
+
+// finish takes a flight out of the running ones, unless its result is to be kept, and wakes the calls waiting for it.
+func (f *peaksFlights) finish(key string, flight *peaksFlight, keep bool) {
+	f.mu.Lock()
+	if !keep && f.running[key] == flight {
+		delete(f.running, key)
+	}
 	f.mu.Unlock()
 	close(flight.done)
 }
 
 var sharedPeaksFlights = &peaksFlights{running: map[string]*peaksFlight{}}
 
-func (f *peaksFlights) read(ctx, life context.Context, spawn func(func()), store *evidence.CacheStore, identity evidence.SourceIdentity, file string) (measure.Peaks, error) {
+// peaksAsks numbers the WorkspacePeaks calls (and any other decode that waits for a slot), so the newest ask can go first.
+var peaksAsks atomic.Uint64
+
+func (f *peaksFlights) read(ctx, life context.Context, spawn func(func()), store *evidence.CacheStore, project string, asked uint64, identity evidence.SourceIdentity, file string) (measure.Peaks, error) {
 	// A recording the cache already holds is answered at once, even to a call whose time has run out: the probe reads the cache with a context that
 	// is already cancelled, so a miss costs nothing and starts no decode.
 	probe, stop := context.WithCancel(ctx)
 	stop()
-	if peaks, err := measure.CachedPeaksFile(probe, store, identity, file, nil, measure.DefaultPeaksPerSecond); err == nil {
+	cached := func() (measure.Peaks, error) {
+		return measure.CachedPeaksFile(probe, store, identity, file, nil, measure.DefaultPeaksPerSecond)
+	}
+	if peaks, err := cached(); err == nil {
 		return peaks, nil
 	}
-	key := file + "\x00" + identity.ModTime.String() + "\x00" + identity.PartialHash
+	key := project + "\x00" + file + "\x00" + identity.ModTime.String() + "\x00" + identity.PartialHash
 	f.mu.Lock()
 	flight, joined := f.running[key]
 	if !joined {
-		flight = &peaksFlight{done: make(chan struct{})}
+		flight = &peaksFlight{done: make(chan struct{}), project: project}
 		f.running[key] = flight
+	}
+	flight.rank.waiters.Add(1)
+	defer flight.rank.waiters.Add(-1)
+	flight.rank.asked.Store(max(asked, flight.rank.asked.Load()))
+	if !joined {
+		own, cancel := context.WithCancel(context.WithValue(life, decodeRankKey{}, &flight.rank)) // the read outlives the call, not the host or its project
+		flight.cancel = cancel
 		spawn(func() {
-			own, cancel := context.WithTimeout(life, peaksReadLimit) // the read outlives the call, not the host
 			defer cancel()
-			flight.peaks, flight.err = measure.CachedPeaksFile(own, store, identity, file, nil, measure.DefaultPeaksPerSecond)
-			f.finish(key, flight)
+			limited, stopLimit := context.WithTimeout(own, peaksReadLimit)
+			defer stopLimit()
+			flight.peaks, flight.err = measure.CachedPeaksFile(limited, store, identity, file, nil, measure.DefaultPeaksPerSecond)
+			_, missed := cached()
+			f.finish(key, flight, flight.err == nil && missed != nil && own.Err() == nil)
 		})
 	}
 	f.mu.Unlock()
 	select {
 	case <-flight.done:
-		return flight.peaks, flight.err
-	case <-ctx.Done():
-		return measure.Peaks{}, errPeaksPending
+	default:
+		select {
+		case <-flight.done:
+		case <-ctx.Done():
+			return measure.Peaks{}, errPeaksPending
+		}
 	}
+	return flight.peaks, flight.err
 }
+
+// decodeRank is where one read stands in the queue for a decode slot: while a call waits for it, the number of the newest such ask, and zero once
+// every call has given up, so a read nobody waits for goes after the ones somebody does (#4093). It changes while the read is queued.
+type decodeRank struct {
+	waiters atomic.Int32
+	asked   atomic.Uint64
+}
+
+func (r *decodeRank) value() uint64 {
+	if r.waiters.Load() == 0 {
+		return 0
+	}
+	return r.asked.Load()
+}
+
+type decodeRankKey struct{}
 
 // decodeSlots bounds the whole-file peaks decodes of the whole process to the machine's cores (#4042): every read, and every segment of a long
 // file's read, holds one while it decodes and waits for no other, so a chapter of many recordings, or the page reading its neighbours, queues
-// instead of decoding all at once. A done context never takes a free slot.
-type decodeSlots chan struct{}
+// instead of decoding all at once. A freed slot goes to the waiter of the highest rank, the longest waiting among equals. A done context never
+// takes a free slot.
+type decodeSlots struct {
+	mu sync.Mutex
+	// +checklocks:mu
+	free int
+	// +checklocks:mu
+	queue []*slotWaiter
+}
 
-var sharedDecodeSlots = make(decodeSlots, max(1, runtime.NumCPU()))
+type slotWaiter struct {
+	rank  *decodeRank
+	ready chan struct{}
+}
 
-func (s decodeSlots) acquire(ctx context.Context) error {
+func newDecodeSlots(n int) *decodeSlots { return &decodeSlots{free: n} }
+
+var sharedDecodeSlots = newDecodeSlots(max(1, runtime.NumCPU()))
+
+func (s *decodeSlots) acquire(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	if s.free > 0 {
+		s.free--
+		s.mu.Unlock()
+		return nil
+	}
+	rank, ok := ctx.Value(decodeRankKey{}).(*decodeRank)
+	if !ok { // a decode outside the flights: its caller is waiting for it
+		rank = &decodeRank{}
+		rank.waiters.Store(1)
+		rank.asked.Store(peaksAsks.Add(1))
+	}
+	waiter := &slotWaiter{rank: rank, ready: make(chan struct{})}
+	s.queue = append(s.queue, waiter)
+	s.mu.Unlock()
 	select {
-	case s <- struct{}{}:
+	case <-waiter.ready:
 		return nil
 	case <-ctx.Done():
+		s.mu.Lock()
+		at := slices.Index(s.queue, waiter)
+		if at >= 0 {
+			s.queue = slices.Delete(s.queue, at, at+1)
+		}
+		s.mu.Unlock()
+		if at < 0 { // handed a slot as it gave up
+			s.release()
+		}
 		return ctx.Err()
 	}
 }
 
-func (s decodeSlots) release() { <-s }
+func (s *decodeSlots) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.queue) == 0 {
+		s.free++
+		return
+	}
+	next := 0
+	for i := 1; i < len(s.queue); i++ {
+		if s.queue[i].rank.value() > s.queue[next].rank.value() {
+			next = i
+		}
+	}
+	close(s.queue[next].ready)
+	s.queue = slices.Delete(s.queue, next, next+1)
+}
 
 func init() { measure.RunSegments = runDecodes }
 
