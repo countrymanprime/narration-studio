@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PickupItem } from '../../api/contracts/pickups';
 import { usePort } from '../../ports/usePort';
+import { answerOrder } from '../../studio/answerOrder';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { openPickups } from './list/pickupRows';
 
@@ -15,11 +16,14 @@ export function usePickupList(): PickupItem[] | undefined {
   const [list, setList] = useState<PickupItem[]>();
   useEffect(() => {
     let live = true;
-    const read = () =>
-      pickups.pickupsList().then(
-        (next) => live && setList(next.pickups),
-        () => live && setList(undefined),
+    const order = answerOrder();
+    const read = () => {
+      const answer = order();
+      return pickups.pickupsList().then(
+        (next) => live && answer.show() && setList(next.pickups),
+        () => live && answer.show() && setList(undefined),
       );
+    };
     void read();
     const unsubscribe = pickups.subscribePickups(() => void read());
     const unjournal = journal.subscribe(() => void read());

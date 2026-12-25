@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MeasureJob } from '../../types';
+import { answerOrder } from '../../studio/answerOrder';
 import { useChapters } from '../../studio/useChapters';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { useApi } from '../../api/ApiContext';
@@ -36,34 +37,40 @@ export function useNavCounts(pathname: string, hasManuscript = true): NavCounts 
     const set = (patch: NavCounts) => active && setCounts((previous) => ({ ...previous, ...patch }));
     const clear = (key: keyof NavCounts) => () => set({ [key]: undefined });
     // The badge is the notes still open, the figure the Proof page draws as "Open". Pickups no note stands for have their own badge on Pickups.
-    const readProof = () =>
-      api
+    const proofOrder = answerOrder();
+    const readProof = () => {
+      const answer = proofOrder();
+      void api
         .findingsSummary()
-        .then((summary) => set({ proof: proofProgress(summary, 0).open }))
-        .catch(clear('proof'));
-    void readProof();
-    const readPickups = () =>
-      api
+        .then((summary) => answer.show() && set({ proof: proofProgress(summary, 0).open }))
+        .catch(() => answer.show() && clear('proof')());
+    };
+    readProof();
+    const pickupsOrder = answerOrder();
+    const readPickups = () => {
+      const answer = pickupsOrder();
+      void api
         .pickupsOpenCount()
-        .then((count) => set({ pickups: count.open }))
-        .catch(clear('pickups'));
-    void readPickups();
+        .then((count) => answer.show() && set({ pickups: count.open }))
+        .catch(() => answer.show() && clear('pickups')());
+    };
+    readPickups();
     api
       .measureState()
       .then((next) => active && setJob(next))
       .catch(() => active && setJob(undefined));
     const unsubscribe = api.subscribePickups(() => {
-      void readPickups();
-      void readProof();
+      readPickups();
+      readProof();
     });
     // A decision saved on Proof announces too, so the rail's two badges follow it without a page move.
     const unlisten = onPickupListChanged(() => {
-      void readProof();
-      void readPickups();
+      readProof();
+      readPickups();
     });
     const unjournal = journal.subscribe(() => {
-      void readProof();
-      void readPickups();
+      readProof();
+      readPickups();
     });
     return () => {
       active = false;

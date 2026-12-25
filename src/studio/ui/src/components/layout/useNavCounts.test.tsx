@@ -67,6 +67,50 @@ describe('useNavCounts (rail badges, N-B61)', () => {
     await waitFor(() => expect(result.current.listed).toHaveLength(1));
   });
 
+  it('keeps the newer counts when a read started before the Undo answers last', async () => {
+    const base = createMockApi({}, {});
+    let open = 2;
+    let slow = false;
+    const late: (() => void)[] = [];
+    // Answers with the value at the moment of the call, at once or (while `slow`) only when released.
+    const held = <T,>(value: T) => (slow ? new Promise<T>((resolve) => late.push(() => resolve(value))) : Promise.resolve(value));
+    const api: Api = {
+      ...base,
+      pickupsOpenCount: () => held({ open }),
+      pickupsList: () => held({ pickups: openPickups(MIXED).slice(0, open), leftOut: [] }),
+      findingsSummary: async () => held({ ...(await base.findingsSummary()), total: open, cleared: 0 }),
+    };
+    const studio = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => ({ counts: useNavCounts('/'), listed: useOpenPickups(), journal: useJournal() }), { wrapper: studio });
+    await waitFor(() => expect(result.current.counts.pickups).toBe(2));
+    await act(async () => {
+      await result.current.journal.act<null>({
+        label: 'Added a pickup',
+        touches: ['pickups'],
+        run: async () => ({ ok: true, value: null }),
+        // The journal has already told its subscribers the Undo started: those reads are slow, the ones after it are quick.
+        undo: async () => {
+          slow = false;
+          open = 1;
+          return { ok: true, value: null };
+        },
+      });
+    });
+    slow = true;
+    await act(async () => {
+      await result.current.journal.undoLast();
+    });
+    await waitFor(() => expect(result.current.counts.pickups).toBe(1));
+    expect(late.length).toBeGreaterThan(0);
+    await act(async () => late.forEach((release) => release()));
+    expect(result.current.counts).toMatchObject({ pickups: 1, proof: 1 });
+    expect(result.current.listed).toHaveLength(1);
+  });
+
   it('leaves a count out when its call fails, rather than drawing a made-up number', async () => {
     const base = createMockApi({}, {});
     const api: Api = {
