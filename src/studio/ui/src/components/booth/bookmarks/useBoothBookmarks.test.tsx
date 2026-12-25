@@ -311,7 +311,8 @@ describe('choosing a bookmark in the jump menu puts the reading position there i
 
   it('in another chapter: the page is asked to open that chapter at it', async () => {
     await setup({}, undefined, [held('x', chapters[1].id, 'q1', 99, 3)]);
-    choose(/^Bookmark: /);
+    // The Booth reads only the open chapter, so this one is named by its chapter, not by its words (#4473).
+    choose(/^Bookmark in /);
     expect(goToChapter).toHaveBeenCalledWith(chapters[1].id, { paragraphId: 'q1', offset: 3 });
     expect(seek).not.toHaveBeenCalled();
   });
