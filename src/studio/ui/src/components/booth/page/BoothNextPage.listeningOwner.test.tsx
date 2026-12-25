@@ -1329,6 +1329,44 @@ describe('a press the narrator left behind by changing chapter, whose take still
     expect(host.teleprompterStop).toHaveBeenCalled();
   });
 
+  it('a take REAPER started, left and opened again on its chapter while it records, keeps the listening it has (#3452)', async () => {
+    const host = fakeHost();
+    const daw = dawFor('reaper');
+    const listeners = new Set<(transport: { recording: boolean; playing: boolean; position: number }) => void>();
+    let recording = false;
+    const projectState = daw.projectState.bind(daw);
+    daw.projectState = (async () => ({ ...(await projectState()), playState: recording ? 'recording' : 'stopped' })) as typeof daw.projectState;
+    daw.subscribeTransport = ((listener: (transport: { recording: boolean; playing: boolean; position: number }) => void) => (
+      listeners.add(listener),
+      () => listeners.delete(listener)
+    )) as unknown as typeof daw.subscribeTransport;
+    const linked = {
+      readAloudReaperState: async () => ({
+        status: recording ? 'recording_here' : 'ready',
+        message: '',
+        trackGuid: '{T}',
+        armedCount: 1,
+        playing: recording,
+        recording,
+      }),
+      bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true }),
+    } as Partial<NarrationApi>;
+    const first = mountBooth(host, daw, linked);
+    await ready();
+    await act(async () => {
+      recording = true;
+      listeners.forEach((listener) => listener({ recording, playing: recording, position: 1 }));
+    });
+    await waitFor(() => expect(host.teleprompterStart).toHaveBeenCalledTimes(1));
+    await settle();
+    first.view.unmount();
+    mountBooth(host, daw, linked);
+    await screen.findByRole('button', { name: /^Stop$/ });
+    await settle();
+    expect(host.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(host.teleprompterStop).not.toHaveBeenCalled();
+  });
+
   // #3712: the next chapter's page finds the DAW still recording, as it would a take of its own, and wrote a run of the chapter it opened for it, none for the one recorded.
   it('a take left recording by Open anyway is written as a run of the chapter it began in, never of the chapter opened', async () => {
     const host = fakeHost();
