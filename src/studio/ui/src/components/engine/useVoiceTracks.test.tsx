@@ -25,6 +25,21 @@ function slowHost() {
 
 const quiet = () => {};
 
+/** A host that reads once and then never again, whose Voice switch saves the test answers or refuses. */
+function refusingHost() {
+  const api = createMockApi();
+  api.guideEntities = async () => [];
+  let reads = 0;
+  api.voiceTracksGet = async () => {
+    reads += 1;
+    if (reads > 1) throw new Error('could not read');
+    return state({});
+  };
+  const pending: Array<{ answer: (state: VoiceTracksState) => void; refuse: (reason: Error) => void }> = [];
+  api.voiceTracksSetNotAVoice = () => new Promise<VoiceTracksState>((answer, refuse) => pending.push({ answer, refuse }));
+  return { api, pending };
+}
+
 function mount(api: ReturnType<typeof createMockApi>, notify: (message: string, tone?: string) => void = quiet, projectFolder = 'C:/Projects/Alice') {
   const hook: { current?: Hook } = {};
   function Probe() {
@@ -207,6 +222,28 @@ describe('saving the voice setup', () => {
     await act(async () => hook.current.setLayout('folders'));
     await act(async () => {});
     expect(hook.current.setup.layout).toBe('flat');
+  });
+
+  it('two changes that both fail, with the re-read failing, show the last saved value', async () => {
+    const { api, pending } = refusingHost();
+    const hook = mount(api);
+    await act(async () => {});
+    act(() => hook.current.setNotAVoice('{AAAA}', true));
+    act(() => hook.current.setNotAVoice('{AAAA}', false));
+    act(() => hook.current.setNotAVoice('{BBBB}', true));
+    await act(async () => pending.forEach((call) => call.refuse(new Error('could not save'))));
+    expect(hook.current.setup.notVoiceGuids).toEqual([]);
+  });
+
+  it('keeps an earlier save that succeeded when a later one fails', async () => {
+    const { api, pending } = refusingHost();
+    const hook = mount(api);
+    await act(async () => {});
+    act(() => hook.current.setNotAVoice('{AAAA}', true));
+    act(() => hook.current.setNotAVoice('{BBBB}', true));
+    await act(async () => pending[0].answer(state({ notVoiceGuids: ['{aaaa}'] })));
+    await act(async () => pending[1].refuse(new Error('could not save')));
+    expect(hook.current.setup.notVoiceGuids).toEqual(['{aaaa}']);
   });
 
   it('does not read the Story Bible when the caller does not need its characters', async () => {
