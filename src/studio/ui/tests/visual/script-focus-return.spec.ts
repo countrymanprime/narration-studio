@@ -48,7 +48,9 @@ for (const size of [
         await page.keyboard.press('b');
         await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
         await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
+        // Once the editor has gone: pressed before then, Tab starts from the editor and never meets the far control the message would try.
+        await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeHidden();
+        await page.waitForTimeout(500);
         const before = await scrolled(page);
         // Until focus is out of both the text and the message: no control comes up twice on the way, which a circle would.
         const seen: string[] = [];
