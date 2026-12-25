@@ -42,7 +42,7 @@ rail shows no note counts, since the notes and pickups the project still holds b
 ## One press, one action
 
 Holding **Enter** or **Space** on a button presses it once; let go and press again to repeat. Arrows that step, zoom or scroll
-keep going while held. A double click acts once where the first click changed what is under the pointer: it chose an item in a
+keep going while held, and take every quick click (the chapter arrows move one chapter for a double click). A double click acts once where the first click changed what is under the pointer: it chose an item in a
 menu, or the button went away or now says something else (**Mark recorded** turning into **Mark open again**). The second click
 then does nothing, and a separate click a moment later works as usual.
 

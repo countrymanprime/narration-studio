@@ -323,4 +323,29 @@ describe('a held key and a double click act once (#4611, #4618, #4619)', () => {
     await userEvent.dblClick(screen.getByRole('button'));
     expect(onClick).toHaveBeenCalledTimes(2);
   });
+
+  it('an arrow that repeats takes every click, though its step draws it again', async () => {
+    const onClick = vi.fn();
+    function Redrawn() {
+      const [step, setStep] = useState(0);
+      return (
+        <IconButton
+          key={step}
+          label="Next note"
+          repeats
+          onClick={() => {
+            onClick();
+            setStep(step + 1);
+          }}
+        />
+      );
+    }
+    render(<Redrawn />);
+    // Each click lands on the arrow drawn by the one before, as a real pointer's does.
+    for (const detail of [1, 2, 3]) {
+      fireEvent.mouseDown(screen.getByRole('button'), { detail });
+      fireEvent.click(screen.getByRole('button'), { detail });
+    }
+    expect(onClick).toHaveBeenCalledTimes(3);
+  });
 });

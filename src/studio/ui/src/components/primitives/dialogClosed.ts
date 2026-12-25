@@ -87,7 +87,9 @@ if (typeof window !== 'undefined') {
       // The dim area around a dialog is the dialog's too: a press there may be the one that closes it.
       // `detail` 0 is a press by key: no double click of the mouse begins with it.
       begunInDialog = event.detail === 1 && (inDialog || !!target?.closest('[data-dialog-viewport], [data-dialog-backdrop]'));
-      const control = event.detail === 1 ? target?.closest(CONTROL_SELECTOR) : null;
+      // A stepping arrow (`IconButton`'s `repeats`) keeps every click: its own rule for the second one, where it has one, is enough.
+      const pressed = event.detail === 1 ? target?.closest(CONTROL_SELECTOR) : null;
+      const control = pressed?.hasAttribute('data-repeats') ? null : pressed;
       begun = control ? { control, name: nameOf(control), dialog: control.closest(DIALOG_SELECTOR), at: madeAt(event) } : undefined;
       return;
     }

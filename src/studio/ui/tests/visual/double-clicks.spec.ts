@@ -149,3 +149,32 @@ test('Story Bible / a held Enter on Rescan rescans once', async ({ page }) => {
   expect(clicks).toBe(1);
   expect(await clicksDuring(page, () => page.keyboard.press('Enter'))).toBe(1);
 });
+
+/** Real clicks of one run, as fast as a narrator steps: the system counts them 1, 2, 3 and on. */
+async function quickly(page: Page, target: Locator, times: number) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let clickCount = 1; clickCount <= times; clickCount += 1) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await page.waitForTimeout(130);
+  }
+}
+
+// A stepping arrow is drawn again by its own step: it must not count as a button that went away.
+test('Booth / five quick clicks on Next chapter end on Chapter 5', async ({ page }) => {
+  // Wide enough for the header to leave the arrow where it is, whatever the chapter is called.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, 'Booth');
+  await page.locator('[data-booth-text] [data-current]').waitFor();
+  await quickly(page, page.getByRole('button', { name: 'Next chapter' }), 5);
+  await expect(page.getByRole('button', { name: /^Chapter: Chapter 5\b.*Change chapter$/ })).toBeVisible();
+});
+
+test('Proof / three quick clicks on Next note end on the fourth note', async ({ page }) => {
+  await open(page, 'Proof');
+  const rows = page.getByRole('region', { name: 'Notes' }).locator('tr[data-row]');
+  await rows.first().waitFor();
+  await quickly(page, page.getByRole('button', { name: 'Next note' }), 3);
+  await expect(rows.nth(3)).toHaveAttribute('aria-selected', 'true');
+});
