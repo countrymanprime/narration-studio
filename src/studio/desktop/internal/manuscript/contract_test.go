@@ -118,9 +118,9 @@ func TestContractImportJobsAndReaderPayloads(t *testing.T) {
 	// A chapter the recording reaches part way carries recordedThrough, given the lengths the same payload carries; one with nothing recorded carries none.
 	var given map[string]RecordedLength
 	var asked []string
-	service.SetRecordedThrough(func(ids []string, lengths map[string]RecordedLength) (map[string]recordedthrough.Through, map[string]float64) {
+	service.SetRecordedThrough(func(ids []string, lengths map[string]RecordedLength) Recorded {
 		given, asked = lengths, ids
-		return map[string]recordedthrough.Through{first: {ParagraphID: "p-000002", Paragraph: 2, Word: 3, Percent: 62, Source: recordedthrough.SourceBooth, Confident: true}}, nil
+		return Recorded{Through: map[string]recordedthrough.Through{first: {ParagraphID: "p-000002", Paragraph: 2, Word: 3, Percent: 62, Source: recordedthrough.SourceBooth, Confident: true}}, Nothing: map[string]bool{ids[1]: true}}
 	})
 	through, err := service.Chapters()
 	if err != nil {

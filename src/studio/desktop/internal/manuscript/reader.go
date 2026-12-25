@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 
 	"desktop/internal/persist"
-	"desktop/internal/recordedthrough"
 )
 
 // Chapters returns the stable reader contract derived from the immutable
@@ -27,14 +26,14 @@ func (s *Service) ChaptersUnmeasured() ([]map[string]any, error) {
 }
 
 // chapters is the chapter list; measure adds recordedFraction, the recorded length (recordedSeconds or
-// recordedUnavailable) and recordedThrough, which only the chapter list carries.
+// recordedUnavailable), recordedThrough and nothingRecorded, which only the chapter list carries.
 func (s *Service) chapters(measure bool) ([]map[string]any, error) {
 	data, err := s.Load()
 	if err != nil {
 		return nil, err
 	}
 	notes := s.loadNotes()
-	recorded, lengths, through := map[string]float64{}, map[string]RecordedLength{}, map[string]recordedthrough.Through{}
+	lengths, measured := map[string]RecordedLength{}, Recorded{Fractions: map[string]float64{}}
 	if measure {
 		lengths = s.recordedLengths()
 		ids := []string{}
@@ -43,14 +42,14 @@ func (s *Service) chapters(measure bool) ([]map[string]any, error) {
 				ids = append(ids, text(chapter, "id"))
 			}
 		}
-		through, recorded = s.measured(ids, lengths)
+		measured = s.measured(ids, lengths)
 	}
 	result := make([]map[string]any, 0, len(objects(data["chapters"])))
 	for _, chapter := range objects(data["chapters"]) {
 		if isFrontMatter(chapter) {
 			continue
 		}
-		payload := chapterPayload(chapter, notes, recorded)
+		payload := chapterPayload(chapter, notes, measured.Fractions)
 		if length, known := lengths[text(chapter, "id")]; known {
 			if length.Unavailable != "" {
 				payload["recordedUnavailable"] = string(length.Unavailable)
@@ -58,12 +57,15 @@ func (s *Service) chapters(measure bool) ([]map[string]any, error) {
 				payload["recordedSeconds"] = length.Seconds
 			}
 		}
-		if place, known := through[text(chapter, "id")]; known {
+		if place, known := measured.Through[text(chapter, "id")]; known {
 			payload["recordedThrough"] = place
+		}
+		if measured.Nothing[text(chapter, "id")] {
+			payload["nothingRecorded"] = true
 		}
 		result = append(result, payload)
 	}
-	return s.withCredits(data, result, measure, lengths, recorded), nil
+	return s.withCredits(data, result, measure, lengths, measured.Fractions), nil
 }
 
 // isFrontMatter is a chapter an earlier import wrote for the book's front matter (contentKind "opening"). Front matter is never shown as a

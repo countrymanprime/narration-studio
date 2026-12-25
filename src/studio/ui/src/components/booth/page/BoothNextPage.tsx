@@ -585,6 +585,7 @@ function BoothSession({
     returnTo,
     explicit: !!from || pickupIds.length > 0,
     recordedThrough,
+    nothingRecorded: chapter ? data.nothingRecorded.has(chapter.id) : false,
     position: page.position,
     listening: session.active,
     refreshRecorded: data.refreshRecorded,

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"desktop/internal/coverage"
 	"desktop/internal/credits"
 	"desktop/internal/manuscript"
@@ -12,12 +14,13 @@ import (
 // recordedThroughs is the manuscript service's recorded-through provider: for every chapter, how far it is recorded
 // (recordedthrough.Resolve) from its current Proof result, the stretches the Booth followed during takes (its reading
 // file) and the recorded length the same payload carries. It only reads; a chapter nothing says is recorded is left out.
+// It also names the chapters the host is sure have nothing recorded, so a page can tell that from "cannot say" (#3858).
 // The same pass over the Proof results gives the recorded fractions, returned with it so the chapter list reads them once.
 // text, when not nil, is the manuscript service whose loaded manuscript is read, so the file is not decoded again here.
 func recordedThroughs(folder string, service *coverage.Service, store *settings.Store, text *manuscript.Service) manuscript.RecordedThroughs {
-	return func(chapters []string, lengths map[string]manuscript.RecordedLength) (map[string]recordedthrough.Through, map[string]float64) {
+	return func(chapters []string, lengths map[string]manuscript.RecordedLength) manuscript.Recorded {
 		if folder == "" {
-			return nil, nil
+			return manuscript.Recorded{}
 		}
 		var fractions map[string]float64
 		var proof map[string][]coverage.ParagraphLine
@@ -26,25 +29,29 @@ func recordedThroughs(folder string, service *coverage.Service, store *settings.
 		}
 		if text != nil {
 			if data, err := text.Load(); err == nil {
-				return recordedThroughsIn(teleprompter.BookOf(folder, data), chapters, proof, lengths), fractions
+				result := recordedThroughsIn(teleprompter.BookOf(folder, data), chapters, proof, lengths)
+				result.Fractions = fractions
+				return result
 			}
 		}
-		return recordedThroughsFor(folder, chapters, proof, lengths), fractions
+		result := recordedThroughsFor(folder, chapters, proof, lengths)
+		result.Fractions = fractions
+		return result
 	}
 }
 
 // recordedThroughsFor is the provider's rule over already-read results.
-func recordedThroughsFor(folder string, chapters []string, proof map[string][]coverage.ParagraphLine, lengths map[string]manuscript.RecordedLength) map[string]recordedthrough.Through {
+func recordedThroughsFor(folder string, chapters []string, proof map[string][]coverage.ParagraphLine, lengths map[string]manuscript.RecordedLength) manuscript.Recorded {
 	book, ok := teleprompter.LoadBook(folder)
 	if !ok {
-		return map[string]recordedthrough.Through{}
+		return manuscript.Recorded{Through: map[string]recordedthrough.Through{}}
 	}
 	return recordedThroughsIn(book, chapters, proof, lengths)
 }
 
 // recordedThroughsIn is recordedThroughsFor over a manuscript already read.
-func recordedThroughsIn(book teleprompter.Book, chapters []string, proof map[string][]coverage.ParagraphLine, lengths map[string]manuscript.RecordedLength) map[string]recordedthrough.Through {
-	result := map[string]recordedthrough.Through{}
+func recordedThroughsIn(book teleprompter.Book, chapters []string, proof map[string][]coverage.ParagraphLine, lengths map[string]manuscript.RecordedLength) manuscript.Recorded {
+	result := manuscript.Recorded{Through: map[string]recordedthrough.Through{}, Nothing: map[string]bool{}}
 	for _, id := range chapters {
 		script, ok := book.Script(id)
 		if !ok {
@@ -62,10 +69,19 @@ func recordedThroughsIn(book teleprompter.Book, chapters []string, proof map[str
 			in.RecordedSeconds = &seconds
 		}
 		if place := recordedthrough.Resolve(in); place != nil {
-			result[id] = *place
+			result.Through[id] = *place
+		} else if in.RecordedSeconds != nil && *in.RecordedSeconds <= 0 && !book.Followed(id) && !proofHeard(proof[id]) {
+			// The saved track is empty, and no take or check ever heard the chapter. A take followed while the DAW's project was
+			// not saved leaves the track reading empty, so that alone is not "nothing".
+			result.Nothing[id] = true
 		}
 	}
 	return result
+}
+
+// proofHeard says whether the chapter's current check found any of its words in the audio.
+func proofHeard(lines []coverage.ParagraphLine) bool {
+	return slices.ContainsFunc(lines, func(line coverage.ParagraphLine) bool { return line.Present > 0 })
 }
 
 // scriptOf is a teleprompter script as the resolver counts it.

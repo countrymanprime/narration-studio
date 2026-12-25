@@ -37,8 +37,12 @@ describe('where the Booth opens a chapter', () => {
     expect(start).toEqual({ place: { paragraphId: 'p2', word: 4 }, reason: 'recorded' });
   });
 
-  it('opens a chapter with nothing recorded at its top, wherever it was last read (#3858)', () => {
-    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p3', word: 5 } })).toEqual({ place: null, reason: 'start' });
+  it('opens where the narrator left the chapter when nothing is recorded', () => {
+    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p3', word: 5 } })).toEqual({ place: { paragraphId: 'p3', word: 5 }, reason: 'kept' });
+  });
+
+  it('opens a chapter the host is sure has nothing recorded at its top, wherever it was last read (#3858)', () => {
+    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p3', word: 5 }, nothingRecorded: true })).toEqual({ place: null, reason: 'start' });
   });
 
   it('opens a complete chapter where the narrator left it, else at its top, never past its end', () => {
@@ -62,13 +66,11 @@ describe('where the Booth opens a chapter', () => {
       place: { paragraphId: 'p3', word: 2 },
       reason: 'kept',
     });
-    const gone = through({ paragraphId: 'gone' });
-    expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: gone, kept: { paragraphId: 'gone', word: 2 } })).toEqual({ place: null, reason: 'start' });
+    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'gone', word: 2 } })).toEqual({ place: null, reason: 'start' });
   });
 
   it('keeps a word past a shortened paragraph’s end inside it', () => {
-    const done = through({ complete: true });
-    expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: done, kept: { paragraphId: 'p1', word: 99 } }).place).toEqual({ paragraphId: 'p1', word: 6 });
+    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p1', word: 99 } }).place).toEqual({ paragraphId: 'p1', word: 6 });
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: through({ paragraphId: 'p3', word: 99 }) }).place).toEqual({ paragraphId: 'p3', word: 7 });
   });
 
