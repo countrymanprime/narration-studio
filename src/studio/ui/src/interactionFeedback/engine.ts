@@ -31,7 +31,7 @@ export const engineFeedback: Record<string, FeedbackRow> = {
   'src/components/engine/useMissingSpeakers.ts::guideEntities#1': row('effect', 'file-io', 'na', 'na', 'ui', 'toast', 'na', 'ok', 'The characters, read with the chapter\'s text for the same row.'),
   'src/components/engine/useMissingSpeakers.ts::guideTypes#1': row('effect', 'file-io', 'na', 'na', 'ui', 'toast', 'na', 'ok', 'The types, to tell which entries are characters.'),
   'src/components/engine/useMissingSpeakers.ts::guideDialogueCues#1': row('effect', 'file-io', 'na', 'na', 'ui', 'toast', 'na', 'ok', 'Who speaks each quotation, as the Booth reads it.'),
-  'src/components/engine/NoTrackRow.tsx::boothVoiceGet#1': row('click', 'file-io', 'pending', 'pending', 'ui', 'silent', 'na', 'exempt', 'Read before adding tracks, to put the voice back; a folder with no voice yet has none to put back.'),
+  'src/components/engine/NoTrackRow.tsx::boothVoiceGet#1': row('click', 'file-io', 'pending', 'pending', 'ui', 'toast', 'na', 'ok', 'Read before adding tracks, to put the voice back; a failed read is a toast and adds nothing.'),
   'src/components/engine/NoTrackRow.tsx::boothVoiceAdd#1': row('click', 'file-io', 'pending', 'pending', 'ui', 'toast', 'na', 'ok', 'Add their tracks: the button is busy until REAPER has added them; a toast says what was made and what was not.'),
   'src/components/engine/NoTrackRow.tsx::boothVoiceSet#1': row('click', 'file-io', 'pending', 'pending', 'ui', 'toast', 'na', 'ok', 'Puts the chapter\'s voice back after adding tracks.'),
   'src/components/engine/NoTrackRow.tsx::voiceTracksGet#1': row('click', 'file-io', 'pending', 'pending', 'ui', 'toast', 'na', 'ok', 'The setup read again after adding tracks, so their characters show.'),

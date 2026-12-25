@@ -6,6 +6,8 @@ const FLAT: VoiceTracksState = { layout: 'flat', narratorCharacter: '', narrator
 
 type VoiceSetup = {
   setup: VoiceTracksState;
+  /** The setup is what the host answered, not the flat stand-in used until it does (or when its read fails). */
+  loaded: boolean;
   /** Why the last read failed, '' when it did not; the Voices card shows it. */
   readError: unknown;
   /** Takes a state the host answered with, so every picker sees the new layout at once. */
@@ -29,6 +31,7 @@ type VoiceSetup = {
 
 const VoiceSetupContext = createContext<VoiceSetup>({
   setup: FLAT,
+  loaded: false,
   readError: '',
   replace: () => {},
   show: () => {},
@@ -111,7 +114,7 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
     };
   }, []);
   const value = useMemo(
-    () => ({ setup, readError, replace, show, restore, reload, refresh, beginSave }),
+    () => ({ setup, loaded: setup !== FLAT, readError, replace, show, restore, reload, refresh, beginSave }),
     [setup, readError, replace, show, restore, reload, refresh, beginSave],
   );
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;

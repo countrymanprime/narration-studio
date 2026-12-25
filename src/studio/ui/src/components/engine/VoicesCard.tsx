@@ -153,18 +153,25 @@ export function VoicesCard({
   const [added, setAdded] = useState<{ folder: string; tracks: BoothVoiceTrack[] }>({ folder: '', tracks: [] });
   const listed = current && added.folder === current.folder ? withAddedVoices(tracks, current.folder, added.tracks) : tracks;
   // After the row's press the focus goes to the pencil of the voice it made or chose: the row may be gone.
-  const [focusVoice, setFocusVoice] = useState('');
+  const [focusVoice, setFocusVoice] = useState<{ chapter: string; guid: string }>();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusVoice) return;
-    const pencil = card.current?.querySelector<HTMLElement>(`[data-voice-edit="${focusVoice}"]`);
+    // Another chapter was chosen meanwhile: the focus is not moved later, when the narrator comes back.
+    if (focusVoice.chapter !== current?.chapter.id) return setFocusVoice(undefined);
+    // The narrator moved on to another control while it ran: the focus stays where they put it.
+    const at = document.activeElement;
+    if (at && at !== document.body && !card.current?.contains(at)) return setFocusVoice(undefined);
+    const pencil = card.current?.querySelector<HTMLElement>(`[data-voice-edit="${focusVoice.guid}"]`);
     if (!pencil) return;
     pencil.focus();
-    setFocusVoice('');
-  }, [focusVoice, listed]);
+    setFocusVoice(undefined);
+  }, [focusVoice, listed, current?.chapter.id]);
   const voicesWith = (notVoiceGuids: string[]) =>
     current ? folderVoices(listed, current.folder, characters, { ...setup, notVoiceGuids }, setup.layout === 'folders' ? undefined : linkedTracks) : [];
   const voices = voicesWith(setup.notVoiceGuids);
+  // What the host records this chapter on, in either layout: a track another chapter is linked to is that chapter's own.
+  const ownVoices = current ? folderVoices(listed, current.folder, characters, setup, linkedTracks) : [];
   /** The folder's voices as they would stand with `guid` marked (or, not marked), for the notice a press gives. */
   const voicesAfter = (guid: string, marked: boolean) => {
     const id = guid.toLowerCase();
@@ -246,16 +253,17 @@ export function VoicesCard({
                     <NoTrackRow
                       key={current.chapter.id}
                       chapterId={current.chapter.id}
-                      voices={voices}
-                      choices={voices.filter((voice) => !voice.narrator && !voice.notVoice && savable(voice.name))}
+                      voices={ownVoices}
+                      choices={ownVoices.filter((voice) => !voice.narrator && !voice.notVoice && savable(voice.name))}
+                      characters={characters}
                       narrow={narrow}
                       recording={recording}
                       notify={notify}
                       onAdded={(made) => {
                         setAdded((now) => ({ folder: current.folder, tracks: [...(now.folder === current.folder ? now.tracks : []), ...made] }));
-                        setFocusVoice(made[0]?.guid ?? '');
+                        if (made[0]) setFocusVoice({ chapter: current.chapter.id, guid: made[0].guid });
                       }}
-                      onAssigned={setFocusVoice}
+                      onAssigned={(guid) => setFocusVoice({ chapter: current.chapter.id, guid })}
                     />
                   )}
                 </TableBody>
