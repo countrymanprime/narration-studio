@@ -1168,6 +1168,10 @@
         "Loose Row Chosen",
         "Scan Idle",
         "Scan Running",
+        "Scan Quiet",
+        "Scan Not Answering",
+        "Scan States Keep Their Height",
+        "Scan Lines Show Whole",
         "Scan Cancelling",
         "Scan Failed Source"
       ],
@@ -1749,6 +1753,7 @@
         "src/components/storybible/SortMenu.tsx",
         "src/components/storybible/source/PronunciationCandidates.tsx",
         "src/components/storybible/suggested/import/ImportDialog.tsx",
+        "src/components/storybible/suggested/panel/ScanStatus.tsx",
         "src/components/storybible/suggested/row/SuggestionRow.tsx",
         "src/components/storybible/useBulkDelete.tsx",
         "src/components/storybible/voicesamples/VoiceSampleRow.tsx",
@@ -4675,7 +4680,8 @@
         "src/components/production/ManuscriptImport.tsx",
         "src/components/settings/UpdateDownloadDialog.tsx",
         "src/components/settings/UpdatesPanel.tsx",
-        "src/components/settings/models/ModelsFolder.tsx"
+        "src/components/settings/models/ModelsFolder.tsx",
+        "src/components/storybible/suggested/panel/ScanStatus.tsx"
       ],
       "a11yDebt": false
     }
