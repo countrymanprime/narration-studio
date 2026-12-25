@@ -33,78 +33,13 @@ local event = core.event
 
 local LEDGER_FILE = 'narration_monitor_ledger.txt'
 local ON = 1
-local MAX_ROWS = 64
-local MAX_RETRY_WAIT = 256
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function find_track(guid_text)
-  local wanted = normalize_guid(guid_text)
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    if normalize_guid(reaper.GetTrackGUID(track)) == wanted then
-      return track
-    end
-  end
-  return nil
-end
+local normalize_guid, find_track = core.normalize_guid, core.find_track
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
-local function ledger_path()
-  return core.join(reaper.GetResourcePath(), LEDGER_FILE)
-end
-
--- Writes the rows (or removes the file when there are none). Answers false when the file could not be written.
-local function save(rows)
-  if #rows == 0 then
-    -- A file that is still there after the remove (a folder of that name, a file held open) still lists rows that were put back: not saved.
-    os.remove(ledger_path())
-    local left = io.open(ledger_path(), 'r')
-    if left then
-      left:close()
-      return false
-    end
-    return true
-  end
-  local out = io.open(ledger_path(), 'w')
-  if not out then
-    return false
-  end
-  local written = true
-  for _, row in ipairs(rows) do
-    written = out:write(row.guid, '\t', row.was, '\n') and written
-  end
-  return out:close() and written and true or false
-end
-
--- Puts back the rows whose track is in the project in front and still holds the value this file set. Answers how many were put back, how many were
--- kept (the track reads something else now), and the rows whose track is not there. A row whose track resolves is done either way.
-local function put_back(rows)
-  local restored, kept, left = 0, 0, {}
-  for _, row in ipairs(rows) do
-    local track = find_track(row.guid)
-    if not track then
-      left[#left + 1] = row
-    elseif reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == ON then
-      reaper.SetMediaTrackInfo_Value(track, 'I_RECMON', row.was)
-      restored = restored + 1
-    else
-      kept = kept + 1
-    end
-  end
-  return restored, kept, left
-end
 
 return function(registry)
-  -- rows are the lanes this bridge monitored, ghosts the rows whose track was not in the project in front when they were tried.
-  local state = { rows = {}, ghosts = {} }
-
   -- REAPER records, or a record_start has pressed record and waits for REAPER to say so: the take is not to be touched. A start the watch gave up on (#3610)
   -- is not waited for: its window has no end, so a restore held back by it could leave the monitoring on for good.
   local function busy()
@@ -115,76 +50,10 @@ return function(registry)
     return take ~= nil and not take.started
   end
 
-  -- Adds rows to the ghosts, the oldest dropped past MAX_ROWS (together with the lanes this bridge holds).
-  local function add_ghosts(rows)
-    for _, row in ipairs(rows) do
-      state.ghosts[#state.ghosts + 1] = row
-    end
-    while #state.ghosts > 0 and #state.rows + #state.ghosts > MAX_ROWS do
-      table.remove(state.ghosts, 1)
-    end
-  end
-
-  -- A write that failed is tried again on the ticks that follow, spaced out by a count of ticks that doubles up to MAX_RETRY_WAIT (256), so a ledger
-  -- that stays unwritable (a full disk, a folder of that name) is not opened thirty times a second. A command that changes the rows tries at once; a
-  -- write inside a tick (the recovery, a waited restore, a ghost retry) counts as a tick's, so it does not reset the spacing.
-  local function persist(from_tick)
-    -- A tick that already tried the ledger and failed does not open it again for a later write in the same tick: it stays pending for the next tick.
-    if state.in_tick and state.tick_wrote and state.unsaved then
-      return false
-    end
-    local all = {}
-    for _, row in ipairs(state.ghosts) do
-      all[#all + 1] = row
-    end
-    for _, row in ipairs(state.rows) do
-      all[#all + 1] = row
-    end
-    state.unsaved = not save(all)
-    if state.in_tick then
-      state.tick_wrote = true
-    end
-    if not state.unsaved then
-      state.misses, state.wait = nil, nil
-    elseif from_tick or state.in_tick then
-      -- The first miss on a tick is tried again on the next tick, then 1, 2, 4 ... ticks are skipped between tries (gaps of 2, 3, 5, 9 ... ticks).
-      state.misses = (state.misses or 0) + 1
-      state.wait = state.misses <= 1 and 0 or math.min(2 ^ (state.misses - 2), MAX_RETRY_WAIT)
-    else
-      state.misses, state.wait = 0, 0
-    end
-    return not state.unsaved
-  end
-
-  -- Once per bridge start: puts back the rows a closed or crashed REAPER left in the file. Every path that writes the file runs it first, since a
-  -- write would replace the file; this bridge has written nothing yet when it runs, so every row in the file is a leftover.
-  local function recover()
-    if state.recovered then
-      return
-    end
-    state.recovered = true
-    local input = io.open(ledger_path(), 'r')
-    if not input then
-      return
-    end
-    local rows = {}
-    -- A file that cannot be read (a folder of that name) has no rows, and only its first 64 KB is read.
-    pcall(function()
-      for line in (input:read(65536) or ''):gmatch('[^\n]+') do
-        -- Only a 0 is something this file turns on from, so no other value is ever written back.
-        local guid = line:match('^([^\t]+)\t0$')
-        if guid then
-          rows[#rows + 1] = { guid = guid, was = 0 }
-        end
-      end
-    end)
-    input:close()
-    if #rows > 0 then
-      local _, _, left = put_back(rows)
-      add_ghosts(left)
-      persist()
-    end
-  end
+  local ledger = core.track_ledger({ file = LEDGER_FILE, field = 'I_RECMON', set = ON })
+  -- rows are the lanes this bridge monitored, ghosts the rows whose track was not in the project in front when they were tried.
+  local state, put_back, add_ghosts = ledger.state, ledger.put_back, ledger.add_ghosts
+  local persist, recover, claim = ledger.persist, ledger.recover, ledger.claim
 
   -- Turns monitoring on for `track` when it is off, after putting back the other lanes this file monitored. Answers 1 when it turned it on. The ledger
   -- is written first: nothing is switched when it cannot be (a REAPER that crashed with a lane on and no row would leave it on for good), except that a
@@ -194,25 +63,7 @@ return function(registry)
     state.waiting = false
     recover()
     local guid = normalize_guid(reaper.GetTrackGUID(track))
-    local mine, others = nil, {}
-    -- The same lane can be a ghost (its track was not in front when it was tried): it is the live row again, not a second one the tick would put back.
-    -- Every ghost of the lane goes, not the first: a ledger with two rows for one GUID must not leave a second one to switch the lane off.
-    local kept_ghosts = {}
-    for _, row in ipairs(state.ghosts) do
-      if row.guid == guid then
-        mine = row
-      else
-        kept_ghosts[#kept_ghosts + 1] = row
-      end
-    end
-    state.ghosts = kept_ghosts
-    for _, row in ipairs(state.rows) do
-      if row.guid == guid then
-        mine = row
-      else
-        others[#others + 1] = row
-      end
-    end
+    local mine, others = claim(guid)
     local needs = reaper.GetMediaTrackInfo_Value(track, 'I_RECMON') == 0
     local before = state.rows
     state.rows = { mine or (needs and { guid = guid, was = 0 }) or nil }
@@ -275,33 +126,12 @@ return function(registry)
     state.in_tick = true
     state.tick_wrote = false
     recover()
-    -- A ledger that could not be written after lanes were put back would still list them: it is written again.
-    if state.unsaved then
-      if (state.wait or 0) <= 0 then
-        persist(true)
-      else
-        state.wait = state.wait - 1
-      end
-    end
+    ledger.retry_unsaved()
     if state.waiting then
       state.waiting = false
       release()
     end
-    if #state.ghosts > 0 then
-      -- The project pointer tells apart two tabs that were never saved and hold as many tracks. That tostring(ReaProject) is the same on every call
-      -- is not verified in a real REAPER (reaper-verification-pass.md); if it is not, the ghosts are tried on every tick, never a wrong track.
-      local front, path = reaper.EnumProjects(-1, '')
-      local place = tostring(front) .. '|' .. (path or '') .. '|' .. reaper.CountTracks(0)
-      if place ~= state.tried then
-        state.tried = place
-        local _, _, left = put_back(state.ghosts)
-        if #left ~= #state.ghosts then
-          state.ghosts = {}
-          add_ghosts(left)
-          persist()
-        end
-      end
-    end
+    ledger.retry_ghosts()
     state.in_tick = false
   end
 end
