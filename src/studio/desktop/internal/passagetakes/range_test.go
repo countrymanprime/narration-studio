@@ -154,8 +154,10 @@ func TestResolveRangeRefusesSaidWordsItCannotPlace(t *testing.T) {
 		"two runs with script between": {-1, -1, []int{1, 2}, apart},
 		"after the range":              {0, 1, []int{2}, apart},
 		"heard words lie between":      {2, 2, []int{0}, apart},
+		"an unnamed word before them":  {1, 2, []int{0}, apart},
+		"an unnamed word after them":   {0, 0, []int{1}, apart},
 		"a run with no place":          {-1, -1, []int{3}, dawport.Refused(rangeNoTimeSentence)},
-		"another item":                 {3, 3, []int{2}, dawport.Refused(rangeCrossesItemsSentence)},
+		"another item":                 {3, 3, []int{2, 3, 4}, dawport.Refused(rangeCrossesItemsSentence)},
 	} {
 		if _, refused := ResolveRange(saidView(), "c-1", c.first, c.last, c.said...); refused == nil || !reflect.DeepEqual(*refused, c.want) {
 			t.Errorf("%s: refused = %+v, want %+v", name, refused, c.want)

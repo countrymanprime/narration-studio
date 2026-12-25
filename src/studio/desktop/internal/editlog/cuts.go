@@ -52,6 +52,27 @@ type CutWord struct {
 type SaidWord struct {
 	Key  string `json:"key"`
 	Text string `json:"text"`
+	// Index is the word's place among the alignment's added words, or Token the token it was heard as; the host reads At
+	// from one of them when the cut is recorded.
+	Index *int `json:"index,omitempty"`
+	Token *int `json:"token,omitempty"`
+	// At is where the word was heard. Only the host sets it.
+	At SaidAt `json:"-"`
+}
+
+// SaidAt is where an added word was heard: seconds of its item's source. Its key is only a running number on the page, so
+// this is what still says which audio was cut after another check. ItemGUID is empty when it could not be read.
+type SaidAt struct {
+	ItemGUID string  `json:"itemGuid,omitempty"`
+	Start    float64 `json:"start,omitempty"`
+	End      float64 `json:"end,omitempty"`
+}
+
+// SaidCut is one said word as a cut keeps it: the N of its `xN` key, what was heard and where.
+type SaidCut struct {
+	Ordinal int    `json:"ordinal"`
+	Text    string `json:"text"`
+	SaidAt
 }
 
 // CutRequest is what the app sends after the DAW accepted a deleteRange: the words, the range and the DAW's answer. A, B,
@@ -87,7 +108,7 @@ type StoredCut struct {
 	TakeID      string    `json:"takeId,omitempty"`
 	Words       []CutWord `json:"words"`
 	// Said is the cut's words that were said and are not in the script; Ordinal is the N of their `xN` key.
-	Said      []CutWord `json:"said,omitempty"`
+	Said      []SaidCut `json:"said,omitempty"`
 	Text      string    `json:"text"`
 	A         float64   `json:"a"`
 	B         float64   `json:"b"`
@@ -111,7 +132,9 @@ type Cut struct {
 	TakeID      string   `json:"takeId,omitempty"`
 	Keys        []string `json:"keys"`
 	// Words is the text each key had when the cut was made, in the order of Keys.
-	Words     []string  `json:"words"`
+	Words []string `json:"words"`
+	// Said is where the cut's added words were heard, for the host's own use (voice samples).
+	Said      []SaidCut `json:"-"`
 	Text      string    `json:"text"`
 	A         float64   `json:"a"`
 	B         float64   `json:"b"`
@@ -243,7 +266,7 @@ func wordsOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, err
 
 // saidOfCut is a cut's said words, checked and in ordinal order. They are not in the manuscript, so only their paragraph
 // is checked against it.
-func saidOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, error) {
+func saidOfCut(book Book, chapterID string, request CutRequest) ([]SaidCut, error) {
 	if len(request.Said) == 0 {
 		return nil, nil
 	}
@@ -253,7 +276,7 @@ func saidOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, erro
 	if len(request.Said) > MaxKeys {
 		return nil, fmt.Errorf("at most %d words can be changed at once", MaxKeys)
 	}
-	said := make([]CutWord, 0, len(request.Said))
+	said := make([]SaidCut, 0, len(request.Said))
 	seen := map[int]bool{}
 	for _, word := range request.Said {
 		digits, ok := strings.CutPrefix(word.Key, request.ParagraphID+":x")
@@ -263,7 +286,7 @@ func saidOfCut(book Book, chapterID string, request CutRequest) ([]CutWord, erro
 		}
 		if !seen[ordinal] {
 			seen[ordinal] = true
-			said = append(said, CutWord{Ordinal: ordinal, Text: word.Text})
+			said = append(said, SaidCut{Ordinal: ordinal, Text: word.Text, SaidAt: word.At})
 		}
 	}
 	sort.Slice(said, func(i, j int) bool { return said[i].Ordinal < said[j].Ordinal })
@@ -386,6 +409,7 @@ func resolveCut(cut StoredCut, book Book) Cut {
 		result.Keys = append(result.Keys, keyOf(cut.ParagraphID, word.Ordinal))
 		result.Words = append(result.Words, word.Text)
 	}
+	result.Said = cut.Said
 	for _, word := range cut.Said {
 		result.Keys = append(result.Keys, cut.ParagraphID+":x"+strconv.Itoa(word.Ordinal))
 		result.Words = append(result.Words, word.Text)
@@ -444,7 +468,11 @@ func validCuts(file cutsFile) error {
 		if cut.ID == "" || cut.ChapterID == "" || wordless != (cut.ParagraphID == "") || len(cut.Words) > MaxKeys || len(cut.Said) > MaxKeys || checkCutRequest(request) != nil {
 			return errors.New("a cut breaks the file's rules")
 		}
-		for _, word := range append(append([]CutWord{}, cut.Words...), cut.Said...) {
+		words := append([]CutWord{}, cut.Words...)
+		for _, said := range cut.Said {
+			words = append(words, CutWord{Ordinal: said.Ordinal, Text: said.Text})
+		}
+		for _, word := range words {
 			if word.Ordinal < 0 || word.Text == "" {
 				return errors.New("a cut's word breaks the file's rules")
 			}

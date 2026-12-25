@@ -134,6 +134,10 @@ func saidWords(view coverage.AlignmentView, first, last int, said []int) ([]cove
 		return nil, &result
 	}
 	apart := dawport.Refused(rangeSaidApartSentence)
+	named := map[int]bool{}
+	for _, index := range sorted {
+		named[index] = true
+	}
 	words := make([]coverage.ExtraWord, 0, len(sorted))
 	for position, index := range sorted {
 		if first < 0 {
@@ -146,6 +150,17 @@ func saidWords(view coverage.AlignmentView, first, last int, said []int) ([]cove
 			}
 			for between := after[index] + 1; between < first; between++ {
 				if view.Tokens[between].Item != nil {
+					return nil, &apart
+				}
+			}
+			// An added word lying between this one and the tokens would be cut with them, so it has to be named too.
+			for other := index + 1; after[index] < first && other < len(all) && after[other] < first; other++ {
+				if !named[other] {
+					return nil, &apart
+				}
+			}
+			for other := index - 1; after[index] == last && other >= 0 && after[other] == last; other-- {
+				if !named[other] {
 					return nil, &apart
 				}
 			}

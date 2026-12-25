@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"desktop/internal/bridge"
+	"desktop/internal/coverage"
 	"desktop/internal/dawport"
 	"desktop/internal/editlog"
 	"desktop/internal/passagetakes"
@@ -97,6 +98,8 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	if err != nil {
 		return dawport.Result{}, err
 	}
+	// The stored cuts do not know a said word by its index, so a range with one is not answered "already cut" here: the page
+	// offers no cut word again and the live read refuses a repeat. Audacity is not read live, so the page's check is its only one.
 	if len(said) == 0 && resolved.AllCut(cutHolds(stored)) {
 		return dawport.OK(cutAlreadyCutSentence, false), nil
 	}
@@ -209,6 +212,37 @@ func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Supp
 		result.Message = fmt.Sprintf(trimDoneSentence, name)
 	}
 	return result, nil
+}
+
+// saidAt is where an added word a cut names was heard, from the chapter's stored alignment: by its index among the added
+// words (DawDeleteRange's said), or the token it was heard as. A word whose text is not the one there, or with no time of its
+// own, is not placed.
+func saidAt(view coverage.AlignmentView, word editlog.SaidWord) editlog.SaidAt {
+	at := func(item int, start, end float64) editlog.SaidAt {
+		for _, candidate := range view.Items {
+			if candidate.Index == item && end > start {
+				return editlog.SaidAt{ItemGUID: candidate.ItemGUID, Start: start, End: end}
+			}
+		}
+		return editlog.SaidAt{}
+	}
+	switch {
+	case word.Token != nil && *word.Token >= 0 && *word.Token < len(view.Tokens):
+		if token := view.Tokens[*word.Token]; token.Item != nil && token.Start != nil && token.End != nil {
+			return at(*token.Item, *token.Start, *token.End)
+		}
+	case word.Index != nil:
+		index := 0
+		for _, extra := range view.WireExtras() {
+			for _, added := range extra.Words {
+				if index == *word.Index && added.Text == word.Text && added.Timing != coverage.TimingUnplaced {
+					return at(added.Item, added.Start, added.End)
+				}
+				index++
+			}
+		}
+	}
+	return editlog.SaidAt{}
 }
 
 // cutHolds answers whether a word is in one of the chapter's stored cuts whose words still match the manuscript. A cut's

@@ -11,6 +11,7 @@ import (
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
+	"desktop/internal/coverage"
 	"desktop/internal/daw"
 	"desktop/internal/dawport"
 	"desktop/internal/editlog"
@@ -477,5 +478,21 @@ func TestDawDeleteRangeResolvesTheSaidWordsToo(t *testing.T) {
 	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, []int{0}))
 	if got.OK || got.Code != dawport.CodeStale || len(role.cut) != 0 {
 		t.Fatalf("DawDeleteRange = %+v, sent %v; want a stale refusal and nothing sent", got, role.cut)
+	}
+}
+
+// An added word is placed by its index among the added words, only while the text there is the one named.
+func TestSaidAtPlacesAnAddedWordByIndexAndText(t *testing.T) {
+	after := 0
+	view := coverage.AlignmentView{
+		Items:  []coverage.AlignmentItem{{Index: 0, ItemGUID: "{ITEM-1}"}},
+		Extras: []coverage.ExtraLine{{Text: "the the", AfterToken: &after, Start: coverage.RegionPosition{SourceTime: 4}, End: coverage.RegionPosition{SourceTime: 5}}},
+	}
+	second := 1
+	if got := saidAt(view, editlog.SaidWord{Text: "the", Index: &second}); got != (editlog.SaidAt{ItemGUID: "{ITEM-1}", Start: 4.5, End: 5}) {
+		t.Fatalf("saidAt = %+v", got)
+	}
+	if got := saidAt(view, editlog.SaidWord{Text: "other", Index: &second}); got != (editlog.SaidAt{}) {
+		t.Fatalf("a changed word was placed at %+v", got)
 	}
 }

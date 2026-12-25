@@ -104,6 +104,13 @@ export class SaidWord {
     "key": string;
     "text": string;
 
+    /**
+     * Index is the word's place among the alignment's added words, or Token the token it was heard as; the host reads At
+     * from one of them when the cut is recorded.
+     */
+    "index"?: number | null;
+    "token"?: number | null;
+
     /** Creates a new SaidWord instance. */
     constructor($$source: Partial<SaidWord> = {}) {
         if (!("key" in $$source)) {
