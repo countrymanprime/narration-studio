@@ -116,7 +116,8 @@ export function createJournal(options: JournalOptions): Journal {
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
-  // The Undos that are running: a second press joins the first, so it neither runs twice nor moves on to an older change.
+  // The Undos that are running, so none runs twice. A second press on a DAW change joins the first (it can take most of a minute, and
+  // being slow is not an error); a second one on an app change is told it is already undone.
   const undoing = new Map<number, Promise<Result<unknown>>>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
@@ -197,10 +198,10 @@ export function createJournal(options: JournalOptions): Journal {
   }
 
   function undo(id: number): Promise<Result<unknown>> {
-    const running = undoing.get(id);
-    if (running) return running;
     const entry = entries.find((e) => e.id === id);
-    if (!entry) return Promise.resolve(refusal('already-undone', 'Already undone.'));
+    const running = undoing.get(id);
+    if (running && entry?.daw) return running;
+    if (!entry || running) return Promise.resolve(refusal('already-undone', 'Already undone.'));
     onUndoStart?.(entry.id);
     const run = runUndo(entry).finally(() => undoing.delete(id));
     undoing.set(id, run);
