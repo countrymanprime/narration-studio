@@ -17,6 +17,12 @@ on:
         type: boolean
         default: true
 permissions: { contents: read }
+
+# A fetch that moves less than 1000 bytes a second for 60 s is given up, so checkout's own retry runs. Without it a stalled `git-remote-https` held
+# three shards in their checkout step for the whole job limit (#4476).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
 # Every job runs its Nx targets through .github/actions/nx-run: on a pull request only the projects
 # the change affects (see each project's project.json and `implicitDependencies`), otherwise all of
 # them. The Playwright jobs keep their own `run:` steps (they pass a shard) and use .github/actions/nx-affected to
@@ -193,7 +199,7 @@ jobs:
             "test ratchet": "${{ steps.test-ratchet.outcome }}"}
         run: node scripts/ci/step-summary.mjs
   test-linux:
-    # The UI's Linux tests, in six shards (owner decision, #3065: each shard well under the 30-minute limit). The quick tests and the rename
+    # The UI's Linux tests, in six shards (owner decision, #3065: each shard well under 30 minutes; the job's limit is 40, #4476). The quick tests and the rename
     # rehearsal that shard 1 also ran are Test (Linux quick), below: with them shard 1 reached the limit.
     #   - Every shard, when the UI is affected, runs a sixth of:
     #       - Vitest (`vitest --shard=i/6`, split by cost, src/studio/ui/scripts/vitest-shards.mjs). A shard checks no coverage floor; it
@@ -211,12 +217,14 @@ jobs:
     #     starts because its own scope check differs from lint's on a workflow pin bump that reaches neither this job nor the gate: there
     #     shard 1 runs its sixth of the UI steps and `atlas docs`, as it always has (#3836).
     # Each step runs even after a red one (`!cancelled()`), and the summary names every step's result.
-    # 30 min, six shards: five shards each took 20 to 28.7 min on 2026-11-10 (ten full runs, #3327), the longest 27.6 to 28.7 against the
-    # 30 min limit, from about 125 min of this work in total; a sixth is about 21 min plus about 1.5 of setup, which leaves room for a slow
-    # `setup-playwright` (up to 11 min seen once). The timeout stays 30.
+    # Six shards: five shards each took 20 to 28.7 min on 2026-11-10 (ten full runs, #3327), the longest 27.6 to 28.7 against the
+    # then 30 min limit, from about 125 min of this work in total; a sixth is about 21 min plus about 1.5 of setup, which leaves room for a slow
+    # `setup-playwright` (up to 11 min seen once).
+    # 40 min since #4476: on 2026-12-25 six shards were cut off at 30 by network steps (a checkout that hung; a library download at 26 kB/s), one on main, and
+    # the longest green shard was 29.4 min. It is margin for the runner only: a sixth of the work is still meant to fit well under 30, and no test's own limit moved.
     name: Test (Linux ${{ matrix.shard }}/6)
     needs: lint
-    timeout-minutes: 30
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -224,6 +232,8 @@ jobs:
         shard: ${{ fromJSON(needs.lint.outputs.test-shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # A backstop for a stall git's own low-speed rule (top of this file) does not see.
+        timeout-minutes: 5
         with: { fetch-depth: 0, persist-credentials: false }
       # Node only: the steps that need Go, Python and the GTK libraries are in Test (Linux quick).
       - uses: ./.github/actions/setup-toolchain
