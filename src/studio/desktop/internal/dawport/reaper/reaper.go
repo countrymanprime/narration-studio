@@ -549,7 +549,7 @@ func cutMessage(words int) string {
 	case words <= 0:
 		return "Deleted the words and their audio in REAPER."
 	case words == 1:
-		return "Deleted 1 word and their audio in REAPER."
+		return "Deleted 1 word and its audio in REAPER."
 	default:
 		return fmt.Sprintf("Deleted %d words and their audio in REAPER.", words)
 	}

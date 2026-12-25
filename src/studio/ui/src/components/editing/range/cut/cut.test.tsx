@@ -639,7 +639,7 @@ describe('Delete words and audio', () => {
     await confirm(/Delete 1 word and audio/);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ firstToken: 6, lastToken: 6 });
-    expect(toastUndo.mock.calls[0][0]).toBe('Deleted 1 word and their audio in REAPER.');
+    expect(toastUndo.mock.calls[0][0]).toBe('Deleted 1 word and its audio in REAPER.');
     expect(log.cuts.map((c) => c.keys)).toEqual([['p-1:6']]);
     expect(item(um).cut).toBeUndefined();
     expect(item('p-1:6').cut).toBeTruthy();
@@ -710,5 +710,32 @@ describe('a cut or mute that waits for the DAW (#4486)', () => {
     expect(command(false, ['p-1:0']).same).toBe(command(false, ['p-1:0']).same);
     expect(command(false, ['p-1:0']).same).not.toBe(command(false, ['p-1:1']).same);
     expect(command(false, ['p-1:0']).same).not.toBe(command(true, ['p-1:0']).same);
+  });
+});
+
+describe('a mute over a delete still waiting (#4509)', () => {
+  it('sends the words once, and says they are cut already', async () => {
+    let answer: (result: unknown) => void = () => undefined;
+    const deleteRange = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const deps = {
+      daw: { deleteRange, undoLast: vi.fn() },
+      log: { editingCutRecord: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [], changed: ['cut1'] })), editingCutRemove: vi.fn() },
+      onCuts: () => undefined,
+    } as never;
+    const summary = summarize(marksDoc(), ['p-1:0', 'p-1:1'], [], (t) => t);
+    const ask = (mute: boolean) => ({
+      chapterId: 'chapter-1',
+      summary,
+      options: { mode: 'close', fadeMs: 12 },
+      mute,
+      locator: { token: (key: string) => Number(key.split(':')[1]) },
+    });
+    const plan = { kind: 'daw', dawName: 'REAPER' } as never;
+    const first = cutCommand(deps, plan, ask(false) as never).run();
+    const second = cutCommand(deps, plan, ask(true) as never).run();
+    answer({ ok: true, changed: true, message: 'Deleted 2 words and their audio in REAPER.', undoSteps: 1 });
+    expect((await first).ok).toBe(true);
+    expect(await second).toMatchObject({ ok: false, refusal: { reason: CUT_ALREADY } });
+    expect(deleteRange).toHaveBeenCalledOnce();
   });
 });

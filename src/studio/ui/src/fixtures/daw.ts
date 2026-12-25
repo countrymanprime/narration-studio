@@ -413,7 +413,7 @@ export function rolledOf(setup: DawCapabilities, at: number): { message: string;
 
 /** dawport/reaper's rangeCutter: a cut of `words` words in `daw`. */
 export function rangeCutAnswer(words: number, daw: string): string {
-  return `Deleted ${words} word${plural(words)} and their audio in ${daw}.`;
+  return `Deleted ${words} word${plural(words)} and ${words === 1 ? 'its' : 'their'} audio in ${daw}.`;
 }
 
 /** The edits a `steps` DAW makes for one cut, in order (the research mock's RANGE_PLAN: select, then delete). */
