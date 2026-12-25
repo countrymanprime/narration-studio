@@ -6,18 +6,20 @@ export const PICK_HOLD_MS = 500;
 /** A swallowed press holds again, so a triple press is one, but never past this long after the pick: a narrator hammering Enter to stop a take is heard. */
 export const PICK_HOLD_MAX_MS = 1_000;
 
-// When an Enter last closed a picker or a dialog, and the last press of its burst, on the monotonic clock (a wall clock set back would hold Enter until it caught up).
+// When an Enter last closed a picker or a dialog, and the last press of its burst: each the time the key was PRESSED, on the monotonic clock (`performance.now`; a wall
+// clock set back would hold Enter until it caught up). The caller gives it (`takeKeys.ts`, from the event): counted from when a press is handled, a double press on a
+// stalled page fell outside the hold and started a take (#4524).
 // Module-wide: a chapter pick remounts the Booth's session, and the hold is for the press after that.
 let pickedAt = -Infinity;
 let pressedAt = -Infinity;
 
-export const notePick = (): void => {
-  pickedAt = pressedAt = performance.now();
+export const notePick = (at: number): void => {
+  pickedAt = pressedAt = at;
 };
-export const holdAgain = (): void => {
-  pressedAt = performance.now();
+export const holdAgain = (at: number): void => {
+  pressedAt = at;
 };
 export const resetPickHold = (): void => {
   pickedAt = pressedAt = -Infinity;
 };
-export const pickHeld = (): boolean => performance.now() - pressedAt < PICK_HOLD_MS && performance.now() - pickedAt < PICK_HOLD_MAX_MS;
+export const pickHeld = (at: number): boolean => at - pressedAt < PICK_HOLD_MS && at - pickedAt < PICK_HOLD_MAX_MS;

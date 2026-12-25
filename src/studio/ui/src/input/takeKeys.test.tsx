@@ -158,6 +158,50 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     vi.useRealTimers();
   });
 
+  // #4524: a busy page handles a press late. The hold is between the two presses, on the time each key was pressed, not on when the page got to it.
+  describe('a press the page handles late (#4524)', () => {
+    /** Claims an Enter on `target` from a real keydown, `waited` ms after the key was pressed. */
+    const pressed = (target: HTMLElement, pressedAt: number, waited: number) => {
+      let answer: unknown;
+      const listen = (event: Event) => {
+        answer = claim(event.target, 'Enter');
+      };
+      document.addEventListener('keydown', listen, true);
+      vi.setSystemTime(Date.now());
+      vi.advanceTimersByTime(Math.max(0, pressedAt + waited - performance.now()));
+      const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true });
+      Object.defineProperty(event, 'timeStamp', { value: pressedAt });
+      target.dispatchEvent(event);
+      document.removeEventListener('keydown', listen, true);
+      return answer;
+    };
+    const pick = () => {
+      vi.useFakeTimers();
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      const first = performance.now();
+      expect(pressed(at('#x'), first, 0)).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      return first;
+    };
+
+    it('ignores the second press of a double one, however late the page handles it', () => {
+      const first = pick();
+      expect(pressed(at('#page'), first + 80, 700)).toBe('swallow');
+      vi.useRealTimers();
+    });
+
+    it('takes a press made after the hold, though the page handles both presses together', () => {
+      vi.useFakeTimers();
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      const first = performance.now();
+      // The first Enter waited 700 ms for the page; the second, pressed 600 ms after it, is handled straight after.
+      expect(pressed(at('#x'), first, 700)).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      expect(pressed(at('#page'), first + 600, 101)).toBe('take');
+      vi.useRealTimers();
+    });
+  });
+
   it('does not hold the answer to "Stop recording?": the take key stops the take at once (#4175)', () => {
     mount('<div role="dialog"><input id="x" type="search" /></div>');
     expect(claim(at('#x'), 'Enter')).toBeNull();
