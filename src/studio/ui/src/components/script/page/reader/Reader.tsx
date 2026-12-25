@@ -698,10 +698,9 @@ export function Reader(props: ReaderProps) {
     const next = all.find((el) => el !== from && from.compareDocumentPosition(el) & side);
     if (next) return tabTo(event, next);
     if (event.shiftKey) return tabTo(event, root);
-    tabTo(
-      event,
-      tabbables(document.body).find((el) => !root.contains(el) && root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
-    );
+    // On past the reader, round to the page's first control when nothing drawn follows it (every drawer closed).
+    const outside = tabbables(document.body).filter((el) => !root.contains(el));
+    tabTo(event, outside.find((el) => root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) ?? outside[0]);
   };
   /** Where the text was last seen to be: the browser scrolls to a control it is about to focus before it says so. */
   const lastTop = useRef(0);

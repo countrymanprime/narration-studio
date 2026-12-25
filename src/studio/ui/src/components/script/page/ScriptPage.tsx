@@ -459,9 +459,9 @@ function ScriptWorkspace({
   const backToText = useCallback(() => {
     const spot = lookedUp.current;
     lookedUp.current = null;
-    // Only from the panel: a press on the text, or a jump it asked for, has already put the narrator somewhere.
+    // From the panel, or from the reader, where a closing drawer hands focus back to what had it. A press or a key in the text has forgotten the words already.
     const at = document.activeElement;
-    if (!spot || (at && at !== document.body && !at.closest('[data-panel]'))) return;
+    if (!spot || (at && at !== document.body && !at.closest('[data-panel], #reader'))) return;
     const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === spot.paragraphId);
     const row = paragraph?.closest<HTMLElement>('[data-para]');
     if (!paragraph || !row) return;
@@ -476,8 +476,9 @@ function ScriptWorkspace({
   }, [drawer, backToText]);
   const lookUp = useCallback(
     (text: string, picked: ReaderSelection) => {
-      lookedUp.current = picked;
+      // Kept only once the panel shows it: a narrator who answers Cancel to the unsaved question has looked nothing up.
       const ask = () => {
+        lookedUp.current = picked;
         openRailIfDrawer();
         update((state) => ({ headingAsked: state.headingAsked + 1 }));
       };
@@ -698,6 +699,9 @@ function ScriptWorkspace({
           <div
             id="reader"
             className={`relative flex h-full min-h-0 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}
+            // The narrator is back in the text: what was looked up is no longer the place to return to.
+            onPointerDownCapture={() => (lookedUp.current = null)}
+            onKeyDownCapture={() => (lookedUp.current = null)}
             onMouseUp={() => setSelection(getSelection())}
             onKeyUp={(event) => event.shiftKey && setSelection(getSelection())}
           >

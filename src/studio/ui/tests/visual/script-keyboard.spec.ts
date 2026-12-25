@@ -10,8 +10,8 @@ async function open(page: Page): Promise<void> {
   await expect(page.locator('[data-para="p-10"]')).toBeAttached({ timeout: 15_000 });
 }
 
-/** Selects words of a line in view and presses the toolbar's Look up with the keyboard. */
-async function lookUp(page: Page, from: number, to: number): Promise<string> {
+/** Selects words of a line and presses the toolbar's Look up, with the keyboard or the mouse. */
+async function lookUp(page: Page, from: number, to: number, pointer = false): Promise<string> {
   const words = await page.locator('p[data-pid="p-10"]').evaluate(
     (paragraph, [start, end]) => {
       paragraph.scrollIntoView({ block: 'start' });
@@ -25,8 +25,12 @@ async function lookUp(page: Page, from: number, to: number): Promise<string> {
     },
     [from, to] as const,
   );
-  await page.getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).focus();
-  await page.keyboard.press('Enter');
+  const button = page.getByRole('button', { name: 'Look up in the dictionary or the Story Bible' });
+  if (pointer) await button.click();
+  else {
+    await button.focus();
+    await page.keyboard.press('Enter');
+  }
   return words;
 }
 
@@ -49,6 +53,30 @@ for (const size of [
       await expect(page.locator('[data-para="p-10"]')).toBeFocused();
       expect(await page.evaluate(() => getSelection()!.toString())).toBe(words);
     });
+
+    test('Look up pressed with the mouse, then Escape, goes back to the same words', async ({ page }) => {
+      await open(page);
+      const words = await lookUp(page, 0, 3, true);
+      await expect(heading(page)).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[data-para="p-10"]')).toBeFocused();
+      expect(await page.evaluate(() => getSelection()!.toString())).toBe(words);
+    });
+
+    if (!drawer)
+      test('after a press in the text, Escape in the side panel no longer jumps back to an old look-up', async ({ page }) => {
+        await open(page);
+        await lookUp(page, 0, 3);
+        await expect(heading(page)).toBeFocused();
+        await reader(page).evaluate((element) => (element.scrollTop += 3000));
+        await reader(page).click({ position: { x: 40, y: 200 } });
+        const before = await scrollTop(page);
+        await rail(page).getByRole('tab', { name: 'Notes' }).click();
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+        await expect(page.locator('[data-para="p-10"]')).not.toBeFocused();
+        expect(await scrollTop(page)).toBe(before);
+      });
 
     test('a second Look up with the panel already open moves to the new word', async ({ page }) => {
       await open(page);
@@ -75,6 +103,44 @@ for (const size of [
       // No further than it takes to show the control: it was on screen, or just below.
       expect((await scrollTop(page)) - before).toBeGreaterThanOrEqual(0);
       expect((await scrollTop(page)) - before).toBeLessThan(size.height);
+    });
+
+    test('Tab from the reader leaves it, onto a control that is drawn, and Shift+Tab comes back without moving the place', async ({ page }) => {
+      await open(page);
+      await reader(page).focus();
+      const inReader = () => reader(page).evaluate((element) => element.contains(document.activeElement));
+      for (let i = 0; i < 40 && (await inReader()); i++) await page.keyboard.press('Tab');
+      expect(await inReader(), 'Tab is trapped in the reader').toBe(false);
+      await expect(page.locator(':focus')).toBeVisible();
+      const before = await scrollTop(page);
+      await page.keyboard.press('Shift+Tab');
+      expect(Math.abs((await scrollTop(page)) - before)).toBeLessThan(size.height);
+    });
+
+    test('with no control on screen, one Tab leaves the reader and the text stays where it is', async ({ page }) => {
+      await open(page);
+      await reader(page).focus();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('PageDown');
+      await page.waitForTimeout(400);
+      const onScreen = () =>
+        reader(page).evaluate((element) => {
+          const view = element.getBoundingClientRect();
+          return [...element.querySelectorAll('button')].filter((button) => {
+            const box = button.getBoundingClientRect();
+            return box.height > 0 && box.bottom > view.top && box.top < view.bottom;
+          }).length;
+        });
+      // Page on until the screen holds only words, as most screens do.
+      for (let i = 0; i < 20 && (await onScreen()); i++) {
+        await page.keyboard.press('PageDown');
+        await page.waitForTimeout(300);
+      }
+      expect(await onScreen(), 'no screen without a control was found').toBe(0);
+      const before = await scrollTop(page);
+      await page.keyboard.press('Tab');
+      expect(await reader(page).evaluate((element) => element.contains(document.activeElement))).toBe(false);
+      if (!drawer) await expect(rail(page).locator(':focus')).toHaveCount(1);
+      expect(await scrollTop(page)).toBe(before);
     });
 
     if (!drawer)

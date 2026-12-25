@@ -30,22 +30,38 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
   const [asked] = useScriptView((state) => state.headingAsked);
   // A look-up made before this panel was drawn (an earlier visit) asks nothing now.
   const [before] = useState(asked);
+  /** Ends a wait for a heading that has not come: the narrator has gone on. */
+  const giveUp = useRef<() => void>(() => undefined);
+  useEffect(() => giveUp.current(), [tab]);
   useEffect(() => {
     const panel = section.current;
     if (!panel || asked === before) return;
     // The card can arrive after the ask (the entry is still being read), and a menu that asked gives focus back as it closes: both are waited for.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const take = (): boolean => {
+    let take: ReturnType<typeof setTimeout> | undefined;
+    let left: Element | null = null;
+    const settle = setTimeout(() => (left = document.activeElement), DRAWER_FOCUS_DELAY_MS);
+    const find = (): boolean => {
       const heading = panel.querySelector<HTMLElement>('[data-rail-heading]');
-      if (heading) timer = setTimeout(() => heading.focus(), DRAWER_FOCUS_DELAY_MS);
+      if (heading)
+        take = setTimeout(() => {
+          const at = document.activeElement;
+          // Still where the look-up left it: nowhere, in the panel, or where the closing menu put it.
+          if (!at || at === document.body || panel.contains(at) || at === left) heading.focus();
+          stop();
+        }, DRAWER_FOCUS_DELAY_MS);
       return heading !== null;
     };
-    const watch = new MutationObserver(() => take() && watch.disconnect());
-    if (!take()) watch.observe(panel, { childList: true, subtree: true });
-    return () => {
+    const watch = new MutationObserver(() => find() && watch.disconnect());
+    const stop = () => {
       watch.disconnect();
-      clearTimeout(timer);
+      clearTimeout(settle);
+      clearTimeout(take);
+      document.removeEventListener('pointerdown', stop, true);
     };
+    giveUp.current = stop;
+    document.addEventListener('pointerdown', stop, true);
+    if (!find()) watch.observe(panel, { childList: true, subtree: true });
+    return stop;
   }, [asked, before]);
   return (
     <section ref={section} aria-label={RAIL_LABEL} className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}>
