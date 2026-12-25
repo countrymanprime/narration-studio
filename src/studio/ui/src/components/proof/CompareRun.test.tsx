@@ -994,3 +994,47 @@ describe('CompareRun starting values from Settings', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining(', abc (invalid), is not one this panel offers; starting on 60 s')));
   });
 });
+
+describe('CompareRun focus when the phase changes (#4513)', () => {
+  const view = (state: Parameters<typeof CompareRun>[0]['state'], api = createMockApi()) => (
+    <ApiProvider api={api}>
+      <CompareRun
+        chapterTitle="Chapter 1"
+        state={state}
+        notify={vi.fn()}
+        dawFileLinked
+        reviewingLast={false}
+        onReviewLast={vi.fn()}
+        onCloseLast={vi.fn()}
+        foundHere={2}
+      />
+    </ApiProvider>
+  );
+  const running = { ...WIRE_TRANSCRIPT, phase: 'running' as const };
+  const success = { ...WIRE_TRANSCRIPT, phase: 'success' as const, rows: WIRE_DISCREPANCIES };
+
+  /** Starts in setup with focus on a setting, and lets the run begin: focus follows to the running block. */
+  function started() {
+    const api = createMockApi();
+    const { rerender } = render(view(WIRE_TRANSCRIPT, api));
+    screen.getByRole('button', { name: 'Tiny' }).focus();
+    rerender(view(running, api));
+    const block = document.activeElement as HTMLElement;
+    expect(block.contains(screen.getByRole('button', { name: 'Cancel' }))).toBe(true);
+    return { block, finish: () => rerender(view(success, api)) };
+  }
+
+  it('follows the block while it still has focus', () => {
+    const { finish } = started();
+    finish();
+    expect(document.activeElement?.contains(screen.getByRole('button', { name: 'New comparison' }))).toBe(true);
+  });
+
+  it('moves nothing once the narrator has pressed elsewhere', () => {
+    const { block, finish } = started();
+    fireEvent.pointerDown(document.body);
+    block.blur();
+    finish();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

@@ -99,6 +99,8 @@ page at the same place, as do the links from Proof and the Story Bible. A link o
 
 However you get to a line (a link, a bookmark, a search match or **Show in text** on a note), the reader brings it into view and marks it for a moment (a still tint with reduced motion). The keyboard is then on that line, so `Tab` goes on from there and a screen reader reads it, and the header names it until you scroll.
 
+**By keyboard.** `Tab` never moves your place: in the text it stops only on what is on screen, then goes on to the side panel; scroll first to reach a control further down. **Look up** opens the side panel on what it found and puts the keyboard on its heading; `Esc` or **Close** takes you back to the same words, still selected. Where the panel or the chapter list is a drawer over the text, `Tab` goes round inside it until you close it.
+
 ![Script - the reader on Chapter 1, the chapter list beside it and the rail on its Words tab](../../images/ui/script-reader.webp)
 
 ![Script - the chapter list, for jumping between chapters](../../images/ui/script-chapter-list.webp)

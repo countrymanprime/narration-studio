@@ -195,6 +195,8 @@ type Host struct {
 	// build, where none ships. Set before the first configure, never after.
 	speakerModel localmodel.Asker
 	guideJob     *workJob
+	// holds counts the writes and starts in flight that keep the project attached (holdProject).
+	holds atomic.Int32
 	// extractionJob is the Story Bible's scan for suggestions (extraction_job.go); h.mu guards the pointer, the job its fields.
 	extractionJob *extractionScanJob
 	// measureJob measures the narrator's picked audio files (measure_job.go); measurePicked is every path the picker
@@ -737,6 +739,9 @@ func (h *Host) cleanStaleDownloads() {
 // not explicitly name development sidecars.
 func (h *Host) configureLocked(next config) {
 	next.repoRoot = layout.FindRoot(next.repoRoot)
+	if h.config.projectFolder != next.projectFolder {
+		sharedPeaksFlights.leave(h.config.projectFolder) // no read writes back into the folder switched away from
+	}
 	h.config = next
 	h.logConfigure()
 	h.settings = settings.New(h.config.repoRoot, h.config.projectFolder)
@@ -1628,6 +1633,9 @@ func (h *Host) idleLocked() bool {
 // may run between takes while the teleprompter follows a reading, below normal priority and on its share of the processors
 // (coverage.BackgroundCPUs). REAPER recording still holds it off (coverage.NextBackground). The caller holds h.mu.
 func (h *Host) idleLockedFor(background bool) bool {
+	if !background && h.holds.Load() > 0 { // a write or a start with no job of its own (holdProject)
+		return false
+	}
 	if h.manuscript != nil && !h.manuscript.CanSwitchProject() {
 		return false
 	}
@@ -2370,6 +2378,7 @@ func (h *Host) cancelWhisperInstall(id string) (map[string]any, error) {
 // installed nothing starts and the answer is asset_required (the first-use gate), so the narrator chooses to download it, to build with
 // the rules-only extraction this once, or to cancel. rulesOnly is that second choice.
 func (h *Host) startGuideBuild(rulesOnly bool) (map[string]any, error) {
+	defer h.holdProject()()
 	svc := h.services()
 	if svc.guide == nil {
 		return nil, fmt.Errorf("the Story Bible is unavailable")

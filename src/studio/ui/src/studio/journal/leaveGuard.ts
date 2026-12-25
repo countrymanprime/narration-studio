@@ -21,6 +21,9 @@ export type ConfirmSpec = {
   returnFocus?: () => HTMLElement | null;
 };
 
+/** The move that opens the project picker over the page, for `checkLeave`. */
+export const TO_PROJECT_PICKER = 'project-picker';
+
 /** The answer to "may the narrator leave for `next`?": go ahead, or ask this first. */
 type LeaveVerdict =
   | 'allow'

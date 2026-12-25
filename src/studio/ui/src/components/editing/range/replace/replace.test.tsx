@@ -133,7 +133,7 @@ describe('replaceCommand', () => {
 describe('replaceRefusal', () => {
   const locator = { token: (k: string) => (k.startsWith('p-') ? 1 : undefined) } as unknown as RangeLocator;
   const sum = (over: Partial<SelSummary>): SelSummary =>
-    ({ audible: [{ key: 'p-1:4' }], hasCut: false, ranges: [{ keys: ['p-1:4'] }], ...over }) as unknown as SelSummary;
+    ({ items: [], audible: [{ key: 'p-1:4' }], hasCut: false, ranges: [{ keys: ['p-1:4'] }], ...over }) as unknown as SelSummary;
   it('says why, in the order the narrator can act on it', () => {
     expect(replaceRefusal(null, sum({}), locator, new Set())).toBe('Checking what the DAW can do.');
     expect(replaceRefusal({ ok: false, reason: 'Experimental: switched off in Settings.' }, sum({}), locator, new Set())).toBe(
@@ -343,6 +343,23 @@ describe('ReplaceDialog: remove a narrator', () => {
     expect(remove).toHaveBeenCalledTimes(1);
     const list = await api.replaceNarrators();
     await act(async () => answer({ narrators: list.narrators.filter((n) => n.id !== 'n-2'), changed: ['n-2'] }));
+  });
+
+  it('leaves focus where the narrator moved it while a new narrator is added (#4513)', async () => {
+    const api = await mockHost();
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    renderDialog({ ...api, replaceNarratorAdd: async (name) => (await held, api.replaceNarratorAdd(name)) });
+    await screen.findByLabelText('Other narrator');
+    const name = screen.getByLabelText('Name another narrator');
+    fireEvent.change(name, { target: { value: 'Ada Reader' } });
+    name.focus();
+    fireEvent.keyDown(name, { key: 'Enter' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Ada Reader' })).toBeTruthy());
+    expect(document.activeElement).toBe(cancel);
   });
 
   it('reads the new list from the answer, clears the selection and moves the focus to the narrator list', async () => {

@@ -15,7 +15,7 @@ afterEach(() => {
 
 function renderPicker(
   overrides: Parameters<typeof createMockApi>[0] = {},
-  props: { onCreated?: () => void; onOpenSettings?: () => void; onBack?: () => void } = {},
+  props: { onCreated?: () => void; onOpenSettings?: () => void; onBack?: () => void; openFolder?: string } = {},
   seed: Parameters<typeof createMockApi>[1] = {},
 ) {
   const api = createMockApi(overrides, seed);
@@ -23,7 +23,13 @@ function renderPicker(
   render(
     <ApiProvider api={api}>
       <CommandRouter>
-        <ProjectPicker notify={notify} onCreated={props.onCreated ?? (() => undefined)} onOpenSettings={props.onOpenSettings} onBack={props.onBack} />
+        <ProjectPicker
+          notify={notify}
+          onCreated={props.onCreated ?? (() => undefined)}
+          onOpenSettings={props.onOpenSettings}
+          onBack={props.onBack}
+          openFolder={props.openFolder}
+        />
       </CommandRouter>
     </ApiProvider>,
   );
@@ -513,5 +519,39 @@ describe('ProjectPicker', () => {
     await screen.findByRole('region', { name: 'Pinned and recent' });
     const column = screen.getByRole('heading', { level: 1, name: 'Choose your project' }).closest('.max-w-\\[47\\.5rem\\]')!;
     expect(column.className).not.toContain('justify-center');
+  });
+});
+
+// #4099: the list says which book is open, by the normalised folder, and choosing it is Back, not a switch.
+describe('ProjectPicker over an open project', () => {
+  it('marks the open row, whatever the spelling, and its Open only closes the picker', async () => {
+    const [first] = await createMockApi().projectRecents();
+    const switchProject = vi.fn(async () => ({ switched: true }));
+    const onBack = vi.fn();
+    // The other separator: the start-up path and the recent list spell one folder two ways.
+    const openFolder = first!.path.includes('\\') ? first!.path.replaceAll('\\', '/') : first!.path.replaceAll('/', '\\');
+    renderPicker({ switchProject, projectRunningDaw: async () => ({ linked: false, name: '', path: '' }) }, { onBack, openFolder });
+    const [row] = within(await recentList()).getAllByRole('listitem');
+    expect(row!.getAttribute('aria-current')).toBe('true');
+    expect(within(row!).getByText('Open here now')).toBeTruthy();
+    expect(screen.getAllByText('Open here now')).toHaveLength(1);
+    fireEvent.click(within(row!).getByRole('button', { name: `Open ${first!.name}` }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(switchProject).not.toHaveBeenCalled();
+  });
+
+  it('says both in one line when REAPER has the open project too', async () => {
+    const [first] = await createMockApi().projectRecents();
+    renderPicker({ projectRunningDaw: async () => ({ linked: true, name: first!.name, path: first!.path }) }, { openFolder: first!.path });
+    expect(await screen.findByText('Open here and in REAPER now')).toBeTruthy();
+    expect(screen.queryByText('Open here now')).toBeNull();
+  });
+
+  it('does not offer a second Open when REAPER spells a listed folder the other way', async () => {
+    const [first] = await createMockApi().projectRecents();
+    const path = first!.path.includes('\\') ? first!.path.replaceAll('\\', '/') : first!.path.replaceAll('/', '\\');
+    renderPicker({ projectRunningDaw: async () => ({ linked: true, name: first!.name, path }) });
+    expect((await screen.findByRole('status')).textContent).toContain('Its row is marked below.');
+    expect(screen.getAllByRole('button', { name: `Open ${first!.name}` })).toHaveLength(1);
   });
 });

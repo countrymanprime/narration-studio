@@ -72,6 +72,14 @@ export const scheduleDrivers: Record<string, Driver> = {
     await clickVisible(page, 'button', 'Add milestone');
     await confirmDialog(page, /milestone/i).waitFor();
   },
+  'milestone-discard': async (page) => {
+    await openSchedule(page);
+    await clickVisible(page, 'button', 'Add milestone');
+    const dialog = confirmDialog(page, /milestone/i);
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Proofer hand-off');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('alertdialog').waitFor();
+  },
   overdue: async (page) => {
     // The seed moves to the day the app opens on, so it is opened on the mock's day and the clock then moves past its due date
     // (the page re-reads on its minute timer and moves "today" with it).

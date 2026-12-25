@@ -16,12 +16,12 @@ func TestAWordRangeInAnItemThatSharesItsGUIDIsRefused(t *testing.T) {
 		{GUID: "{A}", TakeGUID: "{T2}", Position: 20, Length: 10, PlayRate: 1},
 		{GUID: "{B}", TakeGUID: "{T3}", Position: 40, Length: 10, PlayRate: 1},
 	}}}}
-	start, end := 1.0, 2.0
+	start, end, paragraph := 1.0, 2.0, "p-1"
 	for item, refused := range []bool{true, true, false} {
 		index := item
 		view := coverage.AlignmentView{
 			Items:  coverage.AlignmentItemsForTest([]coverage.ItemLine{{Index: 0, ItemGUID: "{A}"}, {Index: 1, ItemGUID: "{A}"}, {Index: 2, ItemGUID: "{B}"}}, project),
-			Tokens: []coverage.TokenLine{{Item: &index, Start: &start, End: &end}},
+			Tokens: []coverage.TokenLine{{ParagraphID: &paragraph, Item: &index, Start: &start, End: &end}},
 		}
 		resolved, answer := passagetakes.ResolveRange(view, "c-0001", 0, 0)
 		if (answer != nil) != refused {

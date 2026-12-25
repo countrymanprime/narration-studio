@@ -389,6 +389,34 @@ describe('the Clean up tab', () => {
     expect(await journal.entries()).toEqual([]);
   });
 
+  // Apply switches off once the read after it has emptied the selection, well after the answer (#4513).
+  it('once everything chosen is applied, focus goes to the drawer’s tab, not to the page', async () => {
+    const drawer = document.createElement('div');
+    drawer.id = 'drawer';
+    drawer.innerHTML = '<button role="tab" aria-selected="true">Clean up</button>';
+    document.body.append(drawer);
+    const { api } = mount();
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(chip(/^Breaths/));
+    const apply = await screen.findByRole('button', { name: 'Apply to 1 selected' });
+    api.findingsList.mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 30));
+      return { findings: [], total: 0 };
+    });
+    api.editingCandidates.mockImplementation(async () => []);
+    apply.focus();
+    fireEvent.click(apply);
+    await waitFor(() => expect(document.activeElement).toBe(drawer.querySelector('[role="tab"]')));
+    drawer.remove();
+  });
+
+  it('ignores the repeats of a held Enter on Apply, which keeps focus while it applies (#4513)', async () => {
+    mount();
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    const apply = screen.getByRole('button', { name: 'Apply to 2 selected' });
+    expect(fireEvent.keyDown(apply, { key: 'Enter', repeat: true })).toBe(false);
+  });
+
   it('none selected applies nothing', async () => {
     mount();
     await screen.findByRole('button', { name: /^Gaps 2/ });

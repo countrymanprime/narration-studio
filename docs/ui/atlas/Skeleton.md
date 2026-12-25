@@ -13,6 +13,7 @@ Storybook title: `Primitives/Skeleton`. Source: `src/components/primitives/Skele
 ## Used by
 
 - `src/components/booth/companion/CompanionSkeleton.tsx`
+- `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/page/BoothSkeleton.tsx`
 - `src/components/delivery/page/Preflight.tsx`
 - `src/components/editing/EditingPage.tsx`
