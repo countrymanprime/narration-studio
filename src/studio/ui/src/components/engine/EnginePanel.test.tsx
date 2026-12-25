@@ -568,8 +568,6 @@ describe("EnginePanel's live track list", () => {
     await waitFor(() => expect(within(table).getAllByRole('img', { name: 'Linked' }).length).toBeGreaterThanOrEqual(2));
   });
 
-  // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh
-  // and no Link chapters until a timer read answered.
   // #4327: a first launch draws the panel from the saved project; nothing there may write against tracks REAPER has not confirmed.
   it('draws the tools at once on a first launch, off until the live read answers', async () => {
     let answer: () => void = () => {};
@@ -596,6 +594,8 @@ describe("EnginePanel's live track list", () => {
     );
   });
 
+  // UX rule 7 / breaker B1: a first read that failed was an alert pushed into the page, and with no tracks there was no table, no Refresh
+  // and no Link chapters until a timer read answered.
   it('a first live read that fails still shows a retry', async () => {
     const user = userEvent.setup();
     const notify = vi.fn();
@@ -614,9 +614,9 @@ describe("EnginePanel's live track list", () => {
         </ApiProvider>
       </MemoryRouter>,
     );
-    const links = await screen.findByRole('region', { name: 'Chapter links' });
-    expect(await within(links).findByText('Tracks not read yet')).toBeTruthy();
-    expect(await within(links).findByText(/^The tracks could not be read: .*REAPER did not answer in time\.$/)).toBeTruthy();
+    expect(await screen.findByText('Tracks not read yet')).toBeTruthy();
+    expect((await screen.findAllByText(/^The tracks could not be read: .*REAPER did not answer in time\.$/)).length).toBeGreaterThan(0);
+    const links = screen.getByRole('region', { name: 'Chapter links' });
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith(

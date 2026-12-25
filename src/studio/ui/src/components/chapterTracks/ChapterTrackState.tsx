@@ -54,7 +54,7 @@ export type ChapterTrackState = {
   /** The tracks without their items: from this run's read when one answered, else from the copy of an earlier run (`fromCopy`); undefined before either. Counts and spans are as of the last save. */
   outline?: { path: string; tracks: ChapterTrackSummary[] };
   /**
-   * The saved project's tracks on a first launch, while there is no `outline` yet and the first live read is out (#4327). Nothing has proved them:
+   * The saved project's tracks on a first launch, while there is no `outline` yet and no live read has answered (#4327). Nothing has proved them:
    * only the Engine panel draws from them (`outline ?? savedOutline`, with `live.savedOnly`), its tools off. A screen that judges a link or acts on a
    * track reads `outline`.
    */
@@ -564,11 +564,11 @@ export function ChapterTrackStateProvider({
     readingBefore.current = reading;
   });
 
-  // A first launch has no copy of an earlier run (#4327): while the first live read is out, the saved project's tracks (a file read that asks REAPER
-  // nothing) paint the Engine panel, its tools off until REAPER answers. They go once the live read answers or fails, so a failure reads as it does
-  // with nothing shown. A re-read keeps them until the file answers again, so the panel does not blink.
+  // A first launch has no copy of an earlier run (#4327): until the first live read answers, the saved project's tracks (a file read that asks REAPER
+  // nothing) paint the Engine panel, its tools off. A live read that fails leaves them on screen, and a re-read keeps them until the file answers again:
+  // taking them away would collapse the panel and close a dialog opened from a row.
   const tracksPort = usePort('tracks');
-  const awaitingFirst = reading && !seed?.tracks && live.readAt === null && !live.error;
+  const awaitingFirst = reading && !seed?.tracks && live.readAt === null;
   useEffect(() => {
     if (!awaitingFirst) return;
     let current = true;

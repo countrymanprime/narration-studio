@@ -782,13 +782,14 @@ describe('a first launch, before the live tracks answer', () => {
     expect(seen.current).toMatchObject({ outline: undefined, project: undefined, fromCopy: false, readAt: null });
   });
 
-  it('takes them away when the live read fails, so the failure reads as it does with nothing shown', async () => {
+  it('keeps them when the live read fails, so that nothing on the panel is taken away', async () => {
     const { api, fail } = pending();
     const { seen } = mount(api);
     await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
     await act(async () => fail(new Error('REAPER is busy')));
     await waitFor(() => expect(seen.current?.live.error).toContain('REAPER is busy'));
-    expect(seen.current?.savedOutline).toBeUndefined();
+    expect(seen.current?.savedOutline).toBeDefined();
+    expect(seen.current?.outline).toBeUndefined();
   });
 
   it('keeps them while a re-read asks the file again, and drops them when the file can no longer be read', async () => {

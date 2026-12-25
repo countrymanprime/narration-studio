@@ -26,6 +26,7 @@ import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useDawStarting } from '../../daw/useDawSession';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { READING_TRACKS } from './destination';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { TracksDiscovery, TracksProject } from '../../types';
@@ -225,7 +226,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
               forAudacity={forAudacity}
               whenUnsupported="hide"
               // Drawn from the saved project alone: shown at once, off until REAPER answers, so no dialog writes against tracks nothing has confirmed.
-              dawOff={savedOnly ? READING_TRACKS : null}
+              dawOff={savedOnly ? (tracksUnreadable({ live }) ?? READING_TRACKS) : null}
             />
           </Panel>
         )}
