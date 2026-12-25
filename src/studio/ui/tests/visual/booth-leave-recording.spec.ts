@@ -9,7 +9,8 @@ import { goToPage } from './drivers/shared';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const question = (page: Page) => page.getByRole('alertdialog', { name: /^(Stop recording|Leave while a take is starting)\?$/ });
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
@@ -483,19 +484,17 @@ test('Switch project one second into the wait for a run that is never written is
   expect(await dawRecording(page)).toBe(false);
 });
 
-test('a start the host never answers: Stop and leave ends in the refusal question, and Leave anyway leaves', async ({ page }) => {
-  test.setTimeout(100_000);
+// A start still out after the wait is called off and left to stop itself (#4355): nothing failed, so nothing asks again.
+test('a start the host never answers: Stop and leave calls it off, says so and leaves', async ({ page }) => {
   await hang('readAloudRecordStart')(page);
   await openBooth(page);
   await record(page).click();
   await page.waitForTimeout(500);
   await page.keyboard.press('Escape');
   await question(page).getByRole('button', { name: /^Stop/ }).click();
-  const refused = page.getByRole('alertdialog', { name: /^Could not stop the take$/ });
-  await expect(refused).toBeVisible({ timeout: 32_000 });
-  await page.waitForTimeout(500);
-  await refused.getByRole('button', { name: 'Leave anyway' }).click();
-  await expect(page.locator('[data-booth-text]')).toHaveCount(0);
+  await expect(page.locator('[data-booth-text]')).toHaveCount(0, { timeout: 14_000 });
+  await expect(page.locator('[data-toast-stack]').getByText('Take called off. If REAPER starts it, the Booth stops it.')).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });
 
 // The take key answers "Stop recording?" by stopping the take (#4175): the question closes, the Booth stays, and a second press is the next take key (it starts a take), not an answer to a question that is gone.
@@ -640,10 +639,12 @@ async function openWithPendingStart(page: Page, answersAtMs: number | 'never'): 
 
 for (const [name, answersAt] of [
   ['never answers', 'never'],
-  ['answers after the limit (16 s)', 16_000],
+  ['answers after the limit (95 s)', 95_000],
 ] as const) {
   test(`the leave question closes, or never says is recording, when the pending start ends at its limit: the start ${name}`, async ({ page }) => {
     test.setTimeout(60_000);
+    // The limit is above the host's own (90 s, #4355), so the page's clock is moved past it.
+    await page.clock.install();
     await openWithPendingStart(page, answersAt);
     await page.keyboard.press('Space');
     await page.waitForTimeout(4000);
@@ -652,10 +653,13 @@ for (const [name, answersAt] of [
     await expect(ASKED(page)).not.toContainText(/is recording/);
     await expect(ASKED(page)).toContainText(/starting a take/);
     // The start ends at its limit with no take: the question goes, the narrator is still in the Booth, and the press said why.
-    await expect(ASKED(page)).toHaveCount(0, { timeout: 12_000 });
+    // Past the 90 s limit, and short of the late answer at 95 s.
+    await page.clock.fastForward(87_000);
+    await expect(ASKED(page)).toHaveCount(0);
     expect(await onBooth(page)).toBe(true);
-    await expect(page.getByText(/gave up waiting for REAPER to start recording/).first()).toBeVisible();
+    await expect(page.getByText(/gave up waiting for REAPER, so it cannot tell whether the take started/).first()).toBeVisible();
     if (answersAt !== 'never') {
+      await page.clock.fastForward(5_000);
       // The late take is stopped, never left running behind the closed question.
       await expect.poll(() => stops(page), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
       await expect.poll(() => dawRecording(page)).toBe(false);

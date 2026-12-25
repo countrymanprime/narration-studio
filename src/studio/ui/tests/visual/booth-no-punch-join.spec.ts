@@ -10,7 +10,8 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const HELD_MS = 3000;
 const FROM_THE_END = /Recording from the end of what is already there instead/;
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const lookups = (page: Page) => page.evaluate(() => (window as unknown as { __lookups: number }).__lookups);
 

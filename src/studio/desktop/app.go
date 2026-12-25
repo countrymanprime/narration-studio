@@ -152,10 +152,18 @@ type Host struct {
 	// ServiceShutdown knows whether to stop one before the app quits.
 	// +checklocks:mu
 	readAloudRecordingChapter string
+	// readAloudRecorder is the recorder that started it, for a stop while the DAW is too frozen to be resolved (#4355).
+	// +checklocks:mu
+	readAloudRecorder dawport.Recorder
 	// readAloudStarting counts ReadAloudRecordStart / ReadAloudRecordStartAt calls in flight: from the press until the chapter is held as
 	// recording (or the start failed). A voice chosen meanwhile is not armed in the DAW (#3429): the take is arming and starting on the old voice.
 	// +checklocks:mu
 	readAloudStarting int
+	// readAloudStartsOut holds the DAW record starts not yet answered, by readAloudStartSeq, for a shutdown to stop behind (#4355).
+	// +checklocks:mu
+	readAloudStartSeq uint64
+	// +checklocks:mu
+	readAloudStartsOut map[uint64]readAloudStartOut
 
 	// boothMonitorOwed is true once the Booth asked the DAW to turn an input monitoring on in this session (DawArmBoothVoice or BoothVoiceSet with the
 	// switch on) and no release has been answered since: a DAW that cannot be reached when the Booth is left may still hold it on, which the narrator is told.

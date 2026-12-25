@@ -1,7 +1,15 @@
+import { useSyncExternalStore } from 'react';
 import { Icon } from '../../primitives/Icon';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { SplitMain } from '../../primitives/SplitButton';
+import { calledOffOut, calledOffStopping, subscribeCalledOff } from './calledOffStart';
 import type { RecordControlState } from './useRecordControl';
+
+/** What a press of the busy Record button does, as its name: null while no called-off start is out. */
+function calledOffName(): string | null {
+  if (!calledOffOut()) return null;
+  return calledOffStopping() ? 'Record, called off. Stopping the take' : 'Record, called off. Press to start the take after all';
+}
 
 /**
  * The Booth footer's Record / Stop button (the mock's `brec`), the main part of the footer's split button. The label is "Record" and "Stop" in every setup; which DAW records
@@ -21,6 +29,10 @@ export function RecordControl({
     toggle: () => Promise<unknown>;
     /** A press is starting a take (the lookup of a chosen start, the checks, the start tone, the DAW command): Record shows it at once. */
     pending?: boolean;
+    /** A Stop press waits for the DAW's answer: the button is busy and another press does nothing. */
+    stopPending?: boolean;
+    /** The called-off start was left behind with its Booth: a press cannot take it back. */
+    calledOffElsewhere?: boolean;
   };
   /** The side menu picked Cold read: the button reads it and starts one (`on` while it listens: Stop); Record's own reasons do not apply. */
   cold?: { mode: boolean; on: boolean };
@@ -36,8 +48,17 @@ export function RecordControl({
   const disabled = coldMode ? false : control.disabled;
   const reason = coldMode ? undefined : control.reason;
   const stop = recording || (coldMode && cold?.on);
-  // Only a start is pending; a Stop (the take is running) is never dimmed.
-  const pending = Boolean(control.pending) && !recording && !coldMode;
+  // Busy while a start or a stop is out; the label is never dimmed.
+  const stopOut = recording && Boolean(control.stopPending);
+  const pending = stopOut || (Boolean(control.pending) && !recording && !coldMode);
+  const calledOff = useSyncExternalStore(subscribeCalledOff, calledOffName);
+  const busyName = stopOut
+    ? 'Stop, waiting for the take to stop'
+    : calledOff
+      ? control.calledOffElsewhere
+        ? 'Record, called off'
+        : calledOff
+      : 'Record, starting. Press to call it off';
   // The take keys on the button's tooltip: a window too short for the footer's hints still shows them where the narrator looks for Record.
   const keysText = takeKeys && takeKeys.length > 0 ? ` (${takeKeys.map((chord) => chord.join('+')).join(' or ')})` : '';
   const keyTip = keysText ? `${stop ? 'Stop' : 'Record'}${keysText}` : undefined;
@@ -49,6 +70,9 @@ export function RecordControl({
       tone={coldMode ? 'cold' : 'primary'}
       hint={coldMode ? (stop ? `Stop the cold read${keysText}` : `Start a cold read${keysText}. Nothing is recorded.`) : keyTip}
       pending={pending}
+      // Busy but pressable (#4355): a click does what the take key does while a take is starting, and the name says so.
+      pressableWhilePending={!stopOut}
+      {...(pending ? { 'aria-label': busyName } : {})}
       {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
       aria-keyshortcuts={keyShortcuts}

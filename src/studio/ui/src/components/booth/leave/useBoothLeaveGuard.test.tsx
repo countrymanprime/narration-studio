@@ -769,7 +769,8 @@ describe('useBoothLeaveGuard', () => {
     });
 
     // #3846's review: a start still out is waited for LEAVE_WAIT_MS, not the stop's longer limit, and what is out is judged when the wait begins.
-    it('a pending start that never lands is refused after LEAVE_WAIT_MS, and a start that landed during the question waits as a stop does', async () => {
+    // #4355 changed the first half: a start still out is called off and left, since no stop can be sent for it yet and "Could not stop" was untrue.
+    it('a pending start that never lands is called off after LEAVE_WAIT_MS with no refusal, and a start that landed during the question waits as a stop does', async () => {
       const yes = async (over: Partial<BoothLeaveSession>, landedMeanwhile: boolean) => {
         vi.useFakeTimers();
         const t = setup({ startPending: true, settle: never, ...over });
@@ -787,7 +788,12 @@ describe('useBoothLeaveGuard', () => {
         });
         return t;
       };
-      expect((await yes({}, false)).dialog()?.spec.title).toBe('Could not stop the take');
+      const callOffStart = vi.fn();
+      const pending = await yes({ callOffStart }, false);
+      expect(pending.dialog()).toBeUndefined();
+      expect(callOffStart).toHaveBeenCalledTimes(1);
+      expect(pending.go).toHaveBeenCalledWith('/script');
+      expect(pending.stopRecording).not.toHaveBeenCalled();
       const landed = await yes({}, true);
       expect(landed.dialog(), 'a stop is waited for as long as the stop itself').toBeUndefined();
       await act(async () => {
