@@ -7,6 +7,8 @@ import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useQuietWindow } from '../../quietWindow';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { usePageAreaHeight } from '../../hooks/usePageAreaHeight';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { reviewFinding } from '../../studio/commands/reviewFinding';
@@ -143,7 +145,15 @@ export function ProofPage({
   selectedRef.current = selectedId;
   // Set while a row is pressed (it opens the row's chapter) or selected for the right-click menu (it does not).
   const opening = useRef(false);
-  const inspectorPanel = useRef<HTMLDivElement>(null);
+  const inspectorPanel = useRef<HTMLDivElement | null>(null);
+  // Beside the list the Inspector's card stays in view while the list scrolls, as tall as the page area, and the note scrolls inside it (#4108).
+  const [inspectorCard, setInspectorCard] = useState<HTMLDivElement | null>(null);
+  const holdInspector = useCallback((card: HTMLDivElement | null) => {
+    inspectorPanel.current = card;
+    setInspectorCard(card);
+  }, []);
+  const pageAreaHeight = usePageAreaHeight(inspectorCard);
+  const sideBySide = useMediaQuery('(min-width: 1180px)', true);
   // How long after a saved decision a press for another note is ignored.
   const decidedId = useRef('');
   const decisionWindow = useQuietWindow(350);
@@ -624,9 +634,10 @@ export function ProofPage({
             />
           </div>
           <div
-            ref={inspectorPanel}
+            ref={holdInspector}
+            style={sideBySide && selected ? { height: pageAreaHeight } : undefined}
             // With no note to show it is a placeholder at its own height, not a card the height of the page (XPF-27).
-            className={`min-w-0 scroll-mt-[var(--page-gutter)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 min-[1180px]:col-start-2 min-[1180px]:row-span-2 min-[1180px]:row-start-1 ${selected ? '' : 'min-[1180px]:self-start'}`}
+            className={`min-w-0 scroll-mt-[var(--page-gutter)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 min-[1180px]:col-start-2 min-[1180px]:row-span-2 min-[1180px]:row-start-1 min-[1180px]:self-start ${selected ? 'min-[1180px]:sticky min-[1180px]:top-0' : ''}`}
           >
             {selected ? (
               <Inspector

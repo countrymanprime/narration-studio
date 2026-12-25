@@ -2640,8 +2640,8 @@
   {
     "name": "stop_play stops a recording too",
     "file": "narration_transport.lua",
-    "find": "  if recording() then\n    event(session_dir, 'ERROR', run_id, RECORDING)\n    return\n  end\n  release_isolation(state)\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()",
-    "replace": "  release_isolation(state)\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()"
+    "find": "  if recording() then\n    event(session_dir, 'ERROR', run_id, RECORDING)\n    return\n  end\n  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()",
+    "replace": "  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then\n    reaper.OnStopButton()"
   },
   {
     "name": "set_cursor seeks playback",
@@ -3126,8 +3126,8 @@
   {
     "name": "play_from keeps the stretch an earlier play_range set",
     "file": "narration_transport.lua",
-    "find": "local function play_from(session_dir, state, run_id, text, track_text)\n  state.range = nil",
-    "replace": "local function play_from(session_dir, state, run_id, text, track_text)"
+    "find": "local function play_from(session_dir, state, run_id, text, track_text, release_loop)\n  state.range = nil",
+    "replace": "local function play_from(session_dir, state, run_id, text, track_text, release_loop)"
   },
   {
     "name": "a REAPER the narrator stopped keeps the stretch, so their next play is stopped at its end",
@@ -3234,8 +3234,8 @@
   {
     "name": "a plain play_range leaves an earlier isolation in place",
     "file": "narration_transport.lua",
-    "find": "  else\n    release_isolation(state)\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)",
-    "replace": "  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)"
+    "find": "  else\n    release_isolation(state)\n  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)",
+    "replace": "  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(start, true, true)"
   },
   {
     "name": "an isolation that cannot be written is applied anyway",
@@ -4014,8 +4014,8 @@
   {
     "name": "the host's list of tracks that are not a voice is ignored by record_start",
     "file": "narration_transport.lua",
-    "find": "args[4] or '', args[5] or '')",
-    "replace": "args[4] or '', '')"
+    "find": "args[4] or '', args[5] or '', registry.navigation_release_loop)",
+    "replace": "args[4] or '', '', registry.navigation_release_loop)"
   },
   {
     "name": "the chapter folder can be left out of its own audio",
@@ -4622,5 +4622,41 @@
     "file": "narration_solo_chapter.lua",
     "find": "          state.pending, state.pending_for_take = nil, nil\n          release()\n        else",
     "replace": "          state.pending, state.pending_for_take = nil, nil\n        else"
+  },
+  {
+    "name": "play_from leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "    release_isolation(state)\n  end\n  if release_loop then\n    release_loop()\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(seconds, true, true)",
+    "replace": "    release_isolation(state)\n  end\n  local play_state = reaper.GetPlayState()\n  -- The app moves the cursor here: the stop guard must not put it back.\n  core.cursor_moved()\n  if play_state % 2 == 1 then\n    reaper.SetEditCurPos(seconds, true, true)"
+  },
+  {
+    "name": "play_range releases a kept finding loop before it checks for a recording",
+    "file": "narration_transport.lua",
+    "find": "    event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')\n    return\n  end\n  if recording() then",
+    "replace": "    event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')\n    return\n  end\n  if release_loop then\n    release_loop()\n  end\n  if recording() then"
+  },
+  {
+    "name": "stop_play leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "  release_isolation(state)\n  if release_loop then\n    release_loop()\n  end\n  if reaper.GetPlayState() > 0 then",
+    "replace": "  release_isolation(state)\n  if reaper.GetPlayState() > 0 then"
+  },
+  {
+    "name": "record_start leaves a kept finding loop in place",
+    "file": "narration_transport.lua",
+    "find": "  -- A kept finding loop would loop the take over the note's window.\n  if release_loop then\n    release_loop()\n  end\n",
+    "replace": "  -- A kept finding loop would loop the take over the note's window.\n"
+  },
+  {
+    "name": "fx_range_compare leaves a kept finding loop in place",
+    "file": "narration_range.lua",
+    "find": "  if release_loop then\n    release_loop()\n  end\n  if playing() then",
+    "replace": "  if playing() then"
+  },
+  {
+    "name": "a released finding loop is still held",
+    "file": "narration_navigation.lua",
+    "find": "      restore(state.loop)\n      state.loop = nil\n    end\n  end\n  registry.register('navigate_item'",
+    "replace": "      restore(state.loop)\n    end\n  end\n  registry.register('navigate_item'"
   }
 ]

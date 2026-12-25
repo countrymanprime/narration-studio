@@ -138,7 +138,7 @@ const AHEAD_GIVE_UP_MS = 15_000;
 
 const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
-/** How long a reader waits on one read before it fails with "The host did not answer." (the store joins a read for the stuck age, then starts another). A page that waits on the store for its project shows its own message after the same time (the Script page); the store's own refusal of such a reader comes sooner, after `STUCK_READ_MS`. */
+/** How long a reader waits on one read before it fails with "The app did not answer." (the store joins a read for the stuck age, then starts another). A page that waits on the store for its project shows its own message after the same time (the Script page); the store's own refusal of such a reader comes sooner, after `STUCK_READ_MS`. */
 export const READ_GIVES_UP_MS = 15_000;
 
 /** What a reader that waits on the store for its project is told when the app has not named that project in time (after `STUCK_READ_MS`, 5 s); a page that waits `READ_GIVES_UP_MS` for it says it too. */
@@ -508,7 +508,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       const silent = new Promise<never>(
         (_, reject) =>
           (timer = setTimeout(() => {
-            const error = new Error('The host did not answer.');
+            const error = new Error('The app did not answer.');
             // A read after a write floored every read before it, so a slot that nothing has filled since is left empty, or on its value from before the write, and
             // silent when this read never answers: the give-up is the slot's failure too (a late answer still fills it and clears the error).
             if (options.afterWrite && epoch === before && (goodSeq.get(name) ?? 0) === goodBefore && state.errors[name] === undefined) {
@@ -595,7 +595,7 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
       const answered = await Promise.race([...waiting.map((flight) => flight.promise.then((outcome) => ({ flight, outcome }))), stale]);
       stops.forEach((stop) => stop());
       if (epoch !== mine) return undefined;
-      if (Date.now() >= giveUp) return new Error('The host did not answer.');
+      if (Date.now() >= giveUp) return new Error('The app did not answer.');
       if (answered === STALE) {
         const newer = flights.get(name);
         latest.next ??= newer && newer !== latest && young(newer.at) ? newer : begin(true);

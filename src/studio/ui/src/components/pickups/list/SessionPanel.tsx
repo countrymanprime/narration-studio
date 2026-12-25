@@ -81,7 +81,7 @@ export function SessionPanel({
       title="Pickup session"
       band
       actions={<IconButton action="copy" label="Copy the pickup script" onClick={() => void copy()} />}
-      className="min-w-0 min-[1180px]:sticky min-[1180px]:top-0 min-[1180px]:h-full min-[1180px]:max-h-[calc(100dvh-5.25rem)]"
+      className="min-w-0 min-[1180px]:sticky min-[1180px]:top-0 min-[1180px]:h-full min-[1180px]:max-h-[var(--page-area-height)]"
     >
       {/* Above the list (600 to 1179 px) the same parts run along one row; narrower, they stack. */}
       <div

@@ -82,4 +82,19 @@ describe('createWorkspaceMock', () => {
     expect(alignment.items).toEqual([]);
     expect(alignment.tokens.every((token) => token.item === undefined)).toBe(true);
   });
+
+  it('refuses to go to a word while the mock DAW records (#4109)', async () => {
+    const trackGuid = WIRE_TRACKS_PROJECT.tracks[0].guid;
+    const workspace = createWorkspaceMock({
+      chapters: () => WIRE_CHAPTERS,
+      paragraphs: () => WIRE_PARAGRAPHS,
+      coverageResult: currentResult,
+      project: WIRE_TRACKS_PROJECT,
+      mappings: () => [{ trackGuid, chapterId: chapter.id, chapterTitle: chapter.title, confirmedAt: '2026-01-01T00:00:00Z' }],
+      recording: () => true,
+    });
+    const { tokens } = await workspace.workspaceAlignment(chapter.id);
+    const placed = tokens.find((token) => token.item !== undefined);
+    await expect(workspace.workspaceGoTo(chapter.id, placed!.i)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+  });
 });

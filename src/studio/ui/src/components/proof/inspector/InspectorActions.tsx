@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
+import { overlay } from '../../../overlay/overlayService';
 import { shownFindingNoteType } from '../../../api/contracts/findings';
 import type { Finding } from '../../../types';
 import { Button } from '../../primitives/Button';
@@ -9,7 +10,7 @@ import { AddMarkersButton } from '../../engine/AddMarkers';
 import { dawNameOf, ShowInDawButton } from '../../engine/ShowInDaw';
 import { noteTime } from '../findingFormat';
 import type { EquivalenceApi } from './equivalence';
-import { HearIt, type HearItApi } from './HearIt';
+import { HearIt, NOTE_ACTION_TOPIC, type HearItApi } from './HearIt';
 import { TreatAsSame } from './TreatAsSame';
 
 /** The host calls the icon row makes itself (Hear it's loop and Treat as the same; Show in the DAW is the shared button's); the marker goes through the DAW port. */
@@ -31,8 +32,9 @@ export { dawNameOf };
  * The rebuilt Inspector's icon row: Hear it (the note with 3 s either side, `HearIt`), Show in <DAW>, Add marker in <DAW>, on a one-word
  * misread Treat these two words as the same in later checks (`TreatAsSame`, #2736), Open this chapter in Script, Open this chapter in Booth,
  * and Reopen once a decision is made. The two DAW actions follow `usePort('daw').capabilities()` (`navigate` and `markers`), which also
- * names the DAW, and the note itself; when one is off, the capability's own sentence is shown beside the row. The two links are the
- * caller's: this file imports no router. While the evidence is changed (`inert`) every control in the row is off.
+ * names the DAW, and the note itself; a control that is off says why in its hint. What a press did is a toast, one topic for the row, so
+ * nothing under the row moves (#4108). The two links are the caller's: this file imports no router. While the evidence is changed
+ * (`inert`) every control in the row is off.
  */
 export function InspectorActions({
   finding,
@@ -57,7 +59,6 @@ export function InspectorActions({
   // What the DAW can do, read once and again when its report changes; a press never waits for it, and after a failed read it asks again (`retry`).
   const { caps, failed: capsFailed, retry: readCapabilitiesAgain } = useDawCapabilities();
   const capabilities = caps ?? undefined;
-  const [result, setResult] = useState<{ message: string; failed: boolean }>();
 
   // A note with an item but no time would only move to the item's start, which says nothing about the note (#2800).
   const placed = Boolean(finding.source.item_guid || finding.time_range);
@@ -69,70 +70,57 @@ export function InspectorActions({
   const chapterId = finding.manuscript?.chapter_id;
   const decided = finding.review.status !== 'unreviewed';
 
-  const show = (message: string, failed = false) => setResult({ message, failed });
-  const reasons = [...new Set([noteReason, markerReason].filter((reason): reason is string => Boolean(reason)))];
+  const say = ({ message, failed }: { message: string; failed: boolean }) => {
+    hearSaid.current = false;
+    overlay.toast(message, { tone: failed ? 'error' : undefined, topic: NOTE_ACTION_TOPIC });
+  };
+  // Hear it withdraws only its own "Playing" message (a clip that ended, a stop), never what another button said on the topic since.
+  const hearSaid = useRef(false);
+  const sayHear = (result: { message: string; failed: boolean } | undefined) => {
+    if (result) {
+      say(result);
+      hearSaid.current = true;
+    } else if (hearSaid.current) {
+      hearSaid.current = false;
+      overlay.dismissTopic(NOTE_ACTION_TOPIC);
+    }
+  };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div role="group" aria-label="Actions" className="flex flex-wrap items-center gap-1">
-        <HearIt
-          finding={finding}
-          api={api}
-          dawName={dawName}
-          capabilities={capabilities}
-          capabilitiesFailed={capsFailed}
-          onReadAgain={readCapabilitiesAgain}
-          inert={inert}
-          onResult={setResult}
-        />
-        <ShowInDawButton
-          target={{ kind: 'finding', id: finding.id, reason: noteReason }}
-          when={noteTime}
-          disabled={inert}
-          onResult={({ message, failed }) => show(message, failed)}
-        />
-        <AddMarkersButton
-          target={{ kind: 'finding', id: finding.id, at: finding.time_range ? noteTime(finding.time_range.start) : undefined }}
-          disabled={inert}
-          reason={markerReason}
-          onResult={({ message, failed }) => show(message, failed)}
-        />
-        {/* #2821: the repair launchers act on the item Show in the DAW has just selected. */}
-        {REPAIRABLE_TYPES.has(shownFindingNoteType(finding)) && <RepairInReaperButton />}
-        <TreatAsSame finding={finding} api={api} inert={inert} onNoteRead={onNoteRead} />
-        <IconButton
-          action="openInScript"
-          label="Open this chapter in Script"
-          disabled={inert || !chapterId}
-          onClick={() => chapterId && onOpenScript(chapterId)}
-        />
-        <IconButton
-          action="openInBooth"
-          label="Open this chapter in Booth"
-          disabled={inert || !chapterId}
-          onClick={() => chapterId && onOpenBooth(chapterId)}
-        />
-        <span className="flex-1" />
-        {decided && (
-          // The row's icon buttons' height (alignment audit XPF-14).
-          <Button variant="secondary" disabled={inert} onClick={onReopen}>
-            Reopen
-          </Button>
-        )}
-      </div>
-      {reasons.map((reason) => (
-        <p key={reason} className="text-sm text-[var(--text-muted)]">
-          {reason}
-        </p>
-      ))}
-      {result?.failed ? (
-        <p role="alert" className="text-sm text-[var(--danger-text)]">
-          {result.message}
-        </p>
-      ) : (
-        <p role="status" className="text-sm empty:hidden">
-          {result?.message}
-        </p>
+    <div role="group" aria-label="Actions" className="flex flex-wrap items-center gap-1">
+      <HearIt
+        finding={finding}
+        api={api}
+        dawName={dawName}
+        capabilities={capabilities}
+        capabilitiesFailed={capsFailed}
+        onReadAgain={readCapabilitiesAgain}
+        inert={inert}
+        onResult={sayHear}
+      />
+      <ShowInDawButton target={{ kind: 'finding', id: finding.id, reason: noteReason }} when={noteTime} disabled={inert} onResult={say} />
+      <AddMarkersButton
+        target={{ kind: 'finding', id: finding.id, at: finding.time_range ? noteTime(finding.time_range.start) : undefined }}
+        disabled={inert}
+        reason={markerReason}
+        onResult={say}
+      />
+      {/* #2821: the repair launchers act on the item Show in the DAW has just selected. */}
+      {REPAIRABLE_TYPES.has(shownFindingNoteType(finding)) && <RepairInReaperButton />}
+      <TreatAsSame finding={finding} api={api} inert={inert} onNoteRead={onNoteRead} />
+      <IconButton
+        action="openInScript"
+        label="Open this chapter in Script"
+        disabled={inert || !chapterId}
+        onClick={() => chapterId && onOpenScript(chapterId)}
+      />
+      <IconButton action="openInBooth" label="Open this chapter in Booth" disabled={inert || !chapterId} onClick={() => chapterId && onOpenBooth(chapterId)} />
+      <span className="flex-1" />
+      {decided && (
+        // The row's icon buttons' height (alignment audit XPF-14).
+        <Button variant="secondary" disabled={inert} onClick={onReopen}>
+          Reopen
+        </Button>
       )}
     </div>
   );
