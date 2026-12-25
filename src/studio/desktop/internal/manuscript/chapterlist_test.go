@@ -78,28 +78,39 @@ func TestTheParagraphIDsReadCarriesEachChaptersOwnInOrderAndTheListNone(t *testi
 	}
 }
 
+// growthRatio is how many times as long `large` takes as `small`, the fastest of several turns of each. Other work on the machine only ever adds time, and adds
+// more to the longer run, so a median read a busy machine as a slow read (#4483: 9.0x to 17x on a linear one). The fastest turn is the one nothing interrupted.
+// The turns alternate, so a change in load falls on both sizes.
+func growthRatio(t *testing.T, small, large func()) float64 {
+	t.Helper()
+	timed := func(run func()) time.Duration {
+		start := time.Now()
+		run()
+		return time.Since(start)
+	}
+	fastSmall, fastLarge := timed(small), timed(large)
+	for range 30 {
+		fastSmall, fastLarge = min(fastSmall, timed(small)), min(fastLarge, timed(large))
+	}
+	t.Logf("fastest: %v and %v", fastSmall, fastLarge)
+	return float64(fastLarge) / float64(fastSmall)
+}
+
 // The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
-// as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16), so one slow run does not decide it.
+// as long (#3560). The limit lies between linear (4) and quadratic (16). The books are small enough that a run fits in one turn of the scheduler.
 func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
-	median := func(chapters int) time.Duration {
+	read := func(chapters int) func() {
 		service := bookOf(t, chapters, 5)
-		if _, err := service.ParagraphIDs(); err != nil { // loads the file once
-			t.Fatal(err)
-		}
-		runs := make([]time.Duration, 7)
-		for i := range runs {
-			start := time.Now()
+		run := func() {
 			if _, err := service.ParagraphIDs(); err != nil {
 				t.Fatal(err)
 			}
-			runs[i] = time.Since(start)
 		}
-		slices.Sort(runs)
-		return runs[len(runs)/2]
+		run() // loads the file once
+		return run
 	}
-	small, large := median(1000), median(4000)
-	if ratio := float64(large) / float64(small); ratio > 9 {
-		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
+	if ratio := growthRatio(t, read(500), read(2000)); ratio > 9 {
+		t.Fatalf("2,000 chapters took %.1fx as long as 500; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 
@@ -139,18 +150,16 @@ func TestAChaptersParagraphsAreThatChaptersOwnInFileOrder(t *testing.T) {
 }
 
 // Asking for every chapter's paragraphs (the pickup list, the preview) walked every paragraph for each chapter, so quadrupling the book took
-// about sixteen times as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16). The loop asks one
-// Book: a Service.Paragraphs call is a read of the whole file, so calling it for every chapter is itself the square (#3896).
+// about sixteen times as long (#3560). The limit lies between linear (4) and quadratic (16). The loop asks one Book: a Service.Paragraphs call
+// is a read of the whole file, so calling it for every chapter is itself the square (#3896).
 func TestReadingEveryChaptersParagraphsGrowsWithTheBookNotWithItsSquare(t *testing.T) {
-	median := func(chapters int) time.Duration {
+	read := func(chapters int) func() {
 		service := bookOf(t, chapters, 5)
 		list, err := service.ChaptersUnmeasured()
 		if err != nil {
 			t.Fatal(err)
 		}
-		runs := make([]time.Duration, 7)
-		for i := range runs {
-			start := time.Now()
+		return func() {
 			book, err := service.Book()
 			if err != nil {
 				t.Fatal(err)
@@ -158,14 +167,10 @@ func TestReadingEveryChaptersParagraphsGrowsWithTheBookNotWithItsSquare(t *testi
 			for _, chapter := range list {
 				book.Paragraphs(chapter["id"].(string))
 			}
-			runs[i] = time.Since(start)
 		}
-		slices.Sort(runs)
-		return runs[len(runs)/2]
 	}
-	small, large := median(1000), median(4000)
-	if ratio := float64(large) / float64(small); ratio > 9 {
-		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
+	if ratio := growthRatio(t, read(500), read(2000)); ratio > 9 {
+		t.Fatalf("2,000 chapters took %.1fx as long as 500; linear is about 4x, quadratic about 16x", ratio)
 	}
 }
 
