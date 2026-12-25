@@ -20,6 +20,9 @@ import (
 // a single undo block in REAPER, like delete_range.
 const fxRangeTimeout = readThenWriteTimeout
 
+// fxApplyTimeout bounds an apply, which waits for two reads (the chain list and the track) before its command.
+const fxApplyTimeout = readThenWriteTimeout + bridge.DefaultAnswerTimeout + bridge.LateAnswerWait
+
 const (
 	// fxRangeBadChainSentence is apply_fx_range's and remove_fx_range's own answer for a chain REAPER does not list
 	// (bridge's badChainSentence), so the page reads the same words whichever side refused.
@@ -44,10 +47,10 @@ const (
 func (h *Host) DawApplyFxToRange(chapterID string, firstToken int, lastToken int, chainName string, fadeMs int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
-	ctx, cancel := context.WithTimeout(context.Background(), fxRangeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), fxApplyTimeout)
 	defer cancel()
 	run := h.runLog.Begin("apply_fx_range", "chapter_id", chapterID)
-	result, err := dawApplyFxToRangeIn(ctx, svc, resolver.Support(dawport.CapFXRange), svc.rangeFX, fxChainNamesOf(svc), chapterID, firstToken, lastToken, chainName, fadeMs)
+	result, err := dawApplyFxToRangeIn(ctx, svc, resolver.Support(dawport.CapFXRange), svc.rangeFX, h.rangeItems(svc, resolver), fxChainNamesOf(svc), chapterID, firstToken, lastToken, chainName, fadeMs)
 	endFxRangeRun(run, result, err)
 	return encodeBinding(result, err)
 }
@@ -101,7 +104,7 @@ func fxChainNamesOf(svc hostServices) fxChainNames {
 
 // dawApplyFxToRangeIn is DawApplyFxToRange with the launch's fx_range support, role and chain list given. applier is nil
 // with no live adapter.
-func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier, chains fxChainNames,
+func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.Support, applier dawport.RangeFXApplier, live splitLive, chains fxChainNames,
 	chapterID string, firstToken, lastToken int, chainName string, fadeMs int) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -109,7 +112,7 @@ func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.
 	if fadeMs < 0 || fadeMs > bridge.MaxCutFadeMs {
 		return dawport.Refused(cutBadFadeSentence), nil
 	}
-	resolved, refused, err := resolveFxRange(svc, chapterID, firstToken, lastToken)
+	resolved, view, refused, err := resolveFxRangeIn(svc, chapterID, firstToken, lastToken)
 	if err != nil || refused != nil {
 		return refusedOr(refused), err
 	}
@@ -126,7 +129,11 @@ func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.
 	if !slices.Contains(names, chainName) && (!truncated || !plainChainName(chainName)) {
 		return dawport.Refused(fxRangeBadChainSentence), nil
 	}
-	result, err := applier.ApplyFXToRange(ctx, dawport.FXRangeRequest{RangeRequest: resolved.Request, ChainID: chainName, ChainName: chainName, FadeMs: fadeMs})
+	now, moved, err := followItem(ctx, name, live, view, resolved.Request)
+	if err != nil || moved != nil {
+		return refusedOr(moved), err
+	}
+	result, err := applier.ApplyFXToRange(ctx, dawport.FXRangeRequest{RangeRequest: now, ChainID: chainName, ChainName: chainName, FadeMs: fadeMs})
 	if err != nil {
 		return fxRangeRefusal(name, err), nil
 	}
@@ -182,18 +189,25 @@ func refusedOr(refused *dawport.Result) dawport.Result {
 // resolveFxRange resolves the token range as DawDeleteRange does (passagetakes.ResolveRange), first refusing in an
 // effect's words the two refusals ResolveRange words for a cut: a word nothing was heard for, and a range with no time.
 func resolveFxRange(svc hostServices, chapterID string, first, last int) (passagetakes.CutRange, *dawport.Result, error) {
+	resolved, _, refused, err := resolveFxRangeIn(svc, chapterID, first, last)
+	return resolved, refused, err
+}
+
+// resolveFxRangeIn is resolveFxRange with the alignment it read, which a range sent with its times is followed against.
+func resolveFxRangeIn(svc hostServices, chapterID string, first, last int) (passagetakes.CutRange, coverage.AlignmentView, *dawport.Result, error) {
+	var view coverage.AlignmentView
 	if svc.coverage == nil {
-		return passagetakes.CutRange{}, nil, errNoProject
+		return passagetakes.CutRange{}, view, nil, errNoProject
 	}
 	view, err := svc.coverage.Alignment(chapterID, coverageSettings(svc.settings).Alignment)
 	if err != nil {
-		return passagetakes.CutRange{}, nil, err
+		return passagetakes.CutRange{}, view, nil, err
 	}
 	if refused := fxRangeUnplayable(view, first, last); refused != nil {
-		return passagetakes.CutRange{}, refused, nil
+		return passagetakes.CutRange{}, view, refused, nil
 	}
 	resolved, refused := passagetakes.ResolveRange(view, chapterID, first, last)
-	return resolved, refused, nil
+	return resolved, view, refused, nil
 }
 
 // fxRangeUnplayable is the refusal for a range inside the alignment that holds a word not heard, or whose first word has no

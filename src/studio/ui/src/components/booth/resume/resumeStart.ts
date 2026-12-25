@@ -33,7 +33,8 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
 /**
  * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then the
  * word after the last one the recording reaches (`recordedThrough`, the host's one value), so a half-recorded chapter reopens at the
- * half; then the place the narrator last read to in this chapter (kept per project and chapter); then the top. A complete chapter has
+ * half; a chapter the host is sure has nothing recorded opens at its top (#3858); else the place the narrator last read to in this chapter (kept
+ * per project and chapter); then the top. A complete chapter has
  * nothing left to record, so it opens where the narrator left it, else at the top. A recorded or kept paragraph the text no longer has
  * (the script was edited) is passed over rather than guessed at.
  */
@@ -42,14 +43,17 @@ export function resumeStart(args: {
   explicit?: boolean;
   recorded?: RecordedThrough;
   kept?: ChapterPlace | null;
+  /** The host is sure the chapter has no recording (`nothingRecorded`); false when it has one or cannot say. */
+  nothingRecorded?: boolean;
 }): ResumeStart {
-  const { paragraphs, explicit, recorded, kept } = args;
+  const { paragraphs, explicit, recorded, kept, nothingRecorded } = args;
   if (explicit) return { place: null, reason: 'explicit' };
   if (recorded && !recorded.complete) {
     const last = within(paragraphs, recorded);
     if (last) return { place: after(paragraphs, last), reason: 'recorded' };
   }
-  const left = kept ? within(paragraphs, kept) : null;
+  // With nothing recorded the chapter starts at its beginning, wherever it was last read (#3858). Where the host cannot say, the kept place stands.
+  const left = kept && !nothingRecorded ? within(paragraphs, kept) : null;
   if (left) return { place: left, reason: 'kept' };
   return { place: null, reason: 'start' };
 }

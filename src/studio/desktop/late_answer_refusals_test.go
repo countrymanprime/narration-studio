@@ -89,6 +89,7 @@ func TestEveryReadThenWriteDeadlineCoversBothWaits(t *testing.T) {
 	for name, timeout := range map[string]interface{ Seconds() float64 }{
 		"fxRangeTimeout": fxRangeTimeout, "stackTakesTimeout": stackTakesTimeout, "splitTakeTimeout": splitTakeTimeout,
 		"reduceRangeGainTimeout": reduceRangeGainTimeout, "repairClickTimeout": repairClickTimeout, "trimRangeTimeout": trimRangeTimeout,
+		"deleteRangeTimeout": deleteRangeTimeout, "replaceTimeout": replaceTimeout,
 	} {
 		if timeout.Seconds() < covers.Seconds() {
 			t.Errorf("%s is %v s, shorter than a patient read and the command's wait (%v)", name, timeout.Seconds(), covers)

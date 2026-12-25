@@ -39,6 +39,9 @@ export type ManuscriptChapter = {
   recordedUnavailable?: RecordedUnavailable;
   /** How far the chapter is recorded; absent when nothing says any of it is. Only on the chapter list. */
   recordedThrough?: RecordedThrough;
+  /** Set only when the host is sure the chapter has no recording (its saved track is empty and no take or check ever heard it). Absent means it
+   * cannot say (no track length, or takes the DAW's project has not saved yet). Only on the chapter list. */
+  nothingRecorded?: true;
   status: ChapterStatus;
   /** Omitted by manuscripts imported before structural classification. */
   contentKind?: ManuscriptContentKind;
