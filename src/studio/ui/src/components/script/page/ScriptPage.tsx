@@ -382,6 +382,8 @@ function ScriptWorkspace({
     const ribbon = document.querySelector<HTMLElement>(`[data-para] [data-bm="${editAfterAdd}"]`);
     if (!ribbon) return;
     setEditAfterAdd(null);
+    // The line can start above the reader (a tall paragraph, a long selection): the editor opens where the narrator sees it, not off the window.
+    ribbon.scrollIntoView?.({ block: 'nearest' });
     ribbon.click();
   }, [editAfterAdd, list]);
 

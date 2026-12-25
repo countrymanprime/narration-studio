@@ -227,3 +227,26 @@ test('B ignores a selection whose words are out of sight while the end of its pa
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(hidden.words);
 });
+
+// The bookmark can land on a line that starts above the reader: its ribbon and editor must come into view, not take the keyboard off screen.
+for (const tail of [60, 150, 300])
+  for (const selected of [true, false])
+    test(`B with ${tail} px of a tall paragraph showing${selected ? ' and a hidden selection' : ''} opens the editor in view`, async ({ page }) => {
+      await page.setViewportSize({ width: 1100, height: 800 });
+      await page.goto('/script');
+      const long = line(page, 'p-10');
+      await expect(long).toBeAttached({ timeout: 15_000 });
+      await long.evaluate((row) => row.scrollIntoView({ block: 'start' }));
+      if (selected) await long.locator('p').dblclick({ position: { x: 10, y: 10 } });
+      // A real wheel turn first: until the narrator has touched it, the reader holds the place it opened at.
+      await reader(page).hover();
+      await page.mouse.wheel(0, 1);
+      await long.evaluate((row, shown) => {
+        const view = row.closest('[role="region"]')!;
+        view.scrollTop += row.getBoundingClientRect().bottom - view.getBoundingClientRect().top - shown;
+      }, tail);
+      await page.keyboard.press('b');
+      const dialog = page.getByRole('dialog', { name: 'Edit bookmark' });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('[data-para] [data-bm]')).toBeInViewport();
+    });
