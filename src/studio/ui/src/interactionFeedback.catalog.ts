@@ -68,8 +68,10 @@ for (const rows of AREAS) {
  */
 export const SILENT_CATCHES: Record<string, string> = {
   'src/components/script/bookmarks/model/useBookmarks.ts#1':
-    "The bookmarks read on mount: a failure is recorded in the store's `errors`; no page shows it for bookmarks, so the list reads as empty until an event, the window's focus or a mount reads it again.",
+    "The bookmarks read on mount: a failure is recorded in the store's `errors`; the B, [ and ] keys and the jump menu say it, with Retry, while no list is held.",
   'src/components/script/bookmarks/model/useBookmarks.ts#2':
+    "The bookmarks Retry: a failure is recorded in the store's `errors` again, so the keys and the jump menu go on saying it.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#3':
     "The bookmarks asked again after the store was emptied: the same record and the same later reads as the mount's; it is not asked again while the failure stands.",
   'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
   'src/components/layout/RunningMark.tsx#2':

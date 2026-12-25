@@ -58,6 +58,36 @@ const field = () => screen.getByRole('combobox');
 const names = () => screen.queryAllByRole('option').map((option) => option.textContent ?? '');
 
 describe('JumpMenu', () => {
+  it('stays open on a row that says so, and asks the providers again once it has run (#4608)', async () => {
+    let read = false;
+    cleanups.push(
+      registerCommandProvider(() =>
+        read
+          ? [command('t.roses', 'Bookmarks', 'Bookmark: Roses')]
+          : [
+              {
+                id: 't.retry',
+                group: 'Bookmarks',
+                label: 'The bookmarks could not be read',
+                sub: 'Retry',
+                staysOpen: true,
+                run: async () => void (read = true),
+              },
+            ],
+      ),
+    );
+    const { open } = mount({ initialGroup: 'Bookmarks' });
+    act(() => void open());
+    expect(names().some((name) => name.includes('The bookmarks could not be read'))).toBe(true);
+    await act(async () => void fireEvent.keyDown(field(), { key: 'ArrowDown' }));
+    await act(async () => {
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(names().some((name) => name.includes('Bookmark: Roses'))).toBe(true);
+    expect(field()).toBeTruthy();
+  });
+
   it('opens-at-a-group: initialGroup lists that group with the way back, and All commands returns to the groups', async () => {
     const { open } = mount({ initialGroup: 'Zoom' });
     act(() => void open());

@@ -14,6 +14,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { LoadErrorPanel } from '../../../layout/LoadError';
 import type { ManuscriptChapter, ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import { chapterHeading, headingName } from '../../../../chapterHeading';
 import { EDITABLE } from '../../../../input/targets';
@@ -43,6 +44,8 @@ export type ReaderProps = {
   chapters: readonly ManuscriptChapter[];
   /** A chapter's paragraphs, or undefined while they are not read yet. Keep the arrays the same until the text changes. */
   paragraphsOf: (chapterId: string) => readonly ManuscriptParagraph[] | undefined;
+  /** Why a chapter's text is missing, when its read failed: the block drawn where the text would be, until it is there. */
+  failureOf?: (chapterId: string) => { message: string; retry: () => void } | undefined;
   /** Called when a chapter's paragraphs are wanted (its body is about to be drawn), so the owner can read them. */
   onNeedParagraphs?: (chapterId: string) => void;
   sources: LayerSources;
@@ -165,6 +168,7 @@ function StickyHeader({
 type SectionProps = {
   chapter: ManuscriptChapter;
   paragraphs: readonly ManuscriptParagraph[] | undefined;
+  failure?: { message: string; retry: () => void };
   drawn: boolean;
   layersFor: (paragraph: ManuscriptParagraph) => readonly Layer[];
   findBy: ReadonlyMap<string, readonly FindRange[]>;
@@ -185,7 +189,8 @@ type SectionProps = {
  * on a long book (#3766).
  */
 const Section = memo(function Section(props: SectionProps) {
-  const { chapter, paragraphs, drawn } = props;
+  const { chapter, paragraphs, drawn, failure } = props;
+  const estimated = Math.max(120, Math.round(chapter.wordCount * EST_PX_PER_WORD));
   const rows = paragraphs ?? NO_PARAS;
   return (
     <Fragment>
@@ -219,8 +224,22 @@ const Section = memo(function Section(props: SectionProps) {
             onPickSpeaker={props.onPickSpeaker}
           />
         ))
+      ) : drawn && failure ? (
+        // The estimated height stays, so the chapters after it are not drawn and read for nothing.
+        // In the app's own type, not the reader's: it is a message about the page, not a line of the book.
+        <div className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif]" style={{ minHeight: estimated }}>
+          <LoadErrorPanel
+            title="This chapter could not be read"
+            message={failure.message}
+            retry={() => {
+              // The panel goes with the read: the keyboard stays at this chapter's heading.
+              document.querySelector<HTMLElement>(`[data-bound][data-ch="${chapter.id}"] h2`)?.focus({ preventScroll: true });
+              failure.retry();
+            }}
+          />
+        </div>
       ) : (
-        <div data-pending-chapter={chapter.id} aria-hidden="true" style={{ height: Math.max(120, Math.round(chapter.wordCount * EST_PX_PER_WORD)) }} />
+        <div data-pending-chapter={chapter.id} aria-hidden="true" style={{ height: estimated }} />
       )}
       {drawn && paragraphs && !rows.length ? <div className="text-[var(--text-muted)]">Chapter text appears here.</div> : null}
     </Fragment>
@@ -237,6 +256,7 @@ export function Reader(props: ReaderProps) {
   const {
     chapters,
     paragraphsOf,
+    failureOf,
     onNeedParagraphs,
     sources,
     vars,
@@ -792,6 +812,7 @@ export function Reader(props: ReaderProps) {
               key={chapter.id}
               chapter={chapter}
               paragraphs={paragraphsOf(chapter.id)}
+              failure={failureOf?.(chapter.id)}
               drawn={drawn.has(i)}
               layersFor={layersFor}
               findBy={findState.by}

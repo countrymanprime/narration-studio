@@ -128,6 +128,8 @@ function JumpMenu({
   }, [page]);
 
   const pageRows = useMemo(() => pageEntries(page, loaded), [page, loaded]);
+  // Counts the rows that ran and stayed (`staysOpen`): the providers are asked again for each.
+  const [asked, setAsked] = useState(0);
   const commands = useMemo<Entry[]>(() => {
     const off = disabledReasons?.() ?? {};
     const replaced = new Set(page?.supersedes ?? []);
@@ -151,11 +153,13 @@ function JumpMenu({
         hint: row.hint,
         source: 'command',
         disabledReason: row.disabledReason,
+        sub: row.sub,
+        staysOpen: row.staysOpen,
         run: row.run,
       })),
     ].filter((entry) => !replaced.has(entry.groupName));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the reasons are read once per open, like the providers.
-  }, [catalog, keymap, runCommand, page]);
+  }, [catalog, keymap, runCommand, page, asked]);
 
   const raw = query.trim();
   const commandsOnly = raw.startsWith('>');
@@ -221,9 +225,14 @@ function JumpMenu({
     } else if (entry.opens) {
       setGroup(entry.opens);
       setActive(0);
+    } else if (entry.staysOpen) {
+      // After the page has drawn what came of it, so the providers registered then are the ones asked.
+      void Promise.resolve(entry.run())
+        .catch((error: unknown) => console.warn('A jump menu row that stays open failed.', error))
+        .then(() => setTimeout(() => setAsked((n) => n + 1)));
     } else {
       close();
-      entry.run();
+      void entry.run();
     }
   };
 
