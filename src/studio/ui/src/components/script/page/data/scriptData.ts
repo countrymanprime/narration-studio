@@ -192,7 +192,7 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
   let stop: (() => void) | null = null;
 
   /** The old project's answers are dropped and what the page was reading is read for the new one. */
-  const switchProject = () => {
+  const switchProject = (atAnswer = false) => {
     const hadChapters = Boolean(state.chapters);
     const lists = (Object.keys(readers) as ScriptList[]).filter((list) => list !== 'chapters' && state[list]);
     const chapterIds = Object.keys(state.paragraphs);
@@ -200,7 +200,9 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     forgetOldProjectReads();
     // The old project's list goes with it; the page follows what the store reads for the new project (`followChapters`).
     set({ cues: {}, paragraphs: {}, chapters: undefined });
-    if (hadChapters) void load('chapters');
+    // At the host's answer the store's list is already the answered project's (it is stamped): it is taken as held, not read again.
+    const put = (value: Loadable<ManuscriptChapter[]>) => set({ ...state, chapters: value });
+    if (hadChapters) void (atAnswer ? read('chapters', undefined, put, () => ports.readChapters(false)) : load('chapters'));
     lists.forEach((list) => void load(list));
     chapterIds.forEach((chapterId) => void loadParagraphs(chapterId));
     void loadCues(cueChapterIds);
@@ -225,7 +227,7 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
       const again = gap || (emptied && readUnder !== undefined && project !== readUnder);
       gap = false;
       readUnder = project;
-      if (again) switchProject();
+      if (again) switchProject(true);
     };
     const off = store.subscribe(heard);
     // A switch between the page's render and this subscription is heard now.
@@ -251,6 +253,7 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
       if (now === seen) return;
       seen = now;
       readUnder = ports.store?.project();
+      gap = ports.store?.unheard() ?? false;
       forgetOldProjectReads();
       state = { cues: {}, paragraphs: {} };
     },

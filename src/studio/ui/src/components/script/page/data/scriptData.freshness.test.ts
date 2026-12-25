@@ -447,9 +447,10 @@ describe('the chapter text on Script when the store hears of another project (#4
     });
     store.setProject(project);
     const manuscriptParagraphs = vi.fn(async (chapterId: string) => [{ id: `${project}:${chapterId}` }]);
+    const readChapters = vi.fn(async (_fresh?: boolean) => []);
     const data = createScriptData({
       store,
-      readChapters: async () => [],
+      readChapters,
       manuscript: { manuscriptParagraphs },
       marks: { marksList: async () => ({ marks: [] }) },
       scriptPrep: { scriptPrepList: async () => ({ chapters: [], words: [] }) },
@@ -461,6 +462,7 @@ describe('the chapter text on Script when the store hears of another project (#4
       data,
       store,
       manuscriptParagraphs,
+      readChapters,
       host: (next: string) => (project = next),
       text: () => data.getState().paragraphs.c1?.value?.map((line) => line.id),
     };
@@ -474,6 +476,17 @@ describe('the chapter text on Script when the store hears of another project (#4
     store.setProject('/b');
     await settle();
     expect(text()).toEqual(['/b:c1']);
+  });
+
+  it('takes the chapter list as held when the host answers an attach', async () => {
+    const { data, store, readChapters } = rig();
+    await data.load('chapters');
+    store.reset();
+    await settle();
+    readChapters.mockClear();
+    store.setProject('/a');
+    await settle();
+    expect(readChapters.mock.calls).toEqual([[false]]);
   });
 
   it('is read again when the host answers an attach, so text read before that answer is never kept', async () => {
