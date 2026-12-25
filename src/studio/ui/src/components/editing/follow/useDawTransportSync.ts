@@ -13,6 +13,9 @@ import { useVisible } from './useDawPlayPosition';
 export const LEASE_RENEW_MS = 3000;
 /** How long a play the app started may go without a position from the DAW before the page stops and says so. */
 export const SILENT_MS = 3000;
+/** How long a play may be unanswered with the lease held before silence counts: past the host's own wait for it (3 s and 20 s more), so
+ * only a call that never comes back ends here. */
+export const ANSWER_OWED_MS = 26_000;
 /** How often the DAW's play head is carried on between two of its readings, so the lit word advances word by word and does not wait for the next reading. */
 export const EXTRAPOLATE_MS = 50;
 /** How long a play asked before the watch lease was answered may go without a position before the page stops it and the DAW. */
@@ -113,6 +116,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
   /** The cursor key this hook placed from the DAW, so the page's cursor effect does not write it back. */
   const fromDaw = useRef<string | null>(null);
   const lastHeard = useRef(0);
+  /** The play (its `epoch`) whose answer the DAW still owes. */
+  const unanswered = useRef<number | null>(null);
   /** The stretch the DAW was asked to play and stop itself at: the document second the page's play ends at and the project second the DAW's does, and the
    * last play head heard while it played. */
   const range = useRef<{ docEnd: number; projectEnd: number; head: number; startedAt: number; length: number } | null>(null);
@@ -137,10 +142,20 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     let alive = true;
     // A renewal that answers as the last one did changes nothing, so the page does not render every 3 s.
     const answer = (next: typeof lease): void => setLease((was) => (was.state === next.state && was.why === next.why ? was : next));
+    // On a slow link renewals overlap, so one answered after a newer one says nothing: a lost renewal is refused long after the
+    // ones behind it were answered (#3752).
+    let sent = 0;
+    let heard = 0;
     const renew = (): void => {
+      const mine = ++sent;
+      const newest = (next: typeof lease): void => {
+        if (!alive || mine < heard) return;
+        heard = mine;
+        answer(next);
+      };
       sync.dawTransportSync('watch', 0).then(
-        (result) => alive && answer(result.ok ? { state: 'ready', why: null } : { state: 'refused', why: result.message || null }),
-        () => alive && answer({ state: 'refused', why: null }),
+        (result) => newest(result.ok ? { state: 'ready', why: null } : { state: 'refused', why: result.message || null }),
+        () => newest({ state: 'refused', why: null }),
       );
     };
     renew();
@@ -331,6 +346,9 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       }
       if (Date.now() - lastHeard.current <= (leased ? SILENT_MS : UNWATCHED_MS)) return;
       if (!leased && r) return;
+      // A play the DAW has not answered yet has no position to send: on a slow link that is not a DAW gone quiet (#3752). The host
+      // bounds the answer, and the silence counts from it.
+      if (leased && unanswered.current === epoch.current && Date.now() - lastHeard.current <= ANSWER_OWED_MS) return;
       owns.current = false;
       dawPlaying.current = false;
       epoch.current += 1;
@@ -375,6 +393,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       let why: string;
       recordingRefusal.current = false;
       asking.current += 1;
+      unanswered.current = mineEpoch;
       try {
         dawPlayOwner.claim(token);
         const result = stretch
@@ -387,6 +406,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
         why = 'The DAW could not be asked to play.';
       } finally {
         asking.current -= 1;
+        if (unanswered.current === mineEpoch) unanswered.current = null;
       }
       guard.settled(generation, ok);
       // The stretch's clock runs from the DAW accepting the play, not from asking: a REAPER busy with another command answers late.

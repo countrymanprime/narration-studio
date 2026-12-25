@@ -14,8 +14,8 @@ import (
 	"desktop/internal/dawport"
 )
 
-// Timeout is the usual wait for one call to the DAW and the wait the "did not answer" sentence names. The host gives a play, a stop or a
-// cursor move longer, so that one the DAW has read is waited for; the watch keeps this.
+// Timeout is the usual wait for one call to the DAW and the wait the "did not answer" sentence names. The host gives every call longer
+// (transportSyncContext), so that a slow link is not a failure.
 const Timeout = 3 * time.Second
 
 // Lease is the position-stream lease one "watch" asks for. The page renews it every Lease/2, so one missed renewal is tolerated and a closed page
