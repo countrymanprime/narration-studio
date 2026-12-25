@@ -105,6 +105,8 @@ export const SAID_MS = 5_000;
  */
 type UndoToastOptions = {
   durationMs?: number;
+  /** `error` for one that also says something did not work. */
+  tone?: ToastTone;
   entry: number;
   /** The toast outlives this many moves: one raised as the narrator leaves ("Take saved" after Stop and leave) is about a change they are leaving, and must be there on the page they land on. */
   survivesMoves?: number;
@@ -293,6 +295,7 @@ export function createOverlayService(): OverlayService {
         text,
         {
           durationMs: options?.durationMs,
+          tone: options.tone,
           action: {
             label: 'Undo',
             ...(options.keys ? { keys: options.keys } : {}),

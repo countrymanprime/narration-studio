@@ -194,6 +194,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/suspected/SuspectedLines.tsx#2': no(RF),
   'src/components/booth/suspected/useSuspectedPickups.ts#1': no(RF),
+  'src/components/booth/suspected/useSuspectedPickups.ts#2': no(
+    'Says the take is saved and that its lines are on Proof, where they are reviewed; the step runs once, from lines the app has let go of.',
+  ),
   'src/components/booth/voices/useBoothVoices.ts#1': yes(
     "The host's voice read changes nothing; Retry reads it again with the shared tracks (one toast for a run of failed reads).",
   ),
