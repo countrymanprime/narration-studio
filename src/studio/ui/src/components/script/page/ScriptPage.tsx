@@ -631,8 +631,7 @@ function ScriptWorkspace({
     const fill = Array.from(reader?.querySelectorAll('button') ?? []).find((button) => button.textContent === 'Fill in');
     (fill ?? reader)?.focus({ preventScroll: true });
   };
-  // The banner stays behind the dialog: the button the dialog was opened from has to be there when it closes, to take the keyboard back (#4625).
-  const banner = credits.setup?.banner && (
+  const banner = credits.setup?.banner && !fillingIn && (
     // The reader's 8 px top padding and this 4 px put the banner 12 px under the header, the gap the card keeps under it (XSC-15).
     <div className="pt-1 font-sans">
       <CreditsSetupBanner state={credits.setup} notify={notify} onDone={credits.setSetup} onFillIn={() => setFillingIn(true)} />
