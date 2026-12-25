@@ -104,6 +104,7 @@ func (h *Host) GuideDialogueCuesIn(chapterIDs []string) (string, error) {
 // cue. speakerEntityID "unknown" or "" clears the cue back to unknown; a
 // rebuild never overwrites a correction (mirroring src/studio/sidecars/manuscript-guide/core/manuscript_guide.py's lock guard).
 func (h *Host) GuideCorrectCue(cueID, speakerEntityID string) (string, error) {
+	defer h.holdProject()()
 	svc := h.services().guide
 	if svc == nil {
 		return "", errNoProject

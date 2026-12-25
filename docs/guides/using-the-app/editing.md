@@ -208,7 +208,7 @@ is a hairline. A chapter recorded quietly draws as tall as one that was normalis
 click or plosive does not make the rest small. Each bar is two layers, as in REAPER: a faint bar for the peak (the highest and lowest sample in each 20 ms) and a solid core inside it for the RMS (the average loudness of that 20 ms), on the same scale. The core is always shorter than the peak, and it shows how loud a word is as against how sharp its loudest sample is.
 While the chapter plays, the bars already played are in the accent colour and the rest grey, and a swell travels with the playhead, like a
 stadium wave: the bars just ahead of it rise, the ones under it stand up to half again their own height and the ones behind settle back, so
-the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. While the waveform is still being read, a low row of grey bars stands in its place with a
+the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. The chapter you asked for last is read before the ones still being read for an earlier ask, and opening another project stops the reads of the one you left. While the waveform is still being read, a low row of grey bars stands in its place with a
 swell crossing it from left to right about every second and a half. With **Motion** set to reduce in Settings (or Windows asking for
 it), nothing moves.
 
@@ -253,6 +253,9 @@ both ranges; the cut or effect goes on the whole words. Making it exact needs a 
 ![Editing - a range drawn on the waveform with an edge inside a word, zoomed in: the two handles, the arrows at its ends, the partly covered word and the sub-word preview](../../images/ui/editing-range.webp)
 
 ## Deleting words and their audio
+
+The words of the chapter’s spoken title cannot be deleted, muted, given an effect or replaced here: those buttons are off
+for a selection that includes one. Leave them out of the selection, or change them in the DAW.
 
 **Delete words and audio** (Delete) asks first. The question names the words, where the cut starts and ends (moved to
 the nearest zero crossings), the track, and what happens to the gap: close it, so later audio on the track moves up, or
@@ -397,7 +400,9 @@ stay in the Story Bible.
 A dot with a hollow ring says the words changed since the sample was marked; the sample still plays. A dashed ring says the audio
 file is missing or changed; it cannot play, and the Story Bible has **Check again** and **Delete**. A sample whose last word is no
 longer in the chapter is drawn once above the script as "A voice sample whose words moved". If a recording starts while a
-sample plays, it stops and the app says so; nothing plays while the recording lasts.
+sample plays, it stops and the app says so; nothing plays while the recording lasts. Pressing any play button then, the
+bar's **Play** included, says "REAPER is recording, so nothing plays. Stop recording first." at once, and the message goes when the
+recording ends.
 
 ## Takes
 

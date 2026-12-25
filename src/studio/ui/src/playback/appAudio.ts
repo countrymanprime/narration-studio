@@ -34,8 +34,11 @@ export function registerPlayNotice(topic: string): () => void {
 /** The DAW records (its name) or does not (null). The start of a recording stops whatever the app plays and says why, once. */
 export function setDawRecording(name: string | null): void {
   const started = name !== null && recording === null;
-  // Over: a message saying the DAW records must not stand while the app plays again.
-  if (name === null && recording !== null) withdrawStoppedNotice();
+  // Over: no message saying the DAW records may stand while the app plays again, whichever page or topic it is on.
+  if (name === null && recording !== null) {
+    const over = [recordingSentence(recording), stoppedForRecordingSentence(recording)];
+    for (const toast of overlay.getSnapshot().toasts) if (over.includes(toast.text)) overlay.dismissToast(toast.id);
+  }
   recording = name;
   if (!started) return;
   let stopped = false;

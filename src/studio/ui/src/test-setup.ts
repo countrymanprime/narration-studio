@@ -4,6 +4,7 @@ import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
 import { resetPickHold } from './input/pickHold';
+import { forgetAnsweredKeys } from './components/primitives/dialogClosed';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
 import { forgetAppMoved } from './hooks/useAppHistory';
@@ -54,6 +55,7 @@ afterEach(() => {
   // the earlier one saw, whenever the page did not see the condition clear in between (a slow machine).
   resetOpenOnce();
   forgetEchoClicks();
+  forgetAnsweredKeys();
   // Nor is what the app kept in storage (the Booth's, Editing's and Proof's last chapter, the theme): a test that opened a chapter would otherwise leave the next
   // test's Booth opening on it and writing it into the address (crossPage.matrix, Open Booth).
   if (typeof window !== 'undefined') {
