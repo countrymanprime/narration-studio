@@ -284,6 +284,30 @@ describe('a-late-recording-answer-stops-the-play-that-took-over', () => {
     }
   });
 
+  it('tells the page of an answer that came while the app was still starting', async () => {
+    let answer: (a: PlayAttempt) => void = () => {};
+    let startApp: () => void = () => {};
+    const slow: PlaybackProvider<number> = {
+      name: 'REAPER',
+      readiness: () => ({ ready: true }),
+      play: () => new Promise<PlayAttempt>((resolve) => (answer = resolve)),
+    };
+    const app: PlaybackProvider<number> = {
+      name: APP,
+      readiness: () => ({ ready: true }),
+      play: () => new Promise<PlayAttempt>((resolve) => (startApp = () => resolve({ played: true }))),
+    };
+    const told = vi.fn();
+    const pending = playThrough([slow, app], 0, { deadlineMs: PLAY_DEADLINE_MS, onLateRecording: told });
+    await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+    answer({ played: false, why: 'REAPER is recording.', final: true });
+    await vi.advanceTimersByTimeAsync(0);
+    startApp();
+    await pending;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told.mock.calls).toEqual([[SAID]]);
+  });
+
   it('says nothing for a late answer that is not recording', async () => {
     const { daw, told, pending } = await start();
     await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);

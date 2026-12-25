@@ -133,7 +133,11 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
       );
     }
     const attempt: PlayAttempt = answered ? answered.value : { played: false, why: noAnswerSentence(provider.name) };
-    if (attempt.played && index > 0 && rule.onLateRecording) stopLate = () => rule.onLateRecording!(stoppedForRecordingSentence(tried[0]!.name));
+    if (attempt.played && index > 0 && rule.onLateRecording) {
+      stopLate = () => rule.onLateRecording!(stoppedForRecordingSentence(tried[0]!.name));
+      // The answer came while this provider was still starting. Told after this call returns, so the caller has its play to stop.
+      if (recording) queueMicrotask(() => queueMicrotask(stopLate!));
+    }
     if (attempt.played) return { by: provider.name, notice: whys.length ? `${join(whys)} Played in ${provider.name} instead.` : null, passed: whys };
     if (attempt.final) return { by: null, notice: attempt.why, passed: whys };
     whys.push(attempt.why);
