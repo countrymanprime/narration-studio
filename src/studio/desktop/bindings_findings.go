@@ -69,8 +69,9 @@ func (h *Host) FindingsGet(id string) (string, error) {
 // finding's evidence_version as the page showed it), and answers the finding as the store now holds it.
 // It refuses a finding whose evidence changed since it was shown, so a decision is never applied to
 // evidence the narrator did not see; the page reloads it and the narrator decides again. status may be
-// "unreviewed" to reopen a decision. The history stays append-only (findings.Store.RecordDecision).
-func (h *Host) FindingsReview(id, evidenceVersion, status, note string) (string, error) {
+// "unreviewed" to reopen a decision. fix is what an accepted note asks for, "pickup" or "edit" as the narrator pressed it, or "" to leave
+// that to the note's kind; it is refused with any other status. The history stays append-only (findings.Store.RecordDecision).
+func (h *Host) FindingsReview(id, evidenceVersion, status, note, fix string) (string, error) {
 	store, err := h.findingsStore()
 	if err != nil {
 		return "", err
@@ -86,7 +87,7 @@ func (h *Host) FindingsReview(id, evidenceVersion, status, note string) (string,
 		return "", errEvidenceChanged
 	}
 	timestamp := time.Now().UTC().Format(time.RFC3339)
-	finding, found, err := store.RecordDecision(id, evidenceVersion, findings.Status(status), note, timestamp)
+	finding, found, err := store.RecordDecision(id, evidenceVersion, findings.Status(status), note, timestamp, findings.Fix(fix))
 	if err == nil && !found {
 		err = errFindingGone
 	}

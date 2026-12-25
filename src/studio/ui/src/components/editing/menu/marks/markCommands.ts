@@ -71,7 +71,10 @@ async function pickupNotes(findings: FindingPorts | undefined, chapterId: string
   if (!findings) return [];
   try {
     const listed = await findings.findingsList({ chapterId });
-    return findingsAt(doc, chapterId, listed.findings, keys).filter((f) => f.review.status !== 'dismissed' && fixKindOf(f) === 'pickup');
+    // A note the narrator had decided to fix in the edit counts too: marking its words is a new decision, a pickup (#4445).
+    return findingsAt(doc, chapterId, listed.findings, keys).filter(
+      (f) => f.review.status !== 'dismissed' && (fixKindOf(f) === 'pickup' || fixKindOf({ ...f, review: { ...f.review, fix: undefined } }) === 'pickup'),
+    );
   } catch {
     return [];
   }
@@ -99,7 +102,7 @@ export async function markForPickup(
   const { pickups, findings, journal, overlay } = env;
   const notes = await pickupNotes(findings, chapterId, doc, keys);
   if (notes.length && findings) {
-    if (notes.every((f) => f.review.status === 'accepted')) {
+    if (notes.every((f) => f.review.status === 'accepted' && fixKindOf(f) === 'pickup')) {
       overlay.toast(ALREADY, { tone: 'error' });
       return;
     }
@@ -108,7 +111,7 @@ export async function markForPickup(
       touches: ['pickups'],
       run: () =>
         attempt(async () => {
-          const { changed, failed } = await decideLinked(findings, notes, 'accepted');
+          const { changed, failed } = await decideLinked(findings, notes, 'accepted', { fix: 'pickup' });
           if (!changed.length) throw new Error(failed ?? ALREADY);
           return changed;
         }),

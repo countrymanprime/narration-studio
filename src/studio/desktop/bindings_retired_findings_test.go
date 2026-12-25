@@ -58,7 +58,7 @@ func TestRetiredTakeReviewFindingsAreStillListedAndDecided(t *testing.T) {
 		if len(page.Findings) != 1 || page.Findings[0].ID != want.ID || page.Findings[0].Category != want.Category {
 			t.Fatalf("%s: listed %+v, want %s", analyzer, page.Findings, want.ID)
 		}
-		if _, err := host.FindingsReview(want.ID, page.Findings[0].EvidenceVersion, string(findings.StatusDismissed), ""); err != nil {
+		if _, err := host.FindingsReview(want.ID, page.Findings[0].EvidenceVersion, string(findings.StatusDismissed), "", ""); err != nil {
 			t.Fatalf("%s: deciding it: %v", analyzer, err)
 		}
 		page = bindingAnswer[findings.Page](t)(host.FindingsList(FindingsQuery{Analyzer: analyzer}))
