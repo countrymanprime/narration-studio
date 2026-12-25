@@ -335,7 +335,7 @@ recorder's take; its file stays in `Recordings`.
 
 In a pickup session, or over suspected lines, the message also says what the take marked or added to Pickups. Its **Undo** takes that back first and the take second,
 then shows what it did (**Removed the take. 1 pickup is open again.**). If the DAW will not take the take back, the lines are still taken back, and the message says
-that the take was not removed and why.
+why the take was left and what was taken back.
 
 ![Booth - a take just stopped in the DAW: Record is back and the Take saved message offers Undo](../../images/ui/booth-take-saved.webp)
 
@@ -577,7 +577,7 @@ chapter when needed (not during a take). A line the recording check found is tag
 ![Booth opened from Pickups: the pickup session in the top bar, at the line to record](../../images/ui/booth-pickup-session.webp)
 
 When a take stops, the lines it read over are marked recorded, and the message says how many ("Take saved · 2 pickups marked
-recorded") with **Undo**. With a DAW, that **Undo** takes the take back in the DAW first, then opens the lines again.
+recorded") with **Undo**. With a DAW, that **Undo** opens the lines again first, then takes the take back in the DAW.
 
 ## Suspected lines
 

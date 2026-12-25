@@ -6,16 +6,16 @@ import { decideLinked, restoreLinked, type LinkedChange } from '../../../studio/
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
 import { keptLines, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
-import { pluralWord, formatCount } from '../../../plural';
+import { plural } from '../../../plural';
 import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
-import { undoWithTake } from '../record/undoWithTake';
+import { linkTakeEntry, undoWithTake } from '../record/undoWithTake';
 import { announcePickupListChanged } from '../../pickups/pickupListChanged';
 
 /**
  * A take that stopped: the paragraphs it read. `quiet`: the narrator is leaving, no toast unless `survivesMoves` is set (Stop and leave: the sentence and its Undo are shown, and the move does not take
  * them away, #3529). `saidSaved`: another toast already said the take is
  * saved. `undoTake` and `entry`: the take's history entry when a DAW stopped it and this toast is the one that says so; its Undo takes the take
- * back in the DAW before the lines.
+ * back in the DAW after the lines.
  */
 export type SuspectedTake = {
   paragraphIds: ReadonlySet<string>;
@@ -30,7 +30,7 @@ export type SuspectedTake = {
   byDaw?: boolean;
 };
 
-const lines = (n: number) => `${formatCount(n)} suspected ${pluralWord(n, 'line')} added to Pickups`;
+const lines = (n: number) => `${plural(n, 'suspected line')} added to Pickups`;
 
 /**
  * Suspected lines become pickups (the research mock's `suspectedFrom` in `stopTake`, ruling BO-1 item 7). When a take stops, each line
@@ -52,6 +52,8 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       const { chapterId: chapter, flags: all } = latest.current;
       const read = keptLines(suspectedLines(all, paragraphIds));
       if (read.length === 0) return 0;
+      // The pickup marks this same take has just journalled, when it marked any.
+      const marks = saidSaved ? journal.newest()?.id : undefined;
       let changed: LinkedChange[] = [];
       let journalEntry = -1;
       let refused = '';
@@ -99,7 +101,8 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       if (changed.length === 0 || (quiet && !survivesMoves)) return changed.length;
       const withTake = saidSaved ? undefined : undoTake;
       const text = saidSaved ? lines(changed.length) : `${takeToastOpener(byDaw)} · ${lines(changed.length)}`;
-      const reopened = `${formatCount(changed.length)} suspected ${pluralWord(changed.length, 'line')} removed from Pickups`;
+      const reopened = `${plural(changed.length, 'suspected line')} removed from Pickups`;
+      if (marks !== undefined) linkTakeEntry(journal, marks, { id: journalEntry, reopened });
       const say = () =>
         overlay.toastUndo(text, () => undoWithTake(journal, journalEntry, withTake, reopened), {
           entry: withTake && entry !== undefined ? entry : journalEntry,

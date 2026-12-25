@@ -8,7 +8,7 @@ import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
 import { undoWithTake } from '../record/undoWithTake';
-import { announcePickupListChanged } from '../../pickups/pickupListChanged';
+import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { usePort } from '../../../ports/usePort';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
@@ -36,7 +36,7 @@ export type PickupSessionOptions = {
 /**
  * Where a take began and stopped, as indices into the chapter's sentences. `quiet`: leaving the Booth, no error toast and, unless `survivesMoves` is set, no toast and no Undo.
  * `survivesMoves`: the stop is the narrator's Stop and leave, so the sentence that says the take is saved is still shown, with its Undo, and the move does not take it away (#3529). `undoTake` and
- * `entry`: the take's history entry, when a DAW stopped it; the toast's Undo takes the take back in the DAW before the marks.
+ * `entry`: the take's history entry, when a DAW stopped it; the toast's Undo takes the marks back and then the take in the DAW.
  */
 export type StoppedTake = {
   began: number;
@@ -96,6 +96,9 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
       live = false;
     };
   }, [pickups, overlay, active, key, attempt]);
+
+  // An Undo can come from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
+  useEffect(() => (active ? onPickupListChanged(() => setAttempt((n) => n + 1)) : undefined), [active]);
 
   const lines = useMemo(() => (active ? sessionLines(list, ids) : []), [active, list, ids]);
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;

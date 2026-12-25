@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { CommandScope } from '../../../input/router';
 import { createOverlayService } from '../../../overlay/overlayService';
-import { onPickupListChanged } from '../../pickups/pickupListChanged';
+import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { boothSections } from '../side/sections';
 import { BoothSidePanel } from '../side/BoothSidePanel';
 import { sideData } from '../side/fixture';
@@ -293,13 +293,11 @@ describe('a pickup session in the Booth', () => {
     expect(toasts()).toContain('Removed the take. 2 pickups are open again.');
   });
 
-  it('Undo on a pickup take the DAW will not take back says the lines are open and the take is not removed', async () => {
+  it('Undo on a pickup take the DAW will not take back says why, then that the lines are open', async () => {
     const { h, removeTake, pressUndo } = await stopOverDawTake({}, 'other');
     await pressUndo();
     await waitFor(() =>
-      expect(toasts()).toContain(
-        "2 pickups are open again, but the take was not removed. REAPER's last action is not this one, so it was left alone. Use Edit > Undo in REAPER.",
-      ),
+      expect(toasts()).toContain("REAPER's last action is not this one, so it was left alone. Use Edit > Undo in REAPER. 2 pickups are open again."),
     );
     expect(removeTake).not.toHaveBeenCalled();
     expect(h.items().filter((item) => item.done)).toEqual([]);
@@ -326,6 +324,15 @@ describe('a pickup session in the Booth', () => {
     await pressUndo();
     await waitFor(() => expect(changed).toHaveBeenCalled());
     unlisten();
+  });
+
+  it('reads the list again when another Booth session changes it (the Undo after "Stop and open")', async () => {
+    const h = host(LIST());
+    mount(h, { ids: ['a'] });
+    await screen.findByText('Pickups · 1 open');
+    h.inDaw('a', true);
+    act(() => announcePickupListChanged());
+    expect(await screen.findByText('Pickups · 0 open')).toBeTruthy();
   });
 
   it('a-take-that-ran-over-a-line: one line reads as singular, and a take that stopped before the line leaves it open', async () => {
