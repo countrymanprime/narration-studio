@@ -64,7 +64,7 @@ function replaceWarning(others: readonly CommandDescriptor[], keymap: Keymap): s
   const from = `"${others[0].label}"${others.length > 1 ? ` and ${plural(others.length - 1, 'other command')}` : ''}`;
   const emptied = others.filter((entry) => (keymap[entry.id] ?? []).length <= 1);
   if (emptied.length === others.length) return `Replace takes it from ${from}, which ${pluralWord(others.length, 'is', 'are')} then left with no key.`;
-  if (emptied.length === 0) return `Replace takes it from ${from}. ${pluralWord(others.length, 'Its', 'Their')} other keys stay.`;
+  if (emptied.length === 0) return `Replace takes it from ${from}. ${pluralWord(others.length, 'Its other keys stay.', 'Their other keys stay.')}`;
   return `Replace takes it from ${from}. ${emptied.map((entry) => `"${entry.label}"`).join(' and ')} ${pluralWord(emptied.length, 'is', 'are')} then left with no key.`;
 }
 
