@@ -99,6 +99,7 @@ async function mount() {
     await pass(50);
   };
   return {
+    daw,
     recordStart,
     recordStop,
     takeKey,
@@ -379,5 +380,64 @@ describe('what a slow start says', () => {
     await pass(200);
     expect(page.recordStop).toHaveBeenCalledTimes(1);
     expect(page.recordStart).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the screen shows recording without the message', () => {
+  const rec = () => screen.queryByText(/^REC\b/)?.textContent ?? null;
+
+  it('a called-off take the DAW starts shows REC · stopping until it is stopped, its message dismissed or not', async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    expect(rec()).toBeNull();
+    await page.records();
+    await act(async () => void page.overlay.getSnapshot().toasts.forEach((toast) => page.overlay.dismissToast(toast.id)));
+    expect(page.toasts()).toEqual([]);
+    expect(rec()).toBe('REC · stopping');
+    // Record and the take clock are as they were.
+    expect(brec().getAttribute('aria-busy')).toBe('true');
+    await page.answer(OK);
+    expect(rec()).toBeNull();
+  });
+
+  it('a start not yet answered shows REC once the DAW records, and Stop shows REC · stopping while it waits', async () => {
+    const page = await mount();
+    await page.takeKey();
+    expect(rec()).toBeNull();
+    await page.records();
+    expect(rec()).toBe('REC');
+    await page.answer(OK);
+    let stopped = () => {};
+    page.recordStop.mockImplementationOnce(() => new Promise((done) => (stopped = () => done({ ok: true, changed: true, message: '', undoSteps: 1 }))));
+    await pass(2000);
+    await page.takeKey();
+    expect(rec()).toBe('REC · stopping');
+    await act(async () => stopped());
+    await pass(200);
+    expect(rec()).toBeNull();
+  });
+
+  it('a take the narrator starts in REAPER shows REC · REAPER from the moment REAPER records', async () => {
+    const page = await mount();
+    page.daw.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 });
+    await page.records();
+    expect(rec()).toBe('REC · REAPER');
+  });
+
+  it("the app's own stop of a called-off take starts no press guard: the next press, at once, starts a take and says what was kept", async () => {
+    const page = await mount();
+    await page.takeKey();
+    await pass(1500);
+    await page.takeKey();
+    await pass(1500);
+    await page.records();
+    await page.answer(OK);
+    expect(page.toasts()).toEqual(['REAPER had started the take you called off, so the Booth stopped it. The short recording is kept in REAPER.']);
+    expect(page.recordStop).toHaveBeenCalledTimes(1);
+    await page.takeKey();
+    await pass(200);
+    expect(page.recordStart).toHaveBeenCalledTimes(2);
   });
 });

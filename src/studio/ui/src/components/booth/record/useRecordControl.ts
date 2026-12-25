@@ -74,6 +74,8 @@ export type RecordControlState = {
   /** The DAW project as last saved and whether it has unsaved changes; null until the DAW port answers. */
   project: DawProjectState | null;
   recording: boolean;
+  /** The DAW's transport reads as recording, whoever's take it is and whether or not the Booth follows it. Never said of a DAW that has gone quiet. */
+  dawRecords: boolean;
   /** True while the host call that starts a take is out: no take yet, and one about to be, which a leave can no longer cancel. The leave guard counts it as a take. */
   starting: boolean;
   /** True while a Stop press waits for the DAW's answer. */
@@ -216,7 +218,7 @@ const CHECK_AGAIN_LABEL = 'Check again';
 const NOT_RECORDING_AFTER_ALL = (daw: DawKind | undefined) => `${recorderNameCapital(daw)} is not recording now.`;
 export const CALLED_OFF_NOT_STARTED = 'The take you called off did not start.';
 export const CALLED_OFF_STOPPED = (daw: DawKind | undefined) =>
-  `${recorderNameCapital(daw)} had started the take you called off, so the Booth stopped it. What was recorded is kept.`;
+  `${recorderNameCapital(daw)} had started the take you called off, so the Booth stopped it. The short recording is kept in ${recorderName(daw)}.`;
 const now = (): number => Date.now();
 /** How long after a start of unknown outcome a Stop press on a followed take still asks the host to stop it. */
 const UNCONFIRMED_MS = 60_000;
@@ -714,10 +716,13 @@ export function useRecordControl({
   // A take the narrator stopped in the DAW itself ends here too, once the DAW has been heard recording: the transport is pushed only on
   // a change, so the stopped state the subscription hears first, from before the take started, is not taken for its end.
   const heardRecording = useRef(false);
+  // The DAW answered a stop: the play state read before it is over, ahead of the next event or read (the REC pill and a new press go by it).
+  const forgetRecording = useCallback((): void => setProject((last) => (last?.playState === 'recording' ? { ...last, playState: 'stopped' } : last)), []);
   const markStopped = useCallback((): void => {
+    forgetRecording();
     lastStopAt = now();
     setResting(true);
-  }, []);
+  }, [forgetRecording]);
   // Stops the app itself sent outside a press and has not seen answered (`appStop`): their transport event is not the narrator's, nor a take that ended.
   const appStops = useRef(0);
   const appStopReleases = useRef(new Set<() => void>());
@@ -1168,7 +1173,8 @@ export function useRecordControl({
           );
           if (!stopAsked.timedOut && stopAsked.value.ok) {
             if (!recordsInApp(capabilitiesRef.current?.daw)) await stoppedRef.current?.(stopAsked.value);
-            markStopped();
+            // The app's own stop: no stop guard starts (#3633 is for the narrator's double press), so the next press starts a take.
+            forgetRecording();
             setRefused(null);
             overlay.toast(CALLED_OFF_STOPPED(capabilitiesRef.current?.daw), { topic: PRESS_NOTE_TOPIC });
             return false;
@@ -1265,7 +1271,7 @@ export function useRecordControl({
       }
       return false;
     },
-    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped, overlay, sayUnconfirmed, held],
+    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped, forgetRecording, overlay, sayUnconfirmed, held],
   );
   const startSent = useCallback(() => sent.current, []);
 
@@ -1342,6 +1348,7 @@ export function useRecordControl({
     projectFailed,
     stoppedListening,
     recording,
+    dawRecords: capabilities?.reachable !== false && project?.playState === 'recording',
     starting,
     stopPending,
     calledOffElsewhere,

@@ -184,6 +184,9 @@ take starts or the start ends, the take timer counts from then, and the highligh
 is heard before the take exists adds no suspected lines. One press starts one take. **Stop** shows it is busy the same way until
 REAPER answers, and another press does nothing meanwhile.
 
+The **REC** pill in the top bar shows from the moment the Booth hears that REAPER records, with or without a message on
+screen. While a **Stop** waits for REAPER, and while the Booth stops a take you called off, it reads **REC · stopping**.
+
 ![Booth - a take on a slow connection to REAPER: Record is busy and a message says the Booth is waiting for REAPER to start the take](../../images/ui/booth-start-waiting.webp)
 
 - **Calling a start off.** The first press starts a take. A further press more than a second later calls the start off,
@@ -191,8 +194,9 @@ REAPER answers, and another press does nothing meanwhile.
   button, which a screen reader names "Record, starting. Press to call it off". A message says so and stays until REAPER answers;
   the button is then named "Record, called off. Press to start the take after all", and pressed again before REAPER is seen
   recording, the start stands. Once REAPER records a take you called off, the message reads **REAPER started the take you
-  called off. Stopping it…**, and the Booth stops it and keeps what it recorded. Called off before REAPER had the start, nothing
-  is recorded, and the next press more than a second later starts a take.
+  called off. Stopping it…**, and the Booth stops it. It then says **REAPER had started the take you called off, so the Booth
+  stopped it. The short recording is kept in REAPER.** The next press starts a take, however soon. Called off before REAPER had
+  the start, nothing is recorded, and the next press more than a second later starts a take.
 - **Leaving during a start.** **Stop and leave** waits up to 8 seconds for the start. Past that the take is called off, you
   leave, and the Booth stops the take if REAPER starts it. The message says so on every page until REAPER answers. Open the
   Booth again meanwhile and **Record** stays busy, and a press starts nothing.
@@ -342,7 +346,7 @@ You can also start the take in REAPER itself. When the project REAPER has open i
 
 ![Booth - a take started in REAPER and followed: Stop and the REC · REAPER pill, the Space and R hints struck through, and the message that says to stop it in REAPER](../../images/ui/booth-take-in-reaper.webp)
 
-If another track is armed, several or none, or another project is open, the Booth does not follow the take. The setup chip says which, and so does the sentence under Record ("REAPER is already recording on another track. Stop it there first."); with another project open the dialog says REAPER is recording a take now. The Booth does not arm a track while REAPER records a take it did not start: it arms the chapter's track once, when that take ends. If REAPER starts recording another track or has another project open while the Booth follows a take, the Booth stops listening and says so in one sentence ("REAPER is recording another track now, so the Booth stopped listening."); REAPER keeps recording. The sentence stays up while the Booth is not listening, and nothing says the take ended: no **Take saved**, no offer to check the recording. When the linked project is open again and this chapter's track is the one armed, the Booth follows the take again.
+If another track is armed, several or none, or another project is open, the Booth does not follow the take. The **REC · REAPER** pill still shows that REAPER records, the setup chip says which, and so does the sentence under Record ("REAPER is already recording on another track. Stop it there first."); with another project open the dialog says REAPER is recording a take now. The Booth does not arm a track while REAPER records a take it did not start: it arms the chapter's track once, when that take ends. If REAPER starts recording another track or has another project open while the Booth follows a take, the Booth stops listening and says so in one sentence ("REAPER is recording another track now, so the Booth stopped listening."); REAPER keeps recording and the pill stays. The sentence stays up while the Booth is not listening, and nothing says the take ended: no **Take saved**, no offer to check the recording. When the linked project is open again and this chapter's track is the one armed, the Booth follows the take again.
 
 If you stop a take in the DAW itself, the Booth sees it and says so, and Record is ready for the next take. If REAPER stops
 answering mid-take, the Booth says it can't tell if the take still runs, and to check REAPER, instead of keeping a REC

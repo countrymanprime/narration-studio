@@ -394,9 +394,17 @@ test('the take key calls off a start on a 5 s link: the DAW is stopped when it s
   await page.waitForTimeout(1_500);
   await page.keyboard.press('Space');
   await expect(said(page, /^Take called off\./)).toBeVisible();
-  await expect(said(page, /had started the take you called off, so the Booth stopped it\. What was recorded is kept\./)).toBeVisible({
+  // REAPER records before its answer is back: the top bar says so, the message dismissed or not, and nothing in the bar or the footer moves.
+  const tools = page.locator('[data-booth-tools]');
+  const pill = tools.getByText('REC · stopping');
+  const panel = tools.locator('#brailbtn');
+  const before = [await panel.boundingBox(), await main(page).boundingBox()];
+  await expect(pill).toBeVisible({ timeout: 30_000 });
+  expect([await panel.boundingBox(), await main(page).boundingBox()]).toEqual(before);
+  await expect(said(page, /had started the take you called off, so the Booth stopped it\. The short recording is kept in REAPER\./)).toBeVisible({
     timeout: 40_000,
   });
+  await expect(pill).toHaveCount(0);
   expect(await dawRecording(page)).toBe(false);
   await expect(record(page)).toBeVisible();
   expect(await errorToasts(page)).toEqual([]);
@@ -489,7 +497,7 @@ test('Stop and leave on a 10 s link: the called-off start is said until it is an
   await clickNav(page, 'Booth');
   await expect(main(page)).toHaveAttribute('aria-busy', 'true');
   await expect(main(page)).toHaveAccessibleName('Record, called off');
-  await expect(said(page, /so the Booth stopped it\. What was recorded is kept\./)).toBeVisible({ timeout: 60_000 });
+  await expect(said(page, /so the Booth stopped it\. The short recording is kept in REAPER\./)).toBeVisible({ timeout: 60_000 });
   expect(await dawRecording(page)).toBe(false);
   await expect(record(page)).toBeVisible();
   expect(await errorToasts(page)).toEqual([]);

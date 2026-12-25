@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ariaKeyShortcuts, pickKeysOf, takeKeyChords } from '../../../input/hints';
 import { BoothPickKeysProvider } from '../frame/BoothPickKeys';
 import { isolatedIfRtl } from '../../../visibleText';
@@ -51,6 +51,7 @@ import { useListeningModelState } from '../listening/useListeningModelState';
 import { CREDITS_LABEL } from '../readerModel';
 import { BoothText } from '../reading/BoothText';
 import { UNKNOWN_SPEAKER, wordCount } from '../reading/boothUnits';
+import { calledOffStopping, subscribeCalledOff } from '../record/calledOffStart';
 import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
@@ -470,6 +471,7 @@ function BoothSession({
   });
   const { control, at, units } = page;
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
+  const stoppingCalledOff = useSyncExternalStore(subscribeCalledOff, calledOffStopping);
   const whileRecording = notWhileRecording(control.capabilities?.daw, control.recording && !control.startedByApp);
 
   const chapterLabels = useMemo(() => (data.chapters ?? []).map((item) => ({ id: item.id, name: chapterName(item, 'short') })), [data.chapters]);
@@ -982,9 +984,13 @@ function BoothSession({
                     />
                   ) : undefined
                 }
-                recording={control.recording}
+                // REC shows whenever the DAW records, message or no message (#4355): a take the Booth holds, one it is still starting, one it does not follow.
+                recording={control.recording || control.dawRecords}
+                stopping={stoppingCalledOff || (control.recording && control.stopPending)}
                 paused={page.paused}
-                startedIn={control.recording && !control.startedByApp ? recorderName(control.capabilities?.daw) : undefined}
+                startedIn={
+                  (control.recording ? !control.startedByApp : control.dawRecords && !control.starting) ? recorderName(control.capabilities?.daw) : undefined
+                }
                 coldRead={page.coldRead.on}
                 panelOpen={side.open}
                 onTogglePanel={side.toggle}
