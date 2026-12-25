@@ -37,13 +37,7 @@ local OTHER_SETTINGS = {
   [3] = 'an unknown value',
 }
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 local function find_track(guid_text)
   local wanted = normalize_guid(guid_text)
   if wanted == '' then

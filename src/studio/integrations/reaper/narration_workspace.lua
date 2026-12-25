@@ -19,21 +19,9 @@ local UNDO_USE_TAKE = core.undo_label('use_take')
 local CHAIN_DEPTH_LIMIT = 4
 local CHAIN_COUNT_LIMIT = 500
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function take_guid(take)
-  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
+local take_guid = core.take_guid
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end

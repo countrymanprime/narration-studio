@@ -66,21 +66,9 @@ local event = core.event
 
 local HIDDEN_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'take_hidden_volume'
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function item_guid(item)
-  local _, guid = reaper.GetSetMediaItemInfo_String(item, 'GUID', '', false)
-  return normalize_guid(guid)
-end
-local function take_guid(take)
-  local _, guid = reaper.GetSetMediaItemTakeInfo_String(take, 'GUID', '', false)
-  return normalize_guid(guid)
-end
+local normalize_guid = core.normalize_guid
+local item_guid = core.item_guid
+local take_guid = core.take_guid
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
@@ -175,8 +163,7 @@ local UNDO_UNSTACK = core.brand.name .. ': unstack takes'
 -- first read's start, '|'-separated.
 local STACK_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'stacked_from'
 -- The Cuts track's key and name, as narration_range.lua's delete_range writes them.
-local CUTS_KEY = 'P_EXT:' .. core.brand.identity.reaperExtPrefix .. 'cuts'
-local CUTS_NAME = 'Cuts'
+local CUTS_KEY = core.CUTS_KEY
 -- How far a read may sit from the time the app sent and still be the read it meant: the host rounds times to a tenth.
 local POSITION_TOLERANCE = 0.05
 local EDGE_TOLERANCE = 0.000001
@@ -293,15 +280,7 @@ local function read_stack_payload(path, sign)
   return request
 end
 
-local function find_item(guid)
-  for index = 0, reaper.CountMediaItems(0) - 1 do
-    local item = reaper.GetMediaItem(0, index)
-    if item_guid(item) == guid then
-      return item
-    end
-  end
-  return nil
-end
+local find_item = core.find_item
 local function take_on(item, guid)
   for index = 0, reaper.CountTakes(item) - 1 do
     local take = reaper.GetTake(item, index)
@@ -322,9 +301,7 @@ local function find_take(guid)
   end
   return nil, nil
 end
-local function track_guid(track)
-  return normalize_guid(reaper.GetTrackGUID(track))
-end
+local track_guid = core.track_guid
 local function position_of(item)
   return reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
 end
@@ -336,39 +313,10 @@ local function near(a, b)
 end
 
 -- The Cuts track, and whether it carries the key: the keyed one first, then one named Cuts, or nil.
-local function find_cuts()
-  local named
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    local has_key, value = reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '', false)
-    if has_key and value ~= '' then
-      return track, true
-    end
-    if not named then
-      local _, name = reaper.GetTrackName(track)
-      if name == CUTS_NAME then
-        named = track
-      end
-    end
-  end
-  return named, false
-end
+local find_cuts = core.find_cuts
 
 -- Inside the undo block: the Cuts track found, keyed and muted, or added.
-local function ensure_cuts(track, keyed)
-  if not track then
-    -- At the top level, never inside a folder left open at the end of the project (core.append_track).
-    track = core.append_track()
-    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)
-  end
-  if not keyed then
-    reaper.GetSetMediaTrackInfo_String(track, CUTS_KEY, '1', true)
-  end
-  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then
-    reaper.SetMediaTrackInfo_Value(track, 'B_MUTE', 1)
-  end
-  return track
-end
+local ensure_cuts = core.ensure_cuts
 
 -- How far each item on the groups' tracks moves: the sum of the shifts of the groups on its track whose `from` (the
 -- end of what moves, for a stack; the first read's end, for an un-stack) it starts at or after. Read before any

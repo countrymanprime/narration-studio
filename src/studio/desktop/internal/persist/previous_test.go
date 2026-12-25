@@ -166,8 +166,10 @@ func TestASaveThatLandsDuringARestoreIsKept(t *testing.T) {
 	save(t, nil, path, `{"text":"two"}`)
 	put(t, path, `{`)
 	var got doc
-	outcome := (*Reporter)(nil).ReadJSON(path, "notes", NarratorData, func(raw []byte) error {
-		if string(raw) == `{` {
+	var logged []string
+	reporter := &Reporter{Log: func(_, message string) { logged = append(logged, message) }}
+	outcome := reporter.ReadJSON(path, "notes", NarratorData, func(raw []byte) error {
+		if string(raw) == `{"text":"one"}` { // the previous copy being checked: the restore has started
 			if err := WriteFile(path, []byte(`{"text":"new work"}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -177,6 +179,9 @@ func TestASaveThatLandsDuringARestoreIsKept(t *testing.T) {
 
 	if outcome != Loaded || got.Text != "new work" || contentOf(t, path) != `{"text":"new work"}` {
 		t.Fatalf("outcome %v, text %q, file %q", outcome, got.Text, contentOf(t, path))
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "rewritten while it was being restored") {
+		t.Fatalf("logged %q", logged)
 	}
 }
 
@@ -291,7 +296,7 @@ func TestAFileThatLandsDuringARestoreAndDoesNotDecodeIsUnreadable(t *testing.T) 
 	put(t, path+PreviousSuffix, `{"text":"one"}`)
 	var got doc
 	outcome := (*Reporter)(nil).ReadJSON(path, "notes", NarratorData, func(raw []byte) error {
-		if string(raw) == `{` {
+		if string(raw) == `{"text":"one"}` { // the previous copy being checked: the restore has started
 			put(t, path, `[`)
 		}
 		return json.Unmarshal(raw, &got)
