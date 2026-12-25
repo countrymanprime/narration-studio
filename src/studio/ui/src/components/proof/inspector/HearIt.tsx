@@ -194,6 +194,14 @@ export function HearIt({
         keepQuiet: quietWhileRecording(() => daw.projectState(), dawName),
         // A click that plays is never silent for long: a DAW that has not answered passes the note to the app.
         deadlineMs: PLAY_DEADLINE_MS,
+        // A DAW too slow to be waited for then says it records: the app's clip stops at once (#4117).
+        onLateRecording: (why) => {
+          if (!newest.current(press)) return;
+          player.stop();
+          setPlaying(null);
+          setResult(undefined);
+          overlay.toast(why, { tone: 'error', topic: NOTE_ACTION_TOPIC });
+        },
       });
       // The press ended in the app (a deadline, a refusal): the DAW is given up, so an older press's orphaned stop may run.
       if (by !== dawName) dawPlayOwner.release(token);

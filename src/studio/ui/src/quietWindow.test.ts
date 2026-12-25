@@ -21,6 +21,14 @@ describe('the quiet window', () => {
     expect(quiet.quiet()).toBe(false);
   });
 
+  it('is over when the clock is set back, not open until it catches up', () => {
+    vi.useFakeTimers({ now: 10_000_000 });
+    const quiet = createQuietWindow();
+    quiet.start();
+    vi.setSystemTime(1_000);
+    expect(quiet.quiet()).toBe(false);
+  });
+
   it('takes its own length', () => {
     vi.useFakeTimers();
     const quiet = createQuietWindow(50);
