@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import type { EditCut } from '../../../api/contracts/editCuts';
 import { usePort } from '../../../ports/usePort';
-import { origTime } from '../model/cuts';
+import { origRange } from '../model/cuts';
 import type { CleanupDeps, RangeTrim } from './cleanupApply';
 import type { CleanupRow } from './cleanupRows';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -42,7 +42,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   return useMemo(() => {
     if (!caps) return undefined;
     const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
-      const a = r3(origTime(latest.current.cuts, start));
+      const a = r3(origRange(latest.current.cuts, start, end).a);
       const b = r3(a + (end - start));
       return {
         pid: '',
@@ -59,16 +59,17 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         undoSteps,
       };
     };
+    const trim = ({ chapterId, itemGuid, start, end }: RangeTrim): Promise<DawResult> =>
+      daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
     // The record's rules are asked before the DAW, so a trim is never made and then refused (#4564).
-    const trim = async (range: RangeTrim): Promise<DawResult> => {
+    const checkTrim = async (range: RangeTrim): Promise<DawResult | null> => {
       try {
         await log.editingCutCheck(range.chapterId, cutOf(range, 0));
+        return null;
       } catch (e) {
-        const refused = `Nothing was trimmed: ${e instanceof Error ? e.message : String(e)}.`;
+        const refused = `This gap was not trimmed: ${e instanceof Error ? e.message : String(e)}.`;
         return { ok: false, changed: false, message: refused, undoSteps: 0, refused };
       }
-      const { chapterId, itemGuid, start, end } = range;
-      return daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
     };
     const record = async (range: RangeTrim, result: DawResult): Promise<void> => {
       if (!result.changed) return;
@@ -87,6 +88,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
       });
     return {
       trim,
+      checkTrim,
       record,
       trimmed,
       ...(reducible ? { reduce: (request) => daw.reduceRangeGain(request) } : {}),

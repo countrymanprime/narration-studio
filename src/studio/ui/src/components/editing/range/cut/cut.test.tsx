@@ -657,7 +657,7 @@ describe('Delete words and audio', () => {
 
   // #4564: what the records would refuse is refused before the DAW is asked, never after it has cut.
   it('asks the records before the DAW, and a refused record changes nothing', async () => {
-    log.editingCutCheck = () => Promise.reject(new Error('that audio overlaps cut cut1'));
+    log.editingCutCheck = () => Promise.reject(new Error('the audio overlaps a cut made earlier. Undo that one first'));
     mount();
     await flush();
     await select('p-1:0', 'p-1:1');
@@ -665,7 +665,7 @@ describe('Delete words and audio', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
     await confirm(/Delete 2 words and audio/);
     expect(calls).toEqual([]);
-    expect(toast).toHaveBeenCalledWith('Nothing was deleted: that audio overlaps cut cut1.', { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith('These words were not deleted: the audio overlaps a cut made earlier. Undo that one first.', { tone: 'error' });
   });
 
   it('atlas-and-axe: the dialog is named by its question and Cancel comes first in focus order', async () => {

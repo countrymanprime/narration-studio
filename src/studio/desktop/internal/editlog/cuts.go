@@ -221,9 +221,9 @@ func (s *Service) checkedCut(book Book, chapterID string, request CutRequest) (f
 	}
 	for _, stored := range file.Cuts {
 		sameTake := stored.TakeID == request.TakeID || wordless || len(stored.Words) == 0
-		if stored.ChapterID == chapterID && sameTake && request.A < stored.B-cutTouch && stored.A < request.B-cutTouch {
+		if stored.ChapterID == chapterID && sameTake && overlaps(request.A, request.B, stored.A, stored.B) {
 			unlock()
-			return nil, cutsFile{}, nil, fmt.Errorf("that audio overlaps cut %s, which is recorded already", stored.ID)
+			return nil, cutsFile{}, nil, errors.New("the audio overlaps a cut made earlier. Undo that one first")
 		}
 	}
 	return unlock, file, cutWords, nil
@@ -438,4 +438,9 @@ func (s *Service) readCuts() (cutsFile, error) {
 		file.Cuts = decoded.Cuts
 	}
 	return file, nil
+}
+
+// overlaps reports whether two ranges share more than their snapped ends may: cutTouch, or half of the shorter one.
+func overlaps(a, b, c, d float64) bool {
+	return math.Min(b, d)-math.Max(a, c) > math.Min(cutTouch, math.Min(b-a, d-c)/2)
 }

@@ -12,6 +12,9 @@ type Stored = Omit<EditCut, 'paragraph' | 'stale' | 'staleReason' | 'keys' | 'wo
 const MAX_KEYS = 5000;
 /** How far two cuts may overlap and still be beside each other (editlog cutTouch). */
 const CUT_TOUCH = 0.005;
+/** Whether two ranges overlap by more than a snap, or by more than half of the shorter one. */
+const touches = (x: { a: number; b: number }, y: { a: number; b: number }) =>
+  Math.min(x.b, y.b) - Math.max(x.a, y.a) > Math.min(CUT_TOUCH, (x.b - x.a) / 2, (y.b - y.a) / 2);
 const MAX_TEXT = 10000;
 const MAX_SECONDS = 7 * 24 * 3600;
 const FADE_CHOICES = [0, 6, 12, 25];
@@ -91,13 +94,9 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
     const picked = request.pid || request.keys.length ? wordsOfCut(chapterId, request) : [];
     const takeId = request.takeId ?? '';
     const overlap = stored.find(
-      (cut) =>
-        cut.chapterId === chapterId &&
-        ((cut.takeId ?? '') === takeId || !picked.length || !cut.ordinals.length) &&
-        request.a < cut.b - CUT_TOUCH &&
-        cut.a < request.b - CUT_TOUCH,
+      (cut) => cut.chapterId === chapterId && ((cut.takeId ?? '') === takeId || !picked.length || !cut.ordinals.length) && touches(request, cut),
     );
-    if (overlap) throw new Error(`that audio overlaps cut ${overlap.id}, which is recorded already`);
+    if (overlap) throw new Error('the audio overlaps a cut made earlier. Undo that one first');
     return picked;
   };
 

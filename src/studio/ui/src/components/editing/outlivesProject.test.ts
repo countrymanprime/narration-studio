@@ -154,6 +154,16 @@ describe('a command that outlives its project', () => {
     }
   });
 
+  it('a project switched while a gap’s record is checked gets no trim', async () => {
+    calls = [];
+    let open = true;
+    const deps = { checkTrim: async () => ((open = false), null), trim: daw['trimRange'], record: log['record'] } as never;
+    const rows = [{ key: 'a', itemGuid: 'i', sec: 1, end: 3, dur: 2 }] as never;
+    const result = await applyCleanupCommand('gaps', rows, {} as never, 'c', deps, 'REAPER').run(() => open);
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
+    expect(calls).toEqual([]);
+  });
+
   it('a room-tone refusal that lands in another project is not asked again', async () => {
     let asked = 0;
     let open = true;

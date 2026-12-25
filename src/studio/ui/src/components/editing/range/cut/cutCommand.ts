@@ -141,7 +141,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
       try {
         await deps.log.editingCutCheck(chapterId, recordOf(r, 'check', 0));
       } catch (e) {
-        return refusal('host_refused', `Nothing was ${mute ? 'muted' : 'deleted'}: ${why(e)}.`);
+        return refusal('host_refused', `These words were not ${mute ? 'muted' : 'deleted'}: ${why(e)}.`);
       }
       if (!(await stillOpen())) return PROJECT_CHANGED;
     }
