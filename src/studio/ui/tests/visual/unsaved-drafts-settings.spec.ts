@@ -99,7 +99,7 @@ test('browser Back over a hash-only Settings entry asks over a pasted key, and C
   await page.goBack();
   await expect(unsaved(page)).toBeVisible();
   await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
-  expect(page.url()).toBe(before);
+  await expect(page).toHaveURL(before);
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
 });
 
@@ -144,6 +144,7 @@ async function typedHashWithKey(page: Page, reloadAfter = false): Promise<void> 
   await page.getByRole('textbox', { name: 'Merriam-Webster key' }).fill('pasted-key-123');
 }
 
+// A stopped Back is put back by another history move, which arrives after the question is up: the address is read until it is back, never once (#4504).
 for (const reloadAfter of [false, true]) {
   test(`browser Back from a typed Settings hash with a pasted key keeps the address, and Cancel then a second Back asks again${reloadAfter ? ' (after a reload)' : ''}`, async ({
     page,
@@ -153,17 +154,17 @@ for (const reloadAfter of [false, true]) {
     await page.goBack();
     await expect(unsaved(page)).toBeVisible();
     await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
-    expect(page.url()).toBe(before);
+    await expect(page).toHaveURL(before);
     await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
     await page.goBack();
     await expect(unsaved(page)).toBeVisible();
-    expect(page.url()).toBe(before);
+    await expect(page).toHaveURL(before);
     await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
     // One Back that is answered with Discard reaches the previous distinct entry and not two.
     await page.goBack();
     await unsaved(page).getByRole('button', { name: 'Discard & continue' }).click();
     await expect(unsaved(page)).toHaveCount(0);
-    expect(new URL(page.url()).hash).not.toBe('#category-voice');
+    await expect.poll(() => new URL(page.url()).hash).not.toBe('#category-voice');
   });
 }
 
@@ -191,14 +192,14 @@ test('typed hash from a middle entry with a pasted key: Cancel restores the addr
   });
   await expect(unsaved(page)).toBeVisible();
   await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
-  expect(page.url()).toBe(before);
+  await expect(page).toHaveURL(before);
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
   await page.evaluate(() => {
     window.location.hash = '#category-recording';
   });
   await unsaved(page).getByRole('button', { name: 'Discard & continue' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveCount(0);
-  expect(new URL(page.url()).hash).toBe('#category-recording');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#category-recording');
 });
 
 // The Search box and the results stay in step: Discard on a category change empties the box, and Escape then Cancel puts the applied text back (#3456).
