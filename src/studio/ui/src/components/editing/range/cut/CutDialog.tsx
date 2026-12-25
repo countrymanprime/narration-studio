@@ -137,7 +137,7 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
             stays.map((i) => `“${i.text}”`),
             'word',
           )}{' '}
-          cannot be cut (no known place in the audio, or part of the chapter title), so {pluralWord(stays.length, 'its', 'their')} audio stays.
+          cannot be cut (no known place in the audio, or part of the chapter title), so {pluralWord(stays.length, 'its', 'their')} audio is kept.
         </Note>
       ) : null}
       {partOfRun ? (

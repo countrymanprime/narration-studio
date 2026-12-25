@@ -667,7 +667,7 @@ describe('Delete words and audio', () => {
       await select('p-1:5', um);
       act(() => cut.remove());
       await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
-      expect(dialogText('data-cut-stays')).toBe('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio stays.');
+      expect(dialogText('data-cut-stays')).toBe('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio is kept.');
     } finally {
       none.mockRestore();
     }
