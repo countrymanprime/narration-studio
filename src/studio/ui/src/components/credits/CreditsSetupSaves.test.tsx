@@ -167,6 +167,52 @@ describe('a setup save left while it is out (#4497)', () => {
     );
   });
 
+  it('keeps the text when the same book comes back spelled another way', async () => {
+    const { fail, open } = setup();
+    await saveAndLeave();
+    open('C:\\books\\other');
+    await fail();
+    open('C:\\books\\alice');
+    await press('Open credits setup');
+    await waitFor(() => expect(title().value).toBe('My Book'));
+  });
+
+  it('a good late answer leaves the pages alone while the open dialog holds newer typing', async () => {
+    const changed = vi.fn();
+    const stop = onProjectDataChanged(changed);
+    const { succeed } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.change(title(), { target: { value: 'My Book' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await act(async () => {});
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.change(title(), { target: { value: 'My Book, corrected' } });
+    await succeed();
+    expect(changed).not.toHaveBeenCalled();
+    expect(title().value).toBe('My Book, corrected');
+    stop();
+  });
+
+  it('reopened after the save limit, the fields are free at once while the save is still out', async () => {
+    const { creditsSetupSave } = setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await saveAndLeave();
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in' }));
+    expect(title().disabled).toBe(false);
+    expect(screen.getByRole('button', { name: /^Don.t ask for this project$/ })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(creditsSetupSave).toHaveBeenCalledTimes(1);
+  });
+
   it('dismissing the notice keeps the text for that book, and a switch of book does not raise it again', async () => {
     const { fail, open } = setup();
     await saveAndLeave();

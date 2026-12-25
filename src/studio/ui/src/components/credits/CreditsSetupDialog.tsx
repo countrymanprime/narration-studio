@@ -100,9 +100,31 @@ export function CreditsSetupDialog({
   const sent = useRef('');
   // The "Discard what you typed?" question is up.
   const asking = useRef(false);
+  // An answer that lands after the limit finishes the setup only while the fields hold what was sent.
+  const follow = (call: Promise<CreditsSetupState>) => {
+    const settled = () => {
+      outstanding.current = false;
+      setSending(false);
+    };
+    return call.then((next) => {
+      settled();
+      // The save did finish: what was said about it not finishing is no longer true.
+      if (lateAnswer.current) overlay.dismissTopic(SETUP_SAVE_TOPIC);
+      if (!lateAnswer.current || !mounted.current || JSON.stringify(valuesNow.current) !== sent.current) return;
+      onDone(next);
+    }, settled);
+  };
+  // A save already past its limit when the dialog opens: the fields are free at once, with the save still out.
+  const waitOn = (out: Promise<CreditsSetupState>) => {
+    outstanding.current = true;
+    lateAnswer.current = true;
+    sent.current = JSON.stringify(valuesNow.current);
+    setSending(true);
+    void follow(out);
+  };
   const run = async (action: () => Promise<CreditsSetupState>, save = false) => {
     if (outstanding.current) {
-      notify('Your first save is still waiting for an answer.');
+      notify('Your first save is still waiting for an answer.', 'info', undefined, undefined, undefined, SETUP_SAVE_TOPIC);
       return;
     }
     setBusy(true);
@@ -110,15 +132,7 @@ export function CreditsSetupDialog({
     outstanding.current = true;
     sent.current = JSON.stringify(valuesNow.current);
     const call = action();
-    const settled = () => {
-      outstanding.current = false;
-      setSending(false);
-    };
-    void call.then((next) => {
-      settled();
-      if (!lateAnswer.current || !mounted.current || JSON.stringify(valuesNow.current) !== sent.current) return;
-      onDone(next);
-    }, settled);
+    void follow(call);
     lateAnswer.current = false;
     try {
       const next = await withinSaveLimit(call);
@@ -140,10 +154,12 @@ export function CreditsSetupDialog({
   useEffect(() => {
     mounted.current = true;
     const detach = saves.attach(state.documentId);
-    const out = saves.draft(state.documentId)?.out;
+    const draft = saves.draft(state.documentId);
+    const out = draft?.out;
     if (out && !joined.current) {
       joined.current = true;
-      void run(() => out, true);
+      if (draft.unanswered) waitOn(out);
+      else void run(() => out, true);
     }
     return () => {
       mounted.current = false;

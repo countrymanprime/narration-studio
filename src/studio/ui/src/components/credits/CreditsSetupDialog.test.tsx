@@ -312,7 +312,14 @@ describe('CreditsSetupDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await act(async () => {});
       expect(creditsSetupSave).toHaveBeenCalledTimes(1);
-      expect(notify).toHaveBeenCalledWith('Your first save is still waiting for an answer.');
+      expect(notify).toHaveBeenCalledWith(
+        'Your first save is still waiting for an answer.',
+        'info',
+        undefined,
+        undefined,
+        undefined,
+        'credits-setup-save-answer',
+      );
       expect(onDone).not.toHaveBeenCalled();
     });
   });

@@ -1639,6 +1639,8 @@ function AppRoutes() {
   if (!data.projectFolder || projectPickerOpen)
     return (
       <>
+        {/* The failure notice can be answered from the picker too (#4497). */}
+        <CreditsSetupReopened folder={data.projectFolder} name={data.projectName} notify={setNotice} go={guardedNavigate} />
         <ProjectPicker
           notify={setNotice}
           onCreated={() => navigate('/script')}

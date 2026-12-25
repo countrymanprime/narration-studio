@@ -3,7 +3,7 @@
 // Everything is kept by project and manuscript, so one book's text is never offered to, or sent from, another.
 import { createContext } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
-import { isSameProject } from '../../projectFolder';
+import { folderKey, isSameProject } from '../../projectFolder';
 import { isolatedIfRtl } from '../../visibleText';
 import { projectDataChanged } from '../settings/data/projectDataSignal';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
@@ -38,7 +38,8 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
   const listeners = new Set<() => void>();
   let current: Project = { folder: '', name: '' };
   let reopening: SetupDraft | null = null;
-  const keyOf = (documentId: string, folder = current.folder) => `${folder}\u0000${documentId}`;
+  // The start-up path and the recent list spell one folder differently, so the key is the folder's own.
+  const keyOf = (documentId: string) => `${folderKey(current.folder)}\u0000${documentId}`;
   const topicOf = (key: string) => `credits-setup-save:${key}`;
   const reopen = (next: SetupDraft | null) => {
     reopening = next;
@@ -87,6 +88,7 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
       const draft: SetupDraft = { project: current, documentId, values, useForAll, out: call };
       drafts.set(key, draft);
       held.release(topicOf(key));
+      const sent = JSON.stringify(values);
       const failed = (error: unknown) => {
         if (drafts.get(key) !== draft) return;
         draft.unanswered = error instanceof SaveTimeout;
@@ -100,7 +102,8 @@ export function createSetupSaves(held: Pick<ReturnType<typeof createHeldToast>, 
           if (drafts.get(key) !== draft) return;
           drafts.delete(key);
           held.release(topicOf(key));
-          projectDataChanged();
+          // Not under an open dialog that holds typing the save did not send: the pages would read "nothing missing" and close it.
+          if (!shown.has(key) || JSON.stringify(draft.values) === sent) projectDataChanged();
         },
         (error: unknown) => {
           draft.out = undefined;
