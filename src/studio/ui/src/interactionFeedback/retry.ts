@@ -213,6 +213,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/menu/marks/markCommands.ts#2': no(RF),
   'src/components/editing/menu/marks/markCommands.ts#3': no(RF),
   'src/components/editing/page/EditingBody.tsx#1': yes('Reading the finding a link names changes nothing; Retry reads it again.'),
+  'src/components/editing/voicesample/VoiceSampleDialog.tsx#1': no(
+    'A save refused after its dialog closed: the toast gives the reason, and saving again adds to the project, so it starts from the words again.',
+  ),
   'src/components/editing/range/cut/useCutWords.tsx#1': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#2': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#3': no(RF),

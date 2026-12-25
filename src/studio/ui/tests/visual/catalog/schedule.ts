@@ -39,6 +39,12 @@ export const scheduleStates: StateEntry[] = [
   },
   {
     page: 'schedule',
+    state: 'milestone-discard',
+    reloadPerViewport: true,
+    description: 'Schedule with Cancel pressed on Add milestone after typing a name: "Discard the new milestone?" asked over the dialog',
+  },
+  {
+    page: 'schedule',
     state: 'overdue',
     reloadPerViewport: true,
     description:
