@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PICK_HOLD_MS } from './pickHold';
+import { PICK_HOLD_MAX_MS, PICK_HOLD_MS } from './pickHold';
 import type { ClaimEvent } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
 import { createKeyboardSource } from './KeyboardSource';
@@ -214,6 +214,52 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
       const first = pick();
       expect(pressed(at('#page'), first + 700, 0, running)).toBe('take');
       vi.useRealTimers();
+    });
+  });
+
+  // #4536: with no take running, an Enter pressed before what was picked had been drawn never starts a take, however long the draw took.
+  describe('a press made before the pick was drawn (#4536)', () => {
+    const picked = () => {
+      // Frames held back: nothing is drawn until the test says so.
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      expect(claim(at('#x'), 'Enter')).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      vi.advanceTimersByTime(PICK_HOLD_MS + 200);
+      /** Draws one frame. */
+      return () => frames.splice(0).forEach((run) => run(0));
+    };
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    const pressNow = (running: boolean) => takeKeys.takeKeyClaim({ target: at('#page'), code: 'Enter', repeat: false, types: false }, running);
+
+    it('holds it while no take runs, and lets the take stop one that does', () => {
+      picked();
+      expect(pressNow(false)).toBe('swallow');
+      // A press apart from that one, the frames still not drawn.
+      vi.advanceTimersByTime(PICK_HOLD_MS);
+      expect(pressNow(true)).toBe('take');
+    });
+
+    it('acts on a press made once the pick is drawn, two frames after it', () => {
+      const frame = picked();
+      frame();
+      // One frame is not enough: the first runs before what was picked is painted.
+      vi.advanceTimersByTime(1);
+      expect(pressNow(false)).toBe('swallow');
+      frame();
+      vi.advanceTimersByTime(PICK_HOLD_MS);
+      expect(pressNow(false)).toBe('take');
+    });
+
+    it('does not stay held in a window that draws no frame', () => {
+      picked();
+      vi.advanceTimersByTime(PICK_HOLD_MAX_MS);
+      expect(pressNow(false)).toBe('take');
     });
   });
 
