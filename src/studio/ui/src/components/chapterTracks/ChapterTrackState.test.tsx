@@ -782,13 +782,32 @@ describe('a first launch, before the live tracks answer', () => {
     expect(seen.current).toMatchObject({ outline: undefined, project: undefined, fromCopy: false, readAt: null });
   });
 
-  it('takes it away when the live read fails, so the failure reads as it does with nothing shown', async () => {
+  it('takes them away when the live read fails, so the failure reads as it does with nothing shown', async () => {
     const { api, fail } = pending();
     const { seen } = mount(api);
     await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
     await act(async () => fail(new Error('REAPER is busy')));
     await waitFor(() => expect(seen.current?.live.error).toContain('REAPER is busy'));
     expect(seen.current?.savedOutline).toBeUndefined();
+  });
+
+  it('keeps them while a re-read asks the file again, and drops them when the file can no longer be read', async () => {
+    const { api } = pending();
+    const list = api.tracksList.bind(api);
+    let answer: () => void = () => {};
+    let calls = 0;
+    api.tracksList = () => {
+      calls += 1;
+      if (calls === 1) return list();
+      return new Promise((_resolve, reject) => (answer = () => reject(new Error('gone'))));
+    };
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.savedOutline).toBeDefined());
+    await act(async () => seen.current?.reread());
+    expect(calls).toBe(2);
+    expect(seen.current?.savedOutline).toBeDefined();
+    await act(async () => answer());
+    await waitFor(() => expect(seen.current?.savedOutline).toBeUndefined());
   });
 
   it('paints nothing early when the saved project cannot be read', async () => {
@@ -799,6 +818,15 @@ describe('a first launch, before the live tracks answer', () => {
     await waitFor(() => expect(list).toHaveBeenCalled());
     expect(seen.current?.savedOutline).toBeUndefined();
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('paints nothing from a saved file with no tracks: only a live read can say there are none', async () => {
+    const { api } = pending();
+    const list = vi.fn().mockResolvedValue({ path: 'C:/Projects/Alice/alice.rpp', tracks: [] });
+    api.tracksList = list;
+    const { seen } = mount(api);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(seen.current?.savedOutline).toBeUndefined();
   });
 
   it('gives way to the live answer', async () => {

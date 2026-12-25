@@ -55,7 +55,8 @@ export type ChapterTrackState = {
   outline?: { path: string; tracks: ChapterTrackSummary[] };
   /**
    * The saved project's tracks on a first launch, while there is no `outline` yet and the first live read is out (#4327). Nothing has proved them:
-   * only the REAPER tools draw from them (`outline ?? savedOutline`, with `live.savedOnly`). A screen that judges a link or acts on a track reads `outline`.
+   * only the Engine panel draws from them (`outline ?? savedOutline`, with `live.savedOnly`), its tools off. A screen that judges a link or acts on a
+   * track reads `outline`.
    */
   savedOutline?: { path: string; tracks: ChapterTrackSummary[] };
   /** When this run last proved what is shown current (a stamp check found nothing changed, or a read answered); null before. With `fromCopy`, null means the copy is being checked. */
@@ -564,24 +565,28 @@ export function ChapterTrackStateProvider({
   });
 
   // A first launch has no copy of an earlier run (#4327): while the first live read is out, the saved project's tracks (a file read that asks REAPER
-  // nothing) paint the REAPER tools. They are provisional, and gone once the live read answers or fails, so a failure reads as it does with nothing shown.
+  // nothing) paint the Engine panel, its tools off until REAPER answers. They go once the live read answers or fails, so a failure reads as it does
+  // with nothing shown. A re-read keeps them until the file answers again, so the panel does not blink.
   const tracksPort = usePort('tracks');
   const awaitingFirst = reading && !seed?.tracks && live.readAt === null && !live.error;
   useEffect(() => {
     if (!awaitingFirst) return;
     let current = true;
-    // A read that fails paints nothing: the live read, still out, is the one whose failure is said.
+    // A file that cannot be read paints nothing (an earlier file's tracks go too): the live read's failure is the one that is said.
     tracksPort.tracksList().then(
       (project) => current && setSaved(project),
-      () => {},
+      () => current && setSaved(undefined),
     );
     return () => {
       current = false;
-      setSaved(undefined);
     };
   }, [awaitingFirst, savedAsk, tracksPort]);
   const savedOutline = useMemo(
-    () => (awaitingFirst && saved ? { path: saved.path, tracks: saved.tracks.map((track) => summarizeTrack(track, mappings)) } : undefined),
+    // A file with no tracks paints nothing: REAPER may hold tracks that are not saved, so "no tracks yet" is the live read's to say.
+    () =>
+      awaitingFirst && saved && saved.tracks.length > 0
+        ? { path: saved.path, tracks: saved.tracks.map((track) => summarizeTrack(track, mappings)) }
+        : undefined,
     [awaitingFirst, saved, mappings],
   );
 

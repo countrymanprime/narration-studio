@@ -42,10 +42,8 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   // The tracks are the shared state's (the Engine list and the Booth read the same ones), read while the menu has been opened and the project is not Audacity's.
   // The menu needs the tracks' names and counts, which the copy of the last run holds: it is drawn at once and reads REAPER's items only for a dialog that wants them.
   const trackState = useChapterTrackState({ enabled: enabled && !forAudacity, items: false });
-  // On a first launch the saved project's tracks stand in until the live read answers (#4327).
-  const outline = trackState.outline ?? trackState.savedOutline;
-  const tracks = outline?.tracks ?? NO_TRACKS;
-  const readError = outline ? '' : trackState.live.error;
+  const tracks = trackState.outline?.tracks ?? NO_TRACKS;
+  const readError = trackState.outline ? '' : trackState.live.error;
   // Each opening of the menu, and the DAW starting to answer, reads once more, so a read that failed is tried again.
   const { reread } = trackState;
   useEffect(() => {
@@ -73,7 +71,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
   const links = useChapterLinks(tracks, opened, noop, null, enabled);
   const linked = links.rows.filter((row) => row.state === 'linked' || row.state === 'several').length;
   const dawOff =
-    !outline && trackState.reading && !readError
+    !trackState.outline && trackState.reading && !readError
       ? READING_TRACKS
       : readError
         ? `The REAPER project could not be read: ${readError.slice(0, 200)}`

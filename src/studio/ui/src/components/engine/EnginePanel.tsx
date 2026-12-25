@@ -26,6 +26,7 @@ import { useAudacityLink } from './useAudacityLink';
 import { useAudacityProject } from './useProjectTool';
 import { useDawStarting } from '../../daw/useDawSession';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
+import { READING_TRACKS } from './destination';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { TracksDiscovery, TracksProject } from '../../types';
 import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -113,7 +114,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   // The list, the links and the tools need the tracks' names, nesting and counts: the outline, which a relaunch has from the copy of the last run before REAPER answers.
   // The dialog that stamps items asks for them itself.
   const trackState = useChapterTrackState({ enabled: toolKnown && !forAudacity && !!discovery?.selected, items: false });
-  // On a first launch the saved project's tracks stand in until the live read answers (#4327), marked so that Create and Link wait for it.
+  // On a first launch the saved project's tracks stand in until the live read answers (#4327): the tools are off and Create waits. Linking is open, as on a stored copy.
   const savedOnly = !trackState.outline && !!trackState.savedOutline;
   const live = useMemo(() => (savedOnly ? { ...trackState.live, savedOnly: true as const } : trackState.live), [savedOnly, trackState.live]);
   // `toolKnown` is in the key so the read the gate held back is asked for the moment the tool is known: the panel reads REAPER's tracks again when it opens.
@@ -216,7 +217,16 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
         {hasTracks && !forAudacity && (
           <Panel title="REAPER tools">
             {/* The tools, their gates and their dialogs come from the DAW tools registry; Link chapters stays out while the book has no chapters (ENX-9: equal cells). */}
-            <DawToolsMenu label="REAPER tools" groups={DAW_TOOL_GROUPS} links={links} live={live} forAudacity={forAudacity} whenUnsupported="hide" />
+            <DawToolsMenu
+              label="REAPER tools"
+              groups={DAW_TOOL_GROUPS}
+              links={links}
+              live={live}
+              forAudacity={forAudacity}
+              whenUnsupported="hide"
+              // Drawn from the saved project alone: shown at once, off until REAPER answers, so no dialog writes against tracks nothing has confirmed.
+              dawOff={savedOnly ? READING_TRACKS : null}
+            />
           </Panel>
         )}
         <ChapterSyncPanel
