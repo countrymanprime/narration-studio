@@ -99,6 +99,18 @@ describe('story-bible-route-mounts-the-new-pieces', () => {
     await waitFor(() => expect(document.querySelector('[data-suggested]')?.textContent).toMatch(/Suggested · \d+/));
     expect(screen.queryByText(/Query sent|Author confirmed/)).toBeNull();
   });
+
+  it('a new entry shows no suggestions of the one that was open, and Discard brings them back', async () => {
+    await renderGuide();
+    await userEvent.click(entryRow('White Rabbit')!);
+    await waitFor(() => expect(document.querySelector('[data-suggested] [data-sug]')).toBeTruthy());
+    await userEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    await screen.findByRole('button', { name: 'Discard new entry' });
+    expect(document.querySelector('[data-sug]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /this suggestion/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard new entry' }));
+    await waitFor(() => expect(document.querySelector('[data-suggested] [data-sug]')).toBeTruthy());
+  });
 });
 
 describe('the first scan from the page', () => {

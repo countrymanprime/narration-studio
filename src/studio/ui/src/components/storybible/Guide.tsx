@@ -250,6 +250,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const sorted = sortRows(filtered, sort, { kinds: tableKinds, suggestions, chapterOrder });
   const counts = kindCounts(visible);
   const selected = rows.find((row) => row.id === selectedId);
+  // The entry the pane is about: none while a new one is being added, or its suggestions would be decided from the draft (#4616).
+  const shown = pendingNewEntity ? undefined : selected;
   const toVerifyAll = verifyCount(suggestions);
   const loose = verifyOnly ? unattached(suggestions) : [];
   const looseChosen = loose.find((suggestion) => suggestion.id === looseId);
@@ -587,18 +589,18 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 notify={notify}
                 goToManuscript={goToManuscript}
                 samplePlayer={samplePlayer}
-                toVerify={selected ? verifyOf(suggestions, selected.id) : 0}
+                toVerify={shown ? verifyOf(suggestions, shown.id) : 0}
                 chapters={chapters}
                 suggested={
-                  selected && (
+                  shown && (
                     <>
-                      <AcceptedClaims entryId={selected.id} suggestions={suggestions} {...links} />
+                      <AcceptedClaims entryId={shown.id} suggestions={suggestions} {...links} />
                       <SuggestionList
                         title="Suggested"
-                        suggestions={reviewable(suggestions, selected.id)}
+                        suggestions={reviewable(suggestions, shown.id)}
                         sources={found.sources}
                         onChanged={decided}
-                        contextOf={() => ({ entryName: selected.canonical_name, chapters: chapterCount(selected) })}
+                        contextOf={() => ({ entryName: shown.canonical_name, chapters: chapterCount(shown) })}
                         {...links}
                       />
                     </>
