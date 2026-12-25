@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines } from '../contracts/manuscript';
 // The mock host (mockApi.ts): the manuscript.
 import type { GuideEvidence, ManuscriptChapter, ManuscriptContentKind, ManuscriptParagraph, NarrationApi, ReaderState, WorkJob } from '../../types';
 import { aliceChapterSeeds, mockRecordedThrough, WIRE_NOTES, WIRE_READER_STATE, mockTracksProject, wireClone, withFormatting } from '../mockFixtures';
@@ -17,9 +18,9 @@ import { type MockApiSeed, type MockState } from './state';
 // Alice-loading promise chain) so it has its own unit test, independent of whether the bundled Alice text loads in
 // a given environment.
 export function applyMixedManuscriptMock(
-  chapters: ManuscriptChapter[],
+  chapters: ChapterWithOptionalLines[],
   paragraphs: ManuscriptParagraph[],
-): { chapters: ManuscriptChapter[]; paragraphs: ManuscriptParagraph[] } {
+): { chapters: ChapterWithOptionalLines[]; paragraphs: ManuscriptParagraph[] } {
   const frontMatterId = 'front-matter';
   const frontMatterParagraph: ManuscriptParagraph = {
     id: 'p-front-matter-0',
@@ -30,7 +31,7 @@ export function applyMixedManuscriptMock(
     text: 'Also by the same author.',
     entityIds: [],
   };
-  const frontMatter: ManuscriptChapter = {
+  const frontMatter: ChapterWithOptionalLines = {
     id: frontMatterId,
     title: 'Front Matter',
     index: -1,
@@ -255,7 +256,7 @@ export function createManuscriptMock(
         if (previousKind === 'narration' && narration <= 1) throw new Error('the last narration chapter cannot be removed from recording');
         const importedKind = importedKinds.get(chapterId) ?? previousKind;
         importedKinds.set(chapterId, importedKind);
-        const changed: ManuscriptChapter = { ...found, contentKind: kind, kindChangedAt: new Date().toISOString() };
+        const changed: ChapterWithOptionalLines = { ...found, contentKind: kind, kindChangedAt: new Date().toISOString() };
         delete changed.removedFromRecording;
         const next = importedKind === 'narration' && kind !== 'narration' ? { ...changed, removedFromRecording: true as const } : changed;
         s.chapters = s.chapters.map((item) => (item.id === chapterId ? next : item));

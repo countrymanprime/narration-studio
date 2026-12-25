@@ -34,7 +34,6 @@ func (s *Service) chapters(measure bool) ([]map[string]any, error) {
 		return nil, err
 	}
 	notes := s.loadNotes()
-	paragraphIDs := paragraphIDsByChapter(objects(data["paragraphs"]))
 	recorded, lengths, through := map[string]float64{}, map[string]RecordedLength{}, map[string]recordedthrough.Through{}
 	if measure {
 		lengths = s.recordedLengths()
@@ -51,7 +50,7 @@ func (s *Service) chapters(measure bool) ([]map[string]any, error) {
 		if isFrontMatter(chapter) {
 			continue
 		}
-		payload := chapterPayload(chapter, notes, recorded, paragraphIDs[text(chapter, "id")], true)
+		payload := chapterPayload(chapter, notes, recorded)
 		if length, known := lengths[text(chapter, "id")]; known {
 			if length.Unavailable != "" {
 				payload["recordedUnavailable"] = string(length.Unavailable)
@@ -112,7 +111,7 @@ func (s *Service) SetChapterStatus(chapterID, status string) (map[string]any, er
 	if err := s.saveNotes(notes); err != nil {
 		return nil, err
 	}
-	return chapterPayload(found, notes, s.recordedFractions(), nil, false), nil
+	return chapterPayload(found, notes, s.recordedFractions()), nil
 }
 
 func (s *Service) Notes(chapterID string) []map[string]any {
@@ -246,7 +245,7 @@ var payloadsBuilt atomic.Int64
 // ChapterPayloadsBuilt is how many chapter payloads this process has built, a test's way to count the chapters a call read.
 func ChapterPayloadsBuilt() int64 { return payloadsBuilt.Load() }
 
-func chapterPayload(chapter, notes map[string]any, recorded map[string]float64, paragraphIDs []map[string]any, includeParagraphs bool) map[string]any {
+func chapterPayload(chapter, notes map[string]any, recorded map[string]float64) map[string]any {
 	payloadsBuilt.Add(1)
 	status := "not_started"
 	if stored, ok := object(notes["chapterStatus"])[text(chapter, "id")].(string); ok {
@@ -267,24 +266,26 @@ func chapterPayload(chapter, notes map[string]any, recorded map[string]float64, 
 	if fraction, measured := recorded[text(chapter, "id")]; measured {
 		result["recordedFraction"] = fraction
 	}
-	if includeParagraphs {
-		// Copies, so two chapters that share an id (a malformed file) do not share the list, as when each chapter built its own.
-		ids := make([]map[string]any, len(paragraphIDs))
-		for i, id := range paragraphIDs {
-			ids[i] = map[string]any{"id": id["id"], "index": id["index"]}
-		}
-		result["paragraphIds"] = ids
-	}
 	return result
 }
 
-// paragraphIDsByChapter is each chapter's paragraph ids, in order, from one pass over the paragraphs: finding them chapter by chapter
-// scanned every paragraph for every chapter, which grew with the square of the book (#3560).
-func paragraphIDsByChapter(paragraphs []map[string]any) map[string][]map[string]any {
+// ParagraphIDs is every listed chapter's paragraph ids and book-wide indexes, in order, keyed by chapter id, from one pass over the
+// paragraphs: finding them chapter by chapter scanned every paragraph for every chapter, which grew with the square of the book (#3560).
+// The chapter list does not carry them (#3811): only the pages that name a line read this. A chapter with no paragraphs, and each of the
+// credits, has no entry; front matter is no chapter, so its lines are left out.
+func (s *Service) ParagraphIDs() (map[string][]map[string]any, error) {
+	data, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	hidden := frontMatterChapterIDs(data)
 	byChapter := map[string][]map[string]any{}
-	for _, paragraph := range paragraphs {
+	for _, paragraph := range objects(data["paragraphs"]) {
 		chapterID := text(paragraph, "chapterId")
+		if hidden[chapterID] {
+			continue
+		}
 		byChapter[chapterID] = append(byChapter[chapterID], map[string]any{"id": text(paragraph, "id"), "index": paragraph["index"]})
 	}
-	return byChapter
+	return byChapter, nil
 }

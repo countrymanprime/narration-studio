@@ -9,10 +9,11 @@ import { createMockApi } from '../../api/mockApi';
 import { providedCommands } from '../../input/commandProviders';
 import type { Bootstrap, ManuscriptChapter, PinnedPreview, PreviewCandidate, PreviewResult } from '../../types';
 import { chaptersOf } from '../../api/chaptersOf';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 afterEach(cleanup);
 
-const CHAPTER: ManuscriptChapter = {
+const CHAPTER: ChapterWithLines = {
   id: 'chapter-1',
   title: 'Chapter One',
   index: 0,
@@ -40,6 +41,7 @@ function apiWith(result: PreviewResult, chapters: ManuscriptChapter[] = [CHAPTER
   return createMockApi({
     previewCandidates: () => Promise.resolve(result),
     manuscriptChapters: () => Promise.resolve(chaptersOf(chapters)),
+    manuscriptParagraphIds: () => Promise.resolve({ [CHAPTER.id]: CHAPTER.paragraphIds! }),
   });
 }
 

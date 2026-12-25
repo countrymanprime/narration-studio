@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faCopy, faFileLines, faMinus, faPlus, faThumbtack, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
-import type { ManuscriptChapter, PinnedPreview, PreviewCandidate, PreviewResult } from '../../types';
+import type { PinnedPreview, PreviewCandidate, PreviewResult } from '../../types';
 import { chapterName } from '../../chapterName';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -18,7 +18,8 @@ import { TooltipTarget } from '../primitives/Tooltip';
 import type { Notify } from '../primitives/Toast';
 import { ProofOptions } from './proofOptions/ProofOptions';
 import { clock } from '../../clock';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 type Phase = 'loading' | 'ready' | 'error';
 
@@ -59,7 +60,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
   const api = useApi();
   const [phase, setPhase] = useState<Phase>('loading');
   const [result, setResult] = useState<PreviewResult>();
-  const [chapters, setChapters] = useState<ManuscriptChapter[]>([]);
+  const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   const [error, setError] = useState('');
   const [copiedChapterId, setCopiedChapterId] = useState<string>();
   const [pinned, setPinned] = useState<PinnedPreview>();
@@ -68,7 +69,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
   const [reads, setReads] = useState(0);
   const readAgain = useCallback(() => setReads((n) => n + 1), []);
   const navigate = useGuardedNavigate();
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
 
   useEffect(() => {
     let active = true;
@@ -123,7 +124,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
     return () => window.clearTimeout(clear);
   }, [copiedChapterId]);
 
-  const chapterOf = (candidate: PreviewCandidate): ManuscriptChapter | undefined => chapters.find((item) => item.id === candidate.chapterId);
+  const chapterOf = (candidate: PreviewCandidate): ChapterWithLines | undefined => chapters.find((item) => item.id === candidate.chapterId);
   // The candidate's own chapterTitle (a plain string on the wire) is the fallback when the chapter list hasn't
   // loaded yet or no longer has the chapter; chapterName still squashes it the same way.
   const nameOf = (candidate: PreviewCandidate, form: 'full' | 'short' = 'full') => chapterName(chapterOf(candidate) ?? { title: candidate.chapterTitle }, form);

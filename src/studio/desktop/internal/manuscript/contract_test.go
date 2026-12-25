@@ -61,6 +61,11 @@ func TestContractImportJobsAndReaderPayloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	pin(t, "manuscript-paragraphs", paragraphs)
+	ids, err := service.ParagraphIDs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin(t, "manuscript-paragraph-ids", ids)
 	hits, err := service.Search("re")
 	if err != nil {
 		t.Fatal(err)
