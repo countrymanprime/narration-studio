@@ -12,6 +12,7 @@ import type {
   FindingReviewStatus,
   FindingsApi,
   FindingsQuery,
+  FindingChapterFacet,
   FindingsSummary,
   FindingSeverity,
   FindingSortKey,
@@ -89,10 +90,16 @@ function matches(finding: Finding, query: FindingsQuery): boolean {
 function summarize(all: Finding[]): FindingsSummary {
   const latest = all.filter((finding) => finding.not_in_latest_run !== true);
   const count = (status: Finding['review']['status']) => latest.filter((finding) => finding.review.status === status).length;
-  const titles = new Map<string, string | undefined>();
+  const chapters = new Map<string, FindingChapterFacet>();
   for (const finding of all) {
     const id = chapterOf(finding);
-    if (id && (finding.manuscript?.chapter_title || !titles.has(id))) titles.set(id, finding.manuscript?.chapter_title);
+    if (!id) continue;
+    const facet = chapters.get(id) ?? { id, total: 0, cleared: 0 };
+    chapters.set(id, facet);
+    if (finding.manuscript?.chapter_title) facet.title = finding.manuscript.chapter_title;
+    if (finding.not_in_latest_run === true) continue;
+    facet.total += 1;
+    if (finding.review.status === 'dismissed') facet.cleared += 1;
   }
   return {
     total: latest.length,
@@ -105,7 +112,7 @@ function summarize(all: Finding[]): FindingsSummary {
     notInLatestRun: all.length - latest.length,
     analyzers: [...new Set(all.map((finding) => finding.analyzer))].sort(compareText),
     categories: [...new Set(all.map((finding) => finding.category))].sort(compareText),
-    chapters: [...titles.entries()].sort(([a], [b]) => compareText(a, b)).map(([id, title]) => (title ? { id, title } : { id })),
+    chapters: [...chapters.values()].sort((a, b) => compareText(a.id, b.id)),
   };
 }
 
