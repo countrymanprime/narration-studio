@@ -8,7 +8,7 @@ import (
 	"desktop/internal/findings"
 )
 
-const trimMovedSentence = "The audio of that gap has moved or changed in the %s project since it was found, so nothing was shortened. Run the check again."
+const trimMovedSentence = "The audio of that gap has moved or changed in the %[1]s project since it was found, so nothing was shortened. Save the project in %[1]s, then run the check again."
 
 // gapCheck refuses a trim when the audio of the gap the page listed at start..end project seconds of itemID is no longer there,
 // on the item as items reads it; a nil check trusts the times.
