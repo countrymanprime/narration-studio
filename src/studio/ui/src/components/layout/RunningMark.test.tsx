@@ -223,6 +223,24 @@ describe('the header mark for what still runs', () => {
     expect(toasts(page).filter((text) => /Take saved|stopped recording/.test(text))).toEqual(['Take saved']);
   });
 
+  it('drops the recording error and keeps a focused keyboard on the DAW chip when REAPER stops by itself', async () => {
+    const page = mount();
+    await page.record();
+    await page.goTo('/script');
+    const chip = document.body.appendChild(document.createElement('span'));
+    chip.setAttribute('data-engine-chip', '');
+    const button = chip.appendChild(document.createElement('button'));
+    const stop = () => screen.getByRole('button', { name: 'Stop the recording' });
+    await act(async () => void fireEvent.click(stop()));
+    await waitFor(() => expect(toasts(page)).toContain('REAPER did not stop. Stop it in REAPER.'));
+    stop().focus();
+    await page.reaper(false);
+    await waitFor(() => expect(mark()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(toasts(page)).not.toContain('REAPER did not stop. Stop it in REAPER.');
+    chip.remove();
+  });
+
   it('does not claim a take started by hand in REAPER', async () => {
     const page = mount();
     await page.goTo('/script');

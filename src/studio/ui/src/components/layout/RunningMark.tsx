@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
@@ -76,23 +76,21 @@ export function RunningMark({
   // Set after the region is on the page, so a mark that is there as the header mounts is announced too.
   const [announcement, setAnnouncement] = useState('');
   useEffect(() => setAnnouncement(said), [said]);
-  useEffect(() => {
-    if (!running) overlay.dismissTopic(STOP_FAILED_TOPIC);
-  }, [overlay, running]);
+  // The message is about what ran when the stop failed: it goes when that changes.
+  useEffect(() => () => overlay.dismissTopic(STOP_FAILED_TOPIC), [overlay, running]);
 
-  const stopRecording = async (chapterId: string | undefined): Promise<boolean> => {
+  const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     const result = await stopLeftTake(port);
     if (!result) {
       overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
-      return false;
+      return;
     }
     const done = result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
     else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
-    return true;
   };
-  const stopListening = async (): Promise<boolean> => {
+  const stopListening = async (): Promise<void> => {
     let off = () => {};
     const ended = new Promise<void>((resolve) => {
       off = api.subscribeTeleprompterState((state) => {
@@ -105,19 +103,21 @@ export function RunningMark({
     ).catch((reason: unknown) => void logUi('ui.record', `The host refused to stop the listening session: ${apiErrorMessage(reason)}`));
     off();
     if (!answered) overlay.toast(LISTENING_STILL_OPEN, { tone: 'error', topic: STOP_FAILED_TOPIC });
-    return Boolean(answered);
   };
-  const stop = async (button: HTMLElement) => {
+  // The mark goes with its buttons, however it went: a keyboard user on one of them lands on the DAW chip beside it.
+  const keepFocus = useCallback((node: HTMLDivElement) => {
+    return () => {
+      if (node.contains(document.activeElement)) queueMicrotask(() => document.querySelector<HTMLElement>('[data-engine-chip] button')?.focus());
+    };
+  }, []);
+  const stop = async () => {
     if (stopping.current || !shown) return;
     stopping.current = true;
     setBusy(shown);
     overlay.dismissTopic(STOP_FAILED_TOPIC);
-    const focused = document.activeElement === button;
-    const stopped = await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
+    await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
     stopping.current = false;
     setBusy(undefined);
-    // The mark goes with its button: a keyboard user lands on the DAW chip beside it.
-    if (stopped && focused) document.querySelector<HTMLElement>('[data-engine-chip] button')?.focus();
   };
 
   const name = shown === 'recording' ? `${recorderNameCapital(daw)} is recording` : 'Microphone on';
@@ -127,7 +127,7 @@ export function RunningMark({
         {announcement}
       </div>
       {shown && (
-        <div data-running-mark className="flex flex-none items-center gap-1.5">
+        <div ref={keepFocus} data-running-mark className="flex flex-none items-center gap-1.5">
           <TooltipTarget text="Open the Booth">
             <HeaderChip tone={shown === 'recording' ? 'rec' : 'listening'} onClick={onOpenBooth}>
               {name}
@@ -139,7 +139,7 @@ export function RunningMark({
               label={shown === 'recording' ? 'Stop the recording' : 'Turn the microphone off'}
               size="sm"
               pending={busy !== undefined}
-              onClick={(event) => void stop(event.currentTarget)}
+              onClick={() => void stop()}
             />
           </TooltipTarget>
         </div>
