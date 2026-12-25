@@ -8,17 +8,15 @@ func TestEmptySpaceFindingShape(t *testing.T) {
 	candidate := EmptySpaceCandidate{
 		Range: TimelineInterval{Start: 4, End: 7}, Class: ClassGap,
 		Parts: []CandidatePart{
-			{Kind: PartItemSilence, ItemGUID: "item-a", SourceStart: 4, SourceEnd: 5, Length: 1},
+			{Kind: PartItemSilence, ItemGUID: "item-a", ItemKey: "item-a", TakeGUID: "take-a", File: "/audio/a.wav", SourceStart: 4, SourceEnd: 5, Length: 1},
 			{Kind: PartTrackGap, Length: 1},
-			{Kind: PartItemSilence, ItemGUID: "item-b", SourceStart: 0, SourceEnd: 1, Length: 1},
+			{Kind: PartItemSilence, ItemGUID: "item-b", ItemKey: "item-b", TakeGUID: "take-b", File: "/audio/b.wav", SourceStart: 0, SourceEnd: 1, Length: 1},
 		},
 		ItemGUIDs: []string{"item-a", "item-b"},
 	}
-	files := map[string]string{"item-a": "/audio/a.wav", "item-b": "/audio/b.wav"}
-	takes := map[string]string{"item-a": "take-a", "item-b": "take-b"}
 	policy := Policy{MaxGapSeconds: sec(2)}
 
-	finding := EmptySpaceFinding("doc-1", "chapter-1", "Chapter One", candidate, files, takes, policy)
+	finding := EmptySpaceFinding("doc-1", "chapter-1", "Chapter One", candidate, policy)
 	if err := finding.Validate(); err != nil {
 		t.Fatalf("finding failed Validate(): %v\n%+v", err, finding)
 	}
@@ -87,7 +85,7 @@ func TestEmptySpaceFindingNoItemTouchHasNilSourceRange(t *testing.T) {
 		Range: TimelineInterval{Start: 0, End: 3}, Class: ClassHead,
 		Parts: []CandidatePart{{Kind: PartTrackGap, Length: 3}},
 	}
-	finding := EmptySpaceFinding("doc-1", "chapter-1", "Chapter One", candidate, nil, nil, Policy{HeadMaxSeconds: sec(1)})
+	finding := EmptySpaceFinding("doc-1", "chapter-1", "Chapter One", candidate, Policy{HeadMaxSeconds: sec(1)})
 	if finding.TimeRange.SourceStart != nil || finding.TimeRange.SourceEnd != nil {
 		t.Fatalf("TimeRange source-relative = [%v,%v), want nil,nil (no item touches this candidate)", finding.TimeRange.SourceStart, finding.TimeRange.SourceEnd)
 	}

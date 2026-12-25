@@ -1,7 +1,7 @@
 import { DAW_CHOSEN_CHAIN, DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawResult } from '../../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx, WordFxRequest } from '../../../../api/contracts/wordFx';
 import type { DawClient, FxChoice } from '../../../../ports/daw';
-import type { Command, Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { curTime, noAudioFor, type CutSpan, type Range, type SelSummary } from '../../model';
 import { tokensOf, type RangeLocator } from '../common/locate';
@@ -172,7 +172,7 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
     touches: [`editing/${chapterId}/wordfx`],
     daw: viaDaw,
     dawAction: () => (viaDaw ? dawActionOf('add_range_fx', dawSteps) : undefined),
-    async run() {
+    async run(stillOpen = () => true) {
       dawSteps = 0;
       if (ask.needsOver && !ask.confirmedOver) return refusal('needs_confirm', NEEDS_CONFIRM);
       const tokens = tokensOf(locator, range);
@@ -186,11 +186,13 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
           if (!done.ok) return done;
           const id = (done.value as { backupId?: unknown } | undefined)?.backupId;
           if (typeof id === 'string') backupId = id;
+          if (!(await stillOpen())) return PROJECT_CHANGED;
         }
       }
       let message = `${isolatedIfRtl(chain.name)} is kept as an effect entry on these words.`;
       if (viaDaw) {
         const res = await deps.daw.applyFxToRange({ chapterId, ...tokens, chainName: chain.id, fadeMs: ask.fadeMs ?? FX_FADE_MS }).catch(failed);
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
         if (!res.changed) return nothingChanged(res);
         message = res.message;
@@ -208,13 +210,14 @@ export function applyFxCommand(deps: FxDeps, plan: Acting, ask: FxAsk): Command<
         return refusal('record_failed', viaDaw ? `${why(e)} ${plan.dawName} added the effect: undo it there (Edit > Undo).` : why(e));
       }
     },
-    async undo({ id }) {
+    async undo({ id }, stillOpen = () => true) {
       if (viaDaw) {
         const tokens = tokensOf(locator, range);
         if (!tokens) return refusal('only_said', ONLY_SAID);
         const res = await deps.daw.removeFxFromRange({ chapterId, ...tokens, chainName: chain.id }).catch(failed);
         if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       try {
         deps.onEffects((await deps.log.editingWordFxRemove(chapterId, id)).effects);
         return { ok: true, value: id };
@@ -273,11 +276,12 @@ export function keepChosenCommand(
         return refusal('record_failed', `${why(e)} ${isolatedIfRtl(label)} is still on the words in ${plan.dawName}: take it off there, or press Cancel.`);
       }
     },
-    async undo({ id }) {
+    async undo({ id }, stillOpen = () => true) {
       const tokens = tokensOf(locator, range);
       if (!tokens) return refusal('only_said', ONLY_SAID);
       const res = await deps.daw.removeFxFromRange({ chapterId, ...tokens, chainName: DAW_CHOSEN_CHAIN }).catch(failed);
       if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       try {
         deps.onEffects((await deps.log.editingWordFxRemove(chapterId, id)).effects);
         return { ok: true, value: id };
@@ -328,12 +332,13 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
     touches: [`editing/${chapterId}/wordfx`],
     daw: viaDaw,
     dawAction: () => (viaDaw ? dawActionOf('remove_range_fx', dawSteps) : undefined),
-    async run() {
+    async run(stillOpen = () => true) {
       dawSteps = 0;
       if (viaDaw) {
         const tokens = tokenSpan(locator, fx.keys);
         if (!tokens) return refusal('only_said', ONLY_SAID);
         const res = await deps.daw.removeFxFromRange({ chapterId, ...tokens, chainName: fx.chainId }).catch(failed);
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
         dawSteps = res.undoSteps;
       }
@@ -344,7 +349,7 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
         return refusal('record_failed', viaDaw ? `${why(e)} ${plan.dawName} took the effect off: undo it there (Edit > Undo).` : why(e));
       }
     },
-    async undo(removed) {
+    async undo(removed, stillOpen = () => true) {
       // The DAW alone knows a plug-in chosen in its own window, so taking one off is undone there, not here.
       if (removed.chainId === DAW_CHOSEN_CHAIN) return refusal('chosen_in_daw', CHOSEN_NOT_REAPPLIED);
       if (viaDaw) {
@@ -353,6 +358,7 @@ export function removeFxCommand(deps: FxDeps, plan: Acting, ask: RemoveFxAsk): C
         const res = await deps.daw.applyFxToRange({ chapterId, ...tokens, chainName: removed.chainId, fadeMs: removed.fadeMs }).catch(failed);
         if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       try {
         const change = await deps.log.editingWordFxRecord(chapterId, requestOf(removed));
         deps.onEffects(change.effects);

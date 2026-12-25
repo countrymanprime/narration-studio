@@ -39,7 +39,8 @@ type PartProps = ComponentPropsWithRef<'button'>;
 /**
  * The main action; at least 5.75 rem wide so Record and Stop are the same width. `tone` `primary` is the accent fill, `cold` the outlined
  * info colour of a cold read, never a take's fill or red. `hint` is its tooltip, for a state the label alone does not explain. `pending`: the
- * action it started is running (see `Button`).
+ * action it started is running (see `Button`). `pressableWhilePending`: it looks busy and still takes a press, for an action a second press
+ * calls off; the caller's `aria-label` then says what the press does.
  */
 export function SplitMain({
   tone = 'primary',
@@ -47,10 +48,11 @@ export function SplitMain({
   className = '',
   type = 'button',
   pending = false,
+  pressableWhilePending = false,
   onClick,
   children,
   ...rest
-}: PartProps & { tone?: 'primary' | 'cold'; hint?: string; pending?: boolean }) {
+}: PartProps & { tone?: 'primary' | 'cold'; hint?: string; pending?: boolean; pressableWhilePending?: boolean }) {
   // `pending` is `Button`'s pending state, drawn for a filled part: busy (`aria-busy`, a spinner before the label), a click ignored, still focusable.
   // The label stays at full strength (a dimmed label over the accent fill measured 2.56:1 in light, and a take's wait can last seconds), so the
   // spinner and a progress cursor say the wait.
@@ -58,8 +60,8 @@ export function SplitMain({
     <button
       type={type}
       aria-busy={pending || undefined}
-      aria-disabled={pending || undefined}
-      onClick={pending ? (event) => event.preventDefault() : onClick}
+      aria-disabled={(pending && !pressableWhilePending) || undefined}
+      onClick={pending && !pressableWhilePending ? (event) => event.preventDefault() : onClick}
       className={`${PART} ${TONES[tone]} ${DISABLED} min-w-[5.75rem] aria-busy:cursor-progress aria-busy:aria-disabled:opacity-100 ${className}`}
       {...rest}
     >

@@ -71,6 +71,8 @@ type reading struct {
 	manuscript *manuscriptIndex
 	// load is the manuscript a stage evaluation's view loaded once; nil loads it from the store for each chapter.
 	load func() (map[string]any, error)
+	// identify answers each source file once for a pass; nil asks the identity cache each time.
+	identify evidence.SourceIdentifier
 }
 
 // asked is the reading of one chapter on its own: every question goes to the stores.
@@ -96,6 +98,8 @@ func (s *Service) Pass() Pass { return Pass{service: s, read: s.shared()} }
 // shared reads once what every chapter of a pass needs.
 func (s *Service) shared() reading {
 	read := s.asked()
+	// One stat a source file for the pass, however many items play it.
+	read.identify = evidence.OncePerPass(s.config.Project, s.identities.Identify)
 	if snapshot, err := s.ledger.Snapshot(); err == nil {
 		read.ledger = snapshot
 	}
@@ -373,12 +377,16 @@ func (s *Service) evaluateRecord(read reading, project tracks.Project, projectFi
 	if s.config.ChapterAudio != nil {
 		project = s.config.ChapterAudio(project)
 	}
+	identify := s.identities.Identify
+	if once := read.identify; once != nil {
+		identify = func(path, _ string) (evidence.SourceIdentity, error) { return once(path) }
+	}
 	evaluation, evaluationBasis, err := evidence.EvaluateChapter(read.ledger, read.mapping, evidence.ChapterEvaluationRequest{
 		Project: project, ProjectFolder: s.config.Project, ProjectFile: projectFile,
 		DocumentID: basis.DocumentID, ChapterID: basis.ChapterID,
 		AnalyzerID: AnalyzerID, AnalyzerVersion: AnalyzerVersion,
 		ParamHash: paramHash(alignment, readProjectInputs(s.config.Project)),
-		Identify:  s.identities.Identify,
+		Identify:  identify,
 	})
 	if err != nil {
 		return ChapterResult{}, err

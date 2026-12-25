@@ -224,6 +224,30 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'start-waiting',
+    description:
+      'Booth a few seconds after Record on a 10 s DAW link (the page clock paused): Record is busy, the message "Waiting for REAPER to start the take. Press again to call it off." is up, and the reading has not moved (#4355)',
+    ...FREEZES_THE_CLOCK,
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'start-called-off',
+    description:
+      'Booth on a 10 s DAW link after the take key was pressed again while the start was out: Record is still busy and the message "Take called off. If REAPER starts it, the Booth stops it." is up (#4355)',
+    ...FREEZES_THE_CLOCK,
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'start-unconfirmed',
+    description:
+      'Booth after a record start the DAW never confirmed: Record is back, and an error message says the app cannot tell whether REAPER started the take, with Check again (#4355)',
+    ...FREEZES_THE_CLOCK,
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'following',
     description:
       'Booth, six seconds into a take (the page clock run on, then held): the text follows the voice - the mock teleprompter replays a recorded reading, so the reading position has left ¶ 1 and the progress line counts it; Levels names the microphone the DAW records from, so the footer says nothing about the listening',

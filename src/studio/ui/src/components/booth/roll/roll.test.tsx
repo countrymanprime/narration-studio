@@ -236,6 +236,24 @@ describe('useRoll', () => {
     expect(releaseVoice).toHaveBeenCalled();
   });
 
+  it('a punch press called off and replaced leaves the newer press its hold on the voice', async () => {
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
+    const releaseVoice = vi.fn();
+    Object.assign(actions, { releaseVoice });
+    const answers: Array<(chosen: boolean) => void> = [];
+    actions.chooseVoice.mockImplementation(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    let first: Promise<void> = Promise.resolve();
+    await act(async () => void (first = hook.result.current.startTake()));
+    act(() => hook.result.current.cancelStart());
+    await act(async () => void hook.result.current.startTake());
+    expect(answers).toHaveLength(2);
+    await act(async () => {
+      answers[0](true);
+      await first;
+    });
+    expect(releaseVoice).not.toHaveBeenCalled();
+  });
+
   it('a voice that cannot be chosen starts no take', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
     actions.chooseVoice.mockResolvedValue(false);

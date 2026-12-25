@@ -111,7 +111,13 @@ export class LinkClock {
 type Step = { limit: number | ((args: readonly unknown[]) => number); fail?: Fail };
 type Fail = (args: readonly unknown[], api: NarrationApi) => unknown;
 /** A host call as the commands it waits on, in order; `deadline` is the call's own limit across them, answered with `overrun`. */
-type HostCall = { steps: Step[]; deadline?: number; overrun?: Fail };
+type HostCall = {
+  steps: Step[];
+  deadline?: number;
+  overrun?: Fail;
+  /** A call the host sends behind a last command it gave up on: it reaches the DAW after that command. */
+  behind?: (api: NarrationApi) => Promise<unknown>;
+};
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
 // something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the Booth's state read and the last action an Undo checks
@@ -128,6 +134,7 @@ const NOT_ANSWERING = 'REAPER is not answering. Check that REAPER is open, then 
 const NO_ANSWER = 'REAPER did not answer: check that REAPER is open; the app reconnects by itself';
 const WITHIN_3S = 'REAPER did not answer within 3 seconds.';
 const TOOK_NOT_CONFIRMED = 'REAPER took the command but did not confirm it in time, so what it did may not match. Check REAPER.';
+const UNCONFIRMED = 'The app cannot tell whether REAPER started the take, so it asked REAPER to stop it.';
 const NOT_CONFIRMED_TRACK = 'REAPER took the command but has not confirmed the track yet. Look in REAPER before trying again: it may already be there.';
 
 /** A `dawport.Result` refusal (internal/dawport/result.go). */
@@ -161,10 +168,14 @@ const READ_THEN_WRITE: HostCall = {
   ],
 };
 const LATE_FAILED = one(outcome('failed', TOOK_NOT_CONFIRMED), LONG_MS);
+/** The list, the arm, then the start (`readAloudVoiceStartTimeout`). A late arm means no record command was sent; a late start is not known either way, and the host sends a stop behind it (#4355). */
 const RECORD_START: HostCall = {
-  steps: [TRACKS, { limit: LONG_MS, fail: outcome('timeout', TOOK_NOT_CONFIRMED) }, { limit: ANSWER_MS, fail: outcome('not_running', NOT_ANSWERING) }],
-  deadline: 10_000,
-  overrun: outcome('timeout', TOOK_NOT_CONFIRMED),
+  steps: [
+    TRACKS,
+    { limit: LONG_MS, fail: outcome('timeout', 'REAPER did not confirm it in time, so no take was started.') },
+    { limit: LONG_MS, fail: outcome('unconfirmed', UNCONFIRMED) },
+  ],
+  behind: (api) => api.readAloudRecordStop(),
 };
 const CREATE = afterTracks(outcome('failed', NOT_CONFIRMED_TRACK), LONG_MS);
 
@@ -391,6 +402,7 @@ export function withDawLatency(api: NarrationApi, initial: DawLatency): Narratio
           () =>
             void Promise.resolve()
               .then(invoke)
+              .then(() => call.behind?.(api))
               .catch((error: unknown) => console.warn('mock DAW: a held command failed when it reached the DAW', error)),
           release - performance.now(),
         );

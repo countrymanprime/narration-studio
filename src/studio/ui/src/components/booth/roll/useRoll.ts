@@ -335,7 +335,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         return await actionsRef.current.beginTake(target.start);
       } finally {
         endWait(mine);
-        actionsRef.current.releaseVoice?.();
+        // A punch called off and replaced by a newer one must not let go of the newer one's voice.
+        if (mine === latestStart.current) actionsRef.current.releaseVoice?.();
       }
     },
     [ask, lookUp, endWait, joinsOrRefuses, punchable],

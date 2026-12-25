@@ -11,6 +11,12 @@ import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
+import { NO_TAKE_UNCONFIRMED_VOICE, START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
+import { createOverlayService } from '../../../overlay/overlayService';
+import type { DawClient } from '../../../ports/daw';
+import { callOffSentStart, endCalledOff } from '../record/calledOffStart';
+import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
+import { START_GUARD_MS } from '../record/useRecordControl';
 
 afterEach(cleanup);
 
@@ -23,6 +29,7 @@ type Extra = {
   onNoTrack?: (key: number) => void;
   asking?: boolean;
   heldInDaw?: string;
+  startOut?: () => boolean;
   punchStarting?: () => boolean;
 };
 
@@ -461,6 +468,82 @@ describe("the Booth's voices", () => {
     });
   });
 
+  describe('a take a voice key asked for, on a slow DAW link (#4355)', () => {
+    /** A host that answers the choice only when the test says, with `more` on top of its own answer. */
+    const held = async (more: object = {}, options: { startTake: () => Promise<unknown> }) => {
+      const api = createMockApi({}, { voiceFolders: true });
+      const set = api.boothVoiceSet.bind(api);
+      let release: () => void = () => {};
+      api.boothVoiceSet = async (chapter, guid) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return { ...(await set(chapter, guid)), ...more };
+      };
+      const view = await mount({ voiceFolders: true }, false, api, options);
+      await act(async () => view.hook.current.byKey(1));
+      const answer = () =>
+        act(async () => {
+          release();
+          await new Promise((r) => setTimeout(r, 20));
+        });
+      return { ...view, answer };
+    };
+
+    it('is not started when the DAW never confirmed the voice, however late the answer is', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, notify, answer } = await held({ armed: undefined, reason: 'timeout', message: 'REAPER did not confirm in time.' }, { startTake });
+      expect(hook.current.takeQueued).toBe(true);
+      await answer();
+      expect(startTake).not.toHaveBeenCalled();
+      expect(hook.current.takeQueued).toBe(false);
+      expect(notify).toHaveBeenCalledWith(NO_TAKE_UNCONFIRMED_VOICE, 'error');
+    });
+
+    it('is called off by the take key, a double tap aside', async () => {
+      const startTake = vi.fn(() => Promise.resolve());
+      const { hook, answer } = await held({}, { startTake });
+      expect(hook.current.dropOwedTake()).toBe('ignored');
+      await act(async () => new Promise((r) => setTimeout(r, START_GUARD_MS + 20)));
+      let dropped = '';
+      await act(async () => void (dropped = hook.current.dropOwedTake()));
+      expect(dropped).toBe('dropped');
+      await answer();
+      expect(startTake).not.toHaveBeenCalled();
+    });
+  });
+
+  // #4355: while a take is starting, a voice key calls nothing off and starts nothing, and says it was not taken up.
+  it('a voice key and Num + while a take is starting choose nothing, and say so', async () => {
+    const startTake = vi.fn(() => Promise.resolve());
+    const api = createMockApi({}, { voiceFolders: true });
+    const set = vi.spyOn(api, 'boothVoiceSet');
+    const { notify, hook } = await mount({ voiceFolders: true }, false, api, { startTake, startOut: () => true });
+    await act(async () => hook.current.byKey(1));
+    await act(async () => hook.current.step(1));
+    await act(async () => hook.current.byKey(7));
+    expect(set).not.toHaveBeenCalled();
+    expect(startTake).not.toHaveBeenCalled();
+    expect(hook.current.takeQueued).toBe(false);
+    expect(hook.current.dropOwedTake()).toBe('none');
+    expect(notify.mock.calls.filter(([text]) => text === VOICE_KEY_START_OUT)).toHaveLength(3);
+    // One topic with everything else said about the start, so the newest answer is the one shown.
+    expect(notify).toHaveBeenCalledWith(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
+  });
+
+  // #4355: a called-off start looks like a starting one, so no other note takes its message's place.
+  it('a voice key while a called-off start is out leaves its message up', async () => {
+    const overlay = createOverlayService();
+    const daw = { projectState: async () => ({ playState: 'stopped' }) } as unknown as DawClient;
+    callOffSentStart(overlay, daw, 'REAPER');
+    const { notify, hook } = await mount({ voiceFolders: true }, false, createMockApi({}, { voiceFolders: true }), {
+      startTake: vi.fn(),
+      startOut: () => true,
+    });
+    await act(async () => hook.current.byKey(1));
+    expect(notify).not.toHaveBeenCalled();
+    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual([START_CALLED_OFF_SENT('REAPER')]);
+    endCalledOff();
+  });
+
   // #3657: on a slow DAW link a choice waits the whole delay before the host answers.
   describe('a voice chosen on a slow link', () => {
     /** The mount of a voice folder whose choices answer only when released, in the order sent. */
@@ -574,7 +657,7 @@ describe("the Booth's voices", () => {
     await act(async () => hook.current.step(1));
     expect(sent).not.toHaveBeenCalled();
     expect(hook.current.current?.name).toBe('Narrator');
-    expect(notify).toHaveBeenCalledWith('A take is starting. Choose the voice once it has started.', 'info');
+    expect(notify).toHaveBeenCalledWith(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
     const add = vi.spyOn(api, 'boothVoiceAdd');
     await act(async () => void (await hook.current.add('Alice', [])));
     expect(add).not.toHaveBeenCalled();

@@ -23,17 +23,19 @@ import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import type { ScriptViewState } from './data/scriptView';
 import { useScriptView } from './data/useScriptData';
+import { saveReaderPosition } from './reader/readerPosition';
 import { DRAWER_FOCUS_DELAY_MS } from './layout/useDrawerFocus';
 import { ScriptPage, type ScriptPageProps } from './ScriptPage';
 import { chaptersOf } from '../../../api/chaptersOf';
 import { installTestClock } from '../../../test/fakeClock';
 
 let view: ScriptViewState;
+let setView: (patch: Partial<ScriptViewState>) => void;
 /** What the sources that answer later (the book's, on the host) answer for a term, as the jump menu would ask them. */
 const searchBook = async (term: string): Promise<SearchHit[]> =>
   (await Promise.all(searchLater(term, new AbortController().signal).map((pending) => pending.answer))).flat();
 function ViewProbe() {
-  [view] = useScriptView((state) => state);
+  [view, setView] = useScriptView((state) => state);
   return null;
 }
 
@@ -583,7 +585,7 @@ describe('deep-links-from-other-pages', () => {
     const asked: string[] = [];
     function Probe() {
       const [pid] = useScriptView((state) => state.pendingPid);
-      if (pid && asked.at(-1) !== pid) asked.push(pid);
+      if (pid && asked.at(-1) !== pid.paragraphId) asked.push(pid.paragraphId);
       return null;
     }
     render(
@@ -604,6 +606,17 @@ describe('deep-links-from-other-pages', () => {
     );
     await firstHeading();
     await waitFor(() => expect(asked).toContain(target.id));
+  });
+
+  it('#p<index> into the last chapter, far from where the reader opens, reads that chapter and draws the line (#4405)', async () => {
+    const api = createMockApi();
+    const chapters = (await api.manuscriptChapters()).chapters;
+    const lines = await api.manuscriptParagraphIds();
+    const last = chapters.filter((chapter) => (lines[chapter.id]?.length ?? 0) > 0).at(-1)!;
+    expect(chapters.indexOf(last)).toBeGreaterThan(2); // past the reader's reach from the first chapter
+    const target = lines[last.id]!.at(-1)!;
+    mount({ api, at: `/script#p${target.index}` });
+    await waitFor(() => expect(document.querySelector(`[data-para="${target.id}"]`)).not.toBeNull());
   });
 });
 
@@ -726,6 +739,39 @@ describe('bookmarks-from-the-jump-menu', () => {
     // The reader is asked once, scrolls, and the bookmark's ribbon pulses.
     await waitFor(() => expect(tops.length).toBeGreaterThan(0));
     await waitFor(() => expect(document.querySelector(`[data-bm="${bookmark.id}"] [data-just-changed]`)).not.toBeNull());
+  });
+
+  it('names a bookmark in a chapter the reader has not read by its words (#4405)', async () => {
+    const api = createMockApi();
+    const chapters = (await api.manuscriptChapters()).chapters;
+    const lines = await api.manuscriptParagraphIds();
+    const last = chapters.filter((chapter) => (lines[chapter.id]?.length ?? 0) > 0).at(-1)!;
+    const line = (await api.manuscriptParagraphs(last.id)).at(-1)!;
+    const bookmark = await api.bookmarksAdd(last.id, line.id, 0);
+    mount({ api });
+    await waitFor(() => expect(providedCommands().find((row) => row.id === `bookmark.go.${bookmark.id}`)?.label).toContain(line.text.slice(0, 12)));
+  });
+
+  it('opens at the remembered place, not at a line never reached, when the page is left and opened again (#4405)', async () => {
+    const tops = new WeakMap<Element, number>();
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(0);
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+      return tops.get(this) ?? 0;
+    });
+    vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, value: number) {
+      tops.set(this, value);
+    });
+    const api = createMockApi();
+    const chapterId = (await api.manuscriptChapters()).chapters[1]!.id;
+    const first = mount({ api });
+    await firstHeading();
+    first.unmount();
+    saveReaderPosition({ chapterId, offset: 40 }, DEFAULT_PROJECT_FOLDER);
+    act(() => setView({ pendingPid: { chapterId: 'gone-later', paragraphId: 'p-1' } }));
+    mount({ api });
+    await firstHeading();
+    expect(document.querySelector<HTMLElement>('section[aria-label="Reader"] [role="region"]')!.scrollTop).toBe(40);
+    expect(view.pendingPid).toBeNull();
   });
 
   it('Next bookmark with none says No bookmarks yet.', async () => {

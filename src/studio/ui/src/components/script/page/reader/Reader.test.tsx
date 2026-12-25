@@ -52,6 +52,7 @@ const paragraphsOf = (id: string): ManuscriptParagraph[] | undefined => paras[id
 type Props = ComponentProps<typeof Reader>;
 const FOLDER_A = 'C:/Books/A';
 const FOLDER_B = 'C:/Books/B';
+const spot = (chapterId: string, paragraphId: string) => ({ chapterId, paragraphId });
 const READER_POSITION_KEY = projectStorageKey('script.reader.position', FOLDER_A);
 const props = (extra: Partial<Props> = {}): Props => ({ chapters, paragraphsOf, sources, projectFolder: FOLDER_A, ...extra });
 const scroller = (): HTMLElement => screen.getByRole('region', { name: /Script reader/ });
@@ -246,7 +247,7 @@ describe('scroll requests', () => {
 
   it('scrolls to a paragraph a little below the top', () => {
     const onHandled = vi.fn();
-    render(<Reader {...props({ pendingPid: 'p5', onHandled })} />);
+    render(<Reader {...props({ pendingPid: spot('c3', 'p5'), onHandled })} />);
     expect(scrolls.get(scroller())).toBe(700 - 100);
     expect(onHandled).toHaveBeenCalledWith('paragraph');
   });
@@ -254,14 +255,112 @@ describe('scroll requests', () => {
   it('lands a bookmark on its own line, a little below the heading', () => {
     Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [{ top: 40 }] });
     const onHandled = vi.fn();
-    render(<Reader {...props({ pendingBm: { paragraphId: 'p4', offset: 5 }, onHandled })} />);
+    render(<Reader {...props({ pendingBm: { ...spot('c2', 'p4'), offset: 5 }, onHandled })} />);
     expect(scrolls.get(scroller())).toBe(500 + 40 - 120);
     expect(onHandled).toHaveBeenCalledWith('bookmark');
   });
 
+  it.each([
+    ['paragraph', { pendingPid: spot('c6', 'p6') }],
+    ['bookmark', { pendingBm: { ...spot('c6', 'p6'), offset: 0 } }],
+  ] as const)('keeps a %s request for a chapter not read yet, asks for its text and scrolls when it arrives', (kind, request) => {
+    const long = Array.from({ length: 6 }, (_, i) => chapter(`c${i + 1}`, i));
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const onHandled = vi.fn();
+    const onNeedParagraphs = vi.fn();
+    const at = (extra: Partial<Props>) => <Reader {...props({ chapters: long, onHandled, onNeedParagraphs, ...request, ...extra })} />;
+    const { rerender } = render(at({ paragraphsOf: (id) => late[id] }));
+    expect(onNeedParagraphs).toHaveBeenCalledWith('c6');
+    expect(onHandled).not.toHaveBeenCalled();
+    late.c6 = [paragraph('p6', 'c6', 'The far line.', 0)];
+    rerender(at({ paragraphsOf: (id) => late[id] }));
+    expect(document.querySelector('[data-para="p6"]')).not.toBeNull();
+    const row = document.querySelector('[data-para="p6"]') as HTMLElement;
+    expect(scrolls.get(scroller())).toBeGreaterThan(row.offsetTop - 200);
+    expect(onHandled).toHaveBeenCalledWith(kind);
+  });
+
+  it.each([
+    ['the narrator scrolls', () => fireEvent.wheel(scroller()), {}],
+    ['a chapter is chosen', () => {}, { pendingJump: 'c2' }],
+  ] as const)('ends a waiting line request when %s, so its text arriving moves nothing (#4405)', (_, act_, next) => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    let pid: Props['pendingPid'] = spot('c3', 'p5');
+    const onHandled = vi.fn((request: string) => {
+      if (request === 'paragraph') pid = null;
+    });
+    const at = (extra: Partial<Props>) => <Reader {...props({ onHandled, pendingPid: pid, paragraphsOf: (id) => late[id], ...extra })} />;
+    const { rerender } = render(at({}));
+    act_();
+    rerender(at(next));
+    expect(onHandled).toHaveBeenCalledWith('paragraph');
+    const before = scrolls.get(scroller());
+    Object.assign(late, paras);
+    rerender(at({}));
+    expect(scrolls.get(scroller())).toBe(before);
+  });
+
+  it.each([
+    ['the narrator scrolls', () => fireEvent.wheel(scroller()), {}],
+    ['a chapter is chosen', () => {}, { pendingJump: 'c2' }],
+    ['a line link arrives', () => {}, { pendingPid: spot('c2', 'p4') }],
+  ] as const)('ends a Find match still waiting for its chapter when %s (#4405)', (_, act_, next) => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const find = { matches: [{ paragraphId: 'p5', chapterId: 'c3', start: 0, end: 3 }], current: 0, request: 1 };
+    const at = (extra: Partial<Props>) => <Reader {...props({ find, paragraphsOf: (id) => late[id], ...extra })} />;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.classList.contains('a-find-cur') ? 600 : 0 } as DOMRect;
+    });
+    const { rerender } = render(at({}));
+    act_();
+    rerender(at(next));
+    const before = scrolls.get(scroller());
+    Object.assign(late, { c3: paras.c3 });
+    rerender(at(next));
+    expect(scrolls.get(scroller())).toBe(before);
+    // Choosing the match again still goes to it.
+    rerender(at({ ...next, find: { ...find, request: 2 } }));
+    expect(scrolls.get(scroller())).not.toBe(before);
+  });
+
+  const findAt = (request: number) => ({ matches: [{ paragraphId: 'p5', chapterId: 'c3', start: 0, end: 3 }], current: 0, request });
+  const matchBelow = () =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.classList.contains('a-find-cur') ? 600 : 0 } as DOMRect;
+    });
+
+  it('a search that answers after a line link does not move the reader off the line (#4405)', () => {
+    matchBelow();
+    const searching = { matches: [], current: -1, request: 1 };
+    const { rerender } = render(<Reader {...props({ find: searching })} />);
+    rerender(<Reader {...props({ find: searching, pendingPid: spot('c2', 'p4') })} />);
+    const before = scrolls.get(scroller());
+    rerender(<Reader {...props({ find: findAt(1) })} />);
+    expect(scrolls.get(scroller())).toBe(before);
+  });
+
+  it('stepping Find ends a waiting line, and closing Find does not (#4405)', () => {
+    const onHandled = vi.fn();
+    const at = (find: Props['find']) => <Reader {...props({ find, onHandled, pendingPid: spot('c3', 'p5'), paragraphsOf: () => undefined })} />;
+    const { rerender } = render(at(findAt(1)));
+    rerender(at(null));
+    expect(onHandled).not.toHaveBeenCalled();
+    rerender(at(findAt(2)));
+    expect(onHandled).toHaveBeenCalledWith('paragraph');
+  });
+
+  it('keeps a line it scrolled to when text above the chapter arrives afterwards', () => {
+    const { rerender } = render(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
+    const bound = document.querySelector('[data-bound][data-ch="c3"]') as HTMLElement;
+    const offset = scrolls.get(scroller())! - bound.offsetTop;
+    tops.set(bound, 8000);
+    rerender(<Reader {...props({ pendingPid: null })} />);
+    expect(scrolls.get(scroller())).toBe(8000 + offset);
+  });
+
   it('clears a request whose target is not in the manuscript', () => {
     const onHandled = vi.fn();
-    render(<Reader {...props({ pendingJump: 'gone', pendingPid: 'gone', pendingBm: { paragraphId: 'gone', offset: 0 }, onHandled })} />);
+    render(<Reader {...props({ pendingJump: 'gone', pendingPid: spot('gone', 'gone'), pendingBm: { ...spot('c1', 'gone'), offset: 0 }, onHandled })} />);
     expect(onHandled.mock.calls.map(([kind]) => kind).sort()).toEqual(['bookmark', 'chapter', 'paragraph']);
   });
 });
@@ -633,7 +732,7 @@ describe('letting go of the first-draw hold', () => {
 
   it('a request to scroll to a paragraph lets go: no snap back, and the later scroll is saved', () => {
     const { rerender } = restoredFor();
-    rerender(<Reader {...props({ pendingPid: 'p5' })} />);
+    rerender(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
     const at = scrolls.get(scroller());
     expect(at).not.toBe(350);
     layoutShift(rerender, { pendingPid: null });
@@ -645,7 +744,7 @@ describe('letting go of the first-draw hold', () => {
 
   it('a request to scroll to a bookmark lets go the same way', () => {
     const { rerender } = restoredFor();
-    rerender(<Reader {...props({ pendingBm: { paragraphId: 'p5', offset: 0 } })} />);
+    rerender(<Reader {...props({ pendingBm: { ...spot('c3', 'p5'), offset: 0 } })} />);
     const at = scrolls.get(scroller());
     expect(at).not.toBe(350);
     layoutShift(rerender, { pendingBm: null });
