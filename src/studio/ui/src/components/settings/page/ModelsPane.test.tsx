@@ -322,6 +322,20 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('does not call the narrator back to the row after they pressed elsewhere during a download', async () => {
+    await renderModels({ seed: { assets: 'missing' } });
+    const voice = await ready('tts/en_US-ljspeech-high');
+    const download = within(voice).getByRole('button', { name: /^Download LJ Speech/ });
+    download.focus();
+    fireEvent.click(download);
+    const cancel = await within(voice).findByRole('button', { name: /^Cancel the download of LJ Speech/ });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.pointerDown(document.body);
+    cancel.blur();
+    await waitFor(() => expect(within(voice).getByText('Installed · checked')).toBeTruthy(), SLOW);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('after a confirmed Remove, focus is on the row, not on the page', async () => {
     await renderModels();
     await ready('whisper/small');

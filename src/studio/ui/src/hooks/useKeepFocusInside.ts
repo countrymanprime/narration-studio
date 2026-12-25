@@ -53,10 +53,16 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       lost = false;
       next.focus({ preventScroll });
     };
+    // A press on empty page takes focus nowhere and says the narrator has gone on: a change that comes later does not call them back.
+    const onPointerDown = (event: Event) => {
+      if (event.target instanceof Element && elsewhere(event.target)) held = null;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('focusin', onFocusIn);
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('focusin', onFocusIn);
       watch.disconnect();
     };
