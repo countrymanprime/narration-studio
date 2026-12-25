@@ -36,10 +36,24 @@ export type SuggestionRowProps = EvidenceLinks & {
   context?: ConfidenceContext;
   /** Hears every decision and every undo of one. */
   onChanged?: (decision: ExtractionDecision) => void;
+  /** The list's one rule for a button whose row leaves as it is pressed (`useRowRemoval`, #4523); without a list, the press is made. */
+  onAccept?: (event: { detail: number; currentTarget: Element }, act: () => void) => void;
+  onReject?: (event: { detail: number; currentTarget: Element }, act: () => void) => void;
 };
 
+const pressNow = (_event: unknown, act: () => void) => act();
+
 /** One suggestion that has to be verified or was accepted automatically: what it says, how sure the source was, the quote it rests on, and Accept / Edit / Reject. */
-export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, lineLabel, onChanged }: SuggestionRowProps) {
+export function SuggestionRow({
+  suggestion,
+  sources,
+  context,
+  onGoToEvidence,
+  lineLabel,
+  onChanged,
+  onAccept = pressNow,
+  onReject = pressNow,
+}: SuggestionRowProps) {
   const decisions = useSuggestionDecisions(onChanged);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -117,7 +131,13 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
               ) : (
                 <>
                   {verify ? (
-                    <IconButton action="accept" pending={busy} data-sug-accept onClick={() => void decide(() => decisions.accept(suggestion.id))} />
+                    <IconButton
+                      action="accept"
+                      pending={busy}
+                      data-sug-accept
+                      data-row-remove="accept"
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.accept(suggestion.id)))}
+                    />
                   ) : (
                     <IconButton
                       action="markReviewed"
@@ -143,7 +163,8 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
 
                     pending={busy}
                     data-sug-reject
-                    onClick={() => void decide(() => decisions.reject(suggestion.id))}
+                    data-row-remove="reject"
+                    onClick={(event) => onReject(event, () => void decide(() => decisions.reject(suggestion.id, summaryOf(suggestion.payload))))}
                   />
                 </>
               )}

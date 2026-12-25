@@ -57,8 +57,9 @@ async function decide(
 export const acceptSuggestion = (env: DecisionEnv, id: string, text?: string): Promise<Result<ExtractionDecision>> =>
   decide(env, id, 'Accepted a suggestion', () => env.port.extractionAccept(id, text), 'Accepted');
 
-export const rejectSuggestion = (env: DecisionEnv, id: string): Promise<Result<ExtractionDecision>> =>
-  decide(env, id, 'Rejected a suggestion', () => env.port.extractionReject(id));
+/** `what` names the suggestion in the message ("Rejected “Bill”."). */
+export const rejectSuggestion = (env: DecisionEnv, id: string, what?: string): Promise<Result<ExtractionDecision>> =>
+  decide(env, id, 'Rejected a suggestion', () => env.port.extractionReject(id), what ? `Rejected “${what}”.` : 'Rejected');
 
 /** Makes an automatic acceptance the narrator's. */
 export const reviewSuggestion = (env: DecisionEnv, id: string): Promise<Result<ExtractionDecision>> =>

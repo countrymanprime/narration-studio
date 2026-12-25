@@ -352,13 +352,18 @@ export function GuideDetail({
   // The pressed button goes with the mode it changes, so focus is given where the narrator carries on (#4467): the name field on Edit, Edit
   // on Save and Discard. Only when the press left focus nowhere.
   const editButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useRef<'field' | 'edit'>(undefined);
+  const focusAfter = useRef<'field' | 'edit' | 'reviewed'>(undefined);
   useEffect(() => {
     const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
     if (!target) return;
     focusAfter.current = undefined;
     if (!document.activeElement || document.activeElement === document.body) target.focus();
   }, [editing]);
+  useEffect(() => {
+    if (focusAfter.current !== 'reviewed' || (entity && entryFlagged(entity))) return;
+    focusAfter.current = undefined;
+    if (!document.activeElement || document.activeElement === document.body) editButton.current?.focus();
+  }, [entity]);
   // What was half done for one entry (an offer to merge, a relationship being written) is not carried to the next.
   useEffect(() => {
     setNameNote(undefined);
@@ -679,6 +684,8 @@ export function GuideDetail({
         notify(done.refusal.reason, 'error');
         return;
       }
+      // The entry's Mark reviewed goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
+      if (aliasIndex === undefined) focusAfter.current = 'reviewed';
       const entry = done.value.id;
       overlay.toastUndo(
         `“${isolatedIfRtl(named ?? entity.canonical_name)}” reviewed.`,
@@ -963,7 +970,12 @@ export function GuideDetail({
                 </IconButton>
               </TooltipTarget>
               <TooltipTarget text="Discard changes and stop editing">
-                <IconButton label="Discard changes" onClick={firstClickOnly(stopEditing)}>
+                <IconButton
+                  label="Discard changes"
+                  // The save has already gone: Discard cannot call it back, so it waits (#4523).
+                  disabledReason={mutation.isPending('save') ? 'Saving. Wait for it to finish.' : ''}
+                  onClick={firstClickOnly(stopEditing)}
+                >
                   <FontAwesomeIcon icon={faXmark} />
                 </IconButton>
               </TooltipTarget>

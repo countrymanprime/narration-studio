@@ -59,12 +59,31 @@ if (typeof window !== 'undefined') {
   );
 }
 
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+
+// The click that closes a dialog ends there (#4523): the second press of a double click on Cancel, Close or a confirm lands on whatever was
+// behind the dialog, and presses nothing. The system counts it (`detail` 2 or more), so a separate click a moment later works at once.
+if (typeof window !== 'undefined') {
+  let begunInDialog = false;
+  const swallow = (event: MouseEvent) => {
+    const inDialog = event.target instanceof Element && event.target.closest(DIALOG_SELECTOR) !== null;
+    if (event.detail <= 1) {
+      begunInDialog = inDialog;
+      return;
+    }
+    if (!begunInDialog || inDialog || !justClosedDialog()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener('mousedown', swallow, true);
+  window.addEventListener('click', swallow, true);
+}
+
 // A held Enter or Space that answered a dialog is over when the dialog closes, but the key goes on repeating into whatever focus went back to: the Stop
 // button of a take that "Keep recording" just kept (#3555 item 1). The press that began inside a dialog is remembered until its key comes up, and a repeat of
 // it that lands outside every dialog is stopped before it can press that control. A repeat inside a dialog is that dialog's own business (`Dialog` holds
 // the repeats of a press that began in its hold), and a new press (`repeat` false) is always a press.
 const ANSWER_KEYS = new Set(['Enter', ' ']);
-const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 const heldAnswers = new Set<string>();
 if (typeof window !== 'undefined') {
   window.addEventListener(
