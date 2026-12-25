@@ -420,9 +420,14 @@ export function Dialog({
                 if (holdEnter || (openedHolding && event.repeat)) event.preventDefault();
                 // The keys' half of the second click (#4027): a key still held from the control that raised the dialog, or pressed on it twice, presses
                 // nothing here. A fresh press a moment later, or after any other key, is the narrator's own.
-                if (!event.repeat) pressedHere.current.add(event.key);
+                const doubled =
+                  !event.repeat &&
+                  raisedBy.current === event.key &&
+                  Date.now() - openedAt.current < ECHO_WINDOW_MS &&
+                  event.target instanceof HTMLButtonElement;
+                // A refused press is not one begun here, so its own repeats stay refused however long it is held.
+                if (!event.repeat) pressedHere.current[doubled ? 'delete' : 'add'](event.key);
                 const held = event.repeat && !pressedHere.current.has(event.key);
-                const doubled = raisedBy.current === event.key && Date.now() - openedAt.current < ECHO_WINDOW_MS && event.target instanceof HTMLButtonElement;
                 if (held || doubled) {
                   event.preventDefault();
                   begunInHold.current.add(event.key);

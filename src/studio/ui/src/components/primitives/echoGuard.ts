@@ -3,7 +3,7 @@ import { useRef, type MouseEvent } from 'react';
 /** The OS double-click interval: a second press this soon after a click on something else is the echo of that click. */
 export const ECHO_WINDOW_MS = 500;
 
-type Click = { at: number; target: EventTarget | null };
+type Click = { at: number; target: EventTarget | null; path: EventTarget[] };
 /** Whether a click was on a control that has since left the page (the old button of a button that takes its place; the control that opened the Booth). */
 const wentAway = (click: Click | undefined): click is Click => !!click && click.target instanceof Node && !click.target.isConnected;
 let current: Click | undefined;
@@ -29,8 +29,9 @@ if (typeof window !== 'undefined') {
     if (event.type !== 'click') return;
     previous = current;
     // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
-    current = { at: Date.now() - pressAgeMs(), target: event.target };
-    sequence = detail >= 2 && sequence ? { target: sequence.target, at: current.at } : current;
+    // The path is kept from the click itself: what was pressed may have left the page by the next one, and could no longer say where it was.
+    current = { at: Date.now() - pressAgeMs(), target: event.target, path: event.composedPath() };
+    sequence = detail >= 2 && sequence ? { ...sequence, at: current.at } : current;
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
@@ -72,8 +73,8 @@ export function pressIsClickThrough(over?: Node): boolean {
   const isClick = handling.type === 'click';
   // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
   const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
-  const covered = isClick && !!over && before?.target instanceof Node && !over.contains(before.target);
-  if (!before || (!covered && !wentAway(before))) return false;
+  // With a layer, what counts is where the click before was made: outside it (covered or gone). One made inside it is the narrator's, even if its row has since gone.
+  if (!before || (over ? !isClick || before.path.includes(over) : !wentAway(before))) return false;
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }

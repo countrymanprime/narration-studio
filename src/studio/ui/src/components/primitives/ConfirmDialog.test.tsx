@@ -389,6 +389,32 @@ describe('ConfirmDialog opened by a double click', () => {
   };
   const button = (name: string) => screen.getByRole('button', { name });
 
+  it('takes a double click begun inside it though what it pressed has left the page', async () => {
+    const remove = vi.fn();
+    const Rows = () => {
+      const [rows, setRows] = useState(['a', 'b', 'c']);
+      return (
+        <ConfirmDialog title="Marks" body="Yours." confirmLabel="Done" confirm={vi.fn()} cancel={vi.fn()}>
+          {rows.map((row) => (
+            <button
+              key={row}
+              type="button"
+              onClick={() => {
+                remove();
+                setRows((now) => now.slice(1));
+              }}
+            >
+              Remove
+            </button>
+          ))}
+        </ConfirmDialog>
+      );
+    };
+    render(<Rows />);
+    for (const detail of [1, 2, 3]) fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!, { detail });
+    expect(remove).toHaveBeenCalledTimes(3);
+  });
+
   it('leaves a popover inside the dialog alone, though it is portaled out of it', async () => {
     const onPress = vi.fn();
     render(
@@ -464,6 +490,13 @@ describe('ConfirmDialog raised by a key', () => {
     presses(cancel, 'Tab');
     expect(presses(cancel, 'Enter')).toBe(true);
     expect(presses(cancel, 'Enter', true)).toBe(true);
+  });
+
+  it('keeps refusing a second press that is then held past the window', async () => {
+    const cancel = await raise('Enter');
+    expect(presses(cancel, 'Enter')).toBe(false);
+    await new Promise((done) => setTimeout(done, 600));
+    expect(presses(cancel, 'Enter', true)).toBe(false);
   });
 
   it('takes a press of the same key a moment later', async () => {
