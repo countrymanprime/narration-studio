@@ -65,6 +65,7 @@ test('Record works again a moment after a stop', async ({ page }) => {
   await takeRunning(page);
   await stop(page).click();
   await expect.poll(() => dawRecording(page)).toBe(false);
+  await expect(record(page)).toBeVisible(); // the guard counts from here at the latest: the button is Record again once the stop is marked
   await pastStartGuard(page); // a Record press inside STOP_GUARD_MS of the stop is ignored, on the page's clock
   await record(page).click();
   await expect.poll(() => dawRecording(page)).toBe(true);
