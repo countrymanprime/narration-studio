@@ -42,6 +42,8 @@ export interface FxWordsOptions {
   locator: RangeLocator;
   /** The chapter's effects after an effect is added, taken off or forgotten; the page underlines the words from them. */
   onEffects: (effects: WordFx[]) => void;
+  /** An effect was taken off: the page puts focus back if the control that asked went with it (#4493). */
+  onRemoved?: (fx: WordFx) => void;
   /** The Effects tab's coverage cap for these words: a sentence when the effect would take the coverage over it (#1300). */
   cap?: (range: Range) => string;
   /** The DAW's own list. Defaults to the host's `workspaceListFXChains`; a different one changes the menu with no change to the screen. */
@@ -78,7 +80,7 @@ const NO_SELECTION = 'Select some words first.';
  * Add FX to a range of words: registers the bar and toolbar action, the word menu section, and answers the F key. Every way in lists the DAW's own
  * effects (`FxChainsPort`) and opens the same question; nothing reaches the DAW until it is answered. The chains are never named here.
  */
-export function useFxWords({ journal, chapterId, chapterName, effects, cuts, locator, onEffects, cap, chains }: FxWordsOptions): FxWords {
+export function useFxWords({ journal, chapterId, chapterName, effects, cuts, locator, onEffects, onRemoved, cap, chains }: FxWordsOptions): FxWords {
   const { doc, selected, state } = useEditingPage();
   const daw = usePort('daw');
   const log = usePort('editWordFx');
@@ -219,10 +221,11 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
       if (!plan || plan.kind === 'refused') return overlay.toast(plan?.kind === 'refused' ? plan.reason : 'Checking what the DAW can do.', { tone: 'error' });
       const result = await journal.act(removeFxCommand({ daw, log, onEffects }, plan, { chapterId, fx, locator }));
       if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+      onRemoved?.(fx);
       const { id } = result.value;
       overlay.toastUndo(`Took ${isolatedIfRtl(fx.chainName)} off the words.`, () => journal.undo(id), { entry: id });
     },
-    [plan, journal, daw, log, onEffects, chapterId, locator],
+    [plan, journal, daw, log, onEffects, onRemoved, chapterId, locator],
   );
 
   /** The menu of the DAW's effects for these keys; `summary` is what the word menu already worked out, else it is worked out here. */

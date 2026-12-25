@@ -161,6 +161,7 @@ export function Menu({
   triggerClassName,
   triggerStyle,
   render,
+  finalFocus,
   children,
 }: {
   items?: MenuItem[];
@@ -180,6 +181,8 @@ export function Menu({
   // Renders the trigger as another component instead of a plain button, the same pattern as `TooltipTarget` - pass
   // `<IconButton label="..." />` for an icon-only trigger instead of pasting the icon-button look here.
   render?: ReactElement;
+  // Where focus goes when the menu closes, for a menu whose choice removes its own trigger; `true` is the trigger, as usual.
+  finalFocus?: () => HTMLElement | boolean;
   children: ReactNode;
 }) {
   const { triggerRef, container, place } = useMenuContainer();
@@ -205,6 +208,7 @@ export function Menu({
       <BaseMenu.Portal container={container}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
           <BaseMenu.Popup
+            finalFocus={finalFocus}
             className={`max-h-[var(--available-height)] ${sections ? 'w-60' : 'w-44'} overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             {items.map((item) =>
