@@ -46,7 +46,9 @@ func (iv TimelineInterval) overlaps(other TimelineInterval) bool {
 // rate 1 (ReasonPlayRateNotOne refuses anything else) so one source second
 // is exactly one timeline second.
 type ItemAudible struct {
-	ItemGUID    string
+	ItemGUID string
+	// Key is the item's name within its chapter when ItemGUID is not it (scopeKeys.key, a twin); empty means ItemGUID.
+	Key         string
 	TakeGUID    string
 	File        string
 	PlayedRange PlayedRange
@@ -80,6 +82,14 @@ func ItemAudibleFromItem(itemGUID, takeGUID string, itemPosition float64, src So
 		})
 	}
 	return audible
+}
+
+// name tells two items apart, twins that share a GUID included.
+func (item ItemAudible) name() string {
+	if item.Key != "" {
+		return item.Key
+	}
+	return item.ItemGUID
 }
 
 // audibleIntervals is item's own Extent minus its Silences, in timeline
@@ -159,7 +169,10 @@ const (
 // meaningful only because every analyzable item plays at rate 1.
 type CandidatePart struct {
 	Kind        PartKind
-	ItemGUID    string  // "" for a track_gap
+	ItemGUID    string // "" for a track_gap
+	ItemKey     string // the item's name (ItemAudible.name), its own even for a twin
+	TakeGUID    string
+	File        string
 	SourceStart float64 // meaningful only for PartItemSilence
 	SourceEnd   float64
 	Length      float64 // End - Start in timeline seconds, for every kind
@@ -177,8 +190,8 @@ const (
 
 // EmptySpaceCandidate is one composed stretch of empty space that crossed
 // the narrator's policy: its outer timeline range, which boundary it is,
-// its parts, and the distinct item GUIDs it touches, in
-// timeline order.
+// its parts, and the GUID of each distinct item it touches,
+// in timeline order (twins that share a GUID are each listed).
 type EmptySpaceCandidate struct {
 	Range     TimelineInterval
 	Class     EmptySpaceClass
@@ -261,7 +274,7 @@ func complementWithin(span TimelineInterval, merged []TimelineInterval) []Timeli
 // candidateParts attributes a composed complement interval to the items it
 // overlaps (item_silence parts, one per overlapping item, clipped to the
 // complement) and to the stretches inside it that touch no item at all
-// (track_gap parts), in timeline order, plus the distinct item GUIDs touched.
+// (track_gap parts), in timeline order, plus the GUID of each distinct item touched.
 func candidateParts(complement TimelineInterval, items []ItemAudible) ([]CandidatePart, []string) {
 	type touch struct {
 		interval TimelineInterval
@@ -281,7 +294,7 @@ func candidateParts(complement TimelineInterval, items []ItemAudible) ([]Candida
 	sort.Slice(touches, func(i, j int) bool { return touches[i].interval.Start < touches[j].interval.Start })
 
 	var parts []CandidatePart
-	itemGUIDs := []string{}
+	itemGUIDs, seen := []string{}, map[string]bool{}
 	cursor := complement.Start
 	for _, t := range touches {
 		if t.interval.Start > cursor+timelineMergeEpsilon {
@@ -290,10 +303,11 @@ func candidateParts(complement TimelineInterval, items []ItemAudible) ([]Candida
 		sourceStart := t.item.PlayedRange.Start + (t.interval.Start - t.item.Extent.Start)
 		sourceEnd := t.item.PlayedRange.Start + (t.interval.End - t.item.Extent.Start)
 		parts = append(parts, CandidatePart{
-			Kind: PartItemSilence, ItemGUID: t.item.ItemGUID, SourceStart: sourceStart, SourceEnd: sourceEnd,
+			Kind: PartItemSilence, ItemGUID: t.item.ItemGUID, ItemKey: t.item.name(), TakeGUID: t.item.TakeGUID, File: t.item.File, SourceStart: sourceStart, SourceEnd: sourceEnd,
 			Length: t.interval.length(),
 		})
-		if !containsString(itemGUIDs, t.item.ItemGUID) {
+		if !seen[t.item.name()] {
+			seen[t.item.name()] = true
 			itemGUIDs = append(itemGUIDs, t.item.ItemGUID)
 		}
 		cursor = max(cursor, t.interval.End)

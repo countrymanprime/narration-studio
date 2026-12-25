@@ -26,7 +26,7 @@ export type ScriptViewState = {
   find: { open: boolean; q: string; i: number; asked?: number };
   /** Reader scroll requests, consumed once by the reader. */
   pendingJump: string | null;
-  pendingPid: string | null;
+  pendingPid: { chapterId: string; paragraphId: string } | null;
   /** "markId:messageIndex" being edited. */
   aedit: string | null;
   /** The chapter at the top of the reader. */

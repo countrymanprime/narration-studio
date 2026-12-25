@@ -13,7 +13,8 @@ test.setTimeout(120_000);
 
 type Hung = 'lookup' | 'modelCheck' | 'listening' | 'voiceChoice' | 'recordStart' | 'recordStartLate';
 type Calls = { stops: number; starts: number; hangs: number };
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.state().recording);
 /** How many places on screen say `text` (a message, the footer's sentence): a refusal is said once (#3322). A screen-reader-only description is not on screen. */
@@ -27,7 +28,7 @@ const timesSaid = (page: Page, text: RegExp) =>
   }, text.source);
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: Calls }).__calls);
 
-/** Opens the Booth with the named host call hanging once (the first press) and answering normally after; `recordStartLate` answers after 16 s. */
+/** Opens the Booth with the named host call hanging once (the first press) and answering normally after; `recordStartLate` answers after 95 s. */
 async function openWith(page: Page, hung: Hung): Promise<void> {
   await page.addInitScript((which) => {
     const w = window as unknown as { __calls: Calls; __armed: boolean; __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> };
@@ -61,7 +62,7 @@ async function openWith(page: Page, hung: Hung): Promise<void> {
         w.__calls.hangs += 1;
         return which === 'recordStart'
           ? new Promise(() => {})
-          : new Promise((resolve) => setTimeout(() => resolve({ outcome: 'started', position: 0, message: '' }), 16_000));
+          : new Promise((resolve) => setTimeout(() => resolve({ outcome: 'started', position: 0, message: '' }), 95_000));
       };
       overrides.readAloudRecordStop = () => {
         w.__calls.stops += 1;
@@ -90,12 +91,16 @@ test('a model check that never answers does not end the press: after its limit t
 });
 
 test('a DAW start that never answers ends the press with a sentence and Record is free again', async ({ page }) => {
+  // The limit is above the host's own (90 s, #4355), so the page's clock is moved past it.
+  await page.clock.install();
   await openWith(page, 'recordStart');
   await arm(page);
   await page.keyboard.press('Space');
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
-  await expect(page.getByText(/gave up waiting for REAPER to start recording/).first()).toBeVisible({ timeout: 20_000 });
-  expect(await timesSaid(page, /gave up waiting for REAPER to start recording/)).toBe(1);
+  await expect.poll(async () => (await calls(page)).hangs).toBe(1);
+  await page.clock.fastForward(91_000);
+  await expect(page.getByText(/gave up waiting for REAPER, so it cannot tell whether the take started/).first()).toBeVisible();
+  expect(await timesSaid(page, /gave up waiting for REAPER, so it cannot tell whether the take started/)).toBe(1);
   await expect(record(page)).not.toHaveAttribute('aria-busy', 'true');
   // The overridden start never reached the mock DAW, so its recording state says nothing here: what counts is that no stop was sent for a take that never started.
   expect((await calls(page)).hangs).toBe(1);
@@ -105,12 +110,16 @@ test('a DAW start that never answers ends the press with a sentence and Record i
 });
 
 test('a DAW start that answers after its limit is stopped, never left running', async ({ page }) => {
+  await page.clock.install();
   await openWith(page, 'recordStartLate');
   await arm(page);
   await page.keyboard.press('Space');
-  await expect(page.getByText(/gave up waiting for REAPER to start recording/).first()).toBeVisible({ timeout: 20_000 });
-  expect(await timesSaid(page, /gave up waiting for REAPER to start recording/)).toBe(1);
-  // The host answers at 16 s with a take; the Booth gave up at 14 s (PRESS_LIMITS_MS.recordStart), so it stops that take.
+  await expect.poll(async () => (await calls(page)).hangs).toBe(1);
+  await page.clock.fastForward(91_000);
+  await expect(page.getByText(/gave up waiting for REAPER, so it cannot tell whether the take started/).first()).toBeVisible();
+  expect(await timesSaid(page, /gave up waiting for REAPER, so it cannot tell whether the take started/)).toBe(1);
+  // The host answers at 95 s with a take; the Booth gave up at 90 s (PRESS_LIMITS_MS.recordStart), so it stops that take.
+  await page.clock.fastForward(5_000);
   await expect.poll(async () => (await calls(page)).stops, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
   await expect(stop(page)).toHaveCount(0);
 });

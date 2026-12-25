@@ -178,6 +178,11 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
           overlay.toast('Restored the words and their audio.');
           continue;
         }
+        // Another project is open: the other cuts are not looked for there, where their ids name other records (#4069).
+        if (undone && !undone.ok && ['project-changed', 'gone'].includes(undone.refusal.code)) {
+          overlay.toast(undone.refusal.reason, { tone: 'error' });
+          break;
+        }
         if (undone && !undone.ok && !['daw-last-action', 'daw-unchecked', 'not-undoable', 'already-undone'].includes(undone.refusal.code)) {
           overlay.toast(undone.refusal.reason, { tone: 'error' });
           continue;

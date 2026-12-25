@@ -144,6 +144,17 @@ describe('the page asks the host for where its words play', () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
+  it('re-reads when the DAW reports the same count for a different project (#3583)', async () => {
+    await mount();
+    daw.setWordTimes(table('rec@1', linear(100)));
+    daw.editInDaw();
+    await wait(10);
+    daw.setWordTimes(table('rec@2', linear(300)));
+    daw.openAnotherProjectInDaw();
+    await wait(10);
+    expect(text('version')).toBe('rec@2');
+  });
+
   it('reads again for an edit that arrived while a read that then failed was out (#3722)', async () => {
     const { api } = await mount();
     daw.setWordTimes(table('rec@1', linear(100)));

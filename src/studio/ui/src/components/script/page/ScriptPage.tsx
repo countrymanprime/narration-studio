@@ -4,7 +4,7 @@
 // mark, the tab, the word, the entry, Find and the drawer are the SN-B70 view module's; the bookmark gone to is the page's own, as the
 // view module leaves bookmarks out. The `/script` route mounts it (App.tsx, SN-B8).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { folderKey } from '../../../projectFolder';
 import { useOptionalStoreHandle } from '../../../studio/StudioProvider';
@@ -173,7 +173,7 @@ type BookmarkPlace = {
   /** The bookmark last gone to; stepping goes on from it while it is in view. */
   at: string | null;
   /** A bookmark the reader is asked to scroll to, once. */
-  pending: { paragraphId: string; offset: number } | null;
+  pending: { chapterId: string; paragraphId: string; offset: number } | null;
   /** The bookmark whose ribbon pulses. */
   flash: string | null;
 };
@@ -223,7 +223,16 @@ function ScriptWorkspace({
   const [selectedMark] = useScriptView((state) => state.sel);
   const [spyAt] = useScriptView((state) => state.spyAt);
   const [pendingJump] = useScriptView((state) => state.pendingJump);
-  const [pendingPid] = useScriptView((state) => state.pendingPid);
+  const [storedPid] = useScriptView((state) => state.pendingPid);
+  // A line asked for on an earlier visit and never reached does not move the reader on this one (#4405): the reader is not handed it, even on
+  // the first draw, and it is cleared.
+  const [leftover, setLeftover] = useState(storedPid);
+  const pendingPid = storedPid === leftover ? null : storedPid;
+  useLayoutEffect(() => {
+    if (!leftover) return;
+    update({ pendingPid: null });
+    setLeftover(null);
+  }, [leftover, update]);
 
   // Only the line link decides from these, so it takes no ids older than the manuscript.
   const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);
@@ -266,7 +275,7 @@ function ScriptWorkspace({
   const showInRailNow = useShowInRail();
   const showInRail = useCallback((patch: Partial<ScriptViewState>) => showInRailNow(patch, openRailIfDrawer), [showInRailNow, openRailIfDrawer]);
   const showMark = useCallback(
-    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark.paragraphId } : {}) }),
+    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark } : {}) }),
     [showInRail],
   );
   const showWord = useCallback((word: string) => showInRail({ tab: 'pron', word }), [showInRail]);
@@ -277,7 +286,7 @@ function ScriptWorkspace({
   const goToChapter = useCallback((chapterId: string) => guarded(() => update({ pendingJump: chapterId, drawer: null })), [guarded, update]);
   const goToLink = useCallback(
     ({ chapterId, paragraphId }: { chapterId: string; paragraphId?: string }) =>
-      guarded(() => update(paragraphId ? { pendingPid: paragraphId, drawer: null } : { pendingJump: chapterId, drawer: null })),
+      guarded(() => update(paragraphId ? { pendingPid: { chapterId, paragraphId }, drawer: null } : { pendingJump: chapterId, drawer: null })),
     [guarded, update],
   );
   useDeepLink({ chapters: ownChapters, goTo: goToLink, notify });
@@ -297,10 +306,9 @@ function ScriptWorkspace({
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const goToBookmark = useCallback(
     (bookmark: Bookmark) => {
-      setPlace({ at: bookmark.id, pending: { paragraphId: bookmark.paragraphId, offset: bookmark.offset }, flash: bookmark.id });
+      setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
     },
     [update],
   );
@@ -321,6 +329,9 @@ function ScriptWorkspace({
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;
   }, [paragraphs]);
   const list = bookmarks.bookmarks ?? NO_BOOKMARKS;
+  // A bookmark is named after its line's words, so its chapter is read even when the reader is far from it (#4405).
+  const { want } = paragraphs;
+  useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
   const stepFrom = useCallback((): Spot | null => {
     const last = list.find((bookmark) => bookmark.id === place.at);
     if (last) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
@@ -606,7 +617,7 @@ function ScriptWorkspace({
             onShowInText={(id, shownChapter) => {
               const mark = marks.marks.find((row) => row.id === id);
               if (!mark) return;
-              const move = () => update({ pendingPid: mark.paragraphId, drawer: null });
+              const move = () => update({ pendingPid: mark, drawer: null });
               // Showing a note of the chapter the list is on asks nothing (the card stays, even while a typed reply keeps the list behind the reader); another chapter moves the reader away and asks.
               if (mark.chapterId === shownChapter) move();
               else guarded(move);
@@ -664,7 +675,12 @@ function ScriptWorkspace({
                 onHandled={(request) => {
                   if (request === 'chapter') update({ pendingJump: null });
                   else if (request === 'paragraph') update({ pendingPid: null });
-                  else setPlace((current) => ({ ...current, pending: null }));
+                  else {
+                    setPlace((current) => ({ ...current, pending: null }));
+                    // The pulse is timed from arrival, so a chapter that is slow to read does not use it up.
+                    clearTimeout(flashTimer.current);
+                    flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
+                  }
                 }}
                 flashParagraphId={place.flash ? (list.find((bookmark) => bookmark.id === place.flash)?.paragraphId ?? null) : null}
                 find={readerFind}

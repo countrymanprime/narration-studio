@@ -125,7 +125,7 @@ describe('Record with the built-in recorder', () => {
     await act(() => result.current.toggle());
     expect(recordStop).not.toHaveBeenCalled();
     expect(result.current.recording).toBe(true);
-    expect(notify).toHaveBeenCalledWith(START_GUARD_SENTENCE);
+    expect(notify).toHaveBeenCalledWith(START_GUARD_SENTENCE, 'daw-start-guard');
   });
 
   // #3633: Stop and Record are one button, so the second click of a double click on Stop lands on Record. A stopped take must never restart that way.

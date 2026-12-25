@@ -3,7 +3,6 @@ package evidence
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"strconv"
 
 	"desktop/internal/tracks"
@@ -157,12 +156,17 @@ func formatBool(value bool) string {
 // src/studio/desktop/internal/findings/findings.go) so that, for instance,
 // ("ab", "c") and ("a", "bc") never collide.
 func HashParts(parts ...string) string {
-	hash := sha256.New()
+	// Built in one buffer and hashed once: a read of the whole book hashes several times per item, and fmt was a quarter of it.
+	size := 0
 	for _, part := range parts {
-		// hash.Hash.Write never returns an error (crypto/sha256, like every
-		// hash.Hash); findings.StableID (src/studio/desktop/internal/findings/
-		// findings.go) uses the same length-prefixed pattern via hash.Write.
-		_, _ = fmt.Fprintf(hash, "%d:%s", len(part), part)
+		size += len(part) + 8
 	}
-	return hex.EncodeToString(hash.Sum(nil))
+	encoded := make([]byte, 0, size)
+	for _, part := range parts {
+		encoded = strconv.AppendInt(encoded, int64(len(part)), 10)
+		encoded = append(encoded, ':')
+		encoded = append(encoded, part...)
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
 }
