@@ -29,6 +29,14 @@ func silentCutRequest() editlog.CutRequest {
 	}
 }
 
+// saidCutRequest is "the the", said and not in the script, before the words of p-000001.
+func saidCutRequest() editlog.CutRequest {
+	return editlog.CutRequest{
+		ParagraphID: "p-000001", TakeID: "t-1", Keys: []string{}, Said: []editlog.SaidWord{{Key: "p-000001:x0", Text: "the"}, {Key: "p-000001:x1", Text: "the"}},
+		Text: "the the", A: 40, B: 41, Off0: 20, Off1: 21, Mode: editlog.CutClose, FadeMs: 12, Daw: "reaper", GUID: "{CUT-3}", UndoSteps: undoSteps(1),
+	}
+}
+
 func decodeCuts(t *testing.T) func(string, error) editlog.Cuts {
 	return func(payload string, err error) editlog.Cuts {
 		t.Helper()

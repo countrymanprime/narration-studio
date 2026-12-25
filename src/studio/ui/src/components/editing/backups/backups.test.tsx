@@ -254,6 +254,20 @@ describe('a backup before each edit', () => {
     expect([beforeCut, beforeFx, beforeStack].map((l) => l.length)).toEqual([0, 0, 0]);
   });
 
+  // #4055: added words have no token; Audacity must still back up the stretch they are in before they are cut.
+  it('backs up a cut of added words by naming them, alone or beside script words', async () => {
+    const asked: unknown[] = [];
+    const daw = spyDaw(DAW_SETUPS.audacity, { backupAround: async (request) => (asked.push(request), ok) });
+    installBackupSteps(daw, places);
+    for (const keys of [['p-1:x0'], ['p-1:x1', 'p-1:2']]) {
+      await beforeCut[0].run({ chapterId: CHAPTER, ranges: [{ keys } as never], label: 'Delete' });
+    }
+    expect(asked).toEqual([
+      { chapterId: CHAPTER, firstToken: -1, lastToken: -1, said: [0], label: 'Delete' },
+      { chapterId: CHAPTER, firstToken: 2, lastToken: 2, said: [1], label: 'Delete' },
+    ]);
+  });
+
   it('a failed backup stops the edit with nothing changed, and a DAW without backups is refused with its own sentence', async () => {
     const broken = spyDaw(DAW_SETUPS.audacity, {
       backupAround: async () => ({ ok: false, changed: false, message: 'Audacity did not answer.', undoSteps: 0, refused: 'Audacity did not answer.' }),

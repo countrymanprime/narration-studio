@@ -6,6 +6,7 @@ import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
 import { KindChip } from '../../primitives/KindChip';
 import type { KindId } from '../../../kinds/kindMap';
+import { returnToScript } from '../script/returnToScript';
 import type { ChapterDoc, DocItem } from '../model';
 import type { DocPara } from '../script/types';
 import { AddMarkersButton } from '../../engine/AddMarkers';
@@ -91,7 +92,11 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   const run = !it || it.st !== 'extra' ? [] : doc.items.filter((i) => i.pid === it.pid && i.st === 'extra' && i.run === it.run && !i.cut);
   const dupItems = dp.items.filter((i) => i.dup);
 
+  // The card is about words that are still there: once they are cut (from the card or anywhere) there is nothing left to say.
+  const gone = isDup ? dupItems.length > 0 && dupItems.every((i) => i.cut) : !!it?.cut;
+
   const shape: Shape | null = (() => {
+    if (gone) return null;
     if (isDup) return { kind: 'repeat', pill: 'Read twice', title: 'The line is read twice' };
     if (!it) return null;
     if (it.st === 'extra') return { kind: flagKindId('extra'), pill: 'Not in the script', title: `Heard “${run.map((i) => bare(i.text)).join(' ')}”` };
@@ -104,6 +109,14 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   useEffect(() => {
     if (label) overlay.announce(label);
   }, [label]);
+
+  // Close it for real, so an Undo brings the flag back and no card, and hand the keyboard on when the card's button took it away (#4055).
+  useEffect(() => {
+    if (!gone) return;
+    onClose();
+    const at = document.activeElement;
+    if (!at || at === document.body || at.tagName === 'MAIN') returnToScript()?.focus();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shape) return null;
 

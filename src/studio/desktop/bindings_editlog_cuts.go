@@ -16,6 +16,15 @@ func (h *Host) EditingCutsList(chapterID string) (string, error) {
 // refused, with nothing saved, when its words are not in the paragraph's current text, its range or options are not ones the
 // app sends, or it overlaps a cut already stored on the same take.
 func (h *Host) EditingCutRecord(chapterID string, cut editlog.CutRequest) (string, error) {
+	svc := h.services()
+	if len(cut.Said) > 0 && svc.coverage != nil {
+		// The DAW has made the cut already, so an alignment that cannot be read leaves the words unplaced, not the cut unrecorded.
+		if view, err := svc.coverage.Alignment(chapterID, coverageSettings(svc.settings).Alignment); err == nil {
+			for i := range cut.Said {
+				cut.Said[i].At = saidAt(view, cut.Said[i])
+			}
+		}
+	}
 	return encodeBinding(h.editLog().CutRecord(chapterID, cut))
 }
 

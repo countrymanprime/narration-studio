@@ -51,12 +51,12 @@ export const Delete: Story = {
   },
 };
 
-// A word only said at the edge of the selection has no token: the question names it and says its audio stays.
+// A word with no known place in the audio, at the edge of the selection: the question names it and says its audio stays.
 export const StayingWord: Story = {
   render: () => <Question plan={{ kind: 'daw', dawName: 'REAPER' }} stays={doc.items.filter((i) => i.kind === 'x')} />,
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete 2 words and their audio?' });
-    await expect(within(dialog).getByText('“um” was only said and is not in the script, so its audio stays.')).toBeTruthy();
+    await expect(within(dialog).getByText('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio stays.')).toBeTruthy();
   },
 };
 

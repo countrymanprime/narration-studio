@@ -12,6 +12,7 @@ import (
 
 	"desktop/internal/bridge"
 	"desktop/internal/contractfile"
+	"desktop/internal/coverage"
 	"desktop/internal/daw"
 	"desktop/internal/dawport"
 	"desktop/internal/editlog"
@@ -80,7 +81,7 @@ func TestDawDeleteRangeSendsTheResolvedItemAndSecondsAndAnswersADawResult(t *tes
 		role := &fakeRangeCutter{answer: cutInREAPER()}
 		host := deleteRangeHost(t, "REAPER", liveReachability(), role)
 
-		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, string(mode), 12, 0, false))
+		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, string(mode), 12, 0, false, nil))
 
 		if !reflect.DeepEqual(got, cutInREAPER()) {
 			t.Fatalf("%s: DawDeleteRange = %+v, want %+v", mode, got, cutInREAPER())
@@ -115,7 +116,7 @@ func TestDawDeleteRangeRefusesWithTheResolversSentenceAndSendsNothing(t *testing
 				t.Fatalf("cut_range support = %+v, want reason %s", support, c.reason)
 			}
 
-			got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false))
+			got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil))
 
 			if !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
 				t.Fatalf("DawDeleteRange = %+v, sent %v; want Refused(%q) and nothing sent", got, role.cut, support.Message)
@@ -141,18 +142,18 @@ func TestDawDeleteRangeTakesAChapterTokensAModeAndAFadeOnly(t *testing.T) {
 	role := &fakeRangeCutter{answer: cutInREAPER()}
 	host := deleteRangeHost(t, "REAPER", liveReachability(), role)
 	for _, mode := range []string{"", "Close", "{ITEM-1}", "1.5", "C:/Projects/Alice/Alice.rpp", "delete"} {
-		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, mode, 0, 0, false)); !reflect.DeepEqual(got, dawport.Refused(cutBadModeSentence)) {
+		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, mode, 0, 0, false, nil)); !reflect.DeepEqual(got, dawport.Refused(cutBadModeSentence)) {
 			t.Errorf("mode %q: %+v", mode, got)
 		}
 	}
 	for _, fade := range []int{-1, 501} {
-		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "gap", fade, 0, false)); !reflect.DeepEqual(got, dawport.Refused(cutBadFadeSentence)) {
+		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "gap", fade, 0, false, nil)); !reflect.DeepEqual(got, dawport.Refused(cutBadFadeSentence)) {
 			t.Errorf("fade %d: %+v", fade, got)
 		}
 	}
 	// A chapter the manuscript does not have has no stored alignment, so its tokens are the stale refusal.
 	for _, id := range []string{"{ITEM-1}", "{TRACK-1}", "1.5", "C:/Projects/Alice/Alice.rpp"} {
-		if got := decodeDawResult(t)(host.DawDeleteRange(id, 0, 0, "close", 0, 0, false)); got.OK || got.Code != dawport.CodeStale {
+		if got := decodeDawResult(t)(host.DawDeleteRange(id, 0, 0, "close", 0, 0, false, nil)); got.OK || got.Code != dawport.CodeStale {
 			t.Errorf("DawDeleteRange(%q) = %+v, want a stale refusal", id, got)
 		}
 	}
@@ -170,12 +171,12 @@ func TestDawDeleteRangeRefusesUnheardWordsAndAStaleRange(t *testing.T) {
 	role := &fakeRangeCutter{answer: cutInREAPER()}
 	host := deleteRangeHost(t, "REAPER", liveReachability(), role)
 
-	unheard := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 1, "close", 0, 0, false))
+	unheard := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 1, "close", 0, 0, false, nil))
 	if unheard.OK || unheard.Code != "" || unheard.Refused != "These words weren't heard in the recording, so there's no audio to cut. Run the check again if the chapter has changed." {
 		t.Fatalf("unheard = %+v", unheard)
 	}
 	for _, tokens := range [][2]int{{0, 2}, {1, 0}, {-1, 0}} {
-		stale := decodeDawResult(t)(host.DawDeleteRange("c-0001", tokens[0], tokens[1], "close", 0, 0, false))
+		stale := decodeDawResult(t)(host.DawDeleteRange("c-0001", tokens[0], tokens[1], "close", 0, 0, false, nil))
 		if stale.OK || stale.Changed || stale.Code != dawport.CodeStale {
 			t.Fatalf("tokens %v: %+v, want a stale refusal", tokens, stale)
 		}
@@ -197,7 +198,7 @@ func TestDawDeleteRangeOfWordsAlreadyCutChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false))
+	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil))
 
 	if !reflect.DeepEqual(got, dawport.OK(cutAlreadyCutSentence, false)) || len(role.cut) != 0 {
 		t.Fatalf("DawDeleteRange = %+v, sent %v", got, role.cut)
@@ -209,18 +210,18 @@ func TestDawDeleteRangePassesOnTheRolesAnswers(t *testing.T) {
 	stale := dawport.RefusedStale("That passage's item is no longer in the REAPER project. Read the project again.")
 	role := &fakeRangeCutter{answer: stale}
 	host := deleteRangeHost(t, "REAPER", liveReachability(), role)
-	if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false)); !reflect.DeepEqual(got, stale) {
+	if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil)); !reflect.DeepEqual(got, stale) {
 		t.Fatalf("stale = %+v", got)
 	}
 	for _, err := range []error{bridge.ErrNoAnswer, bridge.ErrUnavailable, context.DeadlineExceeded, errors.New("boom")} {
 		failing := &fakeRangeCutter{err: err}
 		host := deleteRangeHost(t, "REAPER", liveReachability(), failing)
-		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false)); got.OK || got.Refused == "" {
+		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil)); got.OK || got.Refused == "" {
 			t.Errorf("%v: %+v, want a refusal", err, got)
 		}
 	}
 	none := deleteRangeHost(t, "REAPER", liveReachability(), nil)
-	if got := decodeDawResult(t)(none.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false)); got.OK || got.Refused == "" {
+	if got := decodeDawResult(t)(none.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, nil)); got.OK || got.Refused == "" {
 		t.Fatalf("no role: %+v, want a refusal", got)
 	}
 }
@@ -247,7 +248,7 @@ func TestDawDeleteRangeContractGoldenIsCurrent(t *testing.T) {
 			}
 			role := &fakeRangeCutter{answer: cutInREAPER()}
 			host := deleteRangeHost(t, "REAPER", reach, role)
-			contractfile.Check(t, name, decodeDawResult(t)(host.DawDeleteRange("c-0001", c.first, c.last, c.mode, 12, 0, false)))
+			contractfile.Check(t, name, decodeDawResult(t)(host.DawDeleteRange("c-0001", c.first, c.last, c.mode, 12, 0, false, nil)))
 		})
 	}
 }
@@ -259,7 +260,7 @@ func TestDawDeleteRangeContractGoldenIsCurrent(t *testing.T) {
 func TestDeleteRangeSendsPadAndRoomToneAndAudacityRefusesRoomTone(t *testing.T) {
 	role := &fakeRangeCutter{answer: cutInREAPER()}
 	host := deleteRangeHost(t, "REAPER", liveReachability(), role)
-	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "gap", 12, 100, true))
+	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "gap", 12, 100, true, nil))
 	if !reflect.DeepEqual(got, cutInREAPER()) {
 		t.Fatalf("DawDeleteRange = %+v", got)
 	}
@@ -282,7 +283,7 @@ func TestDeleteRangeSendsPadAndRoomToneAndAudacityRefusesRoomTone(t *testing.T) 
 		{"close", 0, true, cutRoomToneSentence},
 		{"gap", 250, false, cutPadAllSentence},
 	} {
-		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, c.mode, 0, c.pad, c.roomTone)); !reflect.DeepEqual(got, dawport.Refused(c.want)) {
+		if got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, c.mode, 0, c.pad, c.roomTone, nil)); !reflect.DeepEqual(got, dawport.Refused(c.want)) {
 			t.Errorf("%+v: %+v, want Refused(%q)", c, got, c.want)
 		}
 	}
@@ -309,7 +310,7 @@ func TestDawDeleteRangePadContractGoldenIsCurrent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			role := &fakeRangeCutter{answer: c.answer}
 			host := deleteRangeHost(t, "REAPER", liveReachability(), role)
-			contractfile.Check(t, name, decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, c.mode, 12, 100, true)))
+			contractfile.Check(t, name, decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, c.mode, 12, 100, true, nil)))
 		})
 	}
 }
@@ -467,6 +468,33 @@ func TestDawTrimRangeContractGoldenIsCurrent(t *testing.T) {
 			}
 			contractfile.Check(t, name, got)
 		})
+	}
+}
+
+// The said words reach the resolver: an index the alignment does not have is the stale refusal and nothing is sent, though
+// the tokens alone would have been cut (passagetakes' range_test has the places and times).
+func TestDawDeleteRangeResolvesTheSaidWordsToo(t *testing.T) {
+	role := &fakeRangeCutter{answer: cutInREAPER()}
+	host := deleteRangeHost(t, "REAPER", liveReachability(), role)
+	got := decodeDawResult(t)(host.DawDeleteRange("c-0001", 0, 0, "close", 0, 0, false, []int{0}))
+	if got.OK || got.Code != dawport.CodeStale || len(role.cut) != 0 {
+		t.Fatalf("DawDeleteRange = %+v, sent %v; want a stale refusal and nothing sent", got, role.cut)
+	}
+}
+
+// An added word is placed by its index among the added words, only while the text there is the one named.
+func TestSaidAtPlacesAnAddedWordByIndexAndText(t *testing.T) {
+	after := 0
+	view := coverage.AlignmentView{
+		Items:  []coverage.AlignmentItem{{Index: 0, ItemGUID: "{ITEM-1}"}},
+		Extras: []coverage.ExtraLine{{Text: "the the", AfterToken: &after, Start: coverage.RegionPosition{SourceTime: 4}, End: coverage.RegionPosition{SourceTime: 5}}},
+	}
+	second := 1
+	if got := saidAt(view, editlog.SaidWord{Text: "the", Index: &second}); got != (editlog.SaidAt{ItemGUID: "{ITEM-1}", Start: 4.5, End: 5}) {
+		t.Fatalf("saidAt = %+v", got)
+	}
+	if got := saidAt(view, editlog.SaidWord{Text: "other", Index: &second}); got != (editlog.SaidAt{}) {
+		t.Fatalf("a changed word was placed at %+v", got)
 	}
 }
 

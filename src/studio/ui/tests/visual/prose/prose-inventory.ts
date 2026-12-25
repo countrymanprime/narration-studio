@@ -119,6 +119,16 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Name the other narrator once for this project (a duet partner, a stand-in, or one of a cast). Their name is shown on the words their audio replaces.',
     class: 'overlay',
   },
+  {
+    file: 'components/editing/range/cut/CutDialog.tsx',
+    text: 'You selected only some of these words that are not in the script, so where the cut starts or ends is an estimate. Listen to the join afterwards, or select all of them.',
+    class: 'overlay',
+  },
+  {
+    file: 'components/editing/range/cut/CutDialog.tsx',
+    text: 'cannot be cut (no known place in the audio, or part of the chapter title), so … audio stays.',
+    class: 'overlay',
+  },
   { file: 'components/editing/range/replace/ReplaceDialog.tsx', text: 'Drag across their waveform, or type the times. … ms to … minutes.', class: 'overlay' },
   {
     file: 'components/editing/range/replace/ReplaceDialog.tsx',

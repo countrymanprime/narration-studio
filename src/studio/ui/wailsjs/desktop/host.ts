@@ -741,7 +741,7 @@ export function DawArmBoothVoice(chapterID: string): $CancellablePromise<string>
 }
 
 /**
- * DawBackupAround clones the audio around the words firstToken..lastToken of chapterID before an edit, so it can be put back
+ * DawBackupAround clones the audio around the words firstToken..lastToken and said of chapterID (as DawDeleteRange names them) before an edit, so it can be put back
  * (SN-D82, docs/reference/daw/audacity-3.md; the research mock's backupAround). The page sends a chapter id, two token indices and the label the
  * Backups list shows ("Roll at ¶ 3"), never a track, a time or a path: the words' project seconds are resolved here from the
  * stored alignment (passagetakes.ResolveRange) and the track is the chapter's one linked track, and the DAW adds the narrator's
@@ -750,8 +750,8 @@ export function DawArmBoothVoice(chapterID: string): $CancellablePromise<string>
  * first; then a label that is not plain text; then the range's and the link's own refusals. Nothing is sent to the DAW on any of
  * them. A backup changes no audio, so it answers changed false and no undo step.
  */
-export function DawBackupAround(chapterID: string, firstToken: number, lastToken: number, label: string): $CancellablePromise<string> {
-    return $Call.ByID(221633769, chapterID, firstToken, lastToken, label);
+export function DawBackupAround(chapterID: string, firstToken: number, lastToken: number, label: string, said: number[]): $CancellablePromise<string> {
+    return $Call.ByID(221633769, chapterID, firstToken, lastToken, label, said);
 }
 
 /**
@@ -856,10 +856,11 @@ export function DawCompareFxRange(chapterID: string, firstToken: number, lastTok
 }
 
 /**
- * DawDeleteRange cuts the words firstToken..lastToken of chapterID's stored alignment together with their audio (SND-6b, docs/reference/daw/capabilities.md; the research mock's deleteRange): the DAW splits the item at both ends of the range and moves the middle
+ * DawDeleteRange cuts the words firstToken..lastToken of chapterID's stored alignment, and the words said and not in the
+ * script that said names (passagetakes.ResolveRange; -1, -1 for those alone), together with their audio (SND-6b, docs/reference/daw/capabilities.md; the research mock's deleteRange): the DAW splits the item at both ends of the range and moves the middle
  * piece aside, and mode "close" moves the later audio up while "gap" leaves the length. fadeMs is the fade at each seam; padMs
  * (0 to 500) cuts that much less at each end of the words' audio; roomTone (gap only) fills the gap with the chapter's room
- * tone, which an engine with none refuses, cutting nothing (SN-E97). The page sends a chapter id, two token indices, and the
+ * tone, which an engine with none refuses, cutting nothing (SN-E97). The page sends a chapter id, the word indices, and the
  * mode, fade, pad and room-tone choice, never a GUID or a time: the item and its project seconds are resolved here from the
  * stored alignment and the saved project (threat model row 5f), and one request is one item. The answer is
  * a DawResult: the cut_range capability's own sentence when the resolver refuses it (a standalone launch, a DAW not
@@ -869,8 +870,8 @@ export function DawCompareFxRange(chapterID: string, firstToken: number, lastTok
  * cut are a no-op, changed false. Nothing is sent to the DAW on any of them. A chapter the manuscript does not have has no
  * stored alignment, so it is the stale refusal too.
  */
-export function DawDeleteRange(chapterID: string, firstToken: number, lastToken: number, mode: string, fadeMs: number, padMs: number, roomTone: boolean): $CancellablePromise<string> {
-    return $Call.ByID(3764148814, chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone);
+export function DawDeleteRange(chapterID: string, firstToken: number, lastToken: number, mode: string, fadeMs: number, padMs: number, roomTone: boolean, said: number[]): $CancellablePromise<string> {
+    return $Call.ByID(3764148814, chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said);
 }
 
 /**

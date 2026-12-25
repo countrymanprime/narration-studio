@@ -25,13 +25,15 @@ import { useFlagActions } from '../../flags/flagActions';
 import { buildWordMenu } from '../../menu/wordMenuRegistry';
 import { summarize, type ChapterDoc } from '../../model';
 import { EditingPageProvider, useEditingPage } from '../../script/EditingPageState';
+import { docFromHeard } from '../../script/docFromHeard';
 import { marksDoc } from '../../script/scriptFixtures';
 import { docCutsOf } from '../common/locate';
 import { subWordNote } from '../common/spanRequest';
 import { cutPlanText } from '../common/rangePlan';
 import { DeleteButton } from './CutButtons';
+import { CutDialog } from './CutDialog';
 import { fakeCutLog, locator } from './cutFixtures';
-import { beforeCut, CUT_ALREADY, cutCommand, NO_AUDIO, NO_BACKUP, ONLY_SAID, type BeforeCutStep } from './cutCommand';
+import { beforeCut, CUT_ALREADY, cutCommand, NO_AUDIO, NO_BACKUP, NO_PLACE, type BeforeCutStep } from './cutCommand';
 import { useCutWords, type CutWords } from './useCutWords';
 
 const idle: ScriptPlayback = {
@@ -619,40 +621,135 @@ describe('Delete words and audio', () => {
     expect(order).toEqual(['backup', 'cut']);
   });
 
-  it('words said and not in the script alone are not offered: the DAW names words by their tokens', async () => {
+  // #4055: the misspoken attempt is a word said and not in the script, and it is the one the narrator needs to cut.
+  it('a said-only word alone is cut by its place among the added words, struck, and put back by Undo', async () => {
     mount();
     await flush();
     const um = doc.items.find((i) => i.kind === 'x')!.key;
     await select(um, um);
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${ONLY_SAID}`);
+    act(() => cut.remove());
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
+    await confirm(/Delete 1 word and audio/);
+    expect(calls[0]).toMatchObject({ firstToken: -1, lastToken: -1, said: [0], mode: 'close' });
+    expect(log.cuts.map((c) => c.keys)).toEqual([[um]]);
+    expect((log.cuts[0] as { said?: unknown }).said).toEqual([{ key: um, text: 'um', index: 0 }]);
+    expect(item(um).cut).toBeTruthy();
+    last = 'this';
+    await act(async () => void (await toastUndo.mock.calls[0][1]()));
+    expect(undoCalls).toEqual([['cut_range', 1]]);
+    await flush();
+    expect(log.cuts).toEqual([]);
+    expect(item(um).cut).toBeUndefined();
   });
 
-  // Issue 2074: a word only said, at the edge of a selection, has no token, so the DAW cut the script words alone while the dialog promised
-  // them all and the page struck them all.
-  it('a said-only word at the edge of the selection stays: the dialog counts, and the cut and the record cover, the script words only', async () => {
+  it('a said-only word at the edge of the selection is cut with the script words', async () => {
     mount();
     await flush();
     const um = doc.items.find((i) => i.kind === 'x')!.key;
-    await select(um, 'p-1:6');
+    await select('p-1:5', um);
     act(() => cut.remove());
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
-    expect(dialogText('data-cut-stays')).toBe('“um” was only said and is not in the script, so its audio stays.');
-    await confirm(/Delete 1 word and audio/);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ firstToken: 6, lastToken: 6 });
-    expect(toastUndo.mock.calls[0][0]).toBe('Deleted 1 word and its audio in REAPER.');
-    expect(log.cuts.map((c) => c.keys)).toEqual([['p-1:6']]);
-    expect(item(um).cut).toBeUndefined();
-    expect(item('p-1:6').cut).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 2 words and their audio?' })).toBeTruthy());
+    expect(dialog().querySelector('[data-cut-stays]')).toBeNull();
+    await confirm(/Delete 2 words and audio/);
+    expect(calls[0]).toMatchObject({ firstToken: 5, lastToken: 5, said: [0] });
+    expect(item(um).cut).toBeTruthy();
+    expect(item('p-1:5').cut).toBeTruthy();
   });
 
-  it('a said-only word between script words is cut with them and named nowhere as staying', async () => {
+  it('a said-only word with no place in the audio is not offered alone, and stays at the edge of a selection', async () => {
+    const none = vi.spyOn(locator, 'said').mockReturnValue(undefined);
+    try {
+      mount();
+      await flush();
+      const um = doc.items.find((i) => i.kind === 'x')!.key;
+      await select(um, um);
+      expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${NO_PLACE}`);
+      await select('p-1:5', um);
+      act(() => cut.remove());
+      await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
+      expect(dialogText('data-cut-stays')).toBe('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio stays.');
+    } finally {
+      none.mockRestore();
+    }
+  });
+
+  it('a said-only word between script words is cut with them and recorded', async () => {
     mount();
     await flush();
     await select('p-1:5', 'p-1:6');
     act(() => cut.remove());
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 3 words and their audio?' })).toBeTruthy());
     expect(dialog().querySelector('[data-cut-stays]')).toBeNull();
+    await confirm(/Delete 3 words and audio/);
+    expect(calls[0].said).toEqual([0]);
+    expect(log.cuts[0].keys).toHaveLength(3);
+  });
+
+  it('records the token of an added word the check heard as a script word', async () => {
+    const none = vi.spyOn(locator, 'said').mockReturnValue(undefined);
+    locator.spoken = () => 7;
+    try {
+      mount();
+      await flush();
+      const um = doc.items.find((i) => i.kind === 'x')!.key;
+      await select(um, um);
+      act(() => cut.remove());
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+      await confirm(/Delete 1 word and audio/);
+      expect(calls[0]).toMatchObject({ firstToken: 7, lastToken: 7 });
+      expect((log.cuts[0] as { said?: unknown }).said).toEqual([{ key: um, text: 'um', token: 7 }]);
+    } finally {
+      delete locator.spoken;
+      none.mockRestore();
+    }
+  });
+
+  // `xN` is positional: after another check the key may name another added word, which the old cut must not strike.
+  it('a recorded said word is struck only where the cut covers its audio', () => {
+    const um = marksDoc().items.find((i) => i.kind === 'x')!;
+    const at = (off0: number, off1: number) => marksDoc({ cuts: [{ id: 'c1', a: 0, b: 1, mode: 'gap', keys: [um.key], off0, off1 }] });
+    const struck = (d: ChapterDoc) => d.items[d.index.get(um.key)!].cut;
+    expect(struck(at(um.off0!, um.off1!))).toBe('c1');
+    expect(struck(at(um.off1! + 1, um.off1! + 2))).toBeUndefined();
+  });
+
+  it('says the ends are an estimate when only part of a run of added words is cut', async () => {
+    const at = (text: string, i: number, extra: object) => ({ text, item: 0, off0: i, off1: i + 0.5, conf: 0.9, ...extra });
+    const run = docFromHeard([{ id: 'p-1', text: 'the cat sat' }], {
+      heard: {
+        engine: { id: 'e', name: 'E' },
+        words: [
+          at('the', 0, { added: true, said: 0 }),
+          at('cat', 1, { added: true, said: 1 }),
+          at('the', 2, { paragraphId: 'p-1', ordinal: 0 }),
+          at('cat', 3, { paragraphId: 'p-1', ordinal: 1 }),
+          at('sat', 4, { paragraphId: 'p-1', ordinal: 2 }),
+        ],
+      },
+    });
+    const [first, second] = run.items.filter((i) => i.kind === 'x').map((i) => i.key);
+    const shown = (keys: string[]) =>
+      render(
+        <CutDialog
+          doc={run}
+          keys={keys}
+          cuts={[]}
+          mute={false}
+          plan={{ kind: 'daw', dawName: 'REAPER' }}
+          chapterName="Chapter 1"
+          locator={locator}
+          snap={(t) => Promise.resolve({ time: t, moved: 0 })}
+          onCancel={() => {}}
+          onConfirm={() => {}}
+        />,
+      );
+    const part = shown([first]);
+    await flush();
+    expect(part.container.querySelector('[data-cut-estimate]')).toBeTruthy();
+    part.unmount();
+    const whole = shown([first, second]);
+    await flush();
+    expect(whole.container.querySelector('[data-cut-estimate]')).toBeNull();
   });
 
   it('atlas-and-axe: the dialog is named by its question and Cancel comes first in focus order', async () => {

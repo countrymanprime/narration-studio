@@ -38,7 +38,7 @@ const (
 	backupNotConnectedSentence = "%s is not connected to this app, so nothing was backed up or restored."
 )
 
-// DawBackupAround clones the audio around the words firstToken..lastToken of chapterID before an edit, so it can be put back
+// DawBackupAround clones the audio around the words firstToken..lastToken and said of chapterID (as DawDeleteRange names them) before an edit, so it can be put back
 // (SN-D82, docs/reference/daw/audacity-3.md; the research mock's backupAround). The page sends a chapter id, two token indices and the label the
 // Backups list shows ("Roll at ¶ 3"), never a track, a time or a path: the words' project seconds are resolved here from the
 // stored alignment (passagetakes.ResolveRange) and the track is the chapter's one linked track, and the DAW adds the narrator's
@@ -46,13 +46,13 @@ const (
 // the resolver refuses it (REAPER, the built-in recorder, a standalone launch, Audacity not connected), checked
 // first; then a label that is not plain text; then the range's and the link's own refusals. Nothing is sent to the DAW on any of
 // them. A backup changes no audio, so it answers changed false and no undo step.
-func (h *Host) DawBackupAround(chapterID string, firstToken int, lastToken int, label string) (string, error) {
+func (h *Host) DawBackupAround(chapterID string, firstToken int, lastToken int, label string, said []int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
 	ctx, cancel := context.WithTimeout(context.Background(), backupTimeout)
 	defer cancel()
 	run := h.runLog.Begin("backup_around", "chapter_id", chapterID)
-	result, err := dawBackupAroundIn(ctx, resolver.Kind().String(), resolver.Support(dawport.CapBackups), svc.backupKeeper, backupSourcesIn(svc), chapterID, firstToken, lastToken, label)
+	result, err := dawBackupAroundIn(ctx, resolver.Kind().String(), resolver.Support(dawport.CapBackups), svc.backupKeeper, backupSourcesIn(svc), chapterID, firstToken, lastToken, label, said...)
 	endStackRun(run, result, err)
 	return encodeBinding(result, err)
 }
@@ -101,14 +101,14 @@ func dawBackupsIn(project string, reporter *persist.Reporter) (dawBackupsList, e
 // backupSources are what a backup's request is built from, each read on the host: the words' project seconds, and the chapter's
 // track as the DAW names it. Either answers a refusal instead when the chapter cannot be backed up.
 type backupSources struct {
-	window func(chapterID string, first, last int) (start, end float64, refused *dawport.Result, err error)
+	window func(chapterID string, first, last int, said ...int) (start, end float64, refused *dawport.Result, err error)
 	track  func(chapterID string) (string, *dawport.Result, error)
 }
 
 // backupSourcesIn reads the stored alignment of svc's coverage service and the chapter's link in the audio engine panel.
 func backupSourcesIn(svc hostServices) backupSources {
 	return backupSources{
-		window: func(chapterID string, first, last int) (float64, float64, *dawport.Result, error) {
+		window: func(chapterID string, first, last int, said ...int) (float64, float64, *dawport.Result, error) {
 			if svc.coverage == nil {
 				return 0, 0, nil, errNoProject
 			}
@@ -116,7 +116,7 @@ func backupSourcesIn(svc hostServices) backupSources {
 			if err != nil {
 				return 0, 0, nil, err
 			}
-			resolved, refused := passagetakes.ResolveRange(view, chapterID, first, last)
+			resolved, refused := passagetakes.ResolveRange(view, chapterID, first, last, said...)
 			if refused != nil {
 				return 0, 0, refused, nil
 			}
@@ -136,14 +136,14 @@ func backupSourcesIn(svc hostServices) backupSources {
 // dawBackupAroundIn is DawBackupAround with the launch's DAW name, backups support, role and sources given. keeper is nil with no
 // live adapter.
 func dawBackupAroundIn(ctx context.Context, name string, support dawport.Support, keeper dawport.BackupKeeper, sources backupSources,
-	chapterID string, firstToken, lastToken int, label string) (dawport.Result, error) {
+	chapterID string, firstToken, lastToken int, label string, said ...int) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
 	}
 	if !backupLabel(label) {
 		return dawport.Refused(backupLabelSentence), nil
 	}
-	start, end, refused, err := sources.window(chapterID, firstToken, lastToken)
+	start, end, refused, err := sources.window(chapterID, firstToken, lastToken, said...)
 	if err != nil {
 		return dawport.Result{}, err
 	}

@@ -6,7 +6,11 @@
 import type { EditCut, EditCutRequest, EditCuts, EditCutsApi, EditCutsChange, ManuscriptChapter, ManuscriptParagraph } from '../types';
 import { wireClone } from './mockFixtures';
 
-type Stored = Omit<EditCut, 'paragraph' | 'stale' | 'staleReason' | 'keys' | 'words'> & { ordinals: number[]; texts: string[] };
+type Stored = Omit<EditCut, 'paragraph' | 'stale' | 'staleReason' | 'keys' | 'words'> & {
+  ordinals: number[];
+  texts: string[];
+  said: Array<{ ordinal: number; text: string }>;
+};
 
 /** As the host allows. */
 const MAX_KEYS = 5000;
@@ -54,9 +58,13 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
   const lineOf = (chapterId: string, paragraphId: string) =>
     paragraphs().find((paragraph) => paragraph.id === paragraphId && paragraph.chapterId === chapterId);
 
-  const resolve = ({ ordinals, texts, ...cut }: Stored): EditCut => {
-    const base = { ...cut, keys: ordinals.map((ordinal) => `${cut.pid}:${ordinal}`), words: [...texts] };
-    if (!ordinals.length) return { ...base, paragraph: null, stale: false };
+  const resolve = ({ ordinals, texts, said, ...cut }: Stored): EditCut => {
+    const base = {
+      ...cut,
+      keys: [...ordinals.map((ordinal) => `${cut.pid}:${ordinal}`), ...said.map((word) => `${cut.pid}:x${word.ordinal}`)],
+      words: [...texts, ...said.map((word) => word.text)],
+    };
+    if (!ordinals.length && !said.length) return { ...base, paragraph: null, stale: false };
     const line = lineOf(cut.chapterId, cut.pid);
     if (!line) return { ...base, paragraph: null, stale: true, staleReason: 'paragraph_missing' };
     const words = wordsOf(line.text);
@@ -82,6 +90,19 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
     return picked.sort((x, y) => x.ordinal - y.ordinal);
   };
 
+  /** A cut's added words, in ordinal order: only their paragraph is in the manuscript to check. */
+  const saidOfCut = (chapterId: string, request: EditCutRequest): Stored['said'] => {
+    if (!request.said?.length) return [];
+    if (!request.pid || !lineOf(chapterId, request.pid)) throw new Error('that paragraph is not in this chapter');
+    const picked = new Map<number, string>();
+    for (const { key, text } of request.said) {
+      const digits = key.startsWith(`${request.pid}:x`) ? key.slice(request.pid.length + 2) : '';
+      if (!/^(0|[1-9]\d*)$/.test(digits) || !text.trim()) throw new Error('that is not a word said in this paragraph');
+      picked.set(Number(digits), text);
+    }
+    return [...picked].map(([ordinal, text]) => ({ ordinal, text })).sort((x, y) => x.ordinal - y.ordinal);
+  };
+
   const list = (chapterId: string): EditCuts => {
     const cuts = stored
       .filter((cut) => cut.chapterId === chapterId)
@@ -103,11 +124,16 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
       await ready;
       checkRequest(request);
       if (!chapters().some((chapter) => chapter.id === chapterId)) throw new Error('that chapter is not in the manuscript');
-      const picked = request.pid || request.keys.length ? wordsOfCut(chapterId, request) : [];
+      const picked = request.keys.length || (request.pid && !request.said?.length) ? wordsOfCut(chapterId, request) : [];
+      const said = saidOfCut(chapterId, request);
+      const wordless = !picked.length && !said.length;
       const takeId = request.takeId ?? '';
       const overlap = stored.find(
         (cut) =>
-          cut.chapterId === chapterId && ((cut.takeId ?? '') === takeId || !picked.length || !cut.ordinals.length) && request.a < cut.b && cut.a < request.b,
+          cut.chapterId === chapterId &&
+          ((cut.takeId ?? '') === takeId || wordless || (!cut.ordinals.length && !cut.said.length)) &&
+          request.a < cut.b &&
+          cut.a < request.b,
       );
       if (overlap) throw new Error(`that audio overlaps cut ${overlap.id}, which is recorded already`);
       const id = nextId();
@@ -130,6 +156,7 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
         at: new Date().toISOString(),
         ordinals: picked.map((word) => word.ordinal),
         texts: picked.map((word) => word.text),
+        said,
       };
       stored = [...stored, cut];
       return change(chapterId, [id]);

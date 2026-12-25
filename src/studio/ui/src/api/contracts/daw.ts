@@ -318,7 +318,8 @@ export interface DawRollApi {
 /** A cut's mode as delete_range takes it: `close` moves the later audio up, `gap` keeps the length. */
 export type DawCutMode = 'close' | 'gap';
 
-/** DawDeleteRange (SND-6b; src/studio/desktop/bindings_daw_range.go): cut the words between the two tokens of the chapter's stored alignment
+/** DawDeleteRange (SND-6b; src/studio/desktop/bindings_daw_range.go): cut the words between the two tokens of the chapter's stored alignment, and the added
+ * words `said` names by their index among its extras' words (`-1, -1` for those alone; a run of them beside the tokens, or one unbroken run),
  * together with their audio (docs/reference/daw/capabilities.md), with `fadeMs` (0 to 500) at each seam. `padMs` (0 to 500) cuts that much less at each end,
  * and `roomTone` (mode `gap` only) fills the gap with the chapter's room tone, which a DAW with none refuses, cutting nothing (SN-E97).
  * The host resolves the item and its project seconds itself, one item per request. A capability refusal carries the capability's
@@ -334,6 +335,7 @@ export interface DawDeleteRangeApi {
     fadeMs: number,
     padMs: number,
     roomTone: boolean,
+    said: number[],
   ): Promise<DawResult>;
   /** DawTrimRange (SN-E112; same file): shorten a gap between words by hiding `start`..`end` project seconds of `itemId`, an item of the
    * chapter, with `fadeMs` (0 to 500) at the seam, as a cut of no words in mode `close` (Clean up's Gaps). The host looks the item up on the
@@ -683,7 +685,7 @@ export interface DawTransportSyncApi {
  * the narrator's window either side. A capability refusal carries the capability's sentence; a backup changes no audio (`changed:
  * false`); an id the table does not have is refused with `changed: false`. DawBackups reads the table only, newest first. */
 export interface DawBackupsApi {
-  dawBackupAround(chapterId: string, firstToken: number, lastToken: number, label: string): Promise<DawResult>;
+  dawBackupAround(chapterId: string, firstToken: number, lastToken: number, label: string, said: number[]): Promise<DawResult>;
   dawRestoreBackup(backupId: string): Promise<DawResult>;
   dawBackups(): Promise<DawBackupsFile>;
 }

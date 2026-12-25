@@ -5,7 +5,7 @@ import type { DawClient } from '../../../../ports/daw';
 import type { Command, Result, StillOpen } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { noAudioFor, type Range, type SelSummary } from '../../model';
-import { tokensOf, type RangeLocator } from '../common/locate';
+import { cutWordsOf, type RangeLocator } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { appliedSpan, subWordNote } from '../common/spanRequest';
 import type { Span } from '../../ribbon/rangeMath';
@@ -30,10 +30,10 @@ const someCut = (mute: boolean): string =>
 /** A mute keeps the audio, which the DAW's answer to a gap cut does not say (#4509). */
 const mutedSentence = (n: number, dawName: string): string => `Muted ${plural(n, 'word', 'words')} in ${dawName}. ${n === 1 ? 'Its' : 'Their'} audio is kept.`;
 export const NO_AUDIO = 'There is no audio for these words.';
-export const ONLY_SAID = 'Only words of the script can be cut: these were said and are not in it.';
-/** Said when a selection spans paragraphs and one of them holds only said words: the script words were cut, those were not (keyboard walkthrough of #4253). */
-const ONLY_SAID_LEFT =
-  'Cut the script words before the words that were only said. Those words are not in the script, so they and the words after them were left as they are.';
+export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known, or they are in the chapter title.';
+/** Said when a selection spans paragraphs and one of them holds only words with no place: those before were cut (keyboard walkthrough of #4253). */
+const NO_PLACE_LEFT =
+  'The words before these were cut. These have no known place in the audio or are in the chapter title, so they and the words after them were left.';
 export const NO_BACKUP = 'The audio could not be backed up, so nothing was changed.';
 const CHECKING = 'Checking what the DAW can do.';
 
@@ -58,7 +58,7 @@ export function cutRefusal(plan: RangePlan | null, sum: SelSummary, locator: Ran
   if (!plan) return CHECKING;
   if (plan.kind === 'refused') return plan.reason;
   if (!sum.audible.length) return sum.hasCut ? CUT_ALREADY : noAudioFor(sum);
-  if (sum.ranges.some((r) => !tokensOf(locator, r))) return ONLY_SAID;
+  if (sum.ranges.some((r) => !cutWordsOf(locator, r))) return NO_PLACE;
   return '';
 }
 
@@ -100,8 +100,17 @@ const silentGap = (reason: string): string => `The gap is silent: ${reason}`;
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const refusal = (code: string, reason: string): Result<never> => ({ ok: false, refusal: { code, reason } });
 const failed = (e: unknown): DawResult => ({ ok: false, changed: false, message: why(e), undoSteps: 0, refused: why(e) });
-/** The words a cut record names: the script's (`pid:n`); a word said and not in the script has no key the record keeps. */
+/** The script words a cut record names (`pid:n`), which the host checks against the manuscript. */
 const scriptKeys = (r: Range): string[] => r.keys.filter((k) => /:\d+$/.test(k));
+/** The words a cut record names that were said and are not in the script (`pid:xn`), with what was heard and where the host finds it. */
+const saidWords = (r: Range, locator: RangeLocator) =>
+  r.items
+    .filter((i) => /:x\d+$/.test(i.key))
+    .map((i) => {
+      const index = locator.said?.(i.key);
+      const token = index === undefined ? locator.spoken?.(i.key) : undefined;
+      return { key: i.key, text: i.text, ...(index !== undefined ? { index } : {}), ...(token !== undefined ? { token } : {}) };
+    });
 /** The kind of DAW change a cut is, in the DAW port's words (`DawActionKind`). */
 const CUT_KIND = 'cut_range';
 
@@ -138,13 +147,13 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     const partly = (reason: string): Result<CutDone> =>
       ids.length ? { ok: true, value: { ids, message, refused: reason, undoSteps } } : refusal('daw_refused', reason);
     for (const r of summary.ranges) {
-      const tokens = tokensOf(locator, r);
-      if (!tokens) return partly(ids.length ? ONLY_SAID_LEFT : ONLY_SAID);
+      const words = cutWordsOf(locator, r);
+      if (!words) return partly(ids.length ? NO_PLACE_LEFT : NO_PLACE);
       const ask = (withTone: boolean) =>
         deps.daw
           .deleteRange({
             chapterId,
-            ...tokens,
+            ...words,
             mode,
             fadeMs: options.fadeMs,
             ...(options.padMs ? { padMs: options.padMs } : {}),
@@ -171,6 +180,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
           pid: r.pid,
           ...(r.takeId ? { takeId: r.takeId } : {}),
           keys: scriptKeys(r),
+          ...(saidWords(r, locator).length ? { said: saidWords(r, locator) } : {}),
           text: r.text,
           a: r.a,
           b: r.b,
@@ -179,11 +189,11 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
           mode,
           fadeMs: options.fadeMs,
           daw: plan.dawName,
-          guid: `${chapterId}/${tokens.firstToken}-${tokens.lastToken}`,
+          guid: `${chapterId}/${words.firstToken}-${words.lastToken}${words.said ? `+${words.said.join(',')}` : ''}`,
           undoSteps: res.undoSteps,
         });
         ids.push(...change.changed);
-        for (const key of scriptKeys(r)) made.add(`${chapterId}/${key}`);
+        for (const key of r.keys) made.add(`${chapterId}/${key}`);
         deps.onCuts(change.cuts);
         if (mute) message = mutedSentence(made.size, plan.dawName);
       } catch (e) {
@@ -210,7 +220,7 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     dawAction: ({ undoSteps }) =>
       plan.kind !== 'recorder' && undoSteps >= 1 && undoSteps <= DAW_RESULT_MAX_UNDO_STEPS ? { kind: CUT_KIND, steps: undoSteps } : undefined,
     async run(stillOpen = () => true) {
-      const asked = new Set(summary.ranges.flatMap((r) => scriptKeys(r).map((k) => `${chapterId}/${k}`)));
+      const asked = new Set(summary.ranges.flatMap((r) => r.keys.map((k) => `${chapterId}/${k}`)));
       const others = running.get(deps.log) ?? new Set<Running>();
       running.set(deps.log, others);
       const earlier = [...others].filter((other) => [...asked].some((word) => other.words.has(word)));

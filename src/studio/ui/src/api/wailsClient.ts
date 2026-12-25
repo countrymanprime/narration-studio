@@ -751,8 +751,8 @@ export const wailsClient: NarrationApi = {
   workspaceHideTakes: (chapterId, firstToken, lastToken, keepCandidateId) =>
     decode(dawResultSchema, 'WorkspaceHideTakes', host.WorkspaceHideTakes(chapterId, firstToken, lastToken, keepCandidateId)),
   dawRoll: (chapterId, at, confirmed) => decode(dawResultSchema, 'DawRoll', host.DawRoll(chapterId, at, confirmed)),
-  dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone) =>
-    decode(dawResultSchema, 'DawDeleteRange', host.DawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone)),
+  dawDeleteRange: (chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said) =>
+    decode(dawResultSchema, 'DawDeleteRange', host.DawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said)),
   dawTrimRange: (chapterId, itemId, start, end, fadeMs) => decode(dawResultSchema, 'DawTrimRange', host.DawTrimRange(chapterId, itemId, start, end, fadeMs)),
   dawApplyFxToRange: (chapterId, firstToken, lastToken, chainName, fadeMs) =>
     decode(dawResultSchema, 'DawApplyFxToRange', host.DawApplyFxToRange(chapterId, firstToken, lastToken, chainName, fadeMs)),
@@ -796,8 +796,8 @@ export const wailsClient: NarrationApi = {
   dawTransportSync: (action, seconds, until = 0, chapterId = '') =>
     decode(dawResultSchema, 'DawTransportSync', host.DawTransportSync(action, seconds, until, chapterId)),
   subscribeDawPosition: (onUpdate) => subscribeChecked('daw_position_changed', dawPositionSchema, onUpdate),
-  dawBackupAround: (chapterId, firstToken, lastToken, label) =>
-    decode(dawResultSchema, 'DawBackupAround', host.DawBackupAround(chapterId, firstToken, lastToken, label)),
+  dawBackupAround: (chapterId, firstToken, lastToken, label, said) =>
+    decode(dawResultSchema, 'DawBackupAround', host.DawBackupAround(chapterId, firstToken, lastToken, label, said)),
   dawRestoreBackup: (backupId) => decode(dawResultSchema, 'DawRestoreBackup', host.DawRestoreBackup(backupId)),
   dawStopFilePreview: () => decode(dawResultSchema, 'DawStopFilePreview', host.DawStopFilePreview()),
   masterPlayQuietest: (fileId) => decode(dawResultSchema, 'MasterPlayQuietest', host.MasterPlayQuietest(fileId)),

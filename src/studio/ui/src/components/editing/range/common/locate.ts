@@ -10,6 +10,10 @@ import type { ChapterDoc, DocCut, DocItem, Range } from '../../model';
 export interface RangeLocator {
   /** The alignment token a word of the script is; undefined for a word said and not in the script. */
   token(key: string): number | undefined;
+  /** The index among the alignment's added words of a word said and not in the script, when its place in the audio is known. */
+  said?(key: string): number | undefined;
+  /** The token of a word the page shows as added but the check heard as a script word (a misread the page's aligner set apart). */
+  spoken?(key: string): number | undefined;
   /** The item a moment (seconds now) is heard in and that moment in the item's source, or null when it is not known. */
   source(at: number): { itemGuid: string; sourceTime: number } | null;
   /** Where the words sit, as the DAW names it: its track (`track “Chapter 1”`), or the recorder's file. */
@@ -23,9 +27,21 @@ export function tokensOf(locator: RangeLocator, range: Range): { firstToken: num
 }
 
 /**
- * The selection a cut acts on: the DAW names words by their tokens, so the audio of a word said and not in the script is cut only when it sits
- * between script words. Those at the edge of a paragraph's selection (and a paragraph's selection of nothing else) stay, and are returned so the
- * question can say so. A selection with no script word at all is left as it is: asking about it is refused with its own sentence.
+ * What a cut of a range asks the DAW for: the first and last tokens of its script words (-1, -1 with none) and the added words it holds, or
+ * null when nothing in it has a place in the audio.
+ */
+export function cutWordsOf(locator: RangeLocator, range: Pick<Range, 'keys'>): { firstToken: number; lastToken: number; said?: number[] } | null {
+  const said = range.keys.map((k) => locator.said?.(k)).filter((n): n is number => n !== undefined);
+  const rest = range.keys.filter((k) => locator.said?.(k) === undefined);
+  const tokens = tokensOf({ ...locator, token: (k) => locator.token(k) ?? locator.spoken?.(k) }, { keys: rest } as Range);
+  if (!said.length) return tokens;
+  return { ...(tokens ?? { firstToken: -1, lastToken: -1 }), said };
+}
+
+/**
+ * The selection a cut acts on: the DAW names words by their place in the alignment, so a word with none at the edge of a paragraph's
+ * selection stays (between placed words its audio is cut with them), and is returned so the question can say so. A selection with no placed
+ * word at all is left as it is: asking about it is refused with its own sentence.
  */
 export function cutScope(doc: ChapterDoc, keys: readonly string[], locator: Pick<RangeLocator, 'token'>): { keys: string[]; stays: DocItem[] } {
   const items = keys.map((k) => doc.items[doc.index.get(k) ?? -1]).filter((i): i is DocItem => !!i);

@@ -2,6 +2,7 @@ package passagetakes
 
 import (
 	"math"
+	"slices"
 
 	"desktop/internal/coverage"
 	"desktop/internal/dawport"
@@ -14,6 +15,7 @@ const (
 	rangeNotHeardSentence       = "These words weren't heard in the recording, so there's no audio to cut. Run the check again if the chapter has changed."
 	rangeNoTimeSentence         = "These words have no time in their audio to cut."
 	rangeItemGoneSentence       = "These words' item is no longer in the REAPER project as it was checked, so nothing was changed. Run the check again to find it where it is now."
+	rangeSaidApartSentence      = "Those words are not next to each other in the recording, so nothing was changed. Select them again."
 	rangeItemSharedSentence     = "Two items in the project share an id, so which audio these words are in is not known, and nothing was changed. Change it in the DAW."
 	rangeItemMovedSentence      = "These words' item no longer covers where they were heard (it was trimmed or moved), so nothing was changed. Run the check again."
 )
@@ -35,20 +37,26 @@ type CutRange struct {
 	Words   []Word
 }
 
-// ResolveRange joins tokens first..last of chapterID's stored alignment to one item and the project seconds the words were
-// heard at, from the alignment and the item as the saved project has it: the page sends token indices only,
-// never a GUID or a time (threat model row 5f). It refuses, as a Result and never an error, because these are the
-// narrator's selection: a range outside the alignment or read backwards (stale: the page's copy is out of date), words
-// heard on two items (one item per request), a word nothing was heard for, a word with no time, and an item the
-// saved project no longer has or that no longer covers the words (both stale).
-func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int) (CutRange, *dawport.Result) {
+// ResolveRange joins tokens first..last of chapterID's stored alignment, and any words said and not in the script (said,
+// their places in the view's added words, counted across its extra runs), to one item and the project seconds they were
+// heard at, from the alignment and the item as the saved project has it: the page sends indices only, never a GUID or a
+// time (threat model row 5f). first and last are both -1 for a range of said words alone. It refuses, as a Result and
+// never an error, because these are the narrator's selection: an index outside the alignment or a range read backwards
+// (stale: the page's copy is out of date), words heard on two items (one item per request), a word nothing was heard for
+// or with no time of its own, said words that are not beside the rest (the cut would take what lies between), and an item
+// the saved project no longer has or that no longer covers the words (both stale).
+func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int, said ...int) (CutRange, *dawport.Result) {
 	refuse := func(result dawport.Result) (CutRange, *dawport.Result) { return CutRange{}, &result }
-	if first < 0 || last < first || last >= len(view.Tokens) {
-		return refuse(dawport.RefusedStale(rangeNotInAlignmentSentence))
+	var tokens []coverage.TokenLine
+	if first != -1 || last != -1 || len(said) == 0 {
+		if first < 0 || last < first || last >= len(view.Tokens) {
+			return refuse(dawport.RefusedStale(rangeNotInAlignmentSentence))
+		}
+		tokens = view.Tokens[first : last+1]
 	}
-	tokens := view.Tokens[first : last+1]
 	words := make([]Word, 0, len(tokens))
 	itemIndex := -1
+	from, to := math.Inf(1), math.Inf(-1)
 	for _, token := range tokens {
 		if token.Item == nil {
 			return refuse(dawport.Refused(rangeNotHeardSentence))
@@ -63,9 +71,26 @@ func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int
 		}
 		words = append(words, word)
 	}
-	start, end := tokens[0].Start, tokens[len(tokens)-1].End
-	if start == nil || end == nil || !(*end > *start) {
-		return refuse(dawport.Refused(rangeNoTimeSentence))
+	if len(tokens) > 0 {
+		start, end := tokens[0].Start, tokens[len(tokens)-1].End
+		if start == nil || end == nil || !(*end > *start) {
+			return refuse(dawport.Refused(rangeNoTimeSentence))
+		}
+		from, to = *start, *end
+	}
+	added, result := saidWords(view, first, last, said)
+	if result != nil {
+		return refuse(*result)
+	}
+	for _, word := range added {
+		if itemIndex >= 0 && word.Item != itemIndex {
+			return refuse(dawport.Refused(rangeCrossesItemsSentence))
+		}
+		itemIndex = word.Item
+		if word.Timing == coverage.TimingUnplaced || !(word.End > word.Start) {
+			return refuse(dawport.Refused(rangeNoTimeSentence))
+		}
+		from, to = min(from, word.Start), max(to, word.End)
 	}
 	item, ok := itemAt(view.Items, itemIndex)
 	if !ok || item.ItemGUID == "" || !item.Live {
@@ -79,15 +104,74 @@ func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int
 		rate = 1
 	}
 	at := func(source float64) float64 { return item.Position + (source-item.SourceStart)/rate }
-	from, to := at(*start), at(*end)
+	from, to = at(from), at(to)
 	if math.IsNaN(from) || math.IsNaN(to) || from < item.Position-rangeSlack || to > item.Position+item.Length+rangeSlack {
 		return refuse(dawport.RefusedStale(rangeItemMovedSentence))
 	}
 	from, to = max(from, item.Position), min(to, item.Position+item.Length)
 	return CutRange{
-		Request: dawport.RangeRequest{ChapterID: chapterID, ItemGUID: item.ItemGUID, Start: from, End: to, Words: len(tokens)},
+		Request: dawport.RangeRequest{ChapterID: chapterID, ItemGUID: item.ItemGUID, Start: from, End: to, Words: len(tokens) + len(added)},
 		Words:   words,
 	}, nil
+}
+
+// saidWords are the added words said names, each checked to sit beside the tokens first..last: after the last of them at
+// the latest, and no token that was heard between it and the first. With no tokens they are one unbroken run after one token.
+func saidWords(view coverage.AlignmentView, first, last int, said []int) ([]coverage.ExtraWord, *dawport.Result) {
+	if len(said) == 0 {
+		return nil, nil
+	}
+	var all []coverage.ExtraWord
+	var after []int
+	for _, extra := range view.WireExtras() {
+		at := -1
+		if extra.AfterToken != nil {
+			at = *extra.AfterToken
+		}
+		for _, word := range extra.Words {
+			all, after = append(all, word), append(after, at)
+		}
+	}
+	sorted := slices.Compact(slices.Sorted(slices.Values(said)))
+	if sorted[0] < 0 || sorted[len(sorted)-1] >= len(all) {
+		result := dawport.RefusedStale(rangeNotInAlignmentSentence)
+		return nil, &result
+	}
+	apart := dawport.Refused(rangeSaidApartSentence)
+	named := map[int]bool{}
+	for _, index := range sorted {
+		named[index] = true
+	}
+	words := make([]coverage.ExtraWord, 0, len(sorted))
+	for position, index := range sorted {
+		if first < 0 {
+			if index != sorted[0]+position || after[index] != after[sorted[0]] {
+				return nil, &apart
+			}
+		} else {
+			if after[index] > last {
+				return nil, &apart
+			}
+			for between := after[index] + 1; between < first; between++ {
+				if view.Tokens[between].Item != nil {
+					return nil, &apart
+				}
+			}
+			// An added word lying between this one and the tokens would be cut with them, so it has to be named too.
+			for other := index + 1; after[index] < first && other < len(all) && after[other] < first; other++ {
+				if !named[other] {
+					return nil, &apart
+				}
+			}
+			for other := index - 1; after[index] == last && other >= 0 && after[other] == last; other-- {
+				if !named[other] {
+					return nil, &apart
+				}
+			}
+		}
+		words = append(words, all[index])
+	}
+	return words, nil
 }
 
 // itemAt is the view's item with the token's item index.

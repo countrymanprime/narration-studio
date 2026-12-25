@@ -40,6 +40,7 @@ import {
   pickupMarkersReadAnswer,
   pickupsImportedAnswer,
   projectStateOf,
+  noRange,
   rangeCutOf,
   recordingFromAnswer,
   quietestOf,
@@ -84,6 +85,8 @@ export type DeleteRangeRequest = {
   fadeMs: number;
   padMs?: number;
   roomTone?: boolean;
+  /** Words said and not in the script, by their index among the alignment's added words; `firstToken` and `lastToken` are -1 for those alone. */
+  said?: number[];
 };
 
 /** A gap between words to shorten (Clean up's Gaps): `start`..`end` project seconds of `itemId`, an item of the chapter as a finding
@@ -146,7 +149,7 @@ export type RangeGainRequest = { chapterId: string; takeId: string; stretches: D
 /** Smooth `clicks` (seconds into the take's own audio file, each at most 50 ms) in `takeId`, a take of the chapter: Clean up's Clicks. */
 export type ClickRepairRequest = { chapterId: string; takeId: string; clicks: DawClick[] };
 
-export type BackupRequest = { chapterId: string; firstToken: number; lastToken: number; label: string };
+export type BackupRequest = { chapterId: string; firstToken: number; lastToken: number; label: string; said?: number[] };
 
 /** The answer for a pickup id this session never marked or read, or one whose marker is already in the asked state. */
 export const NOTHING_TO_CHANGE = 'Nothing to change.';
@@ -481,8 +484,8 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     /** The binding answers a DawResult already: it looks up the track, checks `at` and holds the confirmation rule itself. */
     roll: (chapterId, at, opts) => api.dawRoll(chapterId, at, opts?.confirmed ?? false),
     /** The binding answers a DawResult already: it resolves the range to an item and its times on the host. */
-    deleteRange: ({ chapterId, firstToken, lastToken, mode, fadeMs, padMs = 0, roomTone = false }) =>
-      api.dawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone),
+    deleteRange: ({ chapterId, firstToken, lastToken, mode, fadeMs, padMs = 0, roomTone = false, said = [] }) =>
+      api.dawDeleteRange(chapterId, firstToken, lastToken, mode, fadeMs, padMs, roomTone, said),
     /** The binding answers a DawResult already: it looks the item up on the chapter's track and checks the gap is inside it. */
     trimRange: ({ chapterId, itemId, start, end, fadeMs }) => api.dawTrimRange(chapterId, itemId, start, end, fadeMs),
     /** The bindings answer a DawResult already: they resolve the range on the host and check the chain against the DAW's list. */
@@ -528,7 +531,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     /** The binding answers a DawResult already and takes nothing: the host sends the project file it is linked to. */
     saveProject: () => api.dawSaveProject(),
     /** The bindings answer a DawResult already and take ids only: the host resolves the window and the track itself. */
-    backupAround: ({ chapterId, firstToken, lastToken, label }) => api.dawBackupAround(chapterId, firstToken, lastToken, label),
+    backupAround: ({ chapterId, firstToken, lastToken, label, said = [] }) => api.dawBackupAround(chapterId, firstToken, lastToken, label, said),
     restoreBackup: (backupId) => api.dawRestoreBackup(backupId),
     backups: async () => (await api.dawBackups()).backups,
     /** WorkspaceListFXChains, the list the Add FX menu shows, named for the launch's DAW. */
@@ -631,15 +634,15 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
       const rolled = rolledOf(setup, at);
       return done(true, rolled.undoSteps, rolled.message);
     },
-    async deleteRange({ chapterId, firstToken, lastToken, mode, fadeMs, padMs = 0, roomTone = false }) {
+    async deleteRange({ chapterId, firstToken, lastToken, mode, fadeMs, padMs = 0, roomTone = false, said = [] }) {
       const sentence = unavailable(setup, 'cut_range', 'deleteRange');
       if (sentence) return refused(sentence, 'deleteRange');
       if (mode !== 'close' && mode !== 'gap') return refused(DAW_ANSWERS.cutBadMode, 'deleteRange');
       if (!Number.isInteger(fadeMs) || fadeMs < 0 || fadeMs > MAX_CUT_FADE_MS) return refused(DAW_ANSWERS.cutBadFade, 'deleteRange');
       if (!Number.isInteger(padMs) || padMs < 0 || padMs > MAX_CUT_PAD_MS) return refused(DAW_ANSWERS.cutBadPad, 'deleteRange');
       if (roomTone && mode !== 'gap') return refused(DAW_ANSWERS.cutRoomToneNeedsGap, 'deleteRange');
-      if (!project.chapterIds.includes(chapterId) || firstToken < 0 || lastToken < firstToken) return refused(DAW_ANSWERS.rangeStale, 'deleteRange', true);
-      const cut = rangeCutOf(setup, lastToken - firstToken + 1);
+      if (!project.chapterIds.includes(chapterId) || noRange(firstToken, lastToken, said.length)) return refused(DAW_ANSWERS.rangeStale, 'deleteRange', true);
+      const cut = rangeCutOf(setup, (firstToken < 0 ? 0 : lastToken - firstToken + 1) + said.length);
       return { ...done(true, cut.undoSteps, cut.message), ...(cut.steps ? { steps: cut.steps } : {}) };
     },
     async trimRange({ chapterId, itemId, start, end, fadeMs }) {
@@ -828,11 +831,11 @@ function mockUndoLast(setup: DawCapabilities, history: MockUndoHistory): Pick<Da
 function mockBackups(setup: DawCapabilities, project: DawProject): Pick<DawClient, 'backupAround' | 'restoreBackup' | 'backups'> {
   const table = new MockBackupTable();
   return {
-    async backupAround({ chapterId, firstToken, lastToken, label }) {
+    async backupAround({ chapterId, firstToken, lastToken, label, said = [] }) {
       const sentence = unavailable(setup, 'backups', 'backupAround');
       if (sentence) return refused(sentence, 'backupAround');
       if (!backupLabelOk(label)) return refused(DAW_ANSWERS.backupLabel, 'backupAround');
-      if (!project.chapterIds.includes(chapterId) || firstToken < 0 || lastToken < firstToken) return refused(DAW_ANSWERS.rangeStale, 'backupAround', true);
+      if (!project.chapterIds.includes(chapterId) || noRange(firstToken, lastToken, said.length)) return refused(DAW_ANSWERS.rangeStale, 'backupAround', true);
       return table.backup(setup, chapterId, firstToken, lastToken, label);
     },
     async restoreBackup(backupId) {

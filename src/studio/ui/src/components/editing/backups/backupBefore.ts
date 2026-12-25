@@ -2,14 +2,14 @@ import type { DawResult } from '../../../api/contracts/daw';
 import type { DawClient } from '../../../ports/daw';
 import type { Result } from '../../../studio/journal/createJournal';
 import type { ChapterDoc, Range } from '../model';
-import { tokensOf, type RangeLocator } from '../range/common/locate';
+import { cutWordsOf, tokensOf, type RangeLocator } from '../range/common/locate';
 import { beforeCut, type BeforeCutStep } from '../range/cut/cutCommand';
 import { beforeFx, type BeforeFxStep } from '../range/fx/fxCommand';
 import { beforeStack, type BeforeStackStep } from '../stack/stackCommand';
 import { NO_BACKUP, NO_WORDS } from './backupsText';
 
 /** The first and last alignment tokens of the words a backup is made around. */
-type BackupTokens = { firstToken: number; lastToken: number };
+type BackupTokens = { firstToken: number; lastToken: number; said?: number[] };
 
 /** What a backup needs of the DAW: the clone itself, and the table it lands in so the record can name it. */
 export type BackupDaw = Pick<DawClient, 'backupAround' | 'backups'>;
@@ -39,10 +39,17 @@ async function backupBefore(daw: BackupDaw, chapterId: string, tokens: BackupTok
   return { ok: true, value: { backupId: made?.id ?? '' } };
 }
 
-/** The tokens of all the words of every range, first to last, or null when none of them is a word of the script. */
+/** The tokens of all the words of every range, first to last, and their added words; null when nothing in them has a place in the audio. */
 function spanOf(locator: RangeLocator, ranges: readonly Range[]): BackupTokens | null {
-  const all = ranges.map((r) => tokensOf(locator, r)).filter((t): t is BackupTokens => t !== null);
-  return all.length ? { firstToken: Math.min(...all.map((t) => t.firstToken)), lastToken: Math.max(...all.map((t) => t.lastToken)) } : null;
+  const all = ranges.map((r) => cutWordsOf(locator, r)).filter((t) => t !== null);
+  if (!all.length) return null;
+  const script = all.filter((t) => t.firstToken >= 0);
+  const said = all.flatMap((t) => t.said ?? []);
+  return {
+    firstToken: script.length ? Math.min(...script.map((t) => t.firstToken)) : -1,
+    lastToken: script.length ? Math.max(...script.map((t) => t.lastToken)) : -1,
+    ...(said.length ? { said } : {}),
+  };
 }
 
 /** The tokens of the script words heard (now) inside a span of seconds, first to last, or null when none is (a stack's region). */

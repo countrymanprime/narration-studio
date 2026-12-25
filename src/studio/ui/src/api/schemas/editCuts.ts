@@ -7,7 +7,7 @@ export const editCutSchema = z
     chapterId: z.string(),
     pid: z.string(),
     takeId: z.string().optional(),
-    keys: z.array(z.string().regex(/^[^:]+:(0|[1-9]\d*)$/)),
+    keys: z.array(z.string().regex(/^[^:]+:x?(0|[1-9]\d*)$/)),
     words: z.array(z.string().min(1)),
     text: z.string().min(1),
     a: z.number().nonnegative(),

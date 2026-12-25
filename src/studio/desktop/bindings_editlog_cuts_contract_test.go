@@ -53,4 +53,10 @@ func TestEditCutsWordlessContractGolden(t *testing.T) {
 	if got := change.Cuts.Cuts[1]; got.ParagraphID != "" || len(got.Keys) != 0 || got.Paragraph != nil || got.Stale {
 		t.Fatalf("wordless cut = %+v", got)
 	}
+
+	payload, err = host.EditingCutRecord("c-0001", saidCutRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkBindingContract(t, "edit-cuts-record-said", payload)
 }

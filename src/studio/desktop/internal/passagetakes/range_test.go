@@ -105,3 +105,71 @@ func TestCutRangeAllCutHoldsOnlyWhenEveryParagraphWordIsCut(t *testing.T) {
 		t.Fatal("a title word reads as cut")
 	}
 }
+
+// saidView is rangeView with words said and not in the script: "the the" after token 0 (added words 0 and 1), "um" after
+// token 2 (2), and a run across two items, which has no place (3 and 4).
+func saidView() coverage.AlignmentView {
+	view := rangeView()
+	run := func(after int, text string, fromItem int, from float64, toItem int, to float64) coverage.ExtraLine {
+		return coverage.ExtraLine{Text: text, AfterToken: &after, Start: coverage.RegionPosition{ItemIndex: fromItem, SourceTime: from},
+			End: coverage.RegionPosition{ItemIndex: toItem, SourceTime: to}}
+	}
+	view.Extras = []coverage.ExtraLine{run(0, "the the", 0, 4, 0, 5), run(2, "um", 0, 8, 0, 9), run(2, "no sorry", 0, 9, 1, 1)}
+	return view
+}
+
+// A said word is cut by the time of its own audio, alone (tokens -1, -1) or with the script words beside it.
+func TestResolveRangeAnswersTheSecondsOfSaidWords(t *testing.T) {
+	for name, c := range map[string]struct {
+		first, last int
+		said        []int
+		start, end  float64
+		words       int
+	}{
+		"one of a run alone":      {-1, -1, []int{0}, 11, 11.25, 1},
+		"the whole run alone":     {-1, -1, []int{1, 0, 0}, 11, 11.5, 2},
+		"before the script words": {1, 2, []int{0, 1}, 11, 13, 4},
+		"after the script words":  {1, 2, []int{2}, 11.5, 13.5, 3},
+		"inside the script words": {0, 2, []int{0}, 11, 13, 4},
+	} {
+		got, refused := ResolveRange(saidView(), "c-1", c.first, c.last, c.said...)
+		if refused != nil || got.Request.Start != c.start || got.Request.End != c.end || got.Request.Words != c.words || got.Request.ItemGUID != "{ITEM-1}" {
+			t.Errorf("%s = %+v, %v; want %g to %g over %d words", name, got.Request, refused, c.start, c.end, c.words)
+		}
+	}
+}
+
+// An item whose id another shares is refused for added words alone too.
+func TestResolveRangeRefusesSaidWordsOfASharedItem(t *testing.T) {
+	view := saidView()
+	view.Items[0].Shared = true
+	if _, refused := ResolveRange(view, "c-1", -1, -1, 0); refused == nil || !reflect.DeepEqual(*refused, dawport.Refused(rangeItemSharedSentence)) {
+		t.Fatalf("refused = %+v", refused)
+	}
+}
+
+func TestResolveRangeRefusesSaidWordsItCannotPlace(t *testing.T) {
+	stale := dawport.RefusedStale(rangeNotInAlignmentSentence)
+	apart := dawport.Refused(rangeSaidApartSentence)
+	for name, c := range map[string]struct {
+		first, last int
+		said        []int
+		want        dawport.Result
+	}{
+		"past the end":                 {-1, -1, []int{5}, stale},
+		"below zero":                   {-1, -1, []int{-1}, stale},
+		"nothing at all":               {-1, -1, nil, stale},
+		"one end only":                 {-1, 0, []int{0}, stale},
+		"two runs with script between": {-1, -1, []int{1, 2}, apart},
+		"after the range":              {0, 1, []int{2}, apart},
+		"heard words lie between":      {2, 2, []int{0}, apart},
+		"an unnamed word before them":  {1, 2, []int{0}, apart},
+		"an unnamed word after them":   {0, 0, []int{1}, apart},
+		"a run with no place":          {-1, -1, []int{3}, dawport.Refused(rangeNoTimeSentence)},
+		"another item":                 {3, 3, []int{2, 3, 4}, dawport.Refused(rangeCrossesItemsSentence)},
+	} {
+		if _, refused := ResolveRange(saidView(), "c-1", c.first, c.last, c.said...); refused == nil || !reflect.DeepEqual(*refused, c.want) {
+			t.Errorf("%s: refused = %+v, want %+v", name, refused, c.want)
+		}
+	}
+}

@@ -112,7 +112,7 @@ func TestDawBackupAroundOnTheHostSendsTheChaptersLinkedTrack(t *testing.T) {
 	if err != nil || refused != nil || linked == "" {
 		t.Fatalf("the fixture's link = %q, %+v, %v", linked, refused, err)
 	}
-	if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll)); !reflect.DeepEqual(got, backedUpInAudacity()) {
+	if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll, nil)); !reflect.DeepEqual(got, backedUpInAudacity()) {
 		t.Fatalf("DawBackupAround = %+v", got)
 	}
 	if len(role.backedUp) != 1 || role.backedUp[0].GUID != linked {
@@ -152,7 +152,7 @@ func TestDawBackupsRefuseWithTheResolversSentenceAndCreateNothing(t *testing.T) 
 			if support.Available || support.Reason != c.reason {
 				t.Fatalf("backups support = %+v, want reason %s", support, c.reason)
 			}
-			backedUp := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll))
+			backedUp := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll, nil))
 			restored := decodeDawResult(t)(host.DawRestoreBackup("{0F8E2A5C-1B3D-4E6F-8A9B-0C1D2E3F4A5B}"))
 			want := dawport.Refused(support.Message)
 			if !reflect.DeepEqual(backedUp, want) || !reflect.DeepEqual(restored, want) || role.sent() != 0 {
@@ -187,7 +187,7 @@ func TestDawBackupAroundRefusesALabelThatIsNotPlainText(t *testing.T) {
 	role := &fakeBackupKeeper{answer: backedUpInAudacity()}
 	host := backupHost(t, "Audacity", true, role)
 	for _, label := range []string{"", "Roll\u0007", strings.Repeat("x", 257), "\xff"} {
-		if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, label)); got.Refused != backupLabelSentence {
+		if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 0, 0, label, nil)); got.Refused != backupLabelSentence {
 			t.Errorf("label %q: %+v", label, got)
 		}
 	}
@@ -200,7 +200,7 @@ func TestDawBackupAroundRefusesALabelThatIsNotPlainText(t *testing.T) {
 func TestDawBackupAroundPassesOnTheRangesAndTheRolesRefusals(t *testing.T) {
 	role := &fakeBackupKeeper{answer: backedUpInAudacity()}
 	host := backupHost(t, "Audacity", true, role)
-	if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 5, 99, backupLabelRoll)); got.Code != dawport.CodeStale || role.sent() != 0 {
+	if got := decodeDawResult(t)(host.DawBackupAround("c-0001", 5, 99, backupLabelRoll, nil)); got.Code != dawport.CodeStale || role.sent() != 0 {
 		t.Fatalf("a range outside the alignment = %+v, sent %d", got, role.sent())
 	}
 	sources := backupSourcesIn(host.services())
@@ -361,7 +361,7 @@ func TestDawBackupsContractGoldenIsCurrent(t *testing.T) {
 	})
 	t.Run("daw-backup-refused", func(t *testing.T) {
 		host := backupHost(t, "REAPER", true, nil)
-		contractfile.Check(t, "daw-backup-refused", decode(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll)))
+		contractfile.Check(t, "daw-backup-refused", decode(host.DawBackupAround("c-0001", 0, 0, backupLabelRoll, nil)))
 	})
 	t.Run("daw-backups-list", func(t *testing.T) {
 		project := t.TempDir()
