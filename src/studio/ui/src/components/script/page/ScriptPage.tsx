@@ -359,15 +359,18 @@ function ScriptWorkspace({
   );
   /** The line the reader's header names. */
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
-  // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has settled (#4625).
-  const arrival = useRef<number>(undefined);
-  useEffect(() => () => window.clearTimeout(arrival.current), []);
+  // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
+  // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (document.activeElement?.tagName !== 'MAIN') return;
+      const line = lineInView.current && lineOfWords(lineInView.current)?.row;
+      (line || document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]'))?.focus({ preventScroll: true });
+    }, ARRIVAL_FOCUS_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
     lineInView.current = line;
-    arrival.current ??= window.setTimeout(() => {
-      if (document.activeElement?.tagName !== 'MAIN' || !lineInView.current) return;
-      lineOfWords(lineInView.current)?.row.focus({ preventScroll: true });
-    }, ARRIVAL_FOCUS_MS);
   }, []);
   /** The selection's start while it is on screen, else the line the header names, else the first line of the chapter in view. */
   const here = useCallback((): { chapterId: string; paragraphId: string; offset: number } | null => {
@@ -634,7 +637,15 @@ function ScriptWorkspace({
   const banner = credits.setup?.banner && !fillingIn && (
     // The reader's 8 px top padding and this 4 px put the banner 12 px under the header, the gap the card keeps under it (XSC-15).
     <div className="pt-1 font-sans">
-      <CreditsSetupBanner state={credits.setup} notify={notify} onDone={credits.setSetup} onFillIn={() => setFillingIn(true)} />
+      <CreditsSetupBanner
+        state={credits.setup}
+        notify={notify}
+        onDone={(next) => {
+          credits.setSetup(next);
+          window.setTimeout(backFromFillIn, ARRIVAL_FOCUS_MS);
+        }}
+        onFillIn={() => setFillingIn(true)}
+      />
     </div>
   );
   const openingSection = (

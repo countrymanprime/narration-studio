@@ -39,23 +39,35 @@ for (const size of [
         await expect.poll(async () => (await line.locator('[data-a]').allTextContents()).join('')).toBe(words);
       });
 
-    test('Tab from a message goes to a control in sight and the text stays where it is', async ({ page }) => {
-      await open(page);
-      for (let i = 0; i < 7; i++) await page.keyboard.press('Alt+ArrowDown');
-      await page.waitForTimeout(600);
-      await reader(page).focus();
-      await page.keyboard.press('b');
-      await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-      const before = await scrolled(page);
-      for (let i = 0; i < 4; i++) {
-        await page.keyboard.press('Tab');
-        await page.waitForTimeout(200);
-        expect(await scrolled(page)).toBe(before);
-        await expect(page.locator(':focus')).toBeInViewport();
-      }
-    });
+    for (const far of [0, 7])
+      test(`Tab goes past a message, ${far ? 'far into the book' : 'near its start'}, and the text stays where it is`, async ({ page }) => {
+        await open(page);
+        for (let i = 0; i < far; i++) await page.keyboard.press('Alt+ArrowDown');
+        await page.waitForTimeout(600);
+        await reader(page).focus();
+        await page.keyboard.press('b');
+        await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        const before = await scrolled(page);
+        // Until focus is out of both the text and the message: no control comes up twice on the way, which a circle would.
+        const seen: string[] = [];
+        for (let i = 0; i < 40; i++) {
+          await page.keyboard.press('Tab');
+          await page.waitForTimeout(100);
+          expect(await scrolled(page)).toBe(before);
+          await expect(page.locator(':focus')).toBeInViewport();
+          const at = await page.evaluate(() => {
+            const el = document.activeElement as HTMLElement;
+            el.dataset.seen ??= String(Math.random());
+            return { id: el.dataset.seen, inside: el.closest('#reader, [data-toast-region]') !== null };
+          });
+          if (!at.inside) return;
+          expect(seen).not.toContain(at.id);
+          seen.push(at.id);
+        }
+        throw new Error('Tab never left the text and the message');
+      });
 
     test('a held B types nothing into the new bookmark, and a fresh press types', async ({ page }) => {
       await open(page);
@@ -89,6 +101,18 @@ for (const size of [
       await expect(page.locator(':focus')).toBeInViewport({ ratio: 0.01 });
     });
 
+    for (const kind of ['Opening', 'Closing'])
+      test(`back from the Booth with the ${kind.toLowerCase()} credits in view, the keyboard is in the reader`, async ({ page }) => {
+        await open(page);
+        await reader(page).press(kind === 'Opening' ? 'Home' : 'End');
+        await page.getByRole('button', { name: `Record ${kind} credits in Booth` }).press('Enter');
+        await expect(page).toHaveURL(/\/booth/);
+        await page.waitForTimeout(500);
+        await page.keyboard.press('Escape');
+        await expect(page).toHaveURL(/\/script$/);
+        await expect(reader(page)).toBeFocused();
+      });
+
     test('Not now in the credits dialog leaves the keyboard on a Fill in', async ({ page }) => {
       await open(page);
       await page.getByRole('button', { name: 'Fill in' }).first().press('Enter');
@@ -115,6 +139,15 @@ for (const size of [
 
 test.describe('where the chapter list is a drawer', () => {
   test.use({ viewport: { width: 960, height: 640 } });
+
+  test('a press outside the drawer closes it and gives the keyboard back to what opened it', async ({ page }) => {
+    await open(page);
+    const button = page.getByRole('button', { name: /^Chapters/ });
+    await button.press('Enter');
+    await page.waitForTimeout(400);
+    await page.mouse.click(800, 400);
+    await expect(button).toBeFocused();
+  });
 
   test('choosing a chapter puts the keyboard on its heading', async ({ page }) => {
     await open(page);

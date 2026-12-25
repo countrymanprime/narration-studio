@@ -21,12 +21,17 @@ export function useDrawerFocus(drawer: ScriptViewState['drawer'], chapters: RefO
       wasOpen.current = false;
       const back = opener.current;
       opener.current = null;
-      const inside = document.activeElement instanceof Element && document.activeElement.closest('[data-panel]') !== null;
-      if (!inside && document.activeElement !== document.body) return;
-      // An opener that has gone (a row of the jump menu that opened the panel) hands the keyboard to the text (#4625).
-      if (back?.isConnected) back.focus();
-      else document.querySelector<HTMLElement>('[data-script-columns] #reader [role="region"]')?.focus({ preventScroll: true });
-      return;
+      const inPanel = () => document.activeElement instanceof Element && document.activeElement.closest('[data-panel]') !== null;
+      const wasInside = inPanel();
+      // After the press that closed it has moved focus: one outside the drawer leaves it on the page as a whole.
+      const timer = window.setTimeout(() => {
+        const at = document.activeElement;
+        if (!inPanel() && !(wasInside && at === back) && at !== document.body && at?.tagName !== 'MAIN') return;
+        // An opener that has gone (a row of the jump menu that opened the panel) hands the keyboard to the text (#4625).
+        if (back?.isConnected) back.focus();
+        else document.querySelector<HTMLElement>('[data-script-columns] #reader [role="region"]')?.focus({ preventScroll: true });
+      });
+      return () => window.clearTimeout(timer);
     }
     wasOpen.current = true;
     if (!opener.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
