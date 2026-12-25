@@ -476,13 +476,17 @@ describe('the chapter text on Script when the store hears of another project (#4
     expect(text()).toEqual(['/b:c1']);
   });
 
-  it('is read once for an attach, whatever the host then answers about the same project', async () => {
-    const { data, store, manuscriptParagraphs, text } = rig();
+  it('is read again when the host answers an attach, so text read before that answer is never kept', async () => {
+    const { data, store, host, manuscriptParagraphs, text } = rig();
     await data.loadParagraphs('c1');
+    host('/b');
     store.reset();
+    await settle();
+    // Back to A before the window hears B: the bootstrap answers A ahead of A's attach event.
+    host('/a');
     store.setProject('/a');
     await settle();
     expect(text()).toEqual(['/a:c1']);
-    expect(manuscriptParagraphs).toHaveBeenCalledTimes(2);
+    expect(manuscriptParagraphs).toHaveBeenCalledTimes(3);
   });
 });

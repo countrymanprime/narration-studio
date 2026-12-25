@@ -206,17 +206,32 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     void loadCues(cueChapterIds);
   };
 
-  /** A switch heard from the store: it was emptied by an attach, or the host's answer names another project than what is held was read under. */
-  const followProject = (store: NonNullable<ScriptPorts['store']>) =>
-    store.subscribe(() => {
-      const unheard = store.unheard();
-      const project = unheard ? undefined : store.project();
+  /** What is held was read between an attach and the host's answer: the host may have answered from a project the window had not heard of. */
+  let gap = false;
+  /**
+   * A switch heard from the store: an attach emptied it, the host's answer to one arrived (what was read meanwhile has no project on it, so it is read
+   * again, as the store does with its own such values), or the host named another project than what is held was read under.
+   */
+  const followProject = (store: NonNullable<ScriptPorts['store']>) => {
+    const heard = () => {
       const emptied = store.generation() !== seen;
       seen = store.generation();
-      const switched = emptied && (unheard || (readUnder !== undefined && project !== readUnder));
+      if (store.unheard()) {
+        gap = true;
+        if (emptied) switchProject();
+        return;
+      }
+      const project = store.project();
+      const again = gap || (emptied && readUnder !== undefined && project !== readUnder);
+      gap = false;
       readUnder = project;
-      if (switched) switchProject();
-    });
+      if (again) switchProject();
+    };
+    const off = store.subscribe(heard);
+    // A switch between the page's render and this subscription is heard now.
+    heard();
+    return off;
+  };
 
   return {
     getState: () => state,
