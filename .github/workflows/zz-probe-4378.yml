@@ -1,0 +1,36 @@
+name: Probe 4378 (temporary)
+# Temporary, on a scratch branch only: what a gate job with `!cancelled()` reports after a timeout, a superseding push and a manual cancel (#4378).
+on:
+  push:
+    branches: ['scratch/probe-4378']
+permissions: {}
+concurrency:
+  group: probe-4378
+  cancel-in-progress: true
+jobs:
+  quality:
+    uses: ./.github/workflows/zz-probe-4378-inner.yml
+  gate-after-cancel:
+    name: ${{ github.event_name == 'pull_request' && 'gate light' || 'gate full' }}
+    needs: [quality]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'echo "result=$RESULT"'
+        env:
+          RESULT: ${{ needs.quality.result }}
+  slow:
+    timeout-minutes: 1
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 150
+  gate-after-timeout:
+    needs: [slow]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'echo "result=$RESULT"; exit 1'
+        env:
+          RESULT: ${{ needs.slow.result }}

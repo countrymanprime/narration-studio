@@ -1,0 +1,11 @@
+name: Probe 4378 inner (temporary)
+on:
+  workflow_call: {}
+permissions: {}
+jobs:
+  work:
+    name: work
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 400
