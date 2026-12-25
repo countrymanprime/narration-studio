@@ -87,7 +87,8 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         hint: `${b.note} ${chapterName(b.chapterId)}`.trim().toLowerCase(),
         run: () => onGoTo(b),
       }));
-      if (failure) out.push({ id: 'bookmark.menu.retry', group: BOOKMARKS_GROUP, label: BOOKMARKS_UNREAD, sub: 'Retry', staysOpen: true, run: failure.retry });
+      if (failure)
+        out.push({ id: 'bookmark.menu.retry', group: BOOKMARKS_GROUP, label: BOOKMARKS_UNREAD, sub: 'Retry', staysOpen: 'Reading…', run: failure.retry });
       if (here) out.push({ id: 'bookmark.menu.here', group: BOOKMARKS_GROUP, label: 'Bookmark here', hint: 'add', run: here });
       if (canStep) {
         out.push(

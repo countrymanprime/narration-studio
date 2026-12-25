@@ -35,7 +35,7 @@ export type Entry = {
   /** Why the command cannot run now: it stays listed, off, with this reason. */
   disabledReason?: string;
   /** Running it keeps the menu open and asks the providers again when it settles (`ProvidedCommand.staysOpen`). */
-  staysOpen?: boolean;
+  staysOpen?: string;
   /** A search source's row while its answer is awaited: listed, off, and not counted as a result. */
   waiting?: true;
   run: () => void | Promise<unknown>;

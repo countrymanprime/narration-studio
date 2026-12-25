@@ -58,34 +58,30 @@ const field = () => screen.getByRole('combobox');
 const names = () => screen.queryAllByRole('option').map((option) => option.textContent ?? '');
 
 describe('JumpMenu', () => {
-  it('stays open on a row that says so, and asks the providers again once it has run (#4608)', async () => {
+  it('stays open on a row that says so, says it is running, runs it once, and asks the providers again when it ends (#4608)', async () => {
     let read = false;
+    let finish = () => {};
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = () => ((read = true), resolve()))));
     cleanups.push(
       registerCommandProvider(() =>
         read
           ? [command('t.roses', 'Bookmarks', 'Bookmark: Roses')]
-          : [
-              {
-                id: 't.retry',
-                group: 'Bookmarks',
-                label: 'The bookmarks could not be read',
-                sub: 'Retry',
-                staysOpen: true,
-                run: async () => void (read = true),
-              },
-            ],
+          : [{ id: 't.retry', group: 'Bookmarks', label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…', run }],
       ),
     );
     const { open } = mount({ initialGroup: 'Bookmarks' });
     act(() => void open());
-    expect(names().some((name) => name.includes('The bookmarks could not be read'))).toBe(true);
+    const enter = () => act(async () => void fireEvent.keyDown(field(), { key: 'Enter' }));
     await act(async () => void fireEvent.keyDown(field(), { key: 'ArrowDown' }));
+    await enter();
+    expect(names().some((name) => name.includes('Reading…'))).toBe(true);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
     await act(async () => {
-      fireEvent.keyDown(field(), { key: 'Enter' });
+      finish();
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(names().some((name) => name.includes('Bookmark: Roses'))).toBe(true);
-    expect(field()).toBeTruthy();
   });
 
   it('opens-at-a-group: initialGroup lists that group with the way back, and All commands returns to the groups', async () => {

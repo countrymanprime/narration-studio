@@ -309,7 +309,7 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     expect(onNone).not.toHaveBeenCalled();
     expect(onHere).not.toHaveBeenCalled();
     const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
-    expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: true });
+    expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…' });
     // Retry that fails again: the message is still said, so its going only ever means the list was read.
     toast.mockClear();
     act(() => keys.press('KeyB'));
