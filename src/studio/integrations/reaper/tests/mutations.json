@@ -4712,5 +4712,11 @@
     "file": "narration_range.lua",
     "find": "              return { file = file, offset = section + into, rate = rate, length = ends - start }",
     "replace": "              return { file = file, offset = into, rate = rate, length = ends - start }"
+  },
+  {
+    "name": "monitor ledger: a file that cannot be removed counts as saved",
+    "file": "narration_monitor.lua",
+    "find": "    if left then\n      left:close()\n      return false",
+    "replace": "    if left then\n      left:close()\n      return true"
   }
 ]
