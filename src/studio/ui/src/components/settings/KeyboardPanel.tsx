@@ -77,8 +77,9 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
       </span>
     );
   }
+  // In the recorder the keys wrap in the same row as the word "now" before them, so that word never sits on a line alone.
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
       {gestures.map((gesture, index) => (
         <span key={index} className="inline-flex items-center gap-1">
           <Kbd keys={gestureKeys(gesture)} />
@@ -201,18 +202,31 @@ function Recorder({
   const replaced = captured ? currentGestures.filter((gesture) => serializeGesture(gesture) !== serializeGesture(captured)) : [];
   const emptied = others.filter((entry) => (keymap[entry.id] ?? []).length <= 1);
   const names = (entries: readonly CommandDescriptor[]) => listOf(entries.map((entry) => `"${entry.label}"`));
-  const from = `Move it here takes it from ${names(others)}`;
-  const takes =
-    captured && conflict && !fixed && !windows
-      ? emptied.length === others.length
-        ? `${from}, which ${pluralWord(others.length, 'is then left with no key.', 'are then left with no key.')}`
-        : emptied.length > 0
-          ? `${from}. ${names(emptied)} ${pluralWord(emptied.length, 'is then left with no key.', 'are then left with no key.')}`
-          : `${from}.`
-      : '';
+  // How a sentence that takes keys from `holders` ends: the ones it leaves with no key are named.
+  const leaves = (holders: readonly CommandDescriptor[], bare: readonly CommandDescriptor[]) => {
+    if (bare.length === 0) return '.';
+    const left = pluralWord(bare.length, 'is then left with no key.', 'are then left with no key.');
+    return bare.length === holders.length ? `, which ${left}` : `. ${names(bare)} ${left}`;
+  };
+  const takes = captured && conflict && !fixed && !windows ? `Move it here takes it from ${names(others)}${leaves(others, emptied)}` : '';
   const removes = captured && !held && !windows && !fixed && replaced.length > 0 ? `Replace all keys removes ${listOf(replaced.map(keyName))}.` : '';
   // Putting the row back takes every default key, so everything it would change is named, not only the first clash.
-  const resetSays = resetting && conflict ? describeChange(catalog, keymap, setKeys(catalog, keymap, command.id, defaultKeys)) : '';
+  const resetSays = (() => {
+    if (!resetting || !conflict) return '';
+    const after = setKeys(catalog, keymap, command.id, defaultKeys);
+    const taken = catalog
+      .filter((entry) => entry.id !== command.id)
+      .map((entry) => ({ entry, keys: (keymap[entry.id] ?? []).filter((gesture) => !has(after[entry.id] ?? [], gesture)) }))
+      .filter(({ keys }) => keys.length > 0);
+    const holders = taken.map(({ entry }) => entry);
+    const from = listOf(taken.map(({ entry, keys }) => `${listOf(keys.map(keyName))} from "${entry.label}"`));
+    const own = currentGestures.filter((gesture) => !has(defaultKeys, gesture));
+    const dropped = own.length > 0 ? ` Replace also removes ${listOf(own.map(keyName))}.` : '';
+    return `Replace takes ${from}${leaves(
+      holders,
+      holders.filter((entry) => (after[entry.id] ?? []).length === 0),
+    )}${dropped}`;
+  })();
 
   const off = !captured
     ? 'Press a key or a pedal first'
@@ -255,7 +269,7 @@ function Recorder({
           )}
           {(resetSays || takes) && (
             <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{resetSays ? `Replace: ${resetSays}` : [takes, removes].filter(Boolean).join(' ')}</span>
+              <span style={{ color: 'var(--warn-text)' }}>{resetSays || [takes, removes].filter(Boolean).join(' ')}</span>
             </InsetCard>
           )}
           {/* A free key's main button takes nothing, so what the other one removes is said quietly. */}
@@ -380,6 +394,8 @@ export function KeyboardPanel({
   // the Undo itself.
   const persist = useCallback(
     async (nextKeymap: Keymap, { message, undoTo = keymap, keepOpen }: { message?: string; undoTo?: Keymap | null; keepOpen?: boolean } = {}) => {
+      // The last message's Undo or Retry would write over this change, so it goes before this one is saved.
+      dismissTopic(TOPIC);
       setBusy(true);
       try {
         const bindings = bindingsFromKeymap(nextKeymap, catalog);
@@ -406,7 +422,7 @@ export function KeyboardPanel({
         setBusy(false);
       }
     },
-    [api, catalog, closeRecorder, everyCommand, keymap, notify, recordingId, reload],
+    [api, catalog, closeRecorder, dismissTopic, everyCommand, keymap, notify, recordingId, reload],
   );
 
   // Putting a row back to its default follows the recorder's own clash rule: where another command holds a key of it, the

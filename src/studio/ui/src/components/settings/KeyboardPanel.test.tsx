@@ -8,6 +8,7 @@ import type { CommandDescriptor } from '../../input/commands.catalog';
 import { commandsFor } from '../../input/surfaces';
 import { COMMAND_CATALOG } from '../../input/commands.catalog';
 import type { NarrationApi, ScopedSettingField } from '../../types';
+import { overlay } from '../../overlay/overlayService';
 import { type Notify, TOAST_ACTION_MS } from '../primitives/Toast';
 import { KeyboardPanel } from './KeyboardPanel';
 
@@ -604,6 +605,7 @@ describe('KeyboardPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reset Roll again' }));
     const group = within(await screen.findByRole('group', { name: 'Change "Roll again"' }));
     await waitFor(() => expect(group.getByRole('status').textContent).toContain('R already runs "Record or stop".'));
+    expect(group.getByRole('status').textContent).toContain('Replace takes R from "Record or stop", which is then left with no key.');
     expect(saveSettings).not.toHaveBeenCalled();
     fireEvent.click(group.getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
@@ -685,11 +687,20 @@ describe('KeyboardPanel', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Reset Record or stop' }));
     const group = within(await screen.findByRole('group', { name: 'Change "Record or stop"' }));
-    await waitFor(() => expect(group.getByRole('status').textContent).toContain('Replace: '));
-    const said = group.getByRole('status').textContent ?? '';
-    expect(said).toContain('R and F9 no longer run Record or stop.');
-    expect(said).toContain('Space no longer runs Roll again.');
+    await waitFor(() => expect(group.getByRole('status').textContent).toContain('Replace takes Space from "Roll again".'));
+    expect(group.getByRole('status').textContent).toContain('Replace also removes R and F9.');
     expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  // An Undo or a Retry saves the whole keymap from before, so neither may outlive the next change.
+  it('takes the last message away before any change is saved, from a row Reset too', async () => {
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    const { saveSettings } = await renderWithOverrides({ 'reading.toggle': ['Space', 'F8'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Record or stop' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(dismiss).toHaveBeenCalledWith('shortcuts');
+    expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(saveSettings.mock.invocationCallOrder[0]);
+    dismiss.mockRestore();
   });
 
   it('a second Reset on the open row shows the clash again', async () => {
