@@ -10,6 +10,7 @@ import { TooltipTarget } from '../primitives/Tooltip';
 import { fmtIso, isIsoDate } from './dates';
 import { chaptersOf, measOf, measureText } from './measures';
 import { milestoneStatus, type MilestoneStatus, type ScheduleChapter } from './progress';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 const STATUS_ID: Record<MilestoneStatus['kind'], StatusId> = { done: 'done', ok: 'on_track', risk: 'at_risk', late: 'late', none: 'no_estimate' };
 
@@ -54,6 +55,7 @@ export function MilestoneTable({ milestones, chapters, today, wph, openPickups, 
     .map((m, index) => ({ m, index }))
     .sort((a, b) => (a.m.dueDate < b.m.dueDate ? -1 : a.m.dueDate > b.m.dueDate ? 1 : a.index - b.index));
   const final = due ? milestoneStatus({ dueDate: due, measure: 'all' }, chapters, today, wph, openPickups) : null;
+  const removal = useRowRemoval();
   return (
     /* The table keeps its width and scrolls inside its own card, with the edge shadow that says there is more, where the card is at least 34.5 rem wide.
        In a narrower card (a phone) each row stacks instead (#1941): the name and status on one line, the due date and the buttons under them, so nothing
@@ -106,7 +108,16 @@ export function MilestoneTable({ milestones, chapters, today, wph, openPickups, 
                     </IconButton>
                   </TooltipTarget>
                   <IconButton action="edit" label={`Edit ${m.name}`} data-edit={index} onClick={() => onEdit(index)} />
-                  <IconButton action="remove" variant="danger" label={`Remove ${m.name}`} data-remove={index} onClick={() => onRemove(index)} />
+                  <IconButton
+                    // A new button whenever the list changes, so the click before is seen to have left (the rows are keyed by their place, and two can be alike).
+                    key={`${index}/${milestones.length}`}
+                    action="remove"
+                    variant="danger"
+                    label={`Remove ${m.name}`}
+                    data-remove={index}
+                    data-row-remove
+                    onClick={(event) => removal.remove(event, () => onRemove(index))}
+                  />
                 </span>
               </TableCell>
             </TableRow>

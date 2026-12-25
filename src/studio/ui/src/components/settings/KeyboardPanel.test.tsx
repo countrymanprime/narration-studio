@@ -493,7 +493,7 @@ describe('KeyboardPanel', () => {
   it('Remove all keys leaves no key', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
     expect(await screen.findByText('No key')).toBeTruthy();
     expect(screen.getByText('Changed')).toBeTruthy();
   });
@@ -501,7 +501,7 @@ describe('KeyboardPanel', () => {
   it('the row Reset button restores the catalog default', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
     await screen.findByText('No key');
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset Record or stop' }));
@@ -516,7 +516,7 @@ describe('KeyboardPanel', () => {
     expect(resetAll.getAttribute('aria-disabled')).toBe('true');
 
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
     await screen.findByText('No key');
 
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBeNull();
@@ -616,7 +616,7 @@ describe('KeyboardPanel', () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }), { detail: 1 });
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'NumpadEnter'] });
     expect(notify).toHaveBeenCalledWith(
@@ -643,7 +643,7 @@ describe('KeyboardPanel', () => {
   it('offers Undo after Reset all, which puts the keys back', async () => {
     const { api, notify } = renderPanel();
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
     await screen.findByText('No key');
     const saveSettings = vi.spyOn(api, 'saveSettings');
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
@@ -668,11 +668,11 @@ describe('KeyboardPanel', () => {
     const { api, notify } = renderPanel();
     const saveSettings = vi.spyOn(api, 'saveSettings');
     const group = await openRecorderFor('Record or stop');
-    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove Enter' }), { detail: 1 });
     await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(group.queryByRole('button', { name: 'Remove Enter' })).toBeNull());
     await waitFor(() => expect(group.getByRole('button', { name: 'Remove Space' }).getAttribute('aria-disabled')).toBeNull());
-    fireEvent.click(group.getByRole('button', { name: 'Remove Space' }));
+    fireEvent.click(group.getByRole('button', { name: 'Remove Space' }), { detail: 1 });
     await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
     expect(notify.mock.calls.map((call) => call[5])).toEqual(['shortcuts', 'shortcuts']);

@@ -147,7 +147,6 @@ describe('Story Bible types panel (SN-M53)', () => {
     // Adding needs a new name: an empty or taken one is refused and the field keeps what was typed.
     const newType = within(panel()).getByRole('textbox', { name: 'New type' }) as HTMLInputElement;
     const addButton = within(panel()).getByRole('button', { name: 'Add type' });
-    // The controls are drawn busy for a moment after a removal (#3674), so this press waits for them.
     await waitFor(() => expect(addButton.getAttribute('aria-disabled')).toBeNull(), { timeout: 3000 });
     fireEvent.click(addButton);
     expect(add).not.toHaveBeenCalled();
@@ -225,15 +224,15 @@ describe('Story Bible types panel (SN-M53)', () => {
     expect(nameField('Character').getAttribute('dir')).toBe('auto');
   });
 
-  // The ux-reviewer's second pass on #3902: after a removal the controls are drawn busy for a moment (so a press is answered), not silently dropped.
-  it('right after a removal the other Remove buttons are drawn busy, and are live again after the moment', async () => {
+  // #4468: nothing is drawn differently after a removal and a separate click always removes; the second click of a double click is
+  // `useRowRemoval`'s to ignore (useRowRemoval.test.tsx).
+  it('right after a removal the other Remove buttons are live, and a separate click removes', async () => {
     const api = await renderPanel();
-    fireEvent.click(removeButton('Lore'));
+    fireEvent.click(removeButton('Lore'), { detail: 1 });
     await waitFor(() => expect(within(panel()).queryByRole('textbox', { name: 'Type name: Lore' })).toBeNull());
-    expect(removeButton('Item').getAttribute('aria-disabled')).toBe('true');
-    await waitFor(() => expect(removeButton('Item').getAttribute('aria-disabled')).toBeNull(), { timeout: 3000 });
+    await waitFor(() => expect(removeButton('Item').getAttribute('aria-disabled')).toBeNull());
     const remove = vi.spyOn(api, 'guideTypeRemove');
-    fireEvent.click(removeButton('Item'));
+    fireEvent.click(removeButton('Item'), { detail: 1 });
     await waitFor(() => expect(remove).toHaveBeenCalledWith('Item'));
   });
 
