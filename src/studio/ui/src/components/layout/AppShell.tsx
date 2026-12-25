@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { gestureAriaShortcut, gestureKeys } from '../../input/hints';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBars, faFileLines, faGear, faHouse, faWaveSquare, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faFileLines, faGear, faHouse, faWaveSquare } from '@fortawesome/free-solid-svg-icons';
 import { iconFor } from '../../icons.catalog';
+import { Icon } from '../primitives/Icon';
 import { ContextMenuHost } from './ContextMenuHost';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { NavButton } from '../primitives/NavButton';
@@ -333,7 +334,9 @@ export function AppShell({
               >
                 <span className="min-w-0 truncate">{projectName}</span>
                 {/* Says the name is a control that opens a list (#4099). */}
-                <FontAwesomeIcon icon={faChevronDown} className="flex-none text-xs text-[var(--text-muted)]" />
+                <span className="flex-none text-xs text-[var(--text-muted)]">
+                  <Icon name="openMenu" />
+                </span>
               </button>
             </TooltipTarget>
             <div className="flex-1" />
