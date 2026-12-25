@@ -11,7 +11,7 @@ import { PortOverrides } from '../../../ports/usePort';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
 import type { NarrationApi } from '../../../types';
 import { dawClientFor } from './fixtures';
-import { POLL_MS, READY_FOLLOWING_POLL_MS, READY_POLL_MS, TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
+import { POLL_MS, READY_FOLLOWING_POLL_MS, READY_POLL_MS, TAKE_TOPIC, useRecordControl, forgetAppTake, holdLeftTake, appTakeChapter } from './useRecordControl';
 
 // A take one test leaves running is not the next test's.
 beforeEach(() => forgetAppTake());
@@ -59,8 +59,9 @@ function liveDaw(initial: DawCapabilities | 'fail') {
   };
 }
 
-function mount(initial: DawCapabilities | 'fail', api = createMockApi(), options: { follow?: boolean } = {}) {
+function mount(initial: DawCapabilities | 'fail', api = createMockApi(), options: { follow?: boolean; client?: Partial<DawClient> } = {}) {
   const daw = liveDaw(initial);
+  Object.assign(daw.client, options.client);
   const notify = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={api}>
@@ -684,5 +685,110 @@ describe('the lane read on a slow DAW link', () => {
     const { answer, shownStatus } = await slowReads();
     await answer(0, state('unavailable', 'REAPER is not answering.'));
     expect(shownStatus()).toBe('unavailable');
+  });
+});
+
+describe('a take left running with no Booth open: its claim and what was held for it go only when the DAW is known idle (#3770, #3452)', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  type State = 'recording' | 'stopped';
+  async function leftRunning() {
+    const truth = { state: 'recording' as State };
+    // The claim's watch and the hook both listen, so this fake keeps every listener.
+    const transports = new Set<(next: { playing: boolean; recording: boolean }) => void>();
+    const pictures = new Set<(next: DawCapabilities) => void>();
+    const daw = mount(CONNECTED, undefined, {
+      client: {
+        subscribeTransport: (listener) => (transports.add(listener), () => void transports.delete(listener)),
+        subscribeCapabilities: (listener) => (pictures.add(listener), () => void pictures.delete(listener)),
+      },
+    });
+    const say = (picture: DawCapabilities) => act(async () => pictures.forEach((listener) => listener(picture)));
+    daw.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
+    daw.client.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: truth.state, playPosition: 3 });
+    await waitFor(() => expect(daw.result.current.disabled).toBe(false));
+    await act(() => daw.result.current.toggle());
+    const letGo = vi.fn();
+    daw.unmount();
+    holdLeftTake(letGo);
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(POLL_MS * 2 + 100));
+    const stopEvent = () => act(async () => transports.forEach((listener) => listener({ playing: false, recording: false })));
+    return { daw, truth, letGo, wait, say, stopEvent };
+  }
+  const over = (letGo: ReturnType<typeof vi.fn>) => {
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(appTakeChapter()).toBeUndefined();
+  };
+  const held = (letGo: ReturnType<typeof vi.fn>) => {
+    expect(letGo).not.toHaveBeenCalled();
+    expect(appTakeChapter()).toBe('c1');
+  };
+
+  it('the stop event: at once', async () => {
+    const left = await leftRunning();
+    left.truth.state = 'stopped';
+    await left.stopEvent();
+    over(left.letGo);
+  });
+
+  it('the stop event lost: on the second idle answer', async () => {
+    const left = await leftRunning();
+    left.truth.state = 'stopped';
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 100));
+    held(left.letGo);
+    await left.wait();
+    over(left.letGo);
+  });
+
+  it('quiet, then answering idle: kept while quiet, over once it answers', async () => {
+    const left = await leftRunning();
+    left.daw.set(refused('not_running'));
+    await left.say(refused('not_running'));
+    left.truth.state = 'stopped';
+    await left.stopEvent();
+    await left.wait();
+    held(left.letGo);
+    left.daw.set(CONNECTED);
+    await left.say(CONNECTED);
+    over(left.letGo);
+  });
+
+  it('quiet, then answering still recording: kept', async () => {
+    const left = await leftRunning();
+    left.daw.set(refused('not_running'));
+    await left.say(refused('not_running'));
+    await left.wait();
+    left.daw.set(CONNECTED);
+    await left.say(CONNECTED);
+    await left.wait();
+    held(left.letGo);
+  });
+
+  it('a newer take pressed while the DAW was being asked: that answer is not about it', async () => {
+    const left = await leftRunning();
+    let release: () => void = () => {};
+    left.daw.reads.hold = new Promise<void>((resolve) => (release = resolve));
+    left.truth.state = 'stopped';
+    await left.stopEvent();
+    left.daw.reads.hold = null;
+    const next = mount(CONNECTED);
+    next.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
+    next.client.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 });
+    await waitFor(() => expect(next.result.current.disabled).toBe(false));
+    await act(() => next.result.current.toggle());
+    next.unmount();
+    await act(async () => release());
+    expect(appTakeChapter()).toBe('c1');
+  });
+
+  it('one false idle answer between recording ones: kept', async () => {
+    const left = await leftRunning();
+    for (let n = 0; n < 2; n += 1) {
+      left.truth.state = 'stopped';
+      await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+      left.truth.state = 'recording';
+      await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    }
+    held(left.letGo);
   });
 });

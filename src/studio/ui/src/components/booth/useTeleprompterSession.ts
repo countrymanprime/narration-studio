@@ -63,6 +63,8 @@ const STOP_RETRY_MS = 1_500;
  * only if the count has not moved since: the Booth that asked is gone, so its own counters cannot say whether a take or a start came after it.
  */
 let sessionEpoch = 0;
+/** Changes whenever any hook starts or joins a session, so a later stop can tell the session it meant from another. */
+export const listeningSessionEpoch = (): number => sessionEpoch;
 
 function sessionReducer(session: Session, action: SessionAction): Session {
   switch (action.kind) {

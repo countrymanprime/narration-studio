@@ -37,6 +37,7 @@ const ROLL_LANDED_TOPIC = 'booth-roll-landed';
 import {
   appTakeChapter,
   appTakeRunIsWritten,
+  holdLeftTake,
   clearAppTakeRunWritten,
   markAppTakeRunWritten,
   notWhileRecording,
@@ -52,7 +53,7 @@ import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingc
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
 import { START_BUSY_MOVE, useRoll } from '../roll/useRoll';
-import type { TeleprompterSession } from '../useTeleprompterSession';
+import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
 import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript, scriptWordAt, suspectedFrom, wordRangeOf } from './readingSource';
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
@@ -1437,13 +1438,24 @@ export function useBoothPage(options: BoothPageOptions) {
       clearTimeout(timer);
     };
   }, [overlay]);
-  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent });
-  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent };
+  const onGone = useRef({ stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen });
+  onGone.current = { stopRecording, flush: writer.flush, unsent: writer.unsent, sayStillOpen };
   useEffect(
     () => () => {
       // `decide` already answered for the take the narrator was asked about: stopped once, or left running by their choice ("Leave anyway"). A take
       // started since (the page was still here while the map's run was written) is a new one, and the narrator who said yes to leaving gets it stopped.
       if (!latest.current.recording) return;
+      // Its listening is held for the take, however the page goes: let go when the take is known to be over, wherever the narrator is then (#3452).
+      const { active, stopForLeave } = latest.current.session;
+      if (active) {
+        const claim = takeClaim.current;
+        const epoch = listeningSessionEpoch();
+        const failed = onGone.current.sayStillOpen;
+        holdLeftTake(() => {
+          releaseListening(claim);
+          if (listeningSessionEpoch() === epoch) stopForLeave(failed);
+        });
+      }
       // Left with the take still running by the narrator's choice ("Leave anyway", "Open anyway"): what this page saw of it is closed and written now, for this chapter,
       // since the page that opens next is not this take's and writes none (#3712).
       if (handled()) {
