@@ -116,6 +116,9 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     label,
     touches: [`editing/${chapterId}/cuts`],
     daw: plan.kind !== 'recorder',
+    // On a slow link the cut answers long after its question closed (#4486).
+    waiting: plan.kind !== 'recorder' ? (mute ? 'Muting the words' : 'Deleting the words') : undefined,
+    same: JSON.stringify(['cut', chapterId, summary.ranges, mode, options, span ?? null]),
     // The DAW's own history holds one undo point for each range it cut. More than one result reports (or none) cannot be asked for, so the entry
     // names no action and the journal refuses its undo with the DAW's own sentence.
     dawAction: ({ undoSteps }) =>
