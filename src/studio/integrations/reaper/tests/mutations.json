@@ -1267,7 +1267,7 @@
   },
   {
     "name": "delete_range: the Cuts track is not muted",
-    "file": "narration_range.lua",
+    "file": "narration_bridge_core.lua",
     "find": "  if reaper.GetMediaTrackInfo_Value(track, 'B_MUTE') ~= 1 then",
     "replace": "  if false then"
   },
@@ -1351,9 +1351,9 @@
   },
   {
     "name": "delete_range: a second Cuts track is added for every cut",
-    "file": "narration_range.lua",
-    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()",
-    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (core.append_track).\n    track = core.append_track()"
+    "file": "narration_bridge_core.lua",
+    "find": "  if not track then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()",
+    "replace": "  if true then\n    -- At the top level, never inside a folder left open at the end of the project (M.append_track).\n    track = M.append_track()"
   },
   {
     "name": "delete_range: a missing call is not refused",
@@ -3550,22 +3550,10 @@
     "replace": "    index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)"
   },
   {
-    "name": "delete_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_range.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "replace_range's Cuts track is appended inside a folder left open at the end",
-    "file": "narration_replace.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
-  },
-  {
-    "name": "stack_takes' Cuts track is appended inside a folder left open at the end",
-    "file": "narration_takes.lua",
-    "find": "    track = core.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)",
-    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', CUTS_NAME, true)"
+    "name": "the Cuts track is appended inside a folder left open at the end",
+    "file": "narration_bridge_core.lua",
+    "find": "    track = M.append_track()\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)",
+    "replace": "    local index = reaper.CountTracks(0)\n    reaper.InsertTrackAtIndex(index, false)\n    track = reaper.GetTrack(0, index)\n    reaper.GetSetMediaTrackInfo_String(track, 'P_NAME', M.CUTS_NAME, true)"
   },
   {
     "name": "import_audio_track's track is appended inside a folder left open at the end",
