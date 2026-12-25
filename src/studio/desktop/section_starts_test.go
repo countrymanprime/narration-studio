@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"desktop/internal/dawport"
@@ -35,10 +34,10 @@ func TestASectionTakeIsSentTimesFromItsSectionStart(t *testing.T) {
 	deps := replaceDeps{daw: "REAPER", section: section, theirs: func(context.Context, string) (dawport.TrackState, error) {
 		return dawport.TrackState{Items: items}, nil
 	}}
-	// The bridge lays their audio from the whole file at this item's offset, so Replace is refused on a section take.
-	_, _, refused, err := theirProjectSeconds(t.Context(), deps, editlog.NarratorFile{Item: "{I}", Path: "their.wav"}, 40, 43)
-	if err != nil || refused == nil || refused.Refused != fmt.Sprintf(replaceSectionSentence, "REAPER") {
-		t.Errorf("replace: %+v, %v; want the section refusal", refused, err)
+	// Replace places their stretch by the same sum, and hands the bridge the section start to add to the new take (#4558).
+	from, to, start, refused, err := theirProjectSeconds(t.Context(), deps, editlog.NarratorFile{Item: "{I}", Path: "their.wav"}, 40, 43)
+	if err != nil || refused != nil || from != 10 || to != 13 || start != 30 {
+		t.Errorf("replace: %v to %v, section %v, %+v, %v; want 10 to 13, section 30", from, to, start, refused, err)
 	}
 	// A time within the tolerance before the section is not sent below 0.
 	odd := sectionStarts(func(string, string) float64 { return 30.1234567 })
