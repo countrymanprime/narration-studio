@@ -255,6 +255,25 @@ local function put_back(rows)
   return unresolved
 end
 
+-- Ticks between tries to remove an isolation file that would not go.
+local FORGET_RETRY_TICKS = 64
+
+-- Removes the isolation file. One that is still there (held open) is emptied, so it lists nothing for a later bridge start to put
+-- "back" over what the narrator has set since (#4586), and the removal is tried again on a later tick.
+local function forget_isolation(state)
+  os.remove(isolation_path())
+  local left = io.open(isolation_path(), 'r')
+  state.forget_wait = nil
+  if left then
+    left:close()
+    local out = io.open(isolation_path(), 'w')
+    if out then
+      out:close()
+    end
+    state.forget_wait = FORGET_RETRY_TICKS
+  end
+end
+
 local save_isolation
 local function release_isolation(state)
   local rows = state.isolated
@@ -265,9 +284,9 @@ local function release_isolation(state)
   local left = put_back(rows)
   if #left > 0 then
     save_isolation(left)
-    state.recovered = false
+    state.recovered, state.forget_wait = false, nil
   else
-    os.remove(isolation_path())
+    forget_isolation(state)
   end
   return true
 end
@@ -330,9 +349,9 @@ local function recover_isolation(state)
   if #left > 0 then
     -- Their project is not the one in front (or not open yet): keep them and look again on a later tick.
     save_isolation(left)
-    state.recovered = false
+    state.recovered, state.forget_wait = false, nil
   else
-    os.remove(isolation_path())
+    forget_isolation(state)
   end
 end
 
@@ -395,7 +414,8 @@ local function isolate(state, track)
   if not save_isolation(rows) then
     return false
   end
-  state.isolated = rows
+  -- The file is this isolation's now: no retry may remove it.
+  state.isolated, state.forget_wait = rows, nil
   for index, other in ipairs(tracks()) do
     local row = rows[index]
     if reaper.GetMediaTrackInfo_Value(other, 'I_SOLO') ~= row.set_solo then
@@ -1044,6 +1064,12 @@ return function(registry)
   -- Called by the tick loop (narration_ui_bridge.lua) once a tick after the commands.
   registry.transport_watch_tick = function(ctx)
     recover_isolation(state)
+    if state.forget_wait then
+      state.forget_wait = state.forget_wait - 1
+      if state.forget_wait <= 0 then
+        forget_isolation(state)
+      end
+    end
     range_tick(state)
     isolation_tick(state)
     watch_tick(ctx.session_dir, state)
