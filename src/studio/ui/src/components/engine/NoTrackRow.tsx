@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import type { BoothVoiceTrack } from '../../api/contracts/voiceTracks';
 import { usePort } from '../../ports/usePort';
@@ -63,6 +63,8 @@ export function NoTrackRow({
   const { setup, loaded, replace } = useVoiceSetup();
   const trackState = useChapterTrackState({ items: false });
   const missing = useMissingSpeakers(chapterId, voices, notify);
+  // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
+  const chose = useRef(false);
   const [busy, setBusy] = useState<'adding' | 'assigning'>();
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
@@ -127,6 +129,7 @@ export function NoTrackRow({
 
   const assign = async (voice: Voice) => {
     if (busy) return;
+    chose.current = true;
     setBusy('assigning');
     try {
       const had = assignmentOf(setup, { guid: voice.guid, name: voice.name })?.characters ?? voice.characters.map((character) => character.id);
@@ -185,6 +188,10 @@ export function NoTrackRow({
           ) : (
             <Menu
               render={<IconButton action="useExistingTrack" size="sm" label={useLabel} />}
+              onOpenChange={(open) => {
+                if (open) chose.current = false;
+              }}
+              finalFocus={() => !chose.current}
               sections={[
                 {
                   key: 'tracks',

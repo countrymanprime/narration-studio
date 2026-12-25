@@ -1,0 +1,20 @@
+// The "No track" row goes once its characters are on a track: focus stays on that track's pencil, inside the audio engine panel (#4503).
+import { expect, test } from '@playwright/test';
+import { settlePage } from './helpers/settle';
+import { openEnginePanel } from './drivers/shared';
+
+test('choosing a track for the missing speakers leaves focus on its pencil', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockVoiceFolders=1');
+  await settlePage(page);
+  await openEnginePanel(page);
+  const table = page.getByRole('table', { name: /^Voices of / });
+  await table.getByRole('button', { name: /existing track$/ }).click();
+  await page.getByRole('menuitem', { name: 'White Rabbit' }).click();
+  const pencil = table.getByRole('button', { name: 'Choose who the White Rabbit track records' });
+  await expect(pencil).toBeFocused();
+  // The menu's own hand-back came after the pencil took focus: it must still be there once the menu has gone.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(pencil).toBeFocused();
+});

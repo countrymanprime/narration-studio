@@ -157,6 +157,7 @@ export function Menu({
   disabled,
   pageMenu = false,
   onOpenChange,
+  finalFocus,
   label,
   triggerClassName,
   triggerStyle,
@@ -172,6 +173,9 @@ export function Menu({
   pageMenu?: boolean;
   // Told when the menu opens or closes, for a caller that reads what the menu shows only once it is wanted (the DAW tools menu).
   onOpenChange?: (open: boolean) => void;
+  // Asked as the menu closes: false leaves focus alone, for a choice that takes the trigger away and puts focus somewhere of its own. Left out,
+  // or true, the trigger gets it back (Escape, a press outside).
+  finalFocus?: () => boolean;
   // An accessible name for the trigger, for an icon-only trigger whose `children` carries no text of its own. Ignored
   // when `render` is given: that element owns its own accessible name (an `IconButton`'s `label`).
   label?: string;
@@ -205,6 +209,7 @@ export function Menu({
       <BaseMenu.Portal container={container}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
           <BaseMenu.Popup
+            finalFocus={finalFocus}
             className={`max-h-[var(--available-height)] ${sections ? 'w-60' : 'w-44'} overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             {items.map((item) =>
