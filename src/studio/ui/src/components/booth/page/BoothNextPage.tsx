@@ -102,6 +102,7 @@ import { recordedAtDetail, recordedThroughLabel } from '../../../recordedThrough
 import { useBoothFind } from './useBoothFind';
 import { useBoothPageCommands } from './useBoothPageCommands';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
+import { HISTORY_RESTORED } from '../../../pageBoundaryKey';
 
 /** Where the Booth's links go. The page is mounted at `/booth` (SN-O10); every one of them passes the leave guard. */
 const BOOTH_LINKS = { script: '/script', settings: '/settings', storyBible: '/story-bible', pickups: '/pickups' } as const;
@@ -457,6 +458,12 @@ function BoothSession({
   };
   // The address path this session was drawn at (the Booth's own, `/booth`): any other path means the page is going (a route change to Production, the palette, the rail, a project switch), and a start is ignored.
   const homePath = useRef(typeof window === 'undefined' ? '' : window.location.pathname);
+  // Drawn while a held Back was still being put back, the line above read the entry behind: read again once history is here (#4317).
+  useEffect(() => {
+    const again = () => (homePath.current = window.location.pathname);
+    window.addEventListener(HISTORY_RESTORED, again);
+    return () => window.removeEventListener(HISTORY_RESTORED, again);
+  }, []);
   const micProblem = useRef<string | null>(null);
   // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
   const listeningReady = useRef(false);
