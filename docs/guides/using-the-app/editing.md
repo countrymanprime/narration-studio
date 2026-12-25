@@ -432,7 +432,7 @@ with the kind's sample mark and **Review** to step through them) and, under **In
 breaths, clicks, plosives and noise. The tab's count adds the words found to the findings that pass the thresholds, and the
 Backups tab counts this chapter's backups.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
-findings. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
+findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
 the findings you selected. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
 on Proof), so a gap is never trimmed twice. A finding decided **Needs pickup** or **Fix in edit** on Proof is still to be fixed, so it stays in the list. A clean-up action
 the DAW cannot do is off, with the DAW's reason.
