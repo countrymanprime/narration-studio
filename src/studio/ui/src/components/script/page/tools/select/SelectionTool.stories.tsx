@@ -14,7 +14,7 @@ const meta = {
   title: 'Script/SelectionTool',
   component: SelectionTool,
   parameters: { layout: 'fullscreen' },
-  args: { selection: TOOL_SELECTION, onDismiss: fn(), onCompose: fn(), onDefineMarks: fn() },
+  args: { selection: TOOL_SELECTION, onDismiss: fn(), onCompose: fn(), onDefineMarks: fn(), onLookUp: fn() },
   decorators: [
     (Story) => (
       <ApiProvider api={createMockApi()}>

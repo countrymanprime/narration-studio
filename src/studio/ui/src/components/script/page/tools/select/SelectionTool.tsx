@@ -4,12 +4,11 @@ import { Button } from '../../../../primitives/Button';
 import { IconButton } from '../../../../primitives/IconButton';
 import { useBookmarks } from '../../../bookmarks/model/useBookmarks';
 import { useShowInRail } from '../../data/useShowInRail';
-import { useEntries, useMarks, useScriptCommands, useScriptView } from '../../data/useScriptData';
+import { useMarks, useScriptCommands, useScriptView } from '../../data/useScriptData';
 import { useBibleKindChoices } from '../../rail/bible/kinds';
 import type { ReaderSelection } from '../../registry/contextProvider';
 import type { ToolSelection } from './getSelection';
 import { KindMenu } from './KindMenu';
-import { lookupTarget } from './lookupTarget';
 import { MarkMenu } from './MarkMenu';
 import { TOOL_BUTTON } from './toolButton';
 import { clamp } from '../../../../../clamp';
@@ -43,6 +42,8 @@ type Props = {
   onDefineMarks: () => void;
   /** Starts a recording at the selection; omitted before the Booth swap, and then the button is not drawn. */
   onRecordHere?: (selection: ReaderSelection) => void;
+  /** Looks the selection up in the side panel: the page's own, the same one the right-click menu runs. */
+  onLookUp: (text: string, selection: ReaderSelection) => void;
 };
 
 /**
@@ -51,10 +52,9 @@ type Props = {
  * button saying why. It follows the selection's rectangle, and Escape, a press elsewhere or an opening drawer dismisses it. A press on
  * it keeps the selection.
  */
-export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDefineMarks, onRecordHere }: Props) {
+export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDefineMarks, onRecordHere, onLookUp }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const { types } = useMarks();
-  const { entries } = useEntries();
   const kinds = useBibleKindChoices();
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
@@ -176,10 +176,7 @@ export function SelectionTool({ selection, zoom = 1, onDismiss, onCompose, onDef
             className={TOOL_BUTTON}
             onClick={() => {
               onDismiss();
-              const target = lookupTarget(place.quote, entries);
-              if (target.tab === 'pron') showInRail({ tab: 'pron', word: target.word, missSel: place });
-              else if ('entryId' in target) showInRail({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null });
-              else showInRail({ tab: 'bible', entryId: null, miss: target.miss, missSel: place });
+              onLookUp(place.quote, place);
             }}
           />
         </>
