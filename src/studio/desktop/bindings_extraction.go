@@ -121,6 +121,7 @@ func (h *Host) ExtractionReopen(id string) (string, error) {
 // extractionDecide runs one decision on a suggestion. A refusal puts every suggestion it changed back as it was, so
 // nothing changes but the narrator is told why.
 func (h *Host) extractionDecide(id string, decide func(*apply.Applier, store.Suggestion) (apply.Result, error)) (string, error) {
+	defer h.holdProject()()
 	if len(id) > maxSuggestionIDBytes {
 		return "", extractionRefusal(sentenceSuggestionGone)
 	}
