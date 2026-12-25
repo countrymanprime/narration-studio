@@ -270,18 +270,6 @@ describe('useRoll', () => {
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
-  it('a DAW that cannot be read keeps the chosen start (#3320)', async () => {
-    const { hook, actions } = setup(SETUPS.reaper, {
-      recording: false,
-      punchAt: 1,
-      punchTarget: async () => ({ outcome: 'refused', reason: 'no_daw', message: 'Not now.' }),
-    });
-    await act(() => hook.result.current.startTake());
-    expect(actions.refuse).toHaveBeenCalledWith('Not now.');
-    expect(actions.clearStart).not.toHaveBeenCalled();
-    expect(actions.beginTake).not.toHaveBeenCalled();
-  });
-
   it('leaving closes the punch-in question (#3320)', async () => {
     const { hook, actions, dialog } = setup(SETUPS.audacity, { recording: false, punchAt: 1 });
     let done: Promise<unknown> = Promise.resolve();

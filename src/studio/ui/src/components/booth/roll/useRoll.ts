@@ -317,9 +317,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (target.outcome !== 'found' || target.start === undefined) {
           actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN));
-          // The DAW could not be read: nothing can record until it can, so the chosen start stays and the next press tries the spot the text
-          // still shows (#3320). Any other refusal lets it go, or a lookup that keeps failing would keep Record from ever starting.
-          if (target.reason !== 'no_daw') actionsRef.current.clearStart?.();
+          actionsRef.current.clearStart?.();
           return;
         }
         const plan = rollPlan(s.capabilities);
