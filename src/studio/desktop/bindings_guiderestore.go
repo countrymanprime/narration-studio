@@ -30,6 +30,7 @@ type GuidePronunciationValue struct {
 // a registered one, the keyed online one, a user dictionary one (a picked candidate), manual, "not generated" or none, is refused before
 // the file is read.
 func (h *Host) GuidePronunciationRestore(id string, aliasIndex *int, value GuidePronunciationValue) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", errNoProject

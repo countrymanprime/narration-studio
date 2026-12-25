@@ -20,6 +20,7 @@ type GuideCueSpeaker struct {
 // GuideAttributeSpeakers attributes every unconfirmed quoted line and returns {cues, attributed, filled, changed, keptConfirmed,
 // previous, modelFilled, modelNote}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
 func (h *Host) GuideAttributeSpeakers() (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", errNoProject
@@ -32,6 +33,7 @@ func (h *Host) GuideAttributeSpeakers() (string, error) {
 // GuideRestoreSpeakers undoes an attribution run: it puts each listed line back to its earlier suggestion unless the narrator has
 // confirmed or edited it since. It returns the number of lines restored.
 func (h *Host) GuideRestoreSpeakers(previous []GuideCueSpeaker) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", errNoProject

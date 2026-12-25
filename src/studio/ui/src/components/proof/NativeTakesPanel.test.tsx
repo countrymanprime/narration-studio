@@ -67,6 +67,23 @@ describe('native takes on the Proof chapter page', () => {
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Play /));
   });
 
+  it('numbers paragraphs within the chapter, not through the whole book', async () => {
+    const api = mockApi({ engine: 'builtin' });
+    await api.recorderSetTakeLine('Take 001', 'p-000043');
+    renderPanel(api, {
+      ...chapter,
+      index: 3,
+      paragraphIds: [
+        { id: 'p-000042', index: 98 },
+        { id: 'p-000043', index: 99 },
+      ],
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Paragraph 2' })).toBeTruthy();
+    const options = within(screen.getByLabelText("Take 002's line")).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['Choose a paragraph…', 'Paragraph 1', 'Paragraph 2']);
+  });
+
   it('a take with no chapter paragraphs to offer is left out of "not yet assigned"', async () => {
     const api = mockApi();
     renderPanel(api, { ...chapter, paragraphIds: [] });
