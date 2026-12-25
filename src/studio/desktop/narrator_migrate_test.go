@@ -3,29 +3,32 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"desktop/internal/brand"
 	"desktop/internal/credits"
 	"desktop/internal/project"
+	"desktop/internal/settings"
 )
 
 func narratorHost(t *testing.T, legacy, everywhere, own string) *Host {
 	t.Helper()
 	host := hostWithCredits(t)
-	manifest := project.New("Alice", time.Now())
-	manifest.Credits = &credits.Values{Title: "Alice", Narrator: legacy}
-	if err := manifest.Save(host.config.projectFolder); err != nil {
-		t.Fatal(err)
-	}
 	for scope, name := range map[string]string{"global": everywhere, "project": own} {
 		if name != "" {
 			if err := host.saveSettings("General", scope, map[string]*string{"narrator_name": &name}); err != nil {
 				t.Fatal(err)
 			}
 		}
+	}
+	manifest := project.New("Alice", time.Now())
+	manifest.Credits = &credits.Values{Title: "Alice", Narrator: legacy}
+	if err := manifest.Save(host.config.projectFolder); err != nil {
+		t.Fatal(err)
 	}
 	return host
 }
@@ -166,5 +169,38 @@ func TestTheSettingsSnapshotWritesToTheProjectItWasTakenIn(t *testing.T) {
 	host.settings.SetProject(host.config.projectFolder)
 	if got := host.settings.Project("General")["narrator_name"]; got != "Ada" {
 		t.Fatalf("its own project has %q", got)
+	}
+}
+
+// The setup save writes through a snapshot: it and an ordinary save change the same file, so neither may lose the other's value.
+func TestASaveThroughASnapshotAndOneThroughTheStoreBothSurvive(t *testing.T) {
+	host := narratorHost(t, "", "", "")
+	for i := range 200 {
+		value := strconv.Itoa(i)
+		var wait sync.WaitGroup
+		for store, key := range map[*settings.Store]string{host.settings.Snapshot(): "narrator_name", host.settings: "credits_room_tone_seconds"} {
+			wait.Go(func() {
+				if err := store.Save("General", "project", map[string]*string{key: &value}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wait.Wait()
+		got := host.settings.Project("General")
+		if got["narrator_name"] != value || got["credits_room_tone_seconds"] != value {
+			t.Fatalf("round %d lost a value: %v", i, got)
+		}
+	}
+}
+
+// An old value that could not be cleared must not win over, or later replace, the name the narrator sets in the row.
+func TestSettingTheNameInTheRowDropsTheOldValue(t *testing.T) {
+	host := narratorHost(t, "Ada", "Ben", "")
+	name := "Bob"
+	if err := host.saveSettings("General", "project", map[string]*string{"narrator_name": &name}); err != nil {
+		t.Fatal(err)
+	}
+	if got := shownNarrator(host); got != [3]string{"Bob", "Bob", "Ben"} || legacyNarrator(t, host) != "" {
+		t.Fatalf("after the row's save = %q", got)
 	}
 }

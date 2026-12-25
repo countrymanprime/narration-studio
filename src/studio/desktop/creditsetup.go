@@ -186,7 +186,7 @@ func (h *Host) creditsSetupSave(fields map[string]string, useForAll bool) (credi
 	}
 	if name := strings.TrimSpace(fields["narrator"]); name != "" {
 		if err := h.saveSetupNarrator(store, name, useForAll); err != nil {
-			return creditsSetupState{}, fmt.Errorf("the narrator name was not saved: %w", err)
+			return creditsSetupState{}, err
 		}
 	}
 	return h.creditsSetupState()
@@ -195,14 +195,18 @@ func (h *Host) creditsSetupSave(fields map[string]string, useForAll bool) (credi
 // saveSetupNarrator saves the prompt's narrator name to the Narrator name setting. It goes through saveSettings for the
 // all-projects name so it is validated as Settings validates it.
 func (h *Host) saveSetupNarrator(store *settings.Store, name string, useForAll bool) error {
+	notSaved := func(err error) error { return fmt.Errorf("the narrator name was not saved: %w", err) }
 	if !useForAll {
-		return saveProjectNarrator(store, name)
+		if err := saveProjectNarrator(store, name); err != nil {
+			return notSaved(err)
+		}
+		return nil
 	}
 	if err := h.saveSettings("General", "global", map[string]*string{"narrator_name": &name}); err != nil {
-		return err
+		return notSaved(err)
 	}
 	if err := clearProjectNarrator(store); err != nil {
-		return fmt.Errorf("it was saved for all projects, but this project still uses its own: %w", err)
+		return fmt.Errorf("the narrator name was saved for all projects, but this project still uses its own: %w", err)
 	}
 	return nil
 }

@@ -12,7 +12,7 @@ import { RetailSamplePanel } from './RetailSamplePanel';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
-import { Field } from '../primitives/Field';
+import { Field, FIELD_LABEL_CLASSES } from '../primitives/Field';
 import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
@@ -754,8 +754,9 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             );
           })}
           {/* The narrator name has one place to type it, so here it is text and a way there. */}
-          <div className="min-w-0 text-[0.82rem] font-medium text-[var(--text-muted)]" data-credits-narrator>
-            Narrator
+          {/* The top margin is a Field's in this grid, so the label stands level with the one beside it. */}
+          <div className="mt-3 min-w-0" data-credits-narrator>
+            <span className={FIELD_LABEL_CLASSES}>Narrator</span>
             <p className="m-0 mt-1 flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 text-sm font-normal text-[var(--text)]">
               {narrator === undefined ? (
                 <span className="text-[var(--text-muted)]">Reading your settings&hellip;</span>

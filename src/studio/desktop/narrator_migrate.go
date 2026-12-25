@@ -33,6 +33,20 @@ func migrateNarratorName(folder string, store *settings.Store, reporter *persist
 	return true, manifest.Save(folder)
 }
 
+// dropOldNarratorName clears a credits narrator value still waiting to be moved, once the narrator has set this project's name
+// themselves: it would otherwise go on winning, and replace their choice at the next open.
+func (h *Host) dropOldNarratorName() {
+	folder := h.services().config.projectFolder
+	manifest, ok, err := project.Load(h.persist, folder)
+	if err != nil || !ok || manifest == nil || manifest.Credits == nil || manifest.Credits.Narrator == "" {
+		return
+	}
+	manifest.Credits.Narrator = ""
+	if err := manifest.Save(folder); err != nil {
+		_ = h.log.Report("narrator_name_migration_failed", fmt.Sprintf("the credits' old narrator name could not be cleared: %v", err))
+	}
+}
+
 // saveProjectNarrator makes name the one this project's credits use: no override when it is already the all-projects name, so the
 // project keeps following that one, else this project's own.
 func saveProjectNarrator(store *settings.Store, name string) error {
