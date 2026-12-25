@@ -324,7 +324,7 @@ export function ScopedFieldsPanel({
       {pendingScope && (
         <ConfirmDialog
           title="Unsaved changes"
-          body="Save or discard changes before leaving?"
+          body="Save or discard changes before you continue?"
           confirmLabel="Save & continue"
           confirm={() => {
             const next = pendingScope;
@@ -340,6 +340,7 @@ export function ScopedFieldsPanel({
             setPendingScope(undefined);
             void discard().then(() => setScope(next));
           }}
+          cancelLabel="Keep editing"
           focusCancel
           cancel={() => setPendingScope(undefined)}
         />

@@ -19,7 +19,6 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -620,8 +619,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
               disabled={!selected || busy}
               pending={busy}
               onClick={() => guarded(() => selected && !moved.quiet() && void duplicateTemplate(selected.id))}
-              // A held Enter would copy the copy, and on Delete take one template after another.
-              onKeyDown={ignoreKeyRepeat}
             >
               Duplicate
             </Button>
@@ -633,7 +630,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
               pending={busy}
               aria-haspopup="dialog"
               onClick={() => !moved.quiet() && setConfirmingDelete(selected)}
-              onKeyDown={ignoreKeyRepeat}
             >
               Delete
             </Button>

@@ -36,6 +36,7 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/components/script/bookmarks/model/useBookmarkCommands.ts#1': yes('The bookmarks could not be read: B, [ and ] say so, and Retry reads the list again.'),
   'src/components/credits/CreditsSetupDialog.tsx#3': no(
     'A Save refused after the limit, said beside the open dialog that still holds what was typed: its Save is the retry.',
   ),

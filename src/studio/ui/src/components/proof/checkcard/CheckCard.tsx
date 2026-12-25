@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CoverageGapReviews, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
 import { describeApiError } from '../../../api/errorMessage';
@@ -264,7 +264,6 @@ export function CheckCard({
             disabled={!hasRecording(chapter.recordedSeconds)}
             aria-describedby={whyNot ? 'check-why-not' : undefined}
             onClick={compare.onOpen}
-            onKeyDown={ignoreKeyRepeat}
           >
             Compare with the script
           </Button>

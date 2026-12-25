@@ -76,10 +76,10 @@ export function describeHeld(held: readonly DraftLabel[], room = ROOM): string {
 }
 
 /**
- * The question put when the narrator is about to leave, or to go on to something that replaces the editor (one phrase for both, "before leaving?"): its sentence and whether Save is offered.
+ * The question put when the narrator is about to leave, or to go on to something that replaces the editor: its sentence and whether Save is offered. It ends
+ * "before leaving?" for an exit; `before` says otherwise ("you continue" for a change inside the page, or the change by name, "the message is deleted").
  * Every draft saveable: "Save or discard …". Any that cannot be saved: "Discard …", with a way to keep editing, and no Save (#3400 D1: only a Discard drops text).
  */
-/** `before` is what the narrator is about to do, when it is not leaving ("the message is deleted"). */
 export function draftQuestion(held: readonly HeldDraft[], before = 'leaving'): { body: string; canSave: boolean } {
   // What was held went away while the question was open (an editor closed itself): there is nothing to name, and nothing to lose by going on.
   if (held.length === 0) return { body: 'There is nothing left to save or discard.', canSave: true };

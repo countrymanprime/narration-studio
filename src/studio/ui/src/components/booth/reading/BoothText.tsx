@@ -153,7 +153,8 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
         onClick={(event) => {
           // A click on a word chooses it; one in the space around the words goes to the paragraph's handler, which finds the nearest word.
           const word = (event.target as HTMLElement).closest<HTMLElement>('[data-word]');
-          if (word) onSeek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
+          // The text moves under the pointer after the first click, so the second of a double click chooses nothing (#4610).
+          if (word && event.detail !== 2) onSeek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
         }}
       >
         {words.lead}
@@ -346,7 +347,7 @@ export function BoothText({
               data-heading={paragraph.heading}
               // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
               onClick={(event) => {
-                if ((event.target as Element).closest('[data-word],[data-note],button')) return;
+                if (event.detail === 2 || (event.target as Element).closest('[data-word],[data-note],button')) return;
                 const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
                 const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
                 if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));

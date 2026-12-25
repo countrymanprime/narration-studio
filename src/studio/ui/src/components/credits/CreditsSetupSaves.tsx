@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useApi } from '../../api/ApiContext';
+import { usePort } from '../../ports/usePort';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { useHeldToast } from '../booth/useHeldToast';
@@ -18,7 +18,7 @@ export function CreditsSetupSavesProvider({ children }: { children: ReactNode })
 
 /** Keeps the saves told which book is open, and reopens the dialog the failure notice's button asked for, on whatever page that is. */
 export function CreditsSetupReopened({ folder, name, notify, go }: { folder: string; name: string; notify: Notify; go: (path: string) => void }) {
-  const api = useApi();
+  const api = usePort('credits');
   const saves = useContext(SetupSavesContext)!;
   useEffect(() => saves.setProject({ folder, name }), [saves, folder, name]);
   const draft = useSyncExternalStore(saves.subscribe, saves.reopening);
