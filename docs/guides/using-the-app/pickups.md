@@ -30,7 +30,7 @@ The list is built each time the page opens, and again whenever you come back to 
 
 - **Speech**: a gap the [recording check](proof.md#one-chapter) found in a chapter (a missing passage, extra words, a
   misread), with the check's score, or **no score** and why. Only a chapter whose check is current adds lines; an unread
-  start or end of a chapter is unfinished recording, not a pickup.
+  start or end of a chapter is unfinished recording, not a pickup. A gap whose note you marked **Fix in edit** is not listed.
 - **Proof note**: a note you marked **Needs pickup** on [Proof](proof.md#a-note-and-your-decision).
 - **Audio**: a note about a sound (a mouth noise, a plosive, a breath) that you marked the same way.
 - **You**: a line you added by hand.

@@ -603,12 +603,12 @@ func (s *Service) build(file listFile) (List, error) {
 			continue
 		}
 		key, fromGap := gapKey(finding)
+		// Only what was pressed takes a gap's line: a gap accepted with no stored fix stays listed, whatever its kind reads as.
+		if finding.Review.Fix == findings.FixEdit && fromGap && gapFinding[key] {
+			id, _, _ := strings.Cut(key, "\x00")
+			edited[id] = true
+		}
 		if FixKind(finding) != FixPickup {
-			// Only a recording-check gap's own decision: an edit on another note says nothing about a speech line.
-			if fromGap && gapFinding[key] {
-				id, _, _ := strings.Cut(key, "\x00")
-				edited[id] = true
-			}
 			continue
 		}
 		item := proofing.PickupItem{FindingID: finding.ID, Category: finding.Category, Status: finding.Review.Status, NotInLatestRun: finding.NotInLatestRun}
