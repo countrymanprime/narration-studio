@@ -313,3 +313,38 @@ func TestWordsOfSplitsOnWhitespace(t *testing.T) {
 		t.Fatalf("wordsOf = %s", got)
 	}
 }
+
+// An added word is kept as what was heard and where, not as its N: a later check's other word under that N is another record.
+func TestAcceptKeepsAnAddedWordByWhereItWasHeard(t *testing.T) {
+	project := t.TempDir()
+	book := aliceBook()
+	service := newService(t, project, &book)
+	um := SaidWord{Key: "p-000001:x0", Text: "um", At: SaidAt{ItemGUID: "{I}", Start: 2, End: 2.3}}
+	change, err := service.Accept("c-0001", nil, um)
+	if err != nil || strings.Join(change.Changed, ",") != "p-000001:x0" || change.Words[0].At == nil || *change.Words[0].At != um.At {
+		t.Fatalf("accept = %+v, %v", change, err)
+	}
+	if again, err := service.Accept("c-0001", nil, um); err != nil || len(again.Changed) != 0 {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	other := SaidWord{Key: "p-000001:x0", Text: "er", At: SaidAt{ItemGUID: "{I}", Start: 9, End: 9.3}}
+	if change, err = service.Accept("c-0001", nil, other); err != nil || len(change.Words) != 2 || strings.Join(change.Changed, ",") != "p-000001:x1" {
+		t.Fatalf("another word under the key keeps both = %+v, %v", change, err)
+	}
+	list, err := newService(t, project, &book).List("c-0001")
+	if err != nil || len(list.Words) != 2 || list.Words[0].Key != "p-000001:x0" || list.Words[0].Text != "um" || list.Words[0].Stale {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	removed, err := service.Unaccept("c-0001", []string{"p-000001:x0"})
+	if err != nil || len(removed.Changed) != 1 || len(removed.Words) != 1 || removed.Words[0].Text != "er" {
+		t.Fatalf("unaccept = %+v, %v", removed, err)
+	}
+	for name, word := range map[string]SaidWord{
+		"no place": {Key: "p-000001:x0", Text: "um"}, "a script key": {Key: "p-000001:0", Text: "um", At: um.At},
+		"the heading": {Key: "heading:x0", Text: "um", At: um.At},
+	} {
+		if _, err := service.Accept("c-0001", nil, word); err == nil || !strings.HasPrefix(err.Error(), "the added words were not kept") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

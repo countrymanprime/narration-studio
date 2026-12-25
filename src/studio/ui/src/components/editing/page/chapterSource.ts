@@ -1,5 +1,6 @@
 import type { ChapterLinkState } from '../../chapterTracks/chapterLink';
 import type { EditCut } from '../../../api/contracts/editCuts';
+import type { AcceptedWord } from '../../../api/contracts/editLog';
 import type { TrackItem } from '../../../api/contracts/tracks';
 import type { WordFx } from '../../../api/contracts/wordFx';
 import type { WorkspaceAlignmentResult } from '../../../api/contracts/workspace';
@@ -68,6 +69,8 @@ export interface ChapterRead {
   cuts: EditCut[];
   effects: WordFx[];
   accepted: string[];
+  /** The added words kept as read, each matched on what was heard and where. */
+  keptAdded?: AcceptedWord[];
   /** The chapter's track items from the saved project; empty when the chapter has no linked track, and while `itemsRead` says they are not read. */
   items: TrackItem[];
   itemsRead: ItemsRead;
@@ -119,6 +122,26 @@ function scriptOf(
   return heading ? [{ id: HEADING_PARAGRAPH, text: heading }, ...paragraphs] : paragraphs;
 }
 
+/** The chapter's records of accepted words as the document takes them: script words by key, added words by where they were heard. */
+export function acceptedOf(words: readonly AcceptedWord[]): Pick<ChapterRead, 'accepted' | 'keptAdded'> {
+  return { accepted: words.filter((w) => !w.at).map((w) => w.key), keptAdded: words.filter((w) => w.at && !w.stale) };
+}
+
+/** Whether an added word is the one a record kept: the same text in the same line, heard at the same place of the same item. */
+function keptOf(read: Pick<ChapterRead, 'workspace' | 'keptAdded'>): ((item: DocItem) => boolean) | undefined {
+  if (!read.keptAdded?.length) return undefined;
+  const guids = new Map(read.workspace.items.map((it) => [it.index, it.itemGuid]));
+  return (item) =>
+    !!item.src &&
+    !!read.keptAdded?.some(
+      (w) =>
+        w.paragraphId === item.pid &&
+        w.text === item.text &&
+        w.at?.itemGuid === guids.get(item.src!.item) &&
+        Math.abs(item.src!.start - (w.at?.start ?? 0)) < 0.05,
+    );
+}
+
 /** The chapter's document with its cuts, effects and accepted words. */
 export function docOf(read: ChapterRead, phrasesOf: (paragraphId: string) => readonly QuotedPhrase[] = () => []): ChapterDoc {
   return docOfParts(read, read.audio.kind === 'ready', phrasesOf);
@@ -129,7 +152,7 @@ export function docOf(read: ChapterRead, phrasesOf: (paragraphId: string) => rea
  * look at the track items, so a page that gets them later keeps the document it has.
  */
 export function docOfParts(
-  read: Pick<ChapterRead, 'workspace' | 'answer' | 'cuts' | 'effects' | 'accepted'>,
+  read: Pick<ChapterRead, 'workspace' | 'answer' | 'cuts' | 'effects' | 'accepted' | 'keptAdded'>,
   heard: boolean,
   phrasesOf: (paragraphId: string) => readonly QuotedPhrase[] = () => [],
   reading = false,
@@ -139,6 +162,7 @@ export function docOfParts(
     cuts: docCutsOf(read.cuts),
     effects: read.effects.filter((e) => !e.stale).map((e) => ({ id: e.id, keys: [...e.keys] })),
     accepted: read.accepted,
+    isKept: keptOf(read),
   });
   return reading ? { ...doc, reading: true } : doc;
 }

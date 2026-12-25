@@ -273,7 +273,7 @@ const cases: ReadonlyArray<ContractCase<EditLogPort>> = [
     check: async (port, { adapter }) => {
       const { chapterId, key } = await wordOf(adapter);
       acceptedWordsSchema.parse(await port.editingAcceptedList(chapterId));
-      acceptedWordsChangeSchema.parse(await port.editingAccept(chapterId, [key]));
+      acceptedWordsChangeSchema.parse(await port.editingAccept(chapterId, [key], []));
       acceptedWordsChangeSchema.parse(await port.editingUnaccept(chapterId, [key]));
     },
   },
@@ -281,27 +281,33 @@ const cases: ReadonlyArray<ContractCase<EditLogPort>> = [
     name: 'a-known-word-is-accepted-alike',
     observe: async (port, { adapter }) => {
       const { chapterId, key } = await wordOf(adapter);
-      const answer = await port.editingAccept(chapterId, [key]);
+      const answer = await port.editingAccept(chapterId, [key], []);
       return { changed: answer.changed.includes(key), listed: answer.words.some((word) => word.key === key && !word.stale) };
     },
   },
-  { name: 'an-unknown-chapter-is-refused-alike', observe: async (port, { adapter }) => port.editingAccept('no-such-chapter', [(await wordOf(adapter)).key]) },
+  {
+    name: 'an-unknown-chapter-is-refused-alike',
+    observe: async (port, { adapter }) => port.editingAccept('no-such-chapter', [(await wordOf(adapter)).key], []),
+  },
   {
     name: 'a-word-in-another-chapter-is-refused-alike',
-    observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['no-such-line:0']),
+    observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['no-such-line:0'], []),
   },
   {
     name: 'an-ordinal-past-the-line-is-refused-alike',
     observe: async (port, { adapter }) => {
       const { chapterId, paragraph } = await wordOf(adapter);
-      return port.editingAccept(chapterId, [`${paragraph}:9999`]);
+      return port.editingAccept(chapterId, [`${paragraph}:9999`], []);
     },
   },
   {
     name: 'a-path-shaped-key-is-refused-alike',
-    observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['../../etc/passwd:0']),
+    observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['../../etc/passwd:0'], []),
   },
-  { name: 'a-negative-ordinal-is-refused-alike', observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['p-000001:-1']) },
+  {
+    name: 'a-negative-ordinal-is-refused-alike',
+    observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, ['p-000001:-1'], []),
+  },
   {
     name: 'cut-answers-are-the-wire-shape',
     check: async (port, { adapter }) => {
@@ -434,7 +440,7 @@ const cases: ReadonlyArray<ContractCase<EditLogPort>> = [
   },
   { name: 'an-unknown-retry-level-is-refused-alike', observe: async (port) => port.editingRetryModeSet('book' as RetryLevel, '', '', 'stack') },
   { name: 'an-unknown-retry-mode-is-refused-alike', observe: async (port) => port.editingRetryModeSet('project', '', '', 'always' as 'stack') },
-  { name: 'no-key-is-refused-alike', observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, []) },
+  { name: 'no-key-is-refused-alike', observe: async (port, { adapter }) => port.editingAccept((await wordOf(adapter)).chapterId, [], []) },
 ];
 
 describeProviderContract<EditLogPort>('editLog', { mock: mockPort, host: () => createHostEditLog(hostApi()) }, cases, { goldens });

@@ -1129,8 +1129,8 @@ describe('the accepted words bindings', () => {
 
     await expect(wailsClient.editingAcceptedList('c-0001')).resolves.toEqual(words);
     expect(list).toHaveBeenCalledWith('c-0001');
-    await expect(wailsClient.editingAccept('c-0001', ['p-000001:5'])).resolves.toMatchObject({ changed: ['p-000001:5'] });
-    expect(accept).toHaveBeenCalledWith('c-0001', ['p-000001:5']);
+    await expect(wailsClient.editingAccept('c-0001', ['p-000001:5'], [])).resolves.toMatchObject({ changed: ['p-000001:5'] });
+    expect(accept).toHaveBeenCalledWith('c-0001', ['p-000001:5'], []);
     await expect(wailsClient.editingUnaccept('c-0001', ['p-000001:5'])).resolves.toMatchObject({ words: [] });
     expect(unaccept).toHaveBeenCalledWith('c-0001', ['p-000001:5']);
   });

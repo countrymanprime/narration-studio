@@ -5881,12 +5881,12 @@ describe('the accepted words bindings', () => {
   it('the mock answers EditingAcceptedList, Accept and Unaccept through their schemas, in reading order', async () => {
     const { api, chapterId, line } = await firstWords();
     expectMatches(acceptedWordsSchema, await api.editingAcceptedList(chapterId), 'mock accepted list (empty)');
-    const accepted = await api.editingAccept(chapterId, [`${line.id}:2`, `${line.id}:0`]);
+    const accepted = await api.editingAccept(chapterId, [`${line.id}:2`, `${line.id}:0`], []);
     expectMatches(acceptedWordsChangeSchema, accepted, 'mock accept');
     expect(accepted.changed).toEqual([`${line.id}:2`, `${line.id}:0`]);
     expect(accepted.words.map((word) => word.key)).toEqual([`${line.id}:0`, `${line.id}:2`]);
     expect(accepted.words[0]).toMatchObject({ text: line.text.split(/\s+/).filter(Boolean)[0], paragraph: line.index, stale: false });
-    expect((await api.editingAccept(chapterId, [`${line.id}:0`])).changed).toEqual([]);
+    expect((await api.editingAccept(chapterId, [`${line.id}:0`], [])).changed).toEqual([]);
     const listed = await api.editingAcceptedList(chapterId);
     expectMatches(acceptedWordsSchema, listed, 'mock accepted list');
     expect(listed.words).toHaveLength(2);
@@ -5899,13 +5899,13 @@ describe('the accepted words bindings', () => {
   it('the mock refuses what the host refuses and saves nothing', async () => {
     const { api, chapterId, otherId, line } = await firstWords();
     const count = line.text.split(/\s+/).filter(Boolean).length;
-    await expect(api.editingAccept('no-such-chapter', [`${line.id}:0`])).rejects.toThrow('not in the manuscript');
-    await expect(api.editingAccept(otherId, [`${line.id}:0`])).rejects.toThrow('not in this chapter');
-    await expect(api.editingAccept(chapterId, [`${line.id}:0`, `${line.id}:${count}`])).rejects.toThrow('past the end of its line');
-    await expect(api.editingAccept(chapterId, [`${line.id}:-1`])).rejects.toThrow('not a word of the script');
-    await expect(api.editingAccept(chapterId, [`${line.id}:01`])).rejects.toThrow('not a word of the script');
-    await expect(api.editingAccept(chapterId, ['../../etc/passwd:0'])).rejects.toThrow('not in this chapter');
-    await expect(api.editingAccept(chapterId, [])).rejects.toThrow('choose a word');
+    await expect(api.editingAccept('no-such-chapter', [`${line.id}:0`], [])).rejects.toThrow('not in the manuscript');
+    await expect(api.editingAccept(otherId, [`${line.id}:0`], [])).rejects.toThrow('not in this chapter');
+    await expect(api.editingAccept(chapterId, [`${line.id}:0`, `${line.id}:${count}`], [])).rejects.toThrow('past the end of its line');
+    await expect(api.editingAccept(chapterId, [`${line.id}:-1`], [])).rejects.toThrow('not a word of the script');
+    await expect(api.editingAccept(chapterId, [`${line.id}:01`], [])).rejects.toThrow('not a word of the script');
+    await expect(api.editingAccept(chapterId, ['../../etc/passwd:0'], [])).rejects.toThrow('not in this chapter');
+    await expect(api.editingAccept(chapterId, [], [])).rejects.toThrow('choose a word');
     expect((await api.editingAcceptedList(chapterId)).words).toEqual([]);
   });
 

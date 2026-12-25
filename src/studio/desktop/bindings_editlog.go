@@ -17,8 +17,9 @@ func (h *Host) EditingAcceptedList(chapterID string) (string, error) {
 
 // EditingAccept records words of a chapter as accepted, so they are no longer flagged. Every key must name a word of the
 // chapter's current text, or nothing is saved; a word already accepted is not recorded twice.
-func (h *Host) EditingAccept(chapterID string, keys []string) (string, error) {
-	return encodeBinding(h.editLog().Accept(chapterID, keys))
+func (h *Host) EditingAccept(chapterID string, keys []string, said []editlog.SaidWord) (string, error) {
+	h.placeSaid(chapterID, said)
+	return encodeBinding(h.editLog().Accept(chapterID, keys, said...))
 }
 
 // EditingUnaccept removes words of a chapter from the accepted list, so their flags show again (Undo of an accept).

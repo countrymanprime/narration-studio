@@ -9,7 +9,7 @@ import type { QuotedPhrase } from '../script/docFromHeard';
 import type { ChapterDoc } from '../model';
 import type { RangeLocator } from '../range/common/locate';
 import type { PlaylistSegment } from '../../proof/playlist';
-import { audioOf, docOfParts, lengthOf, locatorOf, playlistOf, type ChapterRead, type ItemsRead } from './chapterSource';
+import { acceptedOf, audioOf, docOfParts, lengthOf, locatorOf, playlistOf, type ChapterRead, type ItemsRead } from './chapterSource';
 import { apiErrorDetails, apiErrorMessage } from '../../../api/errorMessage';
 import { chapterLink, linkStateOf, LINKS_UNREADABLE, tracksUnreadable } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
@@ -108,7 +108,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
     ])
       .then(([ws, answer, cuts, fx, accepted]) => {
         if (!live) return;
-        setState({ chapterId, base: { workspace: ws, answer, cuts: cuts.cuts, effects: fx.effects, accepted: accepted.words.map((w) => w.key) }, error: null });
+        setState({ chapterId, base: { workspace: ws, answer, cuts: cuts.cuts, effects: fx.effects, ...acceptedOf(accepted.words) }, error: null });
       })
       .catch((e: unknown) => {
         if (live) setState({ chapterId, base: null, error: why(e), details: apiErrorDetails(e) });
@@ -208,10 +208,18 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   const setEffects = useCallback((effects: WordFx[]) => patch({ effects }), [patch]);
   const reloadAccepted = useCallback(() => {
     void log.editingAcceptedList(chapterId).then(
-      (a) => patch({ accepted: a.words.map((w) => w.key) }),
+      (a) => {
+        const next = acceptedOf(a.words);
+        // Only a difference is applied: the page rebuilds its document from the list, and this is asked after every change of the history.
+        setState((s) =>
+          !s.base || JSON.stringify(next) === JSON.stringify({ accepted: s.base.accepted, keptAdded: s.base.keptAdded })
+            ? s
+            : { ...s, base: { ...s.base, ...next } },
+        );
+      },
       () => undefined,
     );
-  }, [log, chapterId, patch]);
+  }, [log, chapterId]);
 
   const error = state.chapterId === chapterId ? state.error : null;
   const details = state.chapterId === chapterId ? state.details : undefined;
