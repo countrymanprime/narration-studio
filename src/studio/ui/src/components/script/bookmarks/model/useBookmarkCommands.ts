@@ -39,7 +39,19 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
   const { bookmarks, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
   const canStep = stepFrom !== undefined;
   const sayFailure = useCallback(() => {
-    if (failure) overlay.toast(failure.message, { tone: 'error', topic: FAILURE_TOPIC, action: retryAction(() => void failure.retry()) });
+    if (!failure) return;
+    // Retry takes the message away, and a read that fails again with the same words draws nothing new: it is said again with the press, and goes when
+    // the list is read (below), as `useErrorToast` does.
+    const raise = () =>
+      overlay.toast(failure.message, {
+        tone: 'error',
+        topic: FAILURE_TOPIC,
+        action: retryAction(() => {
+          void failure.retry();
+          raise();
+        }),
+      });
+    raise();
   }, [failure]);
   // The list was read: a message still up saying it could not be goes.
   useEffect(() => {

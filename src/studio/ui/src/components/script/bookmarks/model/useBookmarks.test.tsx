@@ -310,6 +310,13 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     expect(onHere).not.toHaveBeenCalled();
     const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
     expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: true });
+    // Retry that fails again: the message is still said, so its going only ever means the list was read.
+    toast.mockClear();
+    act(() => keys.press('KeyB'));
+    const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
+    toast.mockClear();
+    await act(async () => action.onAction());
+    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: 'bookmarks-read' }));
     read.mockRestore();
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     await act(async () => void (await row()!.run()));

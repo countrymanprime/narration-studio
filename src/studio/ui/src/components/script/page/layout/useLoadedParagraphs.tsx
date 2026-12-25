@@ -5,7 +5,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
-import { useChapterCues, useParagraphs } from '../data/useScriptData';
+import { useChapterCues, useFailedReads, useParagraphs } from '../data/useScriptData';
 
 type Loaded = Readonly<Record<string, readonly ManuscriptParagraph[]>>;
 /** A chapter whose text could not be read and is not held: the host's sentence and the read again. */
@@ -21,7 +21,9 @@ const ChapterReader = memo(function ChapterReader({
   onRead: (id: string, list: readonly ManuscriptParagraph[] | undefined) => void;
   onFailure: OnFailure;
 }) {
-  const { value, status, message, retry } = useParagraphs(chapterId);
+  const { value, status, message } = useParagraphs(chapterId);
+  // The block's Retry reads everything that failed, as the message's did: the block takes that message away, and the speakers may have failed with it.
+  const { retry } = useFailedReads();
   const failed = !value && status === 'error';
   useEffect(() => onFailure(chapterId, failed ? { message, retry } : undefined), [chapterId, failed, message, retry, onFailure]);
   // A speaker chip is an inline block: drawn after the text it would wrap it again, so the text waits for the chapter's cues (read or failed).
