@@ -3,6 +3,7 @@ import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal'
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
+import { IconButton } from '../primitives/IconButton';
 import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
@@ -84,16 +85,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
                     {row.removable ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label="Remove from history"
-                        aria-describedby={sentenceId}
-                        onClick={() => forget(row)}
-                        onKeyDown={ignoreKeyRepeat}
-                      >
-                        Remove
-                      </Button>
+                      <IconButton action="remove" label="Remove from history" size="sm" aria-describedby={sentenceId} onClick={() => forget(row)} />
                     ) : (
                       <Button
                         variant="secondary"
