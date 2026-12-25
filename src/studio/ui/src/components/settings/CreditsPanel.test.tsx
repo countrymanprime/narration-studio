@@ -1079,3 +1079,14 @@ describe('CreditsPanel and a double click', () => {
     expect((await api.creditsTemplates()).length).toBe(name === 'Delete' ? before - 1 : before + 1);
   });
 });
+
+// A native button clicks on each repeat of a held Enter unless the repeat's default is stopped.
+describe('CreditsPanel and a held key', () => {
+  it.each(['Delete', 'Duplicate'])('stops the repeats on %s', async (name) => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false));
+    const button = screen.getByRole('button', { name });
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+  });
+});

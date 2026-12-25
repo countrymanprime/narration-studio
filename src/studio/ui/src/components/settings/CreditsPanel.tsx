@@ -18,6 +18,7 @@ import { Highlight } from '../primitives/Highlight';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
+import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -505,10 +506,20 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               disabled={!selected || busy}
               pending={busy}
               onClick={() => guarded(() => void duplicateTemplate())}
+              // A held Enter would copy the copy, and on Delete take one template after another.
+              onKeyDown={ignoreKeyRepeat}
             >
               Duplicate
             </Button>
-            <Button variant="danger" size="sm" type="button" disabled={!selected || busy} pending={busy} onClick={() => void deleteTemplate()}>
+            <Button
+              variant="danger"
+              size="sm"
+              type="button"
+              disabled={!selected || busy}
+              pending={busy}
+              onClick={() => void deleteTemplate()}
+              onKeyDown={ignoreKeyRepeat}
+            >
               Delete
             </Button>
           </div>

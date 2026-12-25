@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DecisionButtons } from './DecisionButtons';
@@ -54,5 +54,16 @@ describe('decision-buttons-set-the-status-and-show-the-key', () => {
     render(<DecisionButtons status="unreviewed" fix="pickup" disabled onDecide={onDecide} />);
     await userEvent.click(screen.getByRole('button', { name: /^Fine as read/ }));
     expect(onDecide).not.toHaveBeenCalled();
+  });
+});
+
+describe('DecisionButtons and a held key', () => {
+  it('stops the repeats of a held Enter or Space on every button', () => {
+    render(<DecisionButtons status="unreviewed" fix="pickup" onDecide={() => {}} />);
+    for (const button of screen.getAllByRole('button'))
+      for (const key of ['Enter', ' ']) {
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+        expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+      }
   });
 });
