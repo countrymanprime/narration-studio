@@ -139,6 +139,15 @@ func TestResolveRangeAnswersTheSecondsOfSaidWords(t *testing.T) {
 	}
 }
 
+// An item whose id another shares is refused for added words alone too.
+func TestResolveRangeRefusesSaidWordsOfASharedItem(t *testing.T) {
+	view := saidView()
+	view.Items[0].Shared = true
+	if _, refused := ResolveRange(view, "c-1", -1, -1, 0); refused == nil || !reflect.DeepEqual(*refused, dawport.Refused(rangeItemSharedSentence)) {
+		t.Fatalf("refused = %+v", refused)
+	}
+}
+
 func TestResolveRangeRefusesSaidWordsItCannotPlace(t *testing.T) {
 	stale := dawport.RefusedStale(rangeNotInAlignmentSentence)
 	apart := dawport.Refused(rangeSaidApartSentence)
