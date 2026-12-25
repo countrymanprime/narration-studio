@@ -41,6 +41,10 @@ describe('where the Booth opens a chapter', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p3', word: 5 } })).toEqual({ place: { paragraphId: 'p3', word: 5 }, reason: 'kept' });
   });
 
+  it('opens a chapter the host is sure has nothing recorded at its top, wherever it was last read (#3858)', () => {
+    expect(resumeStart({ paragraphs: PARAGRAPHS, kept: { paragraphId: 'p3', word: 5 }, nothingRecorded: true })).toEqual({ place: null, reason: 'start' });
+  });
+
   it('opens a complete chapter where the narrator left it, else at its top, never past its end', () => {
     const complete = through({ paragraphId: 'p3', word: 7, percent: 100, complete: true });
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: complete, kept: { paragraphId: 'p2', word: 1 } })).toEqual({

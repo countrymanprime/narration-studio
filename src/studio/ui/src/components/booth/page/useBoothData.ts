@@ -88,12 +88,19 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     () => Object.fromEntries(Object.entries(recordedAt).map(([id, at]) => [id, at.through])),
     [recordedAt],
   );
+  // The chapters the host is sure have nothing recorded, from the same read; dropped as soon as a take ends, since the take may have changed that.
+  const [nothingRecorded, setNothing] = useState<ReadonlySet<string>>(new Set());
   // Reads can answer out of order; only the newest one asked is kept, so an old answer never replaces how far a later take reached.
   const recordedRead = useRef(0);
   const refreshRecorded = useCallback(() => {
     const mine = ++recordedRead.current;
+    setNothing(new Set());
     void readChapters('afterWrite')
-      .then((all) => mine === recordedRead.current && setRecorded(recordedOf(all)))
+      .then((all) => {
+        if (mine !== recordedRead.current) return;
+        setRecorded(recordedOf(all));
+        setNothing(nothingOf(all));
+      })
       .catch(() => {});
   }, [readChapters]);
 
@@ -108,7 +115,10 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
         if (!live) return;
         const narration = all.filter(isNarrationChapter);
         setChapters(narration);
-        if (mine === recordedRead.current) setRecorded(recordedOf(narration));
+        if (mine === recordedRead.current) {
+          setRecorded(recordedOf(narration));
+          setNothing(nothingOf(narration));
+        }
         setHost(state);
         setLastRead(lastReadChapter);
       })
@@ -191,6 +201,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     lastRead,
     recorded,
     recordedAt,
+    nothingRecorded,
     refreshRecorded,
     source,
     unavailable,
@@ -203,6 +214,9 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     correctCue,
   };
 }
+
+const nothingOf = (chapters: readonly ManuscriptChapter[]): ReadonlySet<string> =>
+  new Set(chapters.filter((chapter) => chapter.nothingRecorded).map((chapter) => chapter.id));
 
 /** Each chapter's `recordedThrough` with its audio flag, by id, from one read; a chapter with none is left out. */
 function recordedOf(chapters: readonly ManuscriptChapter[]): Record<string, RecordedAt> {

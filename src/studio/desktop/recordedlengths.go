@@ -60,7 +60,7 @@ func recordedLengthsFor(chapters []string, mappings []evidence.TrackMapping, pro
 				lengths[id] = manuscript.RecordedLength{Unavailable: manuscript.RecordedTrackMissing}
 				continue
 			}
-			lengths[id] = manuscript.RecordedLength{Seconds: project.ChapterRecordedSeconds(track.GUID)}
+			lengths[id] = manuscript.RecordedLength{Seconds: project.ChapterRecordedSeconds(track.GUID), HasItems: project.ChapterHasItems(track.GUID)}
 		}
 	}
 	return lengths
