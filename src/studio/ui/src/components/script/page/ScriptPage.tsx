@@ -383,6 +383,8 @@ function ScriptWorkspace({
     if (!ribbon) return;
     setEditAfterAdd(null);
     // The line can start above the reader (a tall paragraph, a long selection): the editor opens where the narrator sees it, not off the window.
+    // Focus first: focus moving into the reader ends its hold on a restored place, which would otherwise undo the scroll.
+    ribbon.focus({ preventScroll: true });
     ribbon.scrollIntoView?.({ block: 'nearest' });
     ribbon.click();
   }, [editAfterAdd, list]);

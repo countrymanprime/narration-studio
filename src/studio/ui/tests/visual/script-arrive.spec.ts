@@ -250,3 +250,22 @@ for (const tail of [60, 150, 300])
       await expect(dialog).toBeInViewport({ ratio: 1 });
       await expect(page.locator('[data-para] [data-bm]')).toBeInViewport();
     });
+
+test('B after coming back to the page, before the reader is touched, opens the editor in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto('/script');
+  const long = line(page, 'p-10');
+  await expect(long).toBeAttached({ timeout: 15_000 });
+  await reader(page).hover();
+  await page.mouse.wheel(0, 1);
+  await long.evaluate((row) => {
+    const view = row.closest('[role="region"]')!;
+    view.scrollTop += row.getBoundingClientRect().bottom - view.getBoundingClientRect().top - 150;
+  });
+  // The place is saved a moment after a scroll, or as the page is left.
+  await remount(page);
+  await expect(long).toBeInViewport();
+  await page.keyboard.press('b');
+  await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-para] [data-bm]')).toBeInViewport();
+});
