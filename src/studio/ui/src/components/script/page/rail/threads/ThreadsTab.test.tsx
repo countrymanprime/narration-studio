@@ -515,11 +515,16 @@ describe('change-type-and-delete', () => {
   // #4466: the cards move up under the pointer.
   it('a double click on the bin deletes one note', async () => {
     await seed();
-    const { user } = mount();
+    mount();
     await screen.findByRole('article', { name: /Word stress/ });
     const before = (await marks()).length;
-    await user.dblClick(screen.getAllByRole('button', { name: 'Delete the note' })[0]!);
-    await waitFor(async () => expect(await marks()).toHaveLength(before - 1));
+    const bins = () => screen.getAllByRole('button', { name: 'Delete the note' });
+    const shown = bins().length;
+    fireEvent.click(bins()[0]!, { detail: 1 });
+    await waitFor(() => expect(bins()).toHaveLength(shown - 1));
+    fireEvent.click(bins()[0]!, { detail: 2 });
+    await act(async () => {});
+    expect(await marks()).toHaveLength(before - 1);
   });
 
   it('the trash deletes the mark and the toast Undo brings it back', async () => {

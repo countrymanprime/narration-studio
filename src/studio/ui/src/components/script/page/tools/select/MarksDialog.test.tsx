@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -272,7 +272,10 @@ describe('a-double-click-removes-one-mark (#4466)', () => {
     const dialog = await openDialog();
     const bins = () => within(dialog).getAllByRole('button', { name: 'Remove' });
     const count = () => within(dialog).getAllByLabelText('Mark name').length;
-    await userEvent.dblClick(bins()[3]!);
+    // The second click of the double click lands on whatever bin moved up into its place.
+    fireEvent.click(bins()[3]!, { detail: 1 });
+    await waitFor(() => expect(count()).toBe(5));
+    fireEvent.click(bins()[3]!, { detail: 2 });
     expect(count()).toBe(5);
     await userEvent.click(bins()[4]!);
     expect(count()).toBe(4);

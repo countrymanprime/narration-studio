@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #4466: one rule for a remove button on each row of a list. The class test presses the lists whose removal is drawn at once; the source guard
 // below holds every other remove button in the app to the same hook.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,6 +89,10 @@ const LISTS: ReadonlyArray<{ list: string; draw: (names: string[], remove: (name
 
 const removeButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-row-remove]')];
 
+/** The `count`th click of one gesture, on whatever button stands at `index` now: what a double click does once the rows have moved up.
+ * (`user.dblClick` sends its second click to the button that has gone, so it would pass with no guard at all.) */
+const clickOfGesture = (index: number, count: number) => fireEvent.click(removeButtons()[index]!, { detail: count });
+
 describe.each(LISTS)('removing a row of $list', ({ draw, focusStays }) => {
   const mount = () => {
     render(<Held>{draw}</Held>);
@@ -96,11 +100,12 @@ describe.each(LISTS)('removing a row of $list', ({ draw, focusStays }) => {
   };
 
   it('a double click, or a triple, removes one row', async () => {
-    const user = mount();
-    await user.dblClick(removeButtons()[1]!);
+    mount();
+    clickOfGesture(1, 1);
+    clickOfGesture(1, 2);
     expect(removeButtons()).toHaveLength(3);
-    await user.tripleClick(removeButtons()[1]!);
-    expect(removeButtons()).toHaveLength(2);
+    clickOfGesture(1, 3);
+    expect(removeButtons()).toHaveLength(3);
   });
 
   it('two separate clicks straight after each other remove two rows', async () => {
@@ -155,7 +160,8 @@ describe('removing a row of Milestones that are alike', () => {
       );
     }
     render(<Alike />);
-    await userEvent.setup().dblClick(removeButtons()[0]!);
+    clickOfGesture(0, 1);
+    clickOfGesture(0, 2);
     expect(removeButtons()).toHaveLength(2);
   });
 });
