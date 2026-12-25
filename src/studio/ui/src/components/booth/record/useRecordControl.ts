@@ -13,7 +13,7 @@ import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
 import { useHeldToast } from '../useHeldToast';
 import { takeEndedIn } from './takeWords';
-import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
+import { NOT_WHILE_RECORDING, stopSample } from '../../voicesamples/samplePlayerStore';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { limited, PRESS_LIMITS_MS, PRESS_NOTE_TOPIC, PRESS_TOPIC, recordStartLimit, START_GUARD_MS } from './pressLimits';
 import { calledOffOut, calledOffRecording, endCalledOff, subscribeCalledOff } from './calledOffStart';
@@ -1053,6 +1053,9 @@ export function useRecordControl({
       const starting = !recordingRef.current;
       // What an earlier start said about itself is not true of this one.
       if (starting) {
+        // The narrator's own take takes the room: a voice sample still sounding stops here, quietly, so the recording it starts has nothing to stop
+        // and does not say "stop recording first" about the take just asked for (#4477).
+        stopSample();
         setRefused(null);
         held.release(PRESS_TOPIC);
       } else setStopPending(true);
