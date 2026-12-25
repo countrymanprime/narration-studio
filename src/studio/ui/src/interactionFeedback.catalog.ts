@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/editing/range/cut/useCutWords.tsx#1':
+    "The cut records read again after a history change: a failed read leaves the cuts on screen, and the page's own read says when they cannot be read.",
   'src/studio/store/keyedCache.ts#1':
     "A chapter text's size measured by a function that threw: the value's JSON is measured instead, so one odd answer cannot stop the cache holding the rest.",
   'src/studio/store/keyedCache.ts#2':

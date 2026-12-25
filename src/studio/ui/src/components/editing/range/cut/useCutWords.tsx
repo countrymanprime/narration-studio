@@ -79,9 +79,13 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
   }, [cuts]);
   useEffect(() => {
     let live = true;
+    // Only the newest read is passed on: an older answer may come after a newer one and take a new cut off the page.
+    let latest = 0;
     const read = async () => {
+      const mine = ++latest;
       try {
         const change = await log.editingCutsList(chapterId);
+        if (mine !== latest) return;
         // Only a difference is passed on: the page rebuilds its document from the list it is given.
         if (live && JSON.stringify(change.cuts) !== JSON.stringify(held.current)) onCuts(change.cuts);
       } catch {

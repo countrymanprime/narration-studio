@@ -170,16 +170,15 @@ describe('journal.undo', () => {
     expect(a.undo).not.toHaveBeenCalled();
   });
 
-  it('a second undo of an entry whose inverse is still running joins the first', async () => {
+  it('refuses a second undo of an entry whose inverse is still running', async () => {
     const journal = setup();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const slow = cmd('Slow', ['a'], { undo: vi.fn(async () => (await gate, ok<unknown>(undefined))) });
     const id = await added(journal, slow.command);
     const first = journal.undo(id);
-    const second = journal.undo(id);
+    expect(await journal.undo(id)).toMatchObject({ ok: false, refusal: { reason: 'Already undone.' } });
     release();
-    expect(await second).toBe(await first);
     expect((await first).ok).toBe(true);
     expect(slow.command.undo).toHaveBeenCalledTimes(1);
   });
