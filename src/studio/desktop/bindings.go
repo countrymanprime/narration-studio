@@ -86,6 +86,7 @@ func (h *Host) GuideEntities() (string, error) {
 	return encodeBinding(entities, err)
 }
 func (h *Host) GuideEdit(id string, values map[string]string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -102,6 +103,7 @@ func (h *Host) GuideEdit(id string, values map[string]string) (string, error) {
 	return encodeBinding(nil, nil)
 }
 func (h *Host) GuideSetLocked(id string, locked bool) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -109,6 +111,7 @@ func (h *Host) GuideSetLocked(id string, locked bool) (string, error) {
 	return encodeBinding(nil, service.Edit(id, "locked", fmt.Sprint(locked)))
 }
 func (h *Host) GuideRescan(id string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -116,6 +119,7 @@ func (h *Host) GuideRescan(id string) (string, error) {
 	return encodeBinding(nil, service.Rescan(id))
 }
 func (h *Host) GuidePronounce(id string, aliasIndex *int, source string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -123,6 +127,7 @@ func (h *Host) GuidePronounce(id string, aliasIndex *int, source string) (string
 	return encodeBinding(nil, service.Pronounce(id, aliasIndex, source))
 }
 func (h *Host) GuidePronounceUser(id string, aliasIndex *int, ipa string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -130,6 +135,7 @@ func (h *Host) GuidePronounceUser(id string, aliasIndex *int, ipa string) (strin
 	return encodeBinding(nil, service.PronounceUser(id, aliasIndex, ipa))
 }
 func (h *Host) GuidePronunciationUseAlternate(id string, aliasIndex *int) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -138,6 +144,7 @@ func (h *Host) GuidePronunciationUseAlternate(id string, aliasIndex *int) (strin
 }
 
 func (h *Host) GuideCreate(name, category string, aliases []string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -149,6 +156,7 @@ func (h *Host) GuideCreate(name, category string, aliases []string) (string, err
 	return encodeBinding(map[string]any{"id": id}, err)
 }
 func (h *Host) GuideMerge(sourceID, targetID string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -164,6 +172,7 @@ func (h *Host) GuideMerge(sourceID, targetID string) (string, error) {
 
 // GuideUnmerge takes back one GuideMerge by the undo id it answered, or rejects with the reason it cannot (an entry changed since).
 func (h *Host) GuideUnmerge(undoID string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -175,6 +184,7 @@ func (h *Host) GuideUnmerge(undoID string) (string, error) {
 	return encodeBinding(nil, err)
 }
 func (h *Host) GuideDelete(id string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -187,6 +197,7 @@ func (h *Host) GuideDelete(id string) (string, error) {
 	return encodeBinding(nil, err)
 }
 func (h *Host) GuideRelate(id, otherID, label string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -194,6 +205,7 @@ func (h *Host) GuideRelate(id, otherID, label string) (string, error) {
 	return encodeBinding(nil, service.Relate(id, otherID, label))
 }
 func (h *Host) GuideUnrelate(id, otherID, label string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -595,6 +607,7 @@ func (h *Host) TranscriptStart(options map[string]string) (string, error) {
 // `coldRead: "true"` starts a cold read (#2251 item 13): the same session with no take, which keeps no reading, anchors no word and
 // never stops itself; the state's `coldRead` says so.
 func (h *Host) TeleprompterStart(options map[string]string) (string, error) {
+	defer h.holdProject()()
 	svc := h.services()
 	if svc.teleprompter == nil {
 		return "", fmt.Errorf("the teleprompter service is unavailable")
