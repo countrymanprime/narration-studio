@@ -243,3 +243,21 @@ describe('HistoryPanel, the press after a removal (#4417)', () => {
     expect(fireEvent.keyDown(remove, { key: 'Enter', repeat: true })).toBe(false);
   });
 });
+
+describe('HistoryPanel, focus when no row is left to take it (#4417)', () => {
+  it('stays in the panel after the only row is removed', async () => {
+    const made = await journal.act({
+      label: 'Cut words',
+      touches: ['a'],
+      daw: true,
+      run: async () => ({ ok: true, value: 1 }),
+      undo: async () => ({ ok: false, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } }),
+    });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove from history' }));
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  });
+});

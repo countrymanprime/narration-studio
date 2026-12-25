@@ -44,13 +44,16 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
     else overlay.sayUndoRefused(result.refusal.reason);
   };
 
-  // Where a removed row stood, so the keyboard goes on to the row that took its place and not to the panel.
+  // Where a removed row stood, so the keyboard goes on to the button of the row that took its place; with none to take, to the panel.
+  // shortcut: a button the DAW's answer disables a moment later still drops the focus, as an ordinary Undo does here.
   const removedAt = useRef<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (removedAt.current === null) return;
     const items = list.current?.querySelectorAll('li') ?? [];
-    items[Math.min(removedAt.current, items.length - 1)]?.querySelector('button')?.focus();
+    const next = items[Math.min(removedAt.current, items.length - 1)]?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (next ?? root.current?.closest<HTMLElement>('[role="dialog"]'))?.focus();
     removedAt.current = null;
   }, [rows]);
 
@@ -67,7 +70,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   return (
     // What there is comes first (the empty sentence or the list), the key that undoes the newest change last, in key caps as everywhere
     // else (alignment audit R4SM-19, XSL-13).
-    <div className="flex flex-col gap-3">
+    <div ref={root} className="flex flex-col gap-3">
       {rows && rows.length === 0 ? <p>Nothing to undo yet.</p> : null}
       {rows && rows.length >= JOURNAL_LIMIT ? <p className="text-[var(--text-muted)]">{`History keeps the newest ${JOURNAL_LIMIT} changes.`}</p> : null}
       {rows && rows.length > 0 ? (
