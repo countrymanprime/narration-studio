@@ -79,7 +79,7 @@ func TestAProjectReopenedAtTheSameCountIsReported(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { emitEventSink = nil })
-	for _, project := range []string{"a.rpp", "a.rpp", "b.rpp", "b.rpp"} {
+	for _, project := range []string{"a.rpp", "A.rpp", "b.rpp", "b.rpp"} {
 		reach.Record(heartbeat(project, "41", "0", "0.000000"))
 		host.pollDawProjectEdited()
 	}

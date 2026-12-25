@@ -1,6 +1,11 @@
 package main
 
-import "desktop/internal/dawport"
+import (
+	"path/filepath"
+	"strings"
+
+	"desktop/internal/dawport"
+)
 
 // daw_project_edited tells the UI the DAW project was edited: its payload is the heartbeat's change counter (REAPER's
 // GetProjectStateChangeCount), which rises on every edit, saved or not, and restarts when a project opens, with whether another project is open than at the last tick (two projects can have the same count, #3583). The Editing page holds a table of where
@@ -27,7 +32,8 @@ func (h *Host) pollDawProjectEdited() {
 	}
 	project, _ := dawport.Heartbeat(svc.reachability).CurrentProject()
 	h.mu.Lock()
-	switched := h.dawEditSeen && project != h.dawEditProject
+	// The same file in another case is the same project on Windows (as Reachability.Matches compares it).
+	switched := h.dawEditSeen && !strings.EqualFold(filepath.Clean(project), filepath.Clean(h.dawEditProject))
 	changed := !h.dawEditSeen || switched || count != h.dawEditCount
 	h.dawEditCount, h.dawEditProject, h.dawEditSeen = count, project, true
 	ctx := h.ctx
