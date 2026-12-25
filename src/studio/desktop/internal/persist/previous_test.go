@@ -201,3 +201,19 @@ func BenchmarkSave(b *testing.B) {
 		})
 	}
 }
+
+// When the copy cannot be put in place, the damaged file stays where it is and the writer is told not to save over it.
+func TestARestoreThatFailsLeavesTheDamagedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	save(t, nil, path, `{"text":"one"}`)
+	save(t, nil, path, `{"text":"two"}`)
+	put(t, path, `{`)
+	defer swapRename(func(string, string) error { return os.ErrPermission })()
+
+	if _, outcome := readDoc(nil, path, NarratorData); outcome != Unreadable {
+		t.Fatalf("outcome %v", outcome)
+	}
+	if contentOf(t, path) != `{` || contentOf(t, path+PreviousSuffix) != `{"text":"one"}` {
+		t.Fatal("a file changed")
+	}
+}
