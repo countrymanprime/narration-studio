@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const COMPONENTS = join(__dirname, '..');
@@ -29,7 +29,7 @@ describe('dialog footers', () => {
   it('no component keeps a sticky row in view with a negative bottom', () => {
     const offenders = walk(COMPONENTS)
       .filter((path) => readFileSync(path, 'utf8').split('\n').some(hangs))
-      .map((path) => relative(COMPONENTS, path));
+      .map((path) => relative(COMPONENTS, path).split(sep).join('/'));
     expect(offenders).toEqual(ALLOWED);
   });
 });
