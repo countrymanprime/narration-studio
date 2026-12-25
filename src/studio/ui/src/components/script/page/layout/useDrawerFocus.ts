@@ -13,14 +13,22 @@ const FIRST: Record<'ch' | 'rail', string> = { ch: 'ul button[tabindex="0"]', ra
  */
 export function useDrawerFocus(drawer: ScriptViewState['drawer'], chapters: RefObject<HTMLElement | null>, rail: RefObject<HTMLElement | null>): void {
   const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (!drawer) {
+      // Only a drawer that was open has focus to give back: nothing is moved when the page first draws.
+      if (!wasOpen.current) return;
+      wasOpen.current = false;
       const back = opener.current;
       opener.current = null;
       const inside = document.activeElement instanceof Element && document.activeElement.closest('[data-panel]') !== null;
-      if (back?.isConnected && (inside || document.activeElement === document.body)) back.focus();
+      if (!inside && document.activeElement !== document.body) return;
+      // An opener that has gone (a row of the jump menu that opened the panel) hands the keyboard to the text (#4625).
+      if (back?.isConnected) back.focus();
+      else document.querySelector<HTMLElement>('[data-script-columns] #reader [role="region"]')?.focus({ preventScroll: true });
       return;
     }
+    wasOpen.current = true;
     if (!opener.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
     const panel = (drawer === 'ch' ? chapters : rail).current;
     // Unless the keyboard is in the drawer already (a look-up put it on its heading).

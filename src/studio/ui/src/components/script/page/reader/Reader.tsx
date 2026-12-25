@@ -59,6 +59,8 @@ export type ReaderProps = {
   onHandled?: (request: HandledRequest) => void;
   /** The line the header names changed. */
   onLineInView?: (line: { chapterId: string; paragraphId: string }) => void;
+  /** The chapter list stands beside the text rather than in a drawer over it. */
+  chapterListBeside?: boolean;
   /** The page zoom, so a measured line is in the paragraph's own pixels. */
   zoom?: number;
   /** The matches, the current one, and `request`, which changes each time the narrator chooses a match, so choosing the current one again scrolls back to it. */
@@ -247,6 +249,7 @@ export function Reader(props: ReaderProps) {
     pendingBm = null,
     onHandled,
     onLineInView,
+    chapterListBeside = true,
     zoom = 1,
     find = null,
     activeMarkId = null,
@@ -548,8 +551,9 @@ export function Reader(props: ReaderProps) {
       if (at === undefined || reach(at)) {
         jumpTo(pendingJump);
         // The heading takes focus, so the next Tab and a screen reader start at the chapter the narrator chose (#2902), unless the
-        // narrator chose it in the chapter list: focus stays there so Down steps to the next chapter.
-        if (!document.activeElement?.closest('ul[aria-label="Chapters"]')) {
+        // narrator chose it in the chapter list beside the text: focus stays there so Down steps to the next chapter. A list that is a drawer closes, so
+        // the heading takes it from there too (#4625).
+        if (!(chapterListBeside && document.activeElement?.closest('ul[aria-label="Chapters"]'))) {
           // The reader's own focus on the jumped-to heading is not the narrator moving focus in (`onFocus` below).
           ownFocus.current = true;
           root.querySelector<HTMLElement>(`[data-bound][data-ch="${pendingJump}"] h2`)?.focus({ preventScroll: true });

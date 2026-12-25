@@ -34,11 +34,11 @@ The first time you open the page, a small tip over the reader says to select tex
 A bar under the reader lists its keys: **↑** **↓** scroll;
 **←** **→** change the prep state of the chapter in view; **Shift+←** **Shift+→** select words (see [Select text](#select-text)); **Alt+↑** **Alt+↓** go to the previous or next chapter (the
 credits included) and say where you land, such as "Chapter 2, The Pool of Tears, ¶ 1 of 26"; **B**
-bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one; **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
+bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one (the credits cannot be bookmarked, and it says so); **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
 under **Keyboard & pedals** in [Settings](settings.md) shows its new key here. **Alt+[** **Alt+]** go to the previous or
 next bookmark and are listed with the other shortcuts, not on the bar. While words are selected the bar shows what the keys do then.
 
-When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list leaves focus in the list, so **↓** steps to the next chapter.
+When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list beside the text leaves focus in the list, so **↓** steps to the next chapter; where the list is a drawer, choosing one closes it and puts focus on that chapter's heading. Closing the Booth, the side panel or the credits dialog gives the keyboard back to the text too: the line in view, or the **Fill in** button that is left.
 
 Each chapter card has its own prep buttons and **Record in Booth**, so a keyboard user would pass four stops per chapter on the
 way to the rail. The first Tab stop after the reader's header is **Skip to the side panel**, which is seen only while it has focus:
@@ -110,7 +110,7 @@ However you get to a line (a link, a bookmark, a search match or **Show in text*
 
 ## Select text
 
-Select words in the reader and a dark toolbar appears over them.
+Select words in the reader and a dark toolbar appears over them; a triple click selects the whole line.
 
 To select by keyboard, press **Shift+→**. It takes the first word on screen of the line the keyboard is on (the line **B** would
 bookmark), or the search match itself when you are on one, and each further press takes one more word; **Shift+←** gives one back.

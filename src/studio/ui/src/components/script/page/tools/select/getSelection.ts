@@ -9,15 +9,27 @@ export type ToolSelection = ({ multi?: false } & ReaderSelection & { rect: DOMRe
 const elementOf = (node: Node): Element | null => (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element));
 const paragraphOf = (node: Node): HTMLElement | null => elementOf(node)?.closest<HTMLElement>('p[data-pid]') ?? null;
 
+/** Whether a selection that runs past `paragraph` takes no word of another line, as a triple click's does: the browser ends it at the start of the next row. */
+function endsAtItsLine(range: Range, paragraph: HTMLElement): boolean {
+  const past = range.cloneRange();
+  past.setStart(paragraph, paragraph.childNodes.length);
+  return Array.from(past.cloneContents().querySelectorAll('p[data-pid]')).every((other) => !other.textContent?.trim());
+}
+
 /** The text selected in the reader, trimmed of the blanks at its ends. Null for a caret, for text outside the reader's paragraphs and for blanks only. */
 export function getSelection(doc: Document = document): ToolSelection | null {
   const selection = doc.defaultView?.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
+  let range = selection.getRangeAt(0);
   const first = paragraphOf(range.startContainer);
+  if (!first) return null;
+  if (paragraphOf(range.endContainer) !== first && endsAtItsLine(range, first)) {
+    range = range.cloneRange();
+    range.setEnd(first, first.childNodes.length);
+  }
   const last = paragraphOf(range.endContainer);
-  if (!first || !last) return null;
-  const rect = range.getBoundingClientRect();
+  if (!last) return null;
+  const rect = range.getBoundingClientRect?.() ?? first.getBoundingClientRect();
   if (first !== last) return { multi: true, rect };
 
   const before = doc.createRange();

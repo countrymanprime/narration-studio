@@ -1,0 +1,129 @@
+// Script by keyboard: a triple click marks its line (#4621), Tab from a message keeps the reading place (#4623), a held B types nothing and the
+// credits refuse a bookmark calmly (#4624), and the Booth, the chapter drawer, the panel and the credits dialog give the keyboard back to the text (#4625).
+import { expect, test, type Page } from '@playwright/test';
+
+const reader = (page: Page) => page.getByRole('region', { name: /^Script reader/ });
+const scrolled = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-reader]')!.parentElement!.scrollTop));
+const lineFocused = (page: Page) => expect(reader(page).locator('[data-para]:focus')).toHaveCount(1);
+
+async function open(page: Page): Promise<void> {
+  await page.goto('/script');
+  await expect(page.locator('[data-para="p-10"]')).toBeAttached({ timeout: 15_000 });
+  await reader(page).focus();
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(400);
+}
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+])
+  test.describe(`at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    for (const which of ['a line', 'the last line of a chapter'])
+      test(`a triple click on ${which} brings the toolbar, and Mark marks that line`, async ({ page }) => {
+        await open(page);
+        const rows = reader(page).locator('[data-para][data-ch="chapter-1"] p[data-pid]');
+        const line = which === 'a line' ? reader(page).locator('p[data-pid="p-2"]') : rows.last();
+        const words = (await line.textContent())!.trim();
+        await line.scrollIntoViewIfNeeded();
+        await line.click({ clickCount: 3, position: { x: 300, y: 10 } });
+        const tools = page.getByRole('toolbar', { name: 'Selection tools' });
+        await tools.getByRole('button', { name: 'Mark', exact: true }).press('Enter');
+        await page.getByRole('menuitem').first().press('Enter');
+        const composer = page.getByRole('dialog', { name: /^Mark/ });
+        await expect(composer).toContainText(words.slice(0, 20));
+        await composer.getByRole('textbox').press('Control+Enter');
+        // The mark runs from the line's first word to its last, over however many spans the line's names split it into.
+        await expect.poll(async () => (await line.locator('[data-a]').allTextContents()).join('')).toBe(words);
+      });
+
+    test('Tab from a message goes to a control in sight and the text stays where it is', async ({ page }) => {
+      await open(page);
+      for (let i = 0; i < 7; i++) await page.keyboard.press('Alt+ArrowDown');
+      await page.waitForTimeout(600);
+      await reader(page).focus();
+      await page.keyboard.press('b');
+      await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      const before = await scrolled(page);
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(200);
+        expect(await scrolled(page)).toBe(before);
+        await expect(page.locator(':focus')).toBeInViewport();
+      }
+    });
+
+    test('a held B types nothing into the new bookmark, and a fresh press types', async ({ page }) => {
+      await open(page);
+      await page.keyboard.down('b');
+      const note = page.getByRole('textbox', { name: 'Note' });
+      await expect(note).toBeFocused();
+      for (let i = 0; i < 6; i++) await page.keyboard.down('b');
+      await page.keyboard.up('b');
+      await expect(note).toHaveValue('');
+      await page.keyboard.press('b');
+      await expect(note).toHaveValue('b');
+    });
+
+    test('B on the closing credits says they cannot be bookmarked', async ({ page }) => {
+      await open(page);
+      for (let i = 0; i < 12; i++) await page.keyboard.press('Alt+ArrowDown');
+      await expect(page.getByRole('heading', { name: 'Closing credits' })).toBeFocused();
+      await page.keyboard.press('b');
+      await expect(page.getByText('The credits cannot be bookmarked.').first()).toBeVisible();
+      await expect(page.getByText(/not in the manuscript/)).toHaveCount(0);
+    });
+
+    test('back from the Booth the keyboard is on the line in view', async ({ page }) => {
+      await open(page);
+      await page.getByRole('button', { name: 'Record in Booth' }).nth(1).press('Enter');
+      await expect(page).toHaveURL(/\/booth/);
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/\/script$/);
+      await lineFocused(page);
+      await expect(page.locator(':focus')).toBeInViewport({ ratio: 0.01 });
+    });
+
+    test('Not now in the credits dialog leaves the keyboard on a Fill in', async ({ page }) => {
+      await open(page);
+      await page.getByRole('button', { name: 'Fill in' }).first().press('Enter');
+      await expect(page.getByRole('dialog', { name: 'Set up the credits' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Fill in' }).first()).toBeFocused();
+    });
+
+    test('a panel the jump menu opened gives the keyboard back to the text', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('Control+KeyK');
+      await page.getByRole('combobox').first().fill('White Rabbit');
+      await page
+        .getByRole('option', { name: /White Rabbit/ })
+        .first()
+        .press('Enter');
+      await page.waitForTimeout(900);
+      const before = await scrolled(page);
+      await page.keyboard.press('Escape');
+      await expect(reader(page)).toBeFocused();
+      expect(await scrolled(page)).toBe(before);
+    });
+  });
+
+test.describe('where the chapter list is a drawer', () => {
+  test.use({ viewport: { width: 960, height: 640 } });
+
+  test('choosing a chapter puts the keyboard on its heading', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: /^Chapters/ }).press('Enter');
+    await page.waitForTimeout(400);
+    await page
+      .getByRole('list', { name: 'Chapters' })
+      .getByRole('button', { name: /Pool of Tears/ })
+      .press('Enter');
+    await expect(reader(page).getByRole('heading', { name: /Pool of Tears/ })).toBeFocused();
+  });
+});

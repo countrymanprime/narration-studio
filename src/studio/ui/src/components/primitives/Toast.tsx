@@ -335,11 +335,15 @@ const ORIGIN_POLL_MS = 100;
 /** A message that ends a sentence already: no full stop is added for a screen reader. */
 const ENDS_SENTENCE = /[.!?…:)]$/;
 
-/** Focuses the first candidate that takes it (a disabled or hidden one does not); false when none did. */
+/**
+ * Focuses the first candidate that takes it (a disabled or hidden one does not); false when none did. Focus that left where it was counts as taken,
+ * on whatever the page put it: trying the next candidate would undo a reader that answers a far control with one in sight (#4623).
+ */
 function focusFirst(candidates: HTMLElement[]): boolean {
   for (const candidate of candidates) {
+    const before = document.activeElement;
     candidate.focus();
-    if (document.activeElement === candidate) return true;
+    if (document.activeElement === candidate || document.activeElement !== before) return true;
   }
   return false;
 }
