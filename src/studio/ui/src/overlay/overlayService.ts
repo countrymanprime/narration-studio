@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { hasVisibleText, withBalancedIsolates } from '../visibleText';
 import type { DialogSize } from '../components/primitives/Dialog';
-import { type ToastAction, type ToastMessage, type ToastTone } from '../components/primitives/Toast';
+import { type ToastAction, type ToastMessage, type ToastTone, TOAST_MAX_MS } from '../components/primitives/Toast';
 
 /** What a toast's Undo runs. Structurally the journal's `Result`, so the caller passes `entry.undo` without this folder importing the journal. */
 type UndoResult = { ok: true } | { ok: false; refusal: { reason: string } };
@@ -84,6 +84,9 @@ type OverlaySnapshot = {
 const OVERLAY_TOAST_LIMIT = 24;
 /** The most toasts kept when the rest are errors: past `OVERLAY_TOAST_LIMIT` only errors are kept, up to this many, so a burst of errors loses none. */
 const OVERLAY_ERROR_LIMIT = 100;
+/** The longest any toast stays, for a caller that may not import a primitive. */
+export { TOAST_MAX_MS };
+
 /** How many changes' undo sentences are kept (`sayUndone`). */
 const UNDONE_SENTENCES_KEPT = 200;
 
@@ -132,6 +135,10 @@ export type OverlayService = {
    * switch; pushed out).
    */
   settleUndo: (live: (entry: number) => boolean) => void;
+  /** An Undo of `entry` has begun, by any route: the toasts asking about that change go at once, since it is being taken back (#3752). */
+  undoStarting: (entry: number) => void;
+  /** The Undo of `entry` has made the narrator wait: its outcome is then shown, not only announced. */
+  undoWaiting: (entry: number) => void;
   /** Takes away every Undo toast: what they offered to undo belongs to a page, chapter or project the narrator has left. */
   dismissUndo: () => void;
   /**
@@ -164,7 +171,7 @@ export type OverlayService = {
 export function createOverlayService(): OverlayService {
   let snapshot: OverlaySnapshot = { dialogs: [], toasts: [], announcement: '' };
   // What each change's Undo toast says once it is undone, by journal entry: the keys and History say the same sentence (screen-reader walkthrough of #4253).
-  const undoneSentences = new Map<number, { sentence: string; show: boolean }>();
+  const undoneSentences = new Map<number, { sentence: string; show: boolean; clears?: readonly string[] }>();
   // An undo said in a toast is read out by the toast; else by the announcer.
   const refused = (reason: string) => toast(reason, { tone: 'error', topic: UNDO_REFUSED_TOPIC });
   // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
@@ -278,7 +285,7 @@ export function createOverlayService(): OverlayService {
       let pressed = false;
       const sentence = options.undone ?? `Undone: ${text}`;
       if (options.entry !== undefined) {
-        undoneSentences.set(options.entry, { sentence, show: options.showUndone === true });
+        undoneSentences.set(options.entry, { sentence, show: options.showUndone === true, clears: options.clears });
         // The newest changes only: a journal keeps far fewer.
         for (const old of [...undoneSentences.keys()].slice(0, Math.max(0, undoneSentences.size - UNDONE_SENTENCES_KEPT))) undoneSentences.delete(old);
       }
@@ -299,7 +306,7 @@ export function createOverlayService(): OverlayService {
                   // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
                   if (!result.ok) return refused(result.refusal.reason);
                   dismissTopics(options.clears);
-                  sayDone(sentence, options.showUndone === true);
+                  sayDone(sentence, options.showUndone === true || (options.entry !== undefined && undoneSentences.get(options.entry)?.show === true));
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
                 () => toast(UNDO_FAILED, { tone: 'error' }),
@@ -309,6 +316,11 @@ export function createOverlayService(): OverlayService {
         },
         { entry: options.entry, survives: options.survivesMoves, ...(options.clears ? { clears: options.clears } : {}) },
       );
+    },
+    undoStarting: (entry) => dismissTopics(undoneSentences.get(entry)?.clears),
+    undoWaiting: (entry) => {
+      const kept = undoneSentences.get(entry);
+      if (kept) kept.show = true;
     },
     settleUndo: (live) => {
       const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);

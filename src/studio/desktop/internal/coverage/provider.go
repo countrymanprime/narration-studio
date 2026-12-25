@@ -92,10 +92,11 @@ func (p *SignalProvider) projectUnreadable(err error) stages.Signal {
 // and the project's ledger and confirmed mapping, each read once for the
 // evaluation (the ledger when a provider first asks) so no provider lists the
 // ledger folder or reads the link file per chapter (issue 3801), and the
-// manuscript, loaded once when a provider first asks (issue 3896). A saved project that cannot be used is ProjectErr, a refusal with its
+// manuscript, loaded once when a provider first asks (issue 3896). Each source file a provider asks about through Identify is read once
+// for the evaluation (issue 3273); the recording signal does not use it, and keeps the recording check's own cache. A saved project that cannot be used is ProjectErr, a refusal with its
 // Reason, never a failed read.
 func (s *Service) EvidenceView(_ context.Context, documentID string) stages.EvidenceView {
-	view := stages.EvidenceView{DocumentID: documentID, ProjectFolder: s.config.Project, Ledger: s.ledger.SnapshotWhenAsked(), Mapping: s.mapping.SnapshotWhenAsked(documentID)}
+	view := stages.EvidenceView{DocumentID: documentID, ProjectFolder: s.config.Project, Ledger: s.ledger.SnapshotWhenAsked(), Mapping: s.mapping.SnapshotWhenAsked(documentID), Identify: evidence.OncePerPass(s.config.Project, evidence.Identify)}
 	if s.config.LoadManuscript != nil {
 		view.Manuscript = sync.OnceValues(s.config.LoadManuscript)
 	}

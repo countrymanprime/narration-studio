@@ -1,8 +1,9 @@
-// The take keys beat focus in the Booth (#4175, owner rule): Enter, the numpad's Enter and Space start or stop a take wherever focus is and whatever is open, and close the popup that is open. This
-// opens every popup the Booth has, from the keyboard's own point of view (focus inside it, and on the control that opened it), and presses each take key: the take starts exactly once, the popup goes, the
-// next press stops it, and nothing the popup holds was pressed. The exits are held open (`holdExits`, `endExits`: the popup is still leaving when the key lands), a check for what must not happen waits the
-// quiet period after the exit has ended (`quiet`), and no case waits a fixed time for a thing to start.
-// What keeps the key (the only exceptions): a question or dialog (answered with Enter), and Space in a text-entry control. Shift+Enter and Shift+Space are not the take: they press the focused control.
+// The take keys beat focus in the Booth (#4175, owner rule): Space starts or stops a take wherever focus is and whatever is open, and closes the popup that is open; Enter and the numpad's Enter do
+// the same with no picker open. An open picker (a menu, a list, a popover) keeps Enter (#4339): it chooses there and never starts or stops a take (`booth-enter-picker.spec.ts` says what it
+// chooses). This opens every popup the Booth has, from the keyboard's own point of view (focus inside it, and on the control that opened it), and presses each take key. The exits are held open
+// (`holdExits`, `endExits`: the popup is still leaving when the key lands), a check for what must not happen waits the quiet period after the exit has ended (`quiet`), and no case waits a fixed time
+// for a thing to start.
+// What else keeps the key: a question or dialog, and Space in a text-entry control. Shift+Enter and Shift+Space are not the take: they press the focused control.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { endExits, holdExits, quiet } from './helpers/exitHold';
 import { enterHoldOver } from './helpers/enterHold';
@@ -40,11 +41,14 @@ type Surface = {
   open: (page: Page) => Promise<{ trigger: Locator | null; inside: Locator }>;
   /** Focus opens in a search box: Space types there (its own case below), so Space inside the popup is not a take key. */
   typesSpace?: true;
+  /** A panel of settings, not a picker: Enter there is still the take. */
+  notAPicker?: true;
 };
 
 const SURFACES: Surface[] = [
   {
     name: 'Record options',
+    notAPicker: true,
     open: async (page) => {
       await recordOptions(page).click();
       const popup = page.getByRole('dialog', { name: 'Record options' });
@@ -54,6 +58,7 @@ const SURFACES: Surface[] = [
   },
   {
     name: 'Text settings',
+    notAPicker: true,
     open: async (page) => {
       const trigger = page.getByRole('button', { name: 'Text settings' });
       await trigger.click();
@@ -72,6 +77,7 @@ const SURFACES: Surface[] = [
   },
   {
     name: 'the engine panel',
+    notAPicker: true,
     open: async (page) => {
       await engineChip(page).click();
       await expect(page.locator('[data-slide-over]')).toBeVisible();
@@ -140,7 +146,11 @@ async function expectFocusOnThePage(page: Page): Promise<void> {
 for (const surface of SURFACES) {
   for (const where of ['inside the popup', 'on the control that opened it'] as const) {
     for (const key of KEYS) {
-      test(`${key} ${where} of ${surface.name} starts the take once, closes the popup and presses nothing; the next press stops it`, async ({ page }) => {
+      const picks = !surface.notAPicker && key !== 'Space';
+      const outcome = picks
+        ? 'is the picker’s: no take starts, and the key is the take once it has closed'
+        : 'starts the take once, closes the popup and presses nothing; the next press stops it';
+      test(`${key} ${where} of ${surface.name} ${outcome}`, async ({ page }) => {
         await openBooth(page);
         const { trigger, inside } = await surface.open(page);
         if (surface.typesSpace && key === 'Space' && where === 'inside the popup') return;
@@ -151,6 +161,24 @@ for (const surface of SURFACES) {
           await inside.focus();
         }
         await press(page, key);
+        if (picks) {
+          await endExits(page);
+          await quiet(page);
+          expect(await dawRecording(page)).toBeFalsy();
+          // A choice closes the picker; a key with nothing to choose leaves it open.
+          for (let layer = 0; layer < 2 && (await open(page).count()) > 0; layer++) {
+            await page.keyboard.press('Escape');
+            await endExits(page);
+          }
+          await expect(open(page)).toHaveCount(0);
+          // What a choice opened (a confirm, a note) is not this case's subject.
+          if ((await page.getByRole('dialog').or(page.getByRole('alertdialog')).count()) > 0) return;
+          await pastStartGuard(page);
+          await press(page, key);
+          await expect(stop(page)).toBeVisible();
+          expect(await dawRecording(page)).toBe(true);
+          return;
+        }
         await expect(stop(page)).toBeVisible();
         await endExits(page);
         await expect(open(page)).toHaveCount(0);
@@ -176,7 +204,9 @@ for (const surface of SURFACES) {
 // the menu and left the panel open over half the script. The take key closes every layer it found, a frame at a time.
 for (const how of ['an icon button with its note open', 'a row menu open'] as const) {
   for (const key of KEYS) {
-    test(`${key} on the engine panel with ${how} starts the take and closes the panel`, async ({ page }) => {
+    // A row menu is a picker: Enter there chooses its item and starts no take (#4339). A note is not one.
+    const picks = how === 'a row menu open' && key !== 'Space';
+    test(`${key} on the engine panel with ${how} ${picks ? 'is the menu’s and starts no take' : 'starts the take and closes the panel'}`, async ({ page }) => {
       await openBooth(page);
       await engineChip(page).click();
       await expect(page.locator('[data-slide-over]')).toBeVisible();
@@ -196,6 +226,12 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
         await expect(page.getByRole('menu')).toBeVisible();
       }
       await press(page, key);
+      if (picks) {
+        await endExits(page);
+        await quiet(page);
+        expect(await dawRecording(page)).toBeFalsy();
+        return;
+      }
       await expect(stop(page)).toBeVisible();
       await endExits(page);
       await expect(panel).toHaveCount(0);
@@ -207,9 +243,8 @@ for (const how of ['an icon button with its note open', 'a row menu open'] as co
   }
 }
 
-// A track or folder picker opened inside the engine panel (a popover with a search box over the panel): Space types in the box (the exception), Enter closes both and starts the take, and focus lands on the
-// page, not on the engine chip (a ring and a tooltip over the text) or the picker's button.
-test('Enter in the picker opened inside the engine panel closes both, starts the take and leaves focus on the page; Space types', async ({ page }) => {
+// A track or folder picker opened inside the engine panel (a popover with a search box over the panel): Space types in the box, and Enter is the picker's (#4339), so no take starts.
+test('Enter in the picker opened inside the engine panel starts no take; Space types', async ({ page }) => {
   await openBooth(page);
   await engineChip(page).click();
   const panel = page.locator('[data-slide-over]');
@@ -222,13 +257,13 @@ test('Enter in the picker opened inside the engine panel closes both, starts the
   await expect(search).toBeFocused();
   await page.keyboard.press('Space');
   await expect(search).toHaveValue(' ');
-  expect(await dawRecording(page)).toBeFalsy();
+  await search.fill('');
   await page.keyboard.press('Enter');
-  await expect(stop(page)).toBeVisible();
   await endExits(page);
-  await expect(open(page)).toHaveCount(0);
   await quiet(page);
-  await expectFocusOnThePage(page);
+  // Nothing is highlighted while focus is in this tree's search box, so there is nothing to choose and the picker stays.
+  await expect(search).toBeFocused();
+  expect(await dawRecording(page)).toBeFalsy();
 });
 
 test('a take key stops a running take from the open engine panel without leaving the Booth (the panel closes on one Escape, the Booth stays)', async ({
@@ -269,8 +304,8 @@ for (const name of ['Text settings', 'the speaker list', 'the voice list'] as co
   }
 }
 
-// #4200, the Booth half: with the chapter list open and no take running, a held Enter starts the take once and picks nothing; its repeats do not reopen the list.
-test('a held Enter with the chapter list open starts the take once and leaves the chapter', async ({ page }) => {
+// #4200, the Booth half: with the chapter list open, a held Enter chooses the highlighted chapter once (the one shown, so nothing changes) and its repeats start nothing and reopen nothing.
+test('a held Enter with the chapter list open chooses once and starts no take', async ({ page }) => {
   await openBooth(page);
   const before = await chapterButton(page).getAttribute('aria-label');
   await chapterButton(page).click();
@@ -279,12 +314,11 @@ test('a held Enter with the chapter list open starts the take once and leaves th
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
-  await expect(stop(page)).toBeVisible();
   await endExits(page);
   await quiet(page);
   await expect(open(page)).toHaveCount(0);
   await expect(chapterButton(page)).toHaveAttribute('aria-label', before ?? '');
-  expect(await dawRecording(page)).toBe(true);
+  expect(await dawRecording(page)).toBeFalsy();
 });
 
 test.describe('what keeps the key, and what does not count as the take', () => {
@@ -301,7 +335,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     }
   });
 
-  test('Space in the voice list search types a space and starts nothing; Enter in it is the take', async ({ page }) => {
+  test('Space in the voice list search types a space and starts nothing; Enter in it picks and starts no take', async ({ page }) => {
     await openBooth(page);
     await page.getByRole('button', { name: /^Voice:.*Narrator/ }).click();
     const popup = page.getByRole('dialog', { name: 'Voices' });
@@ -313,10 +347,12 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect(search).toHaveValue('a ');
     await quiet(page);
     expect(await dawRecording(page)).toBeFalsy();
+    await search.fill('');
     await page.keyboard.press('Enter');
-    await expect(stop(page)).toBeVisible();
     await endExits(page);
     await expect(open(page)).toHaveCount(0);
+    await quiet(page);
+    expect(await dawRecording(page)).toBeFalsy();
   });
 
   test('a question keeps Enter: "Roll again from ¶ N?" is not answered by the take key, and the take goes on', async ({ page }) => {
@@ -613,8 +649,8 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN');
   });
 
-  // The keyboard way to choose a speaker: with the search open and an option highlighted, Shift+Enter picks it and closes the popup, and no take starts (Enter there is the take key).
-  test('in the speaker search Shift+Enter picks the highlighted speaker and starts no take', async ({ page }) => {
+  // The keyboard way to choose a speaker: with the search open and an option highlighted, Enter picks it and closes the popup, and no take starts.
+  test('in the speaker search Enter picks the highlighted speaker and starts no take', async ({ page }) => {
     await openBooth(page);
     const trigger = page.getByRole('button', { name: /^Speaker Hatter\. Change speaker/ });
     await showChapterTop(page, trigger);
@@ -624,9 +660,7 @@ test.describe('what keeps the key, and what does not count as the take', () => {
     const search = popup.getByRole('combobox').first();
     await search.fill('Alice');
     await expect(popup.getByRole('option', { name: /Alice/ }).first()).toBeVisible();
-    // The popup names its pick key under the list.
-    await expect(popup.getByText('picks the highlighted one')).toBeVisible();
-    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Enter');
     // The exits are held open in this spec: let the popup leave, then it must not come back (a page command that pressed the focused trigger would reopen it).
     await endExits(page);
     await expect(popup).toHaveCount(0);
@@ -782,7 +816,7 @@ test('at 800 px with the drawer open, a take key closes the popover on top and s
   await page.getByRole('button', { name: 'Text settings' }).click();
   const popup = page.getByRole('dialog', { name: /text settings/i });
   await expect(popup).toBeVisible();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
   await expect(stop(page)).toBeVisible();
   await endExits(page);
   await expect(popup).toHaveCount(0);

@@ -322,6 +322,30 @@ function targetText(target: unknown[]): string {
   return target.flat(Infinity).map(String).join(' ');
 }
 
+// The two places where an axe rule is wrong about this app's popups (#157), and no wider. The suite drops these nodes before
+// it counts them, so they are neither failures nor debt.
+//
+// - `region` ("all content should be in a landmark") on a hover hint. A hint is portalled to <body> on purpose: inside <main>
+//   it would be clipped by the page's scrolling, and hidden from assistive technology behind a modal, where a dialog's own
+//   hints must still show. A portal counts only when everything it holds is a `tooltip`, so a menu or any other popup still
+//   fails; so does a hint with a control or a picture in it, which is more than a hint.
+// - `aria-hidden-focus` on Base UI's focus guards: invisible spans that are focusable so the library can catch Tab leaving a
+//   popup and move focus on, and hidden so they are never announced. Nothing can rest on one.
+//
+// Runs in the browser (capture.ts adds its source to the page), so it must not refer to anything outside itself.
+export function isExemptAxeNode(rule: string, element: Element): boolean {
+  if (rule === 'aria-hidden-focus') return element.matches('span[data-base-ui-focus-guard]');
+  if (rule !== 'region') return false;
+  const more = 'button, a[href], input, select, textarea, img, [role="button"], [role="img"], [tabindex]:not([data-base-ui-focus-guard])';
+  // The library gives a popup itself `tabindex="-1"`, so only what is inside it, or inside the portal beside it, counts.
+  if ([...element.querySelectorAll(more)].some((node) => !node.matches('[role="tooltip"]'))) return false;
+  if (element.matches('[role="tooltip"]')) return true;
+  if (!element.matches('[data-base-ui-portal]')) return false;
+  const text = (node: Element) => (node.textContent ?? '').trim();
+  const hints = [...element.querySelectorAll('[role="tooltip"]')];
+  return hints.length > 0 && text(element) === hints.map(text).join('');
+}
+
 // Sorted by rule id, so two runs over the same page produce the same record.
 export function summariseAxeViolations(violations: readonly RawAxeViolation[]): AxeFinding[] {
   return violations

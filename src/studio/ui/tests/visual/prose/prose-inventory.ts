@@ -443,6 +443,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/settings/DeliveryProfilesPanel.tsx', text: 'No custom profiles. Duplicate a built-in profile to make one.', class: 'empty' },
   { file: 'components/settings/KeyboardPanel.tsx', text: 'Press another key or pedal to try again. Esc cancels.', class: 'error' },
+  { file: 'components/settings/KeyboardPanel.tsx', text: 'Replace takes it from …. … … then left with no key.', class: 'error' },
   {
     file: 'components/settings/UpdatesPanel.tsx',
     text: 'Update checks are for releases. A development build is never offered an update.',

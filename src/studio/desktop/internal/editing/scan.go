@@ -40,6 +40,16 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 	}
 
 	scopeKeys := newScopeKeys()
+	// One listing of the ledger answers every item of the run (issue 3361): asking the store reads every record file again for each. A record
+	// this run writes is for an item already answered, since each item has a scope key of its own, so no later item misses one. A ledger
+	// that cannot be listed now is asked again by each item, so one failed listing does not fail the whole run.
+	var ledger evidence.LedgerReader = s.ledger
+	if snapshot, err := s.ledger.Snapshot(); err == nil {
+		ledger = snapshot
+	}
+	// A chapter's items are often cuts of one recording: the run reads each file once. A file replaced during the run is seen by the read
+	// after a decode (below) and by the next pass.
+	identify := evidence.OncePerPass(s.config.Project, s.identify)
 	for _, res := range resolutions {
 		scopeKey := scopeKeys.key(res.Item.GUID) // for every item, skipped or not, so a twin keeps its name
 		if ctx.Err() != nil {
@@ -50,7 +60,8 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			continue
 		}
 		item, source := res.Item, res.Source
-		identity, err := evidence.Identify(source.File, s.config.Project)
+		// The ledger record, the cache entry it names and the check against it all describe these bytes.
+		identity, err := identify(source.File)
 		if err != nil {
 			failed++
 			done++
@@ -60,7 +71,7 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 		key := evidence.ComputeAnalysisKey(identity, evidence.PlayedRange{Start: source.PlayedRange.Start, End: source.PlayedRange.End}, 1)
 		scopeIn := ItemScopeInput{DocumentID: request.DocumentID, ChapterID: request.ChapterID, TrackGUID: track.GUID, Item: item, Key: key, ScopeKey: scopeKey}
 
-		scan, hit, err := s.scanItem(ctx, scopeIn, source, scanOpts, paramHash)
+		scan, hit, unchanged, err := s.scanItem(ctx, ledger, scopeIn, source, identity, scanOpts, paramHash)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.finish(request, projectFile, PhaseCancelled, done, total, cacheHits, decoded, failed, "Cancelled.")
@@ -76,7 +87,9 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			cacheHits++
 		} else {
 			decoded++
-			s.writeSuccess(scopeIn, projectFile, paramHash, scan)
+			if unchanged {
+				s.writeSuccess(scopeIn, identity, projectFile, paramHash, scan)
+			}
 		}
 		audible := ItemAudibleFromItem(item.GUID, source.TakeGUID, item.Position, source, scan)
 		audibleItems = append(audibleItems, audible)
@@ -98,26 +111,29 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 
 // scanItem answers one item's ItemScan: from cache when the ledger says the
 // item's own record is current (0 decodes), from a fresh Decode otherwise.
-// hit reports which path was taken, for the run's own counters.
-func (s *Service) scanItem(ctx context.Context, in ItemScopeInput, source Source, opts ScanOptions, paramHash string) (ItemScan, bool, error) {
-	staleness, err := CurrentItemRecord(s.ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
+// hit reports which path was taken, for the run's own counters. unchanged reports, for a decoded item, that the take read as identity both
+// just before and just after the decode. A take that did not gets no cache entry or ledger record: an entry under identity's bytes would
+// answer for them when they came back (an editor's undo), with another file's scan.
+func (s *Service) scanItem(ctx context.Context, ledger evidence.LedgerReader, in ItemScopeInput, source Source, identity evidence.SourceIdentity, opts ScanOptions, paramHash string) (scan ItemScan, hit, unchanged bool, err error) {
+	staleness, err := CurrentItemRecord(ledger, AnalyzerSilence, AnalyzerVersion, paramHash, in)
 	if err != nil {
-		return ItemScan{}, false, err
+		return ItemScan{}, false, false, err
 	}
 	if staleness.State == evidence.StateCurrent {
-		identity, err := evidence.Identify(source.File, s.config.Project)
-		if err == nil {
-			key := CacheKey(identity, scanCacheVersion, paramHash, source.PlayedRange)
-			if scan, ok := ReadScan(s.cache, key); ok {
-				return scan, true, nil
-			}
+		if scan, ok := ReadScan(s.cache, CacheKey(identity, scanCacheVersion, paramHash, source.PlayedRange)); ok {
+			return scan, true, false, nil
 		}
 		// The ledger says current but the cache entry is gone (pruned, or
 		// never written): fall through to a real decode rather than trusting
 		// a record with nothing behind it.
 	}
-	scan, _, err := Decode(ctx, source, opts, nil)
-	return scan, false, err
+	same := func() bool {
+		now, err := s.identify(source.File, s.config.Project)
+		return err == nil && now.Size == identity.Size && now.PartialHash == identity.PartialHash
+	}
+	before := same()
+	scan, _, err = Decode(ctx, source, opts, nil)
+	return scan, false, before && same(), err
 }
 
 // scanCacheVersion is the version a cached decode is keyed on: one pass
@@ -134,11 +150,7 @@ var classRecords = []struct{ analyzerID, version, count, class string }{
 	{AnalyzerBreath, BreathAnalyzerVersion, "breaths", string(measure.CleanupBreath)},
 }
 
-func (s *Service) writeSuccess(in ItemScopeInput, projectFile evidence.LedgerProjectFile, paramHash string, scan ItemScan) {
-	identity, err := evidence.Identify(in.Item.Active().SourceFile, s.config.Project)
-	if err != nil {
-		return
-	}
+func (s *Service) writeSuccess(in ItemScopeInput, identity evidence.SourceIdentity, projectFile evidence.LedgerProjectFile, paramHash string, scan ItemScan) {
 	key := CacheKey(identity, scanCacheVersion, paramHash, evidence.PlayedRange{Start: evidence.ItemPlayedRange(in.Item).Start, End: evidence.ItemPlayedRange(in.Item).End})
 	_ = WriteScan(s.cache, key, scan)
 	now := s.now()

@@ -12,6 +12,7 @@ import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import type { DawProjectState, DawTransport } from '../../../api/contracts/daw';
 import type { NarrationApi, TeleprompterState } from '../../../types';
+import { resetPickHold } from '../../../input/pickHold';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
@@ -90,7 +91,10 @@ describe('a take key beats an open popup and the control it left focused (#4175)
   for (const name of TRIGGERS) {
     for (const where of ['inside the popup', 'on its trigger'] as const) {
       for (const key of KEYS) {
-        it(`${key.code} ${where}: ${name} closes and the take starts once, and the next press stops it`, async () => {
+        // The chapter list is a picker and keeps Enter; Record options and Text settings are not, so every take key is the take there.
+        const isSpace = key.code === 'Space' || name !== 'Chapter';
+        const outcome = isSpace ? 'closes and the take starts once, and the next press stops it' : 'keeps the key: no take starts until it is closed (#4339)';
+        it(`${key.code} ${where}: ${name} ${outcome}`, async () => {
           const { recordStart, recordStop } = renderPage();
           await ready();
           const trigger = triggerOf(name);
@@ -102,10 +106,18 @@ describe('a take key beats an open popup and the control it left focused (#4175)
           const target = where === 'inside the popup' ? inside : trigger;
           target.focus();
           await pressOn(target, key);
+          if (!isSpace) {
+            expect(recordStart).not.toHaveBeenCalled();
+            await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' }));
+            await waitFor(() => expect(openPopups()).toHaveLength(0));
+            // Past the double-press hold a pick arms (`PICK_HOLD_MS`).
+            resetPickHold();
+            await pressOn(document.activeElement ?? document.body, key);
+          }
           await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
           await waitFor(() => expect(openPopups()).toHaveLength(0));
-          // The popup hands the page its focus, not its trigger (a focus ring and a tooltip over the text for the whole take), and not <body> (the next Tab would start at the skip link).
-          await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
+          // A popup the take key closed hands the page its focus, not its trigger, and not <body> (the next Tab would start at the skip link).
+          if (isSpace) await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
           await pressOn(document.body, key);
           await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
           expect(recordStart).toHaveBeenCalledTimes(1);
@@ -329,9 +341,8 @@ describe('what keeps the key', () => {
     expect(recordStart).not.toHaveBeenCalled();
   });
 
-  // #4200: with the chapter list open and no take running, a held Enter: the first press is the take key (it closes the list and starts the take), and its repeats neither reopen the list through the
-  // trigger nor pick a row. (Outside the Booth the list's own Enter still picks, and #4200 stays open for that.)
-  it('a held Enter with the chapter list open starts the take once and picks no chapter: its repeats reopen nothing', async () => {
+  // #4200, #4339: with the chapter list open, a held Enter is the list's: it starts no take, and its repeats do not either.
+  it('a held Enter with the chapter list open starts no take, its repeats neither', async () => {
     const { recordStart, recordStop } = renderPage();
     await ready();
     const trigger = document.querySelector<HTMLElement>('[aria-label^="Chapter:"]')!;
@@ -343,8 +354,8 @@ describe('what keeps the key', () => {
     await pressOn(item, KEYS[0]);
     await pressOn(document.body, KEYS[0], { repeat: true });
     await pressOn(document.body, KEYS[0], { repeat: true });
-    await waitFor(() => expect(recordStart).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(openPopups()).toHaveLength(0));
+    await settle();
+    expect(recordStart).not.toHaveBeenCalled();
     expect(recordStop).not.toHaveBeenCalled();
     expect(document.querySelector('[aria-label^="Chapter:"]')?.getAttribute('aria-label')).toBe(before);
   });

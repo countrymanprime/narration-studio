@@ -197,7 +197,7 @@ func (a *Actions) request(ctx context.Context, command string, closing []string,
 	if err := a.allowed(command); err != nil {
 		return nil, err
 	}
-	runID, run, timeout := a.open(closing)
+	runID, run, timeout := a.open(closing, IsPatientRead(ctx))
 	defer a.close(runID)
 	started := time.Now()
 	defer a.client.Expect()()
@@ -247,11 +247,12 @@ func (a *Actions) request(ctx context.Context, command string, closing []string,
 }
 
 // LateAnswerWait is how much longer a command is waited for once REAPER has read it and has not answered in DefaultAnswerTimeout
-// (waitsLate says which commands). A command REAPER never read is taken back and fails at DefaultAnswerTimeout.
+// (waitsLate says which commands). A command REAPER never read is taken back and fails at DefaultAnswerTimeout, except a PatientRead,
+// which is left for REAPER the two waits together.
 const LateAnswerWait = 20 * time.Second
 
 // keepsShortWait are the commands that change nothing in REAPER, so an abandoned wait leaves nothing to land: the reads a page polls
-// (a late answer to a poll would only hold the next one) and the reads asked once. watch_transport is here too: it is a lease the
+// (a late answer to a poll would only hold the next one) and the reads asked once. A read a page shows is waited for longer (PatientRead). watch_transport is here too: it is a lease the
 // host renews every few seconds, and a renewal that is lost is made good by the next. tracks_read is not: its late answer is the live
 // track list, where the short wait answers the saved project without the lane just made (#3645). A command stays here only while its Lua
 // handler changes nothing: one that gains a write comes off the list in the same change.
@@ -391,7 +392,22 @@ func (a *Actions) allowed(command string) error {
 	return nil
 }
 
-func (a *Actions) open(closing []string) (string, *actionRun, time.Duration) {
+type patientReadKey struct{}
+
+// PatientRead marks ctx for a read a page shows: REAPER is given DefaultAnswerTimeout and LateAnswerWait to answer it, as for a
+// change, because a slow link is not a failure (#3647). A command still in its folder at the end of the wait is taken back as usual.
+func PatientRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, patientReadKey{}, true)
+}
+
+// IsPatientRead reports whether ctx was marked by PatientRead.
+func IsPatientRead(ctx context.Context) bool {
+	patient, _ := ctx.Value(patientReadKey{}).(bool)
+	return patient
+}
+
+// open registers a run and answers how long its command is waited for before it is looked at (and taken back if REAPER has not read it).
+func (a *Actions) open(closing []string, patient bool) (string, *actionRun, time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.next++
@@ -401,6 +417,9 @@ func (a *Actions) open(closing []string) (string, *actionRun, time.Duration) {
 		run.closing[tag] = true
 	}
 	a.pending[runID] = run
+	if patient {
+		return runID, run, a.timeout + a.lateWait
+	}
 	return runID, run, a.timeout
 }
 

@@ -7,8 +7,16 @@ import { kindColour, kindDef, kindFill, type KindId } from './kindMap';
 
 const UNDERLINE_OFFSET = '0.25em';
 
+/** What a stack of highlights takes from a mark (`planTints`): its fill, and the kind's text colour for `--text`. */
+type Stacking = { tint?: boolean; plainText?: boolean };
+
 /** The style of a kind's text mark; undefined for a kind that is not drawn in running text. `colour` is the entry's, for an entity kind. */
-export function kindMarkStyle(id: KindId, colour?: EntityColour): CSSProperties | undefined {
+export function kindMarkStyle(id: KindId, colour?: EntityColour, { tint = true, plainText = false }: Stacking = {}): CSSProperties | undefined {
+  const own = ownMarkStyle(id, colour);
+  return own && { ...own, ...(!tint && { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) };
+}
+
+function ownMarkStyle(id: KindId, colour?: EntityColour): CSSProperties | undefined {
   const { mark } = kindDef(id);
   if (!mark) return undefined;
   const { line, text } = kindColour(id, colour);

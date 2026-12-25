@@ -1,9 +1,8 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useId, useRef } from 'react';
+import { useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
-import { KeyHint } from './KeyHint';
 import { TooltipTarget } from './Tooltip';
 import { ignoreChordPress } from './chordKeys';
 import { forgetPageTookFocus, menuFinalFocus } from './focusReturn';
@@ -25,7 +24,6 @@ export function ChapterStepper({
   allowAll = false,
   stepKeys,
   disabled,
-  pickKeys,
   onChange,
   onStep,
 }: {
@@ -39,13 +37,10 @@ export function ChapterStepper({
   stepKeys?: readonly [string, string];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
-  /** The keys that choose the highlighted chapter, where Enter is taken (the Booth's take key): drawn at the foot of the list and named as the menu's description. */
-  pickKeys?: string[];
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {
   const popup = useRef<HTMLDivElement>(null);
-  const pickHintId = `${useId()}-pick-hint`;
   // Its items take no press while it leaves (`useLeaving`).
   const [leaving, track] = useLeaving();
   const isAll = value === ALL_CHAPTERS;
@@ -124,24 +119,12 @@ export function ChapterStepper({
           <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
             <BaseMenu.Popup
               ref={popup}
-              // The list opens on the chapter the narrator is on, not the first row: an arrow moves from where they are, and the pick key hint names that row.
+              // The list opens on the chapter the narrator is on, not the first row: an arrow moves from where they are.
               // MenuPopup takes `initialFocus` at run time (MenuPopup.js) but its typings leave it out, so it goes in as a spread.
               {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
-              aria-describedby={pickKeys ? pickHintId : undefined}
               finalFocus={() => menuFinalFocus(popup.current)}
               className={`flex max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] flex-col overflow-hidden rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
             >
-              {pickKeys ? (
-                // Above the scrolling list, not in it: on screen however far the list is scrolled and however short the window is, and no row can be scrolled under it.
-                <div className="mb-1 flex-none overflow-hidden border-b border-[var(--border)] px-[0.55rem] pb-1.5 whitespace-nowrap">
-                  <KeyHint
-                    id={pickHintId}
-                    keys={pickKeys}
-                    action={pickKeys.includes('Shift') ? 'Chooses the highlighted chapter; Enter starts a take' : 'Chooses the highlighted chapter'}
-                    className="flex-nowrap!"
-                  />
-                </div>
-              ) : null}
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
                   {items.map((item) => (

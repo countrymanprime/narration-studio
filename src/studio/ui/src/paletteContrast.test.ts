@@ -314,8 +314,8 @@ describe('a highlight nested once in another highlight stays at AA', () => {
   // ParagraphView nests a mark inside a mark where annotations overlap (an alias inside a longer name, an entity inside a
   // note), so the inner text sits on two tints. Two 20% tints of one colour composite to 36%; an inner kind over any other
   // outer kind is a mix of two colours. The single-tint pairs above do not see this: at a 50% mix the derived text was about
-  // 4.4:1 (4.37 to 4.50) in the dark theme, which axe found in the reader. This covers two stacked tints; a third (an entity
-  // with two aliases on one word) or a "Go to line" tint under the row is not covered and measures lower (issue #139).
+  // 4.4:1 (4.37 to 4.50) in the dark theme, which axe found in the reader. Two is the most the readers stack (`planTints`,
+  // #139); what a third layer and a lit row come to is measured in the next describe.
   for (const theme of THEME_NAMES) {
     it(`an entity's text on its own tint over any other highlight's tint is at least ${TEXT_MIN}:1 (${theme})`, () => {
       const failures: string[] = [];
@@ -491,4 +491,57 @@ describe('the loading skeleton shows in the dark theme', () => {
         const ratio = (theme: Theme) => resolveContrast(THEMES[theme], { fg: `var(--${token})`, over });
         expect(ratio('dark')).toBeGreaterThanOrEqual(ratio('light'));
       });
+});
+
+// `planTints` (components/primitives/tintStack.ts) paints at most two fills, one on a lit row, and turns the words to --text
+// once three layers want one. These are the stacks that leaves: entity tints are 20%, the Script's highlight marks 22%, and
+// a lit row is --accent-soft ("this just changed", the bookmark just gone to).
+describe('the deepest highlight stacks the readers draw stay at AA', () => {
+  const MARKS = ['accent', 'info', 'ok', 'warn', 'danger', 'org'] as const;
+  const FILLS = [...[...KINDS, 'note', 'search'].map((token) => [token, 20] as const), ...MARKS.map((token) => [token, 22] as const)];
+  const over = ([token, percent]: readonly [string, number], under: string) => `color-mix(in srgb, var(--${token}) ${percent}%, ${under})`;
+  const TWO = FILLS.flatMap((under) => FILLS.map((top) => over(top, over(under, 'transparent'))));
+  const ONE = FILLS.map((fill) => over(fill, 'transparent'));
+  const low = (theme: Theme, fg: string, backgrounds: string[], surfaces: readonly string[]) =>
+    backgrounds.flatMap((bg) =>
+      surfaces.flatMap((surface) => {
+        const ratio = resolveContrast(THEMES[theme], { fg: `var(${fg})`, bg, over: surface });
+        return ratio >= TEXT_MIN ? [] : [`${fg} on ${bg} over --${surface}: ${ratio.toFixed(2)}:1`];
+      }),
+    );
+  for (const theme of THEME_NAMES) {
+    it(`three or more layers: the body text over any two fills (${theme})`, () => {
+      expect(low(theme, '--text', TWO, READING_SURFACES)).toEqual([]);
+    });
+
+    // Two layers leave the words their colour: an entry's name on its own tint under one of the Script's marks.
+    it(`a name's text on its own tint under one mark (${theme})`, () => {
+      const failures = KINDS.flatMap((kind) =>
+        low(
+          theme,
+          `--${kind}-text`,
+          MARKS.map((mark) => over([mark, 22], tint(kind, 20))),
+          ['surface'],
+        ),
+      );
+      expect(failures).toEqual([]);
+    });
+
+    // A Find match is innermost and keeps its colour and its fill, over one mark's.
+    it(`a Find match over two marks (${theme})`, () => {
+      const stacks = MARKS.map((mark) => over(['search', 20], over([mark, 22], 'transparent')));
+      expect(low(theme, '--search-text', stacks, ['surface'])).toEqual([]);
+    });
+
+    // The Script's lit row keeps one fill: a mark's (a name's words over it keep their colour) or a name's own.
+    it(`a lit row with one fill (${theme})`, () => {
+      const marks = MARKS.map((mark) => over([mark, 22], 'transparent'));
+      const failures = [
+        ...low(theme, '--text', ONE, ['accent-soft']),
+        ...KINDS.flatMap((kind) => low(theme, `--${kind}-text`, [...marks, tint(kind, 20)], ['accent-soft'])),
+        ...low(theme, '--search-text', [tint('search', 20)], ['accent-soft']),
+      ];
+      expect(failures).toEqual([]);
+    });
+  }
 });

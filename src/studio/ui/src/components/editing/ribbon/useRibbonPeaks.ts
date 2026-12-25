@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspacePeaks, WorkspacePeaksResult } from '../../../api/contracts/workspace';
+import { whenHostIdle } from '../../../api/hostIdle';
 import { useRingPrefetch } from '../../../hooks/useRingPrefetch';
 import { usePort } from '../../../ports/usePort';
 import { docSpan, placePeaks, type DocPeaks, type ItemClocks } from './docClock';
@@ -107,7 +108,8 @@ export function forgetPeaks(workspace: object, chapterId?: string): void {
  * run again from that chapter; chapters already kept are not read again. What is kept beside the open chapter is bounded by
  * `PEAKS_BUDGET_BYTES` and is the chapters around the narrator: a chapter is read only when it fits beside the kept chapters that are as near or
  * nearer (the further ones leave for it), by its size when it was read before and by the average of the chapters read so far when not.
- * It stops when the page closes.
+ * A background read starts only when the host has nothing else out (`whenHostIdle`, #4350), so no read the narrator is waiting for is
+ * queued behind one that has not started; a decode already under way still runs beside it. It stops when the page closes.
  */
 export function usePrefetchPeaks(chapterIds: readonly string[], currentId: string | undefined): void {
   const workspace = usePort('workspace');
@@ -121,6 +123,7 @@ export function usePrefetchPeaks(chapterIds: readonly string[], currentId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, key, currentId]);
   useRingPrefetch(chapterIds, currentId, {
+    whenFree: whenHostIdle,
     read: (id) => sharedRead(workspace, id).promise,
     kept: (id) => reads.get(workspace)?.get(id)?.result !== undefined,
     room: (id) => {

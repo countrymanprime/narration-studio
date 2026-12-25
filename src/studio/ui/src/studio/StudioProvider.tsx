@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePort } from '../ports/usePort';
+import { overlay, TOAST_MAX_MS } from '../overlay/overlayService';
 import type { DawKind } from '../api/contracts/daw';
 import { useDawKind } from '../useDawKind';
 import { DAW_ACTION_KINDS } from '../api/contracts/daw';
@@ -51,6 +52,14 @@ export function StudioProvider({
       dawLastAction: async (action) => {
         const kind = DAW_ACTION_KINDS.find((k) => k === action?.kind);
         return kind ? dawRef.current.lastAction(kind) : 'unknown';
+      },
+      onUndoStart: (id) => overlay.undoStarting(id),
+      // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
+      onDawWait: (_label, id) => {
+        overlay.undoWaiting(id);
+        // The longest a toast stays: the check and the undo together can take most of a minute, and it is dismissed when they end.
+        overlay.toast(`Undoing. Waiting for ${nameRef.current}…`, { topic: 'undo-waiting', durationMs: TOAST_MAX_MS });
+        return () => overlay.dismissTopic('undo-waiting');
       },
     }),
   );

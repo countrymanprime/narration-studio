@@ -21,6 +21,33 @@ const MODIFIER_CODES: ReadonlySet<string> = new Set([
 
 const isBareEscape = (event: KeyboardEvent) => event.code === 'Escape' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 
+/** Marks the recorder's own box, so its buttons can be pressed with the keys it would otherwise record. */
+export const GESTURE_RECORDER_ATTRIBUTE = 'data-gesture-recorder';
+/** Marks the button that opened the recorder, which still has the focus when it opens: Enter and Space pressed on it are recorded. */
+export const GESTURE_OPENER_ATTRIBUTE = 'data-gesture-opener';
+
+// What a narrator can Tab to or type in. A container that only takes focus from a script (`tabindex="-1"`, such as a
+// Settings row) is not one: a click on its blank space leaves the narrator on nothing.
+const CONTROLS = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]:not([tabindex^="-"])';
+
+// The recorder records unless the focus is on a real control outside it: in its box, on the button that opened it or on
+// nothing, keys and pedals are recorded. On any other control they do what they normally do (#4232): the narrator has
+// Tabbed away, and the open recorder waits for them to come back.
+function isRecorderFocus(at: EventTarget | null): boolean {
+  if (!(at instanceof Element)) return true;
+  if (at.closest(`[${GESTURE_RECORDER_ATTRIBUTE}], [${GESTURE_OPENER_ATTRIBUTE}]`) !== null) return true;
+  return at.closest(CONTROLS) === null;
+}
+
+// Inside the recorder, the keys that reach and press its buttons: Tab and Shift+Tab are never recorded, and a bare Enter or
+// Space on a focused button presses it.
+function isForTheButtons(event: KeyboardEvent): boolean {
+  if (event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (event.code === 'Tab') return true;
+  if (event.shiftKey || !['Enter', 'NumpadEnter', 'Space'].includes(event.code)) return false;
+  return event.target instanceof Element && event.target.closest(`[${GESTURE_RECORDER_ATTRIBUTE}] button`) !== null;
+}
+
 /**
  * The recorder's "press a key or a pedal" step (a keyboard-type pedal presents as a keyboard, so this alone covers
  * it; MIDI and HID add their own capture below). Lives in
@@ -50,7 +77,7 @@ export function useGestureCapture(
     if (!active) return undefined;
     const onKeyDown = (event: Event) => {
       const keyboardEvent = event as KeyboardEvent;
-      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code)) return;
+      if (keyboardEvent.repeat || MODIFIER_CODES.has(keyboardEvent.code) || !isRecorderFocus(keyboardEvent.target) || isForTheButtons(keyboardEvent)) return;
       keyboardEvent.preventDefault();
       keyboardEvent.stopPropagation();
       if (isBareEscape(keyboardEvent)) {
@@ -61,6 +88,7 @@ export function useGestureCapture(
     };
     target.addEventListener('keydown', onKeyDown, true);
     const learn = (event: { gesture: Gesture; preventDefault: () => void }) => {
+      if (!isRecorderFocus(document.activeElement)) return;
       event.preventDefault();
       onCapture(event.gesture);
     };

@@ -114,8 +114,8 @@ type Fail = (args: readonly unknown[], api: NarrationApi) => unknown;
 type HostCall = { steps: Step[]; deadline?: number; overrun?: Fail };
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
-// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s. A held command reads as one REAPER has read, as on
-// the host's own slow link.
+// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the Booth's state read and the last action an Undo checks
+// (`bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the host's own slow link.
 const ANSWER_MS = 3_000;
 const LONG_MS = ANSWER_MS + 20_000;
 const TRACKS_LIVE_MS = 7_000;
@@ -193,7 +193,10 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   chapterTrackLinks: { steps: [TRACKS] },
   chapterTrackMatch: { steps: [TRACKS] },
   boothVoiceGet: { steps: [TRACKS] },
-  readAloudReaperState: afterTracks(answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, playing: false, recording: false })),
+  readAloudReaperState: afterTracks(
+    answer({ status: 'unavailable', reason: 'not_running', message: NOT_ANSWERING, playing: false, recording: false }),
+    LONG_MS,
+  ),
   readAloudRecordStart: RECORD_START,
   readAloudRecordStartAt: RECORD_START,
   readAloudRecordStop: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
@@ -243,7 +246,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
       message: 'REAPER did not answer about its pre-roll within 3 seconds. Open the Record options menu again to read it.',
     }),
   ),
-  dawLastAction: one(answer('unknown')),
+  dawLastAction: one(answer('unknown'), LONG_MS),
   chapterFoldersCheck: one(
     outcome('not_running', 'REAPER is not answering, so its folders cannot be checked. Check that REAPER is open, then check again.', {
       moves: [],
@@ -267,7 +270,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   workspaceListFXChains: one(reject(NO_ANSWER)),
   workspaceProjectFx: one(reject(NO_ANSWER)),
   levelMatchApply: one(reject(TOOK_NOT_CONFIRMED), LONG_MS),
-  dawUndoLast: LATE_REFUSAL,
+  dawUndoLast: one(answer(refused('REAPER took the undo but did not confirm it. Look in REAPER before you undo again.')), LONG_MS),
   dawSaveProject: LATE_REFUSAL,
   dawDeleteRange: afterTracks(answer(refused(TOOK_NOT_CONFIRMED)), LONG_MS),
   dawTrimRange: LATE_REFUSAL,

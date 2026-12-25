@@ -10,6 +10,7 @@ import { OverlayHost } from './OverlayHost';
 import { OverlayProvider, useOverlay } from './OverlayProvider';
 import { createOverlayService, SAID_MS, UNDO_FAILED, type OverlayService } from './overlayService';
 import { outwaitEcho } from '../components/primitives/outwaitEcho';
+import { installTestClock } from '../test/fakeClock';
 
 let service: OverlayService;
 beforeEach(() => {
@@ -187,7 +188,7 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
 
 describe('a question that arms its confirm after a moment', () => {
   it('ignores the confirm press until armAfterMs has passed (#3325)', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     mount();
     let answer: boolean | undefined;
     void service
@@ -222,7 +223,7 @@ describe('a question that arms its confirm: Cancel', () => {
 
 describe('a question that ignores Enter for a moment (#3349)', () => {
   it('takes no Enter or Space on either button until ignoreEnterAfterMs has passed, and a click and Escape still answer at once', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     mount();
     let answer: boolean | undefined;
     void service
@@ -262,7 +263,7 @@ describe('a question that ignores Enter for a moment (#3349)', () => {
 
   // A held Enter repeats about 500 ms in, after the hold: the repeat is not a press, and neither is the key that went down inside the hold, until it is released.
   it('a held Enter whose auto-repeat arrives after the hold does not answer, and neither does a key that went down inside the hold', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     mount();
     void service.confirm({
       title: 'Stop recording?',
@@ -291,7 +292,7 @@ describe('a question that ignores Enter for a moment (#3349)', () => {
   // A keyup can go elsewhere (focus moved, the window lost focus): a fresh press after the hold is a press, and only repeats stay refused.
   describe('a key whose keyup never arrived', () => {
     const open = async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      installTestClock();
       mount();
       void service.confirm({
         title: 'Stop recording?',
@@ -839,7 +840,7 @@ describe('toast queue', () => {
   });
 
   it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installTestClock();
     mount();
     const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent;
     for (const entry of [1, 2]) {
