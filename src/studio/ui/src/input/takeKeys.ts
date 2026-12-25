@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { logUi } from '../api/uiLog';
+import { pressAgeMs } from '../components/primitives/echoGuard';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { holdAgain, notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
@@ -31,9 +32,9 @@ let keptAt = -Infinity;
 let mounted = 0;
 
 /** Arms the hold if the picker or the dialog this Enter was left to is gone once the press has been handled; one that stays open (nothing to choose, a refused form) arms nothing. */
-function armPickHold(target: Element): void {
+function armPickHold(target: Element, at: number): void {
   // Armed at once, for a second press with no gap, and let go if this one stayed.
-  notePick();
+  notePick(at);
   setTimeout(() => {
     if (target.isConnected && (insidePicker(target) || insideQuestionLayer(target))) resetPickHold();
   }, 0);
@@ -53,27 +54,31 @@ function focusedAnswerButton(code: string): HTMLButtonElement | null {
   return button;
 }
 
+/** When the press being handled was made (`performance.now`'s clock), however long the page took to reach it: now for a press with no DOM event (a pedal). */
+const pressedNow = (): number => performance.now() - pressAgeMs();
+
 /** The answer for one take gesture: `take`, or `null` where a question or a text field keeps the key. */
-export function takeKeyClaim(event: ClaimEvent): CommandClaim {
+export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandClaim {
   const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
   const plainEnter = enter && !event.modified;
+  const at = pressedNow();
   // The rest of a double press whose first Enter chose something (#4262): it reaches nothing, neither the take nor a dialog the choice just opened, and each press of a burst holds again.
   // "Stop recording?" is not held: the take key is its answer at once, a double Enter on a jump menu row included (owner's decision, #4175).
-  if (plainEnter && pickHeld() && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
-    if (!event.repeat) holdAgain();
+  if (plainEnter && pickHeld(at, takeRunning) && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
+    if (!event.repeat) holdAgain(at);
     return 'swallow';
   }
   // A question keeps the key, and it is modal in effect: a take key that would press a control outside it (Next chapter behind "REAPER is not connected") is taken and does nothing, so
   // the key never reaches what the question covers. Inside the question the key is the question's own.
   if (questionLayerOpen()) {
     if (event.target instanceof Element && !insideQuestionLayer(event.target)) return 'swallow';
-    if (plainEnter && !event.repeat && event.target instanceof Element) armPickHold(event.target);
+    if (plainEnter && !event.repeat && event.target instanceof Element) armPickHold(event.target, at);
     return null;
   }
   // An open picker keeps Enter: it chooses, and with focus outside the picker the key does nothing, so it never presses the control behind (#4339).
   if (plainEnter && pickerOpen()) {
     if (!insidePicker(event.target)) return 'swallow';
-    if (!event.repeat) armPickHold(event.target as Element);
+    if (!event.repeat) armPickHold(event.target as Element, at);
     return null;
   }
   // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
@@ -130,6 +135,8 @@ export function useTakeKey(
   onHeld?: () => void,
   /** An Enter was ignored as the second press of a double one, after a pick (`pickHold.ts`): the page says so where that matters. */
   onPickHeld?: () => void,
+  /** Whether a take or a cold read runs now, so that Enter would stop it: decides how the double-press hold counts (`pickHeld`). */
+  takeRunning?: () => boolean,
 ): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
@@ -175,13 +182,14 @@ export function useTakeKey(
   }, [act, closing, inQuestion, onHeld]);
   const claims = useCallback<CommandClaims>(
     (event) => {
-      const claim = takeKeyClaim(event);
+      const running = takeRunning?.() ?? false;
+      const claim = takeKeyClaim(event, running);
       claimed.current = claim && !event.repeat ? gestureName(event) : '';
       const enter = (event.code === 'Enter' || event.code === 'NumpadEnter') && !event.modified && !event.repeat;
-      if (claim === 'swallow' && enter && pickHeld() && !pickerOpen() && !questionLayerOpen()) onPickHeld?.();
+      if (claim === 'swallow' && enter && pickHeld(pressedNow(), running) && !pickerOpen() && !questionLayerOpen()) onPickHeld?.();
       return claim;
     },
-    [onPickHeld],
+    [onPickHeld, takeRunning],
   );
   return { run, claims };
 }
