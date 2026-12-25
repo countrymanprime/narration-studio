@@ -40,7 +40,7 @@ func (h *Host) DawRepairClick(chapterID string, takeID string, clicks []DawClick
 	defer cancel()
 	run := h.runLog.Begin("repair_click", "chapter_id", chapterID)
 	live := h.stackSourcesIn(svc, resolver.Support(dawport.CapTrackState)).live
-	result, err := dawRepairClickIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapClickRepair), svc.clickRepairer, live,
+	result, err := dawRepairClickIn(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapClickRepair), svc.clickRepairer, live, sectionStartsOf(svc),
 		chapterID, takeID, clicks)
 	endStackRun(run, result, err)
 	return encodeBinding(result, err)
@@ -48,7 +48,7 @@ func (h *Host) DawRepairClick(chapterID string, takeID string, clicks []DawClick
 
 // dawRepairClickIn is DawRepairClick with the launch's click_repair support, the engine's role (nil with no live adapter) and the
 // track read given. name is the engine's name for the sentences.
-func dawRepairClickIn(ctx context.Context, name string, support dawport.Support, repairer dawport.ClickRepairer, live splitLive,
+func dawRepairClickIn(ctx context.Context, name string, support dawport.Support, repairer dawport.ClickRepairer, live splitLive, section sectionStarts,
 	chapterID, takeID string, clicks []DawClick) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -89,11 +89,18 @@ func dawRepairClickIn(ctx context.Context, name string, support dawport.Support,
 	if rate <= 0 {
 		rate = 1
 	}
-	first, last := take.SourceOffset, take.SourceOffset+take.Length*rate
+	// Finding times count from the start of the file, the take's offset from the start of its source section (#4553).
+	start := section.of(take.TakeGUID, take.SourceFile)
+	first, last := start+take.SourceOffset, start+take.SourceOffset+take.Length*rate
 	for _, click := range request.Clicks {
 		if click.Start < first-gainTolerance || click.End > last+gainTolerance {
 			return dawport.RefusedStale(fmt.Sprintf(clickOutsideSentence, name)), nil
 		}
+	}
+	// The DAW places each from the take's start offset, so the section's start comes off what is sent.
+	for i := range request.Clicks {
+		request.Clicks[i].Start -= start
+		request.Clicks[i].End -= start
 	}
 	request.ItemGUID, request.TakeGUID = take.ItemGUID, take.TakeGUID
 	result, err := repairer.RepairClick(ctx, request)

@@ -124,6 +124,8 @@ type replaceDeps struct {
 	tracksChanged func()
 	// items is the live read the words' range follows before it is sent; nil sends it as the saved project places it.
 	items splitLive
+	// section is where a live take's source section starts in its file.
+	section sectionStarts
 }
 
 // chapterFolder is the chapter's folder GUID, or "" with no folder or no way to read one.
@@ -162,6 +164,7 @@ func (h *Host) replaceDeps(svc hostServices) replaceDeps {
 		tracksChanged: svc.tracksCache.Invalidate,
 		newID:         newReplacementID,
 		items:         h.rangeItems(svc, resolver),
+		section:       sectionStartsOf(svc),
 	}
 	return deps
 }
@@ -542,8 +545,10 @@ func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.Nar
 		if rate <= 0 {
 			rate = 1
 		}
-		from := item.Position + (sourceStart-item.SourceOffset)/rate
-		to := item.Position + (sourceEnd-item.SourceOffset)/rate
+		// Their seconds count from the start of their file, the item's offset from the start of its source section (#4553).
+		start := deps.section.of(item.TakeGUID, item.SourceFile) + item.SourceOffset
+		from := item.Position + (sourceStart-start)/rate
+		to := item.Position + (sourceEnd-start)/rate
 		if from < item.Position-1e-6 || to > item.Position+item.Length+1e-6 {
 			result := dawport.RefusedStale(fmt.Sprintf("Their item in %s no longer plays that stretch of their file (it was trimmed or moved), so nothing changed.", deps.daw))
 			return 0, 0, &result, nil
