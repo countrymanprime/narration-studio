@@ -117,17 +117,18 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/bookmarks/useBoothBookmarks.ts#2': no(RF),
   'src/components/booth/frame/LevelsMenu.tsx#1': yes("The Booth's built-in input read: Retry reads it again."),
   'src/components/booth/frame/recorderMeter.ts#1': no(BT),
-  'src/components/booth/page/BoothNextPage.tsx#1': no(ED),
-  'src/components/booth/page/BoothNextPage.tsx#2': na(NA),
-  'src/components/booth/page/BoothNextPage.tsx#3': no(ED),
+  'src/components/booth/page/BoothNextPage.tsx#1': yes('A take waited for text that could not be read: Retry reads the chapter again, which changes nothing.'),
+  'src/components/booth/page/BoothNextPage.tsx#2': no(ED),
+  'src/components/booth/page/BoothNextPage.tsx#3': na(NA),
+  'src/components/booth/page/BoothNextPage.tsx#4': no(ED),
   'src/components/booth/leave/useBoothLeaveGuard.ts#1': no(RC),
   'src/components/booth/record/useRecordControl.ts#1': no(RC),
   'src/components/booth/record/useRecordControl.ts#2': yes(
     'A record start whose outcome is not known: Check again reads the DAW afresh, which starts nothing.',
   ),
   'src/components/booth/record/useRecordControl.ts#3': no(RC),
-  'src/components/booth/page/BoothNextPage.tsx#4': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
-  'src/components/booth/page/BoothNextPage.tsx#5': no(
+  'src/components/booth/page/BoothNextPage.tsx#5': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
+  'src/components/booth/page/BoothNextPage.tsx#6': no(
     "Says that the DAW would not arm the chapter's voice on entry or put its monitoring back on leaving: the voice list's own press arms again and the setup notice's Check again reads the DAW afresh, so a retry here would repeat a call the narrator has already moved past (#3428).",
   ),
   'src/components/booth/page/useBoothPage.ts#1': no(
