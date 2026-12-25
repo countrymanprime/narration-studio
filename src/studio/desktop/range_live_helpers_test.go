@@ -20,7 +20,7 @@ func readAsSaved(t *testing.T, host *Host, chapterID string, edit func(*dawport.
 		var items []dawport.TrackItem
 		for _, saved := range view.Items {
 			item := dawport.TrackItem{ItemGUID: saved.ItemGUID, TakeGUID: saved.TakeGUID, Position: saved.Position,
-				Length: saved.Length, SourceOffset: saved.SourceStart, PlayRate: saved.PlayRate}
+				Length: saved.Length, SourceOffset: saved.SourceStart - saved.SectionStart, PlayRate: saved.PlayRate}
 			if edit == nil || edit(&item) {
 				items = append(items, item)
 			}

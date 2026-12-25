@@ -49,7 +49,8 @@ func followItem(ctx context.Context, name string, live splitLive, view coverage.
 			}
 			at := func(seconds float64) float64 {
 				source := saved.SourceStart + (seconds-saved.Position)*playRate(saved.PlayRate)
-				return item.Position + (source-item.SourceOffset)/playRate(item.PlayRate)
+				// The live offset counts from the start of the take's source section, the saved source start from the start of its file.
+				return item.Position + (source-saved.SectionStart-item.SourceOffset)/playRate(item.PlayRate)
 			}
 			from, to := at(request.Start), at(request.End)
 			if from >= item.Position-gainTolerance && to <= item.Position+item.Length+gainTolerance {

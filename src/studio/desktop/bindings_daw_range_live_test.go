@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"desktop/internal/coverage"
 	"desktop/internal/dawport"
 )
 
@@ -84,6 +85,22 @@ func TestReplaceFollowsAMovedItem(t *testing.T) {
 
 	if err != nil || !answer.Result.OK || len(f.replacer.replaced) != 1 || f.replacer.replaced[0].Start != 11 || f.replacer.replaced[0].End != 13 {
 		t.Fatalf("%+v, %v, sent %+v; want 11 to 13 s", answer, err, f.replacer.replaced)
+	}
+}
+
+// A take that plays a section of its file: the saved source start counts the section's start, REAPER's start offset does not.
+func TestASectionTakeIsFollowedByItsOwnOffset(t *testing.T) {
+	view := coverage.AlignmentView{Items: []coverage.AlignmentItem{{
+		ItemGUID: "{A}", TakeGUID: "{T}", Position: 100, Length: 60, SourceStart: 5, SectionStart: 5, PlayRate: 1,
+	}}}
+	live := func(context.Context, string) ([]dawport.TrackItem, *dawport.Result, error) {
+		return []dawport.TrackItem{{ItemGUID: "{A}", TakeGUID: "{T}", Position: 90, Length: 60, SourceOffset: 0, PlayRate: 1}}, nil, nil
+	}
+	for _, at := range []float64{110, 157} {
+		got, refused, err := followItem(t.Context(), "REAPER", live, view, dawport.RangeRequest{ItemGUID: "{A}", Start: at, End: at + 1})
+		if err != nil || refused != nil || got.Start != at-10 || got.End != at-9 {
+			t.Errorf("words at %v s: %v to %v, %+v, %v; want %v to %v", at, got.Start, got.End, refused, err, at-10, at-9)
+		}
 	}
 }
 

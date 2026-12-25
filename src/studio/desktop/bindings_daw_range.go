@@ -14,8 +14,9 @@ import (
 	"desktop/internal/passagetakes"
 )
 
-// deleteRangeTimeout bounds one delete_range request: a single undo block in REAPER, like hide_takes.
-const deleteRangeTimeout = readThenWriteTimeout
+// deleteRangeTimeout bounds one delete_range request: the patient read of the track's items, the chapter folder's track list, then
+// the command, a single undo block in REAPER.
+const deleteRangeTimeout = readThenWriteTimeout + bridge.DefaultAnswerTimeout + bridge.LateAnswerWait
 
 // trimRangeTimeout bounds DawTrimRange: the patient read of the track's items, then delete_range.
 const trimRangeTimeout = readThenWriteTimeout
